@@ -126,7 +126,10 @@ describe.each(Object.entries(fixtures))('definition ops on %s', (_name, def) => 
         for (const id of [...actionIds(def), 'act_nope01']) {
             both('removeAction', def, id);
             both('setAction', def, id, { kind: 'toast', message: 'Hi' });
+            for (const nodeId of nodeIds(def)) both('nodeWithoutAction', port.findNode(def, nodeId)?.node, id);
         }
+        both('nodeWithoutAction', { id: 'cmp_multi01', type: 'button', onClick: ['act_a00001', 'act_b00001', 'act_c00001'] }, 'act_b00001');
+        both('nodeWithoutAction', { id: 'cmp_multi02', type: 'button', onClick: ['act_a00001', 'act_b00001'] }, 'act_b00001');
         both('setAction', def, null, { kind: 'toast', message: 'New' });
         both('setAction', def, null, null);
     });

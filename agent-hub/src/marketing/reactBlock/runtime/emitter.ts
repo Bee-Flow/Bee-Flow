@@ -18,7 +18,7 @@ export const EMIT_TIMEOUT_MS = 120_000;
 export const EMIT_MAX_PENDING = 32;
 const MAX_EVENT_NAME = 40;
 
-export interface EmitResult { ok: boolean }
+interface EmitResult { ok: boolean }
 
 export interface Emitter {
     emit: (event: unknown, value?: unknown) => Promise<EmitResult>;

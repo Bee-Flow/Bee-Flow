@@ -23,7 +23,7 @@ export {
     type NodeLocation,
     type WalkEntry,
 } from './tree';
-export { NODE_ACTION_LISTS, NODE_EVENTS, removeAction, setAction } from './actions';
+export { NODE_ACTION_LISTS, NODE_EVENTS, nodeWithoutAction, removeAction, setAction } from './actions';
 export {
     LOGIC_KEYS,
     duplicateNode,

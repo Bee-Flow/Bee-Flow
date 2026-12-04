@@ -24,7 +24,7 @@
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Waiting"
                 <div class="flex gap-2 items-baseline min-w-0">
-                  <div class="font-semibold leading-tight text-2xl truncate" title="0" style="color: var(--app-primary)">
+                  <div class="font-semibold leading-tight text-2xl truncate" title="0" style="color: var(--app-primary-text, var(--app-primary))">
                     "0"
           <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_jmxqkg" style="grid-column: span 3 / span 3">
             <div class="app-stat app-stat--tile flex gap-2.5 items-start" style="background: var(--bg-card); border-radius: var(--app-radius, 8px); border: 1px solid var(--app-hairline, var(--border-default)); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">

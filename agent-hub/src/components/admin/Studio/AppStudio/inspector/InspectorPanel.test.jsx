@@ -13,11 +13,12 @@ import { findNode, collectIds } from '../state/definitionOps';
 import { KITCHEN_SINK } from '../state/sampleDefinitions';
 
 // ActionsSection / AutomationPicker resolve automation titles through the house
-// automations API — stub the network away.
-vi.mock('@/hooks/useAutomationApi', () => ({
-    default: () => ({ listAutomations: vi.fn(async () => ({ automations: [] })) }),
-    safeText: vi.fn(async () => ''),
-}));
+// automations API — stub the network away. One object for every call, as the real
+// hook memoises what it returns: an effect that depends on it must not see a new one per render.
+vi.mock('@/hooks/useAutomationApi', () => {
+    const api = { listAutomations: vi.fn(async () => ({ automations: [] })) };
+    return { default: () => api, safeText: vi.fn(async () => '') };
+});
 
 // The catalog-driven SpecPanel (the fallback Content panel — divider reaches
 // it since `orientation`) reads the catalog through react-query, so the panel
@@ -118,9 +119,12 @@ describe('InspectorPanel — selection modes', () => {
     it('selecting a section (sec_*) shows the section style knobs', async () => {
         await renderPanel({ nodeId: 'sec_dash01' });
         expect(screen.getByRole('heading', { name: 'Section' })).toBeInTheDocument();
-        // padding + gap sliders; background enum (a select since the look
-        // pass); no Content/Actions sections.
-        expect(document.querySelectorAll('input[type="range"]')).toHaveLength(2);
+        // The sliders a section takes: padding and gap, and since the band look
+        // its own spacing and border width; background enum (a select since the
+        // look pass); no Content/Actions sections.
+        const sliders = Array.from(document.querySelectorAll('input[type="range"]'))
+            .map((el) => el.parentElement.parentElement.textContent.replace(/\d+$/, ''));
+        expect(sliders).toEqual(['Padding', 'Gap', 'Space above', 'Space below', 'Border width']);
         expect(screen.getByRole('combobox', { name: 'Background' })).toBeInTheDocument();
         expect(screen.queryByText('Actions')).toBeNull();
     });

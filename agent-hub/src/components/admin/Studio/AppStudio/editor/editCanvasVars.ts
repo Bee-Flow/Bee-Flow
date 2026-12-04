@@ -14,7 +14,7 @@ import type { Vars } from '../runtime/actionRunner/core';
  * from these same values, and it cannot depend on its own results, so a derived variable
  * that reads records shows its default here, on both sides alike.
  */
-export function editCanvasVars(variables: unknown, currentUser: unknown, screenId: string | null | undefined): Vars {
+function editCanvasVars(variables: unknown, currentUser: unknown, screenId: string | null | undefined): Vars {
     const seeded = seedVariableDefaults(variables) as Vars;
     const scope = buildScope({ currentUser, vars: seeded, screen: { id: screenId, params: {} } });
     return applyDerivedVariables(variables, scope) as Vars;

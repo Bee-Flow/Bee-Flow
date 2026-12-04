@@ -19,6 +19,12 @@ const W = loadWeb<Record<string, unknown> & { ROLE_COLORS: Record<string, string
 const call = (name: string, ...args: unknown[]) => (W[name] as AnyFn)(...args);
 
 const colorCss = (ref: port.ColorRef) => ('hex' in ref ? ref.hex : W.ROLE_COLORS[ref.role]);
+/**
+ * A colour used as TEXT. The web writes the primary role as its text variable (lifted on a dark
+ * ground by app-tokens.css); the port still decides "the primary role", which is what is compared.
+ */
+const { PRIMARY_TEXT } = loadWeb<{ PRIMARY_TEXT: string }>('runtime/styleResolver.constants.ts');
+const textCss = (ref: port.ColorRef) => (!('hex' in ref) && ref.role === 'primary' ? PRIMARY_TEXT : colorCss(ref));
 const sizeCss = (spec: port.SizeSpec) => (spec.unit === 'pct' ? `${spec.value}%` : `${spec.value}${spec.unit}`);
 
 function heightCss(rule: port.HeightRule, style: Css, node: boolean): void {
@@ -42,7 +48,7 @@ function webNodeCss(l: port.NodeLayout): { className: string; style: Css } {
     if (l.fontWeight) style.fontWeight = l.fontWeight;
     if (l.fontScale) style.fontSize = `${l.fontScale}em`;
     heightCss(l.height, style, true);
-    if (l.color) style.color = colorCss(l.color);
+    if (l.color) style.color = textCss(l.color);
     if (l.radius) style.borderRadius = 'px' in l.radius ? `${l.radius.px}px` : 'var(--app-radius)';
     if (l.paddingSteps) style.padding = call('spaceSteps', l.paddingSteps);
     const bg = backgroundCss(l.background);
@@ -139,8 +145,8 @@ describe('styleResolver agrees with the web', () => {
         for (const tone of ['primary', 'neutral', 'success', 'warning', 'danger', 'info', 'bogus', undefined]) {
             expect(port.roleFillContrast(tone)).toBe(call('roleFillContrast', tone));
             const { color, mixed } = port.roleText(tone);
-            const css = colorCss(color);
-            expect(mixed ? `color-mix(in srgb, ${css} 55%, var(--text-primary))` : css).toBe(call('roleTextColor', tone));
+            // A mixed tone is mixed from the role's own colour; only the plain primary is the text variable.
+            expect(mixed ? `color-mix(in srgb, ${colorCss(color)} 55%, var(--text-primary))` : textCss(color)).toBe(call('roleTextColor', tone));
         }
         for (const [role, hex] of Object.entries(port.ROLE_HEX)) expect(W.ROLE_COLORS[role]).toBe(hex);
         expect(port.SPACE_STEP_PX).toBe(W.SPACE_STEP_PX);

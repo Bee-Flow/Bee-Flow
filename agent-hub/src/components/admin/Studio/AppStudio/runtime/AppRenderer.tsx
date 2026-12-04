@@ -180,12 +180,7 @@ function FormulaErrorBadge({ message }: FormulaErrorBadgeProps) {
     );
 }
 
-/**
- * The edit canvas's notes on a cell (hidden, formula error), laid OVER the cell's top-left
- * corner rather than in its flow: in the flow they added a line of height that the running
- * app does not have. The editor's cell is positioned, so this sits inside it. Nothing when
- * there is nothing to say.
- */
+/** The edit canvas's notes on a cell, OVER its (positioned) top-left corner: in the flow they added height the run view lacks. */
 function EditBadges({ hidden, formulaError }: { hidden: boolean; formulaError: string | null }) {
     if (!hidden && !formulaError) return null;
     return (

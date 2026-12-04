@@ -8,12 +8,17 @@ import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 const require = createRequire(import.meta.url);
 
 export const ENGLISH: Record<string, string> = require('../../../../../../../server/i18n/defaults/en/studio_apps_effects.js');
-export const DUTCH: Record<string, string> = (JSON.parse(
+const dutchFile = JSON.parse(
     readFileSync(resolve(process.cwd(), '../server/i18n/defaults/nl/studio_apps_effects.json'), 'utf8'),
-) as { translations: Record<string, string> }).translations;
+) as { translations: Record<string, string>; sameAsEnglish?: string[] };
+/** The Dutch a reader gets: the translations, plus the keys the file declares the same as English. */
+export const DUTCH: Record<string, string> = {
+    ...Object.fromEntries((dutchFile.sameAsEnglish ?? []).map((key) => [key, ENGLISH[key]])),
+    ...dutchFile.translations,
+};
 
 /** Same contract as useTranslation's t: a key the dictionary lacks falls back to the English given at the call. */
-export function translator(dictionary: Record<string, string>): TranslateFn {
+function translator(dictionary: Record<string, string>): TranslateFn {
     return (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null): string => {
         const fallback = typeof fallbackOrParams === 'string' ? fallbackOrParams : undefined;
         const values = typeof fallbackOrParams === 'string' ? params : fallbackOrParams;

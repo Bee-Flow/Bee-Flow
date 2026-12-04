@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { clampSpan, resolveNodeStyle, resolveWidthCss, roleTextColor, spanGridColumn, spaceSteps } from './styleResolver';
-import { ROLE_COLORS } from './styleResolver.constants';
+import { PRIMARY_TEXT, ROLE_COLORS } from './styleResolver.constants';
 import { resolveHeightCss } from './styleResolver.helpers';
 import { malformed, stub } from '@/test/mocks';
 
@@ -26,7 +26,7 @@ describe('styleResolver: missing and odd knob values', () => {
         const primary = ROLE_COLORS.primary;
         const mixed = `color-mix(in srgb, ${primary} 55%, var(--text-primary))`;
         for (const tone of [undefined, null, 'nope', 'undefined', 'null']) expect(roleTextColor(tone)).toBe(mixed);
-        expect(roleTextColor('primary')).toBe(primary);
+        expect(roleTextColor('primary')).toBe(PRIMARY_TEXT);
         expect(roleTextColor('neutral')).toBe(ROLE_COLORS.neutral);
         expect(roleTextColor('warning')).toBe(`color-mix(in srgb, ${ROLE_COLORS.warning} 55%, var(--text-primary))`);
     });

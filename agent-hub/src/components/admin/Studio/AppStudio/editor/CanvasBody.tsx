@@ -1,7 +1,7 @@
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
 import { MousePointerClick } from 'lucide-react';
-import { RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BuildBanner from './BuildBanner';
 import { useBuildCue } from './BuildCueContext';
@@ -12,6 +12,7 @@ import useBuildFollow from './useBuildFollow';
 import EditorNodeWrapper from './EditorNodeWrapper';
 import DeviceFrame from './DeviceFrame';
 import Marquee from './Marquee';
+import StreamLockShield from './StreamLockShield';
 import EditCanvasFrame from './EditCanvasFrame';
 import SectionChips from './SectionChips';
 import AddSectionButton from './AddSectionButton';
@@ -370,7 +371,7 @@ export function CanvasBody({
                 very cards the film is about. What the build is doing is said
                 by the banner below. A wheel on the shield scrolls the surface
                 (and, through useBuildFollow, yields the camera). */}
-            <CanvasBodySection streamLock={streamLock} surfaceRef={surfaceRef} />
+            <StreamLockShield streamLock={streamLock} surfaceRef={surfaceRef} />
             {/* The build banner: live while the AI builds, a frozen farewell for
                 a few seconds after. Above the shield, so "Follow the build" works. */}
             {cue ? (
@@ -382,45 +383,4 @@ export function CanvasBody({
             ) : null}
         </div>
     );
-}
-
-/**
- * The width of the surface's vertical scrollbar, written onto the shield as
- * `--ase-scrollbar-gutter` while the lock is on: the shield leaves that strip
- * uncovered, so the scrollbar can still be dragged during a build (a drag on it
- * lands on the surface, which yields the camera just like a wheel does).
- */
-function useScrollbarGutter(surfaceRef: RefObject<HTMLDivElement | null>, shieldRef: RefObject<HTMLDivElement | null>, active: boolean) {
-    useLayoutEffect(() => {
-        const surface = surfaceRef.current;
-        const shield = shieldRef.current;
-        if (!active || !surface || !shield) return undefined;
-        const measure = () => {
-            shield.style.setProperty('--ase-scrollbar-gutter', `${Math.max(0, surface.offsetWidth - surface.clientWidth)}px`);
-        };
-        measure();
-        if (typeof ResizeObserver === 'undefined') return undefined;
-        const observer = new ResizeObserver(measure);
-        observer.observe(surface);
-        return () => observer.disconnect();
-    }, [surfaceRef, shieldRef, active]);
-}
-
-function CanvasBodySection({ streamLock, surfaceRef }: { streamLock: boolean; surfaceRef: RefObject<HTMLDivElement | null>; }) {
-    const shieldRef = useRef<HTMLDivElement>(null);
-    useScrollbarGutter(surfaceRef, shieldRef, streamLock);
-    return <div
-        ref={shieldRef}
-        aria-hidden={!streamLock}
-        data-stream-lock={streamLock || undefined}
-        className={`absolute inset-y-0 left-0 right-[var(--ase-scrollbar-gutter,0px)] z-30 ${streamLock ? '' : 'pointer-events-none'}`}
-        onWheel={streamLock ? (e) => {
-            const el = surfaceRef.current;
-            if (!el) return;
-            el.scrollBy({ top: e.deltaY });
-            // The gesture reached the shield, not the surface — tell the
-            // surface anyway, so the camera yields to the person.
-            el.dispatchEvent(new Event('wheel'));
-        } : undefined}
-        onPointerDown={streamLock ? () => { surfaceRef.current?.dispatchEvent?.(new Event('pointerdown')); } : undefined} />;
 }

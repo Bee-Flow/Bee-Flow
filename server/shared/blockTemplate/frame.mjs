@@ -55,6 +55,17 @@ export const FRAME_THEME_KEYS = Object.freeze([
 ]);
 
 /**
+ * The helper classes a SEALED react_block frame defines, weightless (inside :where()) so a block's
+ * own stylesheet wins: buttons, an input, a card, a pill, muted text and screen-reader-only text.
+ * agent-hub marketing/reactBlock/frameDoc.ts SEALED_HELPER_CSS defines exactly these (its test
+ * checks it); the builder's react_block entry and topic freeform name them from here. A
+ * custom_block frame has none.
+ */
+export const FRAME_HELPER_CLASSES = Object.freeze([
+    'bf-btn', 'bf-btn--primary', 'bf-btn--ghost', 'bf-input', 'bf-card', 'bf-pill', 'bf-muted', 'bf-sr',
+]);
+
+/**
  * The look of the app as CSS variables (`--bf-<key>`), for the keys of FRAME_THEME_KEYS only.
  * A value keeps only the characters a colour, a length, a shadow or a font list needs, so it can
  * say nothing else (no quote, semicolon, brace, angle bracket or url).

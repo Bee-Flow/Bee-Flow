@@ -16,7 +16,7 @@ const NS = 'studio_apps_effects';
 const TABLE_KINDS = new Set(['records', 'record', 'aggregate']);
 
 /** One input of a design, in the words of someone who never reads a binding: where its data comes from. */
-export function inputSummary(binding: unknown, lookups: EffectLookups, t: TranslateFn): string {
+function inputSummary(binding: unknown, lookups: EffectLookups, t: TranslateFn): string {
     const b = binding && typeof binding === 'object' ? binding as { kind?: unknown; tableId?: unknown; expr?: unknown } : {};
     if (typeof b.kind === 'string' && TABLE_KINDS.has(b.kind)) {
         const table = typeof b.tableId === 'string' ? lookups.tableName(b.tableId) : null;

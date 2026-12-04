@@ -625,7 +625,7 @@ export function nodeWithoutAction(node: AppNode, actionId: string): AppNode {
     const events = NODE_EVENTS.filter((ev) => slotActionIds(node[ev]).includes(actionId));
     const props = propsWithoutAction(node.props, actionId);
     if (!events.length && !props) return node;
-    const copy = { ...node, ...(props ? { props } : {}) };
+    const copy: AppNode = { ...node, ...(props ? { props } : {}) };
     for (const ev of events) {
         const rest = slotFromIds(slotActionIds(node[ev]).filter((id) => id !== actionId));
         if (rest === undefined) delete copy[ev]; else copy[ev] = rest;

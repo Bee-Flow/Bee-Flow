@@ -17,10 +17,10 @@
                 <em>
                   "italic"
                 "and a"
-                <a class="[color:var(--app-primary)] underline underline-offset-2" href="https://example.com/docs" rel="noopener noreferrer" target="_blank">
+                <a class="[color:var(--app-primary-text,var(--app-primary))] underline underline-offset-2" href="https://example.com/docs" rel="noopener noreferrer" target="_blank">
                   "link"
                 "and a"
-                <a class="[color:var(--app-primary)] underline underline-offset-2" href="mailto:team@example.com" rel="noopener noreferrer">
+                <a class="[color:var(--app-primary-text,var(--app-primary))] underline underline-offset-2" href="mailto:team@example.com" rel="noopener noreferrer">
                   "mail"
                 "."
               <h2 class="font-semibold text-xl">
@@ -91,7 +91,7 @@
                 <em>
                   "italic"
                 "and a"
-                <a class="[color:var(--app-primary)] underline underline-offset-2" href="https://example.com/docs" rel="noopener noreferrer" target="_blank">
+                <a class="[color:var(--app-primary-text,var(--app-primary))] underline underline-offset-2" href="https://example.com/docs" rel="noopener noreferrer" target="_blank">
                   "link"
                 "and a [mail](mailto:team@example.com)."
               <h2 class="font-semibold text-xl">
@@ -131,7 +131,7 @@
                 "[click](javascript:alert(1)) [data](data:text/html;base64,PHNjcmlwdD4=) [file](file:///etc/passwd) [rel](//evil.example)"
               <p>
                 "!"
-                <a class="[color:var(--app-primary)] underline underline-offset-2" href="https://evil.example/pixel.png" rel="noopener noreferrer" target="_blank">
+                <a class="[color:var(--app-primary-text,var(--app-primary))] underline underline-offset-2" href="https://evil.example/pixel.png" rel="noopener noreferrer" target="_blank">
                   "remote"
                 "![js](javascript:alert(1)) ![data](data:image/png;base64,AAAA)"
               <div class="overflow-x-auto">

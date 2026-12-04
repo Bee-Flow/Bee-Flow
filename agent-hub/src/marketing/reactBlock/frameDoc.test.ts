@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { REACT_THEME_VARS } from '@shared/cmsReact/compile.mjs';
+import { FRAME_HELPER_CLASSES } from '@shared/blockTemplate/frame.mjs';
 import { buildReactFrameDoc, buildSealedOuterDoc, frameLang, readSiteTheme, scriptJson, SEALED_FRAME_CSP, SEALED_FRAME_SANDBOX, SEALED_HELPER_CSS, SEALED_OUTER_CSP, themeCss, THEME_VARS } from './frameDoc';
 
 const RUNTIME = '(function(){window.__bfReactMount=function(){};})();';
@@ -151,6 +152,11 @@ describe('buildReactFrameDoc, sealed (App Studio react_block)', () => {
         // Every rule's selector is weightless: it starts with :where( (inside @media too).
         const selectors = SEALED_HELPER_CSS.replace(/@media[^{]*\{/g, '').split('}').map((r) => r.split('{')[0].trim()).filter(Boolean);
         expect(selectors.every((sel) => sel.startsWith(':where('))).toBe(true);
+    });
+
+    it('defines exactly the helper classes the shared frame contract names (FRAME_HELPER_CLASSES)', () => {
+        const defined = new Set((SEALED_HELPER_CSS.match(/\.bf-[a-z-]*[a-z]/g) || []).map((c) => c.slice(1)));
+        expect([...defined].sort()).toEqual([...FRAME_HELPER_CLASSES].sort());
     });
 
     it('keeps the sealed policy unchanged with the helper classes in: fonts and images still data: only', () => {

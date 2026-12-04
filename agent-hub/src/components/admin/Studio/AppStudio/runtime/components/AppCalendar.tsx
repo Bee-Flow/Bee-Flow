@@ -4,7 +4,7 @@ import useTranslation, { TranslateParams } from '@/hooks/useTranslation';
 import { resolveBinding, walkPath } from '../resolveBinding';
 import { useRuntime } from '../RuntimeContext';
 import { isFill } from '../styleResolver.helpers';
-import { ROLE_COLORS } from '../styleResolver.constants';
+import { PRIMARY_TEXT, ROLE_COLORS } from '../styleResolver.constants';
 import { EmptyText, ErrorText, SkeletonLines, displayValue, useStickyBinding } from '../uiBits';
 import type { BindingInput } from '../resolveBinding.types';
 import type { NodeProps } from './appNode.types';
@@ -273,7 +273,7 @@ function AppCalendarSection({ fill, days, buckets, isWeek, anchor, todayKey, exp
                 >
                     <span
                         className={`text-[11px] tabular-nums self-end ${key === todayKey ? 'font-bold' : ''}`}
-                        style={{ color: key === todayKey ? 'var(--app-primary)' : (inMonth ? 'var(--text-secondary)' : 'var(--text-muted)') }}
+                        style={{ color: key === todayKey ? PRIMARY_TEXT : (inMonth ? 'var(--text-secondary)' : 'var(--text-muted)') }}
                     >
                         {day.getDate()}
                     </span>

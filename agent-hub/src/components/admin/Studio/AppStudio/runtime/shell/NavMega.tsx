@@ -6,6 +6,7 @@ import { usePortalDocument } from '@/components/shared/portalRoot';
 import AppIcon from '@/components/icons/AppIcon';
 import type { NavGroup, NavModel, NavScreen } from './navModel';
 import type { NavigateFn } from '../actionRunner/runnerContext';
+import { PRIMARY_TEXT } from '../styleResolver.constants';
 
 /**
  * NavMega — the top bar whose GROUPS open a panel (nav.style 'mega').
@@ -44,7 +45,7 @@ const LINK_CLS = 'inline-flex items-center gap-1.5 px-3 text-sm font-medium self
 
 function linkStyle(isActive: boolean) {
     return isActive
-        ? { color: 'var(--app-primary)', boxShadow: 'inset 0 -2px 0 var(--app-primary)' }
+        ? { color: PRIMARY_TEXT, boxShadow: 'inset 0 -2px 0 var(--app-primary)' }
         : { color: 'var(--text-secondary)' };
 }
 
@@ -101,7 +102,7 @@ function MegaPanel({ group, screenId, onPick, panelRef }: MegaPanelProps) {
                                     <span className="min-w-0">
                                         <span
                                             className="block text-sm font-medium truncate"
-                                            style={{ color: isActive ? 'var(--app-primary)' : 'var(--text-primary)' }}
+                                            style={{ color: isActive ? PRIMARY_TEXT : 'var(--text-primary)' }}
                                         >
                                             {screen.name}
                                         </span>

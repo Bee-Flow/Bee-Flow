@@ -9,8 +9,10 @@
  * The example is DATA: freeformTopic.test.js compiles the source with the repo's compiler, runs
  * the stylesheet through the block sanitiser (nothing removed), cleans the block, builds it
  * through the builder tools on a draft with an orders table and validates the definition, and
- * checks that every --bf-* variable the text names is one the frame really sets.
+ * checks that every --bf-* variable and bf-* helper class the text names is one the frame really has.
  */
+
+import { FRAME_HELPER_CLASSES, FRAME_THEME_KEYS } from '../../shared/blockTemplate/frame.mjs';
 
 /** Stand-ins for the ids a build reads from its own tool results. */
 export const FREEFORM_TABLE = '<tbl>';
@@ -60,10 +62,11 @@ type Props = {
   orders?: Order[];
   openCount?: number;
   userName?: string;
-  emit: (event: string, value?: unknown) => unknown;
+  emit: (event: string, value?: unknown) => Promise<{ ok: boolean }>;
 };
 
 const money = (n?: number) => (typeof n === 'number' ? n.toLocaleString(undefined, { style: 'currency', currency: 'EUR' }) : '');
+const today = new Date().toISOString().slice(0, 10);
 
 export default function OpenOrders({ orders = [], openCount = 0, userName = '', emit }: Props) {
   const [query, setQuery] = useState('');
@@ -74,8 +77,8 @@ export default function OpenOrders({ orders = [], openCount = 0, userName = '', 
   async function markDone(id: string) {
     setPending(id);
     setFailed(null);
-    const result = (await emit('markDone', { id })) as { ok?: boolean } | undefined;
-    if (result && result.ok === false) setFailed(id);
+    const { ok } = await emit('markDone', { id });
+    if (!ok) setFailed(id);
     setPending(null);
   }
 
@@ -84,22 +87,23 @@ export default function OpenOrders({ orders = [], openCount = 0, userName = '', 
       <header className="hero">
         <p className="hello">Good day{userName ? ', ' + userName.split(' ')[0] : ''}</p>
         <h1><span className="count">{openCount}</span> open orders</h1>
-        <input className="search" type="search" placeholder="Search a customer" value={query}
-          onChange={(e) => setQuery(e.target.value)} aria-label="Search a customer" />
+        <label className="bf-sr" htmlFor="order-search">Search a customer</label>
+        <input id="order-search" className="bf-input search" type="search" placeholder="Search a customer"
+          value={query} onChange={(e) => setQuery(e.target.value)} />
       </header>
-      {shown.length === 0 ? <p className="empty">Nothing open{query ? ' for this search' : ''}.</p> : (
+      {shown.length === 0 ? <p className="bf-muted">Nothing open{query ? ' for this search' : ''}.</p> : (
         <ul className="grid">
           {shown.map((o) => (
-            <li key={o.id} className="card">
+            <li key={o.id} className="bf-card card">
               <strong>{o.customer || 'Unnamed customer'}</strong>
               <span className="total">{money(o.total)}</span>
-              {o.due ? <span className="due">Due {o.due}</span> : null}
+              {o.due ? <span className={o.due < today ? 'bf-pill late' : 'bf-pill'}>Due {o.due}</span> : null}
               {failed === o.id ? <span className="error" role="alert">Could not save. Try again.</span> : null}
               <div className="actions">
-                <button className="primary" disabled={pending === o.id} onClick={() => markDone(o.id)}>
+                <button className="bf-btn bf-btn--primary" disabled={pending === o.id} onClick={() => markDone(o.id)}>
                   {pending === o.id ? 'Saving…' : 'Mark done'}
                 </button>
-                <button className="ghost" onClick={() => emit('openOrder', { id: o.id })}>Details</button>
+                <button className="bf-btn bf-btn--ghost" onClick={() => emit('openOrder', { id: o.id })}>Details</button>
               </div>
             </li>
           ))}
@@ -110,24 +114,21 @@ export default function OpenOrders({ orders = [], openCount = 0, userName = '', 
 }
 `;
 
+/** The example's own stylesheet: the hero and the layout. Buttons, the input, the cards and the pills are the frame's helper classes. */
 export const FREEFORM_CSS = [
-    '.band { font-family: var(--bf-font); color: var(--bf-text); padding: 32px; display: grid; gap: 24px; }',
-    '.hero { padding: 32px; border-radius: var(--bf-radius); color: var(--bf-primary-contrast); background: linear-gradient(135deg, var(--bf-primary), var(--bf-accent)); box-shadow: var(--bf-shadow-lg); display: grid; gap: 8px; }',
+    '.band { display: grid; gap: calc(var(--bf-space) * 6); padding: calc(var(--bf-space) * 8); }',
+    '.hero { display: grid; gap: calc(var(--bf-space) * 2); padding: calc(var(--bf-space) * 8); border-radius: var(--bf-radius); color: var(--bf-primary-contrast); background: linear-gradient(135deg, var(--bf-primary), var(--bf-accent)); box-shadow: var(--bf-shadow-lg); }',
     '.hello { margin: 0; opacity: 0.85; }',
     '.hero h1 { margin: 0; font-family: var(--bf-font-heading); font-size: 28px; line-height: 1.1; }',
     '.count { font-size: 56px; margin-right: 8px; }',
-    '.search { max-width: 360px; padding: 10px 14px; border-radius: var(--bf-radius); border: 1px solid transparent; background: var(--bf-surface); color: var(--bf-text); font: inherit; }',
-    '.grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }',
-    '.card { display: grid; gap: 6px; padding: 16px; border-radius: var(--bf-radius); background: var(--bf-surface); border: 1px solid var(--bf-border); box-shadow: var(--bf-shadow); }',
+    '.search { max-width: 360px; }',
+    '.grid { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--bf-space) * 4); grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }',
+    '.card { display: grid; gap: 6px; justify-items: start; }',
     '.total { font-size: 22px; font-weight: 600; }',
-    '.due, .empty { color: var(--bf-text-muted); }',
+    '.late { background: var(--bf-warning); color: var(--bf-text); }',
     '.error { color: var(--bf-danger); }',
-    '.actions { display: flex; gap: 8px; margin-top: 8px; }',
-    'button { font: inherit; padding: 8px 12px; border-radius: var(--bf-radius); cursor: pointer; border: 1px solid var(--bf-border); background: transparent; color: var(--bf-text); }',
-    'button.primary { background: var(--bf-primary); color: var(--bf-primary-contrast); border-color: transparent; }',
-    'button.ghost:hover { background: var(--bf-primary-soft); }',
-    'button[disabled] { opacity: 0.6; cursor: default; }',
-    '@media (max-width: 640px) { .band, .hero { padding: 16px; } .count { font-size: 40px; } }',
+    '.actions { display: flex; gap: calc(var(--bf-space) * 2); margin-top: 8px; }',
+    '@media (max-width: 640px) { .band, .hero { padding: calc(var(--bf-space) * 4); } .count { font-size: 40px; } }',
 ].join('\n');
 
 /** JSON with bare keys, as the catalogue writes shapes. */
@@ -143,8 +144,9 @@ export function renderFreeformTopic(): string {
         'FREE-FORM SURFACES: a react_block draws a band, a showpiece or a whole screen as your own React UI when the catalog would make it generic. The user never sees the code; data and writes stay governed.',
         'USE IT FOR: a hero or landing band, a bespoke header over a dashboard, custom cards, a custom list or visual, a whole custom screen. KEEP ON THE CATALOG: forms with several fields (validation, required fields, field rules), tables people sort and filter, per-field permissions, and whatever the user should tweak in the inspector. Small controls inside a block (search, "Mark done", a rating, a quick add) are fine.',
         'RULES: data comes in ONLY through block.inputs (bindings, resolved for the viewer under their access); writes, navigation, variables and toasts go out ONLY through emit(name, value) to an action wired in block.events, which reads value (value.id, value.<field>). No fetch, no storage, no import but react. Never vh inside the block: size a tall block with the node\'s height knob (heightMode "vh"). Never inside a list, kanban or repeater template: draw the whole list in one block. About three per screen. A public screen lets anonymous visitors run every wired event: wire only actions that are safe there. The phone app does not draw it: for an app meant for phones, say so.',
-        'LOOK: the frame cannot see the app\'s CSS; use the --bf-* variables (they follow light and dark): --bf-primary, --bf-primary-contrast, --bf-primary-soft, --bf-accent, --bf-surface, --bf-background, --bf-text, --bf-text-muted, --bf-border, --bf-danger, --bf-shadow, --bf-shadow-lg, --bf-radius, --bf-font, --bf-font-heading. The stylesheet takes @media, @supports and @container, no @keyframes or @font-face, url() only data:image.',
-        'PENDING: emit returns a promise that settles with { ok } once the wired action has finished; await it to show "Saving…" and an error when ok is false.',
+        `LOOK: the frame cannot see the app's CSS; use the --bf-* variables (they follow light and dark): ${FRAME_THEME_KEYS.map((key) => `--bf-${key}`).join(', ')}. --bf-space is the spacing step (calc(var(--bf-space) * 4)); --bf-success, --bf-warning and --bf-danger are the status colours; the app's body and heading fonts are loaded (--bf-font, --bf-font-heading). The stylesheet takes @media, @supports and @container, no @keyframes or @font-face, url() only data:image.`,
+        `HELPERS: ${FRAME_HELPER_CLASSES.map((name) => `.${name}`).join(', ')} are ready-made buttons (primary, ghost), a text input, a card, a status pill, muted text and screen-reader-only text, drawn from those variables; your own css overrides them, so use them for the plain parts and write css only for what is yours (here the hero and the layout).`,
+        'PENDING: emit returns a promise of { ok } that never rejects; ok is true once the wired action has finished, false when it failed, was refused or declined, is not wired, or runs in the editor. Await it to show "Saving…" and an error line when ok is false.',
         'THE CALLS, in order:',
         `1. app_set_action {actions:[{action:<markDone>},{action:<openOrder>}]}, one batch; read the two new ids from its result. markDone: ${lit(FREEFORM_ACTIONS.markDone)}. openOrder: ${lit(FREEFORM_ACTIONS.openOrder)}.`,
         '2. app_add_section {screenId, style:{padding:0}}, then app_add_components {parentId:<that section>, components:[{type:"react_block", style:{span:12}}]} (a screen with maxWidth "full" takes it edge to edge).',

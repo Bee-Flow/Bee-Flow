@@ -39,6 +39,8 @@
 
 .app-band {
     color: var(--app-band-on);
+    /* The band's brand colour is already chosen to read on the band, whatever the host theme is. */
+    --app-primary-lift: 0%;
 }
 
 .app-band > * {
@@ -56,6 +58,7 @@
     --border-color: color-mix(in oklab, var(--app-band-on) 28%, transparent);
     --app-hairline: color-mix(in oklab, var(--app-band-on) 20%, transparent);
     --app-primary: var(--app-band-brand);
+    --app-primary-text: var(--app-band-brand);
     --app-primary-contrast: var(--app-band-fill);
     --app-primary-soft: color-mix(in oklab, var(--app-band-on) 16%, transparent);
     /* The call to action of a band is an ink button: the one fill that always stands out on it. */
@@ -65,7 +68,8 @@
 }
 
 /* High contrast: the borders inside a band are the full ink, as they are the full text colour there. */
-html[data-theme="high-contrast"] .app-band > * {
+html[data-theme="high-contrast"] .app-band > *,
+html[data-contrast="high"] .app-band > * {
     --border-subtle: var(--app-band-on);
     --border-default: var(--app-band-on);
     --border-color: var(--app-band-on);

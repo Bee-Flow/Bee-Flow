@@ -14,7 +14,17 @@
  * deterministic where the system clipboard is async and permission-gated.
  */
 
-import { collectIds, deepClone, findNode, insertNode, reIdSubtree, subtreeIds } from './ops';
+import {
+    NODE_ACTION_LISTS,
+    NODE_EVENTS,
+    collectIds,
+    deepClone,
+    findNode,
+    insertNode,
+    nodeWithoutAction,
+    reIdSubtree,
+    subtreeIds,
+} from './ops';
 import type { AppDefinition, AppNode } from './types';
 
 export const CLIPBOARD_KIND = 'appstudio/nodes';
@@ -89,6 +99,51 @@ export function serializeNodes(
     return { kind: CLIPBOARD_KIND, version: 1, nodes };
 }
 
+/** Every action id one node refers to, through its event slots and the six action surfaces. */
+function actionIdsOf(node: AppNode, into: Set<string>): void {
+    const add = (id: unknown) => {
+        if (typeof id === 'string' && id) into.add(id);
+    };
+    for (const ev of NODE_EVENTS) {
+        const slot: unknown = node[ev];
+        if (Array.isArray(slot)) slot.forEach(add);
+        else add(slot);
+    }
+    const props = (node.props && typeof node.props === 'object' ? node.props : {}) as Record<string, unknown>;
+    const lists = NODE_ACTION_LISTS.flatMap((key) => (Array.isArray(props[key]) ? (props[key] as unknown[]) : []));
+    const columns = Array.isArray(props.columns) ? (props.columns as unknown[]) : [];
+    for (const e of [...lists, ...columns]) add((e as { actionId?: unknown } | null)?.actionId);
+    add(props.addRowActionId);
+}
+
+/**
+ * A copied subtree for a definition whose actions are `actions`: every
+ * reference to an action that is not there is dropped, the way removeAction
+ * would have done it (port of withoutUnknownActions in state/nodeActionRefs.ts).
+ */
+function withoutUnknownActions(root: AppNode, actions: Record<string, unknown> | null | undefined): AppNode {
+    const known = actions && typeof actions === 'object' ? actions : {};
+    const used = new Set<string>();
+    const collect = (n: AppNode) => {
+        actionIdsOf(n, used);
+        (n.children || []).forEach(collect);
+    };
+    collect(root);
+    let out = root;
+    for (const id of used) {
+        if (id in known) continue;
+        const strip = (n: AppNode): AppNode => {
+            const self = nodeWithoutAction(n, id);
+            const kids = self.children;
+            if (!Array.isArray(kids)) return self;
+            const children = kids.map(strip);
+            return children.some((c, i) => c !== kids[i]) ? { ...self, children } : self;
+        };
+        out = strip(out);
+    }
+    return out;
+}
+
 /**
  * Paste a payload into a section. Returns { def, newIds }; the same def and no
  * ids when nothing valid was pasted. Never throws.
@@ -106,7 +161,7 @@ export function pasteNodes<D extends AppDefinition>(
     // Re-id every subtree up front against one growing set, so two pasted
     // subtrees cannot collide with each other or with the definition.
     const taken = collectIds(def);
-    const clones = nodes.map((node) => reIdSubtree(node, taken));
+    const clones = nodes.map((node) => withoutUnknownActions(reIdSubtree(node, taken), def.actions));
 
     let out = def;
     let at = Number.isInteger(index) ? (index as number) : undefined;

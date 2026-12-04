@@ -13,6 +13,14 @@ export const ROLE_COLORS: Record<string, string> = {
     info: '#0ea5e9',
 };
 
+/**
+ * The app primary as the colour of TEXT (a link, a ghost or outline button, an active tab, a tinted
+ * heading). On a dark ground the primary a theme picks for fills is often too dark to read as text
+ * (app-tokens.css lifts it there: --app-primary-text); solid fills keep --app-primary itself.
+ * The fallback is the primary, so a host without the variable draws what it always did.
+ */
+export const PRIMARY_TEXT = 'var(--app-primary-text, var(--app-primary))';
+
 export const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 // radius knob: null inherits the theme radius; 'full' is the pill shape.

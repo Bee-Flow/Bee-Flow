@@ -10,6 +10,10 @@
 
 'use strict';
 
+// The variables a custom_block frame receives: FRAME_THEME_KEYS of shared/blockTemplate/frame.mjs,
+// typed out (a spec stays plain data); builderPrompt/freeformTopic.test.js pins the list.
+const VARIABLES = '--bf-primary, --bf-primary-contrast, --bf-primary-soft, --bf-accent, --bf-background, --bf-surface, --bf-text, --bf-text-muted, --bf-border, --bf-success, --bf-warning, --bf-danger, --bf-shadow, --bf-shadow-lg, --bf-radius, --bf-space, --bf-font, --bf-font-heading';
+
 const CONTRACT = [
     'Free-form HTML and CSS without script, drawn in a sealed frame.',
     'Use it for a static showpiece the catalogue would make generic (a bespoke card, a band, a diagram, a small chart) that needs no state of its own; for interaction with state (search, pending buttons) use react_block. Keep forms, sortable tables and per-field permissions on catalogue components.',
@@ -21,7 +25,8 @@ const CONTRACT = [
     'A formula sees ONLY the inputs: block.inputs is { name: <binding> }, any binding kind (records, record, aggregate, formula, static…), resolved by the app for the current viewer. It cannot read variables, currentUser or records by itself: pass each as an input.',
     'Interaction: <button data-emit="pick" data-value="row.id">…</button> raises the event "pick"; block.events is { pick: "<actionId>" } and the action reads the data-value result as `value`. In the editor and in a screenshot no action runs.',
     'Pictures: draw them as inline svg, or as a data:image/… background in css. A block cannot show an uploaded file or an address.',
-    'css: a stylesheet for this block alone (same rules as the app stylesheet, url() only with data:image/…). The app\'s look is there as CSS variables: --bf-primary, --bf-primary-contrast, --bf-primary-soft, --bf-accent, --bf-background, --bf-surface, --bf-text, --bf-text-muted, --bf-border, --bf-success, --bf-warning, --bf-danger, --bf-shadow, --bf-radius, --bf-font, --bf-font-heading; html[data-appearance="dark"] marks a dark app.',
+    `css: a stylesheet for this block alone (same rules as the app stylesheet, url() only with data:image/…). The app\'s look is there as CSS variables: ${VARIABLES}; html[data-appearance="dark"] marks a dark app.`,
+    'No script, no helper classes (those are react_block only) and no fonts are loaded into this frame: --bf-font and --bf-font-heading name the app\'s fonts and fall back to a system font where the device lacks them.',
     'Height follows the content (24..4000 px); set the `height` style knob for a fixed box that scrolls.',
     'Example: block { "template": "<ul class=\\"list\\"><li data-each=\\"rows as r\\"><strong>{{ r.name }}</strong> <button data-emit=\\"pick\\" data-value=\\"r.id\\">Open</button></li></ul>", "css": ".list{list-style:none;padding:0}li{padding:8px;border-bottom:1px solid var(--bf-border)}", "inputs": { "rows": { "kind": "records", "tableId": "tbl_…" } }, "events": { "pick": "act_…" } }.',
 ].join(' ');

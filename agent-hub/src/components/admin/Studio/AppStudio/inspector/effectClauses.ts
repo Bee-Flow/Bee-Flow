@@ -1,7 +1,7 @@
 import type { ActionStep } from '../flow/stepCatalog';
 
 /** A sentence names this many steps; the rest is counted, not described. */
-export const MAX_CLAUSES = 4;
+const MAX_CLAUSES = 4;
 
 /** One thing an action does: a step, or null for an id that points at no action. */
 export type Item = ActionStep | null;

@@ -19,6 +19,11 @@ const { validateAppDefinition } = require('../../../validate');
 const { SECTION_STYLE_KNOBS, SECTION_STYLE_DEFAULTS, STYLE_KNOBS, KEY_MARKS, SCHEMA_VERSION_BASE } = specs;
 const LATE = ['marginTop', 'marginBottom', 'shadow', 'borderWidth', 'borderSides', 'borderColor', 'backgroundColor', 'backgroundImage', 'backgroundFit', 'backgroundOverlay'];
 
+/**
+ * @param {Record<string, unknown>} sectionStyle
+ * @param {Array<Record<string, unknown>>} [children]
+ * @param {Record<string, unknown>} [theme]
+ */
 function appWith(sectionStyle, children = [{ id: 'cmp_sec0001', type: 'heading', props: { text: 'Hello', level: 2 }, style: { span: 12 } }], theme = { primary: '#0F766E' }) {
     return {
         schemaVersion: 2,

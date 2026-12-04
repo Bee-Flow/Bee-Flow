@@ -1,5 +1,6 @@
 import useTranslation from '@/hooks/useTranslation';
 import type { NodeProps } from './appNode.types';
+import { PRIMARY_TEXT } from '../styleResolver.constants';
 
 /** App Studio runtime — 'heading'. Spec: server/appStudio/componentSpecs.js. */
 
@@ -44,7 +45,7 @@ export default function AppHeading({ node }: NodeProps<{ text?: string; level?: 
                 className={`${LEVEL_CLASSES[lvl]} break-words app-heading--tinted bfa-heading__root`}
                 style={{
                     background: 'var(--app-primary-soft)',
-                    color: 'var(--app-primary)',
+                    color: PRIMARY_TEXT,
                     borderRadius: 'var(--app-radius, 8px)',
                     padding: '0.125em 0.5em',
                     width: 'fit-content',

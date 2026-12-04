@@ -15,10 +15,11 @@ export interface AutomaticRow {
 }
 
 /** "When a row is added to Requests": a record trigger names its table and the changes it listens to. */
-function recordHeading(trigger: { tableId?: unknown; on?: unknown }, t: TranslateFn, tableName: (id?: string | null) => string | null): string {
-    const id = typeof trigger.tableId === 'string' ? trigger.tableId : null;
+function recordHeading(trigger: object, t: TranslateFn, tableName: (id?: string | null) => string | null): string {
+    const { tableId, on: events } = trigger as { tableId?: unknown; on?: unknown };
+    const id = typeof tableId === 'string' ? tableId : null;
     const table = (id && tableName(id)) || t(`${NS}.auto_table_fallback`, 'a table');
-    const on = Array.isArray(trigger.on) ? trigger.on : [];
+    const on = Array.isArray(events) ? events : [];
     if (on.length === 1 && on[0] === 'create') return t(`${NS}.auto_record_create`, 'When a row is added to {table}', { table });
     if (on.length === 1 && on[0] === 'update') return t(`${NS}.auto_record_update`, 'When a row in {table} is changed', { table });
     if (on.length === 1 && on[0] === 'delete') return t(`${NS}.auto_record_delete`, 'When a row is deleted from {table}', { table });
@@ -26,7 +27,7 @@ function recordHeading(trigger: { tableId?: unknown; on?: unknown }, t: Translat
 }
 
 /** What one screen runs by itself: its `onOpen` slot and its timers. */
-function screenRows(screen: AppDefinition['screens'][number], t: TranslateFn): AutomaticRow[] {
+function screenRows(screen: NonNullable<AppDefinition['screens']>[number], t: TranslateFn): AutomaticRow[] {
     const rows: AutomaticRow[] = [];
     const screenName = screen.name || t('app_studio.screens.untitled', 'Screen');
     const open = (screen.events as { onOpen?: unknown } | undefined)?.onOpen;

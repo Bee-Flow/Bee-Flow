@@ -16,6 +16,21 @@
  */
 
 .app-shell,
+.app-runtime,
+.app-grid {
+    /*
+     * The primary as the colour of TEXT (styleResolver.constants.ts PRIMARY_TEXT). On a dark ground
+     * the primaries an author picks for fills (a dark teal, red, sky) fall under 4.5:1, so there the
+     * text moves --app-primary-lift (40%) of the way to white; the light scheme keeps the primary
+     * itself. light-dark() reads the colour scheme of the element that uses it, which is the host
+     * theme's for an 'auto' app and the app's own for a pinned one. Declared on every scope that can
+     * carry its own --app-primary, because the variable is substituted where it is declared.
+     * A design.dark palette and the bold bands bring their own colours and set the lift to 0%.
+     */
+    --app-primary-text: light-dark(var(--app-primary), color-mix(in srgb, var(--app-primary), white var(--app-primary-lift, 40%)));
+}
+
+.app-shell,
 .app-runtime {
     /* hairline + surface ladder (consumed by surface variants and A3 polish) */
     --app-hairline: color-mix(in srgb, var(--border-default) 45%, transparent);
@@ -46,12 +61,13 @@
  * outside the app is untouched. `appearance: 'auto'` (the default) matches
  * neither selector and keeps following the host theme — identity preserved.
  *
- * The high-contrast host is exempt: accessibility beats app branding. A section with its own
+ * The high-contrast host is exempt (both spellings of it: the legacy `data-theme="high-contrast"` and
+ * `data-contrast="high"` on a light or dark theme): accessibility beats app branding. A section with its own
  * appearance (section.theme, schema 3) is an .app-grid carrying the same attribute.
  */
-html:not([data-theme="high-contrast"]) .app-shell[data-app-appearance="dark"],
-html:not([data-theme="high-contrast"]) .app-runtime[data-app-appearance="dark"],
-html:not([data-theme="high-contrast"]) .app-grid[data-app-appearance="dark"] {
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-shell[data-app-appearance="dark"],
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-runtime[data-app-appearance="dark"],
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-grid[data-app-appearance="dark"] {
     --bg-primary: #0f0f13;
     --bg-secondary: #16161d;
     --bg-tertiary: #1e1e28;
@@ -67,11 +83,20 @@ html:not([data-theme="high-contrast"]) .app-grid[data-app-appearance="dark"] {
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
     --user-bubble-bg: #2a2a36;
     --user-bubble-fg: #f8fafc;
+    /* Status colours: the ink is the text colour on a status chip and flips with the ground. */
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #ef4444;
+    --info: #3b82f6;
+    --success-ink: #34d399;
+    --warning-ink: #fbbf24;
+    --error-ink: #f87171;
+    --info-ink: #93c5fd;
 }
 
-html:not([data-theme="high-contrast"]) .app-shell[data-app-appearance="light"],
-html:not([data-theme="high-contrast"]) .app-runtime[data-app-appearance="light"],
-html:not([data-theme="high-contrast"]) .app-grid[data-app-appearance="light"] {
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-shell[data-app-appearance="light"],
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-runtime[data-app-appearance="light"],
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-grid[data-app-appearance="light"] {
     --bg-primary: #fafafa;
     --bg-secondary: #f3f3f3;
     --bg-tertiary: #e5e5e5;
@@ -87,6 +112,25 @@ html:not([data-theme="high-contrast"]) .app-grid[data-app-appearance="light"] {
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
     --user-bubble-bg: #e8e8ee;
     --user-bubble-fg: #0f172a;
+    --success: #059669;
+    --warning: #d97706;
+    --error: #dc2626;
+    --info: #3b82f6;
+    --success-ink: #0b7a5a;
+    --warning-ink: #8a5a00;
+    --error-ink: #b91c1c;
+    --info-ink: #1d4ed8;
+}
+
+/*
+ * A dialog the app opens is portaled out of the app root into a host that carries the app's theme
+ * (AppPortalScope.tsx). The shared dialog paints its panel with the platform's own surface token,
+ * which a pinned appearance does not re-declare, so the panel follows the app's card colour there:
+ * the text inside it already follows the app's.
+ */
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-portal-scope[data-app-appearance="dark"],
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-portal-scope[data-app-appearance="light"] {
+    --ui-bg-surface: var(--bg-card);
 }
 
 /*
@@ -113,7 +157,9 @@ html:not([data-theme="high-contrast"]) .app-grid[data-app-appearance="light"] {
 
 /* High-contrast host: elevation degrades to rings — never invisible depth. */
 html[data-theme="high-contrast"] .app-shell,
-html[data-theme="high-contrast"] .app-runtime {
+html[data-theme="high-contrast"] .app-runtime,
+html[data-contrast="high"] .app-shell,
+html[data-contrast="high"] .app-runtime {
     --app-shadow-1: 0 0 0 1px var(--border-default);
     --app-shadow-2: 0 0 0 2px var(--border-default);
     --app-shadow-3: 0 0 0 2px var(--border-default);
@@ -181,7 +227,7 @@ html[data-theme="high-contrast"] .app-runtime {
 
 .app-nav-item[data-active] {
     background: var(--app-primary-soft);
-    color: var(--app-primary);
+    color: var(--app-primary-text, var(--app-primary));
     box-shadow: inset 2px 0 0 var(--app-primary);
 }
 
@@ -270,7 +316,7 @@ html[data-theme="high-contrast"] .app-runtime {
     margin-top: 0.05rem;
     border-radius: calc(var(--app-radius, 8px) * 0.75);
     background: color-mix(in srgb, var(--app-primary) 10%, transparent);
-    color: var(--app-primary);
+    color: var(--app-primary-text, var(--app-primary));
 }
 
 .app-nav-mega-chevron {
@@ -347,7 +393,7 @@ button.app-file-card:hover {
     height: 2rem;
     border-radius: calc(var(--app-radius, 8px) * 0.75);
     background: color-mix(in srgb, var(--app-primary) 10%, transparent);
-    color: var(--app-primary);
+    color: var(--app-primary-text, var(--app-primary));
 }
 
 /* ── Markdown code block ───────────────────────────────────────────────── */
@@ -396,30 +442,36 @@ button.app-file-card:hover {
 .app-design--surface-elevated [data-app-screen-kind="dashboard"],
 .app-design--surface-soft.app-runtime[data-app-screen-kind="dashboard"],
 .app-design--surface-elevated.app-runtime[data-app-screen-kind="dashboard"] {
-    background: var(--bg-secondary);
+    background: var(--app-canvas, var(--bg-secondary));
 }
 
 /*
  * SURFACE COMPONENTS — stat tiles and cards. They carry stable hooks and no
  * styling of their own; a design variant is what gives them a real surface.
+ *
+ * Exactly one surface is painted. A default card's grid cell is already an .app-surface (the rules
+ * above give that cell the variant's fill, edge and shadow), so the card root inside it paints
+ * nothing; only a root whose cell paints none (a stat tile, a card with background 'none') gets
+ * the fill, padding and shadow here. A card with a look or variant (flat, outlined, raised, ...)
+ * is painted by that look on the cell (AppCard.css, AppCardVariants.css) and is left alone, so
+ * flat and outlined mean what they say. The root is the cell's direct child in the run view and
+ * one wrapper below it on the editor canvas.
  */
-.app-design--surface-soft .app-stat,
-.app-design--surface-soft .app-card,
-.app-design--surface-elevated .app-stat,
-.app-design--surface-elevated .app-card {
+:is(.app-design--surface-soft, .app-design--surface-elevated) .app-node:not(.app-surface) > :is(.app-stat, .app-card:not([class*="app-card--"])),
+:is(.app-design--surface-soft, .app-design--surface-elevated) .app-node:not(.app-surface) > div > :is(.app-stat, .app-card:not([class*="app-card--"])) {
     background: var(--bg-card);
     border-radius: var(--app-radius, 8px);
     padding: calc(4px * var(--app-space, 1) * 3);
     box-shadow: var(--app-shadow-1);
 }
 
-.app-design--surface-elevated .app-stat,
-.app-design--surface-elevated .app-card {
+.app-design--surface-elevated .app-node:not(.app-surface) > :is(.app-stat, .app-card:not([class*="app-card--"])),
+.app-design--surface-elevated .app-node:not(.app-surface) > div > :is(.app-stat, .app-card:not([class*="app-card--"])) {
     box-shadow: var(--app-shadow-2);
 }
 
-.app-design--surface-flat .app-stat,
-.app-design--surface-flat .app-card {
+.app-design--surface-flat .app-node:not(.app-surface) > :is(.app-stat, .app-card:not([class*="app-card--"])),
+.app-design--surface-flat .app-node:not(.app-surface) > div > :is(.app-stat, .app-card:not([class*="app-card--"])) {
     background: var(--bg-secondary);
     border-radius: var(--app-radius, 8px);
     padding: calc(4px * var(--app-space, 1) * 3);

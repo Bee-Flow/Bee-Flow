@@ -42,7 +42,7 @@ interface EditCanvasFrameProps {
     /** The one scroller of the edit canvas (selection marquee, build camera, section lookup). */
     surfaceRef: RefObject<HTMLDivElement | null>;
     definition: AppDefinition | null;
-    screenId: string | null;
+    screenId: string | null | undefined;
     appId: string | null;
     previewRole: string | null;
     /** The 'View as' user: the shell's user menu shows them, as in the Preview. */

@@ -5,17 +5,15 @@
  * compiles with the repo's compiler, its stylesheet loses nothing in the block sanitiser, the
  * block cleans without findings, and the whole example builds through the builder tools on a
  * draft with an orders table and validates without errors. Every --bf-* variable the topic and
- * the react_block / custom_block entries name is one the frame really sets (FRAME_VARIABLES of
- * agent-hub …/customBlock/blockTheme.ts), and no .bf-* helper class is named unless the frame
- * defines it.
+ * the react_block / custom_block entries name is one the frame really sets, and every bf-* helper
+ * class one a sealed react_block frame defines (shared/blockTemplate/frame.mjs FRAME_THEME_KEYS and
+ * FRAME_HELPER_CLASSES; agent-hub frameDoc.test.ts holds SEALED_HELPER_CSS to the same list).
  *
  * Run: cd server && node --test appStudio/builderPrompt/freeformTopic.test.js
  */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 
 const topic = require('./freeformTopic.mts');
 const { compileReactSource } = require('../../stores/cms/reactBlock.mts');
@@ -26,8 +24,8 @@ const { emptyDefinition, COMPONENT_SPECS } = require('../componentSpecs');
 const { validateAppDefinition } = require('../validate');
 const { buildSystemPrompt } = require('../builderPrompt');
 const { askTopic } = require('./catalogDiet.mts');
+const { FRAME_THEME_KEYS, FRAME_HELPER_CLASSES } = require('../../shared/blockTemplate/frame.mjs');
 
-const BLOCK_THEME = path.join(__dirname, '../../../agent-hub/src/components/admin/Studio/AppStudio/runtime/components/customBlock/blockTheme.ts');
 
 /** Replace the topic's placeholder ids with real ones ({placeholder: id}), everywhere in a value. */
 function withIds(value, ids) {
@@ -92,10 +90,9 @@ test('the example builds through the tools in the order the topic gives, compile
     assert.deepEqual(warnings.filter((w) => String(w.code).startsWith('react_block.') || String(w.path).includes('props.block')), []);
 });
 
-test('every --bf-* variable the topic and the block entries name is one the frame sets; no .bf-* class is named', async () => {
-    const { FRAME_VARIABLES } = await import(pathToFileURL(BLOCK_THEME).href);
+test('every --bf-* variable and bf-* helper class the topic and the block entries name is one the frame has', () => {
     // The react frame adds two aliases of its own (AppReactBlock.tsx appFrameTheme).
-    const real = new Set([...FRAME_VARIABLES.map(([, name]) => name), '--bf-font-body', '--bf-text-secondary']);
+    const variables = new Set([...FRAME_THEME_KEYS.map((key) => `--bf-${key}`), '--bf-font-body', '--bf-text-secondary']);
     const texts = {
         topic: topic.renderFreeformTopic(),
         react_block: COMPONENT_SPECS.react_block.description,
@@ -104,9 +101,15 @@ test('every --bf-* variable the topic and the block entries name is one the fram
     for (const [where, text] of Object.entries(texts)) {
         const named = [...new Set(text.match(/--bf-[a-z-]+[a-z]/g) || [])];
         assert.ok(named.length > 5, `${where} names the look variables`);
-        for (const name of named) assert.ok(real.has(name), `${where} names ${name}, which the frame does not set`);
-        assert.deepEqual(text.match(/\.bf-[a-z]/g) || [], [], `${where} names a .bf-* helper class the frame does not define`);
+        for (const name of named) assert.ok(variables.has(name), `${where} names ${name}, which the frame does not set`);
+        assert.deepEqual(FRAME_THEME_KEYS.filter((key) => !named.includes(`--bf-${key}`)), [], `${where} names the whole variable list`);
+        // A class token (".bf-btn" in css, "bf-btn" in a className), never the tail of a --bf- variable.
+        const classes = new Set(text.match(/(?<![-\w])\.?bf-[a-z]+(?:-{1,2}[a-z]+)*/g)?.map((c) => c.replace(/^\./, '')) || []);
+        for (const name of classes) assert.ok(FRAME_HELPER_CLASSES.includes(name), `${where} names .${name}, which the frame does not define`);
+        if (where === 'custom_block') assert.equal(classes.size, 0, 'a custom_block frame has no helper classes');
+        else assert.deepEqual([...FRAME_HELPER_CLASSES].filter((name) => !classes.has(name)), [], `${where} names every helper class`);
     }
+    assert.ok(['bf-btn', 'bf-input', 'bf-card', 'bf-pill'].every((name) => topic.FREEFORM_SOURCE.includes(name)), 'the example uses the helpers');
 });
 
 test('the topic is served on request, the full prompt points at it, the core prompt does not', async () => {

@@ -11,7 +11,7 @@ import type { ActionStep } from './stepCatalog';
 /** The prefix of every phrase key; a phrase is `${PHRASE_PREFIX}${suffix}`. */
 export const PHRASE_PREFIX = 'studio_apps_effects.phrase_';
 
-export type PhraseParams = Record<string, string | number>;
+type PhraseParams = Record<string, string | number>;
 
 /** The wording a pick chose: a key of the kind's `texts` and the values for its placeholders. */
 export type PhrasePick = [suffix: string, params?: PhraseParams];
@@ -35,7 +35,7 @@ export interface StepPhrase {
 }
 
 /** A longer text is cut here, as describeAction cuts the text of a message. */
-export const PHRASE_TEXT_MAX = 24;
+const PHRASE_TEXT_MAX = 24;
 
 /**
  * The plain text a field holds, ready to quote: '' when it is empty, not text, or built from a

@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
+import AppPortalScope from '../AppPortalScope';
 import { useRuntime } from '../RuntimeContext';
 import { usePublishedUiState } from '../uiState';
 import { initialModalOpen } from '../initialUi';
@@ -142,6 +143,7 @@ export default function AppModal({ node, children }: NodeProps<ModalNodeProps>) 
                 header only renders when there is something in it, hence the
                 fallback title: a dialog with a close button and no heading
                 would be a bare X floating over the content. */}
+            <AppPortalScope open={open}>
             <Modal
                 open={open}
                 onClose={() => setOpen(false)}
@@ -163,6 +165,7 @@ export default function AppModal({ node, children }: NodeProps<ModalNodeProps>) 
             >
                 {grid}
             </Modal>
+            </AppPortalScope>
         </>
     );
 }

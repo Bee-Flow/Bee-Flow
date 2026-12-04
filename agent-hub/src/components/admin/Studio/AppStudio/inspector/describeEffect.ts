@@ -20,7 +20,7 @@ import { slotIds } from './eventSlots';
 
 const NS = 'studio_apps_effects';
 
-export type EffectState = 'empty' | 'single' | 'flow' | 'missing';
+type EffectState = 'empty' | 'single' | 'flow' | 'missing';
 
 export interface EffectDescription {
     text: string;

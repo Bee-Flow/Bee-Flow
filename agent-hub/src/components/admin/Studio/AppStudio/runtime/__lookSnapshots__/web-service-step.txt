@@ -31,6 +31,6 @@
               <span>
                 "Look up"
           <div class="app-node app-span-4 min-w-0" data-app-type="button" data-node-id="cmp_htpcan" style="grid-column: span 4 / span 4">
-            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary)">
+            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
               <span>
                 "Cancel order"

@@ -9,7 +9,7 @@
             <h1 class="break-words font-semibold text-2xl">
               "Operations"
           <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_opsrefresh" style="grid-column: span 3 / span 3; text-align: right">
-            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary)">
+            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
               <svg class="h-3.5 lucide lucide-refresh-cw w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <span>
                 "Refresh"
