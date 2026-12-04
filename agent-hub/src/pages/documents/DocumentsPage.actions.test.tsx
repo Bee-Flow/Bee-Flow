@@ -718,6 +718,24 @@ describe('the file on the right, by keyboard', () => {
     });
 });
 
+describe('a version opened from the row\'s list of versions', () => {
+    it('closed with Escape, the row shows its versions again, to step to another one', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
+        api.file.mockReturnValue(fileView());
+        renderPage();
+        const u = userEvent.setup();
+        const fileRowEl = await screen.findByTestId('library-row-f1');
+        await u.click(within(fileRowEl).getByTestId('file-row-expand'));
+        await u.click(await within(fileRowEl).findByRole('button', { name: /^Open version 2 of Jaarrekening.docx/ }));
+        await screen.findByTestId('side-file-panel');
+        await u.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByTestId('side-file-panel')).not.toBeInTheDocument());
+        const again = await screen.findByTestId('library-row-f1');
+        await waitFor(() => expect(within(again).getByTestId('file-row-expand')).toHaveAttribute('aria-expanded', 'true'));
+        expect(within(again).getByRole('button', { name: /^Open version 1 of Jaarrekening.docx/ })).toBeInTheDocument();
+    });
+});
+
 describe('the file on the right, in the address', () => {
     it('opening puts it in the address, Back closes it on the same page, and a link to it opens it', async () => {
         const view = renderPage();
