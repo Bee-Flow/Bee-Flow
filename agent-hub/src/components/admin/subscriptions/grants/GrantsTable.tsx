@@ -1,6 +1,6 @@
 import { CalendarPlus, Copy, Trash2 } from 'lucide-react';
 import DataTable, { TABLE_FOLDED_ONLY, TableCell, TableRow } from '@/components/shared/DataTable';
-import IconButton from '@/components/shared/IconButton';
+import { IconButton } from '@/ui/IconButton';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Badge, type BadgeTone } from '../ui/Badge';
 import { useSortedRows, type SortableColumnDef } from '../ui/useSortedRows';
@@ -37,11 +37,11 @@ function GrantActions({ g, onCopy, onExtend, onRevoke }: { g: Grant } & Omit<Gra
     const { t } = useTranslation();
     return (
         <div className="inline-flex shrink-0 items-center gap-1">
-            {g.blob && <IconButton size="sm" ariaLabel={t('admin_subscriptions.grants_copy_blob', 'Copy blob')} onClick={() => onCopy(g.blob)}><Copy /></IconButton>}
+            {g.blob && <IconButton icon={Copy} size="sm" label={t('admin_subscriptions.grants_copy_blob', 'Copy blob')} onClick={() => onCopy(g.blob)} />}
             {g.refreshStatus !== 'revoked' && (
                 <>
-                    <IconButton size="sm" ariaLabel={t('admin_subscriptions.grants_extend', 'Extend expiry')} onClick={() => onExtend(g.id, g.expiresAt)}><CalendarPlus /></IconButton>
-                    <IconButton size="sm" variant="danger" ariaLabel={t('admin_subscriptions.grants_revoke', 'Revoke')} onClick={() => onRevoke(g)}><Trash2 /></IconButton>
+                    <IconButton icon={CalendarPlus} size="sm" label={t('admin_subscriptions.grants_extend', 'Extend expiry')} onClick={() => onExtend(g.id, g.expiresAt)} />
+                    <IconButton icon={Trash2} size="sm" label={t('admin_subscriptions.grants_revoke', 'Revoke')} onClick={() => onRevoke(g)} />
                 </>
             )}
         </div>
@@ -71,10 +71,10 @@ export function GrantsTable({ grants, onCopy, onExtend, onRevoke }: GrantsTableP
             renderCard={(g) => (
                 <div className="flex w-full min-w-0 items-center gap-3">
                     <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] text-[var(--text-primary)]">
-                            {isServerLicense(g) ? <span className="italic text-[var(--text-tertiary)]">{t('admin_subscriptions.grants_server_license', 'Server license')}</span> : (g.organizationName || g.organizationId)}
+                        <div className="truncate text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]">
+                            {isServerLicense(g) ? <span className="italic text-[var(--ui-text-muted)]">{t('admin_subscriptions.grants_server_license', 'Server license')}</span> : (g.organizationName || g.organizationId)}
                         </div>
-                        <div className="mt-0.5 text-[11px] capitalize text-[var(--text-tertiary)]">{g.tier} · {fmtDate(g.expiresAt)}</div>
+                        <div className="mt-0.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] capitalize text-[var(--ui-text-muted)]">{g.tier} · {fmtDate(g.expiresAt)}</div>
                     </div>
                     <Badge tone={STATUS_TONE[g.refreshStatus] || 'neutral'} size="sm">{g.refreshStatus}</Badge>
                     <GrantActions g={g} onCopy={onCopy} onExtend={onExtend} onRevoke={onRevoke} />
@@ -82,20 +82,20 @@ export function GrantsTable({ grants, onCopy, onExtend, onRevoke }: GrantsTableP
             )}
             renderRow={(g) => (
                 <TableRow columns={columns}>
-                    <TableCell column={org} className="text-[13px] text-[var(--text-primary)]">
+                    <TableCell column={org} className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]">
                         <div className="truncate">
                             {isServerLicense(g)
-                                ? <span className="italic text-[var(--text-tertiary)]">{t('admin_subscriptions.grants_server_license', 'Server license')}</span>
+                                ? <span className="italic text-[var(--ui-text-muted)]">{t('admin_subscriptions.grants_server_license', 'Server license')}</span>
                                 : (g.organizationName || g.organizationId)}
                         </div>
                         {/* The notes column folds first; its text moves under the name. */}
-                        {g.metadata?.admin_notes && <div className={`${TABLE_FOLDED_ONLY[1180]} truncate text-[11px] text-[var(--text-tertiary)]`}>{g.metadata.admin_notes}</div>}
+                        {g.metadata?.admin_notes && <div className={`${TABLE_FOLDED_ONLY[1180]} truncate text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]`}>{g.metadata.admin_notes}</div>}
                     </TableCell>
-                    <TableCell column={tier} className="capitalize text-[var(--text-secondary)]">{g.tier}</TableCell>
+                    <TableCell column={tier} className="capitalize text-[var(--ui-text-muted)]">{g.tier}</TableCell>
                     <TableCell column={status}><Badge tone={STATUS_TONE[g.refreshStatus] || 'neutral'} size="sm">{g.refreshStatus}</Badge></TableCell>
-                    <TableCell column={issued} className="tabular-nums text-[var(--text-tertiary)]">{fmtDate(g.issuedAt)}</TableCell>
-                    <TableCell column={expires} className="tabular-nums text-[var(--text-tertiary)]">{fmtDate(g.expiresAt)}</TableCell>
-                    <TableCell column={notes} className="truncate text-[var(--text-secondary)]">
+                    <TableCell column={issued} className="tabular-nums text-[var(--ui-text-muted)]">{fmtDate(g.issuedAt)}</TableCell>
+                    <TableCell column={expires} className="tabular-nums text-[var(--ui-text-muted)]">{fmtDate(g.expiresAt)}</TableCell>
+                    <TableCell column={notes} className="truncate text-[var(--ui-text-muted)]">
                         <span title={g.metadata?.admin_notes || ''}>{g.metadata?.admin_notes || '—'}</span>
                     </TableCell>
                     <TableCell column={actions}>

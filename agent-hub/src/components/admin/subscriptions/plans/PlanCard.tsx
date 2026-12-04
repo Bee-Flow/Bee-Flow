@@ -1,11 +1,12 @@
-import { Building2, Users, Star, Pencil, Trash2, CreditCard, TrendingUp, Loader2, Cloud } from 'lucide-react';
+import { Building2, Users, Star, Pencil, Trash2, CreditCard, TrendingUp, Cloud } from 'lucide-react';
 import type { PlanRecord } from './usePlanForm';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { CURRENCY_SYMBOL } from '../constants';
 import { Badge } from '../ui/Badge';
 import { Card } from '../ui/Card';
-import IconButton from '@/components/shared/IconButton';
 import { StatRow, StatGrid } from '../ui/StatRow';
 
 interface PlanCardProps {
@@ -28,9 +29,9 @@ export function PlanCard({ plan, onEdit, onDelete, onSyncStripe, syncing }: Plan
     return (
         <Card className="flex flex-col" hover>
             {/* Header: badges */}
-            <div className="flex items-start justify-between gap-2 mb-3">
+            <div className="mb-3 flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 mb-1.5">
+                    <div className="mb-2 flex flex-wrap items-center gap-1.5">
                         <Badge tone={isConsumer ? 'success' : 'sky'} icon={isConsumer ? Users : Building2} size="sm">
                             {isConsumer ? t('admin_subscriptions.plan_card_consumer', 'Consumer') : t('admin_subscriptions.plan_card_org', 'Org')}
                         </Badge>
@@ -50,8 +51,8 @@ export function PlanCard({ plan, onEdit, onDelete, onSyncStripe, syncing }: Plan
                             <Badge tone="sky" icon={Cloud} size="sm">{t('admin_subscriptions.plan_card_nc_only', 'Nextcloud only')}</Badge>
                         )}
                     </div>
-                    <h3 className="text-[15px] font-bold text-[var(--text-primary)] leading-tight truncate">{plan.name}</h3>
-                    {plan.tagline && <div className="mt-0.5 text-[11.5px] text-[var(--text-tertiary)] line-clamp-1">{plan.tagline}</div>}
+                    <h3 className="truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]" title={plan.name}>{plan.name}</h3>
+                    {plan.tagline && <div className={cx('mt-0.5 line-clamp-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{plan.tagline}</div>}
                 </div>
             </div>
 
@@ -59,28 +60,28 @@ export function PlanCard({ plan, onEdit, onDelete, onSyncStripe, syncing }: Plan
             <div className="mb-4">
                 {metered ? (
                     <div className="flex items-baseline gap-2">
-                        <TrendingUp className="w-5 h-5 self-center text-[var(--success-ink)]" />
-                        <span className="text-[22px] font-extrabold text-[var(--success-ink)] leading-none">
+                        <TrendingUp className="size-5 self-center text-[var(--ui-success)]" />
+                        <span className="text-[length:var(--ui-text-2xl)] font-semibold leading-[var(--ui-leading-2xl)] text-[var(--ui-text)]">
                             {t('admin_subscriptions.plan_card_payg', 'PAYG · +{percent}%', { percent: Number(plan.markup_percent ?? 0).toFixed((plan.markup_percent as number) % 1 === 0 ? 0 : 1) })}
                         </span>
-                        <span className="text-[11.5px] text-[var(--text-tertiary)]">{t('admin_subscriptions.plan_card_metered', 'metered / {interval}', { interval: plan.billing_interval || t('admin_subscriptions.plan_card_month', 'month') })}</span>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_subscriptions.plan_card_metered', 'metered / {interval}', { interval: plan.billing_interval || t('admin_subscriptions.plan_card_month', 'month') })}</span>
                     </div>
                 ) : plan.price != null ? (
                     <div className="flex items-baseline gap-2">
-                        <span className="text-[26px] font-extrabold text-[var(--text-primary)] leading-none">{sym}{plan.price.toFixed(2)}</span>
-                        <span className="text-[12px] text-[var(--text-tertiary)]">/ {perSeat ? t('admin_subscriptions.plan_card_seat_month', 'seat / month') : (plan.billing_interval || t('admin_subscriptions.plan_card_month', 'month'))}</span>
+                        <span className="text-[length:var(--ui-text-3xl)] font-semibold tabular-nums leading-[var(--ui-leading-3xl)] text-[var(--ui-text)]">{sym}{plan.price.toFixed(2)}</span>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>/ {perSeat ? t('admin_subscriptions.plan_card_seat_month', 'seat / month') : (plan.billing_interval || t('admin_subscriptions.plan_card_month', 'month'))}</span>
                         {(plan.trial_days as number) > 0 && (
                             <Badge tone="success" size="sm" className="ml-auto">{t('admin_subscriptions.plan_card_trial_days', '{days}d trial', { days: plan.trial_days })}</Badge>
                         )}
                     </div>
                 ) : (
-                    <div className="text-[14px] font-semibold text-[var(--text-tertiary)]">{t('admin_subscriptions.plan_card_free_internal', 'Free / Internal')}</div>
+                    <div className={cx('font-semibold text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_subscriptions.plan_card_free_internal', 'Free / Internal')}</div>
                 )}
             </div>
 
             {/* Description */}
             {plan.description && (
-                <p className="mb-3 text-[12px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">{plan.description}</p>
+                <p className={cx('mb-3 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{plan.description}</p>
             )}
 
             {/* Key limits — cost cap + capacity */}
@@ -95,18 +96,17 @@ export function PlanCard({ plan, onEdit, onDelete, onSyncStripe, syncing }: Plan
             {isPaid && (
                 <div className="mb-3">
                     {plan.stripe_price_id ? (
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--success-ink)]">
-                            <CreditCard className="w-3.5 h-3.5" />
+                        <span className={cx('inline-flex items-center gap-1.5 font-medium text-[var(--ui-text)]', TEXT_SM)}>
+                            <CreditCard className="size-4 text-[var(--ui-success)]" aria-hidden="true" />
                             {t('admin_subscriptions.plan_card_synced', 'Stripe synced')}
                         </span>
                     ) : (
                         <Button
                             variant="secondary"
                             size="sm"
-                            icon={syncing ? Loader2 : CreditCard}
+                            icon={CreditCard}
                             onClick={onSyncStripe}
                             busy={syncing}
-                            className={syncing ? '[&>svg]:animate-spin' : ''}
                         >
                             {syncing ? t('admin_subscriptions.plan_card_syncing', 'Syncing…') : t('admin_subscriptions.plan_card_sync', 'Sync to Stripe')}
                         </Button>
@@ -115,11 +115,11 @@ export function PlanCard({ plan, onEdit, onDelete, onSyncStripe, syncing }: Plan
             )}
 
             {/* Actions */}
-            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-[var(--border-default)]">
+            <div className="mt-auto flex items-center gap-2 border-t border-[var(--ui-border)] pt-3">
                 <Button variant="secondary" icon={Pencil} onClick={onEdit} className="flex-1">
                     {t('admin_subscriptions.plan_card_edit', 'Edit')}
                 </Button>
-                <IconButton variant="danger" ariaLabel={t('admin_subscriptions.plan_card_delete', 'Delete plan')} onClick={onDelete}><Trash2 /></IconButton>
+                <IconButton icon={Trash2} label={t('admin_subscriptions.plan_card_delete', 'Delete plan')} onClick={onDelete} />
             </div>
         </Card>
     );

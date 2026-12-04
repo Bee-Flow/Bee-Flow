@@ -3805,11 +3805,6 @@
       "count": 1
     }
   },
-  "src/components/admin/modules/ModuleCard.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/admin/modules/ModuleDetailDrawer.tsx": {
     "complexity": {
       "count": 1
@@ -3819,9 +3814,6 @@
     }
   },
   "src/components/admin/modules/SideloadDialog.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -4023,14 +4015,6 @@
   },
   "src/components/admin/org/userManagement/RoleModal.tsx": {
     "jsx-a11y/label-has-associated-control": {
-      "count": 1
-    }
-  },
-  "src/components/admin/org/userManagement/UserModal.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -4787,9 +4771,6 @@
   "src/components/admin/subscriptions/audit/AuditView.tsx": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/components/admin/subscriptions/grants/GrantWizard.tsx": {
@@ -4816,9 +4797,6 @@
     }
   },
   "src/components/admin/subscriptions/orgs/OrgsView.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -8626,14 +8604,6 @@
   },
   "src/components/support/SupportDrawer.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/support/SupportThreadList.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
   },

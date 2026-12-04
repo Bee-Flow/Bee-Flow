@@ -1,10 +1,13 @@
-import { Check } from 'lucide-react';
 import { FEATURE_OPTIONS } from '../constants';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { Checkbox } from '@/ui/fields';
 
 /**
  * Reproduces the original FeatureCheckboxes semantics:
  *   selected.length === 0  →  ALL features allowed
  *   selected               →  explicit allow-list
+ *
+ * Each feature is a kit checkbox in a tile the whole of which is its label.
  */
 interface FeatureChipGridProps {
     selected?: string[];
@@ -27,27 +30,23 @@ export function FeatureChipGrid({ selected = [], onChange }: FeatureChipGridProp
     };
 
     return (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {FEATURE_OPTIONS.map(f => {
                 const on = allOn || selected.includes(f.id);
                 return (
-                    <button
+                    <label
                         key={f.id}
-                        type="button"
-                        onClick={() => toggle(f.id)}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12.5px] font-medium border transition-colors ${
+                        className={cx(
+                            'flex h-[var(--ui-height-control)] min-w-0 cursor-pointer items-center gap-2 rounded-[var(--ui-radius-md)] border px-3 transition-colors',
                             on
-                                ? 'border-[color-mix(in_srgb,var(--success)_40%,transparent)] bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success-ink)]'
-                                : 'bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
-                        }`}
+                                ? 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-selected)] text-[var(--ui-text)]'
+                                : 'border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]',
+                            TEXT_MD,
+                        )}
                     >
-                        <span className={`w-4 h-4 rounded inline-flex items-center justify-center border ${
-                            on ? 'border-[var(--success-ink)] bg-[color-mix(in_srgb,var(--success)_22%,transparent)] text-[var(--success-ink)]' : 'border-[var(--border-default)]'
-                        }`}>
-                            {on && <Check className="w-3 h-3" />}
-                        </span>
-                        <span className="truncate">{f.label}</span>
-                    </button>
+                        <Checkbox checked={on} onChange={() => toggle(f.id)} />
+                        <span className="truncate" title={f.label}>{f.label}</span>
+                    </label>
                 );
             })}
         </div>

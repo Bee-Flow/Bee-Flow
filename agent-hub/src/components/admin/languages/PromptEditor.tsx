@@ -1,5 +1,6 @@
 import { Check, Copy } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import AiTranslateControl, { AiTranslateResult } from './AiTranslateControl';
 import { LANGUAGES_API } from './useLanguages';
@@ -9,8 +10,9 @@ import { getLanguages, sendLanguagesJson } from '@/api/languages';
 import { logger } from '@/utils/logger';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import SaveStatus from '@/components/shared/SaveStatus';
-import { SECONDARY_BTN } from '@/components/shared/adminUi';
-import Button from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { FIELD } from '@/ui/fields';
 import ProgressFill from './ProgressFill';
 
 /** GET /api/languages/:locale/prompts */
@@ -39,15 +41,15 @@ function PromptList({ data, translations, selectedPrompt, onSelect }: PromptList
     const labels = data.labels || {};
     const stats = data.stats || {};
     return (
-        <div className="w-56 shrink-0 border rounded-xl overflow-y-auto border-[var(--border-default)] bg-[var(--bg-secondary)] [scrollbar-width:thin]">
-            <div className="p-2 border-b border-[var(--border-default)]">
-                <span className="text-xs font-medium text-[var(--text-muted)]">
+        <div className="w-56 shrink-0 overflow-y-auto rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] [scrollbar-width:thin]">
+            <div className="border-b border-[var(--ui-border)] px-3 py-2">
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('admin_languages.prompt_stats', '{translated} / {total} translated', { translated: stats.translated || 0, total: stats.total || 0 })}
                 </span>
             </div>
             {Object.entries(data.categories || {}).map(([cat, ids]) => (
-                <div key={cat}>
-                    <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">{cat}</div>
+                <div key={cat} className="p-1">
+                    <div className={cx('px-2 pb-1 pt-2 font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{cat}</div>
                     {ids.map(id => {
                         const active = selectedPrompt === id;
                         return (
@@ -56,13 +58,17 @@ function PromptList({ data, translations, selectedPrompt, onSelect }: PromptList
                                 type="button"
                                 onClick={() => onSelect(id)}
                                 aria-current={active ? 'true' : undefined}
-                                className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 transition-colors ${active ? 'bg-[var(--bg-tertiary)] font-medium text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'}`}
+                                className={cx(
+                                    'flex h-8 w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-2 text-left transition-colors',
+                                    active ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]',
+                                    TEXT_MD, FOCUS_RING_INSET,
+                                )}
                             >
-                                <span className="truncate flex-1">{labels[id] || id}</span>
+                                <span className="flex-1 truncate">{labels[id] || id}</span>
                                 {translations[id] ? (
-                                    <Check className="w-3 h-3 shrink-0 text-[var(--success-ink)]" aria-hidden="true" />
+                                    <Check className="size-4 shrink-0 text-[var(--ui-success)]" aria-hidden="true" />
                                 ) : (
-                                    <span className="w-1.5 h-1.5 rounded-full shrink-0 opacity-40 bg-[var(--text-muted)]" aria-hidden="true" />
+                                    <span className="size-1.5 shrink-0 rounded-full bg-[var(--ui-text-subtle)] opacity-60" aria-hidden="true" />
                                 )}
                             </button>
                         );
@@ -88,49 +94,60 @@ interface PromptSideBySideProps {
 function PromptSideBySide({ locale, label, defaultText, editText, setEditText, saveState, savedAt, onSave }: PromptSideBySideProps) {
     const { t } = useTranslation();
     return (
-        <div className="flex-1 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between mb-2 shrink-0">
-                <h4 className="text-sm font-semibold text-[var(--text-primary)]">{label}</h4>
+        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{label}</h3>
                 <div className="flex items-center gap-2">
                     <SaveStatus saveState={saveState} lastSavedAt={savedAt} onRetry={onSave} />
-                    <button
-                        type="button"
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={Copy}
                         onClick={() => setEditText(defaultText)}
-                        className={SECONDARY_BTN}
                         title={t('admin_languages.copy_default_title', 'Copy English default into editor')}
                     >
-                        <Copy className="w-3 h-3" aria-hidden="true" /> {t('admin_languages.copy_default', 'Copy Default')}
-                    </button>
-                    <Button size="sm" onClick={onSave} busy={saveState === 'saving'}>
+                        {t('admin_languages.copy_default', 'Copy Default')}
+                    </Button>
+                    <Button variant="primary" size="sm" onClick={onSave} busy={saveState === 'saving'}>
                         {t('admin_languages.save', 'Save')}
                     </Button>
                 </div>
             </div>
 
-            <div className="flex-1 flex gap-3 overflow-hidden min-h-0">
-                {/* Default (read-only) */}
-                <div className="flex-1 flex flex-col overflow-hidden">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider mb-1 px-1 text-[var(--text-muted)]">{t('admin_languages.english_default', 'English Default')}</div>
+            <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+                <PromptColumn
+                    label={t('admin_languages.english_default', 'English Default')}
+                    count={t('admin_languages.chars', '{n} chars', { n: defaultText.length })}
+                >
                     <textarea
                         value={defaultText}
                         readOnly
-                        className="flex-1 w-full px-3 py-2 rounded-lg border text-xs font-mono resize-none border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-secondary)] outline-none [scrollbar-width:thin]"
+                        className={cx(FIELD, 'h-auto w-full flex-1 resize-none bg-[var(--ui-bg-subtle)] py-2 font-mono text-[var(--ui-text-muted)] [scrollbar-width:thin]')}
                     />
-                    <div className="text-[10px] mt-1 px-1 text-[var(--text-muted)]">{t('admin_languages.chars', '{n} chars', { n: defaultText.length })}</div>
-                </div>
-
-                {/* Translation (editable) */}
-                <div className="flex-1 flex flex-col overflow-hidden">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider mb-1 px-1 text-[var(--text-muted)]">{t('admin_languages.translation_locale', 'Translation ({locale})', { locale: locale.toUpperCase() })}</div>
+                </PromptColumn>
+                <PromptColumn
+                    label={t('admin_languages.translation_locale', 'Translation ({locale})', { locale: locale.toUpperCase() })}
+                    count={t('admin_languages.chars', '{n} chars', { n: editText.length })}
+                >
                     <textarea
                         value={editText}
                         onChange={e => setEditText(e.target.value)}
                         placeholder={t('admin_languages.enter_translation', 'Enter translation...')}
-                        className="flex-1 w-full px-3 py-2 rounded-lg border text-xs font-mono resize-none border-[var(--border-default)] focus:border-[var(--accent-primary)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none [scrollbar-width:thin]"
+                        className={cx(FIELD, 'h-auto w-full flex-1 resize-none py-2 font-mono [scrollbar-width:thin]')}
                     />
-                    <div className="text-[10px] mt-1 px-1 text-[var(--text-muted)]">{t('admin_languages.chars', '{n} chars', { n: editText.length })}</div>
-                </div>
+                </PromptColumn>
             </div>
+        </div>
+    );
+}
+
+/** One side of the side-by-side: a quiet label, the text area, its length. */
+function PromptColumn({ label, count, children }: { label: string; count: string; children: ReactNode }) {
+    return (
+        <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
+            <div className={cx('font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{label}</div>
+            {children}
+            <div className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>{count}</div>
         </div>
     );
 }
@@ -209,17 +226,16 @@ export default function PromptEditor({ locale }: { locale: string }) {
         onReload: fetchData,
     });
 
-    if (!data) return <div className="flex items-center justify-center h-full text-[var(--text-muted)]">{t('common.loading', 'Loading...')}</div>;
+    if (!data) return <div className={cx('flex h-full items-center justify-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('common.loading', 'Loading...')}</div>;
 
     const stats = data.stats || {};
 
     return (
-        <div className="h-full flex flex-col overflow-hidden p-4">
-            {/* Stats bar with AI Translate */}
+        <div className="flex h-full flex-col gap-3 overflow-hidden pt-4">
             {locale !== 'en' && (
-                <div className="flex items-center gap-3 mb-3 shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center gap-4">
                     <ProgressFill percent={pct(stats.translated, stats.total)} />
-                    <span className="text-xs font-medium shrink-0 text-[var(--text-secondary)]">
+                    <span className={cx('shrink-0 tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {stats.translated || 0} / {stats.total || 0} ({pct(stats.translated, stats.total)}%)
                     </span>
                     <AiTranslateControl tier={ai.tier} onTierChange={ai.setTier} onTranslate={ai.run} translating={ai.translating} missing={stats.missing} />
@@ -227,8 +243,7 @@ export default function PromptEditor({ locale }: { locale: string }) {
             )}
             <AiTranslateResult result={ai.result} />
 
-            {/* Main content */}
-            <div className="flex-1 flex overflow-hidden gap-3 min-h-0">
+            <div className="flex min-h-0 flex-1 gap-4 overflow-hidden">
                 <PromptList data={data} translations={translations} selectedPrompt={selectedPrompt} onSelect={setSelectedPrompt} />
                 {selectedPrompt ? (
                     <PromptSideBySide
@@ -242,8 +257,8 @@ export default function PromptEditor({ locale }: { locale: string }) {
                         onSave={handleSave}
                     />
                 ) : (
-                    <div className="flex-1 flex items-center justify-center text-[var(--text-muted)]">
-                        <p className="text-sm">{t('admin_languages.select_prompt', 'Select a prompt to translate')}</p>
+                    <div className="flex flex-1 items-center justify-center text-[var(--ui-text-muted)]">
+                        <p className={cx('m-0', TEXT_MD)}>{t('admin_languages.select_prompt', 'Select a prompt to translate')}</p>
                     </div>
                 )}
             </div>

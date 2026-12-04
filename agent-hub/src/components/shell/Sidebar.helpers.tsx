@@ -10,16 +10,27 @@ import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
 import StudioRail from '../admin/Studio/StudioRail';
+import AdminPanel from './sidebar/AdminPanel';
 import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
-/** The sides of the switch: Chat always, Studio for someone who builds. */
+/** The sides of the switch: Chat always, Studio for someone who builds, Admin for someone who may open the dashboard. */
 export function workspaceSides(p: ResolvedSidebarProps, s: SidebarState): WorkspaceSide[] {
     const studio = studioEntry(p, s);
     return [
         { key: 'chats', onSelect: () => p.onNavigate('agents') },
         ...(studio ? [{ key: 'studio' as const, onSelect: studio.onOpen }] : []),
+        ...(hasAdminSide(p, s) ? [{ key: 'admin' as const, onSelect: () => p.onNavigate('admin') }] : []),
     ];
+}
+
+/**
+ * The Admin side: whoever may open the dashboard (the profile menu's row asks the same), not on a phone (the dashboard
+ * is not offered there) and not in Simple Mode (the rule of the search's admin place). On an admin page it is there
+ * in Simple Mode too: a dashboard opened by its address has its menu, and the lit half says where you are.
+ */
+function hasAdminSide(p: ResolvedSidebarProps, s: SidebarState): boolean {
+    return s.canOpenDashboard && !p.isMobile && (!s.simpleMode || p.currentPage === 'admin');
 }
 
 /** The switch in the header of the open menu, or null for someone with one side. */
@@ -28,9 +39,39 @@ export function headerSwitch(p: ResolvedSidebarProps, s: SidebarState): React.Re
     return sides.length > 1 ? <WorkspaceSwitch t={s.t} value={currentWorkspace(p, s)} sides={sides} layout="header" /> : null;
 }
 
-/** The side on screen: Studio on a Studio page (for someone who has it), else Chat. */
+/** The side on screen: Studio on a Studio page (for someone who has it), Admin on an admin page (likewise), else Chat. */
 export function currentWorkspace(p: ResolvedSidebarProps, s: SidebarState): Workspace {
-    return showsStudioPanel(p, s) ? 'studio' : 'chats';
+    if (showsStudioPanel(p, s)) return 'studio';
+    return showsAdminPanel(p, s) ? 'admin' : 'chats';
+}
+
+/** An admin page, for someone the dashboard opens for: anyone else gets its refusal beside the Chat menu. */
+function showsAdminPanel(p: ResolvedSidebarProps, s: SidebarState): boolean {
+    return p.currentPage === 'admin' && hasAdminSide(p, s);
+}
+
+/** The panel of the side on screen when it is Studio's or Admin's (null: none at all), or undefined for Chat's. */
+export function workspacePanel(p: ResolvedSidebarProps, s: SidebarState, slots: { footer?: React.ReactNode } = {}) {
+    const studio = studioPanel(p, s, slots);
+    return studio === undefined ? adminPanel(p, s, slots) : studio;
+}
+
+/**
+ * The admin menu's panel, or undefined when the side on screen is not Admin. The sidebar draws the frame; the menu
+ * itself is the dashboard's, put in the panel's slot through a portal (sidebar/AdminMenuSlot).
+ */
+function adminPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { footer?: React.ReactNode } = {}) {
+    if (!showsAdminPanel(p, s)) return undefined;
+    return (
+        <AdminPanel
+            t={s.t}
+            sides={headerSwitch(p, s)}
+            isMobile={p.isMobile}
+            onCollapse={p.isMobile ? p.onClose : p.toggleSidebar}
+            onOpenSearch={p.onOpenSearch}
+            footer={slots.footer}
+        />
+    );
 }
 
 function showsStudioPanel(p: ResolvedSidebarProps, s: SidebarState): boolean {
@@ -72,7 +113,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
  *   canSeeStudio — someone who never had Studio does not get its panel either; a deep link to a section they may
  *     open still renders it, with the panel they know beside it.
  */
-export function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { footer?: React.ReactNode } = {}) {
+function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { footer?: React.ReactNode } = {}) {
     const { access } = s;
     if (!showsStudioPanel(p, s)) return undefined;
     if (s.studioMenuHidden) return null;

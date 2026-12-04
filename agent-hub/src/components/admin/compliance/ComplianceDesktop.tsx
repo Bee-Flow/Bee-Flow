@@ -6,8 +6,11 @@
  * FILL_INSET) draws the page header and insets this panel by the header's
  * padding, so the rail lines up under the page title and the header's last
  * button keeps its distance from the window edge. This frame draws no padding
- * of its own, or the inset doubles. Inside sits one bordered surface: the
- * section rail (ComplianceRail) beside the section header and its page.
+ * of its own, or the inset doubles. Inside: the section rail (ComplianceRail),
+ * a second-level menu on the page's own surface with a hairline between it and
+ * the page (lighter than the admin menu beside it, like the inner navigation
+ * of Settings), then the section header and its page. No box around the two:
+ * the pages draw their own cards, and a card never sits in a card.
  *
  * The rail is 300px. Where the frame's own width drops under 48rem (an 800px
  * window, or a small laptop with the dashboard rail open) it would squeeze the
@@ -20,8 +23,10 @@ import { Menu } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
+import { IconButton } from '@/ui/IconButton';
+import { tabId, tabPanelId } from '@/ui/Tabs';
 import ComplianceRail from './ComplianceRail';
-import ComplianceHeader, { type HubHeaderCtx } from './ComplianceHeader';
+import ComplianceHeader, { SECTION_TABS_PREFIX, type HubHeaderCtx } from './ComplianceHeader';
 import MobileRailList from './mobile/MobileRailList';
 import type { Section } from './sections';
 import type { CheckRecord } from './pages/framework/checkSort';
@@ -66,9 +71,9 @@ export default function ComplianceDesktop({ active, section, currentTab, setTab,
     const select = (id: string) => { setDrawerOpen(false); navigate(id); };
 
     return (
-        <div className="@container/chub h-full min-h-0" data-testid="compliance-desktop">
-            <div className="flex h-full min-h-0 overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-primary)]">
-                <aside className={`${RAIL_FOLD.rail} w-[300px] shrink-0 flex-col border-r border-[var(--border-default)] bg-[var(--bg-secondary)]`}
+        <div className="@container/chub flex h-full min-h-0 flex-col" data-testid="compliance-desktop">
+            <div className="mt-4 flex min-h-0 flex-1 overflow-hidden bg-[var(--ui-bg-surface)]">
+                <aside className={`${RAIL_FOLD.rail} w-[300px] shrink-0 flex-col border-r border-[var(--ui-border)]`}
                     aria-label={t('compliance_layout.sections', 'Compliance sections')} data-testid="compliance-rail-column">
                     <ComplianceRail
                         active={active}
@@ -90,7 +95,7 @@ export default function ComplianceDesktop({ active, section, currentTab, setTab,
                                 onBack={onBack || undefined} backLabel={onBack ? t('compliance.back_to_settings', 'Back to settings') : undefined} />
                         </div>
                     </div>
-                    <div className="@container/cpage min-h-0 flex-1 overflow-y-auto">{page}</div>
+                    <div className="@container/cpage min-h-0 flex-1 overflow-y-auto" {...sectionPanel(section, currentTab)}>{page}</div>
                 </div>
             </div>
             <Modal
@@ -103,7 +108,7 @@ export default function ComplianceDesktop({ active, section, currentTab, setTab,
                 label={t('compliance_layout.sections', 'Compliance sections')}
                 data-testid="compliance-section-drawer"
             >
-                <div className="h-full overflow-y-auto bg-[var(--bg-secondary)] p-3">
+                <div className="h-full overflow-y-auto bg-[var(--ui-bg-surface)] p-3">
                     <MobileRailList groups={DRAWER_GROUPS} withOverview showHeads counts={counts.counts} frameworks={frameworks}
                         active={active} onSelect={select} testId="compliance-section-drawer-list" />
                 </div>
@@ -119,22 +124,24 @@ interface SectionMenuButtonProps {
     t: Translate;
 }
 
-/** Below 48rem of frame width: the button that opens the section rail as a drawer, in the header's 48px strip. */
+/** The page's link to the section tab it shows, when the section header draws tabs. */
+function sectionPanel(section: Section, currentTab: string | null) {
+    if (!section.tabs.length || !currentTab) return {};
+    return { role: 'tabpanel', id: tabPanelId(SECTION_TABS_PREFIX, currentTab), 'aria-labelledby': tabId(SECTION_TABS_PREFIX, currentTab) };
+}
+
+/** Below 48rem of frame width: the button that opens the section rail as a drawer, in the header's 56 px row. */
 function SectionMenuButton({ open, onOpen, sectionLabel, t }: SectionMenuButtonProps) {
     return (
-        <div className={`${RAIL_FOLD.menu} h-12 shrink-0 items-center border-b border-[var(--border-default)] bg-[var(--bg-secondary)] pl-1.5`}>
-            <button
-                type="button"
+        <div className={`${RAIL_FOLD.menu} h-14 shrink-0 items-center border-b border-[var(--ui-border)] pl-2`} data-testid="compliance-section-menu-strip">
+            <IconButton
+                icon={Menu}
                 onClick={onOpen}
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                aria-label={t('compliance_layout.sections_current', 'Compliance sections: {section}', { section: sectionLabel })}
-                title={t('compliance_layout.sections', 'Compliance sections')}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                label={t('compliance_layout.sections_current', 'Compliance sections: {section}', { section: sectionLabel })}
                 data-testid="compliance-section-menu"
-            >
-                <Menu className="h-4 w-4" aria-hidden="true" />
-            </button>
+            />
         </div>
     );
 }

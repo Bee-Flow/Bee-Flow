@@ -46,8 +46,8 @@ export default function CeilingSection({ mode, isSuperAdmin, orgId, orgName, onC
         <div className="flex flex-col gap-8">
             {orgId ? (
                 <section className="flex flex-col gap-6" aria-label={t('admin.scope_org_named', 'Organisation: {name}', { name: orgName || orgId })}>
-                    <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-primary)]">
-                        <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <h3 className="m-0 flex items-center gap-2 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
+                        <Building2 className="size-4 shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                         {t('admin.scope_org_named', 'Organisation: {name}', { name: orgName || orgId })}
                     </h3>
                     {selfHosted ? null : <CloudCeilingEditor orgId={orgId} orgName={orgName} />}

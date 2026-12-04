@@ -20,10 +20,10 @@ function ConsumerLoginMethods({ settings, update }: Omit<SignupTogglesProps, 'en
     ];
     const methods = settings.consumerLoginMethods;
     return (
-        <div className="-mt-1 pt-1">
-            <div className="px-3 py-3 border border-t-0 border-[var(--border-default)] rounded-b-lg bg-[var(--bg-tertiary)]/70">
-                <p className="text-[12px] font-semibold text-[var(--text-secondary)] mb-2">{t('admin_subscriptions.access_login_methods', 'Allowed login methods')}</p>
-                <div className="flex flex-col gap-2 pl-1">
+        <div className="mb-3">
+            <div className="rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3">
+                <p className="mb-2 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium text-[var(--ui-text-subtle)]">{t('admin_subscriptions.access_login_methods', 'Allowed login methods')}</p>
+                <div className="flex flex-col gap-2">
                     {LOGIN_METHODS.map(m => (
                         <Checkbox
                             key={m.id}
@@ -34,8 +34,8 @@ function ConsumerLoginMethods({ settings, update }: Omit<SignupTogglesProps, 'en
                     ))}
                 </div>
                 {methods.length === 0 && (
-                    <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-[var(--error-ink)]">
-                        <AlertTriangle className="w-3 h-3" /> {t('admin_subscriptions.access_login_methods_min', 'At least one login method must be enabled.')}
+                    <p className="mt-2 inline-flex items-center gap-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-danger)]">
+                        <AlertTriangle className="size-3.5" aria-hidden="true" /> {t('admin_subscriptions.access_login_methods_min', 'At least one login method must be enabled.')}
                     </p>
                 )}
             </div>
@@ -47,8 +47,9 @@ function ConsumerLoginMethods({ settings, update }: Omit<SignupTogglesProps, 'en
 export default function SignupToggles({ settings, update, env }: SignupTogglesProps) {
     const { t } = useTranslation();
     return (
-        <Card className="space-y-3 !p-5 mb-4">
+        <Card padded={false} className="mb-6 divide-y divide-[var(--ui-border)] px-4">
             <Toggle
+                flat
                 checked={settings.allowOrgSignups}
                 onChange={v => update('allowOrgSignups', v)}
                 icon={Building2}
@@ -56,8 +57,9 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
                 description={t('admin_subscriptions.access_org_signups_desc', 'Allow users to register and create new organizations.')}
             />
 
-            <div className="rounded-lg overflow-hidden">
+            <div>
                 <Toggle
+                flat
                     checked={settings.allowConsumerSignups}
                     onChange={v => update('allowConsumerSignups', v)}
                     icon={Users}
@@ -68,6 +70,7 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
             </div>
 
             <Toggle
+                flat
                 checked={settings.waitlistEnabled}
                 onChange={v => update('waitlistEnabled', v)}
                 icon={Clock}
@@ -75,8 +78,9 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
                 description={t('admin_subscriptions.access_waitlist_mode_desc', 'Require admin approval for new account registrations. Invited users bypass the waitlist.')}
             />
 
-            <div className="rounded-lg overflow-hidden">
+            <div>
                 <Toggle
+                flat
                     checked={settings.emailVerificationEnabled}
                     onChange={v => update('emailVerificationEnabled', v)}
                     icon={MailCheck}
@@ -84,7 +88,7 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
                     description={t('admin_subscriptions.access_email_verify_desc', 'New password signups must confirm their email address via a link before they can log in. Invited and SSO users (already trusted) are exempt. The verification & welcome email text is configured under Languages → Email Templates.')}
                 />
                 {settings.emailVerificationEnabled && !env.serviceEmailConfigured && (
-                    <div className="-mt-1 pt-1">
+                    <div className="mb-3">
                         <Banner tone="warning" icon={AlertTriangle}>
                             {t('admin_subscriptions.access_email_unconfigured', 'Service Email is not configured, so verification can\'t be enforced: new accounts are created active until you set up a sender under Integrations → Email.')}
                         </Banner>
@@ -93,6 +97,7 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
             </div>
 
             <Toggle
+                flat
                 checked={settings.requireMfaForPasswordAccounts}
                 onChange={v => update('requireMfaForPasswordAccounts', v)}
                 icon={ShieldCheck}
@@ -101,6 +106,7 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
             />
 
             <Toggle
+                flat
                 checked={settings.connectorOnly}
                 onChange={v => update('connectorOnly', v)}
                 icon={Network}
@@ -109,9 +115,11 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
             />
 
             {settings.connectorOnly && (
-                <Banner tone="info" icon={Info}>
-                    {t('admin_subscriptions.access_connector_only_on', 'Connector-only mode is on: the toggles above are overridden for web signups. The “Create Account” button is hidden on the login page; users get accounts by opening Bee Flow inside Nextcloud, or via an invitation.')}
-                </Banner>
+                <div className="py-3">
+                    <Banner tone="info" icon={Info}>
+                        {t('admin_subscriptions.access_connector_only_on', 'Connector-only mode is on: the toggles above are overridden for web signups. The “Create Account” button is hidden on the login page; users get accounts by opening Bee Flow inside Nextcloud, or via an invitation.')}
+                    </Banner>
+                </div>
             )}
         </Card>
     );

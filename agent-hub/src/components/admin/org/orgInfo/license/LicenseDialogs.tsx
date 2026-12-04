@@ -1,18 +1,17 @@
-import { AlertTriangle, Loader2, Zap } from 'lucide-react';
 import { intervalLabel, planCurrencySymbol, useLicenseText } from './licenseShared';
 import type { BillingPlan, ChangePreview } from './licenseShared';
 import type { OrgSubscriptionState } from './useOrgSubscription';
-import Modal from '@/components/shared/Modal';
-import { buttonClass } from '@/components/shared/buttonClasses';
-
-const SECONDARY_BUTTON = buttonClass('secondary', 'md');
-const PANEL = 'w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 space-y-4';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Dialog } from '@/ui/Dialog';
 
 function PreviewRow({ label, value }: { label: string; value: string }) {
     return (
-        <div className="flex justify-between"><span className="text-[var(--text-muted)]">{label}</span><span className="font-semibold text-[var(--text-primary)]">{value}</span></div>
+        <div className="flex justify-between"><span className="text-[var(--ui-text-muted)]">{label}</span><span className="font-semibold text-[var(--ui-text)]">{value}</span></div>
     );
 }
+
+/** The cost lines: a tinted block inside the dialog, no second border. */
+const PREVIEW_BOX = cx('space-y-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-4', TEXT_MD);
 
 /** What the change costs today and from the next renewal on. */
 function ChangeCostPreview({ target, preview }: { target: BillingPlan; preview: ChangePreview }) {
@@ -22,7 +21,7 @@ function ChangeCostPreview({ target, preview }: { target: BillingPlan; preview: 
     if (preview.direction === 'downgrade') {
         const date = preview.effective ? fmtDate(preview.effective) : t('org.period_end', 'the end of this period');
         return (
-            <div className="rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] p-4 space-y-2 text-[13px]">
+            <div className={PREVIEW_BOX}>
                 <PreviewRow label={t('org.takes_effect', 'Takes effect')} value={date} />
                 <PreviewRow label={t('org.charge_today', 'Charge today')} value={`${sym}0.00`} />
                 <PreviewRow label={t('org.then', 'Then')} value={renewal} />
@@ -31,11 +30,11 @@ function ChangeCostPreview({ target, preview }: { target: BillingPlan; preview: 
     }
     const charge = Number(preview.proration_amount || 0);
     return (
-        <div className="rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] p-4 space-y-2 text-[13px]">
+        <div className={PREVIEW_BOX}>
             <PreviewRow label={t('org.prorated_charge_today', 'Prorated charge today')} value={`${sym}${charge.toFixed(2)}`} />
             <PreviewRow label={t('org.then', 'Then')} value={renewal} />
             {preview.per_seat && (preview.seat_quantity ?? 0) > 0 && (
-                <div className="flex justify-between text-[11px] pt-1 border-t border-[var(--border-subtle)]"><span className="text-[var(--text-muted)]">{preview.seat_quantity} {t('org.seats', 'seats')}</span><span className="text-[var(--text-muted)]">{t('org.billed_per_seat', 'billed per seat')}</span></div>
+                <div className={cx('flex justify-between border-t border-[var(--ui-border)] pt-2 text-[var(--ui-text-muted)]', TEXT_SM)}><span>{preview.seat_quantity} {t('org.seats', 'seats')}</span><span>{t('org.billed_per_seat', 'billed per seat')}</span></div>
             )}
         </div>
     );
@@ -44,76 +43,45 @@ function ChangeCostPreview({ target, preview }: { target: BillingPlan; preview: 
 type ChangeDialogProps = Pick<OrgSubscriptionState, 'setChangeTarget' | 'setChangePreview' | 'changeBusy' | 'handleConfirmChange'> & {
     target: BillingPlan;
     preview: ChangePreview;
-    labelId: string;
 };
 
 /**
- * Change-plan confirmation, through the shared Modal. Escape and the backdrop
- * close it, but not while its request is in flight.
+ * Change-plan confirmation, through the kit's Dialog. Escape and Cancel close
+ * it, but not while its request is in flight.
  */
-export function ChangePlanDialog({ target, preview, labelId, setChangeTarget, setChangePreview, changeBusy, handleConfirmChange }: ChangeDialogProps) {
+export function ChangePlanDialog({ target, preview, setChangeTarget, setChangePreview, changeBusy, handleConfirmChange }: ChangeDialogProps) {
     const { t } = useLicenseText();
     const isDown = preview.direction === 'downgrade';
     const close = () => { setChangeTarget(null); setChangePreview(null); };
     return (
-        <Modal
+        <Dialog
             open
             onClose={() => { if (!changeBusy) close(); }}
-            variant="bare"
-            size="md"
-            labelledBy={labelId}
+            title={`${isDown ? t('org.confirm_downgrade', 'Confirm downgrade') : t('org.confirm_upgrade', 'Confirm upgrade')} — ${target.name ?? ''}`}
+            cancelLabel={t('org.cancel', 'Cancel')}
+            primary={{ label: t('org.confirm', 'Confirm'), onClick: () => { void handleConfirmChange(); }, busy: changeBusy }}
         >
-            <div className={PANEL}>
-                <div className="flex items-center gap-2">
-                    <Zap className={`w-4 h-4 ${isDown ? 'text-[var(--text-muted)]' : 'text-[var(--accent-primary)]'}`} aria-hidden="true" />
-                    <h3 id={labelId} className="text-sm font-bold text-[var(--text-primary)]">
-                        {isDown ? t('org.confirm_downgrade', 'Confirm downgrade') : t('org.confirm_upgrade', 'Confirm upgrade')} — {target.name}
-                    </h3>
-                </div>
-                <ChangeCostPreview target={target} preview={preview} />
-                <div className="flex justify-end gap-2">
-                    <button onClick={close} disabled={changeBusy} className={SECONDARY_BUTTON}>
-                        {t('org.cancel', 'Cancel')}
-                    </button>
-                    <button onClick={handleConfirmChange} disabled={changeBusy} className={buttonClass(isDown ? 'secondary' : 'primary', 'md')}>
-                        {changeBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin inline" /> : t('org.confirm', 'Confirm')}
-                    </button>
-                </div>
-            </div>
-        </Modal>
+            <ChangeCostPreview target={target} preview={preview} />
+        </Dialog>
     );
 }
 
-type CancelDialogProps = Pick<OrgSubscriptionState, 'cancelBusy' | 'setShowCancelConfirm' | 'doCancelSubscription'> & { labelId: string };
+type CancelDialogProps = Pick<OrgSubscriptionState, 'cancelBusy' | 'setShowCancelConfirm' | 'doCancelSubscription'>;
 
 /** Cancel-subscription confirmation (in-app, not window.confirm). */
-export function CancelSubscriptionDialog({ labelId, cancelBusy, setShowCancelConfirm, doCancelSubscription }: CancelDialogProps) {
+export function CancelSubscriptionDialog({ cancelBusy, setShowCancelConfirm, doCancelSubscription }: CancelDialogProps) {
     const { t } = useLicenseText();
     return (
-        <Modal
+        <Dialog
             open
             onClose={() => { if (!cancelBusy) setShowCancelConfirm(false); }}
-            variant="bare"
-            size="md"
-            labelledBy={labelId}
+            title={t('org.cancel_subscription', 'Cancel subscription')}
+            cancelLabel={t('org.keep_subscription', 'Keep subscription')}
+            primary={{ label: t('org.cancel_subscription_confirm', 'Cancel subscription'), onClick: () => { void doCancelSubscription(); }, busy: cancelBusy, tone: 'danger' }}
         >
-            <div className={PANEL}>
-                <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-[var(--warning-ink)]" aria-hidden="true" />
-                    <h3 id={labelId} className="text-sm font-bold text-[var(--text-primary)]">{t('org.cancel_subscription', 'Cancel subscription')}</h3>
-                </div>
-                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                    {t('org.cancel_confirm_body', 'Cancel your subscription at the end of the current billing period? You keep full access until then, and no further payments will be taken.')}
-                </p>
-                <div className="flex justify-end gap-2">
-                    <button onClick={() => setShowCancelConfirm(false)} disabled={cancelBusy} className={SECONDARY_BUTTON}>
-                        {t('org.keep_subscription', 'Keep subscription')}
-                    </button>
-                    <button onClick={doCancelSubscription} disabled={cancelBusy} className={buttonClass('danger', 'md')}>
-                        {cancelBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin inline" /> : t('org.cancel_subscription_confirm', 'Cancel subscription')}
-                    </button>
-                </div>
-            </div>
-        </Modal>
+            <p className="m-0 text-[var(--ui-text-muted)]">
+                {t('org.cancel_confirm_body', 'Cancel your subscription at the end of the current billing period? You keep full access until then, and no further payments will be taken.')}
+            </p>
+        </Dialog>
     );
 }

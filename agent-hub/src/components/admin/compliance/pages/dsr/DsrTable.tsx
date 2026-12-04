@@ -24,6 +24,7 @@ import { formatCalDate, intlLocale } from '../../shared/calendarMath';
 import { maskEmail } from '../../shared/maskEmail';
 import RegisterStatePill from '../../shared/RegisterStatePill';
 import type { DsrRow } from './dsr.types';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface DsrColumn {
     id: string;
@@ -148,7 +149,7 @@ function ChannelLabel({ channel, className = '' }: { channel: string; className?
     const Icon = c.icon;
     return (
         <span className={`inline-flex items-center gap-1 min-w-0 ${className}`} data-channel={channel}>
-            <Icon size={12} aria-hidden="true" className="shrink-0" />
+            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="truncate">{t(c.key, c.en)}</span>
         </span>
     );
@@ -174,11 +175,11 @@ function RequestLines({ row, closed, t }: { row: DsrRow; closed: boolean; t: Tra
     return (
         <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-                <span className="font-mono text-[11px] text-[var(--text-secondary)] shrink-0">#{row.id}</span>
-                <span className={`font-medium truncate ${closed ? 'text-[var(--text-secondary)]' : ''}`}>{typeLabel(t, row.request_type)}</span>
-                {article && <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">{t('compliance.dsr_article', 'Art. {n}', { n: article })}</span>}
+                <span className={cx('font-mono text-[var(--ui-text-muted)] shrink-0', TEXT_XS)}>#{row.id}</span>
+                <span className={cx('font-medium truncate', closed && 'text-[var(--ui-text-muted)]')}>{typeLabel(t, row.request_type)}</span>
+                {article && <span className={cx('text-[var(--ui-text-subtle)] shrink-0', TEXT_XS)}>{t('compliance.dsr_article', 'Art. {n}', { n: article })}</span>}
             </div>
-            <div className="text-[11px] text-[var(--text-tertiary)] truncate" data-testid="dsr-row-subject">{second}</div>
+            <div className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_SM)} data-testid="dsr-row-subject" title={second}>{second}</div>
         </div>
     );
 }
@@ -223,7 +224,7 @@ export default function DsrTable({
                 selected={selected}
                 accent={accentOf(row, now)}
                 onClick={onSelect ? () => onSelect(row) : undefined}
-                className={closed ? 'text-[var(--text-tertiary)]' : ''}
+                className={closed ? 'text-[var(--ui-text-subtle)]' : ''}
                 testId={`${testId}-row-${row.id}`}
             >
                 <TableCell column={columns[0]}>
@@ -231,10 +232,10 @@ export default function DsrTable({
                 </TableCell>
                 <TableCell column={columns[1]}><RequestLines row={row} closed={closed} t={t} /></TableCell>
                 <TableCell column={columns[2]}>
-                    <span className={closed ? '' : 'text-[var(--text-secondary)]'}>{formatReceived(t, receivedAtOf(row), now, lang)}</span>
+                    <span className={closed ? '' : 'text-[var(--ui-text-muted)]'}>{formatReceived(t, receivedAtOf(row), now, lang)}</span>
                 </TableCell>
                 <TableCell column={columns[3]}>
-                    <ChannelLabel channel={channelOf(row)} className={closed ? '' : 'text-[var(--text-secondary)]'} />
+                    <ChannelLabel channel={channelOf(row)} className={closed ? '' : 'text-[var(--ui-text-muted)]'} />
                 </TableCell>
                 <TableCell column={columns[4]}><DsrStatePill state={state} testId={`${testId}-state-${row.id}`} /></TableCell>
             </TableRow>
@@ -249,12 +250,12 @@ export default function DsrTable({
                 type="button"
                 onClick={onSelect ? () => onSelect(row) : undefined}
                 aria-selected={selected || undefined}
-                className={`w-full text-left grid grid-cols-[1fr_104px] gap-3 items-center px-3.5 py-2.5 border-b border-[var(--border-default)] text-xs ${selected ? 'bg-[var(--bg-secondary)] shadow-[inset_3px_0_0_var(--kind-compliance)]' : ''} ${closed ? 'text-[var(--text-tertiary)]' : ''}`}
+                className={cx('w-full text-left grid grid-cols-[1fr_104px] gap-3 items-center px-4 py-3 border-b border-[var(--ui-border)] hover:bg-[var(--ui-bg-hover)]', TEXT_MD, FOCUS_RING, selected && 'bg-[var(--ui-bg-subtle)] shadow-[inset_3px_0_0_var(--kind-compliance)]', closed && 'text-[var(--ui-text-subtle)]')}
                 data-testid={`${testId}-card-${row.id}`}
             >
                 <div className="min-w-0 flex flex-col gap-1">
                     <RequestLines row={row} closed={closed} t={t} />
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-tertiary)]">
+                    <div className={cx('flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--ui-text-subtle)]', TEXT_XS)}>
                         <span className="whitespace-nowrap">{formatReceived(t, receivedAtOf(row), now, lang)}</span>
                         <ChannelLabel channel={channelOf(row)} />
                         <DsrStatePill state={stateOf(row)} testId={`${testId}-state-${row.id}`} />
@@ -267,8 +268,8 @@ export default function DsrTable({
 
     // DataTable wraps `empty` in its own `<testId>-empty` box; these ids name the text inside it.
     const empty = failed
-        ? <div className="text-center text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-failed-text`}>{t('compliance.dsr_load_failed', 'The requests could not be read.')}</div>
-        : <div className="text-center text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-empty-text`}>{t('compliance.dsr_empty', 'No data-subject requests received.')}</div>;
+        ? <div className={cx('text-center text-[var(--ui-text-muted)]', TEXT_MD)} data-testid={`${testId}-failed-text`}>{t('compliance.dsr_load_failed', 'The requests could not be read.')}</div>
+        : <div className={cx('text-center text-[var(--ui-text-muted)]', TEXT_MD)} data-testid={`${testId}-empty-text`}>{t('compliance.dsr_empty', 'No data-subject requests received.')}</div>;
 
     return (
         <DataTable

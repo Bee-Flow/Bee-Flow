@@ -6,7 +6,9 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { UseUserFiltersReturn } from '@/hooks/useUserFilters';
 import UserFilterBar from '../../shared/UserFilterBar';
 import OrgHealthBanner from '../OrgHealthBanner';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 import type { OrgDirectory, OrgGroupRow, OrgMember } from '../useOrgDirectory';
 import type { OrgGroups } from '../useOrgGroups';
 import type { OrgInvitations } from '../useOrgInvitations';
@@ -31,18 +33,13 @@ interface UsersSectionProps {
 function NoMembersYet({ onManageGroups }: { onManageGroups: () => void }) {
     const { t } = useTranslation();
     return (
-        <div className="px-5 py-12 text-center">
-            <Users className="w-10 h-10 mx-auto mb-3 text-[var(--text-tertiary)]" aria-hidden="true" />
-            <p className="text-sm font-medium text-[var(--text-primary)]">{t('admin.org_no_users', 'No users yet')}</p>
-            <p className="text-xs text-[var(--text-muted)] mt-1 max-w-sm mx-auto">
-                {t('admin.org_no_users_desc', 'Users will appear here once they are assigned to your organisation. Add users via the admin panel or invite them by sharing a signup link.')}
-            </p>
-            <div className="flex items-center justify-center gap-3 mt-4">
-                <Button variant="primary" icon={UserPlus} onClick={onManageGroups}>
-                    {t('admin_org.users_manage_groups', 'Manage Groups')}
-                </Button>
-            </div>
-        </div>
+        <EmptyState
+            icon={Users}
+            title={t('admin.org_no_users', 'No users yet')}
+            message={t('admin.org_no_users_desc', 'Users will appear here once they are assigned to your organisation. Add users via the admin panel or invite them by sharing a signup link.')}
+            // Invite User in the header is the view's one primary action.
+            action={<Button variant="secondary" icon={UserPlus} onClick={onManageGroups}>{t('admin_org.users_manage_groups', 'Manage Groups')}</Button>}
+        />
     );
 }
 
@@ -65,11 +62,11 @@ export default function UsersSection({ directory, orgUsers, orgGroups, groupsSta
             blocks). Renders null for healthy or non-connector orgs. */}
         <OrgHealthBanner />
         {/* No auto-approve switch: its one home is Preferred sign-in method. */}
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
-            <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)] rounded-t-xl flex items-center justify-between">
-                <div>
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('admin.org_members_title', 'Organisation Members')}</h3>
-                    <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('admin.org_members_desc', 'Manage roles and group assignments for users in your organisation')}</p>
+        <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
+            <div className="flex items-center justify-between gap-4 border-b border-[var(--ui-border)] px-5 py-4">
+                <div className="min-w-0">
+                    <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('admin.org_members_title', 'Organisation Members')}</h3>
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin.org_members_desc', 'Manage roles and group assignments for users in your organisation')}</p>
                 </div>
                 <Button variant="primary" size="sm" icon={Send} onClick={() => { invites.setShowInviteForm(v => !v); invites.setInviteResult(null); }}>
                     {t('admin.org_invite_user', 'Invite User')}
@@ -92,14 +89,9 @@ export default function UsersSection({ directory, orgUsers, orgGroups, groupsSta
                         groups={orgGroups}
                     />
                     {filteredOrgUsers.length === 0 ? (
-                        <div className="px-5 py-10 text-center">
-                            <Search className="w-8 h-8 mx-auto mb-2 text-[var(--text-tertiary)]" aria-hidden="true" />
-                            <p className="text-xs text-[var(--text-muted)]">
-                                {t('admin.org_no_matches', 'No users match the current filters.')}
-                            </p>
-                        </div>
+                        <EmptyState icon={Search} message={t('admin.org_no_matches', 'No users match the current filters.')} />
                     ) : (
-                        <div className="divide-y divide-[var(--border-subtle)]">
+                        <div className="divide-y divide-[var(--ui-border)]">
                             {filteredOrgUsers.map(u => (
                                 <OrgMemberRow
                                     key={u.id}

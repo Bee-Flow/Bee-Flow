@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import ArticleRef, { REGULATION_LABEL, formatArticleRef, formatRef, regulationLabel } from './ArticleRef';
 import { stub } from '@/test/mocks';
+import { TEXT_XS } from '@/ui/cx';
 
 const t = (key: string, fallback: string) => fallback;
 
@@ -57,7 +58,7 @@ describe('ArticleRef.regulationLabel — the short name is a translation', () =>
     });
 });
 
-describe('<ArticleRef> — sans tabular 11px secondary, wrapping between refs', () => {
+describe('<ArticleRef> — sans tabular 12px secondary, wrapping between refs', () => {
     it('joins several refs with " · ", home framework first', () => {
         render(<ArticleRef refs={[{ regulation: 'GDPR', ref: '28' }, { regulation: 'ISO27001', ref: 'A.5.20' }]} />);
         const el = screen.getByTestId('article-ref');
@@ -65,7 +66,7 @@ describe('<ArticleRef> — sans tabular 11px secondary, wrapping between refs', 
         expect(el.className).toContain('tabular-nums');
         expect(el.className).not.toContain('font-mono');
         expect(el.style.fontFamily).toBe('');
-        expect(el.className).toContain('text-[11px]');
+        expect(el.className).toContain(TEXT_XS);
         expect(el.className).toContain('text-[var(--text-secondary)]');
     });
 

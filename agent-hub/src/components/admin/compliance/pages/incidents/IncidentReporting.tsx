@@ -4,6 +4,9 @@ import useTranslation from '@/hooks/useTranslation';
 import { DrawerSection as DrawerSectionJs } from '@/components/shared/SideDrawer';
 import { useDateFormat } from '../../shared/formatDates';
 import { reportingRowsOf } from './incidentClocks';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { IncidentRecord } from './IncidentsTable';
 
 const DrawerSection = DrawerSectionJs;
@@ -59,10 +62,6 @@ export function usesCraRoute(step: StepId): boolean {
     return step.startsWith('cra_') || step === 'customers';
 }
 
-export const INPUT = 'w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]';
-export const SECONDARY_BUTTON = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] font-medium text-[var(--text-primary)] disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[var(--item-hover-bg)]';
-const PRIMARY_BUTTON = 'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[10px] text-[12px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed';
-
 export interface StepActionProps {
     step: StepId;
     primary?: boolean;
@@ -88,49 +87,49 @@ export function StepAction({ step, primary = false, busy = false, onRun, testId 
     const run = () => onRun(step, fields);
 
     const button = (
-        <button type="button" disabled={busy} onClick={run} className={primary ? `${PRIMARY_BUTTON} w-full` : SECONDARY_BUTTON} data-testid={`${testId}-${meta.id}`}>
-            <Icon size={13} aria-hidden="true" />{label}
-        </button>
+        <Button variant={primary ? 'primary' : 'secondary'} icon={Icon} disabled={busy} onClick={run} className={primary ? 'w-full' : undefined} data-testid={`${testId}-${meta.id}`}>
+            {label}
+        </Button>
     );
     if (!meta.fields) return button;
 
     if (!primary && !open) {
         return (
-            <button type="button" disabled={busy} onClick={() => setOpen(true)} aria-expanded={false} className={SECONDARY_BUTTON} data-testid={`${testId}-${meta.id}-open`}>
-                <Icon size={13} aria-hidden="true" />{label}…
-            </button>
+            <Button variant="secondary" icon={Icon} disabled={busy} onClick={() => setOpen(true)} aria-expanded={false} data-testid={`${testId}-${meta.id}-open`}>
+                {label}…
+            </Button>
         );
     }
 
     return (
         <div className={`flex flex-col gap-2 ${primary ? '' : 'basis-full'}`}>
             {meta.fields === 'authority' ? (
-                <input
+                <TextField
                     ref={firstField}
                     value={fields.authority_reference ?? ''}
                     onChange={(e) => set({ authority_reference: e.target.value })}
                     placeholder={t('compliance.inc_authority_ref_ph', 'Authority case/reference number (optional)')}
                     aria-label={t('compliance.inc_authority_ref_ph', 'Authority case/reference number (optional)')}
-                    className={INPUT}
+                    className="w-full"
                     data-testid={`${testId}-authority-ref`}
                 />
             ) : (
                 <div className="flex flex-wrap gap-2">
-                    <input
+                    <TextField
                         ref={firstField}
                         value={fields.reported_via ?? ''}
                         onChange={(e) => set({ reported_via: e.target.value })}
                         placeholder={t('compliance.vuln_reported_via_ph', 'Reported via (ENISA platform, CSIRT…)')}
                         aria-label={t('compliance.vuln_reported_via_ph', 'Reported via (ENISA platform, CSIRT…)')}
-                        className={`${INPUT} flex-1 min-w-[140px]`}
+                        className="flex-1 min-w-[140px]"
                         data-testid={`${testId}-cra-via`}
                     />
-                    <input
+                    <TextField
                         value={fields.reference ?? ''}
                         onChange={(e) => set({ reference: e.target.value })}
                         placeholder={t('compliance.vuln_reference_ph', 'Reference (optional)')}
                         aria-label={t('compliance.vuln_reference_ph', 'Reference (optional)')}
-                        className={`${INPUT} flex-1 min-w-[120px]`}
+                        className="flex-1 min-w-[120px]"
                         data-testid={`${testId}-cra-ref`}
                     />
                 </div>
@@ -138,7 +137,7 @@ export function StepAction({ step, primary = false, busy = false, onRun, testId 
             {primary ? button : (
                 <div className="flex gap-2">
                     {button}
-                    <button type="button" className={SECONDARY_BUTTON} onClick={() => { setOpen(false); setFields({}); }}>{t('common.cancel', 'Cancel')}</button>
+                    <Button variant="ghost" onClick={() => { setOpen(false); setFields({}); }}>{t('common.cancel', 'Cancel')}</Button>
                 </div>
             )}
         </div>
@@ -150,10 +149,10 @@ export function ReportingList({ incident, testId }: { incident: IncidentRecord; 
     const { formatDayTime } = useDateFormat();
     const rows = reportingRowsOf(incident);
     if (!rows.length) return null;
-    const quiet = 'text-[var(--text-tertiary)]';
+    const quiet = 'text-[var(--ui-text-subtle)]';
     return (
         <DrawerSection label={t('compliance.inc_reporting', 'Reporting')} testId={`${testId}-reporting`}>
-            <ul className="m-0 p-0 list-none flex flex-col gap-1.5 text-[11px]">
+            <ul className={cx('m-0 p-0 list-none flex flex-col gap-2', TEXT_SM)}>
                 {rows.map((r) => {
                     const due = r.dueAt ? t('compliance.inc_stage_due', 'due {date}', { date: formatDayTime(r.dueAt) }) : null;
                     let status: string;
@@ -174,8 +173,8 @@ export function ReportingList({ incident, testId }: { incident: IncidentRecord; 
                     return (
                         <li key={r.id} className="flex items-start justify-between gap-3" data-stage={r.id} data-filed={r.filedAt ? 'true' : 'false'} data-not-filed={r.notFiled ? 'true' : undefined}>
                             <span className="min-w-0 flex flex-col">
-                                <span className="text-[var(--text-secondary)]">{t(r.labelKey, r.fallback)}</span>
-                                {dueUnder && <span className={`text-[10px] tabular-nums ${quiet}`}>{due}</span>}
+                                <span className="text-[var(--ui-text)]">{t(r.labelKey, r.fallback)}</span>
+                                {dueUnder && <span className={cx('tabular-nums', TEXT_XS, quiet)}>{due}</span>}
                             </span>
                             <span className={`text-right tabular-nums [overflow-wrap:anywhere] ${ink}`}>{status}</span>
                         </li>

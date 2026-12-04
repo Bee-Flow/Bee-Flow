@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import ComplianceHeader, { headerSpec, HEADER_SPECS, worstScore } from './ComplianceHeader';
 import { sectionById } from './sections';
-import { PRIMARY_ACTION_STYLE } from '../../shared/StudioSectionHeader';
+import { BUTTON_VARIANT_CLASSES } from '@/ui/Button';
 import type { TranslateParams } from '@/hooks/useTranslation';
 import type { ComponentProps } from 'react';
 import { partial, stub } from '@/test/mocks';
@@ -22,15 +22,15 @@ const dl = (u: string) => u;
 const noDownloads = () => null;
 
 describe('ComplianceHeader — overview and frameworks', () => {
-    it('overview: "{n} open" pill, last-run chip, report link, "Run now" primary in PRIMARY_ACTION_STYLE', async () => {
+    it('overview: "{n} open" pill, last-run chip, report link, "Run now" as the kit primary Button', async () => {
         render(<ComplianceHeader section={sectionById('overview')} tab="status" onTab={vi.fn()} ctx={partial<ComponentProps<typeof ComplianceHeader>['ctx']>({ counts, core, dl, api: '/api/compliance' })} />);
         expect(screen.getByTestId('header-pill')).toHaveTextContent(/^7 open$/);
         expect(screen.getByTestId('header-info')).toHaveTextContent(/Last run \d{2}:\d{2} · every 6 h/);
         expect(screen.getByTestId('header-secondary')).toHaveAttribute('href', '/api/compliance/report.pdf');
         const primary = screen.getByTestId('header-primary');
         expect(primary).toHaveTextContent('Run now');
-        expect(primary.style.background).toBe(PRIMARY_ACTION_STYLE.background);
-        expect(primary.getAttribute('style')).not.toMatch(/var\(--text-primary\)/);
+        for (const c of BUTTON_VARIANT_CLASSES.primary.split(' ')) expect(primary.className.split(' ')).toContain(c);
+        expect(primary).not.toHaveAttribute('style');
         await userEvent.click(primary);
         expect(core.runNow).toHaveBeenCalled();
     });
@@ -70,7 +70,7 @@ describe('ComplianceHeader — overview and frameworks', () => {
         expect(screen.getByTestId('header-pill')).toHaveTextContent('79 · A few items need attention');
         expect(screen.getByTestId('header-info')).toHaveTextContent('In force since 2018-05-25');
         expect(screen.getByTestId('header-primary')).toHaveTextContent('Run again');
-        expect(screen.getByRole('radio', { name: /checks/i })).toHaveTextContent('2');
+        expect(screen.getByRole('tab', { name: /checks/i })).toHaveTextContent('2');
         // The org-wide report lives in the Overview header, Reports and the rail.
         expect(screen.queryByTestId('header-secondary')).toBeNull();
         expect(screen.queryByText('Report (PDF)')).toBeNull();
@@ -81,7 +81,7 @@ describe('ComplianceHeader — overview and frameworks', () => {
         const chip = screen.getByTestId('header-info');
         // No box: nothing that makes a static reference look like a button.
         expect(chip.className).not.toMatch(/\bborder\b|\bh-8\b|bg-\[var\(--bg-card\)\]/);
-        expect(chip.className).toContain('text-[var(--text-tertiary)]');
+        expect(chip.className).toContain('text-[var(--ui-text-muted)]');
         const trigger = screen.getByRole('button', { name: 'Art. 33 · 72 hours to the authority' });
         expect(trigger.closest('span.hidden')!.className).toContain('@max-[1180px]/objhead:inline-flex');
         await userEvent.tab();
@@ -163,22 +163,29 @@ describe('ComplianceHeader — layout and tabs', () => {
     it('tab clicks call onTab with the id; a section without tabs renders no strip', async () => {
         const onTab = vi.fn();
         render(<ComplianceHeader section={sectionById('soa')} tab="controls" onTab={onTab} ctx={{ counts, dl, api: '/x' }} />);
-        await userEvent.click(screen.getByRole('radio', { name: /history/i }));
+        expect(screen.getByRole('tab', { name: /controls/i })).toHaveAttribute('aria-selected', 'true');
+        await userEvent.click(screen.getByRole('tab', { name: /history/i }));
         expect(onTab).toHaveBeenCalledWith('history');
-        render(<ComplianceHeader section={sectionById('incidents')} tab={null} onTab={onTab} ctx={{}} />);
-        expect(screen.queryByRole('radio', { name: /incidents/i })).toBeNull();
+        render(<ComplianceHeader section={sectionById('incidents')} tab={null} onTab={onTab} ctx={{}} testId="incidents-header" />);
+        expect(screen.queryByTestId('incidents-header-tabs')).toBeNull();
     });
 
-    it('asks StudioSectionHeader for the compact tab fold and a title that never collapses', () => {
+    it('one 56 px row on every section (title that never collapses, the fold container), the tabs under it', () => {
         render(<ComplianceHeader section={sectionById('audits')} tab="audits" onTab={vi.fn()} ctx={{}} />);
-        expect(screen.getByRole('radiogroup').closest('div.flex-shrink-0')!.className).toContain('@max-[900px]/objhead:hidden');
-        expect(screen.getByTestId('studio-section-title').parentElement!.className).toMatch(/^shrink-0 /);
-        expect(screen.getByTestId('studio-section-title')).toHaveTextContent('Audits & reviews');
+        const row = screen.getByTestId('compliance-header-row');
+        expect(row.className).toContain('h-14');
+        expect(row.className).toContain('@container/objhead');
+        expect(screen.getByTestId('compliance-header-title').className).toMatch(/(^| )shrink-0( |$)/);
+        expect(screen.getByTestId('compliance-header-title')).toHaveTextContent('Audits & reviews');
+        expect(row.contains(screen.getByRole('tablist'))).toBe(false);
+        expect(screen.getByTestId('compliance-header-tabs')).toContainElement(screen.getByRole('tablist'));
     });
 
-    it('titles the section an h3, under the h2 the admin dashboard frame draws', () => {
+    it('titles the section a 16 px h2, under the h1 the admin dashboard frame draws', () => {
         render(<ComplianceHeader section={sectionById('audits')} tab="audits" onTab={vi.fn()} ctx={{}} />);
-        expect(screen.getByRole('heading', { level: 3, name: 'Audits & reviews' })).toBeInTheDocument();
+        const title = screen.getByRole('heading', { level: 2, name: 'Audits & reviews' });
+        expect(title.className).toContain('text-[length:var(--ui-text-lg)]');
+        expect(title.className).toContain('font-semibold');
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     });
 

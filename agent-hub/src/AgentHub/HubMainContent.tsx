@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { AppUserLike } from '../components/projects/workspace/types';
 import { renderHubChat, type HubChatContentProps } from './HubChatContent';
 import {
-    AdvancedSettings, AgentMarketplace, AgentStudio, CoworkPage, DocumentsPage,
+    AdminDashboard, AdvancedSettings, AgentMarketplace, AgentStudio, CoworkPage, DocumentsPage,
     MeetingsPage, PublicFormPage, SkillsPanel, SkillStore, Studio,
 } from './hubLazySlots';
 import type { MarketCategory } from '../components/agents/AgentMarketplace.types';
@@ -17,6 +17,7 @@ import NotFoundPage from '@/pages/NotFoundPage';
 import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
 import SearchResultsPage from '@/components/search/SearchResultsPage';
 import type { ToolboxSearchAccess } from '@/components/shell/useToolboxSearch';
+import ErrorBoundary from '@/components/shell/ErrorBoundary';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -58,6 +59,8 @@ export interface HubMainContentProps {
     /** Meetings' gate (authedApp/meetingsAccess), the same as its sidebar row. */
     meetingsAllowed: boolean;
     formViewToken: string | null;
+    /** The address under /app/admin (the admin dashboard's page and tab); null off the dashboard. */
+    adminPath?: { seg1?: string; seg2?: string; seg3?: string } | null;
     canUseWebpagesSide: boolean;
     /** Which Toolbox kinds the search may find for this person (components/shell/useToolboxSearch). */
     toolboxSearch?: ToolboxSearchAccess | null;
@@ -128,6 +131,20 @@ function meetingsSlot({ user, t, initialMeetingId, meetingsAllowed, onNavigate }
     // The page writes the selected meeting into the address; every name it
     // uses for that (including its Studio form) resolves to /app/meetings.
     return <MeetingsPage user={user} initialMeetingId={initialMeetingId} onNavigate={onNavigate} />;
+}
+
+/**
+ * The admin dashboard (/app/admin/...), in the main column like Settings and Studio; its menu goes into the sidebar's
+ * panel (shell/sidebar/AdminMenuSlot). Its own boundary: a failure in a panel leaves the sidebar standing. A phone
+ * does not get it: MobileRouteGuard sends it home.
+ */
+function adminSlot({ user, adminPath, onNavigate, isMobile }: HubMainContentProps) {
+    if (isMobile) return null;
+    return (
+        <ErrorBoundary label="admin">
+            <AdminDashboard user={user as never} onBack={() => onNavigate('agents')} adminPath={adminPath ?? {}} onNavigate={onNavigate} />
+        </ErrorBoundary>
+    );
 }
 
 /** "See all results" of the search (/app/search): opens each result with the hub's own openers. */
@@ -268,16 +285,18 @@ function projectsSlot(props: HubMainContentProps) {
  * by AgentHub.overlayOrder.test.js).
  */
 export default function HubMainContent(props: HubMainContentProps) {
-    const { showSettings, onLogout, onUpdateUser, onCloseSettings } = props;
+    const { showSettings, currentPage, onLogout, onUpdateUser, onCloseSettings } = props;
     return showSettings ? (
         /* Settings rendered inline in conversation area — Open WebUI style */
         <AdvancedSettings onBack={null} onLogout={onLogout} onUpdateUser={onUpdateUser} onClose={onCloseSettings} />
+    ) : currentPage === 'admin' ? (
+        adminSlot(props)
     ) : (
         pagesSlot(props)
     );
 }
 
-/** Under Settings: Studio, the agent editor, the pages, then the overlays and the chat. */
+/** Under Settings and the admin dashboard: Studio, the agent editor, the pages, then the overlays and the chat. */
 function pagesSlot(props: HubMainContentProps) {
     const {
         showStudio, showAgentDesigner, showAgentWizard, currentPage,

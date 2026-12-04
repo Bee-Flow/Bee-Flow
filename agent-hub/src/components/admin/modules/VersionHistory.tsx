@@ -1,7 +1,9 @@
-import { History, Loader2, RotateCcw } from 'lucide-react';
+import { History, RotateCcw } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { LedgerVersion, MarketplaceHubVersion } from '@/api/queries/modules.types';
-import { CHIP, CHIP_ERROR, CHIP_SUCCESS, CHIP_WARNING, PRIMARY_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { CHIP, CHIP_ERROR, CHIP_SUCCESS, CHIP_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 export interface VersionRow {
     version: string;
@@ -82,18 +84,18 @@ export default function VersionHistory({ hubVersions, ledgerVersions, busy = fal
     const rows = mergeVersionRows(hubVersions, ledgerVersions);
 
     if (rows.length === 0) {
-        return <p className="text-xs text-[var(--text-muted)]">{t('modules.no_versions')}</p>;
+        return <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('modules.no_versions')}</p>;
     }
 
     return (
-        <ul className="divide-y border-[var(--border-subtle)]" data-testid="version-history">
+        <ul className="m-0 list-none divide-y divide-[var(--ui-border)] p-0" data-testid="version-history">
             {rows.map((row: VersionRow) => {
                 const status = row.ledger?.status || null;
                 return (
                     <li key={row.version} className="py-2.5" data-testid={`version-row-${row.version}`}>
                         <div className="flex items-center gap-2 flex-wrap">
-                            <History className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                            <span className="text-xs font-semibold text-[var(--text-primary)]">v{row.version}</span>
+                            <History className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                            <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>v{row.version}</span>
                             {row.channel && row.channel !== 'stable' && (
                                 <span className={CHIP_WARNING}>
                                     {row.channel}
@@ -111,34 +113,23 @@ export default function VersionHistory({ hubVersions, ledgerVersions, busy = fal
                             )}
                             <div className="flex-1" />
                             {status === 'staged' && onActivateStaged && (
-                                <button
-                                    onClick={() => onActivateStaged(row.version)}
-                                    disabled={busy}
-                                    className={PRIMARY_BTN}
-                                >
-                                    {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                                <Button variant="primary" size="sm" busy={busy} onClick={() => onActivateStaged(row.version)}>
                                     {t('modules.activate_staged')}
-                                </button>
+                                </Button>
                             )}
                             {canRollback(row) && onRollback && (
-                                <button
-                                    onClick={() => onRollback(row.version)}
-                                    disabled={busy}
-                                    className={SECONDARY_BTN}
-                                    data-testid={`rollback-${row.version}`}
-                                >
-                                    {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
+                                <Button variant="secondary" size="sm" icon={RotateCcw} busy={busy} onClick={() => onRollback(row.version)} data-testid={`rollback-${row.version}`}>
                                     {t('modules.rollback')}
-                                </button>
+                                </Button>
                             )}
                         </div>
                         {row.changelog && (
-                            <p className="text-xs mt-1 ml-5 leading-relaxed whitespace-pre-wrap text-[var(--text-secondary)]">
+                            <p className={cx('m-0 ml-6 mt-1 whitespace-pre-wrap text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {row.changelog}
                             </p>
                         )}
                         {row.ledger?.error && (
-                            <p className="text-xs mt-1 ml-5 text-[var(--error-ink)]">{row.ledger.error}</p>
+                            <p className={cx('m-0 ml-6 mt-1 text-[var(--ui-danger)]', TEXT_SM)}>{row.ledger.error}</p>
                         )}
                     </li>
                 );

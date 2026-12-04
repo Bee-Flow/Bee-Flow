@@ -1,11 +1,16 @@
-import { AlertTriangle, Clock, Loader2, Shield, Sparkles } from 'lucide-react';
+import { AlertTriangle, Clock, Loader2, Shield, Sparkles, X } from 'lucide-react';
 import { useLicenseText } from './licenseShared';
 import type { OrgSubscription, SubMessage } from './licenseShared';
 import { ALERT_ERROR, ALERT_INFO, ALERT_SUCCESS, ALERT_WARNING } from '@/components/shared/adminUi';
-import { buttonClass } from '@/components/shared/buttonClasses';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 
 /** The notices on this page: the shared alert recipes, at the page's own padding. */
 const NOTICE = 'px-4 py-3 items-center gap-3';
+/** A notice's first line and the muted line under it. */
+const NOTICE_TITLE = cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD);
+const NOTICE_TEXT = cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM);
 
 /**
  * Subscription action result (upgrade/downgrade/cancel/checkout, and the
@@ -17,11 +22,11 @@ export function SubMessageBanner({ message, onDismiss }: { message: SubMessage; 
     return (
         <div
             role={message.type === 'success' ? 'status' : 'alert'}
-            className={`${message.type === 'success' ? ALERT_SUCCESS : ALERT_ERROR} ${NOTICE} text-[12.5px] font-medium`}
+            className={cx(message.type === 'success' ? ALERT_SUCCESS : ALERT_ERROR, NOTICE, 'py-2 font-medium')}
         >
             <span aria-hidden="true">{message.type === 'success' ? '✓' : '⚠'}</span>
             <span className="flex-1">{message.text}</span>
-            <button type="button" onClick={onDismiss} aria-label={t('common.dismiss', 'Dismiss')} className="opacity-60 hover:opacity-100">✕</button>
+            <IconButton icon={X} size="sm" label={t('common.dismiss', 'Dismiss')} onClick={onDismiss} />
         </div>
     );
 }
@@ -34,10 +39,10 @@ export function SubMessageBanner({ message, onDismiss }: { message: SubMessage; 
 export function ServerOverrideNotice() {
     const { t } = useLicenseText();
     return (
-        <div className={`${ALERT_INFO} px-4 py-3 gap-3`}>
-            <Shield className="w-4 h-4 mt-0.5 flex-shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-            <div className="text-xs text-[var(--text-secondary)]">
-                <div className="font-semibold mb-0.5 text-[var(--text-primary)]">
+        <div className={cx(ALERT_INFO, 'gap-3 px-4 py-3')}>
+            <Shield className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+            <div className="text-[var(--ui-text-muted)]">
+                <div className={cx('mb-0.5 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('license.server_override_title', 'Tier is managed server-wide')}
                 </div>
                 <div>
@@ -54,12 +59,12 @@ export function CheckoutSettlingNotice() {
     const { t } = useLicenseText();
     return (
         <div className={`${ALERT_INFO} ${NOTICE}`}>
-            <Loader2 className="w-4 h-4 animate-spin shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <Loader2 className="size-4 shrink-0 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
             <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                <p className={NOTICE_TITLE}>
                     {t('org.activating_subscription', 'Activating your subscription…')}
                 </p>
-                <p className="text-[11.5px] text-[var(--text-muted)]">
+                <p className={NOTICE_TEXT}>
                     {t('org.activating_subscription_hint', 'Payment received — confirming with Stripe.')}
                 </p>
             </div>
@@ -82,22 +87,18 @@ export function ScheduledDowngradeBanner({ sub, busy, onUndo }: UndoBannerProps)
     const { t, fmtDate } = useLicenseText();
     return (
         <div className={`${ALERT_INFO} ${NOTICE}`}>
-            <Clock className="w-4 h-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <Clock className="size-4 shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
             <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                <p className={NOTICE_TITLE}>
                     {t('org.downgrade_scheduled', 'Downgrade to')} {sub.pending_plan_name || t('org.a_lower_plan', 'a lower plan')} {t('org.downgrade_scheduled_on', 'on')} {sub.pending_plan_effective ? fmtDate(sub.pending_plan_effective) : t('org.period_end', 'the end of this period')}.
                 </p>
-                <p className="text-[11.5px] text-[var(--text-muted)]">
+                <p className={NOTICE_TEXT}>
                     {t('org.downgrade_keeps_access', 'You keep your current plan until then.')}
                 </p>
             </div>
-            <button
-                onClick={onUndo}
-                disabled={busy}
-                className={`shrink-0 ${buttonClass('secondary', 'sm')}`}
-            >
-                {busy ? <Loader2 className="w-3 h-3 animate-spin inline" /> : t('org.keep_current_plan', 'Keep current plan')}
-            </button>
+            <Button variant="secondary" size="sm" onClick={onUndo} busy={busy}>
+                {t('org.keep_current_plan', 'Keep current plan')}
+            </Button>
         </div>
     );
 }
@@ -111,22 +112,18 @@ export function ScheduledCancelBanner({ sub, busy, onUndo }: UndoBannerProps) {
     const { t, fmtDate } = useLicenseText();
     return (
         <div className={`${ALERT_WARNING} ${NOTICE}`}>
-            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                <p className={NOTICE_TITLE}>
                     {t('org.cancel_scheduled', 'Subscription cancels on')} {sub.cancel_at ? fmtDate(sub.cancel_at) : t('org.period_end', 'the end of this period')}.
                 </p>
-                <p className="text-[11.5px] text-[var(--text-muted)]">
+                <p className={NOTICE_TEXT}>
                     {t('org.cancel_keeps_access', 'You keep access until that date.')}
                 </p>
             </div>
-            <button
-                onClick={onUndo}
-                disabled={busy}
-                className={`shrink-0 ${buttonClass('secondary', 'sm')}`}
-            >
-                {busy ? <Loader2 className="w-3 h-3 animate-spin inline" /> : t('org.keep_subscription', 'Keep subscription')}
-            </button>
+            <Button variant="secondary" size="sm" onClick={onUndo} busy={busy}>
+                {t('org.keep_subscription', 'Keep subscription')}
+            </Button>
         </div>
     );
 }
@@ -135,8 +132,8 @@ export function ScheduledCancelBanner({ sub, busy, onUndo }: UndoBannerProps) {
 export function HighestPlanNotice() {
     const { t } = useLicenseText();
     return (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-[12px] text-[var(--text-muted)]">
-            {t('org.on_highest_plan', "You're on the highest plan — contact")} <a href="mailto:info@beeflow.nl" className="text-[var(--text-primary)] underline underline-offset-2 hover:no-underline">info@beeflow.nl</a> {t('org.for_custom_pricing', 'for custom pricing.')}
+        <div className={cx('rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            {t('org.on_highest_plan', "You're on the highest plan — contact")} <a href="mailto:info@beeflow.nl" className="text-[var(--ui-text)] underline underline-offset-2 hover:no-underline">info@beeflow.nl</a> {t('org.for_custom_pricing', 'for custom pricing.')}
         </div>
     );
 }
@@ -150,21 +147,17 @@ export function UsageUpgradeCta({ pct, onUpgrade }: { pct: number; onUpgrade: ((
     const { t } = useLicenseText();
     return (
         <div className={`${ALERT_WARNING} ${NOTICE}`}>
-            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <Sparkles className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                <p className={NOTICE_TITLE}>
                     {t('admin_org.license_budget_used', "You've used {pct}% of your AI usage budget this period.", { pct })}
                 </p>
-                <p className="text-[11.5px] text-[var(--text-muted)]">{t('admin_org.license_upgrade_hint', 'Upgrade to a higher plan for more AI usage.')}</p>
+                <p className={NOTICE_TEXT}>{t('admin_org.license_upgrade_hint', 'Upgrade to a higher plan for more AI usage.')}</p>
             </div>
             {onUpgrade && (
-                <button
-                    type="button"
-                    onClick={onUpgrade}
-                    className={`shrink-0 ${buttonClass('primary', 'sm')}`}
-                >
+                <Button variant="primary" size="sm" onClick={onUpgrade}>
                     {t('admin_org.license_upgrade_plan', 'Upgrade plan')}
-                </button>
+                </Button>
             )}
         </div>
     );

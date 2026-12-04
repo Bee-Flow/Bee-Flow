@@ -17,7 +17,7 @@ import ChatMonitoringSummary from './ChatMonitoringSummary';
  * off" with the option to delete the collected counts at once.
  */
 
-const CHIP = 'inline-flex items-center rounded-full border border-[var(--border-default)] px-2 py-[2px] text-[11px] font-medium text-[var(--text-secondary)]';
+const CHIP = 'inline-flex items-center rounded-full bg-[var(--ui-bg-subtle)] px-2 py-0.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] font-medium text-[var(--ui-text-muted)]';
 
 function StateLine({ config }: { config: ChatMonitoringConfig }) {
     const { t } = useTranslation();
@@ -32,12 +32,12 @@ function StateLine({ config }: { config: ChatMonitoringConfig }) {
             ? t('chat_monitoring.on_since_by', 'On since {date}, switched on by {name}', { date, name: settings.enabled_by_name })
             : t('chat_monitoring.on_since', 'On since {date}', { date });
     }
-    return <p className="m-0 text-xs font-semibold text-[var(--text-primary)]" data-testid="cm-status-line" data-state={effective.state}>{text}</p>;
+    return <p className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)]" data-testid="cm-status-line" data-state={effective.state}>{text}</p>;
 }
 
 function Paused({ t, paused }: { t: TranslateFn; paused: PausedSurface }) {
     return (
-        <div role="note" className="rounded-[10px] border border-[var(--warning)] px-3 py-2 text-[11px] text-[var(--text-secondary)]" data-testid={`cm-paused-${paused.surface}`}>
+        <div role="note" className="rounded-[var(--ui-radius-md)] bg-[var(--ui-warning-soft)] px-3 py-2.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text)]" data-testid={`cm-paused-${paused.surface}`}>
             <p className="m-0 font-semibold text-[var(--warning-ink)]">{t('chat_monitoring.paused', 'Paused: {surface}', { surface: surfaceLabel(t, paused.surface) })}</p>
             <p className="m-0">{t('chat_monitoring.paused_hint', 'Counting and the notice in the chat stopped together until this is fixed:')}</p>
             <ul className="m-0 pl-4 list-disc">
@@ -96,14 +96,14 @@ export default function ChatMonitoringStatus({ config, onChange, onOpenChecks = 
             </div>
             {effective.paused.map((p) => <Paused key={p.surface} t={t} paused={p} />)}
             <ChatMonitoringSummary onOpenChecks={onOpenChecks} />
-            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-default)] pt-3">
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border)] pt-4">
                 <ActionButton size="sm" onClick={onChange} disabled={busy} data-testid="cm-change">{t('chat_monitoring.change', 'Change')}</ActionButton>
                 <ActionButton size="sm" variant="error" onClick={() => { void switchOff(alsoDelete); }} disabled={busy} data-testid="cm-switch-off">
                     {t('chat_monitoring.switch_off', 'Switch off')}
                 </ActionButton>
                 <Toggle testId="cm-also-delete" checked={alsoDelete} onChange={setAlsoDelete} label={t('chat_monitoring.also_delete', 'Also delete the collected counts')} />
             </div>
-            {failed && <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]" data-testid="cm-status-error">{t('chat_monitoring.err_generic', 'Could not save. Try again.')}</p>}
+            {failed && <p role="alert" className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--error-ink)]" data-testid="cm-status-error">{t('chat_monitoring.err_generic', 'Could not save. Try again.')}</p>}
             {confirmDialog}
         </div>
     );

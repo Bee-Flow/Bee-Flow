@@ -1,5 +1,6 @@
 import ColorPicker from '@/components/shared/ColorPicker';
 import { SECTION_IDS } from '../useLookForm';
+import LookSectionHeader from './LookSectionHeader';
 import type { LookForm, LookSectionProps } from '../useLookForm';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -20,15 +21,11 @@ export default function AccentSection({ form, setForm, saving }: LookSectionProp
             id={SECTION_IDS.accent}
             aria-labelledby={`${SECTION_IDS.accent}-heading`}
         >
-            <h3
+            <LookSectionHeader
                 id={`${SECTION_IDS.accent}-heading`}
-                className="text-base font-semibold mb-1 text-[var(--text-primary)]"
-            >
-                {t('appearance.accent_accent_colour', 'Accent colour')}
-            </h3>
-            <p className="text-xs mb-4 text-[var(--text-muted)]">
-                {t('appearance.accent_used_for_primary_buttons_selected', 'Used for primary buttons, selected items, focus rings, and active states.')}
-            </p>
+                title={t('appearance.accent_accent_colour', 'Accent colour')}
+                description={t('appearance.accent_used_for_primary_buttons_selected', 'Used for primary buttons, selected items, focus rings, and active states.')}
+            />
             <ColorPicker
                 value={form.accent}
                 onChange={(hex: string) =>

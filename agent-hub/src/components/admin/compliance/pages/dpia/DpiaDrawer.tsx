@@ -1,6 +1,8 @@
 import { FileDown, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { Button, BUTTON_VARIANT_CLASSES } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import SideDrawerJs, { DrawerSection as DrawerSectionJs } from '@/components/shared/SideDrawer';
 import { API } from '@/api/complianceApi';
@@ -182,34 +184,34 @@ function Summary({ dpia, record, failed }: { dpia: DpiaRecord; record: DpiaRecor
         <div className="flex flex-col gap-3" data-testid="dpia-summary">
             <span className="flex items-center gap-2 flex-wrap">
                 <StatusPill tone={pill.tone} testId="dpia-summary-pill">{pill.label}</StatusPill>
-                {pill.title && <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="dpia-summary-meta">{pill.title}</span>}
+                {pill.title && <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]" data-testid="dpia-summary-meta">{pill.title}</span>}
             </span>
             {riskLabel && <Fact label={t('compliance.dpia_q_risk', 'Residual risk')} testId="dpia-summary-risk">{riskLabel}</Fact>}
             {answers && Object.keys(answers).length > 0 && (
                 <>
                     <DrawerSection label={t('compliance.dpia_q_purpose', 'Purpose of processing')} testId="dpia-answer-purpose">
-                        <span className="text-xs text-[var(--text-primary)] [overflow-wrap:anywhere]">{answered(answers.purpose) ?? '—'}</span>
+                        <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)] [overflow-wrap:anywhere]">{answered(answers.purpose) ?? '—'}</span>
                     </DrawerSection>
                     <DrawerSection label={t('compliance.dpia_q_data', 'Personal data involved')} testId="dpia-answer-data">
-                        <span className="text-xs text-[var(--text-primary)] [overflow-wrap:anywhere]">{answered(answers.data_categories) ?? '—'}</span>
+                        <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)] [overflow-wrap:anywhere]">{answered(answers.data_categories) ?? '—'}</span>
                     </DrawerSection>
                     <DrawerSection label={t('compliance.dpia_q_automated', 'Makes or supports automated decisions about people')} testId="dpia-answer-automated">
-                        <span className="text-xs text-[var(--text-primary)]">{answers.automated_decisions === true ? t('common.yes', 'Yes') : t('common.no', 'No')}</span>
+                        <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]">{answers.automated_decisions === true ? t('common.yes', 'Yes') : t('common.no', 'No')}</span>
                     </DrawerSection>
                     <DrawerSection label={t('compliance.dpia_q_oversight', 'Human oversight')} testId="dpia-answer-oversight">
-                        <span className="text-xs text-[var(--text-primary)] [overflow-wrap:anywhere]">{answered(answers.human_oversight) ?? '—'}</span>
+                        <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)] [overflow-wrap:anywhere]">{answered(answers.human_oversight) ?? '—'}</span>
                     </DrawerSection>
                 </>
             )}
             {measures.length > 0 && (
                 <DrawerSection label={t('compliance.dpia_q_mitigations_short', 'Mitigations')} testId="dpia-answer-mitigations">
-                    <ul className="m-0 pl-4 list-disc flex flex-col gap-0.5 text-xs text-[var(--text-primary)]">
+                    <ul className="m-0 pl-4 list-disc flex flex-col gap-0.5 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]">
                         {measures.map((m) => <li key={m} className="[overflow-wrap:anywhere]">{m}</li>)}
                     </ul>
                 </DrawerSection>
             )}
             {failed && !answers && (
-                <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="dpia-answers-failed">
+                <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]" data-testid="dpia-answers-failed">
                     {t('compliance.dpia_answers_failed', 'The recorded answers could not be read.')}
                 </span>
             )}
@@ -226,7 +228,7 @@ function Questionnaire({ form, set, onAttest, saving }: {
     const { t } = useTranslation();
     return (
         <div className="flex flex-col gap-3" data-testid="dpia-form">
-            <span className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.dpia_questionnaire_hint', 'Art. 35(7): description and purposes, necessity and proportionality, risks to the rights and freedoms of the people concerned, measures.')}</span>
+            <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]">{t('compliance.dpia_questionnaire_hint', 'Art. 35(7): description and purposes, necessity and proportionality, risks to the rights and freedoms of the people concerned, measures.')}</span>
             <Field label={t('compliance.dpia_q_purpose', 'Purpose of processing')}>
                 <TextInput value={form.purpose} onChange={v => set({ purpose: v })} data-testid="dpia-q-purpose" />
             </Field>
@@ -248,12 +250,12 @@ function Questionnaire({ form, set, onAttest, saving }: {
                     { value: 'high', label: t('compliance.dpia_risk_high', 'High') },
                 ]} />
             </Field>
-            <button type="button" onClick={onAttest} disabled={saving}
+            <Button variant="ghost" size="sm" onClick={onAttest} disabled={saving}
                 title={t('compliance.dpia_attest_hint', 'You assessed this agent outside Bee Flow — record that attestation (valid 12 months).')}
-                className="self-start p-0 border-0 bg-transparent text-[11px] text-[var(--text-secondary)] underline underline-offset-2 hover:text-[var(--text-primary)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded"
+                className="self-start underline underline-offset-2"
                 data-testid="dpia-attest">
                 {t('compliance.dpia_attest_link', 'Assessed outside Bee Flow? Record an attestation')}
-            </button>
+            </Button>
         </div>
     );
 }
@@ -294,15 +296,15 @@ export default function DpiaDrawer({ row, mode, saving, pdfUrl, onSave, onClose 
             {reassessing && (
                 <ActionButton disabled={saving} onClick={() => setReassessing(false)} data-testid="dpia-reassess-cancel">{t('common.cancel', 'Cancel')}</ActionButton>
             )}
-            {!ready && <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="dpia-required">{required}</span>}
+            {!ready && <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]" data-testid="dpia-required">{required}</span>}
         </div>
     ) : (
         <div className="flex items-center gap-2 flex-wrap">
             <ActionButton icon={RotateCcw} disabled={saving} onClick={reassess} data-testid="dpia-reassess">{t('compliance.dpia_reassess', 'Re-assess')}</ActionButton>
             {pdfUrl && (
                 <a href={pdfUrl} download data-testid="dpia-pdf"
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] font-medium text-[var(--text-primary)] no-underline">
-                    <FileDown size={13} aria-hidden="true" /> {t('compliance.dpia_download_pdf', 'Download PDF')}
+                    className={cx('inline-flex items-center gap-2 whitespace-nowrap h-[var(--ui-height-control)] px-4 rounded-[var(--ui-radius-md)] font-medium no-underline transition-colors', BUTTON_VARIANT_CLASSES.secondary, TEXT_MD, FOCUS_RING)}>
+                    <FileDown className="size-4" aria-hidden="true" /> {t('compliance.dpia_download_pdf', 'Download PDF')}
                 </a>
             )}
         </div>
@@ -318,8 +320,8 @@ export default function DpiaDrawer({ row, mode, saving, pdfUrl, onSave, onClose 
             testId="dpia-drawer"
             header={(
                 <div className="flex flex-col gap-1 min-w-0">
-                    <span className="text-sm font-bold text-[var(--text-primary)] truncate" title={row.agentId} data-testid="dpia-drawer-title">{row.agentName}</span>
-                    {row.riskReason && <span className="text-[11px] text-[var(--text-tertiary)]">{row.riskReason}</span>}
+                    <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] truncate" title={row.agentId} data-testid="dpia-drawer-title">{row.agentName}</span>
+                    {row.riskReason && <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]">{row.riskReason}</span>}
                 </div>
             )}
             footer={footer}

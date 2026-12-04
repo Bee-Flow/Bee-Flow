@@ -5,7 +5,10 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 import { RefusedError, errorBody } from '@/api/mutate';
 import SectionHeader from '@/components/shared/SectionHeader';
-import { FIELD_INPUT, QUIET_BUTTON, SettingsList } from '@/components/shared/SettingsList';
+import { SettingsList } from '@/components/shared/SettingsList';
+import { Button } from '@/ui/Button';
+import { Checkbox, TextField } from '@/ui/fields';
+import { TEXT_MD, TEXT_SM, cx } from '@/ui/cx';
 import { ALERT_ERROR } from '@/components/mcpLibrary/ui';
 import { type ApiBody, apiRequest } from '@/api/typedRequest';
 
@@ -84,8 +87,8 @@ export default function SupportSlaPoliciesTab() {
     );
 }
 
-// FIELD_INPUT is full width; a minutes box is not.
-const MINUTES_INPUT = `${FIELD_INPUT.replace('w-full ', '')} w-20 px-2 py-1 text-xs`;
+/** A minutes box: the kit field, narrow. */
+const MINUTES_INPUT = 'w-24 tabular-nums';
 
 function SlaRow({ priority, row, busy, defaults, onSave }: SlaRowProps) {
     const { t } = useTranslation();
@@ -102,19 +105,19 @@ function SlaRow({ priority, row, busy, defaults, onSave }: SlaRowProps) {
 
     return (
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-            <span className="w-20 text-[13px] font-medium capitalize text-[var(--text-primary)]">{priority}</span>
-            <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                {t('support.support_sla_policies_first', 'First')} <input type="number" min="1" value={first} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFirst(parseInt(e.target.value, 10) || 0)} className={MINUTES_INPUT} /> {t('support.support_sla_policies_min', 'min')}
+            <span className={cx('w-20 font-medium capitalize text-[var(--ui-text)]', TEXT_MD)}>{priority}</span>
+            <label className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                {t('support.support_sla_policies_first', 'First')} <TextField type="number" min="1" value={first} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFirst(parseInt(e.target.value, 10) || 0)} className={MINUTES_INPUT} /> {t('support.support_sla_policies_min', 'min')}
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                {t('support.support_sla_policies_resolve', 'Resolve')} <input type="number" min="1" value={res} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRes(parseInt(e.target.value, 10) || 0)} className={MINUTES_INPUT} /> {t('support.support_sla_policies_min', 'min')}
+            <label className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                {t('support.support_sla_policies_resolve', 'Resolve')} <TextField type="number" min="1" value={res} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRes(parseInt(e.target.value, 10) || 0)} className={MINUTES_INPUT} /> {t('support.support_sla_policies_min', 'min')}
             </label>
-            <label className="ml-auto flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                <input type="checkbox" className="accent-[var(--accent-primary)]" checked={enabled} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEnabled(e.target.checked)} /> {t('support.support_sla_policies_on', 'on')}
+            <label className={cx('ml-auto flex cursor-pointer items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                <Checkbox checked={enabled} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEnabled(e.target.checked)} /> {t('support.support_sla_policies_on', 'on')}
             </label>
-            <button type="button" onClick={() => onSave(priority, first, res, enabled)} disabled={busy} className={QUIET_BUTTON}>
-                <Save className="h-3 w-3" aria-hidden="true" /> {busy ? '…' : t('support.tabs_save', 'Save')}
-            </button>
+            <Button variant="secondary" size="sm" icon={Save} onClick={() => onSave(priority, first, res, enabled)} disabled={busy}>
+                {busy ? '…' : t('support.tabs_save', 'Save')}
+            </Button>
         </div>
     );
 }

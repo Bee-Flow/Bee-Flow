@@ -3,6 +3,8 @@ import React, { useId, useState } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import DeadlineClock, { useNow } from '@/components/shared/DeadlineClock';
 import { DAY_MS, HOUR_MS } from '@/components/shared/deadlineMath';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import ArticleRef from '../../shared/ArticleRef';
 import { deadlineRef, deadlineSubjectKind, emptyLines, splitDeadlines, targetOf, type EmptyLineEntry, type DeadlineRowItem } from './deadlineRows';
 
@@ -81,29 +83,29 @@ export default function DeadlinesCard({ items = null, emptyKinds = [], failed = 
 
     return (
         <section
-            className={`flex flex-col rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3.5 ${className} [box-shadow:var(--shadow-sm)]`}
+            className={cx('flex flex-col rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4', className)}
             data-testid={testId}
             aria-label={t('compliance.ovw_deadlines_title', 'Deadlines')}
         >
             <header className="flex flex-wrap items-baseline gap-2">
-                <Timer size={14} className="self-center text-[var(--text-secondary)]" aria-hidden />
-                <h3 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{t('compliance.ovw_deadlines_title', 'Deadlines')}</h3>
-                <span className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.ovw_deadlines_hint', 'Legal response deadlines, most urgent first')}</span>
+                <Timer className="size-4 shrink-0 self-center text-[var(--ui-text-muted)]" aria-hidden />
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.ovw_deadlines_title', 'Deadlines')}</h3>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('compliance.ovw_deadlines_hint', 'Legal response deadlines, most urgent first')}</span>
             </header>
 
             {list === null ? (
-                <p className="mt-3 text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-unavailable`}>
+                <p className={cx('m-0 mt-3 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-unavailable`}>
                     {failed
                         ? t('compliance.ovw_deadlines_unavailable', 'Could not read the deadlines right now.')
                         : t('compliance.ovw_deadlines_loading', 'Reading the clocks…')}
                 </p>
             ) : (
-                <ul id={listId} className="m-0 mt-1 list-none p-0" data-testid={`${testId}-rows`}>
+                <ul id={listId} className="m-0 mt-2 list-none p-0" data-testid={`${testId}-rows`}>
                     {shown.map(item => (
                         <DeadlineRow key={item.id} item={item} navigate={navigate} t={t} testId={testId} />
                     ))}
                     {list.length > 0 && soon.length === 0 && !expanded ? (
-                        <li className="py-2 text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-none-soon`}>
+                        <li className={cx('py-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-none-soon`}>
                             {t('compliance.ovw_deadlines_none_soon', 'Nothing due in the next 30 days.')}
                         </li>
                     ) : null}
@@ -111,7 +113,7 @@ export default function DeadlinesCard({ items = null, emptyKinds = [], failed = 
                         <EmptyLine key={`empty:${id}`} kind={kind} entry={entry} t={t} testId={testId} />
                     ))}
                     {list.length === 0 && empties.length === 0 ? (
-                        <li className="py-2 text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-none`}>{t('compliance.ovw_deadlines_none', 'No clock is running.')}</li>
+                        <li className={cx('py-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-none`}>{t('compliance.ovw_deadlines_none', 'No clock is running.')}</li>
                     ) : null}
                 </ul>
             )}
@@ -134,13 +136,13 @@ interface EmptyLineProps {
 function EmptyLine({ kind, entry, t, testId }: EmptyLineProps) {
     const label = KIND_LABEL[kind];
     return (
-        <li className="flex flex-wrap items-baseline gap-x-1.5 border-t border-[var(--border-default)] py-2 text-xs first:border-t-0" data-testid={`${testId}-empty`} data-kind={kind}>
+        <li className={cx('flex flex-wrap items-baseline gap-x-1.5 border-t border-[var(--ui-border)] py-2 first:border-t-0', TEXT_SM)} data-testid={`${testId}-empty`} data-kind={kind}>
             {entry.sentence ? (
-                <span className="text-[var(--text-tertiary)]">{t(entry.key, entry.en)}</span>
+                <span className="text-[var(--ui-text-muted)]">{t(entry.key, entry.en)}</span>
             ) : (
                 <>
-                    <span className="text-[var(--text-secondary)]">{label ? t(label.key, label.en) : kind}</span>
-                    <span className="text-[11px] text-[var(--text-tertiary)]">{t(entry.key, entry.en)}</span>
+                    <span className="text-[var(--ui-text)]">{label ? t(label.key, label.en) : kind}</span>
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{t(entry.key, entry.en)}</span>
                 </>
             )}
         </li>
@@ -159,20 +161,21 @@ interface LaterToggleProps {
 
 function LaterToggle({ expanded, count, controls, onToggle, t, testId }: LaterToggleProps) {
     return (
-        <footer className="mt-1 border-t border-[var(--border-default)] pt-2 text-[11px]">
-            <button
-                type="button"
+        <footer className="mt-1 border-t border-[var(--ui-border)] pt-2">
+            <Button
+                variant="ghost"
+                size="sm"
                 onClick={onToggle}
                 aria-expanded={expanded}
                 aria-controls={controls}
-                className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                className="-mx-3"
                 data-testid={`${testId}-toggle`}
             >
                 {expanded
                     ? t('compliance.ovw_show_fewer', 'Show fewer')
                     : t('compliance.ovw_show_later', 'Show {n} later', { n: count })}
-                <ChevronDown size={12} aria-hidden className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
-            </button>
+                <ChevronDown aria-hidden className={cx('size-4 transition-transform', expanded && 'rotate-180')} />
+            </Button>
         </footer>
     );
 }
@@ -197,20 +200,20 @@ function DeadlineRow({ item, navigate, t, testId }: DeadlineRowProps) {
     const heading = [ref, item.title].filter(Boolean).join(' · ');
     const Row = tgt ? 'button' : 'div';
     return (
-        <li className="border-t border-[var(--border-default)] first:border-t-0" data-testid={`${testId}-row`} data-kind={item.kind} data-state={item.state}>
+        <li className="border-t border-[var(--ui-border)] first:border-t-0" data-testid={`${testId}-row`} data-kind={item.kind} data-state={item.state}>
             <Row
                 type={tgt ? 'button' : undefined}
                 onClick={tgt ? () => navigate?.(tgt.section, tgt.id, tgt.tab) : undefined}
-                className={`grid w-full grid-cols-[1fr_104px] items-center gap-2.5 py-2 text-left ${tgt ? 'cursor-pointer hover:bg-[var(--bg-secondary)]' : ''}`}
+                className={cx('grid w-full grid-cols-[1fr_104px] items-center gap-2.5 rounded-[var(--ui-radius-sm)] py-2 text-left', tgt && cx('cursor-pointer hover:bg-[var(--ui-bg-hover)]', FOCUS_RING_INSET))}
             >
                 <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-[var(--text-primary)]" title={heading} data-testid={`${testId}-title`}>
-                        {ref ? <span className="text-[var(--text-secondary)] tabular-nums" data-testid={`${testId}-ref`}>{ref}</span> : null}
+                    <div className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)} title={heading} data-testid={`${testId}-title`}>
+                        {ref ? <span className="tabular-nums text-[var(--ui-text-muted)]" data-testid={`${testId}-ref`}>{ref}</span> : null}
                         {ref && item.title ? ' · ' : ''}
                         {item.title}
                     </div>
                     {parts.length ? (
-                        <div className="truncate text-[11px] text-[var(--text-tertiary)]" data-testid={`${testId}-meta`}>
+                        <div className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`${testId}-meta`}>
                             {parts.map((part, i) => <React.Fragment key={part.key}>{i > 0 ? ' · ' : null}{part}</React.Fragment>)}
                         </div>
                     ) : null}

@@ -1,7 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { CHIP, CHIP_ERROR, CHIP_SUCCESS, CHIP_WARNING } from '../mcpLibrary/ui';
+import { FOCUS_RING, TEXT_XS, cx } from '@/ui/cx';
 import type { CsatStarsProps, SlaBadgeProps, TagChipsProps } from './SupportInboxPanel.types';
+import { STATUS_DOT, statusLabels } from './supportInboxLabels';
+
+/**
+ * A ticket's status in the StatusPill shape (a dot plus the word, 12 px on the
+ * subtle fill): the inbox's own words, the kit's tones.
+ */
+export function TicketStatusPill({ status }: { status: string }) {
+    const { t } = useTranslation();
+    return (
+        <span className={cx('inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full bg-[var(--ui-bg-subtle)] px-2 py-0.5 font-medium text-[var(--ui-text)]', TEXT_XS)}>
+            <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-full', STATUS_DOT[status] || 'bg-[var(--ui-text-subtle)]')} />
+            <span className="truncate">{statusLabels(t)[status] || status}</span>
+        </span>
+    );
+}
 
 // Live-counting SLA badge. Green when comfortably ahead, amber within 30min of
 // the due time, red once breached. Pauses (grey) when the thread waits on the
@@ -44,7 +60,13 @@ export function TagChips({ tags, onRemove }: TagChipsProps) {
                 <span key={t} className={CHIP}>
                     #{t}
                     {onRemove && (
-                        <button onClick={() => onRemove(t)} className="text-[var(--text-tertiary)] opacity-60 hover:opacity-100">×</button>
+                        <button
+                            type="button"
+                            onClick={() => onRemove(t)}
+                            className={cx('-mr-1 grid size-4 place-items-center rounded-full leading-none text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING)}
+                        >
+                            ×
+                        </button>
                     )}
                 </span>
             ))}
@@ -56,8 +78,8 @@ export function CsatStars({ score }: CsatStarsProps) {
     const { t } = useTranslation();
     if (!score) return null;
     return (
-        <span className="inline-flex items-center text-xs text-[var(--warning)]" title={t('support.inbox_csat_rated', 'Customer rated {score}/5', { score })}>
-            {'★'.repeat(score)}<span className="text-[var(--text-tertiary)]">{'★'.repeat(5 - score)}</span>
+        <span className={cx('inline-flex items-center text-[var(--ui-warning)]', TEXT_XS)} title={t('support.inbox_csat_rated', 'Customer rated {score}/5', { score })}>
+            {'★'.repeat(score)}<span className="text-[var(--ui-text-subtle)]">{'★'.repeat(5 - score)}</span>
         </span>
     );
 }

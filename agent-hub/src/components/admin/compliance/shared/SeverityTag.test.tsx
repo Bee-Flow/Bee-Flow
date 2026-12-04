@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
+import { TEXT_XS } from '@/ui/cx';
 import SeverityTag from './SeverityTag';
 import { malformed } from '@/test/mocks';
 import type { ComponentProps } from 'react';
@@ -16,13 +17,15 @@ describe('SeverityTag — the weight word, in the severity ink', () => {
         expect(tag).toHaveTextContent(label);
         expect(tag).toHaveAttribute('data-severity', severity);
         expect(tag).toHaveAttribute('data-tone', tone);
-        expect(tag.style.color).toBe(ink);
+        expect(tag.className).toContain(`text-[${ink}]`);
+        expect(tag.style.color).toBe('');
     });
 
-    it('is 10px uppercase semibold with .04em tracking', () => {
+    it('is the 12px kit step, semibold, in sentence case', () => {
         render(<SeverityTag severity="high" />);
         const cls = screen.getByTestId('severity-tag').className;
-        for (const c of ['text-[10px]', 'font-semibold', 'uppercase', 'tracking-[.04em]']) expect(cls).toContain(c);
+        for (const c of [TEXT_XS, 'font-semibold']) expect(cls).toContain(c);
+        expect(cls).not.toContain('uppercase');
     });
 
     it('an unknown or missing severity renders nothing', () => {
@@ -38,7 +41,7 @@ describe('SeverityTag — the weight word, in the severity ink', () => {
         expect(tag).toHaveTextContent('Medium');
         expect(tag).not.toHaveTextContent('Consider');
         expect(tag).toHaveAttribute('data-vocabulary', 'incident');
-        expect(tag.style.color).toBe('var(--warning-ink)');
+        expect(tag.className).toContain('text-[var(--warning-ink)]');
         for (const [severity, word] of [['critical', 'Critical'], ['high', 'High'], ['low', 'Low']]) {
             rerender(<SeverityTag severity={severity} vocabulary="incident" />);
             tag = screen.getByTestId('severity-tag');

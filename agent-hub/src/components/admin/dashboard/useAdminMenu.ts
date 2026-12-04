@@ -2,15 +2,17 @@
 // one hook: the menu's sides (adminPages, folded from the rail view model), the
 // address after the aliases, and the page on screen with its tabs and heading.
 // The bare address (admin/) is the overview, unless the viewer has exactly one
-// page: then it opens that page. Every other address resolves as resolveAdminTab
-// always did.
+// page: then it opens that page. A name no tab has (a mistyped or retired
+// address) is read as the bare address, so it lands on the overview and not on
+// whichever tab happens to be first. Every other address resolves as
+// resolveAdminTab always did.
 
 import { useTranslation } from '@/hooks/useTranslation';
 import type { OrgFactsUser } from '@/components/admin/organisation/orgSections';
 import { useAdminRail } from './adminRailRows';
 import type { AdminRailBlock } from './adminRailRowDef';
 import { adminMenuState, foldAdminPages, menuPages, pagePath, type AdminMenuPage, type AdminMenuSide, type AdminPageTab } from './adminPages';
-import type { AdminPath } from './adminPathAliases';
+import { resolveAdminPath, type AdminPath } from './adminPathAliases';
 import { ADMIN_TABS, resolveAdminTab, type AdminTab, type ResolvedAdminTab } from './adminTabs';
 import type { AdminOrgChoice } from './useAdminOrg';
 
@@ -41,10 +43,21 @@ export interface AdminMenu {
     heading: { title: string; description?: string };
 }
 
-/** The address the bare admin/ opens: the only page's, when there is one page. */
-function bareAddress(adminPath: AdminPath, pages: readonly AdminMenuPage[]): { path: AdminPath; overview: boolean } {
-    if (adminPath.seg1) return { path: adminPath, overview: false };
-    if (pages.length !== 1) return { path: adminPath, overview: pages.length > 1 };
+const BARE: AdminPath = { seg1: '', seg2: '', seg3: '' };
+
+/** The address names a tab, after the aliases; allowed or not is the resolver's question. */
+function namesTab(adminPath: AdminPath): boolean {
+    const { seg1 } = resolveAdminPath(adminPath);
+    return ADMIN_TABS.some(tab => tab.id === seg1);
+}
+
+/**
+ * The address the dashboard opens: the one given when it names a tab; else the
+ * bare one, which is the overview, or the only page when there is one page.
+ */
+export function adminAddress(adminPath: AdminPath, pages: readonly AdminMenuPage[]): { path: AdminPath; overview: boolean } {
+    if (adminPath.seg1 && namesTab(adminPath)) return { path: adminPath, overview: false };
+    if (pages.length !== 1) return { path: BARE, overview: pages.length > 1 };
     const [seg1 = '', seg2 = '', seg3 = ''] = pagePath(pages[0]).split('/');
     return { path: { seg1, seg2, seg3 }, overview: false };
 }
@@ -54,7 +67,7 @@ export function useAdminMenu({ user, choice, isPlatformAdmin, checkTabAccess, ad
     const tabs = ADMIN_TABS.filter(tab => checkTabAccess(tab));
     const { sections, rows } = useAdminRail({ user, choice, tabs, isPlatformAdmin, t });
     const sides = foldAdminPages(sections, t);
-    const { path, overview } = bareAddress(adminPath, menuPages(sides));
+    const { path, overview } = adminAddress(adminPath, menuPages(sides));
     const resolved = resolveAdminTab(path, checkTabAccess);
     const state = adminMenuState({ sides, sections, rows, activeTab: resolved.activeTab, section: resolved.path.seg2, t });
     return {

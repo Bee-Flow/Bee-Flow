@@ -4,7 +4,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { DataTableContext, RowLike, TableColumn } from '@/components/shared/DataTable';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
 import type { Tone } from '@/components/shared/statusTone';
-import { TONES } from '@/components/shared/statusTone';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { PAGE_FRAME, ReadFailed } from './audits/auditForms';
 import { API, asArray } from '@/api/complianceApi';
 import useResource from '../data/useResource';
 import type { SetHeaderActions } from './audits/useHeaderPrimary';
@@ -88,7 +89,13 @@ export function routeLines(row: PortabilityRow | null | undefined) {
     return out;
 }
 
-const MONO = 'font-mono text-[11px]';
+const MONO = cx('font-mono', TEXT_XS);
+/** A served route in success ink, a missing one in error ink. */
+const MOUNTED_INK = 'text-[var(--success-ink)]';
+const GAP_INK = 'text-[var(--error-ink)]';
+/** A route line: the render-only one is the quieter. */
+const routeInk = (role?: string) => (role === 'render_only' ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text-muted)]');
+const FORMAT_CHIP = cx('px-1.5 py-px rounded-full border border-[var(--ui-border)] text-[var(--ui-text-muted)]', TEXT_XS);
 
 export default function PortabilityPage(props: { isMobile?: boolean; setHeaderActions?: SetHeaderActions }) {
     const { isMobile = false, setHeaderActions } = props;
@@ -113,26 +120,26 @@ export default function PortabilityPage(props: { isMobile?: boolean; setHeaderAc
 
     if (res.failed && rows === null) {
         return (
-            <div className="h-full min-h-0 overflow-y-auto p-3.5 @[1100px]/cpage:px-7 @[1100px]/cpage:py-[18px]" data-testid="portability-page-failed">
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]">
+            <div className={cx('h-full min-h-0 overflow-y-auto', PAGE_FRAME)} data-testid="portability-page-failed">
+                <ReadFailed>
                     {t('compliance.pf_read_failed', 'The export matrix could not be read.')}
-                </div>
+                </ReadFailed>
             </div>
         );
     }
 
     return (
-        <div className="h-full min-h-0 overflow-y-auto p-3.5 @[1100px]/cpage:px-7 @[1100px]/cpage:py-[18px] flex flex-col gap-3.5 text-xs" data-testid="portability-page">
+        <div className={cx('h-full min-h-0 overflow-y-auto', PAGE_FRAME)} data-testid="portability-page">
             {/* The coverage is said twice already: the header pill and the
                 table's footer sentence. The intro only explains the matrix. */}
             <section
-                className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] px-3.5 py-3 flex items-start gap-2.5 shadow-[var(--shadow-sm)]"
+                className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 flex items-start gap-3"
                 data-testid="pf-intro"
             >
-                <ArrowLeftRight size={15} className="text-[var(--text-secondary)] shrink-0 mt-px" aria-hidden="true" />
+                <ArrowLeftRight className="size-4 text-[var(--ui-text-muted)] shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="min-w-0 flex flex-col gap-1">
-                    <span className="font-semibold">{t('compliance.pf_title', 'Data Act export matrix')}</span>
-                    <p className="text-[var(--text-secondary)] leading-4">
+                    <h2 className="m-0 font-semibold text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.pf_title', 'Data Act export matrix')}</h2>
+                    <p className="m-0 text-[var(--ui-text-muted)]">
                         {t('compliance.pf_intro', 'Art. 30 asks that a customer can take their data along when they switch: every kind this platform holds, in a structured, commonly used, machine-readable format. A kind without a working export route is a gap in the exit procedure — it is listed here, not hidden.')}
                     </p>
                 </div>
@@ -151,16 +158,16 @@ export default function PortabilityPage(props: { isMobile?: boolean; setHeaderAc
                     return (
                         <div className="w-full min-w-0 flex flex-col gap-1" data-testid="pf-card" data-kind={row.kind}>
                             <span className="flex items-center gap-2 min-w-0">
-                                <span className="text-xs font-medium truncate" data-testid="pf-kind" data-kind={row.kind}>{t(row.label_key, row.kind)}</span>
-                                {typeof row.held === 'number' && <span className="tabular-nums text-[11px] text-[var(--text-secondary)]" data-testid="pf-held">{row.held}</span>}
+                                <span className={cx('font-medium truncate', TEXT_MD)} data-testid="pf-kind" data-kind={row.kind}>{t(row.label_key, row.kind)}</span>
+                                {typeof row.held === 'number' && <span className={cx('tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="pf-held">{row.held}</span>}
                             </span>
                             {row.held_scope === 'platform' && (
-                                <span className="text-[10px] text-[var(--text-tertiary)]">{t('compliance.pf_scope_platform', 'platform-wide, not per organisation')}</span>
+                                <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>{t('compliance.pf_scope_platform', 'platform-wide, not per organisation')}</span>
                             )}
                             {gap ? (
-                                <span className="flex items-start gap-1.5 min-w-0 text-[11px]" data-testid="pf-gap" style={{ color: TONES.error.ink }}>
-                                    <TriangleAlert size={12} className="shrink-0 mt-px" aria-hidden="true" />
-                                    <span className="leading-4">
+                                <span className={cx('flex items-start gap-1.5 min-w-0', TEXT_SM, GAP_INK)} data-testid="pf-gap">
+                                    <TriangleAlert className="size-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                    <span>
                                         <b className="font-semibold">{t('compliance.pf_no_route', 'No export route')}</b>
                                         {row.gap_key ? <>{' · '}<span className="font-normal">{t(row.gap_key, '')}</span></> : null}
                                     </span>
@@ -168,8 +175,7 @@ export default function PortabilityPage(props: { isMobile?: boolean; setHeaderAc
                             ) : routeLines(row).map(r => (
                                 <span
                                     key={`${r.method} ${r.path}`}
-                                    className={`${MONO} truncate text-[11px]`}
-                                    style={{ color: r.role === 'render_only' ? 'var(--text-tertiary)' : 'var(--text-secondary)' }}
+                                    className={cx(MONO, 'truncate', routeInk(r.role))}
                                     data-testid={r.role === 'render_only' ? 'pf-route-render-only' : 'pf-route'}
                                     title={`${r.method} ${r.path}`}
                                 >
@@ -177,25 +183,24 @@ export default function PortabilityPage(props: { isMobile?: boolean; setHeaderAc
                                     {r.role === 'render_only' && <span> · {t('compliance.pf_render_only', 'renders, does not migrate')}</span>}
                                 </span>
                             ))}
-                            <span className="flex items-center gap-2 flex-wrap text-[11px]">
+                            <span className={cx('flex items-center gap-2 flex-wrap', TEXT_XS)}>
                                 {row.route ? (
                                     <span
-                                        className="inline-flex items-center gap-1 font-semibold"
-                                        style={{ color: row.mounted ? TONES.success.ink : TONES.error.ink }}
+                                        className={cx('inline-flex items-center gap-1 font-medium', row.mounted ? MOUNTED_INK : GAP_INK)}
                                         data-testid="pf-mounted"
                                         data-mounted={row.mounted ? 'true' : 'false'}
                                     >
-                                        {row.mounted ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
+                                        {row.mounted ? <Check className="size-3.5" aria-hidden="true" /> : <X className="size-3.5" aria-hidden="true" />}
                                         {row.mounted ? t('compliance.pf_mounted_yes', 'yes') : t('compliance.pf_mounted_no', 'not served')}
                                     </span>
                                 ) : (
-                                    <span className="text-[var(--text-tertiary)]" data-testid="pf-mounted" data-mounted="none">—</span>
+                                    <span className="text-[var(--ui-text-subtle)]" data-testid="pf-mounted" data-mounted="none">—</span>
                                 )}
-                                <span className="text-[var(--text-secondary)]">{row.scope === 'bulk' ? t('compliance.pf_scope_bulk', 'in bulk') : t('compliance.pf_scope_item', 'per item')}</span>
+                                <span className="text-[var(--ui-text-muted)]">{row.scope === 'bulk' ? t('compliance.pf_scope_bulk', 'in bulk') : t('compliance.pf_scope_item', 'per item')}</span>
                                 {row.formats?.length ? (
                                     <span className="flex flex-wrap gap-1" data-testid="pf-formats">
                                         {row.formats.map(f => (
-                                            <span key={f} className="px-[6px] py-px rounded-full border border-[var(--border-default)] text-[10px] uppercase tracking-[.04em] text-[var(--text-secondary)]">{f}</span>
+                                            <span key={f} className={FORMAT_CHIP}>{f}</span>
                                         ))}
                                     </span>
                                 ) : null}
@@ -217,19 +222,19 @@ export default function PortabilityPage(props: { isMobile?: boolean; setHeaderAc
                                 <div className="flex flex-col gap-0.5 min-w-0">
                                     <span className="font-medium truncate" data-testid="pf-kind" data-kind={row.kind}>{t(row.label_key, row.kind)}</span>
                                     {row.held_scope === 'platform' && (
-                                        <span className="text-[10px] text-[var(--text-tertiary)]">{t('compliance.pf_scope_platform', 'platform-wide, not per organisation')}</span>
+                                        <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>{t('compliance.pf_scope_platform', 'platform-wide, not per organisation')}</span>
                                     )}
                                 </div>
                             </TableCell>
-                            <TableCell column={ctx.columns[1]} align="right" className="tabular-nums text-[var(--text-secondary)]">
-                                {typeof row.held === 'number' ? <span data-testid="pf-held">{row.held}</span> : <span className="text-[var(--text-tertiary)]">—</span>}
+                            <TableCell column={ctx.columns[1]} align="right" className="tabular-nums text-[var(--ui-text-muted)]">
+                                {typeof row.held === 'number' ? <span data-testid="pf-held">{row.held}</span> : <span className="text-[var(--ui-text-subtle)]">—</span>}
                             </TableCell>
                             <TableCell column={ctx.columns[2]} className="min-w-0">
                                 <div className="flex flex-col gap-0.5 min-w-0">
                                     {gap && (
-                                        <div className="flex items-start gap-1.5 min-w-0" data-testid="pf-gap" style={{ color: TONES.error.ink }}>
-                                            <TriangleAlert size={12} className="shrink-0 mt-px" aria-hidden="true" />
-                                            <span className="leading-4">
+                                        <div className={cx('flex items-start gap-1.5 min-w-0', GAP_INK)} data-testid="pf-gap">
+                                            <TriangleAlert className="size-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                            <span>
                                                 <b className="font-semibold">{t('compliance.pf_no_route', 'No export route')}</b>
                                                 {row.gap_key ? <>{' · '}<span className="font-normal">{t(row.gap_key, '')}</span></> : null}
                                             </span>
@@ -238,8 +243,7 @@ export default function PortabilityPage(props: { isMobile?: boolean; setHeaderAc
                                     {routeLines(row).map(r => (
                                         <span
                                             key={`${r.method} ${r.path}`}
-                                            className={`${MONO} truncate`}
-                                            style={{ color: r.role === 'render_only' ? 'var(--text-tertiary)' : 'var(--text-secondary)' }}
+                                            className={cx(MONO, 'truncate', routeInk(r.role))}
                                             data-testid={r.role === 'render_only' ? 'pf-route-render-only' : 'pf-route'}
                                             title={`${r.method} ${r.path}`}
                                         >
@@ -253,36 +257,35 @@ export default function PortabilityPage(props: { isMobile?: boolean; setHeaderAc
                                 {row.formats?.length ? (
                                     <span className="flex flex-wrap gap-1" data-testid="pf-formats">
                                         {row.formats.map(f => (
-                                            <span key={f} className="px-[6px] py-px rounded-full border border-[var(--border-default)] text-[10px] uppercase tracking-[.04em] text-[var(--text-secondary)]">{f}</span>
+                                            <span key={f} className={FORMAT_CHIP}>{f}</span>
                                         ))}
                                     </span>
                                 ) : (
-                                    <span className="text-[var(--text-tertiary)]">—</span>
+                                    <span className="text-[var(--ui-text-subtle)]">—</span>
                                 )}
                             </TableCell>
                             <TableCell column={ctx.columns[4]}>
                                 {row.route ? (
                                     <span
-                                        className="inline-flex items-center gap-1 text-[11px] font-semibold"
-                                        style={{ color: row.mounted ? TONES.success.ink : TONES.error.ink }}
+                                        className={cx('inline-flex items-center gap-1 font-medium', TEXT_SM, row.mounted ? MOUNTED_INK : GAP_INK)}
                                         data-testid="pf-mounted"
                                         data-mounted={row.mounted ? 'true' : 'false'}
                                     >
-                                        {row.mounted ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
+                                        {row.mounted ? <Check className="size-3.5" aria-hidden="true" /> : <X className="size-3.5" aria-hidden="true" />}
                                         {row.mounted ? t('compliance.pf_mounted_yes', 'yes') : t('compliance.pf_mounted_no', 'not served')}
                                     </span>
                                 ) : (
-                                    <span className="text-[var(--text-tertiary)]" data-testid="pf-mounted" data-mounted="none">—</span>
+                                    <span className="text-[var(--ui-text-subtle)]" data-testid="pf-mounted" data-mounted="none">—</span>
                                 )}
                             </TableCell>
-                            <TableCell column={ctx.columns[5]} className="text-[11px] text-[var(--text-secondary)]">
+                            <TableCell column={ctx.columns[5]} className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {row.scope === 'bulk' ? t('compliance.pf_scope_bulk', 'in bulk') : t('compliance.pf_scope_item', 'per item')}
                             </TableCell>
                         </TableRow>
                     );
                 }}
                 footer={summary ? (
-                    <div className="px-3.5 py-2 text-[11px] text-[var(--text-tertiary)] leading-4" data-testid="pf-footer">
+                    <div className={cx('px-4 py-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="pf-footer">
                         {t('compliance.pf_footer', '{portable} of {total} kinds have a working export route. The gaps are product work, tracked with the Data Act checks — the exit procedure describes them honestly until they close.', summary)}
                     </div>
                 ) : null}

@@ -6,7 +6,10 @@ import type { PolicyChange } from './UpdatePolicySelector';
 import type { LucideIcon } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { InstallProgress, MarketplaceModuleDetail, MarketplacePricing, ModuleHealthRow } from '@/api/queries/modules.types';
-import { CHIP, CHIP_ERROR, CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, PRIMARY_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { CHIP, CHIP_ERROR, CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Tag } from '@/ui/Tag';
 
 /** Server-derived pricing, plus the legacy { model, amountCents } shape older rows still carry. */
 type CardPricing = Partial<MarketplacePricing> & { model?: string; amountCents?: number | null };
@@ -40,7 +43,7 @@ export function ModuleIcon({ icon }: { icon?: string | null }) {
         return <span className="text-2xl leading-none">{icon}</span>;
     }
     const Glyph = NAMED_ICONS[String(icon || '').toLowerCase()] || Package;
-    return <Glyph className="w-6 h-6 text-[var(--text-muted)]" />;
+    return <Glyph className="size-6 text-[var(--ui-text-muted)]" strokeWidth={1.75} />;
 }
 
 function formatPrice(amountCents?: number | null, currency?: string | null) {
@@ -96,23 +99,23 @@ export default function MarketplaceModuleCard({
 
     return (
         <div
-            className="rounded-xl border p-4 transition-all hover:shadow-lg relative flex flex-col cursor-pointer bg-[var(--bg-secondary)] border-[var(--border-default)]"
+            className={cx('relative flex cursor-pointer flex-col gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 transition-colors hover:border-[var(--ui-border-strong)]')}
             onClick={() => onOpenDetails?.(module)}
             data-testid={`marketplace-card-${module.id}`}
         >
             {/* Status badge */}
-            <div className="absolute top-3 right-3">
+            <div className="absolute right-3 top-3">
                 {expired ? (
                     <span className={CHIP_WARNING}>
-                        <AlertTriangle className="w-3 h-3" /> {t('modules.badge_expired')}
+                        <AlertTriangle className="size-3" aria-hidden="true" /> {t('modules.badge_expired')}
                     </span>
                 ) : module.installed ? (
                     <span className={CHIP_SUCCESS}>
-                        <Check className="w-3 h-3" /> {t('modules.badge_imported')}
+                        <Check className="size-3" aria-hidden="true" /> {t('modules.badge_imported')}
                     </span>
                 ) : module.entitled ? (
                     <span className={CHIP_SUCCESS}>
-                        <Check className="w-3 h-3" /> {t('modules.badge_purchased')}
+                        <Check className="size-3" aria-hidden="true" /> {t('modules.badge_purchased')}
                     </span>
                 ) : (
                     <span className={CHIP}>
@@ -122,37 +125,29 @@ export default function MarketplaceModuleCard({
             </div>
 
             {/* Icon + name + category */}
-            <div className="flex items-start gap-3 mb-2 pr-24">
+            <div className="flex items-start gap-3 pr-24">
                 <ModuleIcon icon={module.icon} />
                 <div className="min-w-0">
-                    <h4 className="text-sm font-semibold truncate text-[var(--text-primary)]">
+                    <h2 className={cx('m-0 truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                         {module.name}
-                    </h4>
-                    <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        {module.category && (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
-                                {module.category}
-                            </span>
-                        )}
-                        <span className="flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
-                            <Globe className="w-3 h-3" /> {t('modules.badge_remote')}
-                        </span>
+                    </h2>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {module.category && <Tag label={module.category} />}
+                        <Tag label={t('modules.badge_remote')} />
                         {module.latestVersion && (
-                            <span className="text-xs text-[var(--text-muted)]">v{module.latestVersion}</span>
+                            <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>v{module.latestVersion}</span>
                         )}
                         {sideloaded && (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-muted)]" data-testid={`sideloaded-${module.id}`}>
-                                {t('modules.badge_sideloaded')}
-                            </span>
+                            <span data-testid={`sideloaded-${module.id}`}><Tag label={t('modules.badge_sideloaded')} /></span>
                         )}
                         {quarantined && (
                             <span className={CHIP_ERROR} data-testid={`quarantined-${module.id}`}>
-                                <AlertTriangle className="w-3 h-3" /> {t('modules.badge_quarantined')}
+                                <AlertTriangle className="size-3" aria-hidden="true" /> {t('modules.badge_quarantined')}
                             </span>
                         )}
                         {pendingRestart && !quarantined && (
                             <span className={CHIP_WARNING} data-testid={`restart-required-${module.id}`}>
-                                <AlertTriangle className="w-3 h-3" /> {t('modules.badge_restart_required')}
+                                <AlertTriangle className="size-3" aria-hidden="true" /> {t('modules.badge_restart_required')}
                             </span>
                         )}
                     </div>
@@ -160,96 +155,65 @@ export default function MarketplaceModuleCard({
             </div>
 
             {/* Description */}
-            <p className="text-xs leading-relaxed mb-3 text-[var(--text-secondary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {module.description}
             </p>
 
             {/* Footer — one variant at a time */}
             <div className="mt-auto pt-1">
                 {installing ? (
-                    <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]" data-testid={`install-progress-${module.id}`}>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-primary)]" />
+                    <div className={cx('flex items-center gap-2 font-medium text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`install-progress-${module.id}`}>
+                        <Loader2 className="size-4 animate-spin text-[var(--ui-accent)]" aria-hidden="true" />
                         {t(PHASE_KEY[installProgress.phase] || 'modules.installing_download')}
-                        {typeof installProgress.pct === 'number' && <span className="text-[var(--text-muted)]">{Math.round(installProgress.pct)}%</span>}
+                        {typeof installProgress.pct === 'number' && <span className="text-[var(--ui-text-subtle)]">{Math.round(installProgress.pct)}%</span>}
                     </div>
                 ) : quarantined ? (
-                    <button
-                        onClick={act(onReactivate)}
-                        disabled={busy}
-                        className={`${PRIMARY_BTN} w-full`}
-                        data-testid={`reactivate-${module.id}`}
-                    >
-                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                    <Button variant="secondary" icon={RefreshCw} busy={busy} onClick={act(onReactivate)} className="w-full" data-testid={`reactivate-${module.id}`}>
                         {t('modules.reactivate')}
-                    </button>
+                    </Button>
                 ) : expired && !sideloaded ? (
-                    <button
-                        onClick={act(onBuy)}
-                        disabled={busy}
-                        className={`${PRIMARY_BTN} w-full`}
-                    >
-                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                    <Button variant="secondary" icon={RefreshCw} busy={busy} onClick={act(onBuy)} className="w-full">
                         {t('modules.renew')}
-                    </button>
+                    </Button>
                 ) : module.installed || sideloaded ? (
                     module.updateAvailable && !sideloaded ? (
                         <div className="flex items-center gap-2">
-                            <span className="flex items-center gap-1 text-xs font-medium text-[var(--warning-ink)]">
-                                <ArrowUpCircle className="w-3.5 h-3.5" /> {t('modules.update_available')}
+                            <span className={cx('flex items-center gap-1 font-medium text-[var(--ui-warning)]', TEXT_SM)}>
+                                <ArrowUpCircle className="size-4" aria-hidden="true" /> {t('modules.update_available')}
                             </span>
                             <div className="flex-1" />
-                            <button
-                                onClick={act(onUpdate)}
-                                disabled={busy}
-                                className={PRIMARY_BTN}
-                            >
-                                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowUpCircle className="w-3.5 h-3.5" />}
+                            <Button variant="secondary" size="sm" icon={ArrowUpCircle} busy={busy} onClick={act(onUpdate)}>
                                 {t('modules.update')}
-                            </button>
+                            </Button>
                         </div>
                     ) : (
-                        <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--success-ink)]">
+                        <span className={cx('flex items-center gap-1.5 font-medium text-[var(--ui-success)]', TEXT_SM)}>
                             <span className={DOT_LIVE} /> {t('modules.active')}
                         </span>
                     )
                 ) : module.entitled ? (
-                    <button
-                        onClick={act(onInstall)}
-                        disabled={busy}
-                        className={`${PRIMARY_BTN} w-full`}
-                    >
-                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                    <Button variant="secondary" icon={Download} busy={busy} onClick={act(onInstall)} className="w-full">
                         {t('modules.install')}
-                    </button>
+                    </Button>
                 ) : awaiting ? (
                     <div className="flex items-center gap-2">
-                        <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]" data-testid={`awaiting-${module.id}`}>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('modules.awaiting_payment')}
+                        <span className={cx('flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`awaiting-${module.id}`}>
+                            <Loader2 className="size-4 animate-spin" aria-hidden="true" /> {t('modules.awaiting_payment')}
                         </span>
                         <div className="flex-1" />
-                        <button
-                            onClick={act(onPaidRefresh)}
-                            disabled={busy}
-                            className={SECONDARY_BTN}
-                        >
-                            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                        <Button variant="secondary" size="sm" icon={RefreshCw} busy={busy} onClick={act(onPaidRefresh)}>
                             {t('modules.paid_refresh')}
-                        </button>
+                        </Button>
                     </div>
                 ) : (
-                    <button
-                        onClick={act(onBuy)}
-                        disabled={busy}
-                        className={`${PRIMARY_BTN} w-full`}
-                    >
-                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
+                    <Button variant="secondary" icon={ShoppingCart} busy={busy} onClick={act(onBuy)} className="w-full">
                         {t('modules.buy')}
-                    </button>
+                    </Button>
                 )}
 
                 {/* Update policy (channel + pin) — installed hub modules only */}
                 {module.installed && !sideloaded && !installing && onPolicyChange && (
-                    <div className="mt-2 pt-2 border-t border-[var(--border-subtle)]">
+                    <div className="mt-3 border-t border-[var(--ui-border)] pt-3">
                         <UpdatePolicySelector
                             policy={module.updatePolicy}
                             busy={policyBusy}

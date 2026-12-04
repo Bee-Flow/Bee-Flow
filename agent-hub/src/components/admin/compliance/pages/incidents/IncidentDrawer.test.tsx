@@ -59,7 +59,7 @@ describe('IncidentDrawer — the GDPR breach row', () => {
         const { onUpdate, onNotify } = drawer();
         const next = screen.getByTestId('inc-drawer-next');
         expect(within(next).getByTestId('inc-drawer-authority')).toHaveTextContent('Record authority notification');
-        expect(within(next).getByTestId('inc-drawer-authority').className).toContain('bg-[var(--accent-primary)]');
+        expect(within(next).getByTestId('inc-drawer-authority').className).toContain('bg-[var(--ui-primary)]');
         expect(next.textContent).toMatch(/attestation/i);
         // the clock comes first, then the next step
         expect(screen.getByTestId('inc-drawer-clock').compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

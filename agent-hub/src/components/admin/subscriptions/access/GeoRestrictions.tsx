@@ -3,10 +3,13 @@ import { useMemo, useState } from 'react';
 import { COUNTRIES, EU_EEA, countryName, countryFlag } from './countries';
 import type { GeoMode, SignupSettings, UpdateSetting } from './useSignupSettings';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { Banner } from '../ui/Banner';
 import { Card } from '../ui/Card';
 import { Checkbox, Toggle } from '../ui/Toggle';
+import { cx, FOCUS_RING, FOCUS_RING_INSET, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { SearchField } from '@/ui/fields';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 
 interface GeoRestrictionsProps {
     settings: SignupSettings;
@@ -23,7 +26,7 @@ function SelectedCountries({ settings, update }: GeoRestrictionsProps) {
         <>
             <div className="flex flex-wrap gap-1.5">
                 {geoCountries.length === 0 && (
-                    <span className="text-[11.5px] text-[var(--text-tertiary)] italic">
+                    <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] italic">
                         {geoMode === 'allowlist' ? t('admin_subscriptions.access_geo_none_allow', 'No countries selected: all signups will be blocked.') : t('admin_subscriptions.access_geo_none', 'No countries selected.')}
                     </span>
                 )}
@@ -33,11 +36,11 @@ function SelectedCountries({ settings, update }: GeoRestrictionsProps) {
                         type="button"
                         onClick={() => removeCountry(code)}
                         title={t('admin_subscriptions.access_remove', 'Remove')}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11.5px] font-medium bg-[var(--bg-tertiary)] border border-[var(--border-default)] text-[var(--text-primary)] hover:border-[color-mix(in_srgb,var(--error)_40%,transparent)] hover:text-[var(--error-ink)]"
+                        className={cx('inline-flex h-7 items-center gap-1 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-2 font-medium text-[var(--ui-text)] hover:border-[var(--ui-danger)] hover:text-[var(--ui-danger)]', TEXT_SM, FOCUS_RING)}
                     >
                         <span>{countryFlag(code)}</span>
                         <span>{countryName(code)}</span>
-                        <X className="w-3 h-3" />
+                        <X className="size-3.5" aria-hidden="true" />
                     </button>
                 ))}
             </div>
@@ -72,26 +75,24 @@ function CountryPicker({ settings, update, countrySearch, setCountrySearch }: Co
     }, [countrySearch, geoCountries]);
     return (
         <div>
-            <input
-                type="text"
+            <SearchField
                 value={countrySearch}
-                onChange={e => setCountrySearch(e.target.value)}
-                placeholder={t('admin_subscriptions.access_search_countries', 'Search countries to add…')}
-                className="w-full px-3 py-2 text-[13px] rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-default)] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                onChange={setCountrySearch}
+                label={t('admin_subscriptions.access_search_countries', 'Search countries to add…')}
             />
-            <div className="mt-1.5 max-h-44 overflow-y-auto rounded-lg border border-[var(--border-default)] divide-y divide-[var(--border-default)]">
+            <div className="mt-2 max-h-44 overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] divide-y divide-[var(--ui-border)]">
                 {availableCountries.length === 0 ? (
-                    <div className="px-3 py-2 text-[12px] text-[var(--text-tertiary)]">{t('admin_subscriptions.access_no_matches', 'No matches.')}</div>
+                    <div className="px-3 py-2 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.access_no_matches', 'No matches.')}</div>
                 ) : availableCountries.map(c => (
                     <button
                         key={c.code}
                         type="button"
                         onClick={() => addCountry(c.code)}
-                        className="w-full flex items-center gap-2 px-3 py-1.5 text-[12.5px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
+                        className={cx('flex w-full items-center gap-2 px-3 py-2 text-left text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]', TEXT_MD, FOCUS_RING_INSET)}
                     >
                         <span>{countryFlag(c.code)}</span>
                         <span className="flex-1">{c.name}</span>
-                        <span className="text-[10.5px] text-[var(--text-tertiary)]">{c.code}</span>
+                        <span className="text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-text-muted)]">{c.code}</span>
                     </button>
                 ))}
             </div>
@@ -110,38 +111,28 @@ export default function GeoRestrictions({ settings, update }: GeoRestrictionsPro
     const { geoMode } = settings;
     const [countrySearch, setCountrySearch] = useState('');
     return (
-        <Card className="space-y-4 !p-5 mb-4">
+        <Card className="mb-6 space-y-4 !p-5">
             <div className="flex items-start gap-2">
-                <Globe className="w-4 h-4 mt-0.5 text-[var(--text-secondary)] shrink-0" />
+                <Globe className="mt-1 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                 <div>
-                    <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">{t('admin_subscriptions.access_geo_title', 'Geo restrictions')}</h3>
-                    <p className="text-[11px] text-[var(--text-tertiary)] leading-relaxed">
+                    <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{t('admin_subscriptions.access_geo_title', 'Geo restrictions')}</h3>
+                    <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                         {t('admin_subscriptions.access_geo_desc', 'Restrict which countries can create accounts, based on the signup request\'s IP location.')}
                     </p>
                 </div>
             </div>
 
             {/* Mode selector */}
-            <div className="inline-flex rounded-lg border border-[var(--border-default)] overflow-hidden">
-                {GEO_MODES.map(m => (
-                    <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => update('geoMode', m.id)}
-                        className={`px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
-                            geoMode === m.id
-                                ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
-                                : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                    >
-                        {m.label}
-                    </button>
-                ))}
-            </div>
+            <SegmentedControl
+                options={GEO_MODES}
+                value={geoMode}
+                onChange={m => update('geoMode', m)}
+                label={t('admin_subscriptions.access_geo_title', 'Geo restrictions')}
+            />
 
             {geoMode !== 'off' && (
                 <>
-                    <p className="text-[12px] text-[var(--text-secondary)]">
+                    <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                         {geoMode === 'allowlist'
                             ? t('admin_subscriptions.access_geo_allow_hint', 'Only allow signups from these countries:')
                             : t('admin_subscriptions.access_geo_block_hint', 'Block signups from these countries:')}
@@ -150,7 +141,7 @@ export default function GeoRestrictions({ settings, update }: GeoRestrictionsPro
                     <SelectedCountries settings={settings} update={update} />
                     <CountryPicker settings={settings} update={update} countrySearch={countrySearch} setCountrySearch={setCountrySearch} />
 
-                    <div className="pt-1 border-t border-[var(--border-default)]" />
+                    <div className="pt-1 border-t border-[var(--ui-border)]" />
 
                     <Checkbox
                         checked={settings.geoBlockUnknown}
@@ -159,6 +150,7 @@ export default function GeoRestrictions({ settings, update }: GeoRestrictionsPro
                     />
 
                     <Toggle
+                        flat
                         checked={settings.geoApplyConnector}
                         onChange={v => update('geoApplyConnector', v)}
                         icon={Network}

@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, SearchX } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, type TableColumn } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import Pager from '@/components/shared/Pager';
 import { toast } from '@/components/shared/Toast';
 import { fetchDownload, kbQueryLogUrls } from '@/api/complianceApi';
 import { kbQueryLogQuery, useKbQueryLogEntriesQuery, useKbQueryLogOverviewQuery } from '@/api/queries/complianceReads';
 import { KQL_CHANNELS, KQL_OUTCOMES, KQL_STATUSES, type KqlEntriesFilter, type KqlEntry } from '@/api/kbQueryLog.types';
-import { ActionButton, DateInput, Field, Intro, ReadFailed, RegisterLayout, Select, UserSelect, fmtStamp, labelOf, type SelectOption } from '../audits/auditForms';
+import { ActionButton, DateInput, Field, Intro, PAGE_FRAME, ReadFailed, RegisterLayout, Select, UserSelect, fmtStamp, labelOf, type SelectOption } from '../audits/auditForms';
 import type { OrgUser } from '../accessAuditLabels';
 import { KQL_CHANNEL, KQL_OUTCOME, KQL_STATUS } from './labels';
 
@@ -37,7 +37,7 @@ function EntriesFilters({ filter, orgUsers, onSet, onClear }: EntriesFiltersProp
     const statusOptions: SelectOption[] = [any, ...KQL_STATUSES.map((c) => ({ value: c, label: labelOf(t, KQL_STATUS, c) }))];
 
     return (
-            <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3 flex flex-wrap items-end gap-3" data-testid="kql-entries-filters">
+            <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-wrap items-end gap-3" data-testid="kql-entries-filters">
                 <Field label={t('compliance.kql_col_kb', 'Knowledge base')} className="w-[180px]">
                     <Select value={filter.kbId || ''} options={kbOptions} onChange={(v) => set({ kbId: v })} data-testid="kql-filter-kb" />
                 </Field>
@@ -104,7 +104,7 @@ export default function EntriesTab({ orgUsers = null, isMobile = false, exportsE
     const rows = q.data?.rows ?? null;
 
     if (q.isError) {
-        return <div className="p-3.5" data-testid="kql-entries-failed"><ReadFailed>{t('compliance.kql_read_failed_entries', 'The entries could not be read.')}</ReadFailed></div>;
+        return <div className={PAGE_FRAME} data-testid="kql-entries-failed"><ReadFailed>{t('compliance.kql_read_failed_entries', 'The entries could not be read.')}</ReadFailed></div>;
     }
 
     return (
@@ -129,24 +129,24 @@ export default function EntriesTab({ orgUsers = null, isMobile = false, exportsE
                 rowKey={(r: KqlEntry) => r.id}
                 ariaLabel={t('compliance.kql_tab_entries_title', 'Logged searches')}
                 testId="kql-entries-table"
-                empty={<EmptyState title={t('compliance.kql_entries_empty', 'No logged searches in this selection')} description={t('compliance.kql_entries_empty_sub', 'Searches are logged only in knowledge bases whose log is on, from the moment it was switched on.')} />}
+                empty={<EmptyState icon={SearchX} title={t('compliance.kql_entries_empty', 'No logged searches in this selection')} message={t('compliance.kql_entries_empty_sub', 'Searches are logged only in knowledge bases whose log is on, from the moment it was switched on.')} />}
                 footer={<Pager offset={offset} limit={q.data?.limit ?? 50} total={q.data?.total ?? null} onOffset={setOffset} testId="kql-entries-pager" />}
                 renderRow={(r: KqlEntry, ctx) => (
                     <TableRow columns={ctx.columns} testId={`kql-entry-${r.id}`}>
-                        <TableCell column={ctx.columns[0]}><span className="whitespace-nowrap tabular-nums text-[var(--text-secondary)]">{fmtStamp(r.createdAt, resolvedLocale)}</span></TableCell>
+                        <TableCell column={ctx.columns[0]}><span className="whitespace-nowrap tabular-nums text-[var(--ui-text-muted)]">{fmtStamp(r.createdAt, resolvedLocale)}</span></TableCell>
                         <TableCell column={ctx.columns[1]}><span className="truncate">{r.kbName || r.kbId}</span></TableCell>
-                        <TableCell column={ctx.columns[2]}><span className="truncate text-[var(--text-secondary)]">{r.userName || r.userId || '—'}</span></TableCell>
-                        <TableCell column={ctx.columns[3]}><span className="truncate text-[var(--text-secondary)]">{labelOf(t, KQL_CHANNEL, r.channel)}</span></TableCell>
+                        <TableCell column={ctx.columns[2]}><span className="truncate text-[var(--ui-text-muted)]">{r.userName || r.userId || '—'}</span></TableCell>
+                        <TableCell column={ctx.columns[3]}><span className="truncate text-[var(--ui-text-muted)]">{labelOf(t, KQL_CHANNEL, r.channel)}</span></TableCell>
                         <TableCell column={ctx.columns[4]}>{labelOf(t, KQL_OUTCOME, r.outcome)}</TableCell>
                         <TableCell column={ctx.columns[5]}>{labelOf(t, KQL_STATUS, r.reviewStatus)}</TableCell>
                     </TableRow>
                 )}
                 renderCard={(r: KqlEntry) => (
                     <div className="flex flex-col gap-0.5 min-w-0" data-testid={`kql-entry-card-${r.id}`}>
-                        <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums">{fmtStamp(r.createdAt, resolvedLocale)}</span>
-                        <span className="text-xs font-semibold">{r.kbName || r.kbId}</span>
-                        <span className="text-[11px] text-[var(--text-secondary)]">{r.userName || r.userId || '—'} · {labelOf(t, KQL_CHANNEL, r.channel)}</span>
-                        <span className="text-[11px] text-[var(--text-secondary)]">{labelOf(t, KQL_OUTCOME, r.outcome)} · {labelOf(t, KQL_STATUS, r.reviewStatus)}</span>
+                        <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)] tabular-nums">{fmtStamp(r.createdAt, resolvedLocale)}</span>
+                        <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)]">{r.kbName || r.kbId}</span>
+                        <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{r.userName || r.userId || '—'} · {labelOf(t, KQL_CHANNEL, r.channel)}</span>
+                        <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{labelOf(t, KQL_OUTCOME, r.outcome)} · {labelOf(t, KQL_STATUS, r.reviewStatus)}</span>
                     </div>
                 )}
             />

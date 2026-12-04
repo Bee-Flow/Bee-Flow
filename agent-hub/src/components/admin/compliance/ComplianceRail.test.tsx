@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import ComplianceRail, { visibleSections, hasOpenItem } from './ComplianceRail';
 import { SECTIONS } from './sections';
 import { omitted, partial } from '@/test/mocks';
+import { ROW_ACTIVE, ROW_IDLE } from '@/components/shell/sidebar/sidebarTokens';
 import type { ComponentProps } from 'react';
 
 vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationParamsMock'));
@@ -48,18 +49,17 @@ describe('ComplianceRail', () => {
         expect(enabled).not.toContain('cra');
     });
 
-    it('the active row is a raised card with aria-current and NO accent bar; a click emits the id', async () => {
+    it('the active row is a fill with aria-current, no raised card and NO accent bar; a click emits the id', async () => {
         const user = userEvent.setup();
         const onSelect = vi.fn();
         render(<ComplianceRail {...omitted<ComponentProps<typeof ComplianceRail>>()} active="soa" onSelect={onSelect} counts={COUNTS} />);
         const row = screen.getByTestId('rail-row-soa');
         expect(row).toHaveAttribute('aria-current', 'page');
-        expect(row.className).toMatch(/bg-\[var\(--bg-card\)\]/);
-        expect(row.className).not.toMatch(/border-l/);
-        // The dashboard rail's recipe: rounded, 13px, a hover surface on the rows that are not current.
-        expect(row.className).toMatch(/rounded-lg/);
-        expect(row.className).toMatch(/text-\[13px\]/);
-        expect(screen.getByTestId('rail-row-dsr').className).toMatch(/hover:bg-\[var\(--item-hover-bg\)\]/);
+        // The admin menu's recipe (sidebarTokens): 34 px rows, the chosen one a fill and nothing else.
+        for (const c of ROW_ACTIVE.split(' ')) expect(row.className.split(' ')).toContain(c);
+        expect(row.className).toContain('h-[34px]');
+        expect(row.className).not.toMatch(/border-l|shadow/);
+        for (const c of ROW_IDLE.split(' ')) expect(screen.getByTestId('rail-row-dsr').className.split(' ')).toContain(c);
         expect(row.getAttribute('style') || '').not.toMatch(/inset 3px/);
         await user.click(screen.getByTestId('rail-row-dsr'));
         expect(onSelect).toHaveBeenCalledWith('dsr');

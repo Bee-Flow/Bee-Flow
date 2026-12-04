@@ -1,8 +1,20 @@
-import { ArrowRight, CreditCard, Loader2, Zap } from 'lucide-react';
+import { ArrowRight, CreditCard, Zap } from 'lucide-react';
 import { intervalLabel, planCurrencySymbol, useLicenseText } from './licenseShared';
 import type { BillingPlan } from './licenseShared';
 import { ALERT_WARNING, CHIP_SUCCESS, CHIP_WARNING } from '@/components/shared/adminUi';
-import { buttonClass } from '@/components/shared/buttonClasses';
+import { SECTION_HEADING } from '../orgInfoShared';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+
+/** A plan on offer: a hairline card that darkens its border on hover. */
+export const PLAN_CARD = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-4 transition-colors hover:border-[var(--ui-border-strong)]';
+/** A box around a list of plans or a placeholder: the same hairline, no fill. */
+export const PLAN_BOX = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-5';
+/** The plan's name, its description and its price. */
+export const PLAN_NAME = cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD);
+export const PLAN_DESC = cx('m-0 mb-2 text-[var(--ui-text-muted)]', TEXT_SM);
+export const PLAN_PRICE = 'font-semibold text-[var(--ui-text)] text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]';
+export const PLAN_INTERVAL = cx('text-[var(--ui-text-muted)]', TEXT_XS);
 
 interface CheckoutProps {
     plans: BillingPlan[];
@@ -18,8 +30,8 @@ function RecurringNotice() {
     const { t } = useLicenseText();
     return (
         <div className={ALERT_WARNING}>
-            <CreditCard className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-            <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+            <CreditCard className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <p className="m-0 text-[var(--ui-text)]">
                 {t('billing.recurring_notice', 'This is a recurring subscription. Your selected payment method is charged automatically at the start of each billing period (automatische incasso) until you cancel.')}
             </p>
         </div>
@@ -30,7 +42,7 @@ function RecurringNotice() {
 export function PlanCaps({ plan }: { plan: BillingPlan }) {
     const { t } = useLicenseText();
     return (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[var(--text-muted)]">
+        <div className={cx('flex flex-wrap gap-x-4 gap-y-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
             {plan.max_users && plan.max_users !== -1 && <span>{t('admin_org.license_max_users', '{n} users', { n: plan.max_users })}</span>}
             {plan.max_agents && plan.max_agents !== -1 && <span>{t('admin_org.license_max_agents', '{n} agents', { n: plan.max_agents })}</span>}
             {plan.max_knowledge_sources && plan.max_knowledge_sources !== -1 && <span>{t('admin_org.license_max_kb', '{n} KB sources', { n: plan.max_knowledge_sources })}</span>}
@@ -51,33 +63,30 @@ function CheckoutPlanCard({ plan, checkoutLoading, onCheckout }: Omit<CheckoutPr
     const { t } = useLicenseText();
     const currencySymbol = planCurrencySymbol(plan.currency);
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 hover:border-[var(--accent-primary)] transition-colors">
+        <div className={PLAN_CARD}>
             <div className="flex items-center justify-between">
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                        <h4 className="text-sm font-bold text-[var(--text-primary)]">{plan.name}</h4>
+                        <h4 className={PLAN_NAME}>{plan.name}</h4>
                         {(plan.trial_days ?? 0) > 0 && <TrialBadge days={plan.trial_days as number} />}
                     </div>
-                    {plan.description && <p className="text-[11px] text-[var(--text-muted)] mb-2">{plan.description}</p>}
+                    {plan.description && <p className={PLAN_DESC}>{plan.description}</p>}
                     <PlanCaps plan={plan} />
                 </div>
                 <div className="flex items-center gap-3 ml-4">
                     <div className="text-right">
-                        <div className="text-lg font-bold text-[var(--text-primary)]">{currencySymbol}{(plan.price as number).toFixed(2)}</div>
-                        <div className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">/ {intervalLabel(t, plan.billing_interval)}</div>
+                        <div className={PLAN_PRICE}>{currencySymbol}{(plan.price as number).toFixed(2)}</div>
+                        <div className={PLAN_INTERVAL}>/ {intervalLabel(t, plan.billing_interval)}</div>
                     </div>
-                    <button
+                    <Button
+                        variant="secondary"
+                        icon={ArrowRight}
                         onClick={() => onCheckout(plan.id)}
-                        disabled={checkoutLoading === plan.id || !plan.has_stripe_price}
-                        className={buttonClass('primary', 'md')}
+                        busy={checkoutLoading === plan.id}
+                        disabled={!plan.has_stripe_price}
                     >
-                        {checkoutLoading === plan.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                            <ArrowRight className="w-3.5 h-3.5" />
-                        )}
                         {t('org.subscribe', 'Subscribe')}
-                    </button>
+                    </Button>
                 </div>
             </div>
         </div>
@@ -89,17 +98,17 @@ export function NoSubscriptionOffers({ isCloud, plans, checkoutLoading, onChecko
     const { t } = useLicenseText();
     return (
         <div className="space-y-5">
-            <div className="p-6 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] text-center">
-                <CreditCard className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)] opacity-40" />
-                <p className="text-sm font-medium text-[var(--text-primary)]">{t('org.no_license')}</p>
-                <p className="text-xs text-[var(--text-muted)] mt-1">{t('org.no_license_desc')}</p>
+            <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-6 text-center">
+                <CreditCard className="mx-auto mb-3 size-8 text-[var(--ui-text-subtle)]" strokeWidth={1.75} aria-hidden="true" />
+                <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('org.no_license')}</p>
+                <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('org.no_license_desc')}</p>
             </div>
 
             {/* Available plans from Stripe — cloud only; self-hosted uses license keys */}
             {isCloud && plans.length > 0 ? (
                 <div>
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3 flex items-center gap-2">
-                        <Zap className="w-4 h-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                    <h3 className={cx(SECTION_HEADING, 'mb-3 flex items-center gap-2')}>
+                        <Zap className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                         {t('org.choose_plan', 'Choose a Plan')}
                     </h3>
                     <div className="mb-3"><RecurringNotice /></div>
@@ -110,10 +119,10 @@ export function NoSubscriptionOffers({ isCloud, plans, checkoutLoading, onChecko
                     </div>
                 </div>
             ) : isCloud ? (
-                <div className="p-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-center">
-                    <p className="text-sm text-[var(--text-primary)]">{t('org.no_plans_configured', 'No plans are available right now.')}</p>
-                    <p className="text-xs text-[var(--text-muted)] mt-1">
-                        {t('org.contact_for_plan', 'Reach out to')} <a href="mailto:info@beeflow.nl" className="text-[var(--text-primary)] underline underline-offset-2 hover:no-underline">info@beeflow.nl</a> {t('org.to_get_started', 'to get started.')}
+                <div className={cx(PLAN_BOX, 'text-center')}>
+                    <p className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>{t('org.no_plans_configured', 'No plans are available right now.')}</p>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {t('org.contact_for_plan', 'Reach out to')} <a href="mailto:info@beeflow.nl" className="text-[var(--ui-text)] underline underline-offset-2 hover:no-underline">info@beeflow.nl</a> {t('org.to_get_started', 'to get started.')}
                     </p>
                 </div>
             ) : null}
@@ -125,29 +134,24 @@ function PaidUpgradePlanCard({ plan, checkoutLoading, onCheckout }: Omit<Checkou
     const { t } = useLicenseText();
     const sym = planCurrencySymbol(plan.currency);
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 hover:border-[var(--accent-primary)] transition-colors">
+        <div className={PLAN_CARD}>
             <div className="flex items-center justify-between">
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                        <h4 className="text-sm font-bold text-[var(--text-primary)]">{plan.name}</h4>
+                        <h4 className={PLAN_NAME}>{plan.name}</h4>
                         {(plan.trial_days ?? 0) > 0 && <TrialBadge days={plan.trial_days as number} />}
                     </div>
-                    {plan.description && <p className="text-[11px] text-[var(--text-muted)] mb-2">{plan.description}</p>}
+                    {plan.description && <p className={PLAN_DESC}>{plan.description}</p>}
                 </div>
                 <div className="flex items-center gap-3 ml-4">
                     <div className="text-right">
-                        <div className="text-lg font-bold text-[var(--text-primary)]">{sym}{Number(plan.price).toFixed(2)}</div>
-                        <div className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">/ {intervalLabel(t, plan.billing_interval)}{plan.per_seat ? ` ${t('org.per_seat', '/ seat')}` : ''}</div>
+                        <div className={PLAN_PRICE}>{sym}{Number(plan.price).toFixed(2)}</div>
+                        <div className={PLAN_INTERVAL}>/ {intervalLabel(t, plan.billing_interval)}{plan.per_seat ? ` ${t('org.per_seat', '/ seat')}` : ''}</div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                        <button
-                            onClick={() => onCheckout(plan.id)}
-                            disabled={checkoutLoading === plan.id}
-                            className={buttonClass('primary', 'md')}
-                        >
-                            {checkoutLoading === plan.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                        <Button variant="secondary" icon={ArrowRight} onClick={() => onCheckout(plan.id)} busy={checkoutLoading === plan.id}>
                             {t('org.subscribe', 'Subscribe')}
-                        </button>
+                        </Button>
                         {/* BFSF-243: recurring-billing disclosure right at the CTA */}
                         <span className={CHIP_WARNING}>
                             {t('billing.recurring_badge', 'Recurring · automatische incasso')}
@@ -167,12 +171,12 @@ function PaidUpgradePlanCard({ plan, checkoutLoading, onCheckout }: Omit<Checkou
 export function UpgradeToPaidOffers({ plans, checkoutLoading, onCheckout }: CheckoutProps) {
     const { t } = useLicenseText();
     return (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 space-y-3">
-            <div className="flex items-center gap-2 mb-1">
-                <Zap className="w-4 h-4 text-[var(--accent-primary)]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('org.upgrade_to_paid', 'Upgrade to a paid plan')}</h3>
+        <div className="space-y-3">
+            <div className="flex items-center gap-2">
+                <Zap className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <h3 className={SECTION_HEADING}>{t('org.upgrade_to_paid', 'Upgrade to a paid plan')}</h3>
             </div>
-            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('org.upgrade_to_paid_hint', "You're on a free plan. Subscribe to unlock higher usage and more features — you'll be taken to secure Stripe checkout.")}
             </p>
             {/* BFSF-243: recurring-billing (automatische incasso) disclosure */}

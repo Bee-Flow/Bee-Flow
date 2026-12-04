@@ -56,7 +56,7 @@ describe('LanguagesPanel', () => {
         await user.type(await screen.findByPlaceholderText('Search keys or values...'), 'stop');
         expect(screen.queryByText('chat.send')).toBeNull();
         expect(screen.getByText('chat.stop')).toBeTruthy();
-        await user.click(screen.getByTitle('Add language'));
+        await user.click(screen.getByRole('button', { name: 'Add language' }));
         expect(screen.getByText('Deutsch')).toBeTruthy();
         const dialog = screen.getByRole('dialog');
         expect(within(dialog).queryByRole('button', { name: /Nederlands/ })).toBeNull();

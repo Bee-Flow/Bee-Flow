@@ -1,18 +1,24 @@
 import { Package, Plus, Trash2, Download, Upload, AlertCircle, X } from 'lucide-react';
-import React, { useState, useCallback, useId } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { iconPackKeys, useIconPackListQuery, type IconPackList } from '@/api/queries/iconPacks';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useIconPack } from '@/hooks/useIconPack';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import { EMOJI_CATEGORIES as FALLBACK_CATEGORIES } from '@/utils/emojiCatalog';
-import Modal from '@/components/shared/Modal';
 import useConfirm from '@/components/shared/useConfirm';
 import type { AddPackModalProps, IconCategory, IconPack, PackListItemProps } from './IconsEditor.types';
 import { ApiError, RefusedError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 import { PackEditor } from './PackEditor';
-import { ALERT_ERROR, CHIP, INPUT, PRIMARY_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { ALERT_ERROR } from '@/components/shared/adminUi';
+import { ROW_ACTIVE, ROW_IDLE } from '@/components/shell/sidebar/sidebarTokens';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Dialog } from '@/ui/Dialog';
+import { EmptyState } from '@/ui/EmptyState';
+import { TextField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
+import { Tag } from '@/ui/Tag';
 
 const NO_PACKS: IconPack[] = [];
 
@@ -165,26 +171,26 @@ export default function IconsEditor() {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center h-full text-[var(--text-tertiary)]">
+            <div className={cx('flex h-full items-center justify-center text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('appearance.icons_editor_loading_icon_packs', 'Loading icon packs...')}
             </div>
         );
     }
 
     return (
-        <div className="h-full flex flex-col overflow-hidden bg-[var(--bg-primary)]">
+        <div className="flex h-full flex-col overflow-hidden pt-4">
             {error && (
-                <div className={`mx-4 mt-3 ${ALERT_ERROR}`}>
-                    <AlertCircle className="w-4 h-4 shrink-0" />
+                <div className={cx(ALERT_ERROR, 'mb-3 items-center')}>
+                    <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
                     <span>{error}</span>
-                    <button type="button" onClick={() => setError('')} className="ml-auto" aria-label={t('appearance.icons_editor_dismiss_error', 'Dismiss error')}><X className="w-3.5 h-3.5" /></button>
+                    <IconButton icon={X} size="sm" className="ml-auto" label={t('appearance.icons_editor_dismiss_error', 'Dismiss error')} onClick={() => setError('')} />
                 </div>
             )}
 
             <div className="flex flex-1 overflow-hidden">
                 <IconsEditorSection t={t} handleImport={handleImport} setShowAddModal={setShowAddModal} activePackId={activePackId} packs={packs} selectedPackId={selectedPackId} setSelectedPackId={setSelectedPackId} handleExport={handleExport} handleDeletePack={handleDeletePack} />
 
-                <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="flex flex-1 flex-col overflow-hidden md:pl-6">
                     {selectedPackId ? (
                         <PackEditor
                             key={selectedPackId}
@@ -198,19 +204,14 @@ export default function IconsEditor() {
                             }}
                         />
                     ) : (
-                        <div className="flex-1 flex items-center justify-center text-[var(--text-tertiary)]">
-                            <div className="text-center">
-                                <Package className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                                <p className="text-sm">{t('appearance.icons_editor_select_a_pack_to_edit_or_create_a_new', 'Select a pack to edit, or create a new one.')}</p>
-                            </div>
+                        <div className="flex flex-1 items-center justify-center">
+                            <EmptyState icon={Package} message={t('appearance.icons_editor_select_a_pack_to_edit_or_create_a_new', 'Select a pack to edit, or create a new one.')} />
                         </div>
                     )}
                 </div>
             </div>
 
-            {showAddModal && (
-                <AddPackModal onAdd={handleCreatePack} onClose={() => setShowAddModal(false)} />
-            )}
+            <AddPackModal open={showAddModal} onAdd={handleCreatePack} onClose={() => setShowAddModal(false)} />
             {confirmDialog}
         </div>
     );
@@ -218,97 +219,72 @@ export default function IconsEditor() {
 
 const PackListItem = ({ label, sub, isActive, isSelected, onSelect, onExport, onDelete }: PackListItemProps) => {
     const { t } = useTranslation();
-    const isHighlight = isSelected;
     return (
         <div
-            className={`group px-3 py-2 rounded-md flex items-center justify-between transition-all ${isHighlight ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'}`}
+            className={cx(
+                'group flex items-center justify-between gap-1 rounded-[var(--ui-radius-md)] px-2 py-1.5 transition-colors',
+                isSelected ? cx(ROW_ACTIVE, 'text-[var(--ui-text)]') : cx(ROW_IDLE, 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'),
+            )}
         >
-            <button type="button" onClick={onSelect} aria-current={isSelected ? 'true' : undefined} className="flex flex-1 items-center gap-2 min-w-0 text-left">
-                <Package className={`w-3.5 h-3.5 shrink-0 ${isHighlight ? '' : 'opacity-60'}`} aria-hidden="true" />
+            <button type="button" onClick={onSelect} aria-current={isSelected ? 'true' : undefined} className={cx('flex min-w-0 flex-1 items-center gap-2 rounded-[var(--ui-radius-sm)] text-left', FOCUS_RING)}>
+                <Package className="size-4 shrink-0" aria-hidden="true" />
                 <span className="min-w-0">
-                    <span className="block text-sm font-medium truncate">{label}</span>
-                    <span className={`block text-[10px] truncate ${isHighlight ? 'opacity-80' : 'opacity-60'}`}>{sub}</span>
+                    <span className={cx('block truncate font-medium', TEXT_MD)}>{label}</span>
+                    <span className={cx('block truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{sub}</span>
                 </span>
-                {isActive && (
-                    <span className={`ml-1 ${CHIP}`}>
-                        {t('platform_panels.icon_packs_in_use', 'In use by you')}
-                    </span>
-                )}
+                {isActive && <Tag className="ml-1" label={t('platform_panels.icon_packs_in_use', 'In use by you')} />}
             </button>
             {(onExport || onDelete) && (
-                <div className={`flex items-center gap-0.5 shrink-0 ${isHighlight ? 'opacity-80' : 'opacity-0 group-hover:opacity-60 group-focus-within:opacity-80'} transition-opacity`}>
-                    {onExport && (
-                        <button type="button" onClick={onExport} className="p-1 rounded hover:bg-[var(--item-hover-bg)]" title={t('appearance.icons_editor_export', 'Export')} aria-label={t('appearance.icons_editor_export', 'Export')}>
-                            <Download className="w-3 h-3" />
-                        </button>
-                    )}
-                    {onDelete && (
-                        <button type="button" onClick={onDelete} className="p-1 rounded text-[var(--error-ink)] hover:bg-[color-mix(in_srgb,var(--error)_12%,transparent)]" title={t('appearance.icons_editor_delete', 'Delete')} aria-label={t('appearance.icons_editor_delete', 'Delete')}>
-                            <Trash2 className="w-3 h-3" />
-                        </button>
-                    )}
+                <div className={cx('flex shrink-0 items-center transition-opacity', isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}>
+                    {onExport && <IconButton icon={Download} size="sm" label={t('appearance.icons_editor_export', 'Export')} onClick={onExport} />}
+                    {onDelete && <IconButton icon={Trash2} size="sm" label={t('appearance.icons_editor_delete', 'Delete')} onClick={onDelete} />}
                 </div>
             )}
         </div>
     );
 };
 
-// Both dialogs in this file go through the shared Modal: Escape and a press on
-// the backdrop close them (the backdrop did before), Tab stays inside, focus
-// returns to the button that opened them.
-const AddPackModal = ({ onAdd, onClose }: AddPackModalProps) => {
+// The kit Dialog: Escape and the backdrop close it, Tab stays inside, focus
+// returns to the button that opened it. Enter in the name field creates.
+const AddPackModal = ({ open, onAdd, onClose }: AddPackModalProps & { open: boolean }) => {
     const { t } = useTranslation();
     const [name, setName] = useState('');
-    const titleId = useId();
+    useAdjustOnChange([open], () => { if (open) setName(''); });
+    const placeholder = t('appearance.icons_editor_pack_name', 'Pack name');
     return (
-        <Modal open onClose={onClose} variant="bare" size="sm" labelledBy={titleId}>
-            <div className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 shadow-2xl" data-surface="opaque">
-                <h3 id={titleId} className="text-lg font-semibold mb-3 text-[var(--text-primary)]">{t('appearance.icons_editor_new_icon_pack', 'New Icon Pack')}</h3>
-                <input
-                    autoFocus
-                    value={name}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
-                    onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') onAdd(name); }}
-                    placeholder={t('appearance.icons_editor_pack_name', 'Pack name')}
-                    className={`${INPUT} mb-4`}
-                />
-                <div className="flex gap-2">
-                    <button type="button" onClick={onClose} className={`${SECONDARY_BTN} flex-1`}>
-                        {t('appearance.icons_editor_cancel', 'Cancel')}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => onAdd(name)}
-                        disabled={!name.trim()}
-                        className={`${PRIMARY_BTN} flex-1`}
-                    >
-                        {t('appearance.icons_editor_create', 'Create')}
-                    </button>
-                </div>
-            </div>
-        </Modal>
+        <Dialog
+            open={open}
+            onClose={onClose}
+            title={t('appearance.icons_editor_new_icon_pack', 'New Icon Pack')}
+            cancelLabel={t('appearance.icons_editor_cancel', 'Cancel')}
+            primary={{ label: t('appearance.icons_editor_create', 'Create'), onClick: () => onAdd(name), disabled: !name.trim() }}
+        >
+            <TextField
+                autoFocus
+                value={name}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
+                onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') onAdd(name); }}
+                placeholder={placeholder}
+                aria-label={placeholder}
+            />
+        </Dialog>
     );
 };
 
 
 function IconsEditorSection({ t, handleImport, setShowAddModal, activePackId, packs, selectedPackId, setSelectedPackId, handleExport, handleDeletePack }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; handleImport: () => void; setShowAddModal: React.Dispatch<React.SetStateAction<boolean>>; activePackId: string | null; packs: IconPack[]; selectedPackId: string | null; setSelectedPackId: React.Dispatch<React.SetStateAction<string | null>>; handleExport: (id: string) => Promise<void>; handleDeletePack: (id: string) => Promise<void>; }) {
-    return <div className="w-64 border-r shrink-0 flex flex-col border-[var(--border-default)] bg-[var(--bg-secondary)]">
-        <div className="p-3 border-b flex items-center justify-between border-[var(--border-default)]">
-            <span className="text-sm font-semibold flex items-center gap-2 text-[var(--text-primary)]">
-                <Package className="w-4 h-4 text-[var(--text-secondary)]" aria-hidden="true" />
+    return <div className="flex w-64 shrink-0 flex-col border-r border-[var(--ui-border)] pr-4">
+        <div className="flex items-center justify-between pb-2">
+            <h2 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                 {t('admin_nav.icon_packs', 'Icon packs')}
-            </span>
+            </h2>
             <div className="flex items-center gap-0.5">
-                <button type="button" onClick={handleImport} className="p-1 rounded-md transition-colors hover:bg-[var(--bg-tertiary)]" title={t('appearance.icons_editor_import_pack', 'Import pack')} aria-label={t('appearance.icons_editor_import_pack', 'Import pack')}>
-                    <Upload className="w-4 h-4 text-[var(--text-secondary)]" />
-                </button>
-                <button type="button" onClick={() => setShowAddModal(true)} className="p-1 rounded-md transition-colors hover:bg-[var(--bg-tertiary)]" title={t('appearance.icons_editor_new_pack', 'New pack')} aria-label={t('appearance.icons_editor_new_pack', 'New pack')}>
-                    <Plus className="w-4 h-4 text-[var(--text-secondary)]" />
-                </button>
+                <IconButton icon={Upload} size="sm" label={t('appearance.icons_editor_import_pack', 'Import pack')} onClick={handleImport} />
+                <IconButton icon={Plus} size="sm" label={t('appearance.icons_editor_new_pack', 'New pack')} onClick={() => setShowAddModal(true)} />
             </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 space-y-0.5 overflow-y-auto">
             {packs.map((pack: IconPack) => (
                 <PackListItem
                     key={pack.id}
@@ -322,12 +298,12 @@ function IconsEditorSection({ t, handleImport, setShowAddModal, activePackId, pa
             ))}
 
             {packs.length === 0 && (
-                <p className="text-xs text-center py-6 text-[var(--text-tertiary)]">
+                <p className={cx('m-0 py-6 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('appearance.icons_editor_no_custom_packs_yet_click_to_create', 'No custom packs yet — click + to create one.')}
                 </p>
             )}
         </div>
-        <p className="m-0 border-t border-[var(--border-default)] px-3 py-2 text-[11px] leading-snug text-[var(--text-tertiary)]">
+        <p className={cx('m-0 border-t border-[var(--ui-border)] py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
             {t('platform_panels.icon_packs_choose_hint', 'Packs are yours. Pick the one you use in Settings > Appearance.')}
         </p>
     </div>;
