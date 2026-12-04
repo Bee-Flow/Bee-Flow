@@ -75,7 +75,7 @@ test('PDF: the overview has no author, the metadata view has; its properties cha
     assert.match(other.error, /a PDF.s text is changed in place with replace_text, its pages with replace_pages/);
 });
 
-test('a picture: metadata in the metadata view only, and no edit', async () => {
+test('a picture: metadata in the metadata view only; its edits are the picture operations', async () => {
     const { kit, turn } = chatWith('photo.jpg', await media.jpegWithExif(), 'image/jpeg');
     const overview = /** @type {any} */ (await kit.inspect(turn, { view: 'overview' }));
     assert.equal(overview.facts.gpsPresent, true);
@@ -84,7 +84,7 @@ test('a picture: metadata in the metadata view only, and no edit', async () => {
     assert.equal(typeof metadata.metadata.make, 'string');
     assert.equal(metadata.metadata.gps.latitude, undefined, 'no coordinates unless asked');
     const edit = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'remove_personal_info' }] }));
-    assert.match(edit.error, /crop_image/);
+    assert.match(edit.error, /a picture changes with crop, grayscale/);
 });
 
 /** The parts an Excel edit may change; asserts every other part is byte-identical. @param {Buffer} before @param {Buffer} after */

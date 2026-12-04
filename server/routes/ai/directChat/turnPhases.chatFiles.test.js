@@ -98,3 +98,22 @@ test('an incognito turn is not offered the file tools that store a file: office_
     offerChatFiles(turn, 'me');
     assert.deepStrictEqual(names(turn), ['web_search', 'read_file', 'view_image', 'office_inspect', 'show_file']);
 });
+
+test('a picture opened from Documents offers office_edit with the picture operations; a picture uploaded to the chat does not', () => {
+    const { libraryFileKey } = require('../../../stores/document/libraryFileKeys.mts');
+    const turn = turnWith();
+    turn.resolvedHistory.push({ role: 'assistant', files: [{
+        kind: 'image', name: 'Logo.png', url: '/api/studio-documents/doc-1/file/1', mimeType: 'image/png', source: 'library_file', documentId: 'doc-1',
+        officeOf: { name: 'Logo.png', version: 1, storageKey: libraryFileKey('owner', 'doc-1', 1, 'png'), format: 'png', library: { documentId: 'doc-1' } },
+    }] });
+    offerChatFiles(turn, 'me');
+    assert.ok(names(turn).includes('office_edit'));
+    const edit = turn.directChatTools.find((t) => t.function?.name === 'office_edit');
+    assert.match(edit.function.description, /grayscale/);
+    assert.doesNotMatch(edit.function.description, /PowerPoint/);
+    assert.match(turn.volatileMessage.content, /- Logo\.png \(image\): readable with view_image\. .*office_edit changes it as its next version/);
+
+    const upload = turnWith();
+    offerChatFiles(upload, 'me');
+    assert.ok(!names(upload).includes('office_edit'));
+});

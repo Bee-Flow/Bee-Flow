@@ -10,6 +10,7 @@
  *                                          load, one save); `deps.pdfSource` reads an operation's `source`, and
  *                                          `pdfPages` says which pages replace_pages took out and put in
  *   replace_text                           on a PDF, a short run of text changed where it stands (./pdfText.mts)
+ *   crop, grayscale, rotate, …             on a picture, local edits in its own format (../media/imageEdit.mts)
  *
  * Signed files, one rule for every format: an edit of a signed package is refused unless
  * `acknowledge` holds "signature_removed"; with it the signature parts are dropped first
@@ -21,6 +22,7 @@
  * 1 over the whole call, and a message that names its operation names it by that same number).
  * Nothing is returned to store when any operation refused.
  */
+import { editImage, ImageEditError } from '../media/imageEdit.mts';
 import { findMaskedToken } from '../privacy/maskedTokens.mts';
 import { applyPdfPageOps, PDF_PAGE_OPERATIONS, PdfPageError, pdfPageLimits, PdfSourceError, type LoadPdfSource, type PageTrack } from './pdfPages.mts';
 import { replacePdfText } from './pdfText.mts';
@@ -299,9 +301,24 @@ function done(w: Working, format: string): EditDone {
     };
 }
 
+/** A picture: every operation on one working copy, the result in the picture's own format. */
+async function applyImage(bytes: Buffer, ops: Operation[]): Promise<EditOutcome> {
+    try {
+        const out = await editImage(bytes, ops);
+        const w = new Working(bytes);
+        w.applied.push(...out.applied);
+        w.after.push(`Picture: ${out.width}x${out.height} px, ${out.format}.`);
+        w.take(out.bytes);
+        return done(w, out.format);
+    } catch (err) {
+        if (err instanceof ImageEditError) return { ok: false, errors: [{ message: err.message }] };
+        throw err;
+    }
+}
+
 /** Apply the operations to a file's bytes; the new bytes (null when nothing changed) or the refusals. */
 export async function applyEdit(file: ResolvedOfficeFile, bytes: Buffer, ops: Operation[], acknowledge: string[], deps: EditDeps): Promise<EditOutcome> {
-    if (file.kind === 'image') return { ok: false, errors: [{ message: 'A picture can be looked into here (office_inspect), not changed. To crop it, use crop_image.' }] };
+    if (file.kind === 'image') return applyImage(bytes, ops);
     if (file.kind === 'pdf') return applyPdf(bytes, ops, deps);
     return applyPackage(bytes, ops, acknowledge, deps);
 }
