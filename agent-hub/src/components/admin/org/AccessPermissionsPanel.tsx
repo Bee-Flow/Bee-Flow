@@ -7,7 +7,6 @@ import { RefusedError } from '@/api/mutate';
 import { useEntitlements } from '../../licensing/EntitlementsContext';
 import SectionNav from '@/components/shared/SectionNav';
 import StudioShell from '@/components/shared/StudioShell';
-import Tabs from '@/components/shared/Tabs';
 import Spinner from '@/components/shared/Spinner';
 import ChooseOrgNotice from '@/components/admin/dashboard/ChooseOrgNotice';
 import type { AdminCurrentUser } from './userManagement/types';
@@ -16,6 +15,10 @@ import { isPlatformAdmin } from '@/utils/adminAccess';
 import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
 import { useSelectAdminOrgMutation } from '@/api/queries/adminSelectedOrg';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
+
+/** The id prefix of the Access tabs and their panel. */
+const ACCESS_TABS = 'admin-access';
 
 /**
  * AccessPermissionsPanel — the hub for configuring beta / integration / core
@@ -165,7 +168,7 @@ export default function AccessPermissionsPanel({ user: userProp, activeSection =
 }
 
 interface AccessTabsPageProps {
-    sections: readonly { id: string; label: string; icon: ComponentType<{ className?: string }> }[];
+    sections: readonly { id: string; label: string; icon?: ComponentType<{ className?: string }> }[];
     active: string;
     onSelect: (id: string) => void;
     children: ReactNode;
@@ -181,12 +184,15 @@ function AccessTabsPage({ sections, active, onSelect, children }: AccessTabsPage
     return (
         <div className="flex flex-col gap-5" data-testid="access-tabs-page">
             <Tabs
-                ariaLabel={t('admin.tab_access', 'Access')}
+                label={t('admin.tab_access', 'Access')}
+                idPrefix={ACCESS_TABS}
                 value={active}
                 onChange={onSelect}
-                items={sections.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon className="h-4 w-4" aria-hidden="true" /> }))}
+                items={sections.map(({ id, label }) => ({ id, label }))}
             />
-            {children}
+            <div role="tabpanel" id={tabPanelId(ACCESS_TABS, active)} aria-labelledby={tabId(ACCESS_TABS, active)} className="flex flex-col gap-5">
+                {children}
+            </div>
         </div>
     );
 }
