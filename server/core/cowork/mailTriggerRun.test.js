@@ -105,6 +105,20 @@ test('the hourly limit skips the mail without claiming it; 0 means unlimited', a
     assert.strictEqual(unlimited.state.ran.length, 1);
 });
 
+test('the claim counts the hourly limit again under the item\'s lock, so replicas cannot all pass the check before it', async () => {
+    const seen = [];
+    const { deps } = fakeDeps({ maxPerHour: () => 2 });
+    const claim = deps.claim;
+    deps.claim = async (p) => { seen.push(p.cap ?? null); return claim(p); };
+    await mod.runForEvent(sub, { messageId: 'g1' }, deps);
+    assert.deepStrictEqual(seen, [{ max: 2, sinceMs: 3_600_000 }]);
+    const unlimited = fakeDeps({ maxPerHour: () => Infinity });
+    const unlimitedClaim = unlimited.deps.claim;
+    unlimited.deps.claim = async (p) => { seen.push(p.cap ?? null); return unlimitedClaim(p); };
+    await mod.runForEvent(sub, { messageId: 'g2' }, unlimited.deps);
+    assert.strictEqual(seen[1], null, 'no limit, no cap');
+});
+
 test('the env var: default 60, 0 = unlimited, junk = default', () => {
     const { envByteLimit } = require('../http/httpResponseLimits');
     const read = (v) => { if (v === undefined) delete process.env.AGENT_MAIL_TRIGGER_MAX_PER_HOUR; else process.env.AGENT_MAIL_TRIGGER_MAX_PER_HOUR = v; return envByteLimit('AGENT_MAIL_TRIGGER_MAX_PER_HOUR', 60); };

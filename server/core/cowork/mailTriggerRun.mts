@@ -75,7 +75,7 @@ type Schedule = {
 
 export type Deps = {
     getSchedule: (id: string) => Promise<Schedule | null>;
-    claim: (p: { scheduleId: string; userId: string; triggerRef: string }) => Promise<string | null>;
+    claim: (p: { scheduleId: string; userId: string; triggerRef: string; cap?: { max: number; sinceMs: number } | null }) => Promise<string | null>;
     countRecent: (p: { scheduleId: string; sinceMs: number }) => Promise<number>;
     fetchMessage: (p: { provider: 'gmail' | 'outlook'; userId: string; messageId: string; mailbox: string | null }) => Promise<Row | null>;
     /** The other messages of the mail's conversation (best effort: an empty list when they cannot be read). */
@@ -294,8 +294,10 @@ async function processEvent(sub: MailSubscription, payload: MailPayload, deps: D
     // failure, half an hour later.
     if (isAutomaticFetched(fetched)) { log.info(`[MailTrigger] schedule ${scheduleId}: an automatic mail starts no run`); return; }
 
-    // A duplicate (redelivery, overlapping poll) stops here, silently.
-    const runId = await deps.claim({ scheduleId, userId, triggerRef: messageId });
+    // A duplicate (redelivery, overlapping poll) stops here, silently. The claim counts the limit again under the
+    // item's lock (stores/coworkTriggerStore.js), so mails that reach several replicas at once cannot all pass the check above.
+    const cap = Number.isFinite(max) && max > 0 ? { max, sinceMs: HOUR_MS } : null;
+    const runId = await deps.claim({ scheduleId, userId, triggerRef: messageId, cap });
     if (!runId) return;
 
     const mail = shapeMessage(payload, fetched, messageId, mailbox);
