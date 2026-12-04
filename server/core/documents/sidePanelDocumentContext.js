@@ -74,7 +74,9 @@ async function buildDirectNote(rawPanel, userId, deps) {
     const doc = await readableDocument(panel, userId, deps);
     if (!doc) return '';
     const sheetHint = doc.docType === 'spreadsheet' ? sheetNote(doc, panel) : '';
-    return `\n\n[DOCUMENT OPEN] The user has "${oneLine(doc.name)}" (documentId: ${doc.id}, type: ${doc.docType || 'document'}) open next to the chat. Read it with document_read when the request is about it.${sheetHint}`;
+    // A presentation: the text selected in it, so "this" is that text and no other slide (./slideSelection.mts).
+    const slideHint = doc.docType === 'presentation' ? require('./slideSelection.mts').slideSelectionNote(doc.bodyHtml || '', panel.slideSelection) : '';
+    return `\n\n[DOCUMENT OPEN] The user has "${oneLine(doc.name)}" (documentId: ${doc.id}, type: ${doc.docType || 'document'}) open next to the chat. Read it with document_read when the request is about it.${sheetHint}${slideHint}`;
 }
 
 const KIND_TEXT = { cell: 'one cell', range: 'a block of cells', rows: 'whole rows', columns: 'whole columns' };
