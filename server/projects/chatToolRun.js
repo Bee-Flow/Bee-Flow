@@ -19,6 +19,7 @@ const MAKE_PROMPT = 'You can create documents and notebooks in this project with
 // Without these, the only action left for "add this to our notebook" is a second notebook of the same name.
 const FIND_PROMPT = 'Before you create a notebook or document, call list_project_items. When one on the same subject exists, or the member refers to an existing one, read it with read_project_item and work on that one instead of making a new one. Documents can be read but not changed. '
     + 'The meeting notes filed in this project are a source too: when a question is about what was discussed, decided or agreed, list them and read the meeting that fits. ';
+const TASKS_PROMPT = 'The project\'s tasks can be read with list_project_tasks: when a member asks what is open, who does what, what is late or how the project stands, call it (and list the meeting notes for the agreed action points) before you answer. ';
 const EDIT_PROMPT = 'Change an existing notebook with edit_notebook, never by making a second one. Before a replace, read the part with read_project_item mode "search" or "section" and copy find_text exactly. ';
 const SEARCH_PROMPT = 'You can search the web with agent_search when a member asks you to look something up or research it, or the answer needs current facts: search with a short, specific query, and copy any Privacy Shield placeholders into it verbatim. '
     + 'Answer from what the results say, name the sources with their links, and say so when the results do not answer the question. ';
@@ -31,6 +32,7 @@ function toolsPrompt(definitions) {
     const names = new Set((definitions || []).map((d) => d?.function?.name || d?.name));
     const make = names.has('create_document') || names.has('create_notebook');
     return (make ? MAKE_PROMPT : '') + (names.has('list_project_items') ? FIND_PROMPT : '') + (names.has('edit_notebook') ? EDIT_PROMPT : '')
+        + (names.has('list_project_tasks') ? TASKS_PROMPT : '')
         + (names.has(SEARCH_TOOL) ? SEARCH_PROMPT : '')
         + 'You can do nothing else outside this chat, and you cannot delete anything.';
 }
