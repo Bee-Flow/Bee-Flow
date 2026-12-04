@@ -24,4 +24,12 @@ describe('Section', () => {
         expect(container.querySelector('header')).toBeNull();
         expect(screen.getByText('only body')).toBeInTheDocument();
     });
+
+    it('is a bordered card without a shadow, its title a section heading', () => {
+        const { container } = render(<Section title="Billing"><p>x</p></Section>);
+        const section = container.querySelector('section')!;
+        expect(section.className).toContain('border-[var(--ui-border)]');
+        expect(section.className).not.toMatch(/shadow/);
+        expect(screen.getByRole('heading', { name: 'Billing' }).tagName).toBe('H3');
+    });
 });
