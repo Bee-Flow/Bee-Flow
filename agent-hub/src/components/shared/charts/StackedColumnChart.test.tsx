@@ -6,6 +6,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import StackedColumnChart from './StackedColumnChart';
+import { CHART_AXIS } from './chartChrome';
 
 const FORBIDDEN = [/#6366f1/i, /#4f46e5/i, /#818cf8/i, /#7c3aed/i, /#a855f7/i, /indigo/i, /violet/i, /purple/i];
 
@@ -55,5 +56,9 @@ describe('StackedColumnChart', () => {
     it('renders an empty frame without throwing when there is no data', () => {
         const { container } = render(<StackedColumnChart data={[]} series={SERIES} ariaLabel="Empty" />);
         expect(container.querySelectorAll('.recharts-bar-rectangle').length).toBe(0);
+    });
+
+    it('draws axis ticks at 12 px at least, the smallest step of the type scale', () => {
+        expect(CHART_AXIS.fontSize).toBeGreaterThanOrEqual(12);
     });
 });
