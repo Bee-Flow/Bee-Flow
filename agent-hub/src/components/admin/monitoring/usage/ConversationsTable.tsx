@@ -10,6 +10,7 @@ import { CHIP } from '@/components/mcpLibrary/ui';
 import { chartSeriesVar } from '@/components/shared/charts/chartChrome';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { Empty, fmt, fmtCost, shortModel, SeriesDot, SortableTable, type SortableColumn, type UsageRecord } from '../shared';
+import { cx, TEXT_MD, TEXT_XS } from '@/ui/cx';
 
 /** Spend's filter bar as its host views get it (SpendViewFilters in pages/settings/usage/spend/SpendTab; null: not filtered). */
 interface ConversationFilters {
@@ -40,8 +41,8 @@ function narrowed(rows: readonly UsageRecord[], filters: ConversationFilters): U
         .sort((a, b) => costOf(b) - costOf(a));
 }
 
-const NUM = 'text-xs tabular-nums text-[var(--text-primary)]';
-const NUM_QUIET = 'text-xs tabular-nums text-[var(--text-secondary)]';
+const NUM = cx('tabular-nums text-[var(--ui-text)]', TEXT_MD);
+const NUM_QUIET = cx('tabular-nums text-[var(--ui-text-muted)]', TEXT_MD);
 
 function conversationColumns(t: TranslateFn): SortableColumn<UsageRecord>[] {
     return [
@@ -49,13 +50,13 @@ function conversationColumns(t: TranslateFn): SortableColumn<UsageRecord>[] {
             key: 'agent_name', label: t('admin_monitoring.col_agent', 'Agent'), width: '1.5fr', sortable: true,
             render: row => (
                 <span className="block min-w-0">
-                    <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">{row.agent_name || t('admin_monitoring.direct_chat', 'Direct chat')}</span>
-                    {row.conversation_id && <span className="block font-mono text-[10px] text-[var(--text-tertiary)]">{row.conversation_id.slice(0, 8)}…</span>}
+                    <span className={cx('block truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{row.agent_name || t('admin_monitoring.direct_chat', 'Direct chat')}</span>
+                    {row.conversation_id && <span className={cx('block font-mono text-[var(--ui-text-muted)]', TEXT_XS)}>{row.conversation_id.slice(0, 8)}…</span>}
                 </span>
             ),
         },
         { key: 'calls', label: t('admin_monitoring.usage_col_calls', 'Calls'), width: '70px', align: 'right', sortable: true, render: row => <span className={NUM_QUIET}>{row.calls}</span> },
-        { key: 'total_tokens', label: t('admin_monitoring.col_tokens', 'Tokens'), width: '80px', align: 'right', sortable: true, render: row => <span className={`${NUM} font-semibold`}>{fmt(row.total_tokens)}</span> },
+        { key: 'total_tokens', label: t('admin_monitoring.col_tokens', 'Tokens'), width: '80px', align: 'right', sortable: true, render: row => <span className={cx(NUM, 'font-medium')}>{fmt(row.total_tokens)}</span> },
         { key: 'cost', label: t('admin_monitoring.col_cost', 'Cost'), width: '80px', align: 'right', sortable: true, render: row => <span className={NUM}>{fmtCost(costOf(row))}</span> },
         {
             key: 'models_used', label: t('admin_monitoring.usage_col_models', 'Models'), width: '1.2fr', sortable: false,

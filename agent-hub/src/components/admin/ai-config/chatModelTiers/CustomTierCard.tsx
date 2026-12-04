@@ -2,14 +2,17 @@
 // description on the left, the model picker, a settings toggle and delete on
 // the right; the per-tier settings open under the row (CustomTierSettings).
 // All bindings are threaded in as props from the panel.
-import { ChevronDown, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { TextField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_XS } from '@/ui/cx';
 import CustomTierSettings from './CustomTierSettings';
 import type { ModelPickerSource } from './modelPicker.types';
 import type { CustomTier } from './tierTypes';
 import type { CustomTiersState } from './useCustomTiers';
 import { getModelDisplayName } from '@/api/modelMeta';
 import SearchableModelSelect from '../../shared/SearchableModelSelect';
-import { FIELD_INPUT, SettingRow } from '@/components/shared/SettingsList';
+import { SettingRow } from '@/components/shared/SettingsList';
 import { useTranslation } from '@/hooks/useTranslation';
 
 interface CustomTierCardProps extends ModelPickerSource {
@@ -22,8 +25,6 @@ interface CustomTierCardProps extends ModelPickerSource {
     removeCustomTier: CustomTiersState['removeCustomTier'];
     toggleCustomTaskType: CustomTiersState['toggleCustomTaskType'];
 }
-
-const ICON_BUTTON = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]';
 
 export default function CustomTierCard({
     tier, expandedCustomId, setExpandedCustomId, chatModels, byProvider,
@@ -42,30 +43,30 @@ export default function CustomTierCard({
 
     const lead = (
         <div className="flex items-start gap-2">
-            <input
+            <TextField
                 type="text"
                 value={tier.icon || ''}
                 onChange={e => updateCustomTier(tier.id, { icon: e.target.value.slice(0, 4) })}
                 maxLength={4}
-                className={`${FIELD_INPUT} !w-11 shrink-0 px-1 text-center`}
+                className="w-11 shrink-0 px-1 text-center"
                 title={t('admin_ai_config.custom_icon_title', 'Icon or emoji')}
                 aria-label={t('admin_ai_config.custom_icon_title', 'Icon or emoji')} />
-            <div className="min-w-0 flex-1 space-y-1.5">
-                <input
+            <div className="min-w-0 flex-1 space-y-2">
+                <TextField
                     type="text"
                     value={tier.label || ''}
                     onChange={e => renameCustomTier(tier.id, e.target.value)}
                     placeholder={t('admin_ai_config.custom_name_placeholder', 'Tier name')}
                     aria-label={t('admin_ai_config.custom_name_placeholder', 'Tier name')}
-                    className={`${FIELD_INPUT} font-medium`} />
-                <input
+                    className="w-full font-medium" />
+                <TextField
                     type="text"
                     value={tier.description || ''}
                     onChange={e => updateCustomTier(tier.id, { description: e.target.value })}
                     placeholder={t('admin_ai_config.custom_desc_placeholder', 'Short description (shown in tier picker)')}
                     aria-label={t('admin_ai_config.custom_desc_placeholder', 'Short description (shown in tier picker)')}
-                    className={`${FIELD_INPUT} text-xs`} />
-                <p className="m-0 font-mono text-[10px] text-[var(--text-tertiary)]">{tier.id}</p>
+                    className="w-full" />
+                <p className={cx('m-0 font-mono text-[var(--ui-text-subtle)]', TEXT_XS)}>{tier.id}</p>
             </div>
         </div>
     );
@@ -95,24 +96,17 @@ export default function CustomTierCard({
                         onToggleHidden={toggleHiddenModel}
                     />
                 </div>
-                <button
-                    type="button"
+                <IconButton
+                    icon={isExpanded ? ChevronUp : ChevronDown}
                     onClick={() => setExpandedCustomId(isExpanded ? null : tier.id)}
                     aria-expanded={isExpanded}
-                    aria-label={t('admin_ai_config.tier_settings_toggle', 'Settings for {name}', { name: tier.label || tier.id })}
-                    className={ICON_BUTTON}
-                >
-                    <ChevronDown className={`h-4 w-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
+                    label={t('admin_ai_config.tier_settings_toggle', 'Settings for {name}', { name: tier.label || tier.id })}
+                />
+                <IconButton
+                    icon={Trash2}
                     onClick={() => removeCustomTier(tier.id)}
-                    className={`${ICON_BUTTON} hover:!text-[var(--error)]`}
-                    title={t('admin_ai_config.custom_delete_title', 'Delete tier')}
-                    aria-label={t('admin_ai_config.custom_delete_title', 'Delete tier')}
-                >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
+                    label={t('admin_ai_config.custom_delete_title', 'Delete tier')}
+                />
             </div>
         </SettingRow>
     );

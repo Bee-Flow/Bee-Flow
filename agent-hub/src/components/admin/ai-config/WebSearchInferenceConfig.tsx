@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import SaveFooter from '@/components/shared/SaveFooter';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { OptionCard, SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import { canEmbed } from './embeddingProviders';
 import { useToastOnMessage } from './ui/useToastOnMessage';
@@ -128,7 +129,7 @@ const WebSearchInferenceConfig = ({ allModels = [] }: WebSearchInferenceConfigPr
     };
 
     useToastOnMessage(message);
-    if (inference.isPending) return <div className="p-4 text-sm text-[var(--text-tertiary)]">{t('admin_ai_config.loading_ellipsis', 'Loading…')}</div>;
+    if (inference.isPending) return <div className={cx('p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_ai_config.loading_ellipsis', 'Loading…')}</div>;
 
     // Filter to chat-completion models only — same exclusions ChatModelTiersConfig uses.
     const chatModels = (allModels || []).filter(isChatModel);
@@ -186,7 +187,7 @@ function WebSearchInferenceConfigSection({ t, config, embedLabel, embedGroups, s
                 clearLabel={t('admin_ai_config.ws_embed_clear', 'Inherit from global Embeddings settings')}
                 onChange={({ providerId, modelId }) => setConfig(prev => ({ ...prev, embed: { providerId, modelId } }))} />
             {Object.keys(embedGroups).length === 0 && (
-                <p className="m-0 mt-2 text-xs text-[var(--text-tertiary)]">
+                <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('ai_model_setup.ws_embed_none', 'No embedding models found in your configured providers: add a provider that offers embedding models under Providers, or keep the knowledge-base model above.')}
                 </p>
             )}
@@ -223,7 +224,7 @@ function WebSearchInferenceConfigSection({ t, config, embedLabel, embedGroups, s
                         clearLabel={t('admin_ai_config.ws_rerank_clear', 'Pick a model (required for provider rerank)')}
                         onChange={({ providerId, modelId }) => setConfig(prev => ({ ...prev, rerank: { method: 'provider', providerId, modelId } }))} />
                     {!config.rerank.modelId && (
-                        <p className="m-0 mt-1.5 text-xs text-[var(--text-tertiary)]">
+                        <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('admin_ai_config.ws_rerank_pick_hint', 'Pick a model: without one, “Provider model” falls back to cosine similarity at runtime.')}
                         </p>
                     )}
@@ -244,7 +245,7 @@ function WebSearchInferenceConfigSection({ t, config, embedLabel, embedGroups, s
                 clearLabel={t('admin_ai_config.ws_cleanup_clear', 'Disabled (skip cleanup)')}
                 onChange={({ providerId, modelId }) => setConfig(prev => ({ ...prev, cleanup: { providerId, modelId } }))} />
             {Object.keys(cleanupGroups).length === 0 && (
-                <p className="m-0 mt-2 text-xs text-[var(--text-tertiary)]">
+                <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('admin_ai_config.ws_no_providers', 'No providers configured yet: add an API key in the Providers tab to enable model selection.')}
                 </p>
             )}

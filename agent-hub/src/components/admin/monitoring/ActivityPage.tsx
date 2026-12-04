@@ -5,6 +5,7 @@ import Pager from '@/components/shared/Pager';
 import { CHIP } from '@/components/mcpLibrary/ui';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { fmt, fmtCost, fmtDuration, shortModel, Empty, getSourceDetails, type UsageRecord } from './shared';
 import { agentTypeName, callName, sourceName } from './shared/callLabels';
 import { FilterRow, SearchField, SelectField } from './shared/FilterControls';
@@ -32,8 +33,8 @@ interface ActivityPageProps {
 function DetailItem({ label, value }: { label: string; value: string }) {
     return (
         <div className="min-w-0">
-            <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--text-tertiary)]">{label}</div>
-            <div className="break-all text-xs font-semibold tabular-nums text-[var(--text-primary)]">{value}</div>
+            <div className={cx('mb-0.5 font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{label}</div>
+            <div className={cx('break-all font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{value}</div>
         </div>
     );
 }
@@ -42,7 +43,7 @@ function DetailItem({ label, value }: { label: string; value: string }) {
 function CallDetail({ r }: { r: UsageRecord }) {
     const { t } = useTranslation();
     return (
-        <div role="row" className="grid grid-cols-2 gap-3 border-b border-[var(--border-default)] bg-[var(--bg-secondary)] py-3 pl-8 pr-4 sm:grid-cols-3">
+        <div role="row" className="grid grid-cols-2 gap-4 border-b border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] py-3 pl-8 pr-4 sm:grid-cols-3">
             <DetailItem label={t('admin_monitoring.activity_detail_prompt_tokens', 'Prompt tokens')} value={fmt(r.prompt_tokens)} />
             <DetailItem label={t('admin_monitoring.activity_detail_completion_tokens', 'Completion tokens')} value={fmt(r.completion_tokens)} />
             <DetailItem label={t('admin_monitoring.activity_detail_total_tokens', 'Total tokens')} value={fmt(r.total_tokens)} />
@@ -66,7 +67,7 @@ function activityColumns(t: TranslateFn): TableColumn[] {
         { id: 'latency', label: t('admin_monitoring.col_latency', 'Latency'), width: '70px', align: 'right' },
         { id: 'cost', label: t('admin_monitoring.col_cost', 'Cost'), width: '84px', align: 'right' },
         { id: 'type', label: t('admin_monitoring.col_type', 'Type'), width: '76px', align: 'right', foldBelow: 900 },
-        { id: 'open', label: '', width: '16px' },
+        { id: 'open', label: '', width: '20px' },
     ];
 }
 
@@ -79,23 +80,23 @@ function CallRow({ r, columns, open, onToggle }: { r: UsageRecord; columns: Tabl
     const type = callType(r);
     return (
         <TableRow columns={columns} expanded={open} ariaExpanded={open} onClick={onToggle}>
-            <TableCell column={columns[0]} className="text-[11px] text-[var(--text-tertiary)]">
+            <TableCell column={columns[0]} className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {at && lf.relative(at) ? <time title={lf.dateTime(at)}>{lf.relative(at)}</time> : '—'}
             </TableCell>
             <TableCell column={columns[1]}>
                 <span className="flex min-w-0 items-center gap-1.5">
-                    <SourceIcon className="h-3 w-3 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
-                    <span className="truncate font-semibold text-[var(--text-primary)]">{callName(r, t)}</span>
+                    <SourceIcon className="size-4 shrink-0 text-[var(--ui-text-subtle)]" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="truncate font-medium text-[var(--ui-text)]">{callName(r, t)}</span>
                 </span>
-                <span className={`${TABLE_FOLDED_ONLY[900]} truncate text-[10px] text-[var(--text-tertiary)]`}>{shortModel(r.model)}{type ? ` · ${agentTypeName(type, t)}` : ''}</span>
+                <span className={cx(TABLE_FOLDED_ONLY[900], 'truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{shortModel(r.model)}{type ? ` · ${agentTypeName(type, t)}` : ''}</span>
             </TableCell>
-            <TableCell column={columns[2]} className="truncate text-[11px] text-[var(--text-secondary)]">{shortModel(r.model)}</TableCell>
-            <TableCell column={columns[3]} className="font-semibold tabular-nums text-[var(--text-primary)]">{fmt(r.total_tokens)}</TableCell>
-            <TableCell column={columns[4]} className="text-[11px] tabular-nums text-[var(--text-tertiary)]">{fmtDuration(r.duration_ms)}</TableCell>
-            <TableCell column={columns[5]} className="tabular-nums text-[var(--text-secondary)]">{fmtCost(r.estimated_cost || 0)}</TableCell>
-            <TableCell column={columns[6]}>{type ? <span className={CHIP}>{agentTypeName(type, t)}</span> : <span className="text-[var(--text-tertiary)]">—</span>}</TableCell>
+            <TableCell column={columns[2]} className={cx('truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{shortModel(r.model)}</TableCell>
+            <TableCell column={columns[3]} className="font-medium tabular-nums text-[var(--ui-text)]">{fmt(r.total_tokens)}</TableCell>
+            <TableCell column={columns[4]} className={cx('tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>{fmtDuration(r.duration_ms)}</TableCell>
+            <TableCell column={columns[5]} className="tabular-nums text-[var(--ui-text-muted)]">{fmtCost(r.estimated_cost || 0)}</TableCell>
+            <TableCell column={columns[6]}>{type ? <span className={CHIP}>{agentTypeName(type, t)}</span> : <span className="text-[var(--ui-text-subtle)]">—</span>}</TableCell>
             <TableCell column={columns[7]}>
-                <ChevronRight className={`h-3.5 w-3.5 text-[var(--text-tertiary)] transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+                <ChevronRight className={cx('size-4 text-[var(--ui-text-subtle)] transition-transform', open && 'rotate-90')} strokeWidth={1.75} aria-hidden="true" />
             </TableCell>
         </TableRow>
     );

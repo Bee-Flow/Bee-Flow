@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import SideDrawer from '@/components/shared/SideDrawer';
 import { useViewport } from '@/hooks/useViewport';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import { callName } from './shared/callLabels';
 import { DrawerBreakdown, DrawerStats, RelatedCalls } from './drawer/DrawerSections';
 import type { DrawerDetail, ModelRate, UsageRow } from './drawer/drawerTypes';
@@ -44,8 +45,8 @@ export function DetailDrawer({ detail, modelCosts, costPerModel, recent, mode = 
             testId="monitoring-detail"
             header={(
                 <div className="min-w-0">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">{eyebrow}</div>
-                    <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                    <div className={cx('font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{eyebrow}</div>
+                    <div className={cx('truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                         {type === 'model' ? data.model : callName(data, t)}
                     </div>
                 </div>

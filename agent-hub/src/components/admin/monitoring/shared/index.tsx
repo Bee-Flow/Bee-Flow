@@ -6,6 +6,7 @@ import { usageSourceDetails } from '@/components/shared/usageAreaMeta';
 import DashCard from '@/components/shared/dashboard/DashCard';
 import StatTile from '@/components/shared/dashboard/StatTile';
 import { CHIP } from '@/components/mcpLibrary/ui';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { UsageRow, ModelRate } from '../drawer/drawerTypes';
 import type { UsageRecord, CardProps, MetricTileProps } from '../shared.types';
 import { fmt } from './SvgAreaChart';
@@ -82,8 +83,8 @@ export function TablePanel({ title, meta, action, children, className = '' }: { 
         <section aria-label={title} className={`flex min-w-0 flex-col gap-2 ${className}`}>
             <div className="flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                    <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
-                    {meta && <p className="m-0 mt-0.5 text-[11px] text-[var(--text-tertiary)]">{meta}</p>}
+                    <h3 className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{title}</h3>
+                    {meta && <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{meta}</p>}
                 </div>
                 {action}
             </div>
@@ -96,12 +97,12 @@ function DeltaHint({ delta, note }: { delta?: number | null; note?: ReactNode })
     if (delta == null && !note) return null;
     const d = delta ?? 0;
     const DeltaIcon = d > 0 ? ArrowUp : d < 0 ? ArrowDown : Minus;
-    const tone = d > 0 ? 'text-[var(--success-ink)]' : d < 0 ? 'text-[var(--error-ink)]' : 'text-[var(--text-tertiary)]';
+    const tone = d > 0 ? 'text-[var(--ui-success)]' : d < 0 ? 'text-[var(--ui-danger)]' : 'text-[var(--ui-text-muted)]';
     return (
         <span className="inline-flex flex-wrap items-center gap-1.5">
             {delta != null && (
-                <span className={`inline-flex items-center gap-0.5 font-semibold tabular-nums ${tone}`}>
-                    <DeltaIcon className="h-3 w-3" aria-hidden="true" />
+                <span className={cx('inline-flex items-center gap-0.5 font-medium tabular-nums', tone)}>
+                    <DeltaIcon className="size-3" aria-hidden="true" />
                     {fmtPct(delta)}
                 </span>
             )}
@@ -123,17 +124,17 @@ export function AgentRow({ agent: a, onClick }: { agent: UsageRecord; onClick?: 
         <button
             type="button"
             onClick={onClick}
-            className="flex w-full items-center justify-between gap-3 border-b border-[var(--border-default)] py-2.5 text-left last:border-b-0 hover:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+            className={cx('flex w-full items-center justify-between gap-3 rounded-[var(--ui-radius-md)] border-b border-[var(--ui-border)] px-2 py-2.5 text-left last:border-b-0 hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
         >
             <span className="flex min-w-0 items-center gap-2">
                 {/* A type is a label, not a status: the neutral chip for every type. */}
                 <span className={CHIP}>{agentTypeName(a.agent_type || 'chat', t)}</span>
-                <span className="truncate text-xs font-semibold text-[var(--text-primary)]">{callName(a, t)}</span>
+                <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{callName(a, t)}</span>
             </span>
-            <span className="flex shrink-0 items-center gap-4 text-xs tabular-nums">
-                <span className="font-semibold text-[var(--text-primary)]">{t('admin_monitoring.shared_n_tok', '{n} tok', { n: fmt(a.total_tokens) })}</span>
-                <span className="text-[var(--text-tertiary)]">{t('admin_monitoring.shared_n_calls', '{n} calls', { n: a.calls })}</span>
-                <span className="min-w-[50px] text-right text-[var(--text-secondary)]">{fmtCost(a.estimated_cost || 0)}</span>
+            <span className={cx('flex shrink-0 items-center gap-4 tabular-nums', TEXT_SM)}>
+                <span className="font-medium text-[var(--ui-text)]">{t('admin_monitoring.shared_n_tok', '{n} tok', { n: fmt(a.total_tokens) })}</span>
+                <span className="text-[var(--ui-text-muted)]">{t('admin_monitoring.shared_n_calls', '{n} calls', { n: a.calls })}</span>
+                <span className="min-w-[56px] text-right text-[var(--ui-text-muted)]">{fmtCost(a.estimated_cost || 0)}</span>
             </span>
         </button>
     );

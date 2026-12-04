@@ -10,7 +10,8 @@ import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 import { CHIP, CHIP_SUCCESS } from '@/components/shared/adminUi';
 import SaveFooter from '@/components/shared/SaveFooter';
-import { FIELD_INPUT, Field, FieldGrid, SettingBlock, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Field, FieldGrid, SettingBlock, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Select, TextField } from '@/ui/fields';
 import toast from '@/components/shared/Toast';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -79,34 +80,34 @@ function DeploymentFields({ form }: { form: AzureEmbedForm }) {
             label={t('ai_model_setup.azure_embed_connection', 'Deployment')}
             hint={<>
                 {t('ai_model_setup.azure_embed_hint', 'Deploy an embedding model in')}{' '}
-                <a href="https://oai.azure.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--text-primary)]">Azure OpenAI Studio</a>.
+                <a href="https://oai.azure.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--ui-text)]">Azure OpenAI Studio</a>.
             </>}
         >
             <div className="flex flex-col gap-2 sm:flex-row">
-                <input
+                <TextField
                     type="text"
                     value={form.endpoint}
                     onChange={e => form.setEndpoint(e.target.value)}
                     placeholder={form.stored?.hasAzureOpenaiEmbeddingEndpoint ? MASK : 'https://your-resource.openai.azure.com'}
                     aria-label={t('ai_model_setup.rerank_azure_endpoint', 'Endpoint')}
-                    className={FIELD_INPUT}
+                    className="w-full"
                 />
-                <input
+                <TextField
                     type="password"
                     value={form.apiKey}
                     onChange={e => form.setApiKey(e.target.value)}
                     placeholder={form.stored?.hasAzureOpenaiEmbeddingKey ? MASK : t('ai_model_setup.azure_embed_key', 'API key')}
                     aria-label={t('ai_model_setup.azure_embed_key', 'API key')}
-                    className={FIELD_INPUT}
+                    className="w-full"
                 />
             </div>
             <FieldGrid>
                 <Field label={t('admin_ai_config.embed_model', 'Embedding Model')} htmlFor="azure-embed-model">
-                    <select id="azure-embed-model" value={form.chosenModel} onChange={e => form.setModel(e.target.value)} className={FIELD_INPUT}>
+                    <Select id="azure-embed-model" value={form.chosenModel} onChange={e => form.setModel(e.target.value)} wrapperClassName="w-full">
                         {DEPLOYMENTS.map(d => (
                             <option key={d.id} value={d.id}>{t('ai_model_setup.azure_embed_option', '{model} ({dims} dimensions)', { model: d.id, dims: d.dims })}</option>
                         ))}
-                    </select>
+                    </Select>
                 </Field>
             </FieldGrid>
         </SettingBlock>

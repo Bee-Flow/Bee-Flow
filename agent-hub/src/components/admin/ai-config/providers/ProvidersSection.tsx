@@ -16,7 +16,7 @@ import type { ProviderPaneProps } from './types';
 import { useLocalRuntimes } from './useLocalRuntimes';
 import { useSelectNewRuntime } from './useSelectNewRuntime';
 import type { ModelRow } from './useAiProviderModels';
-import { CARD_BUTTON } from '@/components/shared/adminUi';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { DetailLayout } from '@/components/shared/DetailList';
 import { useAiConfigQuery } from '@/api/queries/aiConfigRead';
 import { disconnectRuntime } from '@/api/localRuntimeApi';
@@ -36,9 +36,14 @@ function PickerCards({ entries, onSelect }: { entries: ProviderEntry[]; onSelect
     return (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {entries.map(e => (
-                <button key={e.id} type="button" onClick={() => onSelect(e.id)} className={CARD_BUTTON}>
-                    <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-                        <span aria-hidden="true" className={`flex h-6 w-6 items-center justify-center rounded text-sm ${e.iconClass}`}>{e.icon}</span>
+                <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => onSelect(e.id)}
+                    className={cx('flex items-center rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 text-left transition-colors hover:border-[var(--ui-border-strong)] hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
+                >
+                    <span className={cx('flex items-center gap-2 font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                        <span aria-hidden="true" className={`flex size-6 items-center justify-center rounded-[var(--ui-radius-sm)] text-sm ${e.iconClass}`}>{e.icon}</span>
                         {e.name}
                     </span>
                 </button>
@@ -53,11 +58,11 @@ function ProviderPicker({ onSelect }: { onSelect: (id: string) => void }) {
     return (
         <div className="flex flex-col gap-3">
             <div>
-                <p className="m-0 text-sm font-medium text-[var(--text-primary)]">{t('admin_ai_config.pick_title', 'Pick a provider to connect')}</p>
-                <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('ai_model_setup.pick_hint_language', 'Add an API key and its models become available under Models.')}</p>
+                <h2 className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{t('admin_ai_config.pick_title', 'Pick a provider to connect')}</h2>
+                <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('ai_model_setup.pick_hint_language', 'Add an API key and its models become available under Models.')}</p>
             </div>
             <PickerCards entries={PROVIDER_REGISTRY.filter(e => e.group === 'language')} onSelect={onSelect} />
-            <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('ai_model_setup.pick_hint_media', 'Speech & media providers add voices, music and sound effects; they offer no models for chats.')}</p>
+            <p className={cx('m-0 mt-3 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('ai_model_setup.pick_hint_media', 'Speech & media providers add voices, music and sound effects; they offer no models for chats.')}</p>
             <PickerCards entries={PROVIDER_REGISTRY.filter(e => e.group === 'media')} onSelect={onSelect} />
         </div>
     );

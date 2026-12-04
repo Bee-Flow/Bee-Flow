@@ -23,7 +23,7 @@ export default function LocalRuntimePane({ provider, runtime, starterModels, all
     const { t } = useTranslation();
     const models = allModels.filter(m => m.providerId === provider.id);
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
             <PaneHeader
                 icon="🖥️"
                 title={provider.name || provider.id}

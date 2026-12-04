@@ -15,6 +15,7 @@ import toast from '@/components/shared/Toast';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { ProviderMessage } from '@/hooks/useProviderConfig';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface AIConfigPanelProps {
     /** The section from the URL (admin/ai-config/<section>); the first one when missing or unknown. */
@@ -60,7 +61,7 @@ const AIConfigPanel = ({ activeSection, activeProvider, onNavigate: onNavigatePr
         if (id) go(aiConfigPath(id));
     }, [go]);
 
-    if (models.providersLoading) return <div className="p-4 text-sm text-[var(--text-tertiary)]">{t('admin_ai_config.index_loading_providers', 'Loading providers...')}</div>;
+    if (models.providersLoading) return <div className={cx('p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_ai_config.index_loading_providers', 'Loading providers...')}</div>;
 
     // The names the dashboard's rail rows give the sections (adminTabRows AI_CONFIG_RAIL_ROWS).
     const labels: Record<AiConfigSectionId, string> = {

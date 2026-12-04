@@ -4,9 +4,10 @@ import useDraftOverServer from '@/hooks/useDraftOverServer';
 import useProviderConfig from '@/hooks/useProviderConfig';
 import type { ProviderMessage } from '@/hooks/useProviderConfig';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { Select, TextField } from '@/ui/fields';
 import { CHIP_SUCCESS } from '@/components/shared/adminUi';
-import { FIELD_INPUT, SettingBlock } from '@/components/shared/SettingsList';
+import { SettingBlock } from '@/components/shared/SettingsList';
 
 interface RerankProvider {
     id: string;
@@ -44,21 +45,21 @@ const RerankModelPicker = ({ models, value, onChange }: RerankModelPickerProps) 
     const label = t('admin_ai_config.rerank_provider_model', 'Rerank model');
     if (models.length > 0) {
         return (
-            <select value={value} onChange={e => onChange(e.target.value)} className={FIELD_INPUT} aria-label={label}>
+            <Select value={value} onChange={e => onChange(e.target.value)} wrapperClassName="w-full" aria-label={label}>
                 <option value="">{t('admin_ai_config.rerank_provider_select_model', 'Select model...')}</option>
                 {models.map(m => (
                     <option key={m.id} value={m.id}>{m.name || m.id}</option>
                 ))}
-            </select>
+            </Select>
         );
     }
     return (
-        <input
+        <TextField
             type="text"
             value={value}
             onChange={e => onChange(e.target.value)}
             placeholder={t('ai_model_setup.rerank_model_placeholder', 'The rerank model id as your provider names it')}
-            className={FIELD_INPUT}
+            className="w-full"
             aria-label={label}
         />
     );
@@ -109,17 +110,17 @@ const RerankerProviderSection = ({ providers, allModels, onMessage }: RerankerPr
             hint={t('admin_ai_config.rerank_provider_help', 'Rerank with a connected provider that serves a /rerank endpoint in the common format. Order tried: a local llama.cpp reranker (when enabled), this provider, the hosted reranker below, the CPU reranker, a GPU sidecar, then plain rank fusion. The first one that is set up and answers wins.')}
         >
             <div className="flex flex-col gap-2 sm:flex-row">
-                <select
+                <Select
                     value={form.rerankProviderId}
                     onChange={e => patch({ rerankProviderId: e.target.value, rerankModel: '' })}
-                    className={`${FIELD_INPUT} sm:w-64`}
+                    wrapperClassName="w-full sm:w-64 sm:shrink-0"
                     aria-label={t('admin_ai_config.rerank_provider_select', 'Rerank provider')}
                 >
                     <option value="">{t('admin_ai_config.rerank_provider_none', 'No provider')}</option>
                     {providers.map(p => (
                         <option key={p.id} value={p.id}>{p.name} ({p.type})</option>
                     ))}
-                </select>
+                </Select>
                 <RerankModelPicker models={rerankModels} value={form.rerankModel} onChange={model => patch({ rerankModel: model })} />
             </div>
             <div className="flex justify-end gap-2">
@@ -128,7 +129,7 @@ const RerankerProviderSection = ({ providers, allModels, onMessage }: RerankerPr
                         {t('admin_ai_config.rerank_provider_turn_off', 'Turn off')}
                     </Button>
                 )}
-                <Button size="sm" onClick={() => { void handleSave(); }} busy={saving} disabled={!complete || !dirty}>
+                <Button variant="primary" size="sm" onClick={() => { void handleSave(); }} busy={saving} disabled={!complete || !dirty}>
                     {t('admin_ai_config.save', 'Save')}
                 </Button>
             </div>

@@ -10,7 +10,7 @@ import { apiRequest } from '@/api/typedRequest';
 import ChoiceCards from '@/components/shared/ChoiceCards';
 import SaveStatus from '@/components/shared/SaveStatus';
 import { SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { Switch } from '@/ui/fields';
 import { useTranslation } from '@/hooks/useTranslation';
 
 type KbProvider = 'auto' | 'local' | 'remote';
@@ -108,11 +108,11 @@ export function CpuRerankerRow() {
         >
             <div className="flex items-center justify-end gap-3">
                 <SaveStatus {...setting.status} size={12} />
-                <Toggle
+                <Switch
                     checked={setting.value}
                     onChange={(next) => { void setting.save(next); }}
                     disabled={setting.saving || aiConfig.isPending}
-                    ariaLabel={t('admin_ai_config.limits_cpu_enable', 'Enable CPU cross-encoder reranker (recommended)')}
+                    label={t('admin_ai_config.limits_cpu_enable', 'Enable CPU cross-encoder reranker (recommended)')}
                 />
             </div>
         </SettingRow>
