@@ -1118,3 +1118,19 @@ test('tenant-matrix-exemptions counts the entries of the exemption list, a JSON 
     assert.equal(r.code, 1);
     assert.match(r.stderr, /2 routes with a path parameter/);
 });
+
+test('bespoke-filter-search counts hand-drawn search boxes and pill toggles, and leaves the kit, plain toggles and tests alone', () => {
+    const dir = sandbox({
+        files: {
+            'pages/a.tsx': '<input type="search" />\n<button aria-pressed={on} className="rounded-full border px-3">All</button>\n',
+            'pages/b.tsx': '<button aria-pressed={bold} className="rounded-md">B</button>\n<SearchField value={q} onChange={setQ} label="Find" />\n',
+            'ui/fields.tsx': '<input type="search" />\n',
+            'pages/a.test.tsx': '<input type="search" />\n',
+        },
+    });
+    assert.strictEqual(run(dir, 'bespoke-filter-search').code, 0);
+    assert.strictEqual(budgetOf(dir, 'bespoke-filter-search'), 2);
+    const r = run(sandbox({ metric: 'bespoke-filter-search', files: { 'a.tsx': '<input type="search" />\n' }, budget: 0 }), 'bespoke-filter-search');
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stderr, /FilterTabs/);
+});
