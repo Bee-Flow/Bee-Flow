@@ -30,4 +30,25 @@ describe('WordFlashOutlines', () => {
         expect(parseFloat(outline?.style.top ?? '')).toBeCloseTo(20);
         expect(parseFloat(outline?.style.height ?? '')).toBeCloseTo(4);
     });
+
+    it('a quote on one line of a paragraph that wraps over three marks all three lines, as a quote; until it is found, the quote\'s own line', async () => {
+        stubRects();
+        const lines: Array<[string, number]> = [['Intro', 100], ['Wij leveren de goederen binnen', 200], ['veertien dagen na ontvangst van', 220], ['de betaling op onze rekening.', 240]];
+        const page = (paragraphs: Array<{ ref: string; text: string }>) => (
+            <div data-pdf-viewer-page="1">
+                <div data-pdf-text-layer>{lines.map(([text, y]) => <span key={text} data-y={y}>{text}</span>)}</div>
+                <WordFlashOutlines paragraphs={paragraphs} kind="quote" refName="page:1/quote:x" fallback={[0.1, 0.2, 0.6, 0.02]} />
+            </div>
+        );
+        const { container, rerender } = render(page([]));
+        const first = container.querySelector<HTMLElement>('[data-outline="quote"][data-ref="page:1/quote:x"]');
+        expect(parseFloat(first?.style.height ?? '')).toBeCloseTo(2);
+        rerender(page([{ ref: 'p:B', text: 'Wij leveren de goederen binnen veertien dagen na ontvangst van de betaling op onze rekening.' }]));
+        await waitFor(() => {
+            const outline = container.querySelector<HTMLElement>('[data-outline="quote"][data-ref="page:1/quote:x"]');
+            expect(parseFloat(outline?.style.top ?? '')).toBeCloseTo(20);
+            expect(parseFloat(outline?.style.height ?? '')).toBeCloseTo(6);
+        });
+        expect(container.querySelectorAll('[data-outline]').length).toBe(1);
+    });
 });

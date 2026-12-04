@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { libraryFileDownloadUrl, putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
-import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
+import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useQuoteParagraphs, useWordParagraphs } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
@@ -224,9 +224,17 @@ function useAnnounceShown(name: string, shown: FileVersion | null) {
     useEffect(() => () => setShownFile(null), []);
 }
 
-/** A Word file's changed paragraphs with their text, so they are found on its pages and outlined. */
-function useFlashParagraphs(mode: PanelMode | null, latestKey: string | null, flash: readonly string[]) {
-    return useWordParagraphs(mode === 'words' ? latestKey : null, flash).data;
+const NO_ITEMS: readonly SelectedItem[] = [];
+
+/**
+ * A Word file's paragraphs found on its pages by their text: those a new version changed (`flash`, outlined for a
+ * moment), and those each selected quote lies in (every line of them marked). Only on the newest version (`latestKey`).
+ */
+function useWordPanelParagraphs(mode: PanelMode | null, latestKey: string | null, flash: readonly string[], selection: { name: string; items: readonly SelectedItem[] } | null, name: string) {
+    const words = mode === 'words' ? latestKey : null;
+    const flashParagraphs = useWordParagraphs(words, flash).data;
+    const quoteParagraphs = useQuoteParagraphs(words, selection?.name === name ? selection.items : NO_ITEMS);
+    return { flashParagraphs, quoteParagraphs };
 }
 
 export default function SideFilePanel(props: SideFilePanelProps) {
@@ -272,7 +280,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
     const [sheet, setSheet] = useSheet(name);
     const file = useShownFile(name, mode, fileKey, shown, sheet);
     const flash = useChangeFlash(shown, state.file, file.visible);
-    const flashParagraphs = useFlashParagraphs(mode, isLatest ? fileKey : null, flash);
+    const { flashParagraphs, quoteParagraphs } = useWordPanelParagraphs(mode, isLatest ? fileKey : null, flash, state.selection, name);
     const queryClient = useQueryClient();
     const restore = useRestore(shown, { conversationId, library, libraryId: line.documentId, heldByChat: heldBy(chatMessages, name, shown) }, (message) => { onRestored?.(message); state.showVersion(null); });
     const scroll = useScrollMemory(name);
@@ -305,7 +313,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
             versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
-            preview={file.view} updating={file.updating} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
+            preview={file.view} updating={file.updating} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} quoteParagraphs={quoteParagraphs} onSelect={select}
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}

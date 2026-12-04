@@ -10,11 +10,13 @@
  *        415 { code: 'preview_unsupported' | 'preview_too_large' }  not a PDF, Word, Excel or PowerPoint
  *            file, or larger than the converter takes
  *        422 { code: 'preview_failed', retryAfterMs }  the converter could not make a picture of this file
- *   GET  /?file=<storage key>&part=map[&refs=p:<id>,p:<id>]
+ *   GET  /?file=<storage key>&part=map[&refs=p:<id>,p:<id> | &quote=<text>&page=<n>]
  *        200 the hit map (core/documents/ooxml/pptx/hitMap.mts) plus `selectable: true` for a
  *            presentation; for a Word file with `refs`, the text of those paragraphs as well
  *            (core/documents/preview/wordParagraphs.mts: the panel outlines a changed paragraph
- *            by finding it on the page); { selectable: false, pages: [] } for every other file
+ *            by finding it on the page); for a Word file with `quote` and `page` (text selected on
+ *            that page) the text of the paragraphs it lies in, so the panel marks every line of them;
+ *            { selectable: false, pages: [] } for every other file
  *   GET  /?file=<storage key>&part=grid&sheet=<name>&rowsFrom=<n>&rowsTo=<n>
  *        200 a window of rows of a workbook's sheet for the panel's own grid, its values in the
  *            person's language (their preferred locale, else the request's Accept-Language)
@@ -42,7 +44,7 @@ import { gridWindowOf, GRID_FORMATS } from '../core/documents/preview/gridSource
 import {
     defaultOfficeRenderer, hitMapOf, pdfPreviewWithin, previewFormatOf, retryAfterMs, type OfficeRenderer, type RenderResult, type RunHitMapJob,
 } from '../core/documents/preview/previewSource.mts';
-import { paragraphRefsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
+import { paragraphRefsOf, quoteParagraphsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
 import { isLibraryFileKey, previewSourceOf } from '../core/documents/libraryFileSource.mts';
@@ -87,6 +89,7 @@ export interface FilePreviewDeps {
 export const PDF_FIRST_WAIT_MS = 1500;
 
 const KEY_TEXT = 'file is the storage key of one of your files.';
+const QUOTE_TEXT = 'quote is text selected on a page of the file, at most 2000 characters.';
 const PreviewQuery = queryOf({
     file: worded(KEY_TEXT).min(1, KEY_TEXT).max(1024, KEY_TEXT),
     part: choice(['pdf', 'map', 'grid'], 'part is pdf, map or grid.'),
@@ -94,6 +97,8 @@ const PreviewQuery = queryOf({
     rowsFrom: wholeNumber('rowsFrom is the first row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
     rowsTo: wholeNumber('rowsTo is the last row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
     refs: worded('refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').max(4000, 'refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').optional(),
+    quote: worded(QUOTE_TEXT).min(1, QUOTE_TEXT).max(2000, QUOTE_TEXT).optional(),
+    page: wholeNumber('page is the page the quote was selected on, from 1.', { min: 1, max: 100_000 }).optional(),
     // A miniature asks ahead of need (background): the converter serves everybody who opened a file first.
     priority: choice(['interactive', 'background'], 'priority is interactive or background.').optional(),
 }, 'A file preview');
@@ -186,7 +191,10 @@ async function sendPdf(res: Response, ask: { key: string; userId: string; format
     res.send(made.pdf);
 }
 
-type PreviewQueryShape = { file: string; part: 'pdf' | 'map' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number; refs?: string; priority?: 'interactive' | 'background' };
+type PreviewQueryShape = {
+    file: string; part: 'pdf' | 'map' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number; refs?: string; quote?: string; page?: number;
+    priority?: 'interactive' | 'background';
+};
 
 const WORD_FORMATS = new Set(['docx', 'docm']);
 
@@ -207,6 +215,18 @@ async function sendGrid(req: Request, res: Response, file: { storageKey: string;
     res.json(answer.grid);
 }
 
+async function sendMap(res: Response, file: { key: string; userId: string; format: string | null }, query: PreviewQueryShape, deps: FilePreviewDeps): Promise<void> {
+    const { key, userId, format } = file;
+    const word = !!format && WORD_FORMATS.has(format);
+    if (word && query.quote) {
+        return void res.json(await quoteParagraphsOf(await bytesOf(key, userId, deps), { quote: query.quote, page: query.page ?? 1 }, deps.runJob));
+    }
+    const paragraphs = word ? paragraphRefsOf(query.refs) : [];
+    if (paragraphs.length) return void res.json(await wordParagraphsOf(await bytesOf(key, userId, deps), paragraphs, deps.runJob));
+    if (format !== 'pptx' && format !== 'pptm') return void res.json({ selectable: false, pages: [] });
+    res.json(await hitMapOf({ bytes: await bytesOf(key, userId, deps), format }, deps.runJob));
+}
+
 export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Router {
     const deps: FilePreviewDeps = { ...defaults(), ...over };
     const router = express.Router();
@@ -217,12 +237,7 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
         const key = fileKeyOf(query.file, userId);
         if (!key) throw notFound();
         const format = previewFormatOf(key);
-        if (query.part === 'map') {
-            const paragraphs = format && WORD_FORMATS.has(format) ? paragraphRefsOf(query.refs) : [];
-            if (paragraphs.length) return void res.json(await wordParagraphsOf(await bytesOf(key, userId, deps), paragraphs, deps.runJob));
-            if (format !== 'pptx' && format !== 'pptm') return void res.json({ selectable: false, pages: [] });
-            return void res.json(await hitMapOf({ bytes: await bytesOf(key, userId, deps), format }, deps.runJob));
-        }
+        if (query.part === 'map') return void await sendMap(res, { key, userId, format }, query, deps);
         if (!format) throw new HttpError(415, 'preview_unsupported', 'There is no preview for this kind of file.');
         if (query.part === 'grid') return void await sendGrid(req, res, { storageKey: key, userId, format }, query, deps);
         await sendPdf(res, { key, userId, format, priority: query.priority }, deps);
