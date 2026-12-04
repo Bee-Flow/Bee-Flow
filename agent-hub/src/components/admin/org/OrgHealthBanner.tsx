@@ -3,8 +3,9 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useConnectorHealth, type ConnectorHealthProblem } from '@/api/queries/orgAdminReads';
 import { useOrgIntegrationAvailability } from '@/api/queries/orgIntegrationAvailability';
 import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
-import { Button } from '@/components/shared/Button';
 import { ALERT_ERROR, ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { familyAvailable } from '@/utils/integrationAvailability';
 import { nOf } from '@/utils/plural';
 
@@ -78,17 +79,17 @@ export default function OrgHealthBanner({ onJumpToPending }: OrgHealthBannerProp
     return (
         <div className="space-y-3 mb-4">
             {blocking.length > 0 && (
-                <div className={`${ALERT_ERROR} p-4`} role="alert">
-                    <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className={cx(ALERT_ERROR, 'p-4')} role="alert">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[var(--text-primary)]">
+                        <div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                             {t('admin.org_health_blocked', 'AI chat is not available for your organisation yet — a configuration step is still needed.')}
                         </div>
                         {blocking.map((p, i) => (
-                            <div key={`${p.code}-${i}`} className="mt-1.5 text-xs text-[var(--text-secondary)] leading-relaxed">
+                            <div key={`${p.code}-${i}`} className={cx('mt-1.5 text-[var(--ui-text)]', TEXT_SM)}>
                                 {p.message}
                                 {p.remediation && (
-                                    <span className="block mt-0.5 text-[var(--text-tertiary)]">{p.remediation}</span>
+                                    <span className="mt-0.5 block text-[var(--ui-text-muted)]">{p.remediation}</span>
                                 )}
                             </div>
                         ))}
@@ -97,22 +98,22 @@ export default function OrgHealthBanner({ onJumpToPending }: OrgHealthBannerProp
             )}
 
             {pending > 0 && (
-                <div className={`${ALERT_WARNING} p-4`}>
-                    <UserCheck className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className={cx(ALERT_WARNING, 'p-4')}>
+                    <UserCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-[var(--text-primary)]">
+                        <div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                             {nOf(
                                 t, 'admin_people.health_pending', pending,
                                 '{count} person is waiting for approval and cannot use AI yet.',
                                 '{count} people are waiting for approval and cannot use AI yet.',
                             )}
                         </div>
-                        <div className="mt-0.5 text-xs text-[var(--text-tertiary)]">
+                        <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('admin.org_health_pending_hint', 'Approve them in the member list below to unlock access.')}
                         </div>
                     </div>
                     {onJumpToPending && (
-                        <Button variant="warning" size="sm" className="shrink-0" onClick={onJumpToPending}>
+                        <Button variant="secondary" size="sm" onClick={onJumpToPending}>
                             {t('admin.org_health_show_pending', 'Show pending')}
                         </Button>
                     )}
