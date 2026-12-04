@@ -212,17 +212,6 @@
       ]
     },
     {
-      "id": "GHSA-ghv9-86vm-4v8m",
-      "package": "cross-spawn",
-      "reason": "The advisory is command injection when cross-spawn starts a batch file on Windows. The affected dependency is used only by the mobile build and test toolchain. Revisit by the expiry date and update to a settled 7.1.x.",
-      "expires": "2026-12-15",
-      "reviewedAt": "2026-12-01",
-      "reachability": "In mobile/ cross-spawn is reached only through Expo and Jest tooling (@expo/spawn-async, jest) on the build machine, never in the APK.",
-      "images": [
-        "mobile"
-      ]
-    },
-    {
       "package": "tar",
       "reason": "Reached only through node-gyp at npm install, which extracts the Node headers tarball from nodejs.org to compile native modules; the running server never extracts an archive with tar. tar 8 breaks node-gyp 13 (extract needs input or file), so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
       "reachability": "install-time only (node-gyp building better-sqlite3 and re2), not loaded by the running server",

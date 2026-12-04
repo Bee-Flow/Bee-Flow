@@ -75,6 +75,15 @@ test('an acceptance scoped to another path does not cover this one', () => {
 
 test('a malformed acceptance list fails instead of accepting', () => {
     assert.equal(sandbox({ accepted: [{ id: 'GHSA-aaaa-bbbb-cccc' }], results: [vuln('server', 'prod-pkg', 8.1)] }).code, 1);
+    assert.equal(sandbox({ accepted: [{ reason: 'x', expires: '2027-01-01' }], results: [vuln('server', 'prod-pkg', 8.1)] }).code, 1);
+});
+
+test('a package acceptance without an id (the audit-baseline form) covers that package only', () => {
+    const entry = { package: 'prod-pkg', reason: 'install-time only', expires: '2027-01-01' };
+    assert.equal(sandbox({ accepted: [entry], results: [vuln('server', 'prod-pkg', 8.1, 'GHSA-1111-2222-3333')] }).code, 0);
+    assert.equal(sandbox({ accepted: [{ ...entry, package: 'other-pkg' }], results: [vuln('server', 'prod-pkg', 8.1)] }).code, 1);
+    // npm audit's { package, range } form names a range this scan cannot compare: it covers nothing here.
+    assert.equal(sandbox({ accepted: [{ ...entry, range: '<2.0.0' }], results: [vuln('server', 'prod-pkg', 8.1)] }).code, 1);
 });
 
 test('a scan that saw no lockfile fails: it is not a clean result', () => {
