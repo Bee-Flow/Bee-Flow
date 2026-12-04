@@ -119,6 +119,18 @@ describe('TeamsAppImportPanel', () => {
         expect(callsTo('/api/teams-setup/org/app-import', 'PUT')).toHaveLength(0);
     });
 
+    it('a click on the name of a switch row moves the switch once, as a click on the switch does', async () => {
+        const user = userEvent.setup();
+        serve({});
+        renderWithClient(<TeamsAppImportPanel />);
+        expect(await screen.findByText(`Microsoft tenant: ${TENANT}`)).toBeTruthy();
+        const toggle = screen.getByRole('switch', { name: 'Import Teams meetings for the whole organisation' });
+        await user.click(screen.getByText('Import Teams meetings for the whole organisation'));
+        expect(toggle).toHaveAttribute('aria-checked', 'true');
+        await user.click(toggle);
+        expect(toggle).toHaveAttribute('aria-checked', 'false');
+    });
+
     it('selected coverage sends the ticked member ids after the confirm', async () => {
         const user = userEvent.setup();
         serve({ put: { body: appState({ settings: { enabled: true, selectedUserIds: ['u1', 'u3'] } }), status: 200 } });

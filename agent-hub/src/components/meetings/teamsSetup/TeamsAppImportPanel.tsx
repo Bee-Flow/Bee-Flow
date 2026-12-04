@@ -123,17 +123,21 @@ interface SwitchRowProps {
     description: string;
 }
 
-/** An on/off row: the name (14) and what it does (13) on the left, the switch (named by the name) on the right. */
+/**
+ * An on/off row: the name (14) and what it does (13) on the left, the switch (named by the name) on the right.
+ * The whole row is the label, so a click on the words moves the switch, as in mcpLibrary/SwitchRow and OrgSwitchRow.
+ */
 function SwitchRow({ checked, onChange, disabled, label, description }: SwitchRowProps) {
     const id = useId();
+    const switchId = useId();
     return (
-        <div className="flex items-start justify-between gap-4">
+        <label htmlFor={switchId} className={`flex items-start justify-between gap-4 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
             <span className="min-w-0">
                 <span id={id} className={`block font-medium text-[var(--ui-text)] ${TEXT_MD}`}>{label}</span>
-                <span className="block text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{description}</span>
+                <span className="mt-0.5 block text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{description}</span>
             </span>
-            <Switch checked={checked} onChange={onChange} disabled={disabled} aria-labelledby={id} />
-        </div>
+            <Switch id={switchId} checked={checked} onChange={onChange} disabled={disabled} aria-labelledby={id} />
+        </label>
     );
 }
 

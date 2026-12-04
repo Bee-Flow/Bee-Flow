@@ -44,4 +44,11 @@ describe('PlatformAdminField', () => {
         renderField({ refusal: 'Kept by the server' });
         expect(screen.getByRole('alert')).toHaveTextContent('Kept by the server');
     });
+
+    it('a click on the words moves the switch, once', async () => {
+        const { onChange } = renderField();
+        await userEvent.click(screen.getByText('Can change settings for the whole server and see every organisation.'));
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith('user');
+    });
 });

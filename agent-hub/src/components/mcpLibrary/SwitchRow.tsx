@@ -17,13 +17,14 @@ interface SwitchRowProps {
  */
 export default function SwitchRow({ label, description, checked, onChange, disabled }: SwitchRowProps) {
     const id = useId();
+    const switchId = useId();
     return (
-        <label className={cx('flex items-start justify-between gap-4', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+        <label htmlFor={switchId} className={cx('flex items-start justify-between gap-4', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
             <span className="min-w-0">
                 <span id={id} className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>{label}</span>
                 {description && <span className={cx('mt-0.5 block text-[var(--ui-text-muted)]', TEXT_SM)}>{description}</span>}
             </span>
-            <Switch checked={checked} onChange={onChange} disabled={disabled} aria-labelledby={id} />
+            <Switch id={switchId} checked={checked} onChange={onChange} disabled={disabled} aria-labelledby={id} />
         </label>
     );
 }
