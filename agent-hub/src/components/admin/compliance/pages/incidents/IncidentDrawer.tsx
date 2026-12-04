@@ -1,13 +1,17 @@
 import { CheckCircle2, Mail, Play } from 'lucide-react';
 import { useState } from 'react';
 import { clocksOf, isVulnerability, stepsOf } from './incidentClocks';
-import { INPUT, ReportingList, SECONDARY_BUTTON, StepAction, usesCraRoute, type StepFields, type StepId } from './IncidentReporting';
+import { ReportingList, StepAction, usesCraRoute, type StepFields, type StepId } from './IncidentReporting';
 import { IncidentClock, IncidentStatusPill, incidentRef, type IncidentRecord } from './IncidentsTable';
 import { useTranslation } from '@/hooks/useTranslation';
 import SideDrawer, { DrawerFooter, DrawerSection, DrawerId } from '@/components/shared/SideDrawer';
 import type { SideDrawerMode } from '@/components/shared/SideDrawer';
 import { useDateFormat } from '../../shared/formatDates';
 import SeverityTag from '../../shared/SeverityTag';
+import { Button } from '@/ui/Button';
+import { Checkbox } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Field, Select, TextArea, TextInput } from '../audits/auditForms';
 
 /**
  * IncidentDrawer — one row of the incident / vulnerability register.
@@ -85,7 +89,7 @@ export default function IncidentDrawer({
     const header = (
         <div className="flex items-center gap-2 min-w-0">
             <DrawerId>{incidentRef(incident)}</DrawerId>
-            <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{incident.title}</span>
+            <span className={cx('truncate font-semibold text-[var(--ui-text)]', TEXT_MD)} title={incident.title}>{incident.title}</span>
             {!closed && incident.severity && <SeverityTag severity={incident.severity} vocabulary="incident" testId={`${testId}-severity`} />}
             <IncidentStatusPill status={incident.status} testId={`${testId}-status`} />
         </div>
@@ -96,29 +100,29 @@ export default function IncidentDrawer({
     const footer = (closed && !dirty) ? null : (
         <>
             {closing && (
-                <div className="flex flex-col gap-1.5" data-testid={`${testId}-close-form`}>
-                    <label className="text-[11px] text-[var(--text-secondary)]" htmlFor={`${testId}-close-reason`}>{closeLabel}</label>
-                    <textarea id={`${testId}-close-reason`} rows={2} value={closeReason} onChange={e => setCloseReason(e.target.value)} className={`${INPUT} resize-y`} data-testid={`${testId}-close-reason`} />
+                <div className="flex flex-col gap-2" data-testid={`${testId}-close-form`}>
+                    <label className={cx('font-medium text-[var(--ui-text)]', TEXT_SM)} htmlFor={`${testId}-close-reason`}>{closeLabel}</label>
+                    <TextArea id={`${testId}-close-reason`} rows={2} value={closeReason} onChange={setCloseReason} data-testid={`${testId}-close-reason`} />
                     <div className="flex gap-2">
-                        <button type="button" className={SECONDARY_BUTTON} disabled={busy || !closeReason.trim()} onClick={() => close(closeReason.trim())} data-testid={`${testId}-close-confirm`}>
-                            <CheckCircle2 size={13} aria-hidden="true" />{t('compliance.inc_close', 'Close incident')}
-                        </button>
-                        <button type="button" className={SECONDARY_BUTTON} onClick={() => { setClosing(false); setCloseReason(''); }}>{t('common.cancel', 'Cancel')}</button>
+                        <Button variant="secondary" icon={CheckCircle2} disabled={busy || !closeReason.trim()} onClick={() => close(closeReason.trim())} data-testid={`${testId}-close-confirm`}>
+                            {t('compliance.inc_close', 'Close incident')}
+                        </Button>
+                        <Button variant="ghost" onClick={() => { setClosing(false); setCloseReason(''); }}>{t('common.cancel', 'Cancel')}</Button>
                     </div>
                 </div>
             )}
             <DrawerFooter testId={`${testId}-foot`} {...save}>
                 {!closed && !closing && (
-                    <button
-                        type="button"
+                    <Button
+                        variant="secondary"
+                        icon={CheckCircle2}
                         disabled={busy}
-                        className={SECONDARY_BUTTON}
                         aria-expanded={needsReason ? false : undefined}
                         onClick={() => (needsReason ? setClosing(true) : close(t('compliance.inc_closed_note', 'Closed after assessment.')))}
                         data-testid={`${testId}-close-incident`}
                     >
-                        <CheckCircle2 size={13} aria-hidden="true" />{t('compliance.inc_close', 'Close incident')}
-                    </button>
+                        {t('compliance.inc_close', 'Close incident')}
+                    </Button>
                 )}
             </DrawerFooter>
         </>
@@ -135,17 +139,17 @@ export default function IncidentDrawer({
                 <div className="flex flex-col gap-2" data-testid={`${testId}-next`}>
                     <StepAction key={`${incidentKey}:${steps.primary}:primary`} step={steps.primary as StepId} primary busy={stepBusy(steps.primary as StepId)} onRun={runStep} testId={testId} />
                     {craUnavailable && (
-                        <p className="m-0 text-[11px] text-[var(--warning-ink)]" data-testid={`${testId}-cra-unavailable`}>
+                        <p className={cx('m-0 text-[var(--warning-ink)]', TEXT_SM)} data-testid={`${testId}-cra-unavailable`}>
                             {t('compliance.vuln_reporting_unavailable', 'CRA reporting is not available on this server yet — record the stamps once it is updated.')}
                         </p>
                     )}
                     {steps.primary.startsWith('cra_') && (
-                        <p className="m-0 text-[11px] text-[var(--text-tertiary)]">
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('compliance.vuln_attestation_note', 'Reporting is an attestation: your organisation files on the ENISA single reporting platform itself; Bee Flow records the stage, the channel and the reference — never the vulnerability details.')}
                         </p>
                     )}
                     {steps.primary === 'authority' && (
-                        <p className="m-0 text-[11px] text-[var(--text-tertiary)]">
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('compliance.inc_attestation_note', '"Record authority notification" is an attestation: your organisation files with the supervisory authority itself; Bee Flow only records that it was done, by whom and when.')}
                         </p>
                     )}
@@ -156,7 +160,7 @@ export default function IncidentDrawer({
 
             {vuln && (
                 <DrawerSection label={t('compliance.vuln_details', 'Vulnerability')}>
-                    <div className="text-[11px] text-[var(--text-secondary)] flex flex-col gap-1">
+                    <div className={cx('text-[var(--ui-text)] flex flex-col gap-1', TEXT_SM)}>
                         <div className="font-mono">{Array.isArray(incident.cve_ids) && incident.cve_ids.length ? incident.cve_ids.join(' · ') : t('compliance.vuln_no_cve', 'no CVE id yet')}</div>
                         {incident.exploited_in_wild != null && (
                             <div className={incident.exploited_in_wild ? 'text-[var(--error-ink)]' : ''}>
@@ -174,14 +178,14 @@ export default function IncidentDrawer({
                 <DrawerSection label={t('compliance.inc_actions', 'Actions')} testId={`${testId}-actions`}>
                     <div className="flex flex-wrap gap-2">
                         {incident.status === 'open' && (
-                            <button type="button" disabled={busy} className={SECONDARY_BUTTON} onClick={() => onUpdate?.(incident.id, { status: 'assessing' })} data-testid={`${testId}-assess`}>
-                                <Play size={13} aria-hidden="true" />{t('compliance.inc_start_assess', 'Start assessment')}
-                            </button>
+                            <Button variant="secondary" icon={Play} disabled={busy} onClick={() => onUpdate?.(incident.id, { status: 'assessing' })} data-testid={`${testId}-assess`}>
+                                {t('compliance.inc_start_assess', 'Start assessment')}
+                            </Button>
                         )}
                         {!incident.recipients_notified_at && (
-                            <button type="button" disabled={busy} className={SECONDARY_BUTTON} onClick={() => onNotify?.(incident.id)} data-testid={`${testId}-notify`}>
-                                <Mail size={13} aria-hidden="true" />{t('compliance.inc_notify_recipients', 'Notify breach recipients')}
-                            </button>
+                            <Button variant="secondary" icon={Mail} disabled={busy} onClick={() => onNotify?.(incident.id)} data-testid={`${testId}-notify`}>
+                                {t('compliance.inc_notify_recipients', 'Notify breach recipients')}
+                            </Button>
                         )}
                         {others.map(step => (
                             <StepAction key={`${incidentKey}:${step}`} step={step} busy={stepBusy(step)} onRun={runStep} testId={testId} />
@@ -191,18 +195,16 @@ export default function IncidentDrawer({
             )}
 
             <DrawerSection label={t('compliance.inc_f_title', 'What happened?')}>
-                <input value={draft.title} onChange={e => patch({ title: e.target.value })} aria-label={t('compliance.inc_f_title', 'What happened?')} className={INPUT} data-testid={`${testId}-title`} />
-                <textarea value={draft.description} rows={3} onChange={e => patch({ description: e.target.value })} aria-label={t('compliance.inc_f_desc', 'Details')} placeholder={t('compliance.inc_f_desc_ph', 'What data, how many people, how discovered, first containment steps…')} className={`${INPUT} resize-y`} data-testid={`${testId}-description`} />
-                <div className="flex items-center gap-3 flex-wrap">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                        {t('compliance.inc_f_severity', 'Severity')}
-                        <select value={draft.severity} onChange={e => patch({ severity: e.target.value })} className={`${INPUT} w-auto`} data-testid={`${testId}-severity-select`}>
-                            {SEVERITIES.map(s => <option key={s} value={s}>{t(`compliance.inc_sev_${s}`, SEVERITY_EN[s as keyof typeof SEVERITY_EN])}</option>)}
-                        </select>
-                    </label>
+                <TextInput value={draft.title} onChange={v => patch({ title: v })} aria-label={t('compliance.inc_f_title', 'What happened?')} data-testid={`${testId}-title`} />
+                <TextArea value={draft.description} rows={3} onChange={v => patch({ description: v })} aria-label={t('compliance.inc_f_desc', 'Details')} placeholder={t('compliance.inc_f_desc_ph', 'What data, how many people, how discovered, first containment steps…')} data-testid={`${testId}-description`} />
+                <div className="flex items-end gap-4 flex-wrap">
+                    <Field label={t('compliance.inc_f_severity', 'Severity')} className="w-[180px]">
+                        <Select value={draft.severity} onChange={v => patch({ severity: v })} data-testid={`${testId}-severity-select`}
+                            options={SEVERITIES.map(s => ({ value: s, label: t(`compliance.inc_sev_${s}`, SEVERITY_EN[s as keyof typeof SEVERITY_EN]) }))} />
+                    </Field>
                     {!vuln && (
-                        <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                            <input type="checkbox" checked={!!draft.high_risk} onChange={e => patch({ high_risk: e.target.checked })} data-testid={`${testId}-high-risk`} />
+                        <label className={cx('inline-flex items-center gap-2 min-h-[var(--ui-height-control)] cursor-pointer text-[var(--ui-text)]', TEXT_MD)}>
+                            <Checkbox checked={!!draft.high_risk} onChange={e => patch({ high_risk: e.target.checked })} data-testid={`${testId}-high-risk`} />
                             {t('compliance.inc_f_high_risk', 'High risk for the people involved (triggers Art. 34)')}
                         </label>
                     )}
@@ -211,9 +213,9 @@ export default function IncidentDrawer({
 
             {Array.isArray(incident.notes) && incident.notes.length > 0 && (
                 <DrawerSection label={t('compliance.inc_notes', 'Log')}>
-                    <ul className="m-0 p-0 list-none flex flex-col gap-1 text-[11px] text-[var(--text-secondary)]">
+                    <ul className={cx('m-0 p-0 list-none flex flex-col gap-1.5 text-[var(--ui-text)]', TEXT_SM)}>
                         {incident.notes.map((n, i) => (
-                            <li key={i}><span className="text-[var(--text-tertiary)] tabular-nums">{n.at ? formatDayTime(n.at) : ''}</span> — {n.text}</li>
+                            <li key={i}><span className="text-[var(--ui-text-subtle)] tabular-nums">{n.at ? formatDayTime(n.at) : ''}</span> — {n.text}</li>
                         ))}
                     </ul>
                 </DrawerSection>

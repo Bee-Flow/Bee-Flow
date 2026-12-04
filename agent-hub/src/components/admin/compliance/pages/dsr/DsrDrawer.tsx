@@ -28,13 +28,18 @@ import { useTranslation } from '@/hooks/useTranslation';
 import DeadlineClock from '@/components/shared/DeadlineClock';
 import Modal from '@/components/shared/Modal';
 import SideDrawer, { DrawerId, DrawerSection } from '@/components/shared/SideDrawer';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { Button, BUTTON_VARIANT_CLASSES } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { TextArea, TextInput } from '../audits/auditForms';
 import type { Translate, RequestId, DiscoverySource, DiscoveryBody, DiscoveryKey, DiscoveryFacts, DrawerBodyProps, DrawerHeaderProps, DsrDrawerProps } from './DsrDrawer.types';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 export type { FulfilBody, DiscoveryBody } from './DsrDrawer.types';
 
-const SECONDARY = 'flex-1 inline-flex items-center justify-center gap-1.5 h-[30px] px-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] font-medium text-[var(--text-primary)] disabled:opacity-50';
-const INPUT = 'w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-2 text-[12px] text-[var(--text-primary)] leading-4 outline-none focus:border-[var(--kind-compliance)]';
+/** The export is a download link drawn as a secondary kit button. */
+const LINK_BUTTON = cx(
+    'flex-1 inline-flex items-center justify-center gap-2 whitespace-nowrap h-[var(--ui-height-control)] px-4 rounded-[var(--ui-radius-md)] font-medium transition-colors',
+    BUTTON_VARIANT_CLASSES.secondary, TEXT_MD, FOCUS_RING,
+);
 
 function toMs(v: string | number | Date | null | undefined) {
     if (v === null || v === undefined || v === '') return null;
@@ -167,30 +172,29 @@ function DrawerBody({ request, busy, exportUrl, onFulfil, onReject, onExtend, on
             </DeadlineClock>
 
             {state === 'pending' && onStart && (
-                <button type="button" onClick={onStart} disabled={busy} data-testid={`${testId}-start`}
-                    className="self-start inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-primary)] disabled:opacity-50">
-                    <Play size={12} aria-hidden="true" />{t('compliance.dsr_start', 'Start working')}
-                </button>
+                <Button variant="ghost" size="sm" icon={Play} onClick={onStart} disabled={busy} data-testid={`${testId}-start`} className="self-start">
+                    {t('compliance.dsr_start', 'Start working')}
+                </Button>
             )}
 
             <DrawerSection label={t('compliance.dsr_sec_subject', 'Data subject')} testId={`${testId}-subject`}>
                 <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-[12px]" data-testid={`${testId}-email`}>{shownEmailOf(request)}</span>
+                    <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)} data-testid={`${testId}-email`}>{shownEmailOf(request)}</span>
                     <DsrIdentity request={request} canConfirm={!closed} busy={busy} onVerifyIdentity={onVerifyIdentity} testId={testId} />
                 </div>
-                <div className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.dsr_full_address_note', 'The full address is visible only to the DPO and the handler.')}</div>
+                <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('compliance.dsr_full_address_note', 'The full address is visible only to the DPO and the handler.')}</div>
                 {request?.notes && (
-                    <div className="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap" data-testid={`${testId}-notes`}>
-                        <span className="text-[var(--text-tertiary)]">{t('compliance.dsr_notes', 'Notes from the requester')}: </span>{request.notes}
+                    <div className={cx('text-[var(--ui-text)] whitespace-pre-wrap', TEXT_SM)} data-testid={`${testId}-notes`}>
+                        <span className="text-[var(--ui-text-muted)]">{t('compliance.dsr_notes', 'Notes from the requester')}: </span>{request.notes}
                     </div>
                 )}
             </DrawerSection>
 
             <DrawerSection label={t('compliance.dsr_sec_timeline', 'Timeline')} testId={`${testId}-timeline`}>
-                <div className="flex flex-col gap-[3px] text-[11px] text-[var(--text-secondary)]" role="list">
+                <div className={cx('flex flex-col gap-1 text-[var(--ui-text)]', TEXT_SM)} role="list">
                     {timeline.map((row, i) => (
                         <div key={i} role="listitem" className={`flex gap-2 ${row.tone === 'error' ? 'text-[var(--error-ink)]' : ''}`} data-tone={row.tone || undefined}>
-                            <span className={`w-[78px] shrink-0 ${row.tone === 'error' ? '' : 'text-[var(--text-tertiary)]'}`}>{formatDateTime(row.at, lang)}</span>
+                            <span className={cx('w-[96px] shrink-0 tabular-nums', row.tone === 'error' ? '' : 'text-[var(--ui-text-subtle)]')}>{formatDateTime(row.at, lang)}</span>
                             <span className="min-w-0">{row.text}</span>
                         </div>
                     ))}
@@ -199,105 +203,102 @@ function DrawerBody({ request, busy, exportUrl, onFulfil, onReject, onExtend, on
 
             {chips.length > 0 && (
                 <DrawerSection label={t('compliance.dsr_sec_found', 'Found in Bee Flow')} testId={`${testId}-found`}>
-                    <div className="flex flex-wrap gap-1 text-[11px]">
+                    <div className={cx('flex flex-wrap gap-1.5', TEXT_XS)}>
                         {chips.map(c => {
                             const Icon = c.icon;
                             return (
                                 <span key={c.id} data-testid={`${testId}-chip-${c.id}`}
-                                    className={`inline-flex items-center gap-1 px-2 py-[2px] rounded-full border border-[var(--border-default)] ${c.muted ? 'text-[var(--text-tertiary)]' : ''}`}>
-                                    <Icon size={11} aria-hidden="true" style={c.color && !c.muted ? { color: c.color } : undefined} />{c.label}
+                                    className={cx('inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--ui-border)]', c.muted ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text)]')}>
+                                    <Icon className="size-3" aria-hidden="true" style={c.color && !c.muted ? { color: c.color } : undefined} />{c.label}
                                 </span>
                             );
                         })}
                     </div>
                     {retentionNotes.map((note, i) => (
-                        <div key={i} className="text-[11px] text-[var(--text-tertiary)]" data-testid={`${testId}-retention`}>{note}</div>
+                        <div key={i} className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-retention`}>{note}</div>
                     ))}
                 </DrawerSection>
             )}
 
             <DrawerSection label={t('compliance.dsr_sec_summary', 'Summary of the handling')} testId={`${testId}-summary`}>
                 {closed ? (
-                    <div className="text-[12px] text-[var(--text-secondary)] whitespace-pre-wrap" data-testid={`${testId}-summary-text`}>
-                        {request?.result_summary || <span className="text-[var(--text-tertiary)]">—</span>}
+                    <div className={cx('text-[var(--ui-text)] whitespace-pre-wrap', TEXT_MD)} data-testid={`${testId}-summary-text`}>
+                        {request?.result_summary || <span className="text-[var(--ui-text-subtle)]">—</span>}
                     </div>
                 ) : (
-                    <textarea
+                    <TextArea
                         value={summary}
-                        onChange={e => setSummary(e.target.value)}
+                        onChange={setSummary}
                         rows={3}
                         placeholder={t('compliance.dsr_summary_placeholder', 'What was done to fulfil (or why rejected) — kept as the accountability record.')}
-                        className={`${INPUT} min-h-[56px] resize-y`}
                         data-testid={`${testId}-summary-input`}
                     />
                 )}
             </DrawerSection>
 
-            <div className="mt-auto flex flex-col gap-1.5 pt-1" data-testid={`${testId}-actions`}>
+            <div className="mt-auto flex flex-col gap-2 pt-1" data-testid={`${testId}-actions`}>
                 {!closed && (
                     <>
-                        <button type="button" disabled={busy} data-testid={`${testId}-fulfil`}
-                            onClick={() => onFulfil?.({ status: 'fulfilled', result_summary: summary || undefined, notify_subject: true })}
-                            className="inline-flex items-center justify-center gap-1.5 h-[34px] rounded-[10px] text-[12px] font-semibold disabled:opacity-50"
-                            style={PRIMARY_ACTION_STYLE}>
-                            <MailCheck size={13} aria-hidden="true" />{t('compliance.dsr_fulfil_and_mail', 'Fulfil and e-mail the data subject')}
-                        </button>
+                        <Button variant="primary" icon={MailCheck} disabled={busy} data-testid={`${testId}-fulfil`}
+                            onClick={() => onFulfil?.({ status: 'fulfilled', result_summary: summary || undefined, notify_subject: true })}>
+                            {t('compliance.dsr_fulfil_and_mail', 'Fulfil and e-mail the data subject')}
+                        </Button>
                         {rejecting && (
-                            <div className="flex flex-col gap-1.5" data-testid={`${testId}-reject-form`}>
-                                <input value={rejectReason} onChange={e => setRejectReason(e.target.value)} className={INPUT}
+                            <div className="flex flex-col gap-2" data-testid={`${testId}-reject-form`}>
+                                <TextInput value={rejectReason} onChange={setRejectReason}
                                     placeholder={t('compliance.dsr_reject_reason', 'Reason for rejecting — goes into the reply to the data subject')}
                                     data-testid={`${testId}-reject-reason`} />
-                                <div className="flex gap-1.5">
-                                    <button type="button" className={SECONDARY} disabled={busy || !rejectReason.trim()} data-testid={`${testId}-reject-confirm`}
+                                <div className="flex gap-2">
+                                    <Button variant="secondary" className="flex-1" disabled={busy || !rejectReason.trim()} data-testid={`${testId}-reject-confirm`}
                                         onClick={() => onReject?.({ status: 'rejected', result_summary: rejectReason.trim(), notify_subject: true })}>
                                         {t('compliance.dsr_reject_confirm', 'Reject and e-mail the data subject')}
-                                    </button>
-                                    <button type="button" className={SECONDARY} onClick={() => setRejecting(false)}>{t('common.cancel', 'Cancel')}</button>
+                                    </Button>
+                                    <Button variant="ghost" onClick={() => setRejecting(false)}>{t('common.cancel', 'Cancel')}</Button>
                                 </div>
                             </div>
                         )}
                         {extending && (
-                            <div className="flex flex-col gap-1.5" data-testid={`${testId}-extend-form`}>
-                                <input value={extendReason} onChange={e => setExtendReason(e.target.value)} className={INPUT}
+                            <div className="flex flex-col gap-2" data-testid={`${testId}-extend-form`}>
+                                <TextInput value={extendReason} onChange={setExtendReason}
                                     placeholder={t('compliance.dsr_extend_reason', 'Reason for the extension (Art. 12(3): complexity or number of requests)')}
                                     data-testid={`${testId}-extend-reason`} />
-                                <div className="flex gap-1.5">
-                                    <button type="button" className={SECONDARY} disabled={busy || !extendReason.trim()} data-testid={`${testId}-extend-confirm`}
+                                <div className="flex gap-2">
+                                    <Button variant="secondary" className="flex-1" disabled={busy || !extendReason.trim()} data-testid={`${testId}-extend-confirm`}
                                         onClick={() => onExtend?.(extendReason.trim())}>
                                         {t('compliance.dsr_extend_confirm', 'Extend by two months')}
-                                    </button>
-                                    <button type="button" className={SECONDARY} onClick={() => setExtending(false)}>{t('common.cancel', 'Cancel')}</button>
+                                    </Button>
+                                    <Button variant="ghost" onClick={() => setExtending(false)}>{t('common.cancel', 'Cancel')}</Button>
                                 </div>
                             </div>
                         )}
-                        <div className="flex gap-1.5">
-                            <button type="button" className={SECONDARY} disabled={busy} data-testid={`${testId}-reject`}
+                        <div className="flex flex-wrap gap-2">
+                            <Button variant="secondary" className="flex-1" disabled={busy} data-testid={`${testId}-reject`}
                                 onClick={() => { setRejecting(v => !v); setExtending(false); }} aria-expanded={rejecting}>
                                 {t('compliance.dsr_reject_ellipsis', 'Reject…')}
-                            </button>
+                            </Button>
                             {extendedUntil === null && onExtend && (
-                                <button type="button" className={SECONDARY} disabled={busy} data-testid={`${testId}-extend`}
+                                <Button variant="secondary" className="flex-1" disabled={busy} data-testid={`${testId}-extend`}
                                     onClick={() => { setExtending(v => !v); setRejecting(false); }} aria-expanded={extending}>
                                     {t('compliance.dsr_extend_60', 'Extend +2 months')}
-                                </button>
+                                </Button>
                             )}
                             {exportUrl && (
-                                <a href={exportUrl} download className={SECONDARY} data-testid={`${testId}-export`}>
-                                    <FileJson size={12} aria-hidden="true" />{t('compliance.dsr_export', 'Export')}
+                                <a href={exportUrl} download className={LINK_BUTTON} data-testid={`${testId}-export`}>
+                                    <FileJson className="size-4" aria-hidden="true" />{t('compliance.dsr_export', 'Export')}
                                 </a>
                             )}
                         </div>
                     </>
                 )}
                 {closed && exportUrl && (
-                    <div className="flex gap-1.5">
-                        <a href={exportUrl} download className={SECONDARY} data-testid={`${testId}-export`}>
-                            <FileJson size={12} aria-hidden="true" />{t('compliance.dsr_export', 'Export')}
+                    <div className="flex gap-2">
+                        <a href={exportUrl} download className={LINK_BUTTON} data-testid={`${testId}-export`}>
+                            <FileJson className="size-4" aria-hidden="true" />{t('compliance.dsr_export', 'Export')}
                         </a>
                     </div>
                 )}
-                <div className="flex items-start gap-1.5 text-[11px] text-[var(--text-tertiary)] leading-[15px]">
-                    <ShieldCheck size={12} aria-hidden="true" className="shrink-0 mt-px text-[var(--kind-compliance)]" />
+                <div className={cx('flex items-start gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <ShieldCheck aria-hidden="true" className="size-4 shrink-0 mt-px text-[var(--kind-compliance)]" />
                     <span>{t('compliance.dsr_privacy_note', 'Personal data leaves Bee Flow only by e-mail to the data subject. The export is the file of this request, not the data.')}</span>
                 </div>
             </div>
@@ -310,8 +311,8 @@ function DrawerHeader({ request, t }: DrawerHeaderProps) {
     return (
         <div className="flex items-center gap-2 min-w-0">
             <DrawerId>#{request?.id}</DrawerId>
-            <span className="font-semibold text-[13px] truncate">{typeLabel(t, request?.request_type)}</span>
-            <span className="text-[11px] text-[var(--text-tertiary)] truncate">
+            <span className={cx('font-semibold text-[var(--ui-text)] truncate', TEXT_MD)}>{typeLabel(t, request?.request_type)}</span>
+            <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)}>
                 {article
                     ? t('compliance.dsr_article_via', 'Art. {n} · via {channel}', { n: article, channel: channelLabel(t, channelOf(request)) })
                     : t('compliance.dsr_via', 'via {channel}', { channel: channelLabel(t, channelOf(request)) })}
@@ -369,7 +370,7 @@ export default function DsrDrawer({
     if (mode === 'modal') {
         return (
             <Modal open onClose={onClose} placement="right" size="md" title={<DrawerHeader request={request} t={t} />} className={testId}>
-                <div className="flex flex-col gap-3.5 min-h-full" data-testid={testId} data-mode="modal">
+                <div className="flex flex-col gap-4 min-h-full" data-testid={testId} data-mode="modal">
                     <DrawerContents request={request} testId={testId}>{body}</DrawerContents>
                 </div>
             </Modal>

@@ -75,7 +75,7 @@ describe('DsrPage — without data.dsr it talks to /api/dsr itself', () => {
         const link = screen.getByRole('link', { name: /Public form/ });
         expect(link).toHaveAttribute('href', expect.stringMatching(/\/privacy\/requests$/));
         expect(link).toHaveAttribute('target', '_blank');
-        expect(screen.getByRole('textbox', { name: 'Search # or e-mail' })).toHaveAttribute('placeholder', 'Search # or e-mail');
+        expect(screen.getByRole('searchbox', { name: 'Search # or e-mail' })).toHaveAttribute('placeholder', 'Search # or e-mail');
     });
 
     it('server-shaped rows: Completed counts the fulfilled row and a closed row never reads as open', async () => {

@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useComplianceRead } from '@/api/queries/complianceReads';
-import { ChevronDown, Search } from 'lucide-react';
+import { History, ListChecks } from 'lucide-react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import FilterPills, { type PillTone } from '@/components/shared/FilterPills';
 import Pager from '@/components/shared/Pager';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
+import { SearchField, Select } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { PAGE_FRAME, ReadFailed } from './audits/auditForms';
 import { API, fetchJson, asArray, jsonInit } from '@/api/complianceApi';
 import { useDateFormat } from '../shared/formatDates';
 import useDrawerMode from '../shared/useDrawerMode';
@@ -133,40 +136,26 @@ export default function SoaPage(props: SoaPageProps) {
     const inline = drawerMode === 'inline';
 
     return (
-        <div className="relative h-full min-h-0 flex flex-col gap-3 p-3.5" data-testid="soa-page" data-drawer-mode={drawer ? drawerMode : undefined}>
+        <div className={cx('relative h-full min-h-0', PAGE_FRAME)} data-testid="soa-page" data-drawer-mode={drawer ? drawerMode : undefined}>
             <div className="flex flex-wrap items-center gap-2">
                 <FilterPills value={decision} onChange={setDecision} options={pillOptions} ariaLabel={t('compliance.soa_col_status', 'Decision')} testId="soa-decision" />
-                <span className="relative inline-flex items-center">
-                    <select
-                        value={theme}
-                        onChange={e => setTheme(e.target.value)}
-                        aria-label={t('compliance.soa_theme_label', 'Theme')}
-                        className="appearance-none h-8 pl-2.5 pr-7 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-xs font-medium text-[var(--text-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                        data-testid="soa-theme"
-                    >
-                        {themeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                    <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--text-tertiary)]" />
-                </span>
-                <label className="ml-auto inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-xs text-[var(--text-secondary)] min-w-[160px]">
-                    <Search size={12} aria-hidden="true" />
-                    <input
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        placeholder={t('compliance.soa_search', 'Search control…')}
-                        aria-label={t('compliance.soa_search', 'Search control…')}
-                        className="bg-transparent outline-none flex-1 min-w-0 text-[var(--text-primary)]"
-                        data-testid="soa-search"
-                    />
-                </label>
+                <Select
+                    value={theme}
+                    onChange={e => setTheme(e.target.value)}
+                    aria-label={t('compliance.soa_theme_label', 'Theme')}
+                    data-testid="soa-theme"
+                >
+                    {themeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </Select>
+                <SearchField value={query} onChange={setQuery} label={t('compliance.soa_search', 'Search control…')} wrapperClassName="ml-auto w-[220px]" data-testid="soa-search" />
             </div>
 
-            <div ref={frameRef} className="flex-1 min-h-0 flex gap-3 items-start">
+            <div ref={frameRef} className="flex-1 min-h-0 flex gap-4 items-start">
                 <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
                     {failed ? (
-                        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]" data-testid="soa-failed">
+                        <ReadFailed testId="soa-failed">
                             {t('compliance.soa_read_failed', 'The Statement of Applicability could not be read.')}
-                        </div>
+                        </ReadFailed>
                     ) : (
                         <SoaTable
                             rows={page.rows}
@@ -179,8 +168,9 @@ export default function SoaPage(props: SoaPageProps) {
                             footer={<Pager offset={page.offset} limit={page.limit} total={page.total} onOffset={setOffset} testId="soa-pager" />}
                             empty={(
                                 <EmptyState
+                                    icon={ListChecks}
                                     title={t('compliance.soa_empty_title', 'No controls match')}
-                                    description={t('compliance.soa_empty_desc', 'Change the filter or the search to see rows again.')}
+                                    message={t('compliance.soa_empty_desc', 'Change the filter or the search to see rows again.')}
                                 />
                             )}
                         />
@@ -256,11 +246,11 @@ function SoaHistoryTab({ orgUsers, t, isMobile }: SoaHistoryTabProps) {
     const who = (id: string | null | undefined) => (Array.isArray(orgUsers) ? orgUsers.find(u => u.id === id)?.displayName : null) || (id ? '—' : '—');
 
     return (
-        <div className="h-full min-h-0 overflow-y-auto p-3.5" data-testid="soa-history">
+        <div className={cx('h-full min-h-0 overflow-y-auto', PAGE_FRAME)} data-testid="soa-history">
             {rows === null ? (
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]" data-testid="soa-history-failed">
+                <ReadFailed testId="soa-history-failed">
                     {t('compliance.soa_history_unavailable', 'The change log could not be read.')}
-                </div>
+                </ReadFailed>
             ) : (
                 <DataTable
                     columns={columns}
@@ -270,30 +260,30 @@ function SoaHistoryTab({ orgUsers, t, isMobile }: SoaHistoryTabProps) {
                     rowKey={(r) => r.id}
                     ariaLabel={t('compliance.tab_soa_history', 'History')}
                     testId="soa-history-table"
-                    empty={<EmptyState title={t('compliance.soa_history_empty', 'No changes recorded yet')} description={t('compliance.soa_history_empty_desc', 'Every saved decision lands here with who and when.')} />}
+                    empty={<EmptyState icon={History} title={t('compliance.soa_history_empty', 'No changes recorded yet')} message={t('compliance.soa_history_empty_desc', 'Every saved decision lands here with who and when.')} />}
                     renderCard={(r) => (
                         <div className="w-full min-w-0 flex flex-col gap-1" data-testid={`soa-history-card-${r.id}`}>
                             <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-mono text-[11px] text-[var(--text-secondary)]">{r.ref || '—'}</span>
+                                <span className={cx('font-mono text-[var(--ui-text-muted)]', TEXT_XS)}>{r.ref || '—'}</span>
                                 {r.decision && <DecisionPill decision={decisionOf({ entry: { status: r.decision, applicable: r.decision !== 'excluded' } })} />}
                             </div>
-                            <span className="truncate text-xs text-[var(--text-primary)]">
+                            <span className={cx('truncate text-[var(--ui-text)]', TEXT_MD)}>
                                 {r.field ? `${r.field}${r.to != null ? `: ${r.to}` : ''}` : (r.note || '')}
                             </span>
-                            <span className="text-[11px] text-[var(--text-tertiary)] truncate">{stamp(r.at)} · {who(r.by)}</span>
+                            <span className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_XS)}>{stamp(r.at)} · {who(r.by)}</span>
                         </div>
                     )}
                     renderRow={(r, ctx) => (
                         <TableRow key={r.id} columns={ctx.columns} testId={`soa-history-row-${r.id}`}>
-                            <TableCell column={ctx.columns[0]} className="text-[11px] text-[var(--text-secondary)] whitespace-nowrap">{stamp(r.at)}</TableCell>
-                            <TableCell column={ctx.columns[1]} className="font-mono text-[11px]">{r.ref || '—'}</TableCell>
+                            <TableCell column={ctx.columns[0]} className={cx('text-[var(--ui-text-muted)] whitespace-nowrap tabular-nums', TEXT_SM)}>{stamp(r.at)}</TableCell>
+                            <TableCell column={ctx.columns[1]} className={cx('font-mono', TEXT_XS)}>{r.ref || '—'}</TableCell>
                             <TableCell column={ctx.columns[2]} className="min-w-0 flex items-center gap-2">
                                 {r.decision && <DecisionPill decision={decisionOf({ entry: { status: r.decision, applicable: r.decision !== 'excluded' } })} />}
-                                <span className="truncate text-[11px] text-[var(--text-secondary)]">
+                                <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_SM)}>
                                     {r.field ? `${r.field}${r.to != null ? `: ${r.to}` : ''}` : (r.note || '')}
                                 </span>
                             </TableCell>
-                            <TableCell column={ctx.columns[3]} className="truncate text-[11px]">{who(r.by)}</TableCell>
+                            <TableCell column={ctx.columns[3]} className={cx('truncate', TEXT_SM)}>{who(r.by)}</TableCell>
                         </TableRow>
                     )}
                 />

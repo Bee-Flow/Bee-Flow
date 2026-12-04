@@ -55,7 +55,7 @@ describe('DsrTable — the clock column', () => {
         expect(done).toHaveAttribute('data-state', 'done');
         expect(done).toHaveTextContent('completed in 9 days');
         expect(screen.queryByTestId('dsr-table-clock-2036-bar')).toBeNull();
-        expect(screen.getByTestId('dsr-table-row-2036').className).toContain('text-[var(--text-tertiary)]');
+        expect(screen.getByTestId('dsr-table-row-2036').className).toContain('text-[var(--ui-text-subtle)]');
         // a rejected row without completed_at falls back to updated_at
         expect(screen.getByTestId('dsr-table-clock-2030')).toHaveTextContent('completed in 2 days');
     });
