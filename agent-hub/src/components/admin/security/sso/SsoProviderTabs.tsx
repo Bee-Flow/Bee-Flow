@@ -3,6 +3,7 @@ import {
     ClientIdField, ClientSecretField, ProviderActions, ProviderHeader, SetupInstructions,
 } from './SsoFormParts';
 import type { SsoProvidersState } from './useSsoProviders';
+import { useId } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { TextField } from '@/ui/fields';
 
@@ -13,6 +14,7 @@ interface TabProps {
 export function NextcloudSsoTab({ sso }: TabProps) {
     const { t } = useTranslation();
     const { providers, updateProviderField, redirectBase } = sso;
+    const urlId = useId();
     return (
         <div className="flex flex-col gap-6">
             <div className={CARD}>
@@ -29,8 +31,9 @@ export function NextcloudSsoTab({ sso }: TabProps) {
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <div className="lg:col-span-2">
-                        <label className={LABEL}>{t('admin_security.sso_nc_url', 'Nextcloud URL')}</label>
+                        <label htmlFor={urlId} className={LABEL}>{t('admin_security.sso_nc_url', 'Nextcloud URL')}</label>
                         <TextField
+                            id={urlId}
                             type="url"
                             value={providers.nextcloud.url}
                             onChange={(e) => updateProviderField('nextcloud', 'url', e.target.value)}

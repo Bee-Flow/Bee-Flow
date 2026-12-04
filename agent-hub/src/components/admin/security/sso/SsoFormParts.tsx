@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { CHIP, CHIP_SUCCESS, DOT_LIVE, DOT_OFF } from '@/components/mcpLibrary/ui';
 import type { SsoProviderConfig, SsoProviderId, SsoProvidersState } from './useSsoProviders';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -59,10 +59,12 @@ interface FieldProps {
 
 /** The OAuth client id input. */
 export function ClientIdField({ provider, sso, label, placeholder }: FieldProps) {
+    const id = useId();
     return (
         <div>
-            <label className={LABEL}>{label}</label>
+            <label htmlFor={id} className={LABEL}>{label}</label>
             <TextField
+                id={id}
                 type="text"
                 value={sso.providers[provider].clientId}
                 onChange={(e) => sso.updateProviderField(provider, 'clientId', e.target.value)}
@@ -85,12 +87,14 @@ const SECRET_PLACEHOLDER: Record<SsoProviderId, string> = {
 export function ClientSecretField({ provider, sso }: Pick<FieldProps, 'provider' | 'sso'>) {
     const { t } = useTranslation();
     const { providers, secrets, setSecrets } = sso;
+    const id = useId();
     return (
         <div>
-            <label className={LABEL}>
+            <label htmlFor={id} className={LABEL}>
                 {t('admin.sso_client_secret')} {providers[provider].clientSecretSet && <span className={cx('font-normal text-[var(--ui-success)]', TEXT_SM)}>{t('admin.sso_secret_configured')}</span>}
             </label>
             <TextField
+                id={id}
                 type="password"
                 value={secrets[provider]}
                 onChange={(e) => setSecrets(prev => ({ ...prev, [provider]: e.target.value }))}
