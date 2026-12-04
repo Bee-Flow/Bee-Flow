@@ -8,7 +8,7 @@ const KEY = 'beeflow:chat-panels';
 /** Chats remembered at most; the oldest go first. */
 const MAX_CHATS = 50;
 
-export type ChatPanel = { file: { name: string; version: number | null; picture?: string } } | { document: string };
+type ChatPanel = { file: { name: string; version: number | null; picture?: string } } | { document: string };
 
 type Kept = Record<string, ChatPanel>;
 
@@ -33,12 +33,12 @@ function write(kept: Kept): void {
 }
 
 /** What the chat had open, or null. */
-export function recallChatPanel(chatId: string): ChatPanel | null {
+function recallChatPanel(chatId: string): ChatPanel | null {
     return read()[chatId] ?? null;
 }
 
 /** Keep what the chat has open now (null: nothing, forget it). */
-export function keepChatPanel(chatId: string, panel: ChatPanel | null): void {
+function keepChatPanel(chatId: string, panel: ChatPanel | null): void {
     const kept = read();
     delete kept[chatId];
     if (panel) kept[chatId] = panel;

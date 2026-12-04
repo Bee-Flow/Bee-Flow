@@ -45,7 +45,7 @@ export function useProjectDocumentMenu({ projectId, projectName, role, me, docum
 }
 
 /** A file of the project with this name (a new file of that name is offered as its next version). */
-export function projectFileNamed(documents: readonly ProjectDocument[], name: string): ProjectDocument | undefined {
+function projectFileNamed(documents: readonly ProjectDocument[], name: string): ProjectDocument | undefined {
     const wanted = name.trim().toLowerCase();
     return documents.find((d) => d.docType === 'file' && (d.name || '').trim().toLowerCase() === wanted);
 }
