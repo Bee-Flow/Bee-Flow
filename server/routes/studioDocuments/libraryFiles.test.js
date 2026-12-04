@@ -318,6 +318,19 @@ test('an upload as the next version of a file: by upload, owner or editor only, 
     assert.deepEqual([byEditor.status, byEditor.body.file.version], [201, 3], 'an editor it is shared with adds the next version');
 });
 
+test('a picture takes a new version like any file; the same picture again says it is the newest already', async () => {
+    const { logoPng } = require('../../testUtils/pictureFixtures');
+    const first = await logoPng(120, 60);
+    const made = await upload(first, 'image/png', 'logo.png', 'logo.png');
+    const id = made.body.document.id;
+    const second = await logoPng(120, 60, '#c81e1e');
+    const added = await uploadVersion(id, second, 'image/png', 'logo.png');
+    assert.deepEqual([added.status, added.body.file.version, added.body.file.added], [201, 2, true], JSON.stringify(added.body));
+    assert.equal(kit.sha((await call('GET', `/${id}/file/download?version=2`)).body), kit.sha(second));
+    const same = await uploadVersion(id, second, 'image/png', 'logo.png');
+    assert.deepEqual([same.status, same.body.file.version, same.body.file.added], [200, 2, false]);
+});
+
 test('a download is named with the file\'s extension, also when its title lost it', async () => {
     const made = await upload(DOCX, DOCX_MIME, 'Memo.docx');
     const id = made.body.document.id;
