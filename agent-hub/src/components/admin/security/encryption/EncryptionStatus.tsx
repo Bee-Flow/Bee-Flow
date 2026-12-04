@@ -7,9 +7,11 @@
 import { useState } from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { ALERT_SUCCESS, ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { Checkbox } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 export type EncryptionTier = 'none' | 'managed' | 'zk';
 
@@ -18,14 +20,14 @@ export function EncryptionStatusLine({ tier }: { tier: EncryptionTier }) {
     const { t } = useTranslation();
     if (tier === 'none') {
         return (
-            <p className={ALERT_WARNING} role="status" data-testid="encryption-status">
+            <p className={cx(ALERT_WARNING, 'm-0')} role="status" data-testid="encryption-status">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t('admin_encryption.status_off', 'Encryption is off. Messages are stored without content encryption, so anyone with access to the database can read them.')}</span>
             </p>
         );
     }
     return (
-        <p className={ALERT_SUCCESS} role="status" data-testid="encryption-status">
+        <p className={cx(ALERT_SUCCESS, 'm-0')} role="status" data-testid="encryption-status">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
                 {tier === 'zk'
@@ -54,13 +56,13 @@ export function RecommendManaged({ onSwitch, onEncryptExisting, busy }: Recommen
         if (await onSwitch() && alsoExisting) await onEncryptExisting();
     };
     return (
-        <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-4 py-3">
-            <p className="m-0 text-sm font-medium text-[var(--text-primary)]">{t('admin_encryption.recommend_title', 'We recommend Managed')}</p>
-            <p className="m-0 text-xs text-[var(--text-secondary)]">
+        <div className="flex flex-col gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4">
+            <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('admin_encryption.recommend_title', 'We recommend Managed')}</p>
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin_encryption.recommend_body', 'Messages are stored encrypted, and an administrator can still help someone who forgets their password.')}
             </p>
-            <div>
-                <Button variant="primary" size="sm" icon={ShieldCheck} onClick={() => setOpen(true)} busy={busy}>
+            <div className="pt-1">
+                <Button variant="primary" icon={ShieldCheck} onClick={() => setOpen(true)} busy={busy}>
                     {t('admin_encryption.recommend_action', 'Switch to Managed')}
                 </Button>
             </div>
@@ -68,8 +70,8 @@ export function RecommendManaged({ onSwitch, onEncryptExisting, busy }: Recommen
                 open={open}
                 title={t('admin_encryption.recommend_confirm_title', 'Switch to Managed encryption?')}
                 description={(
-                    <label className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
-                        <input type="checkbox" className="mt-1" checked={alsoExisting} onChange={(e) => setAlsoExisting(e.target.checked)} />
+                    <label className={cx('flex items-start gap-2 text-[var(--ui-text-muted)]', TEXT_MD)}>
+                        <Checkbox className="mt-0.5" checked={alsoExisting} onChange={(e) => setAlsoExisting(e.target.checked)} />
                         <span>{t('admin_encryption.recommend_confirm_existing', 'Also encrypt what was stored before. Make a database backup first; this can take a while.')}</span>
                     </label>
                 )}
@@ -86,7 +88,7 @@ export function RecommendManaged({ onSwitch, onEncryptExisting, busy }: Recommen
 export function KeyLocationNote() {
     const { t } = useTranslation();
     return (
-        <p className="m-0 text-xs text-[var(--text-secondary)]" data-testid="encryption-key-note">
+        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="encryption-key-note">
             {t('admin_encryption.key_location', 'The key is in the server setting MASTER_ENCRYPTION_KEY. Keep it with your backups: a database backup cannot be read without it.')}
         </p>
     );
