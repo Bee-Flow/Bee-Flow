@@ -26,6 +26,6 @@ describe('ComposerFooter query-log notice', () => {
 describe('ComposerFooter keyboard hint', () => {
     it('leaves the Shift+Enter hint out on a phone-width screen as well as on a touch screen', () => {
         renderWithClient(<ComposerFooter kbNoticeIds={[]} footerLine="x" />);
-        expect(document.querySelector('[data-composer-hint]')).toHaveClass('max-sm:hidden');
+        expect(document.querySelector('[data-composer-hint]')).toHaveClass('max-sm:hidden', 'pointer-coarse:hidden');
     });
 });

@@ -108,7 +108,7 @@ export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
             >
                 <Search className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">{search}</span>
-                <kbd className="font-sans text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]" data-testid="search-shortcut">{shortcut}</kbd>
+                <kbd className="font-sans text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] max-md:hidden pointer-coarse:hidden" data-testid="search-shortcut">{shortcut}</kbd>
             </button>
         </div>
     );
