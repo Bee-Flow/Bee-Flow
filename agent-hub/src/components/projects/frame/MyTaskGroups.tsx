@@ -1,6 +1,6 @@
 // The groups of "My tasks" (./MyTasksTab.tsx): per group a header (the project with its colour and a way into it, or
 // a due group such as "Overdue") above a table in the look of a project's own task list (TaskTable): a tick to
-// finish, the title with its priority and labels, the project, the due date and the status. A task opens beside
+// finish, the title with its priority and labels, the project, the due date and the status (changed right there). A task opens beside
 // the list, in the same drawer a project uses.
 
 import { ArrowRight } from 'lucide-react';
@@ -10,6 +10,7 @@ import { Button } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { projectChipStyle, projectIcon, projectTileStyle } from '../workspace/projectVisuals';
 import { LabelChip, PriorityIcon, TaskListTitle } from '../workspace/tasks/TaskFields';
+import TaskStatusSelect from '../workspace/tasks/TaskStatusSelect';
 import { visibleLabels } from '../workspace/tasks/taskPlanning';
 import { formatDue, isOverdue, statusLabel } from '../workspace/tasks/taskText';
 import type { MyTask, MyTasksGroup } from './myTasksModel';
@@ -32,7 +33,7 @@ function Row({ item, showProject, selected, onOpen, t, locale }: {
     item: MyTask; showProject: boolean; selected: boolean; onOpen: () => void; t: TranslateFn; locale: string;
 }) {
     const { task, project } = item;
-    const { tick, busy } = useTickTask(project.id, task);
+    const { tick, setStatus, busy } = useTickTask(project.id, task);
     const done = task.status === 'done';
     const title = task.title || t('project_tasks.untitled', 'Untitled task');
     const overdue = isOverdue(task.dueDate, task.status);
@@ -56,7 +57,11 @@ function Row({ item, showProject, selected, onOpen, t, locale }: {
             <td className={cx('px-3 py-2 align-top tabular-nums', overdue ? 'font-medium text-[var(--ui-danger)]' : 'text-[var(--ui-text-muted)]')}>
                 {task.dueDate ? formatDue(task.dueDate, locale) : ''}
             </td>
-            <td className="hidden px-3 py-2 align-top text-[var(--ui-text-muted)] md:table-cell">{statusLabel(t, task.status)}</td>
+            <td className="hidden px-1 py-0.5 align-top text-[var(--ui-text-muted)] md:table-cell">
+                {readOnlyIn(project)
+                    ? <span className="px-2">{statusLabel(t, task.status)}</span>
+                    : <TaskStatusSelect value={task.status} title={title} disabled={busy} onChange={setStatus} />}
+            </td>
         </tr>
     );
 }

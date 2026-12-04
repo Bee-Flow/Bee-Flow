@@ -120,6 +120,15 @@ describe('TasksTab: board and list', () => {
         expect(client.patch).toHaveBeenCalledWith('/api/projects/p1/tasks/2', { status: 'done' });
     });
 
+    it('changes a status from the list with the same choice as the task panel', async () => {
+        const user = userEvent.setup();
+        useList();
+        renderTab();
+        const table = within(await screen.findByTestId('project-task-table'));
+        await user.selectOptions(table.getByRole('combobox', { name: 'Status: Task 2' }), 'doing');
+        expect(client.patch).toHaveBeenCalledWith('/api/projects/p1/tasks/2', { status: 'doing' });
+    });
+
     it('filters by who a task is given to, and shows the filter as a pill', async () => {
         const user = userEvent.setup();
         useList();

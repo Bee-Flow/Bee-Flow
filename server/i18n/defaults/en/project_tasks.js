@@ -105,6 +105,7 @@ module.exports = {
     'project_tasks.status_doing': 'In progress',
     'project_tasks.status_done': 'Done',
     'project_tasks.status_label': 'Status',
+    'project_tasks.status_of': 'Status: {title}',
     'project_tasks.status_todo': 'To do',
     'project_tasks.task': 'Task',
     'project_tasks.thread_in': 'Thread in {chat}',

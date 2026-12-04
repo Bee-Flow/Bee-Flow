@@ -248,6 +248,13 @@ describe('ProjectsHome — My tasks', () => {
         undoable.mockRestore();
     });
 
+    it('changes a status from the row, with the same choice as the task panel', async () => {
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await user.selectOptions(await screen.findByRole('combobox', { name: 'Status: Task t1' }), 'doing');
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')[0]?.body).toEqual({ status: 'doing' }));
+    });
+
     it('completes a task when it is ticked', async () => {
         const { user } = renderHome();
         await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));

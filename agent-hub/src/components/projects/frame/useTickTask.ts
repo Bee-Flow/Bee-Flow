@@ -23,5 +23,11 @@ export function useTickTask(projectId: string, task: ProjectTask) {
             onExpire: () => {},
         });
     };
-    return { tick: () => { void tick(); }, busy: update.isPending };
+    /** Another status from the row's own menu; done goes the way of a tick, with its Undo. */
+    const setStatus = (status: ProjectTask['status']) => {
+        if (status === task.status) return;
+        if (status === 'done') { void tick(); return; }
+        void save(status);
+    };
+    return { tick: () => { void tick(); }, setStatus, busy: update.isPending };
 }

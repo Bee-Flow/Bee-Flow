@@ -14,8 +14,8 @@
 import { ChevronRight, Mic, Trash2, X } from 'lucide-react';
 import React, { useEffect, useId, useState } from 'react';
 import {
-    TASK_PRIORITIES, TASK_STATUSES, useCreateTask, useProjectTasksQuery,
-    type ProjectTask, type TaskInput, type TaskLink, type TaskPriority, type TaskStatus,
+    TASK_PRIORITIES, useCreateTask, useProjectTasksQuery,
+    type ProjectTask, type TaskInput, type TaskLink, type TaskPriority,
 } from '@/api/queries/projectTasks';
 import type { ProjectRole } from '@/api/queries/projects';
 import CommentsPanel from '@/components/comments/CommentsPanel';
@@ -34,6 +34,7 @@ import type { WorkspaceUser } from '../types';
 import { SelectField } from '../workspaceUi';
 import { useAdvancedPlanning } from './advancedPlanning';
 import TaskDateField from './TaskDateField';
+import TaskStatusSelect, { TASK_SELECT_CLASS } from './TaskStatusSelect';
 import TaskDescription from './TaskDescription';
 import { ChecklistEditor, LabelsInput, MAX_LABELS } from './TaskFields';
 import TaskLinks from './TaskLinks';
@@ -43,7 +44,7 @@ import { SubItems } from './TaskRelations';
 import { useAutoGrow } from './taskDialogParts';
 import { canContainWorkItem, replaceVisibleLabels, sprintName, visibleLabels, workItemType, type WorkItemType } from './taskPlanning';
 import { useBee, useTaskEditor, type Editor, type SaveState } from './useTaskEditor';
-import { isOverdue, priorityLabel, statusLabel } from './taskText';
+import { isOverdue, priorityLabel } from './taskText';
 import './projectTasks.css';
 
 const MAX_TITLE = 200;
@@ -75,9 +76,6 @@ export interface TaskDrawerProps {
     onDelete?: (task: ProjectTask) => void;
     onOpenLink?: (link: TaskLink) => void;
 }
-
-const SELECT = 'h-8 min-w-0 rounded-[var(--ui-radius-md)] border-0 bg-transparent pl-2 pr-6 text-[length:var(--ui-text-sm)] text-[var(--ui-text)] appearance-none cursor-pointer '
-    + 'hover:bg-[var(--ui-bg-subtle)] disabled:cursor-default disabled:hover:bg-transparent [&>option]:bg-[var(--ui-bg-surface)] [&>option]:text-[var(--ui-text)]';
 
 function SavedMark({ state }: { state: SaveState }) {
     const { t } = useTranslation();
@@ -180,10 +178,7 @@ function MainFields({ ids, editor, projectId, currentUser, locked, labelSuggesti
     return (
         <>
             <div className="-ml-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <SelectField id={`${ids}-status`} aria-label={t('project_tasks.status_label', 'Status')} bare wrapperClassName="relative inline-block" className={SELECT}
-                    value={f.status} disabled={locked} onChange={event => choose({ status: event.target.value as TaskStatus })}>
-                    {TASK_STATUSES.map(s => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
-                </SelectField>
+                <TaskStatusSelect id={`${ids}-status`} value={f.status} disabled={locked} onChange={status => choose({ status })} />
                 <span className="min-w-0 max-w-[14rem]"><AssigneeField people={people} value={f.assigneeIds} onChange={assigneeIds => choose({ assigneeIds })} disabled={locked} /></span>
                 <TaskDateField id={`${ids}-due`} label={t('project_work.tasks.due', 'Due')} emptyText={t('project_work.tasks.no_due', 'No due date')} value={f.dueDate} min={f.startDate || undefined}
                     disabled={locked} danger={editor.invalidDates || isOverdue(f.dueDate || null, f.status)} onChange={dueDate => editor.chooseDate({ dueDate })} />
@@ -191,7 +186,7 @@ function MainFields({ ids, editor, projectId, currentUser, locked, labelSuggesti
             <div className="-ml-2 flex flex-wrap items-start gap-x-4 gap-y-1">
                 <label className={cx('inline-flex items-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                     <span className="pl-2">{t('project_tasks.priority_label', 'Priority')}:</span>
-                    <SelectField id={`${ids}-priority`} bare wrapperClassName="relative inline-block" className={SELECT} value={f.priority} disabled={locked}
+                    <SelectField id={`${ids}-priority`} bare wrapperClassName="relative inline-block" className={TASK_SELECT_CLASS} value={f.priority} disabled={locked}
                         onChange={event => choose({ priority: event.target.value as TaskPriority })}>
                         {TASK_PRIORITIES.map(p => <option key={p} value={p}>{priorityLabel(t, p)}</option>)}
                     </SelectField>
