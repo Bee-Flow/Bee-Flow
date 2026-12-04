@@ -53,8 +53,8 @@ export function pdfPageLimits(): PdfPageLimits {
 }
 
 export interface PageSize { width: number; height: number }
-/** A source's bytes and how the result names it ('document "Page 11"', '"offer.pdf" version 2'). */
-export interface PdfSource { bytes: Buffer; label: string }
+/** A source's bytes, how the result names it ('document "Page 11"', '"offer.pdf" version 2') and what its render warned about. */
+export interface PdfSource { bytes: Buffer; label: string; warnings?: string[] }
 /** The bytes of an operation's `source`; `size` is the page size its pages are to fill (a document is rendered at it). */
 export type LoadPdfSource = (source: unknown, size: PageSize, i: number) => Promise<PdfSource>;
 
@@ -195,6 +195,7 @@ async function sourcePages(st: State, op: PageOpInput['op'], at: At, size: PageS
     const source = op.source;
     if (!source || typeof source !== 'object' || Array.isArray(source)) return fail(at, SOURCE_SHAPE);
     const given = await loadSource(st, source, size, at);
+    for (const warning of given.warnings ?? []) st.warnings.push(`Operation ${at.i}: ${warning}`);
     const src = await openSource(given.bytes, at);
     const wanted = (source as { pages?: unknown }).pages;
     const count = src.getPageCount();

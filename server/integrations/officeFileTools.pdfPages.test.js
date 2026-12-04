@@ -29,7 +29,7 @@ const REPORT = [['Introduction', 'This report covers the year.'], ['Costs', 'Tot
 
 /**
  * A chat with report.pdf, and a designed document "d1" whose render is recorded.
- * @param {{ scope?: string[], render?: Buffer }} [o]
+ * @param {{ scope?: string[], render?: Buffer, warnings?: string[] }} [o]
  */
 async function setUp(o = {}) {
     const kit = officeKit();
@@ -37,7 +37,7 @@ async function setUp(o = {}) {
     const rendered = o.render || await textPdf([['Costs', 'Total 1.250,00 EUR', 'Paid by 1 March 2027']]);
     kit.deps.pdfSources = {
         getDocument: async (id) => (id === 'd1' ? { id: 'd1', name: 'Costs page', docType: 'document' } : null),
-        render: async (doc, _orgId, size) => { renders.push({ id: doc.id, size }); return rendered; },
+        render: async (doc, _orgId, size) => { renders.push({ id: doc.id, size }); return { bytes: rendered, warnings: o.warnings || [] }; },
         libraryFile: async () => null,
     };
     const upload = kit.upload('report.pdf', await textPdf(REPORT));
@@ -92,4 +92,19 @@ test('a PDF of the chat as the source, by name; a file that is no PDF is refused
     assert.equal(out.check, undefined, 'only replaced pages are checked');
     const wrong = /** @type {any} */ (await kit.edit(turn, { file: { name: 'report.pdf' }, operations: [{ op: 'insert_pages', after: 0, source: { name: 'missing.pdf' } }] }));
     assert.match(wrong.error, /^Operation 1 \(insert_pages\): .*missing\.pdf/);
+});
+
+test('the layout warnings of the rendered page come with the result, named by the operation', async () => {
+    const { kit, turn } = await setUp({ warnings: ['Text runs off the bottom of the page.'] });
+    const out = /** @type {any} */ (await kit.edit(turn, { file: { name: 'report.pdf' }, operations: [{ op: 'replace_pages', pages: [2], source: { documentId: 'd1' } }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.ok(out.warnings.some((/** @type {any} */ w) => w.detail === 'Operation 1: Text runs off the bottom of the page.'), JSON.stringify(out.warnings));
+});
+
+test('with page pictures offered, the answer asks for one look at the new pages', async () => {
+    const { kit, turn } = await setUp({ render: await textPdf([['Costs'], ['Total 1.250,00 EUR']]) });
+    turn.officeFiles.pagesViewable = () => true;
+    const out = /** @type {any} */ (await kit.edit(turn, { file: { name: 'report.pdf' }, operations: [{ op: 'replace_pages', pages: [2], source: { documentId: 'd1' } }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(out.look, 'Look once with view_file_pages pages:"2-3", then say in a line what you saw; if it came out worse, take it back with undo_file_change.');
 });

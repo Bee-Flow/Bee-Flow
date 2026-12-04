@@ -18,7 +18,7 @@ const storage = (files) => ({
 
 function loader(deps, o = {}) {
     return pdfSourceLoader({ userId: 'u1', files: o.files || [], scope: new Set(o.scope || ['d1', 'f1']), orgId: null, storage: storage(o.bytes || {}), maxFileBytes: o.max ?? 0 }, {
-        getDocument: async () => null, render: async () => Buffer.from('%PDF'), libraryFile: async () => null, ...deps,
+        getDocument: async () => null, render: async () => ({ bytes: Buffer.from('%PDF'), warnings: [] }), libraryFile: async () => null, ...deps,
     });
 }
 
@@ -35,10 +35,11 @@ test('withPageSize: the paper of a designed document is set by a last @page rule
 
 test('a designed document is rendered at the size asked for, and named by its name', async () => {
     let asked = null;
-    const load = loader({ getDocument: async (id) => ({ id, name: 'Costs', docType: 'report' }), render: async (_d, _o, size) => { asked = size; return Buffer.from('%PDF-1.7'); } });
+    const load = loader({ getDocument: async (id) => ({ id, name: 'Costs', docType: 'report' }), render: async (_d, _o, size) => { asked = size; return { bytes: Buffer.from('%PDF-1.7'), warnings: ['A table is wider than the page.'] }; } });
     const out = await load({ documentId: 'd1' }, SIZE, 1);
     assert.deepEqual(asked, SIZE);
     assert.equal(out.label, 'document "Costs"');
+    assert.deepEqual(out.warnings, ['A table is wider than the page.']);
 });
 
 test('a document outside the scope, a missing one and a spreadsheet are refused with a sentence', async () => {
@@ -52,7 +53,7 @@ test('a document outside the scope, a missing one and a spreadsheet are refused 
 test('a failed render and a render over the byte cap are refused', async () => {
     const doc = { getDocument: async (id) => ({ id, name: 'Costs', docType: 'report' }) };
     await assert.rejects(loader({ ...doc, render: async () => { throw new Error('renderer down'); } })({ documentId: 'd1' }, SIZE, 1), /could not be made into pages: renderer down/);
-    await assert.rejects(loader({ ...doc, render: async () => Buffer.alloc(20) }, { max: 10 })({ documentId: 'd1' }, SIZE, 1), /too large/);
+    await assert.rejects(loader({ ...doc, render: async () => ({ bytes: Buffer.alloc(20), warnings: [] }) }, { max: 10 })({ documentId: 'd1' }, SIZE, 1), /too large/);
 });
 
 test('a library PDF file gives its newest version, or the one asked for; another format is refused', async () => {

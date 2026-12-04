@@ -5,7 +5,9 @@
  *                                  (core/documents/aiDocumentScope.js: made in this chat, open beside it, or linked by
  *                                  the person), rendered here at the size of the page it is to fill. The render is
  *                                  passed on by reference: no file is stored and nothing lands in the library, so
- *                                  changing page 11 of a long PDF never makes a separate PDF of page 11.
+ *                                  changing page 11 of a long PDF never makes a separate PDF of page 11. The layout
+ *                                  of the laid-out page is measured as document_download measures it
+ *                                  (core/documents/render/layoutLint.mts); its warnings go with the result.
  *                                  A PDF file of the library (docType "file") gives its own bytes, `version` or newest.
  *   { name, version? }             a PDF of this conversation, by the name the files list shows
  *
@@ -25,8 +27,8 @@ export interface SourceDocument { id: string; name?: string; docType?: string; c
 
 export interface PdfSourceDeps {
     getDocument(id: string, userId: string): Promise<SourceDocument | null>;
-    /** The document as a PDF whose pages have `size` (in points). */
-    render(doc: SourceDocument, orgId: string | null, size: PageSize): Promise<Buffer>;
+    /** The document as a PDF whose pages have `size` (in points), with the layout warnings of the laid-out page. */
+    render(doc: SourceDocument, orgId: string | null, size: PageSize): Promise<{ bytes: Buffer; warnings: string[] }>;
     /** The versions of a library file (docType "file"), as the reader may see them; null when there is none. */
     libraryFile(documentId: string, userId: string): Promise<{ versions: Array<{ version: number; format: string; storageKey: string }> } | null>;
 }
@@ -71,14 +73,14 @@ async function fromLibraryFile(doc: SourceDocument, version: unknown, input: Pdf
 }
 
 async function rendered(doc: SourceDocument, size: PageSize, input: PdfSourceInput, deps: PdfSourceDeps): Promise<PdfSource> {
-    let bytes: Buffer;
+    let made: { bytes: Buffer; warnings: string[] };
     try {
-        bytes = await deps.render(doc, input.orgId ?? null, size);
+        made = await deps.render(doc, input.orgId ?? null, size);
     } catch (err) {
         throw new PdfSourceError(`document "${doc.name ?? doc.id}" could not be made into pages${err instanceof Error && err.message ? `: ${err.message}` : '.'}`);
     }
-    if (exceeds(bytes.length, input.maxFileBytes)) throw new PdfSourceError(`document "${doc.name ?? doc.id}" makes a PDF too large to be put into a file here.`);
-    return { bytes, label: `document "${doc.name ?? doc.id}"` };
+    if (exceeds(made.bytes.length, input.maxFileBytes)) throw new PdfSourceError(`document "${doc.name ?? doc.id}" makes a PDF too large to be put into a file here.`);
+    return { bytes: made.bytes, label: `document "${doc.name ?? doc.id}"`, warnings: made.warnings };
 }
 
 async function fromDocument(source: { documentId: string; version?: unknown }, size: PageSize, input: PdfSourceInput, deps: PdfSourceDeps): Promise<PdfSource> {
@@ -122,9 +124,11 @@ export function defaultPdfSourceDeps(): PdfSourceDeps {
         getDocument: async (id, userId) => (nodeRequire('../stores/documentStore.js') as { getDocument(id: string, actor: string): Promise<SourceDocument | null> }).getDocument(id, userId),
         render: async (doc, orgId, size) => {
             const { renderFilledDocument } = nodeRequire('../core/documents/renderFilledDocument.js') as {
-                renderFilledDocument(a: Record<string, unknown>): Promise<{ buffer: Buffer }>;
+                renderFilledDocument(a: Record<string, unknown>): Promise<{ buffer: Buffer; inspected?: unknown }>;
             };
-            return (await renderFilledDocument({ document: withPageSize(doc, size), orgId, format: 'pdf' })).buffer;
+            const lint = nodeRequire('../core/documents/render/layoutLint.mts') as typeof import('../core/documents/render/layoutLint.mts');
+            const out = await renderFilledDocument({ document: withPageSize(doc, size), orgId, format: 'pdf', inspectPage: lint.probeLayout });
+            return { bytes: out.buffer, warnings: lint.layoutWarnings(lint.rawLayoutOf(out.inspected), null) };
         },
         libraryFile: async (documentId, userId) => {
             const { librarySeams } = nodeRequire('../core/documents/libraryFileSource.mts') as typeof import('../core/documents/libraryFileSource.mts');
