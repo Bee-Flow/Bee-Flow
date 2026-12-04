@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import AnchoredMenuJs from '@/components/shared/AnchoredMenu';
 import { ActionButton as ActionButtonJs } from '../audits/auditForms';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, FOCUS_RING_INSET, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * RopaScc: a processor's transfer basis (GDPR Art. 46) in the processing
@@ -41,8 +43,7 @@ export interface SccCellProps {
     testKey: string;
 }
 
-const MENU_ITEM = 'w-full flex items-center px-2.5 h-8 rounded-[6px] text-left text-[12px] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] focus:outline-none focus-visible:bg-[var(--bg-secondary)]';
-const CONFIRM_BTN = 'inline-flex items-center h-7 px-2.5 rounded-[8px] text-[11px] font-medium border focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
+const MENU_ITEM = cx('w-full flex items-center px-3 h-9 rounded-[var(--ui-radius-sm)] text-left text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] focus-visible:bg-[var(--ui-bg-hover)]', TEXT_MD, FOCUS_RING_INSET);
 
 function WithdrawMenu({ name, busy, onWithdraw, card, testKey }: {
     name: string;
@@ -73,10 +74,10 @@ function WithdrawMenu({ name, busy, onWithdraw, card, testKey }: {
                 aria-label={t('compliance.ropa_scc_more', 'Transfer basis options for {name}', { name })}
                 onClick={() => (open ? close() : setOpen(true))}
                 onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}
-                className={`grid place-items-center rounded-md text-[var(--text-tertiary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${card ? 'min-w-[44px] min-h-[44px]' : 'w-6 h-6'}`}
+                className={cx('grid place-items-center rounded-[var(--ui-radius-sm)] text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] disabled:opacity-50', FOCUS_RING, card ? 'min-w-[44px] min-h-[44px]' : 'size-7')}
                 data-testid={`ropa-scc-menu-${testKey}`}
             >
-                <MoreHorizontal size={14} aria-hidden="true" />
+                <MoreHorizontal className="size-4" aria-hidden="true" />
             </button>
             <AnchoredMenu
                 open={open}
@@ -91,20 +92,18 @@ function WithdrawMenu({ name, busy, onWithdraw, card, testKey }: {
             >
                 {confirming ? (
                     <div className="flex flex-col gap-2 p-1.5" data-testid={`ropa-scc-confirm-${testKey}`}>
-                        <p className="m-0 text-[12px] leading-4 text-[var(--text-primary)]">
+                        <p className={cx('m-0 text-[var(--ui-text)]', TEXT_SM)}>
                             {t('compliance.ropa_scc_withdraw_confirm', 'Withdraw the SCC attestation for {name}?', { name })}
                         </p>
-                        <div className="flex justify-end gap-1.5">
-                            <button ref={cancelRef} type="button" role="menuitem" onClick={close}
-                                className={`${CONFIRM_BTN} border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]`}
+                        <div className="flex justify-end gap-2">
+                            <Button ref={cancelRef} variant="secondary" size="sm" role="menuitem" onClick={close}
                                 data-testid={`ropa-scc-withdraw-cancel-${testKey}`}>
                                 {t('common.cancel', 'Cancel')}
-                            </button>
-                            <button type="button" role="menuitem" onClick={() => { close(); onWithdraw(); }}
-                                className={`${CONFIRM_BTN} border-[var(--error)] bg-transparent text-[var(--error-ink)] hover:bg-[var(--bg-secondary)]`}
+                            </Button>
+                            <Button variant="danger" size="sm" role="menuitem" onClick={() => { close(); onWithdraw(); }}
                                 data-testid={`ropa-scc-withdraw-go-${testKey}`}>
                                 {t('compliance.ropa_scc_withdraw_go', 'Withdraw')}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 ) : (
@@ -124,7 +123,7 @@ export default function SccCell({ processor, attested, busy = false, onToggle, c
 
     if (processor.is_eu) {
         return (
-            <span className="text-[11px] text-[var(--text-tertiary)] whitespace-nowrap flex-shrink-0" data-testid={`ropa-scc-none-${testKey}`}>
+            <span className={cx('text-[var(--ui-text-subtle)] whitespace-nowrap flex-shrink-0', TEXT_SM)} data-testid={`ropa-scc-none-${testKey}`}>
                 {t('compliance.ropa_scc_not_needed_short', 'Not needed')}
             </span>
         );
@@ -132,8 +131,8 @@ export default function SccCell({ processor, attested, busy = false, onToggle, c
     if (attested) {
         return (
             <span className="inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success-ink)]" data-testid={`ropa-scc-${testKey}`}>
-                    <ShieldCheck size={12} aria-hidden="true" />
+                <span className={cx('inline-flex items-center gap-1 font-medium text-[var(--success-ink)]', TEXT_SM)} data-testid={`ropa-scc-${testKey}`}>
+                    <ShieldCheck className="size-3.5" aria-hidden="true" />
                     {t('compliance.ropa_scc_attested', 'Attested')}
                 </span>
                 {onToggle ? (
