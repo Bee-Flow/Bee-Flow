@@ -37,7 +37,6 @@ export const ThemeContext = createContext<ThemeContextValue>({
     setUserOverride: async () => {},
     clearUserOverride: async () => {},
     setAdminDefault: async () => {},
-    uploadWallpaper: async () => {},
     deleteWallpaper: async () => {},
     reload: async () => {},
     setScreenPreset: () => {},
@@ -53,11 +52,4 @@ export const THEME_PRESETS: ThemeOption[] = [
     { id: 'obsidian', label: 'Obsidian' },
     { id: 'high-contrast', label: 'High Contrast' },
     { id: 'custom', label: 'Custom' },
-];
-
-export const FONT_OPTIONS: ThemeOption[] = [
-    { id: 'system', label: 'System default' },
-    { id: 'inter', label: 'Inter' },
-    { id: 'plex', label: 'IBM Plex Sans' },
-    { id: 'geist', label: 'Geist' },
 ];

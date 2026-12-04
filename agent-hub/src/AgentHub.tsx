@@ -6,7 +6,7 @@ import { ProjectsHome } from './AgentHub/ProjectsView';
 import HubMainContent from './AgentHub/HubMainContent';
 import { createHubNavigation } from './AgentHub/hubNavigation';
 import { createCloseAllOverlays } from './AgentHub/hubOverlays';
-import { themePreviewHints, updateAgentUrl, updateDirectChatUrl } from './AgentHub/hubUrl';
+import { updateAgentUrl, updateDirectChatUrl } from './AgentHub/hubUrl';
 import { useCollapseForRail, useRememberedSidebar } from './AgentHub/sidebarMemory';
 import useAgentCatalog from './AgentHub/useAgentCatalog';
 import useAgentFavorites from './AgentHub/useAgentFavorites';
@@ -151,7 +151,7 @@ const AgentHub = ({
     // Default to expanded on anything wider than a tablet; only small screens
     // start in icon-rail mode. The user can still toggle it.
     // A collapse the person chose is remembered per person (AgentHub/sidebarMemory).
-    const { sidebarOpen, setSidebarOpen, toggleSidebar } = useRememberedSidebar(user?.id, themePreviewHints().collapseSidebar);
+    const { sidebarOpen, setSidebarOpen, toggleSidebar } = useRememberedSidebar(user?.id);
     // A phone screen's menu button opens the sidebar drawer (components/shell/phone).
     const openPhoneMenu = useCallback(() => setSidebarOpen(true), [setSidebarOpen]);
     const [studioFullscreen, setStudioFullscreen] = useState(false);

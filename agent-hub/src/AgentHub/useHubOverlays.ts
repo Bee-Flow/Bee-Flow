@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { OPEN_MEMORY_PANEL_EVENT } from '../utils/memoryMode';
-import { AGENTS_OVERLAY_PATH, HUB_HOME_PATH, themePreviewHints } from './hubUrl';
+import { AGENTS_OVERLAY_PATH, HUB_HOME_PATH } from './hubUrl';
 import { useSearchHotkey } from '../components/search/openSearch';
 import { useLocation } from '../router/history';
 
@@ -13,9 +13,8 @@ interface HubOverlaysArgs {
 
 /**
  * The hub's panel and overlay switches: design mode, the agent store
- * (marketplace), search, the memory panel and the agent menu, with the three
- * things that open them from outside (Theme Studio preview hints, the memory
- * event, Cmd/Ctrl+K).
+ * (marketplace), search, the memory panel and the agent menu, with the two
+ * things that open them from outside (the memory event, Cmd/Ctrl+K).
  *
  * The Agents overlay has an address of its own (/app/agents): opening it adds a
  * history entry, so Back from an agent picked there returns to the overlay, and
@@ -38,8 +37,7 @@ export default function useHubOverlays({ pages, setShowProjectsStore, setActiveP
     }
     // Whether this hub added the overlay's history entry (and may step back over it on close).
     const overlayEntryRef = useRef(false);
-    // A Theme Studio preview can ask for the search overlay to start open.
-    const [showSearch, setShowSearch] = useState(() => themePreviewHints().openSearch);
+    const [showSearch, setShowSearch] = useState(false);
     const [showMemoryPanel, setShowMemoryPanel] = useState(false);
     const [showAgentMenu, setShowAgentMenu] = useState(false);
 

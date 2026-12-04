@@ -107,19 +107,3 @@ export function urlNamesAgent(pathname: string, agentId: string): boolean {
     const canonical = canonicalHubPath(pathname);
     return canonical === `/app/a/${short(agentId)}` || canonical.startsWith(`/app/a/${short(agentId)}/`);
 }
-
-/**
- * Admin Theme Studio preview: when the iframe URL contains ?themePreview=1 it
- * may carry hints - `overlay=search` opens the search overlay, `sidebar=collapsed`
- * folds the conversation rail so a Settings/Studio preview reads cleaner
- * without the chat list dominating.
- */
-export function themePreviewHints(): { openSearch: boolean; collapseSidebar: boolean } {
-    try {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('themePreview') !== '1') return { openSearch: false, collapseSidebar: false };
-        return { openSearch: params.get('overlay') === 'search', collapseSidebar: params.get('sidebar') === 'collapsed' };
-    } catch {
-        return { openSearch: false, collapseSidebar: false };
-    }
-}
