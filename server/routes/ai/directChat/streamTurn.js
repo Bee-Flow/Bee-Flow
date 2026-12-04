@@ -27,6 +27,7 @@ const orgHealth = require('../../../services/orgHealth');
 const { encryptionOpts, emitThreadEvent } = require('./shared');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
 const { openSse } = require('../../../core/http/sseHelpers');
+const { browserZone } = require('../../../core/llm/clock');
 
 // requireAuth is the canonical gate from auth/permissions (verifies the
 // user still exists in the DB, cached 5s, and destroys deleted-user sessions).
@@ -275,7 +276,8 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     const body = {
         message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
-        sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
+        // A browser on a machine set to UTC says nothing about its person's day (core/llm/clock.js browserZone).
+        sidePanelWebpage, sidePanelDocument, projectId, timezone: browserZone(timezone), requestSystemPrompt, activeSkillIds, requestReasoningEffort,
         requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito,
         // The composer's Image switch: true on, false off (no image tool then), null from a client without it.
         createImage: imageSwitchOf(createImage), browseWebEnabled, fileSelection,

@@ -11,7 +11,7 @@
 
 'use strict';
 
-const { formatLocalNow } = require('../../../core/llm/clock');
+const { formatLocalNow, browserZone } = require('../../../core/llm/clock');
 const log = require('../../../telemetry/log');
 const configStore = require('../../../stores/configStore');
 const dlpRunner = require('../../../core/dlp/dlpRunner');
@@ -315,7 +315,7 @@ ${searchAvailable ? `[WEB SEARCH & SOURCES]
 ` : ''}${kbContext ? `[KNOWLEDGE BASE]
 The passages below are already retrieved for this question. Call notebook_kb_search only to look up something different from what is below, and never repeat a search you have already done.
 ` : ''}${kbContext}${documentContext}${selectionContext}
-Now: ${formatLocalNow(timezone)}`;
+Now: ${formatLocalNow(browserZone(timezone))}`;
 }
 
 module.exports = {

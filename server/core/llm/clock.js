@@ -88,9 +88,24 @@ function formatLocalNow(tz = DEFAULT_TZ, { now = new Date() } = {}) {
     }
 }
 
+/** Zone names that mean "no zone": a server, a container or a test browser, not a person. */
+const UTC_NAMES = new Set(['utc', 'etc/utc', 'gmt', 'etc/gmt', 'universal', 'etc/universal', 'zulu', 'etc/zulu', 'uct', 'etc/uct', 'etc/gmt+0', 'etc/gmt-0', 'etc/gmt0', 'gmt0']);
+
+/**
+ * The zone a browser reported, as the zone of the person's day. A browser that says UTC runs on a machine set to UTC
+ * (a server, a container), which says nothing about where its person is; a person in a UTC country gets their
+ * country's zone from the browser (Europe/London). So UTC reads as the instance's zone, and a first draft written just
+ * after midnight carries the person's date, not yesterday's.
+ * @param {string | null | undefined} tz
+ * @returns {string | null | undefined}
+ */
+function browserZone(tz) {
+    return typeof tz === 'string' && UTC_NAMES.has(tz.trim().toLowerCase()) ? DEFAULT_TZ : tz;
+}
+
 /** The prompt line itself, so no surface spells the prefix differently. */
 function nowLine(tz, opts) {
     return `Now: ${formatLocalNow(tz, opts)}`;
 }
 
-module.exports = { formatLocalNow, utcOffsetString, nowLine, DEFAULT_TZ };
+module.exports = { formatLocalNow, utcOffsetString, nowLine, browserZone, DEFAULT_TZ };

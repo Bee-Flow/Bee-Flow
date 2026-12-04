@@ -4,7 +4,7 @@
 // system-prompt sections and the meeting-note fence. No I/O and no SSE; the
 // route keeps every await, scan and write.
 
-const { formatLocalNow } = require('../../core/llm/clock');
+const { formatLocalNow, browserZone } = require('../../core/llm/clock');
 
 /**
  * The [TEMPLATE CONTEXT] section: parameter list + the fill-in workflow.
@@ -124,7 +124,7 @@ function buildKbContext(kbText) {
  */
 function buildSystemPrompt({ templateContext, instructionsContext, kbContext, meetingContext, timezone }) {
     const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    return `You are a helpful AI assistant specialized in filling Word document templates. Today is ${today}.${templateContext}${instructionsContext}${kbContext}${meetingContext}\nNow: ${formatLocalNow(timezone)}`;
+    return `You are a helpful AI assistant specialized in filling Word document templates. Today is ${today}.${templateContext}${instructionsContext}${kbContext}${meetingContext}\nNow: ${formatLocalNow(browserZone(timezone))}`;
 }
 
 /**

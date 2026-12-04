@@ -8,7 +8,7 @@
 
 'use strict';
 
-const { formatLocalNow } = require('../../../core/llm/clock');
+const { formatLocalNow, browserZone } = require('../../../core/llm/clock');
 const { vocabularyPromptLines } = require('../../../core/webpages/bfElements');
 
 /**
@@ -213,7 +213,7 @@ ${searchAvailable ? `\nWeb research:
 • agent_search — current information, factual lookups.
 • webpage_add_source — attach search results / references to this webpage's knowledge for grounding future questions.` : ''}${kbContext}${selectionContext}
 
-Now: ${formatLocalNow(timezone)}`;
+Now: ${formatLocalNow(browserZone(timezone))}`;
 }
 
 module.exports = { BF_ELEMENTS_PROMPT, planningRuleFor, webpageSystemPrompt };
