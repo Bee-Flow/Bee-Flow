@@ -265,7 +265,7 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
     const header = (
         // One primary per page: on My tasks that is "New task", in its toolbar.
         <PageHeader title={t('project_home.list.title', 'Projects')}
-            primary={place === 'tasks' ? undefined : <Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
+            primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
     );
     return (
         <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">

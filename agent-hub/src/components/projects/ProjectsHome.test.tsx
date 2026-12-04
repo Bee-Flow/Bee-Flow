@@ -274,21 +274,19 @@ describe('TasksHome', () => {
 
     it('also lists a task I made and gave to nobody, but not one a colleague made for nobody', async () => {
         api.routes['GET /api/projects/c/tasks'] = { tasks: [{ ...task('t5', ME), assigneeIds: [] }, { ...task('t6', ME), assigneeIds: [], createdBy: 'other' }] };
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 3' }));
+        renderTasks();
         expect(await screen.findByTestId('my-task-t5')).toBeInTheDocument();
         expect(screen.queryByTestId('my-task-t6')).toBeNull();
     });
 
     it('changes a status from the row, with the same choice as the task panel', async () => {
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const { user } = renderTasks();
         await user.selectOptions(await screen.findByRole('combobox', { name: 'Status: Task t1' }), 'doing');
         await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')[0]?.body).toEqual({ status: 'doing' }));
     });
 
     it('saves a deadline picked in the task beside the list', async () => {
-        const { user } = renderHome({ myTasks: 'list/t1', onMyTasks: vi.fn() });
+        const { user } = renderTasks({ place: 'list/t1', onPlace: vi.fn() });
         expect(await screen.findByTestId('task-title')).toHaveValue('Task t1');
         await user.click(screen.getByRole('button', { name: /^Due:/ }));
         await user.click(within(screen.getByTestId('task-date-calendar')).getByRole('button', { name: /^\D*\b19 December 2026/ }));
