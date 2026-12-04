@@ -78,8 +78,18 @@ export interface RunPagePicturesDeps {
     timeoutMs?: number;
 }
 
-function poolFailure(err: unknown): PagePicturesError {
+/**
+ * One log line per failed job, with the handler and the reason: the step list only says that the pages could not be
+ * drawn. The reason is pdf.js's or the pool's own message (never the file's name or text, which a job does not carry).
+ */
+function logFailure(handler: string, reason: unknown): void {
+    const said = String(reason ?? 'no reason given').replace(/\s+/g, ' ').slice(0, 200);
+    (nodeRequire('../../../telemetry/log') as { warn: (...a: unknown[]) => void }).warn(`[PagePictures] ${handler} failed: ${said}`);
+}
+
+function poolFailure(handler: string, err: unknown): PagePicturesError {
     const kind = (err as { kind?: unknown } | null)?.kind;
+    logFailure(handler, typeof kind === 'string' ? kind : (err as Error | null)?.message);
     if (kind === 'timeout') return new PagePicturesError(PAGES_TOO_LONG);
     if (kind === 'memory') return new PagePicturesError(PAGES_TOO_LARGE);
     return new PagePicturesError(PAGES_NOT_DRAWN);
@@ -92,6 +102,7 @@ export async function runPagePicturesJob(handler: string, buffer: Buffer, args: 
         try {
             return await runHere(handler, buffer, args);
         } catch (err) {
+            logFailure(handler, (err as Error | null)?.message);
             if (err instanceof PagePicturesError) throw err;
             throw new PagePicturesError(PAGES_UNREADABLE);
         }
@@ -102,9 +113,12 @@ export async function runPagePicturesJob(handler: string, buffer: Buffer, args: 
     try {
         reply = await run({ kind: 'pagePictures', handler, buffer, args }, timeoutMs);
     } catch (err) {
-        throw poolFailure(err);
+        throw poolFailure(handler, err);
     }
     const r = reply as PagePicturesReply | null;
-    if (!r || r.ok !== true) throw new PagePicturesError(PAGES_UNREADABLE);
+    if (!r || r.ok !== true) {
+        logFailure(handler, r && r.ok === false ? r.error : 'no reply');
+        throw new PagePicturesError(PAGES_UNREADABLE);
+    }
     return r.value;
 }
