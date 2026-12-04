@@ -1,4 +1,9 @@
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+
+/** The label column of a group setting (GroupSettings uses it too). */
+export const SETTING_LABEL = cx('w-28 shrink-0 text-[var(--ui-text-muted)]', TEXT_SM);
 import type { CustomTierMeta, OrgGroupRow } from '../useOrgDirectory';
 
 interface TierPill {
@@ -39,15 +44,20 @@ export default function GroupAllowedTiers({ group, customTiersMeta, onChange }: 
         // deselecting from an all-selected state. Selected is ink, as every
         // selected choice in the dashboard.
         const active = !unrestricted && allowed.includes(tier.id);
+        // A chip of the dialect, hand-built: it keeps the tier's description as its tooltip.
         return (
             <button
                 key={tier.id}
                 type="button"
                 onClick={() => toggleTier(tier.id)}
                 aria-pressed={active}
-                className={`px-2.5 py-1 rounded-full border text-xs font-medium transition-colors ${active
-                    ? 'bg-[var(--item-active-bg)] border-[var(--text-primary)] text-[var(--text-primary)]'
-                    : 'bg-[var(--bg-primary)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:border-[var(--border-default)]'}`}
+                className={cx(
+                    'rounded-full border px-2.5 py-1 font-medium transition-colors',
+                    active
+                        ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)] text-[var(--ui-text)]'
+                        : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text-muted)] hover:border-[var(--ui-border-strong)]',
+                    TEXT_SM, FOCUS_RING,
+                )}
                 title={tier.description || ''}
             >
                 {tier.icon || '✨'} {tier.label || tier.id}
@@ -56,25 +66,21 @@ export default function GroupAllowedTiers({ group, customTiersMeta, onChange }: 
     };
     return (
         <div className="flex items-start gap-2">
-            <label className="text-xs text-[var(--text-secondary)] w-24 pt-1.5 shrink-0">{t('admin_org.users_allowed_tiers', 'Allowed tiers')}</label>
+            <label className={cx(SETTING_LABEL, 'pt-1.5')}>{t('admin_org.users_allowed_tiers', 'Allowed tiers')}</label>
             <div className="flex-1 space-y-2">
                 <div className="flex flex-wrap gap-1.5">
                     {STANDARD_TIERS.map(tier => renderPill(tier))}
                     {customTiersMeta.map(tier => renderPill(tier))}
                 </div>
-                <div className="text-[10px] text-[var(--text-muted)] flex items-center gap-3">
+                <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
                     {unrestricted ? (
                         <span>{t('admin_org.users_no_restriction', 'No restriction set: members can use every tier. Click a pill to restrict access to only selected tiers.')}</span>
                     ) : (
                         <>
                             <span>{allowed.length === 1 ? t('admin_org.users_tier_permitted_one', '{n} tier permitted. Members of other groups may still see additional tiers through those groups.', { n: allowed.length }) : t('admin_org.users_tier_permitted_other', '{n} tiers permitted. Members of other groups may still see additional tiers through those groups.', { n: allowed.length })}</span>
-                            <button
-                                type="button"
-                                onClick={clearAll}
-                                className="underline hover:text-[var(--text-primary)]"
-                            >
+                            <Button variant="ghost" size="sm" onClick={clearAll}>
                                 {t('admin_org.users_clear_restrictions', 'Clear restrictions')}
-                            </button>
+                            </Button>
                         </>
                     )}
                 </div>

@@ -1,6 +1,10 @@
 import { Mail, Plus, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import OrgRoleChip from '../people/OrgRoleChip';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { SearchField } from '@/ui/fields';
 import type { OrgGroupRow, OrgMember } from '../useOrgDirectory';
 import type { OrgGroups } from '../useOrgGroups';
 
@@ -34,14 +38,14 @@ export function GroupMemberAdd({ group, orgUsers, groupsState }: GroupMembersPro
         const q = memberAddSearch.trim().toLowerCase();
         const shown = candidates.filter(u => matchesSearch(u, q)).slice(0, 20);
         if (candidates.length === 0) {
-            return <p className="text-[11px] text-[var(--text-muted)] text-center py-1.5">{t('admin.org_group_all_added', 'Everyone is already a member')}</p>;
+            return <p className={cx('m-0 py-1.5 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin.org_group_all_added', 'Everyone is already a member')}</p>;
         }
         return shown.map(u => (
-            <button key={u.id} disabled={memberBusy} onClick={() => addGroupMember(group.id, u.id)}
-                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--item-hover-bg)] text-left disabled:opacity-50">
-                <span className="text-xs font-medium text-[var(--text-primary)] truncate">{u.displayName || u.username}</span>
-                {u.email && <span className="text-[10px] text-[var(--text-muted)] truncate">{u.email}</span>}
-                <Plus className="w-3 h-3 ml-auto text-[var(--text-muted)] shrink-0" />
+            <button key={u.id} type="button" disabled={memberBusy} onClick={() => addGroupMember(group.id, u.id)}
+                className={cx('flex w-full items-center gap-2 rounded-[var(--ui-radius-sm)] px-2 py-1.5 text-left hover:bg-[var(--ui-bg-hover)] disabled:opacity-50', FOCUS_RING)}>
+                <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{u.displayName || u.username}</span>
+                {u.email && <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{u.email}</span>}
+                <Plus className="ml-auto size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
             </button>
         ));
     };
@@ -49,26 +53,25 @@ export function GroupMemberAdd({ group, orgUsers, groupsState }: GroupMembersPro
     return (
         <div className="mb-3">
             {memberAddGroupId === group.id ? (
-                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-2">
-                    <input
+                <div className="rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-2">
+                    <SearchField
                         autoFocus
                         value={memberAddSearch}
-                        onChange={e => setMemberAddSearch(e.target.value)}
-                        placeholder={t('admin.org_group_add_member_search', 'Search users to add…')}
-                        className="w-full px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-xs outline-none mb-1.5 focus:border-[var(--accent-primary)]"
+                        onChange={setMemberAddSearch}
+                        label={t('admin.org_group_add_member_search', 'Search users to add…')}
+                        wrapperClassName="mb-1.5"
                     />
-                    <div className="max-h-40 overflow-y-auto space-y-1">
+                    <div className="max-h-40 space-y-1 overflow-y-auto">
                         {renderCandidates()}
                     </div>
-                    <button onClick={() => { setMemberAddGroupId(null); setMemberAddSearch(''); }} className="mt-1.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                    <Button variant="ghost" size="sm" className="mt-1.5" onClick={() => { setMemberAddGroupId(null); setMemberAddSearch(''); }}>
                         {t('common.close', 'Close')}
-                    </button>
+                    </Button>
                 </div>
             ) : (
-                <button onClick={() => { setMemberAddGroupId(group.id); setMemberAddSearch(''); }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-dashed hover:bg-[var(--item-hover-bg)] border-[var(--border-default)] text-[var(--text-secondary)]">
-                    <Plus className="w-3.5 h-3.5" /> {t('admin.org_group_add_member', 'Add member')}
-                </button>
+                <Button variant="secondary" size="sm" icon={Plus} onClick={() => { setMemberAddGroupId(group.id); setMemberAddSearch(''); }}>
+                    {t('admin.org_group_add_member', 'Add member')}
+                </Button>
             )}
         </div>
     );
@@ -81,42 +84,40 @@ export function GroupMembersList({ group, groupsState }: Omit<GroupMembersProps,
     const members = getGroupMembers(group.id);
     if (members.length === 0) {
         return (
-            <p className="text-xs text-[var(--text-muted)] text-center py-2">
+            <p className={cx('m-0 py-2 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin.org_group_no_members', 'No members in this group')}
             </p>
         );
     }
     return (
         <div className="space-y-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
+            <p className={cx('m-0 mb-2 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('admin.org_group_members', 'Members')} ({members.length})
             </p>
             {members.map(m => (
-                <div key={m.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--bg-primary)]">
-                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 bg-[var(--bg-tertiary)] text-[var(--text-primary)]" aria-hidden="true">
+                <div key={m.id} className="flex items-center gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2">
+                    <div className={cx('flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-surface)] font-semibold text-[var(--ui-text)]', TEXT_XS)} aria-hidden="true">
                         {(m.displayName || m.username || '?').charAt(0).toUpperCase()}
                     </div>
-                    <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-[var(--text-primary)] truncate">{m.displayName || m.username}</p>
+                    <div className="min-w-0 flex-1">
+                        <p className={cx('m-0 truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{m.displayName || m.username}</p>
                         {m.email && (
-                            <p className="text-[10px] text-[var(--text-muted)] truncate flex items-center gap-1">
-                                <Mail className="w-2.5 h-2.5" />
-                                {m.email}
+                            <p className={cx('m-0 flex min-w-0 items-center gap-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                                <Mail className="size-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{m.email}</span>
                             </p>
                         )}
                     </div>
                     <div className="shrink-0">
                         <OrgRoleChip role={group.orgRole || m.orgRole || m.role} />
                     </div>
-                    <button
+                    <IconButton
+                        size="sm"
+                        icon={X}
                         disabled={memberBusy}
                         onClick={() => removeGroupMember(group.id, m.id)}
-                        title={t('admin.org_group_remove_member', 'Remove from group')}
-                        aria-label={t('admin.org_group_remove_member', 'Remove from group')}
-                        className="shrink-0 p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--error-ink)] hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)] disabled:opacity-50"
-                    >
-                        <X className="w-3.5 h-3.5" />
-                    </button>
+                        label={t('admin.org_group_remove_member', 'Remove from group')}
+                    />
                 </div>
             ))}
         </div>

@@ -4,15 +4,17 @@
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import type { AccessCapability } from './accessTypes';
 
-const NOTE = 'm-0 text-xs';
+/** The line under a capability: 13 px. */
+const NOTE = cx('m-0', TEXT_SM);
 
 /** Why a capability is locked: the plan on cloud, the licence or the server administrator on a self-hosted server. */
 export function LockedNote({ cloud }: { cloud: boolean }) {
     const { t } = useTranslation();
     return (
-        <p className={`${NOTE} text-[var(--text-tertiary)]`} data-testid="access-locked-reason">
+        <p className={cx(NOTE, 'text-[var(--ui-text-muted)]')} data-testid="access-locked-reason">
             {cloud
                 ? t('admin_access.locked_plan', 'Not in your subscription plan')
                 : t('admin_access.locked_server', 'Not available to this organisation: not in the licence, or switched off by the server administrator')}
@@ -37,12 +39,13 @@ export function InheritedNote({ cap, groupName, planGoverned, onOnlyThisGroup }:
     const { t } = useTranslation();
     const [confirming, setConfirming] = useState(false);
     if (planGoverned) {
-        return <p className={`${NOTE} text-[var(--info-ink)]`}>{t('admin_access.plan_includes', 'Included for everyone in your plan')}</p>;
+        return <p className={cx(NOTE, 'text-[var(--ui-info)]')}>{t('admin_access.plan_includes', 'Included for everyone in your plan')}</p>;
     }
     return (
-        <div className={`${NOTE} flex flex-wrap items-center gap-x-2 text-[var(--info-ink)]`}>
+        <div className={cx(NOTE, 'flex flex-wrap items-center gap-x-2 text-[var(--ui-info)]')}>
             <span>{t('admin_access.everyone_has_it', 'Everyone already has this.')}</span>
-            <button type="button" className="font-medium underline" onClick={(e) => { e.stopPropagation(); setConfirming(true); }}>
+            {/* A text link inside the note line: stays an inline button. */}
+            <button type="button" className={cx('rounded-[var(--ui-radius-sm)] font-medium underline', FOCUS_RING)} onClick={(e) => { e.stopPropagation(); setConfirming(true); }}>
                 {t('admin_access.only_this_group', 'Only this group')}
             </button>
             <ConfirmDialog
@@ -62,7 +65,7 @@ export function InheritedNote({ cap, groupName, planGoverned, onOnlyThisGroup }:
 export function AllMembersHint() {
     const { t } = useTranslation();
     return (
-        <p className={`${NOTE} text-[var(--text-secondary)]`} data-testid="access-all-members-hint">
+        <p className={cx(NOTE, 'text-[var(--ui-text-muted)]')} data-testid="access-all-members-hint">
             {t('admin_access.all_members_hint', 'Everything switched on here is on for every member. To give something to only some people, open their group and choose Only this group.')}
         </p>
     );
