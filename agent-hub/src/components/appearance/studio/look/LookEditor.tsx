@@ -14,7 +14,7 @@ import WallpaperSection from './sections/WallpaperSection';
 import { useLookForm, SECTION_IDS } from './useLookForm';
 import { useTranslation } from '@/hooks/useTranslation';
 import Spinner from '@/components/shared/Spinner';
-import SectionHeader from '@/components/shared/SectionHeader';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 const SPLIT_VIEWPORT_PX = 1100;
 
@@ -59,10 +59,16 @@ interface LookEditorProps {
 function LookHeader({ titled }: { titled?: boolean }) {
     const { t } = useTranslation();
     return (
-        <SectionHeader
-            title={titled === false ? undefined : t('appearance.look_editor_look', 'Look')}
-            description={t('appearance.look_editor_set_the_look_that_everyone_in_your', 'Set the look that everyone on this server sees by default. Changes preview live in the pane on the right.')}
-        />
+        <header>
+            {titled !== false && (
+                <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
+                    {t('appearance.look_editor_look', 'Look')}
+                </h2>
+            )}
+            <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_MD)}>
+                {t('appearance.look_editor_set_the_look_that_everyone_in_your', 'Set the look that everyone on this server sees by default. Changes preview live in the pane on the right.')}
+            </p>
+        </header>
     );
 }
 
@@ -117,7 +123,7 @@ export default function LookEditor({ navSlot = null, titled }: LookEditorProps) 
 
     if (loading || !form) {
         return (
-            <div className="flex h-full items-center justify-center bg-[var(--bg-primary)]">
+            <div className="flex h-full items-center justify-center">
                 <Spinner size="sm" />
             </div>
         );
@@ -143,21 +149,21 @@ export default function LookEditor({ navSlot = null, titled }: LookEditorProps) 
     );
 
     return (
-        <div className="h-full flex bg-[var(--bg-primary)]">
+        <div className="flex h-full">
             {wide && navSlot && createPortal(<LookSectionNav sections={navSections} activeId={activeSectionId} onJump={jumpTo} orientation="vertical" />, navSlot)}
             {wide && !navSlot && (
-                <div className="w-44 shrink-0 overflow-y-auto border-r border-[var(--border-default)] py-2">
+                <div className="w-44 shrink-0 overflow-y-auto border-r border-[var(--ui-border)] py-2">
                     <LookSectionNav sections={navSections} activeId={activeSectionId} onJump={jumpTo} orientation="vertical" />
                 </div>
             )}
 
-            <div className="flex-1 flex flex-col min-w-0 border-r border-[var(--border-default)]">
+            <div className="flex min-w-0 flex-1 flex-col">
                 {!wide && (
                     <LookSectionNav sections={navSections} activeId={activeSectionId} onJump={jumpTo} orientation="horizontal" />
                 )}
                 <div
                     ref={scrollRef}
-                    className="flex-1 overflow-y-auto bg-[var(--bg-primary)]"
+                    className="flex-1 overflow-y-auto"
                 >
                     {sectionPanel}
                 </div>
@@ -172,7 +178,7 @@ export default function LookEditor({ navSlot = null, titled }: LookEditorProps) 
             </div>
 
             {wide && (
-                <div className="w-[480px] shrink-0 h-full">
+                <div className="h-full w-[480px] shrink-0">
                     <LookPreview draftPayload={draftPayload} />
                 </div>
             )}

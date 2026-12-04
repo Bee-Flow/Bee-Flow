@@ -1,10 +1,11 @@
 import { Check, Save, Loader2, AlertCircle } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /**
- * SaveBar — sticky bottom action bar for the Look editor. Status pill on the
- * left, Discard + Reload + Save on the right.
+ * SaveBar — sticky bottom action bar for the Look editor. Status on the
+ * left, Discard + Reload + Save on the right (Save the one primary).
  *
  * Stays opaque even when the editor is rendering under Glass via `data-surface
  * ="opaque"` so it's always legible.
@@ -30,78 +31,58 @@ export default function SaveBar({
     return (
         <div
             data-surface="opaque"
-            className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-[var(--border-default)] bg-[var(--bg-card)] px-6 py-3"
+            className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-6 py-3"
         >
             <StatusPill dirty={dirty} saving={saving} error={error} />
             <div className="ml-auto flex items-center gap-2">
-                <button
-                    type="button"
-                    onClick={onDiscard}
-                    disabled={!dirty || saving}
-                    className="px-3 py-2 rounded-lg text-sm font-medium border transition-colors hover:bg-[var(--bg-tertiary)] disabled:opacity-40 border-[var(--border-default)] text-[var(--text-secondary)]"
-                >
+                <Button variant="ghost" onClick={onDiscard} disabled={!dirty || saving}>
                     {t('appearance.save_bar_discard', 'Discard')}
-                </button>
-                <button
-                    type="button"
+                </Button>
+                <Button
+                    variant="secondary"
                     onClick={onReload}
                     disabled={saving}
-                    className="px-3 py-2 rounded-lg text-sm font-medium border transition-colors hover:bg-[var(--bg-tertiary)] disabled:opacity-40 border-[var(--border-default)] text-[var(--text-secondary)]"
                     title={t('appearance.save_bar_re_fetch_the_saved_theme_from_the', 'Re-fetch the saved theme from the server')}
                 >
                     {t('appearance.save_bar_reload', 'Reload')}
-                </button>
-                <button
-                    type="button"
-                    onClick={onSave}
-                    disabled={saving || !dirty}
-                    className={PRIMARY_BTN}
-                >
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                </Button>
+                <Button variant="primary" icon={Save} busy={saving} onClick={onSave} disabled={saving || !dirty}>
                     {saving ? 'Saving…' : 'Save as server default'}
-                </button>
+                </Button>
             </div>
         </div>
     );
 }
 
+const STATUS = cx('inline-flex items-center gap-1.5', TEXT_SM);
+
 function StatusPill({ dirty, saving, error }: Pick<Props, 'dirty' | 'saving' | 'error'>) {
     const { t } = useTranslation();
     if (error) {
         return (
-            <span
-                className="text-xs inline-flex items-center gap-1.5 text-[var(--error-ink)]"
-            >
-                <AlertCircle className="w-3.5 h-3.5" /> {error}
+            <span className={cx(STATUS, 'text-[var(--ui-danger)]')}>
+                <AlertCircle className="size-3.5" aria-hidden="true" /> {error}
             </span>
         );
     }
     if (saving) {
         return (
-            <span
-                className="text-xs inline-flex items-center gap-1.5 text-[var(--text-tertiary)]"
-            >
-                <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('appearance.save_bar_saving', 'Saving…')}
+            <span className={cx(STATUS, 'text-[var(--ui-text-muted)]')}>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> {t('appearance.save_bar_saving', 'Saving…')}
             </span>
         );
     }
     if (dirty) {
         return (
-            <span
-                className="text-xs inline-flex items-center gap-1.5 text-[var(--warning-ink)]"
-            >
-                <span
-                    className="w-1.5 h-1.5 rounded-full bg-[var(--warning)]"
-                />
+            <span className={cx(STATUS, 'text-[var(--ui-warning)]')}>
+                <span className="size-1.5 rounded-full bg-[var(--ui-warning)]" aria-hidden="true" />
                 {t('appearance.save_bar_unsaved_changes', 'Unsaved changes')}
             </span>
         );
     }
     return (
-        <span
-            className="text-xs inline-flex items-center gap-1.5 text-[var(--text-tertiary)]"
-        >
-            <Check className="w-3.5 h-3.5 text-[var(--success)]" /> {t('appearance.save_bar_all_changes_saved', 'All changes saved')}
+        <span className={cx(STATUS, 'text-[var(--ui-text-muted)]')}>
+            <Check className="size-3.5 text-[var(--ui-success)]" aria-hidden="true" /> {t('appearance.save_bar_all_changes_saved', 'All changes saved')}
         </span>
     );
 }
