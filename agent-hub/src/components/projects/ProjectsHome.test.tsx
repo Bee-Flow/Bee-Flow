@@ -263,6 +263,15 @@ describe('ProjectsHome — My tasks', () => {
         await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')[0]?.body).toEqual({ status: 'doing' }));
     });
 
+    it('saves a deadline picked in the task beside the list', async () => {
+        const { user } = renderHome({ myTasks: 'list/t1', onMyTasks: vi.fn() });
+        expect(await screen.findByTestId('task-title')).toHaveValue('Task t1');
+        await user.click(screen.getByRole('button', { name: /^Due:/ }));
+        await user.click(within(screen.getByTestId('task-date-calendar')).getByRole('button', { name: /^\D*\b19 December 2026/ }));
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1').map((c) => c.body)).toContainEqual({ dueDate: '2026-12-19' }));
+        expect(screen.getByTestId('task-drawer')).toBeInTheDocument();
+    });
+
     it('completes a task when it is ticked', async () => {
         const { user } = renderHome();
         await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
