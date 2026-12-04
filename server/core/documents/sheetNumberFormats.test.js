@@ -52,8 +52,8 @@ test('General, text and unknown codes stay unformatted', () => {
 });
 
 test('a grid of formats becomes few ranges: columns first, then side by side', () => {
-    const p = { type: 'percent', decimals: 2 };
-    const e = { type: 'currency', currency: 'EUR', decimals: 2 };
+    const p = { type: /** @type {const} */ ('percent'), decimals: 2 };
+    const e = { type: /** @type {const} */ ('currency'), currency: 'EUR', decimals: 2 };
     const grid = [
         [null, null, null],
         [e, e, p],
