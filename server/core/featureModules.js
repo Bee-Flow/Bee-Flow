@@ -77,7 +77,6 @@
  *   'appStudio/automationUsageSync': typeof import('../appStudio/automationUsageSync'),
  *   'appStudio/triggers/deploySync': typeof import('../appStudio/triggers/deploySync.mts'),
  *   'agents/memory/extractor': typeof import('../agents/memory/extractor'),
- *   'projects/chatModel': typeof import('../projects/chatModel'),
  * }} FeatureModuleMap
  */
 
