@@ -1,7 +1,7 @@
 // Shared "monitoring UI kit" of the Usage & Monitoring page: the pieces the
-// Adoption drill-down and the Spend sub-tabs still share (Sparkline, TrendChip,
-// Card, MetricCard, MetricGrid, AlertBanner, SectionTitle, FilterChipBar,
-// ShowMore, EmptyInline). New layout goes in `./shell` (Tailwind primitives:
+// Adoption drill-down and the Spend sub-tabs still share (Sparkline, Card,
+// MetricCard, MetricGrid, AlertBanner, SectionTitle, FilterChipBar, ShowMore,
+// EmptyInline). New layout goes in `./shell` (Tailwind primitives:
 // SubTabs, KpiTile, DeltaPill, SegmentBar, MoreLink, Swatch).
 //
 // Drawn in the member GUI's dialect (ui/tokens.css, ui/cx.ts): text on the
@@ -17,7 +17,7 @@ import { paint } from './shell/paint';
 import { Swatch } from './shell/Swatch';
 import type {
     AlertBannerProps, CardProps, EmptyInlineProps, FilterChipBarProps, MetricCardProps, MetricGridProps,
-    SectionTitleProps, ShowMoreProps, SparklineProps, TrendChipProps,
+    SectionTitleProps, ShowMoreProps, SparklineProps,
 } from './kit.types';
 
 // ── Sparkline ────────────────────────────────────────────────────────────────
@@ -33,28 +33,6 @@ export const Sparkline = ({ values, color = 'var(--chart-1)', width = 60, height
         <svg width={width} height={height} className="mt-0.5 block">
             <polyline points={points} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
         </svg>
-    );
-};
-
-// ── TrendChip ────────────────────────────────────────────────────────────────
-// Half-period delta arrow. `goodWhenDown` for higher-is-bad metrics (cost, PII);
-// false for higher-is-good (sovereignty score). `display` is the formatted
-// magnitude (e.g. "$3.20" or "5").
-const TREND_TONE = {
-    same: 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
-    good: 'bg-[var(--ui-success-soft)] text-[var(--ui-success)]',
-    bad: 'bg-[var(--ui-danger-soft)] text-[var(--ui-danger)]',
-};
-
-export const TrendChip = ({ delta, display, title, goodWhenDown = false }: TrendChipProps) => {
-    if (delta == null) return null;
-    const isGood = goodWhenDown ? delta < 0 : delta > 0;
-    const tone = delta === 0 ? TREND_TONE.same : isGood ? TREND_TONE.good : TREND_TONE.bad;
-    const arrow = delta > 0 ? '↑' : delta < 0 ? '↓' : '·';
-    return (
-        <span title={title} className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] px-2 py-0.5 font-medium tabular-nums', TEXT_XS, tone)}>
-            <span aria-hidden="true">{arrow}</span>{display}
-        </span>
     );
 };
 

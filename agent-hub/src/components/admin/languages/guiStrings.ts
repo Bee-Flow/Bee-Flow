@@ -43,7 +43,7 @@ interface IndexedKey {
 }
 
 /** The lower-case search index of a dictionary. */
-export function indexKeys(defaults: Record<string, string>): IndexedKey[] {
+function indexKeys(defaults: Record<string, string>): IndexedKey[] {
     return Object.keys(defaults).map(key => ({ key, keyLower: key.toLowerCase(), defaultLower: defaults[key].toLowerCase() }));
 }
 

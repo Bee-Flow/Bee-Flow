@@ -3,7 +3,7 @@
  *
  * Composes the two existing admin kits rather than adding a fourth:
  *   - MonitoringPanel/shared : Card, SvgAreaChart, DonutChart, SortableTable, fmt
- *   - settings/usage/kit     : TrendChip, Sparkline, MetricCard, TOKENS
+ *   - settings/usage/kit     : Sparkline, MetricCard, TOKENS
  * Only genuinely new primitives (drill-down breakdowns, partial-error notes,
  * heatmap/funnel/retention visuals) are written from scratch.
  *
@@ -203,7 +203,7 @@ export function StatTile({
     goodWhenDown = false, subtitle, deltaDisplay, state,
 }: StatTileProps) {
     const { t } = useTranslation();
-    // `state: 'new'` has no percentage worth showing — TrendChip would render
+    // `state: 'new'` has no percentage worth showing: the chip would render
     // "100%", implying a measured doubling rather than "there was nothing here
     // before".
     const chipDisplay = deltaDisplay ?? (delta != null ? `${Math.abs(delta)}%` : null);
@@ -212,7 +212,7 @@ export function StatTile({
 
 /**
  * The KPI tile: the shared dashboard StatTile's card, number and label, with
- * the period comparison beside the number (TrendChip, "new" or "no change").
+ * the period comparison beside the number (DeltaChip, "new" or "no change").
  */
 function renderStatTile({ Icon, label, value, delta, chipDisplay, deltaLabel, goodWhenDown, subtitle, state, t }: RenderStatTileArgs) {
     return (

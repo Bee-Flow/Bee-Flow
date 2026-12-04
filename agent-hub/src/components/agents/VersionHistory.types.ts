@@ -34,7 +34,7 @@ export interface SnapshotPhase {
     agents?: SnapshotPhaseAgent[];
 }
 
-export interface AgentSnapshot {
+interface AgentSnapshot {
     name?: string;
     description?: string;
     model?: string;

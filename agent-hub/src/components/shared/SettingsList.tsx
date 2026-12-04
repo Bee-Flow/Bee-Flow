@@ -6,16 +6,13 @@
 
 import type { ReactNode } from 'react';
 import { FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import { INPUT, SECONDARY_BTN } from './adminUi';
+import { INPUT } from './adminUi';
 
 /** A field inside a row or an expanded area: the kit FIELD shape (36 high, 14 px), as adminUi INPUT. */
 export const FIELD_INPUT = INPUT;
 
 /** The primary action of a group (Save ...): ui/Button primary at the control height (36). */
 export const SAVE_BUTTON = `inline-flex min-h-[var(--ui-height-control)] shrink-0 items-center justify-center gap-2 rounded-[var(--ui-radius-md)] px-4 py-1.5 font-medium transition-colors bg-[var(--ui-primary)] text-[var(--ui-on-primary)] hover:not-disabled:bg-[color-mix(in_srgb,var(--ui-primary)_86%,var(--ui-bg-surface))] disabled:opacity-50 disabled:cursor-not-allowed ${TEXT_MD} ${FOCUS_RING}`;
-
-/** A quiet button for a row (Apply, Add ...): ui/Button secondary at the small size, as adminUi SECONDARY_BTN. */
-export const QUIET_BUTTON = SECONDARY_BTN;
 
 const LABEL_TEXT = `font-medium text-[var(--ui-text)] ${TEXT_MD}`;
 const HINT_TEXT = `m-0 mt-0.5 text-[var(--ui-text-muted)] ${TEXT_SM}`;

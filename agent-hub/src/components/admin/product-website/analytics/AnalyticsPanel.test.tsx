@@ -96,7 +96,7 @@ describe('AnalyticsPanel', () => {
         // more than once by design.
         expect((await screen.findAllByText('Pageviews')).length).toBeGreaterThan(0);
         expect(await screen.findByText('Top pages')).toBeInTheDocument();
-        // 120 pageviews vs 60 in the previous period = +100%. TrendChip renders
+        // 120 pageviews vs 60 in the previous period = +100%. DeltaChip renders
         // the arrow inside the same element, so match on a substring.
         expect((await screen.findAllByText(/100%/)).length).toBeGreaterThan(0);
     });

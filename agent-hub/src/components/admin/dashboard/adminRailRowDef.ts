@@ -76,7 +76,7 @@ export interface AdminRailRowView {
 }
 
 /** A group of rows in the order the menu draws them. */
-export interface AdminRailGroupView {
+interface AdminRailGroupView {
     id: AdminTabGroupId;
     /** The group's name, in sentence case. */
     label: string;

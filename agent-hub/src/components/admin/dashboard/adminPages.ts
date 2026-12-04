@@ -65,7 +65,7 @@ interface PageFold {
     rows: readonly string[];
 }
 
-export const ADMIN_PAGE_FOLDS: readonly PageFold[] = [
+const ADMIN_PAGE_FOLDS: readonly PageFold[] = [
     {
         id: 'organisation', side: 'org', group: 'organisation', labelKey: 'settings.organisation', labelFallback: 'Organisation',
         descriptionKey: 'admin_shell.page_organisation_desc', descriptionFallback: "The organisation's details, and its plan and seats.",

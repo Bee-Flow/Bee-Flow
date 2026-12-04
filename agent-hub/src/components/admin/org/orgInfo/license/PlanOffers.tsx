@@ -9,7 +9,7 @@ import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 /** A plan on offer: a hairline card that darkens its border on hover. */
 export const PLAN_CARD = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-4 transition-colors hover:border-[var(--ui-border-strong)]';
 /** A box around a list of plans or a placeholder: the same hairline, no fill. */
-export const PLAN_BOX = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-5';
+const PLAN_BOX = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-5';
 /** The plan's name, its description and its price. */
 export const PLAN_NAME = cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD);
 export const PLAN_DESC = cx('m-0 mb-2 text-[var(--ui-text-muted)]', TEXT_SM);

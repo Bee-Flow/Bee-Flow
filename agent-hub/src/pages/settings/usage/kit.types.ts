@@ -5,7 +5,6 @@ export type ChipValue = string | number | boolean | null;
 
 export interface SparklineProps { values?: number[] | null; color?: string; width?: number; height?: number }
 
-export interface TrendChipProps { delta?: number | null; display?: React.ReactNode; title?: string; goodWhenDown?: boolean }
 
 export interface CardProps {
     children?: React.ReactNode;
