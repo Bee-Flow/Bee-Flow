@@ -9,8 +9,9 @@ import PatternsView from './patterns/PatternsView';
 import { useTranslation } from '@/hooks/useTranslation';
 import Spinner from '@/components/shared/Spinner';
 import SectionHeader from '@/components/shared/SectionHeader';
-import Tabs from '@/components/shared/Tabs';
-import { Button } from '@/components/shared/Button';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { ALERT_ERROR, ALERT_INFO } from '@/components/shared/adminUi';
 import { adminSectionScope } from '@/components/admin/dashboard/adminTabs';
 import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
@@ -49,6 +50,9 @@ function modeRoutes(mode: 'all' | 'library') {
     if (mode === 'all') return { keep: () => true, path: (id: string) => pathFor(id), staleTarget: pathFor('organisations') };
     return { keep: (id: string) => id !== 'organisations', path: (id: string) => pathFor(id, LIBRARY_PATH), staleTarget: PRIVACY_SHIELD_PATH };
 }
+
+/** The id prefix of the console's tabs and their panel. */
+const TABS_ID = 'guardrails-console';
 
 /** The scope of the open sub-section: the console is server-wide, the shield per organisation. */
 function consoleScope(active: string | null) {
@@ -105,11 +109,8 @@ const GuardrailsHub = ({ section, onNavigate, mode = 'all' }: GuardrailsHubProps
     const showUnavailableNotice = isKnownButUnavailable(section, sections);
 
     const tabsLabel = mode === 'library' ? t('admin_platform.guardrail_library', 'Guardrail library') : t('admin.gr_title', 'Guardrail configs');
-    const tabItems = sections.map(s => ({
-        id: s.id,
-        label: t(s.labelKey, s.fallback),
-        icon: <s.icon size={14} aria-hidden="true" />,
-    }));
+    // The kit's tabs: quiet labels, no icons (the sections are words on one page).
+    const tabItems = sections.map(s => ({ id: s.id, label: t(s.labelKey, s.fallback) }));
 
     const activeMeta = sections.find(s => s.id === active);
 
@@ -142,7 +143,8 @@ const GuardrailsHub = ({ section, onNavigate, mode = 'all' }: GuardrailsHubProps
                 value={active as string}
                 onChange={(id) => onNavigate?.(routes.path(id))}
                 items={tabItems}
-                ariaLabel={tabsLabel}
+                label={tabsLabel}
+                idPrefix={TABS_ID}
             />
 
             {showUnavailableNotice && (
@@ -152,12 +154,12 @@ const GuardrailsHub = ({ section, onNavigate, mode = 'all' }: GuardrailsHubProps
             )}
 
             {activeMeta?.descKey && (
-                <p className="text-xs text-[var(--text-tertiary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t(activeMeta.descKey, activeMeta.descFallback)}
                 </p>
             )}
 
-            <div>
+            <div role="tabpanel" id={tabPanelId(TABS_ID, active as string)} aria-labelledby={tabId(TABS_ID, active as string)}>
                 {active === 'patterns' && (
                     <PatternsView
                         rules={data.rules}

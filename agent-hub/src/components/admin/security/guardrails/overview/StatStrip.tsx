@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 
 interface StatProps {
     label: ReactNode;
@@ -14,27 +15,23 @@ interface StatProps {
  * the two admin overviews read as the same product.
  */
 function Stat({ label, value, tone, onClick, title }: StatProps) {
-    const toneText = tone === 'rose' ? 'text-[var(--error-ink)]'
-        : tone === 'amber' ? 'text-[var(--warning-ink)]'
-            : tone === 'green' ? 'text-[var(--success-ink)]'
-                : 'text-[var(--text-primary)]';
+    const toneText = tone === 'rose' ? 'text-[var(--ui-danger)]'
+        : tone === 'amber' ? 'text-[var(--ui-warning)]'
+            : tone === 'green' ? 'text-[var(--ui-success)]'
+                : 'text-[var(--ui-text)]';
     const Wrapper = onClick ? 'button' : 'div';
     return (
         <Wrapper
             type={onClick ? 'button' : undefined}
             onClick={onClick}
             title={title}
-            className={
-                'flex-1 min-w-[120px] rounded-lg border border-[var(--border-default)] '
-                + 'bg-[var(--bg-primary)] px-4 py-3 text-left '
-                + (onClick
-                    ? 'hover:bg-[var(--bg-secondary)] transition-colors cursor-pointer '
-                      + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]'
-                    : '')
-            }
+            className={cx(
+                'min-w-[120px] flex-1 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-4 py-3 text-left',
+                onClick && cx('cursor-pointer transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING),
+            )}
         >
-            <div className={`text-2xl font-semibold ${toneText}`}>{value}</div>
-            <div className="text-[11px] uppercase tracking-wider text-[var(--text-tertiary)] mt-0.5">{label}</div>
+            <div className={cx('text-[length:var(--ui-text-2xl)] leading-[var(--ui-leading-2xl)] font-semibold tabular-nums', toneText)}>{value}</div>
+            <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</div>
         </Wrapper>
     );
 }
