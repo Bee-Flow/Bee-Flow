@@ -21,7 +21,7 @@
  * accessibility tags) is said in `warnings`; the page itself is left out of the file (./pdfPageTidy.mts).
  *
  * Refusals are PdfPageError (a PdfMetaError, named so): `i` is the operation's number in the whole call and the
- * message starts with "Operation <i> (<op>)". A signed or password-protected PDF is refused as pdfMeta.mts refuses it.
+ * message starts with "Operation <i> (<op>)"; a loader says why a source cannot be read with a PdfSourceError. A signed or password-protected PDF is refused as pdfMeta.mts refuses it.
  * Caps, from the environment on every call (0 = unlimited):
  *   PDF_EDIT_MAX_PAGES         5000   pages of the PDF being changed, before and after
  *   PDF_EDIT_MAX_COPIED_PAGES  500    pages one call copies in from other files
@@ -57,6 +57,14 @@ export interface PageSize { width: number; height: number }
 export interface PdfSource { bytes: Buffer; label: string }
 /** The bytes of an operation's `source`; `size` is the page size its pages are to fill (a document is rendered at it). */
 export type LoadPdfSource = (source: unknown, size: PageSize, i: number) => Promise<PdfSource>;
+
+/** Why a source cannot be read, as the loader says it (a plain sentence without the operation's name). */
+export class PdfSourceError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'PdfSourceError';
+    }
+}
 
 /** A refused page operation: `i` is its number in the whole call. */
 export class PdfPageError extends PdfMetaError {
@@ -172,13 +180,21 @@ async function openSource(bytes: Buffer, at: At): Promise<PdfDocument> {
     }
 }
 
+async function loadSource(st: State, source: object, size: PageSize, at: At): Promise<PdfSource> {
+    try {
+        return await st.load(source, size, at.i);
+    } catch (err) {
+        return err instanceof PdfSourceError ? fail(at, err.message) : Promise.reject(err);
+    }
+}
+
 const SOURCE_SHAPE = 'it needs a "source": {documentId} (a designed document) or {name, version?} (a PDF of this chat), with "pages" for only some of its pages.';
 
 /** The source's pages, copied into the working copy (not placed yet), and how the result names the source. */
 async function sourcePages(st: State, op: PageOpInput['op'], at: At, size: PageSize): Promise<{ pages: PDFPage[]; label: string }> {
     const source = op.source;
     if (!source || typeof source !== 'object' || Array.isArray(source)) return fail(at, SOURCE_SHAPE);
-    const given = await st.load(source, size, at.i);
+    const given = await loadSource(st, source, size, at);
     const src = await openSource(given.bytes, at);
     const wanted = (source as { pages?: unknown }).pages;
     const count = src.getPageCount();
