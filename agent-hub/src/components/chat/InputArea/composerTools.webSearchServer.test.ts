@@ -10,7 +10,7 @@ function webRow(unavailable: string | null) {
     const rows = buildComposerTools({
         t, onAttachClick: () => {}, canCreateMedia: false, canPickApps: false,
         canWebSearch: true, webSearchEnabled: true, webSearchBlocked: false, webSearchUnavailable: unavailable, setWebSearchEnabled: () => {},
-        memoryMode: 'on', changeMemoryMode: () => {},
+        memoryMode: 'on', changeMemoryMode: () => {}, showTierSlider: false,
     } as Parameters<typeof buildComposerTools>[0]);
     return rows.find((r): r is ComposerTool => !!r && r.id === 'web-search');
 }

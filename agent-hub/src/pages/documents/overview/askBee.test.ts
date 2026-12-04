@@ -94,7 +94,7 @@ describe('"Ask Bee" about a file', () => {
             scopedStorage.setJSON('documents.editChats', { doc3: { conversationId: 'c20', version: 2, name: 'Deck.pptx' } });
             try {
                 await askBeeAboutLibraryFile('doc3', 'Deck.pptx', version);
-                return { posts: fetched.mock.calls.filter(([url]) => String(url).includes('/file/chat')).map(([, init]) => JSON.parse(String((init as RequestInit).body))), path: window.location.pathname };
+                return { posts: (fetched.mock.calls as unknown as [string, RequestInit][]).filter(([url]) => String(url).includes('/file/chat')).map(([, init]) => JSON.parse(String(init.body))), path: window.location.pathname };
             } finally {
                 vi.restoreAllMocks();
                 scopedStorage.setCurrentUser(null);

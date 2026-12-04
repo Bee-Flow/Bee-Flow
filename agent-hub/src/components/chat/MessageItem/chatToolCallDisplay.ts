@@ -242,7 +242,7 @@ const NAME_MARK = '"name":"';
 
 /** The file a result says it worked on: `file.name` of the result, else read from its (possibly cut) JSON preview. */
 function answeredFile(result: unknown, preview: unknown): string {
-    if (isPlainObject(result) && isPlainObject(result.file)) return str(result.file.name);
+    if (isPlainObject(result) && isPlainObject(result.file)) return str(result.file.name) ?? '';
     const text = typeof preview === 'string' ? preview : '';
     const at = text.indexOf(FILE_NAME_MARK);
     if (at < 0) return '';

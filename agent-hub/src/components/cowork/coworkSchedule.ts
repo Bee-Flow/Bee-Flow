@@ -12,7 +12,8 @@
  */
 
 import { midSentence, momentInSentence, momentWords } from './coworkFormat';
-import { interpolate, type TranslateFn } from '../../hooks/useTranslation';
+import { interpolate } from '../../i18n/interpolate';
+import type { TranslateFn } from '../../hooks/useTranslation';
 import type { CoworkItem, CoworkPayload, RepeatOption, WhenPreset, WhenPresetId } from '../../api/cowork.types';
 
 interface ResolveWhenOptions {

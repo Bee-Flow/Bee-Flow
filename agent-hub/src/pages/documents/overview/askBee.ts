@@ -39,7 +39,7 @@ const MAX_EDIT_CHATS = 50;
 interface EditChat { conversationId: string; version: number | null; name: string }
 
 /** How long a chat Edit opened stays the one Edit opens again for its file, counted from its newest message. */
-export const EDIT_CHAT_REUSE_MS = 8 * 60 * 60 * 1000;
+const EDIT_CHAT_REUSE_MS = 8 * 60 * 60 * 1000;
 
 interface ChatRow { role?: unknown; timestamp?: unknown; files?: unknown; fileOpen?: { documentId?: unknown; version?: unknown } | null }
 interface CardRow { name?: unknown; officeOf?: { name?: unknown; line?: unknown; version?: unknown; library?: { documentId?: unknown } | null } | null }

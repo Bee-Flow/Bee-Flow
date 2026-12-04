@@ -82,7 +82,7 @@ function documentOfTurn(message: unknown): string | null {
 }
 
 /** What a chat worked on last: the newest file of its cards, or the document of its newest document turn. */
-export function newestBeside(messages: readonly unknown[]): { file: FileVersion } | { document: string } | null {
+function newestBeside(messages: readonly unknown[]): { file: FileVersion } | { document: string } | null {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
         const file = latestCardVersion([messages[i]]);
         if (file) return { file };
