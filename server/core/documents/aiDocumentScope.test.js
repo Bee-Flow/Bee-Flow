@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { createDocumentScope, createdDocumentOf, normaliseSidePanelDocument } = require('./aiDocumentScope');
+const { createDocumentScope, createdDocumentOf, normaliseSidePanelDocument, shareSourceDocuments } = require('./aiDocumentScope');
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -219,4 +219,20 @@ test('normaliseSidePanelDocument keeps a presentation\'s selected text only when
     // A point number only for a point; text capped.
     assert.strictEqual(normaliseSidePanelDocument({ id: 'p1', slideSelection: { ...sel, field: 'title' } }).slideSelection.point, undefined);
     assert.ok(normaliseSidePanelDocument({ id: 'p1', slideSelection: { ...sel, text: 'a'.repeat(5000) } }).slideSelection.text.length <= 1000);
+});
+
+test('the document a file of the conversation was built from is in scope, as shared, not as made by the chat', () => {
+    const s = createDocumentScope();
+    shareSourceDocuments(s, [
+        { name: 'Offerte (nieuwe opmaak).pdf', built: { documentId: A, fingerprint: 'f' } },
+        { name: 'Notes.docx' },
+        { name: 'Junk.pdf', built: { documentId: 5 } },
+        { name: 'Long.pdf', built: { documentId: 'x'.repeat(101) } },
+        null,
+    ]);
+    assert.ok(s.has(A), 'the source document can be read and changed');
+    assert.strictEqual(s.createdInChat(A), false, 'a page among them still waits for the person (suggestions)');
+    assert.deepStrictEqual(s.ids(), [A]);
+    assert.doesNotThrow(() => shareSourceDocuments(null, [{ built: { documentId: B } }]));
+    assert.doesNotThrow(() => shareSourceDocuments(s, undefined));
 });
