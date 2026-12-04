@@ -21,7 +21,7 @@ import { libraryMessages, useLibraryFile } from './libraryFile';
 
 /** The files Bee Flow keeps versions of and Bee changes: Word, Excel, PowerPoint and PDF. */
 const EDITABLE = ['.docx', '.xlsx', '.pptx', '.pdf'];
-export const editableInBeeFlow = (name: string): boolean => EDITABLE.some((e) => name.toLowerCase().endsWith(e));
+const editableInBeeFlow = (name: string): boolean => EDITABLE.some((e) => name.toLowerCase().endsWith(e));
 
 /** Where the file is and what happens to Bee's changes there. */
 function lineOf(t: TranslateFn, connection: DriveConnection, copy: WorkingCopy | null | undefined): string {
