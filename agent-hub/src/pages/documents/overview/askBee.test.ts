@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
-import { takeComposerHandoff } from '@/components/chat/composerHandoff';
-import { askBeeAboutLibraryFile, askBeeInChat, conversationPath } from './askBee';
+import { takeComposerHandoff, takeImageWanted } from '@/components/chat/composerHandoff';
+import { askBeeAboutChatPicture, askBeeAboutLibraryFile, askBeeInChat, conversationPath } from './askBee';
 import scopedStorage from '@/utils/scopedStorage';
 
 /** "Ask Bee" is always the regular chat with the file on the right: the file's own chat, or the one the server makes for a library file. */
@@ -24,6 +24,16 @@ describe('"Ask Bee" about a file', () => {
         expect(handed?.files.map((f) => f.name)).toEqual(['Offerte.docx']);
         expect(takeFileOpen('c3')).toBeNull();
         expect(window.location.pathname).not.toContain('/app/a/');
+    });
+
+    it('a picture from a chat goes into a new regular chat, attached, with Image on for that chat', async () => {
+        const fetched = vi.fn(async () => new Response('PNG', { headers: { 'Content-Type': 'image/png' } }));
+        vi.stubGlobal('fetch', fetched);
+        await askBeeAboutChatPicture({ id: 'c4', kind: 'direct' }, 'groepenkast.png', 'users/u1/images/g.png');
+        expect(String((fetched.mock.calls[0] as unknown as [string])[0])).toContain('/api/storage/file/users%2Fu1%2Fimages%2Fg.png');
+        expect(takeComposerHandoff()?.files.map((f) => f.name)).toEqual(['groepenkast.png']);
+        expect(window.location.pathname).not.toContain('/app/d/c4');
+        expect(takeImageWanted()).toBe(true);
     });
 
     it('asks the server to put a library file in a chat, then opens that chat with the file beside it', async () => {
