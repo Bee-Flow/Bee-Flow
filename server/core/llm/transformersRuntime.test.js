@@ -1,6 +1,6 @@
 /**
  * The in-process CPU models load Transformers.js through
- * ./transformersRuntime.mts, which puts the runtime's switches in place first.
+ * ./transformersRuntime.js, which puts the runtime's switches in place first.
  *
  * Run: cd server && node --test core/llm/transformersRuntime.test.js
  */
@@ -10,7 +10,7 @@
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { ORT_TELEMETRY_ENV, applyOnnxRuntimeEnv, loadTransformers } = require('./transformersRuntime.mts');
+const { ORT_TELEMETRY_ENV, applyOnnxRuntimeEnv, loadTransformers } = require('./transformersRuntime');
 
 const before = process.env[ORT_TELEMETRY_ENV];
 afterEach(() => {
