@@ -375,6 +375,7 @@ describe('real files in Documents', () => {
         expect(within(panel).getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
         await u.click(await within(panel).findByRole('button', { name: 'Restore this version' }));
         await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
+        expect(await screen.findByText('Version 2 restored as version 4.')).toBeInTheDocument();
     });
 
     it('"Edit" puts the file in a regular chat and opens it there, a picture too; "Make it a text" opens the text made from it', async () => {

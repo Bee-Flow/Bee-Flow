@@ -8,6 +8,7 @@
 // shown from its own bytes (LocalFilePanel) until the message is sent.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
 import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -75,37 +76,54 @@ function useShownVersion(file: SideFileTarget | null, messages: readonly unknown
     return { name, versions, latest, shown, isLatest: !!shown && shown === latest };
 }
 
-/** "Version 1 restored as version 4.", from the row the restore put in the chat. */
-function restoredText(message: Record<string, unknown>, t: TranslateFn): string | null {
-    const info = message.fileRestore as { from?: unknown; version?: unknown } | undefined;
-    if (typeof info?.from !== 'number' || typeof info.version !== 'number') return null;
-    return t('chat_file_panel.restored_toast', 'Version {from} restored as version {version}.', { from: info.from, version: info.version });
+/** "Version 1 restored as version 4." */
+function restoredText(done: Restored, t: TranslateFn): string | null {
+    if (!done.version) return null;
+    return t('chat_file_panel.restored_toast', 'Version {from} restored as version {version}.', { from: done.from, version: done.version });
 }
 
-/** "Restore this version": the server stores it as the newest and puts it in the chat; a toast says it is done. */
-/** The restore itself: a library file through its own route (the library's next version), else through the chat. */
-async function restoreVia(shown: FileVersion, conversationId: string | null, library?: LibraryFileHooks): Promise<Record<string, unknown>> {
-    if (library?.restore) {
-        await library.restore(shown.version);
-        return {};
+/** What a restore made: the row it put in the chat (none in Documents), and the version it became. */
+interface Restored { message: Record<string, unknown>; from: number; version: number }
+
+/** Where a restore goes: Documents' own panel (`library`), a version the chat holds, or a version only Documents holds. */
+export interface RestoreRoute { conversationId: string | null; library?: LibraryFileHooks; libraryId: string | null; heldByChat: boolean }
+
+/**
+ * The restore itself. In Documents through the library's route. In the chat a version the chat holds through the
+ * chat (the next version of the file, a row in the chat); a version only Documents holds (a file put into the chat
+ * at a later version) through the library's route, after which the file's new version is put into the chat.
+ */
+export async function restoreVia(shown: FileVersion, route: RestoreRoute): Promise<Restored> {
+    const from = shown.version;
+    if (route.library?.restore) return { message: {}, from, version: Number(await route.library.restore(from)) || 0 };
+    if (!route.heldByChat && route.libraryId && route.conversationId) {
+        const version = await restoreLibraryFile(route.libraryId, from);
+        return { message: await putLibraryFileInChat(route.libraryId, route.conversationId), from, version };
     }
-    return (await restoreFileVersion(shown.key, conversationId as string)).message;
+    const message = (await restoreFileVersion(shown.key, route.conversationId as string)).message;
+    const info = message.fileRestore as { version?: unknown } | undefined;
+    return { message, from, version: typeof info?.version === 'number' ? info.version : 0 };
 }
 
-function useRestore(shown: FileVersion | null, conversationId: string | null, onDone: (message: Record<string, unknown>) => void, library?: LibraryFileHooks) {
+/** Whether the chat itself holds this version of the file (else only Documents does). */
+const heldBy = (chatMessages: readonly unknown[], name: string, shown: FileVersion | null): boolean => !!shown && fileVersionsOf(chatMessages, name).some((v) => v.key === shown.key);
+
+function useRestore(shown: FileVersion | null, route: RestoreRoute, onDone: (message: Record<string, unknown>) => void) {
     const { t } = useTranslation();
+    const queryClient = useQueryClient();
     const [restoring, setRestoring] = useState(false);
     const [failed, setFailed] = useState(false);
     const [count, setCount] = useState(0);
     const restore = async () => {
-        if (!shown || restoring || !(library?.restore || conversationId)) return;
+        if (!shown || restoring || !(route.library?.restore || route.conversationId)) return;
         setRestoring(true);
         setFailed(false);
         try {
-            const message = await restoreVia(shown, conversationId, library);
-            onDone(message);
+            const done = await restoreVia(shown, route);
+            onDone(done.message);
+            if (route.libraryId) void queryClient.invalidateQueries({ queryKey: ['studio-documents', 'file', route.libraryId] });
             setCount((n) => n + 1);
-            const said = restoredText(message, t);
+            const said = restoredText(done, t);
             if (said) toast.success(said);
         } catch {
             setFailed(true);
@@ -204,7 +222,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
     const flash = useChangeFlash(shown, state.file, file.visible);
     const flashParagraphs = useFlashParagraphs(mode, isLatest ? fileKey : null, flash);
     const queryClient = useQueryClient();
-    const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); }, library);
+    const restore = useRestore(shown, { conversationId, library, libraryId: line.documentId, heldByChat: heldBy(chatMessages, name, shown) }, (message) => { onRestored?.(message); state.showVersion(null); });
     const scroll = useScrollMemory(name);
     const [pageCount, setPageCount] = useState(0);
     // The one-time hint, kept per person in this browser.

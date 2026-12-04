@@ -116,8 +116,17 @@ export async function downloadLibraryFile(id: string, version: number | null, fa
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function restoreLibraryFile(id: string, version: number): Promise<void> {
-    await apiJson('POST /api/studio-documents/{id}/file/restore', { params: { id }, body: { version } });
+/** That version again, as the newest: the number it got. */
+export async function restoreLibraryFile(id: string, version: number): Promise<number> {
+    const body = await apiJson<'POST /api/studio-documents/{id}/file/restore', { version?: number }>('POST /api/studio-documents/{id}/file/restore', { params: { id }, body: { version } });
+    return typeof body.version === 'number' ? body.version : 0;
+}
+
+/** The file's current version put into this conversation (a card row, as "Ask Bee" puts it in): the row. */
+export async function putLibraryFileInChat(id: string, conversationId: string): Promise<Record<string, unknown>> {
+    const body = await apiJson<'POST /api/studio-documents/{id}/file/chat', { message?: Record<string, unknown> }>(
+        'POST /api/studio-documents/{id}/file/chat', { params: { id }, body: { conversationId } });
+    return body.message ?? {};
 }
 
 /** A text (a page) made from the file, to type in yourself; the file stays. */

@@ -109,7 +109,7 @@ function LibraryPanel({ props, item }: { props: FileViewerProps; item: LibraryIt
     const view = file.data;
     const hooks: LibraryFileHooks = {
         downloadUrl: (version) => libraryFileDownloadUrl(id, version),
-        ...(view?.canEdit ? { restore: (version: number) => restoreLibraryFile(id, version).then(() => qc.invalidateQueries({ queryKey: docKeys.all })) } : {}),
+        ...(view?.canEdit ? { restore: async (version: number) => { const made = await restoreLibraryFile(id, version); await qc.invalidateQueries({ queryKey: docKeys.all }); return made; } } : {}),
     };
     const toolbar = <Toolbar line={props.libraryLine(item)} name={item.name} title={t('documents_overview.edit_hint', 'Opens a chat with this beside it: say what should change.')}
         onEdit={() => props.onAskBee(props.viewed, props.viewer.side.file?.version ?? null)} shared={sharedOf(props, item)} />;
