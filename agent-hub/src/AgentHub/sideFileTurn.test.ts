@@ -163,3 +163,44 @@ describe('a file another page asked to show beside its chat', () => {
         expect(besideFilePlaceholder(t, null, false, undefined)).toBeUndefined();
     });
 });
+
+describe('coming back to a chat', () => {
+    const hub = (initialProps: { chatId: string | null }) => renderHook(({ chatId }) => {
+        const sideFile = useSideFileState(() => undefined);
+        const messages = chatId === 'a' ? [card('Offerte.docx', 2)] : chatId === 'b' ? [card('Notes.docx', 1)] : [];
+        useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages, sideFile, others: [] });
+        return sideFile;
+    }, { wrapper: queryWrapper(), initialProps });
+
+    it('shows again the file it had open beside it, at the version it showed; another chat does not get it', () => {
+        window.sessionStorage.clear();
+        const { result, rerender } = hub({ chatId: 'a' });
+        act(() => result.current.open({ name: 'Offerte.docx', version: 1 }));
+        rerender({ chatId: 'b' });
+        expect(result.current.file).toBeNull();
+        rerender({ chatId: 'a' });
+        expect(result.current.file).toMatchObject({ name: 'Offerte.docx', version: 1 });
+    });
+
+    it('a panel closed in that chat stays closed', () => {
+        window.sessionStorage.clear();
+        const { result, rerender } = hub({ chatId: 'a' });
+        act(() => result.current.open({ name: 'Offerte.docx', version: null }));
+        act(() => result.current.close());
+        rerender({ chatId: 'b' });
+        rerender({ chatId: 'a' });
+        expect(result.current.file).toBeNull();
+    });
+
+    it('reopens a Bee Flow document it had beside it', () => {
+        window.sessionStorage.clear();
+        const opened: string[] = [];
+        const { rerender } = renderHook(({ chatId, doc }) => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: { id: chatId }, messages: [card('Notes.docx', 1)], sideFile, others: [], document: { id: doc, open: (id) => opened.push(id) } });
+        }, { wrapper: queryWrapper(), initialProps: { chatId: 'a', doc: 'doc-1' as string | null } });
+        rerender({ chatId: 'b', doc: null });
+        rerender({ chatId: 'a', doc: null });
+        expect(opened).toEqual(['doc-1']);
+    });
+});

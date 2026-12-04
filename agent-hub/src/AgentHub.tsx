@@ -359,7 +359,8 @@ const AgentHub = ({
         lists: { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers },
     });
     // The file beside the chat: follows new versions of the file, closes when another chat opens.
-    useSideFileInChat({ directChatMode, chat: currentDirectConversation, messages, sideFile, others: [showNotebook, showGammaPreview, sidePanelWebpageId, sidePanelDocumentId] });
+    useSideFileInChat({ directChatMode, chat: currentDirectConversation, messages, sideFile, others: [showNotebook, showGammaPreview, sidePanelWebpageId, sidePanelDocumentId],
+        document: { id: sidePanelDocumentId, open: openDocumentInSidePanel } });
 
 
     useRememberLastChat(selectedAgent?.id ?? null, directChatMode); // for the next device (server)

@@ -7,8 +7,9 @@
 //     items as `selected`; the stored row carries refs and roles after a reload);
 //   - useFollowFileVersions: a new version of a file arriving in the chat steps the panel to it, or
 //     opens the panel when nothing else is open beside the chat. Opening another chat does not count;
-//   - useSideFileInChat: that, the file (and what is selected in it) closed when another chat opens, and a file
-//     another page handed to this chat (fileOpenHandoff.parkFileOpen) shown once the chat is on screen with its messages.
+//   - useSideFileInChat: that, the file (and what is selected in it) closed when another chat opens, a file
+//     another page handed to this chat (fileOpenHandoff.parkFileOpen) shown once the chat is on screen with its messages,
+//     and what a chat had open beside it shown again when it opens again (chatPanelMemory.ts).
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useAbandonNewFileMutation } from '@/api/queries/newFileAbandon';
 import { focusComposer } from '../components/chat/sideFile/sideFileEvents';
@@ -19,6 +20,7 @@ import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';
 import { latestCardVersion } from '../components/chat/sideFile/fileVersions';
 import type { SideFileState } from './useSideFileState';
+import { useChatPanelMemory } from './chatPanelMemory';
 
 /**
  * The composer's placeholder beside a file: about what is pointed at in it; for a new, empty file ("New" → Word in
@@ -89,17 +91,22 @@ export function useFollowFileVersions(
     });
 }
 
-/** The file panel in the direct chat on screen: it follows new versions and closes when another chat opens. */
-export function useSideFileInChat({ directChatMode, chat, messages, sideFile, others }: {
+/**
+ * The file panel in the direct chat on screen: it follows new versions and closes when another chat opens; coming
+ * back to a chat shows what it had open beside it (a file, or `document`: the Bee Flow document panel).
+ */
+export function useSideFileInChat({ directChatMode, chat, messages, sideFile, others, document }: {
     directChatMode: boolean;
     chat: { id?: string | null } | null | undefined;
     messages: readonly unknown[];
     sideFile: SideFileState;
     /** The other occupants of the side slot (any truthy one: it is taken). */
     others: readonly unknown[];
+    document?: { id: string | null; open: (id: string) => void };
 }): void {
     const chatId = directChatMode ? chat?.id ?? null : null;
     useCloseDocumentOnChatSwitch(chatId, !!(sideFile.file || sideFile.selection), sideFile.close);
+    useChatPanelMemory({ chatId, loaded: messages.length > 0, sideFile, document });
     useFollowFileVersions(chatId, messages, sideFile, others.some(Boolean));
     const onFresh = useLeaveUntouched(chatId, messages);
     useHandedFileOpen(chatId, messages.length > 0, sideFile, onFresh);
