@@ -16,7 +16,7 @@ import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
-import { alsoAsLabel, fileKindLabel, useKindLabel, useNotedOrigin, useOriginLabel, useWhereLabel } from './overviewWords';
+import { alsoAsLabel, fileKindLabel, useKindLabel, useNotedOrigin, useOriginLabel, useProjectWhere, useWhereLabel } from './overviewWords';
 import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
 import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
@@ -55,21 +55,29 @@ export interface RowContext {
     currentId?: string | null;
 }
 
+/** A row folded under a name opens as it would as a row of its own: a file or a Bee Flow kind on the right, a chat's file in its panel. */
+function openFolded(item: OverviewItem, ctx: RowContext): void {
+    if (item.source === 'library') openLibraryItem(item, ctx);
+    else if (item.source !== 'text' && ctx.chat) ctx.chat.onOpenFile(item, null);
+    else ctx.onOpen(item);
+}
+
 /** The other rows of the same name: each its own document, opened on its own, saying what it is and where it came from. */
 export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }) {
     const { t, locale } = useTranslation();
     const words = useWordsOf(ctx);
+    const inProject = useProjectWhere();
     const lineOf = (item: OverviewItem): string => {
         if (item.source === 'library') { const w = words(item); return [w.kind, w.origin, w.when].join(' · '); }
         if (item.source === 'text') return [words.kindLabel({ docType: item.hit.docType || '' }).kind, fileWhen(item.updatedAt ?? undefined, t, locale)].join(' · ');
-        const w = chatRowWords(item, t, locale);
+        const w = chatRowWords(item, t, locale, inProject);
         return [w.kind, w.origin, w.when].join(' · ');
     };
     return (
         <ul className="m-0 flex list-none flex-col border-l border-[var(--ui-border)] p-0 pl-3" data-testid="same-name-rows">
             {items.map((item) => (
                 <li key={item.id}>
-                    <button type="button" onClick={() => ctx.onOpen(item)}
+                    <button type="button" onClick={() => openFolded(item, ctx)}
                         className={cx('flex min-h-9 w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-sm)] px-2 text-left hover:bg-[var(--ui-bg-subtle)] pointer-coarse:min-h-[var(--ui-height-control-touch)]', TEXT_XS, FOCUS_RING)}>
                         <span className="min-w-0 shrink truncate font-medium text-[var(--ui-text)]">{item.name}</span>
                         <span className="min-w-0 truncate text-[var(--ui-text-muted)]">{lineOf(item)}</span>
@@ -236,6 +244,7 @@ function WhereCell({ item, ctx, text }: { item: LibraryItem; ctx: RowContext; te
 function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
     const { t, locale } = useTranslation();
     const when = fileWhen(item.updatedAt ?? undefined, t, locale);
+    const where = useWhereLabel(ctx.me);
     return (
         <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName calm versions={[]} onOpen={() => ctx.onOpen(item)} testId={`library-row-${item.id}`}
             leading={ctx.selection && !ctx.rights.archived ? <span className={BOX_SLOT} aria-hidden="true" /> : null}
@@ -243,7 +252,7 @@ function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
             trailing={(
                 <>
                     <span className={COLUMNS}>
-                        <span className={CELL}>{item.hit.projectId ? t('documents_overview.where.project', 'In a project') : ''}</span>
+                        <span className={CELL}>{item.hit.projectId ? where({ projectId: item.hit.projectId, userId: '' }) : ''}</span>
                         <span className={CELL}>{when}</span>
                     </span>
                     <span className={MENU_SLOT} aria-hidden="true" />

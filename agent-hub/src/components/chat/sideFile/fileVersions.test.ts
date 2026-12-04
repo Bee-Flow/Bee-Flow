@@ -18,6 +18,16 @@ describe('file versions', () => {
         ]);
     });
 
+    it('a file made before cards named their version is version 1 of its name, the newest such card counting', () => {
+        const older = [
+            { role: 'assistant', files: [{ name: 'Plan.pptx', kind: 'pptx', url: '/api/storage/file/users/u1/documents/a_Plan.pptx' }] },
+            { role: 'assistant', files: [{ name: 'Plan.pptx', kind: 'pptx', url: '/api/storage/file/users/u1/documents/b_Plan.pptx' }, { name: 'Elsewhere.pdf', url: 'https://example.test/x.pdf' }] },
+        ];
+        expect(fileVersionsOf(older, 'plan.pptx')).toEqual([{ name: 'Plan.pptx', version: 1, key: 'users/u1/documents/b_Plan.pptx', changed: [] }]);
+        expect(fileVersionsOf(older, 'Elsewhere.pdf')).toEqual([]);
+        expect(fileVersionsOf([...messages, { role: 'assistant', files: [{ name: 'Deck.pptx', url: '/api/storage/file/users/u1/documents/old.pptx' }] }], 'Deck.pptx')).toHaveLength(3);
+    });
+
     it('a copy saved under another name continues the line: the upload is its version 1, from either name', () => {
         const renamed = [
             { role: 'user', attachments: [{ name: 'Letter.docx', storageKey: 'users/u1/uploads/1_Letter.docx' }] },

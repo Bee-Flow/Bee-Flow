@@ -240,6 +240,20 @@ describe('the folders', () => {
         await waitFor(() => expect(placeOf('all')).toHaveAttribute('aria-checked', 'true'));
     });
 
+    it('the page title "Documents" brings the whole list back: out of a folder, the open file closed', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
+        api.file.mockReturnValue(fileView());
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(await screen.findByRole('button', { name: 'Customers' }));
+        await u.click(within(await screen.findByTestId('library-row-f1')).getByRole('button', { name: /^Jaarrekening.docx/ }));
+        expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
+        await u.click(screen.getByRole('button', { name: 'Documents', description: 'Back to all documents' }));
+        await waitFor(() => expect(screen.queryByTestId('side-file-panel')).not.toBeInTheDocument());
+        expect(window.location.search).toBe('');
+        expect(placeOf('all')).toHaveAttribute('aria-checked', 'true');
+    });
+
     it('keeps the archive over a reload', async () => {
         window.history.replaceState(null, '', '/app/documents?archived=1');
         renderPage();

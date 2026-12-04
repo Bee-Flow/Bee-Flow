@@ -11,7 +11,8 @@
     "documents.sharing.saved_private": "{name} is privé.",
     "documents.sharing.saved_office": "{name} is gedeeld met het hele kantoor.",
     "documents.sharing.saved": "Delen van {name} opgeslagen.",
-    "documents.sharing.saved_with": "{name} is gedeeld met {who}."
+    "documents.sharing.saved_with": "{name} is gedeeld met {who}.",
+    "documents.back_home": "Terug naar alle documenten"
   },
   "sameAsEnglish": []
 }

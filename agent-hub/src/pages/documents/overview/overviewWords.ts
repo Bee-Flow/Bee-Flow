@@ -1,6 +1,7 @@
 // The overview's words in one place: the type chips, a row's type ("Word", "Bee Flow text"), where a row lives,
 // where it came from, the period and sort choices and the time groups.
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import { useProjectsQuery } from '@/api/queries/projects';
 import type { LibraryRow, People } from '../documentQueries';
 import { useDocTypeLabel } from '../library/labels';
 import type { Family } from './families';
@@ -74,11 +75,22 @@ export function useKindLabel() {
     };
 }
 
-/** Where a library row lives, in a person's words. */
+/** "In {project}" by the project's name when the reader's projects list it, else "In a project". */
+export function useProjectWhere() {
+    const { t } = useTranslation();
+    const projects = useProjectsQuery('workspace').data;
+    return (projectId: string): string => {
+        const name = projects?.find((p) => p.id === projectId)?.name;
+        return name ? t('documents_overview.where.in_project', 'In {name}', { name }) : t('documents_overview.where.project', 'In a project');
+    };
+}
+
+/** Where a library row lives, in a person's words: a project by its name. */
 export function useWhereLabel(me: string | null) {
     const { t } = useTranslation();
+    const inProject = useProjectWhere();
     return (row: Pick<LibraryRow, 'userId' | 'projectId' | 'audience' | 'visibility'>): string => {
-        if (row.projectId) return t('documents_overview.where.project', 'In a project');
+        if (row.projectId) return inProject(row.projectId);
         if (me && row.userId !== me) return t('documents_overview.where.shared_with_me', 'Shared with me');
         if (row.audience === 'organisation') return t('documents_overview.where.office', 'Shared with the office');
         if (row.audience === 'restricted' || row.visibility === 'team') return t('documents_overview.where.colleagues', 'Shared with colleagues');
