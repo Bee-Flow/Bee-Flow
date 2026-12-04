@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { pageTitle, usePageTitle } from './pageTitle';
+import { adminPageTitle, pageTitle, usePageTitle } from './pageTitle';
 
 const t = (_key: string, fallback?: string) => fallback ?? _key;
 
@@ -33,6 +33,12 @@ describe('pageTitle', () => {
 
     it('leaves the title to a running app, which names itself', () => {
         expect(pageTitle({ currentPage: 'appRun' }, t)).toBeNull();
+    });
+
+    it('leaves the admin pages to the dashboard, which names the page on screen', () => {
+        expect(pageTitle({ currentPage: 'admin' }, t)).toBeNull();
+        expect(adminPageTitle('People', t)).toBe('People - Admin dashboard - Bee Flow');
+        expect(adminPageTitle(null, t)).toBe('Admin dashboard - Bee Flow');
     });
 
     it('falls back to the product name for a page it does not know', () => {
