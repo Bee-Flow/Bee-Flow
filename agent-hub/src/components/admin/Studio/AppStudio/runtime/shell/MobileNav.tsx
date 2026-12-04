@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import AppIcon from '@/components/icons/AppIcon';
 import Modal from '@/components/shared/Modal';
 import { usePortalDocument } from '@/components/shared/portalRoot';
+import AppPortalScope from '../AppPortalScope';
 import NavLinks from './NavLinks';
 import type { NavModel, NavScreen } from './navModel';
 import type { ShellItem } from './shellOptions';
@@ -112,7 +113,9 @@ export default function MobileNav({ model, activeScreen, onNavigate, variant = '
         </button>
     );
 
+    // Portaled out of the shell, so it carries the app's theme itself (AppPortalScope).
     const drawer = (
+        <AppPortalScope open={open}>
         <Modal
             open={open}
             onClose={() => setOpen(false)}
@@ -144,6 +147,7 @@ export default function MobileNav({ model, activeScreen, onNavigate, variant = '
                 </div>
             </div>
         </Modal>
+        </AppPortalScope>
     );
 
     if (variant === 'bar') {

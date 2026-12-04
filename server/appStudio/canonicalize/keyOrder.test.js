@@ -61,7 +61,7 @@ const KEEPS_STORED_ORDER_V2 = new Set([
  * names them). Writing those in a fixed order would change the frozen bytes of these apps.
  */
 const KEEPS_STORED_ORDER_V3 = new Set([
-    'box-knobs', 'component-variants', 'data-model-linked-records', 'flex-aggregate-more', 'flex-filter-tree-order-by',
+    'bold-bands', 'box-knobs', 'component-variants', 'data-model-linked-records', 'flex-aggregate-more', 'flex-filter-tree-order-by',
     'flex-relation-expand', 'hover-backdrop', 'layout-v2', 'logic-control-flow', 'logic-parallel', 'new-types-basic',
     'paged-record-lists', 'rich-markdown-motion', 'template-field-service', 'template-inbound-orders',
     'template-request-approval', 'template-sales-dashboard', 'typography-text-knobs', 'v3-code-step-quote',

@@ -4,6 +4,7 @@ import { VIEW_OPTIONS } from './gridViewPrefs';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { usePortalDocument } from '@/components/shared/portalRoot';
+import { PRIMARY_TEXT } from '../styleResolver.constants';
 
 /**
  * The reader's own controls for one grid: how tall the rows are, how they are
@@ -69,7 +70,7 @@ function Segmented({ groupKey, value, onChange }: {
                             className="px-2 py-1 text-xs font-medium border whitespace-nowrap"
                             style={{
                                 background: active ? 'var(--app-primary-soft)' : 'var(--bg-primary)',
-                                color: active ? 'var(--app-primary)' : 'var(--text-secondary)',
+                                color: active ? PRIMARY_TEXT : 'var(--text-secondary)',
                                 borderColor: active ? 'var(--app-primary)' : 'var(--border-default)',
                                 // One continuous control: only the ends are
                                 // rounded, and adjacent borders collapse.
@@ -125,7 +126,7 @@ export default function GridViewMenu({ view, onChange, onReset, hasOverrides }: 
                 className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium border"
                 style={{
                     background: hasOverrides ? 'var(--app-primary-soft)' : 'var(--bg-primary)',
-                    color: hasOverrides ? 'var(--app-primary)' : 'var(--text-secondary)',
+                    color: hasOverrides ? PRIMARY_TEXT : 'var(--text-secondary)',
                     borderColor: hasOverrides ? 'var(--app-primary)' : 'var(--border-default)',
                     borderRadius: 'var(--app-radius)',
                 }}

@@ -10,7 +10,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { sanitizeEditorContext } = require('./turnNotes');
+const { sanitizeEditorContext, renderEditorContextNote } = require('./turnNotes');
 
 test('sanitizeEditorContext whitelists, bounds and rejects junk', () => {
     assert.strictEqual(sanitizeEditorContext(undefined), null);
@@ -46,4 +46,14 @@ test('the approved-plan note names the moves and the image notes only for a plan
     });
     assert.match(redesign, /`moves` are the regrouping the user approved: shoot each screen first \(app_screenshot\)/);
     assert.match(redesign, /`imageNotes` say what the picture the user attached showed/);
+});
+
+test('the context of "Change with AI" names the action and the event slot', () => {
+    const context = sanitizeEditorContext({ nodeId: 'cmp_b', actionId: 'act_submit', event: 'onClick', actionOther: 'dropped' });
+    assert.deepStrictEqual(context, { nodeId: 'cmp_b', actionId: 'act_submit', event: 'onClick' });
+    const note = renderEditorContextNote(context);
+    assert.match(note, /focused component: cmp_b/);
+    assert.match(note, /action to change: act_submit/);
+    assert.match(note, /event slot to change: onClick/);
+    assert.strictEqual(sanitizeEditorContext({ actionId: 'x'.repeat(65) }), null);
 });

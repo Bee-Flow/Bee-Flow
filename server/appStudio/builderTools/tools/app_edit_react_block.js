@@ -5,9 +5,9 @@ module.exports = {
     name: 'app_edit_react_block',
     since: 3,
     description: 'Write the content of a react_block: its TSX source (one file with a default export), stylesheet, inputs and events. '
-        + 'Use a react_block only for interactivity with its own state that the catalogue and custom_block cannot draw (a simulator, an interactive chart), never for data entry. '
-        + 'Read the entry componentTypes react_block with app_inspect_catalog first. '
-        + 'The component receives each input as a prop by name plus emit(event, value); it runs in a sealed frame without network, storage or navigation. '
+        + 'A react_block is free-form UI for a band, a showpiece or a whole screen the catalogue would make generic; multi-field forms, sortable tables and per-field permissions stay on catalogue components. '
+        + 'Read the entry componentTypes react_block (and the worked example topic:freeform) with app_inspect_catalog first. '
+        + 'The component receives each input as a prop by name plus emit(event, value); data comes only through inputs and every write, navigation or toast goes out through emit to a wired action. It runs in a sealed frame without network, storage or navigation. '
         + 'Each key you pass replaces the stored one and null removes it; keys you leave out stay as they are. sourceEdits change the source by exact find/replace pairs instead of sending it whole. '
         + 'Every save compiles the source: the answer has compiled (true/false), compileError and diagnostics (line, column, text). Fix them and save again until compiled is true; a block that does not compile draws nothing.',
     schema: {

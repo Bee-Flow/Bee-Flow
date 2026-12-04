@@ -4,6 +4,7 @@ import AppTabs, { tabBadgeContent } from './AppTabs';
 import { buildScope } from '../RuntimeContext';
 import { renderInRuntime as withRuntime } from '@/test/appRuntimeRender';
 import { withoutPartClasses } from '@/test/appPartClasses';
+import { PRIMARY_TEXT } from '../styleResolver.constants';
 
 /**
  * tabs.look (spec: server/appStudio/componentSpecs.js).
@@ -60,7 +61,7 @@ describe('AppTabs — look: underline is the identity', () => {
         const active = getByRole('tab', { name: 'First' });
         expect(withoutPartClasses(active.className)).toBe(IDENTITY_TAB_CLS);
         expect(active.style.borderBottom).toBe('2px solid var(--app-primary)');
-        expect(active.style.color).toBe('var(--app-primary)');
+        expect(active.style.color).toBe(PRIMARY_TEXT);
 
         const inactive = getByRole('tab', { name: 'Second' });
         expect(withoutPartClasses(inactive.className)).toBe(IDENTITY_TAB_CLS);
@@ -90,7 +91,7 @@ describe('AppTabs — look: pills', () => {
         const active = getByRole('tab', { name: 'First' });
         expect(active.className).toContain('rounded-full');
         expect(active.style.background).toBe('var(--app-primary-soft)');
-        expect(active.style.color).toBe('var(--app-primary)');
+        expect(active.style.color).toBe(PRIMARY_TEXT);
 
         const inactive = getByRole('tab', { name: 'Second' });
         expect(inactive.style.background).toBe('transparent');

@@ -8,6 +8,11 @@
  *   DESIGN_EXAMPLE      one worked design: an ask, the direction it leads to, and the calls that
  *                       carry it out. The topic `design_example`. It is served, not sent as a
  *                       few-shot, so the cached prefix and its ceilings stay as they are.
+ *   DESIGN_CSS_EXAMPLE  a worked app stylesheet (design.customCss): gradient text, a two-colour
+ *                       band with a decorative shape, a glass card, a custom hover, and their dark
+ *                       variants. The topic `design_css`. designTopics.test.js runs it through the
+ *                       real sanitiser (appCss.mts) and the layout check: nothing is removed, no
+ *                       warning.
  *
  * A skeleton is DATA, not prose: its sections and entries are in the exact shape
  * app_add_section and app_add_components take, and designTopics.test.js builds every one of
@@ -15,6 +20,11 @@
  * text the model reads is rendered from the same data, so a skeleton that the tools would
  * correct cannot be served.
  */
+
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+const APP_CSS_LIMIT: number = (nodeRequire('../componentSpecs/limits.js') as { LIMITS: { MAX_CUSTOM_CSS_LEN: number } }).LIMITS.MAX_CUSTOM_CSS_LEN;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
@@ -310,7 +320,7 @@ export const DESIGN_EXAMPLE_CALLS: readonly (readonly [string, { [key: string]: 
 ]);
 
 const EXAMPLE_PLAN_DESIGN: Json = {
-    direction: 'A warm, thumb-friendly field tool: big targets, one loud number, nothing decorative.',
+    direction: 'A warm, thumb-friendly field tool: big targets, one loud number, every flourish readable in daylight.',
     preset: 'field', primary: '#C2410C', font: 'general-sans', navStyle: 'tabs', surface: 'soft',
     signatureMoves: ['A hero greeting that says how many repairs wait today', 'One double-width gradient tile for the waiting count', 'Today\'s repairs as cards on a raised band, urgency as a red pill'],
 };
@@ -327,7 +337,42 @@ export function renderDesignExampleTopic(): string {
         'THE CALLS for the home screen (parentId and sectionId left out: they are the ids the previous results return):',
         ...calls,
         'WHAT WAS DECIDED, call by call: the preset plus the knobs the ask leans on, in ONE theme call. The hero spends its subtitle on a live fact (make it computed). The KPI row is 6 + 3 + 3, not four equal tiles: the waiting count is the headline, so it is wider and the only gradient. The list is cards, on the one section with a panel background, which gives the screen its rhythm.',
+        'THE FINISH, once the screen stands (layers 2 and 3): the hero title at textSize "4xl" with lineHeight "tight"; shadow "md" and hover "lift" on the list, whose cards open a repair; if the hero still reads flat on the screenshot, one stylesheet touch from topic design_css (a two-colour band behind it, or gradient on its title).',
         'WHAT WAS LEFT OUT on purpose: a chart (the crew does not read trends on a phone; the office gets a report screen), a sidebar (three screens), a second accent colour, look "gradient" on more than one thing.',
         'THE OTHER SCREENS follow the direction, not the home screen\'s layout: the report form is the form_wizard archetype with card look "raised"; the office overview is the report archetype with stat look "plain". One identity, different shapes.',
+    ].join('\n');
+}
+
+/**
+ * The worked stylesheet of the topic `design_css`. Every declaration survives sanitizeAppCss
+ * unchanged, and no rule places a cell (designTopics.test.js). Only variables the app scope
+ * really sets: themeVars.ts (--app-primary, --app-accent and their -soft / -contrast twins,
+ * --app-radius), app-tokens.css (--app-shadow-1..3, --app-motion-*, --app-ease) and the host
+ * tokens the app re-declares for its appearance (--bg-card, --border-default, --text-primary).
+ */
+export const DESIGN_CSS_EXAMPLE = [
+    '.u-display .bfa-heading__root { background: linear-gradient(100deg, var(--app-primary), var(--app-accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }',
+    '.u-band { background: linear-gradient(135deg, var(--app-primary), color-mix(in srgb, var(--app-accent) 70%, #000)); color: var(--app-primary-contrast); border-radius: var(--app-radius); position: relative; overflow: hidden; }',
+    '.u-band::after { content: ""; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, #fff 35%, transparent), transparent 70%); pointer-events: none; }',
+    '.u-glass { background: color-mix(in srgb, var(--bg-card) 65%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); box-shadow: var(--app-shadow-2); }',
+    '.u-lift { transition: transform var(--app-motion-med) var(--app-ease), box-shadow var(--app-motion-med) var(--app-ease); }',
+    '@media (hover: hover) { .u-lift:hover { transform: translateY(-3px); box-shadow: var(--app-shadow-3); } }',
+    '@media (prefers-reduced-motion: reduce) { .u-lift, .u-lift:hover { transition: none; transform: none; } }',
+    ':scope[data-app-dark="true"] .u-glass { background: color-mix(in srgb, var(--bg-card) 55%, transparent); border-color: rgba(255, 255, 255, 0.12); }',
+    ':scope[data-app-dark="true"] .u-band::after { background: radial-gradient(circle, color-mix(in srgb, var(--app-primary) 45%, transparent), transparent 70%); }',
+].join('\n');
+
+/** The topic `design_css`. */
+export function renderDesignCssTopic(): string {
+    return [
+        'THE APP STYLESHEET, worked (design.customCss, layer 3 of the look). It finishes a screen the catalog already built: it never places, sizes or orders a cell (no grid-column, grid-row, display or position on a cell; a ::before/::after inside it may be positioned).',
+        'HOW: give the component a class with app_update_component {id, cssClass:"band"} (several components may share one); the stylesheet styles it as .u-band. One component alone is also [data-node-id="<id>"], one section [data-section-id="<id>"]. Inside a component, its part classes .bfa-<type>__<part> (e.g. .bfa-heading__root, the title element of a heading).',
+        'WHAT WINS: a knob that paints the box (background, backgroundColor, border, and a card\'s default background "surface") is an inline style and beats the stylesheet. Put a painted class on a box no knob paints: a container (look plain) holding the content, or a section left on background "none".',
+        'COLOURS from the app, so a theme change carries through: var(--app-primary), var(--app-accent), their -soft and -contrast twins, var(--bg-card), var(--text-primary), var(--border-default), var(--app-radius), var(--app-shadow-1|2|3), var(--app-motion-fast|med|slow) with var(--app-ease), and var(--app-token-<name>) for a design token.',
+        'KEPT: @media, @supports, @container, pseudo-elements, gradients, color-mix, backdrop-filter, transitions, url(data:image/…) and url(asset:<id>). REMOVED on save and named in the hints: every other at-rule (@import, @font-face, @keyframes), position: fixed, any other url().',
+        'DARK: write the variant as :scope[data-app-dark="true"] .u-<class> { … }. Under the high-contrast theme the stylesheet is not applied at all, so the screen must read without it.',
+        `SIZE: at most ${APP_CSS_LIMIT} characters; a longer one is refused and the stored one stays. Change part of it with app_set_theme {customCssEdits:[{find, replace}]} after reading it whole with app_get_draft {section:"meta"}.`,
+        'THE EXAMPLE, sent as app_set_theme {customCss:"<this text>"} (comments are not kept, so it has none): .u-display = gradient text on a heading\'s title; .u-band = a two-colour band on a container, with a soft circle in its corner; .u-glass = a glass panel on a container, best over a band or a background picture; .u-lift = a custom hover, off for touch screens and reduced motion; the last two rules are the dark variants.',
+        DESIGN_CSS_EXAMPLE,
     ].join('\n');
 }

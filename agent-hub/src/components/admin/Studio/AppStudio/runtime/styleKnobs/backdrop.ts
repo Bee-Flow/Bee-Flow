@@ -30,6 +30,8 @@ const backdrop: StyleKnobHandler = {
         },
     },
     node: (s) => (isAssetRef(s.backgroundImage) ? 'app-has-backdrop' : ''),
+    // A section draws its picture the same way: AppSection renders the layer inside the grid.
+    section: (s) => (isAssetRef(s.backgroundImage) ? 'app-has-backdrop' : ''),
 };
 
 export default backdrop;

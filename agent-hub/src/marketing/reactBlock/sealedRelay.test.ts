@@ -29,6 +29,32 @@ describe('installRelay (the outer frame of a sealed block)', () => {
         ]);
     });
 
+    it('passes an event\'s id outward only as a safe non-negative integer, and an event without one as before', () => {
+        const { parent, inner, send } = setup();
+        send(inner, { type: 'bf-react-event', event: 'save', value: 1, id: 7 });
+        send(inner, { type: 'bf-react-event', event: 'save', value: 1 });
+        for (const id of [-1, 1.5, '7', Number.MAX_SAFE_INTEGER + 2, NaN, null, { valueOf: () => 1 }]) send(inner, { type: 'bf-react-event', event: 'save', value: 1, id });
+        expect(parent.postMessage.mock.calls).toEqual([
+            [{ type: 'bf-react-event', event: 'save', value: 1, id: 7 }, '*'],
+            [{ type: 'bf-react-event', event: 'save', value: 1 }, '*'],
+        ]);
+    });
+
+    it('passes an answer inward rebuilt as { type, id, ok } with ok a boolean, and nothing else', () => {
+        const { parent, inner, send } = setup();
+        send(parent, { type: 'bf-react-result', id: 3, ok: true, result: { rows: ['secret'] }, props: { x: 1 } });
+        send(parent, { type: 'bf-react-result', id: 4, ok: 'yes' });
+        send(parent, { type: 'bf-react-result', id: -1, ok: true });
+        send(parent, { type: 'bf-react-result', id: '5', ok: true });
+        send(inner, { type: 'bf-react-result', id: 6, ok: true }); // the frame cannot answer itself through the relay
+        send({}, { type: 'bf-react-result', id: 7, ok: true });
+        expect(inner.postMessage.mock.calls).toEqual([
+            [{ type: 'bf-react-result', id: 3, ok: true }, '*'],
+            [{ type: 'bf-react-result', id: 4, ok: false }, '*'],
+        ]);
+        expect(parent.postMessage).not.toHaveBeenCalled();
+    });
+
     it('drops every other type, and any message from the wrong side', () => {
         const { parent, inner, send } = setup();
         send(inner, { type: 'bf-react-props', props: {} });

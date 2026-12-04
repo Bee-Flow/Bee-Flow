@@ -16,6 +16,7 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_ui_steps.catalog.back_blurb',
     },
     newStep: () => ({ kind: 'back' }),
+    phrase: { texts: { back: 'goes back to the previous screen' } },
 };
 
 export default entry;

@@ -8,7 +8,7 @@ import { useRuntime, type ExpressionScope } from '../RuntimeContext';
 import { initialTabIndex } from '../initialUi';
 import { roleTextColor } from '../styleResolver';
 import { isFill } from '../styleResolver.helpers';
-import { ROLE_COLORS } from '../styleResolver.constants';
+import { PRIMARY_TEXT, ROLE_COLORS } from '../styleResolver.constants';
 import type { BindingInput } from '../resolveBinding.types';
 import type { NodeProps } from './appNode.types';
 import { useActiveTab } from './tabsUiState';
@@ -186,7 +186,7 @@ export default function AppTabs({ node, children }: NodeProps<TabProps>) {
             return {
                 className: 'inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full',
                 style: isActive
-                    ? { background: 'var(--app-primary-soft)', color: 'var(--app-primary)', transition: tabTransition }
+                    ? { background: 'var(--app-primary-soft)', color: PRIMARY_TEXT, transition: tabTransition }
                     : { background: 'transparent', color: 'var(--text-secondary)', transition: tabTransition },
             };
         }
@@ -205,7 +205,7 @@ export default function AppTabs({ node, children }: NodeProps<TabProps>) {
                     ? {
                         ...corners,
                         background: 'var(--bg-card)',
-                        color: 'var(--app-primary)',
+                        color: PRIMARY_TEXT,
                         borderColor: 'var(--border-default)',
                         borderBottomColor: 'transparent',
                     }
@@ -216,7 +216,7 @@ export default function AppTabs({ node, children }: NodeProps<TabProps>) {
         return {
             className: 'inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3 py-2 text-sm font-medium -mb-px',
             style: isActive
-                ? { color: 'var(--app-primary)', borderBottom: '2px solid var(--app-primary)' }
+                ? { color: PRIMARY_TEXT, borderBottom: '2px solid var(--app-primary)' }
                 : { color: 'var(--text-secondary)', borderBottom: '2px solid transparent' },
         };
     };

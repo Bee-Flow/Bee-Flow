@@ -14,7 +14,7 @@ const { THEME_SPEC, DESIGN_SPEC } = require('../../componentSpecs');
 const { ALL_APP_DESIGN_PRESETS: APP_DESIGN_PRESETS, getAppDesignPreset } = require('../../appDesignPresets');
 const ops = require('../../definitionOps');
 const { adoptCanonical } = require('../shared');
-const { applyCssEdits } = require('../customCssEdits.mts');
+const { applyCssEdits, oversizeCssRefusal } = require('../customCssEdits.mts');
 
 function applySetMeta(draftWrap, args) {
     /** @type {Record<string, string>} */
@@ -34,6 +34,64 @@ function applySetMeta(draftWrap, args) {
     return result;
 }
 
+const PRESET_IDS = () => APP_DESIGN_PRESETS.map((p) => p.id).join(', ');
+
+/** The explicit theme knobs of the call. An OPTIONAL colour clears with '' (the schema is string-typed, so null cannot travel); the canonicalizer then drops the key. */
+function themeKnobs(args) {
+    const patch = {};
+    for (const k of Object.keys(THEME_SPEC)) {
+        if (args?.[k] === undefined) continue;
+        patch[k] = (THEME_SPEC[k].optional && args[k] === '') ? null : args[k];
+    }
+    return patch;
+}
+
+/** The explicit design knobs of the call (`preset` is provenance, set by the caller). */
+function designKnobs(args) {
+    const patch = {};
+    for (const k of Object.keys(DESIGN_SPEC)) {
+        if (k !== 'preset' && args?.[k] !== undefined) patch[k] = args[k];
+    }
+    return patch;
+}
+
+/**
+ * The patches an app_set_theme call asks for, before the stylesheet: the preset's whole look
+ * first, then the explicit knobs on top of it. `{ error }` for an unknown preset.
+ */
+function lookPatches(args) {
+    const preset = typeof args?.preset === 'string' ? getAppDesignPreset(args.preset) : null;
+    if (args?.preset !== undefined && !preset) {
+        return { error: `Unknown preset ${JSON.stringify(args.preset)}. Legal: ${PRESET_IDS()}.` };
+    }
+    const knobs = designKnobs(args);
+    const themePatch = { ...(preset ? preset.theme : {}), ...themeKnobs(args) };
+    const designPatch = { ...(preset ? preset.design : {}), ...knobs };
+    // Diverging from a preset makes the look the author's own.
+    if (!preset && Object.keys(knobs).length) designPatch.preset = 'custom';
+    let navPatch = preset ? { style: preset.navStyle } : null;
+    if (args?.navStyle !== undefined) navPatch = { style: args.navStyle };
+    return { themePatch, designPatch, navPatch, custom: !preset };
+}
+
+/**
+ * The stylesheet part of the call, written into `designPatch`. Returns a refusal
+ * ({ error, _fixHint }) or null when the call may go on.
+ */
+function stylesheetPatch(previousCss, args, designPatch, custom) {
+    const edited = stylesheetEdits(previousCss, args);
+    if (edited?.error) return edited;
+    // Over the limit the sanitiser keeps nothing, so storing it would drop the WHOLE look, the
+    // stylesheet already there included. Refuse the call instead: nothing changes.
+    const tooLong = oversizeCssRefusal(edited ? edited.css : args?.customCss, typeof previousCss === 'string' && previousCss !== '');
+    if (tooLong) return tooLong;
+    if (edited) {
+        designPatch.customCss = edited.css;
+        if (custom) designPatch.preset = 'custom';
+    }
+    return null;
+}
+
 /**
  * Restyle the app: the five classic theme knobs, the App Design v2 knobs
  * (design.*), the nav style — or `preset`, which MATERIALIZES a whole look
@@ -41,46 +99,16 @@ function applySetMeta(draftWrap, args) {
  * legal and the explicit knobs win, so "cloud but red" is one call.
  */
 function applySetTheme(draftWrap, args) {
-    const themePatch = {};
-    const designPatch = {};
-    let navPatch = null;
-
-    const preset = typeof args?.preset === 'string' ? getAppDesignPreset(args.preset) : null;
-    if (args?.preset !== undefined && !preset) {
-        return { error: `Unknown preset ${JSON.stringify(args.preset)}. Legal: ${APP_DESIGN_PRESETS.map((p) => p.id).join(', ')}.` };
-    }
-    if (preset) {
-        Object.assign(themePatch, preset.theme);
-        Object.assign(designPatch, preset.design);
-        navPatch = { style: preset.navStyle };
-    }
-
-    for (const k of Object.keys(THEME_SPEC)) {
-        if (args?.[k] === undefined) continue;
-        // An OPTIONAL colour clears with '' (the schema is string-typed, so
-        // null cannot travel); the canonicalizer then drops the key.
-        themePatch[k] = (THEME_SPEC[k].optional && args[k] === '') ? null : args[k];
-    }
-    for (const k of Object.keys(DESIGN_SPEC)) {
-        if (k === 'preset') continue; // provenance, set by the branch above
-        if (args?.[k] !== undefined) {
-            designPatch[k] = args[k];
-            // Diverging from a preset makes the look the author's own.
-            if (!preset) designPatch.preset = 'custom';
-        }
-    }
-    if (args?.navStyle !== undefined) navPatch = { style: args.navStyle };
+    const patches = lookPatches(args);
+    if (patches.error) return patches;
+    const { themePatch, designPatch, navPatch, custom } = patches;
 
     const previousCss = draftWrap.def?.design?.customCss;
-    const edited = stylesheetEdits(previousCss, args);
-    if (edited?.error) return edited;
-    if (edited) {
-        designPatch.customCss = edited.css;
-        if (!preset) designPatch.preset = 'custom';
-    }
+    const refusal = stylesheetPatch(previousCss, args, designPatch, custom);
+    if (refusal) return refusal;
 
     if (!Object.keys(themePatch).length && !Object.keys(designPatch).length && !navPatch) {
-        return { error: `Pass a preset (${APP_DESIGN_PRESETS.map((p) => p.id).join(', ')}), a theme knob (${Object.keys(THEME_SPEC).join(', ')}), a design knob (${Object.keys(DESIGN_SPEC).filter((k) => k !== 'preset').join(', ')}) or navStyle.` };
+        return { error: `Pass a preset (${PRESET_IDS()}), a theme knob (${Object.keys(THEME_SPEC).join(', ')}), a design knob (${Object.keys(DESIGN_SPEC).filter((k) => k !== 'preset').join(', ')}) or navStyle.` };
     }
 
     let next = draftWrap.def;
@@ -88,15 +116,20 @@ function applySetTheme(draftWrap, args) {
     if (Object.keys(designPatch).length) next = ops.updateDesign(next, designPatch);
     if (navPatch) next = ops.updateNav(next, navPatch);
 
-    const result = adoptCanonical(draftWrap, next, {});
-    result.theme = { ...draftWrap.def.theme };
-    if (draftWrap.def.design) result.design = { ...draftWrap.def.design };
-    if (draftWrap.def.nav) result.nav = { ...draftWrap.def.nav };
+    const result = storedLook(draftWrap, adoptCanonical(draftWrap, next, {}));
     // A whole new stylesheet replaced one that was there: hand the old text back, so nothing the
     // caller had not read is lost without a trace (it can restore or merge from this).
     if (!result.error && args?.customCss !== undefined && replacedCss(previousCss, draftWrap.def.design?.customCss)) {
         result.previousCustomCss = previousCss;
     }
+    return result;
+}
+
+/** The result with the look as it was STORED (theme, design, nav), read off the adopted draft. */
+function storedLook(draftWrap, result) {
+    result.theme = { ...draftWrap.def.theme };
+    if (draftWrap.def.design) result.design = { ...draftWrap.def.design };
+    if (draftWrap.def.nav) result.nav = { ...draftWrap.def.nav };
     return result;
 }
 

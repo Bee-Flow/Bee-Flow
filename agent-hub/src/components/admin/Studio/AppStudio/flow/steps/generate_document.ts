@@ -1,4 +1,5 @@
 import { FileText } from 'lucide-react';
+import { plainText, withText } from '../phraseArgs';
 import type { StepKindModule } from '../stepKinds';
 
 /**
@@ -24,6 +25,10 @@ const entry: StepKindModule = {
         fileName: { kind: 'static', value: 'document' },
         resultVar: 'file',
     }),
+    phrase: {
+        texts: { generate_document: 'creates a document', generate_document_title: 'creates the document “{title}”' },
+        pick: (step) => withText('generate_document', 'generate_document_title', 'title', plainText(step.title, 40)),
+    },
     fields: {
         content: { label: [`${NS}.field_content`, 'Text'], hint: [`${NS}.hint_content`, 'Markdown: # headings, lists, tables. For example the text an AI step wrote (vars.<name>.text) or a template over the record.'] },
         contentFormat: { label: [`${NS}.field_content_format`, 'Text format'] },

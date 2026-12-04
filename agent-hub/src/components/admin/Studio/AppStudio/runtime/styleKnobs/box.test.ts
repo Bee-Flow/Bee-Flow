@@ -48,13 +48,15 @@ describe('box knob group on the grid cell', () => {
         expect(resolve({ background: 'surface', shadow: 'sm' }).className).toContain('app-surface');
     });
 
-    it('the handler names every knob of the group and draws on the node only', () => {
+    it('the handler names every knob of the group and draws on the node and on a section, there without opacity', () => {
         const group = extensionKnobGroups.find((g) => g.name === 'box');
         expect(group).toBeTruthy();
         expect(Object.keys(boxHandler.labels ?? {}).sort()).toEqual([...(group?.knobs ?? [])].sort());
-        expect(boxHandler.section).toBeUndefined();
         const style = {};
         expect(boxHandler.node?.({ shadow: 'sm' } as StyleKnobs, style)).toBe('');
         expect(style).toEqual({ boxShadow: 'var(--app-shadow-1)' });
+        const sectionStyle = {};
+        expect(boxHandler.section?.({ shadow: 'sm', opacity: 40 } as StyleKnobs, sectionStyle)).toBe('');
+        expect(sectionStyle).toEqual({ boxShadow: 'var(--app-shadow-1)' });
     });
 });

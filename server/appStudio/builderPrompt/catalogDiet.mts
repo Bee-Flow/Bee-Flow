@@ -129,7 +129,7 @@ ${s.design}
 ### Style knobs (each type takes only the keys on its own style line below)
 ${s.knobs}
 color roles: ${input.colorRoles.join(', ')}
-background: surface = the card colour; tint = a soft primary wash; panel = a RAISED band (card colour plus shadow); gradient = a primary wash.
+background: surface = the card colour; tint = a soft primary wash; panel = a RAISED band (card colour plus shadow); gradient = a faint diagonal primary gradient. For a bolder band: primary or contrast (Extensions), or a stylesheet rule (topic:design_css).
 ${s.advancedSizing.split('\n')[0]}
 ${SIZING_POINTER}
 

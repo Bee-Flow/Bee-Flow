@@ -25,7 +25,8 @@ import TagChips, { hasTags } from './TagChips';
  * untouched original path; 'banner'/'hero' paint a primary band (soft wash /
  * gradient — token-derived, no literal colors, so text stays on the platform
  * text tokens and readable in both host themes); 'split' pushes the subtitle to
- * the right, muted, over the hairline. banner/hero drop the divider: the band
+ * the right, muted, over the hairline; 'spotlight' (schema 3) is a primary band
+ * with depth and a display title (css/bands.css). banner/hero drop the divider: the band
  * itself closes the header, and a rule under a filled band would read as a
  * second border.
  *
@@ -152,6 +153,35 @@ function HeroHeader({ icon, title, subtitle, tags, gap, kids, tk = '' }: HeaderP
     );
 }
 
+/**
+ * look 'spotlight' (schema 3) — the confident opening: a primary band with depth (css/bands.css),
+ * a display-size title and a lede, actions on a row below. It is an .app-band, so the text, the
+ * icon chip and the buttons inside take the colours that read on the primary in every theme.
+ */
+function SpotlightHeader({ icon, title, subtitle, tags, kids, tk = '' }: HeaderParts) {
+    return (
+        <header
+            className="w-full min-w-0 app-band app-band--primary app-pageheader--spotlight bfa-page_header__root"
+            data-app-pageheader="true"
+            data-app-pageheader-look="spotlight"
+        >
+            <div className="flex flex-col items-start gap-4 min-w-0">
+                <IconBadge icon={icon} size="h-11 w-11" />
+                <div className="min-w-0 flex flex-col gap-3">
+                    <h1 className={`app-pageheader__display break-words${tk} bfa-page_header__title`}>{title}</h1>
+                    <TagChips value={tags} className="bfa-page_header__tags" />
+                    {subtitle ? <p className="app-pageheader__lede break-words bfa-page_header__subtitle">{subtitle}</p> : null}
+                </div>
+                {kids.length ? (
+                    <div className="flex items-center flex-wrap gap-2 mt-2 bfa-page_header__actions" data-app-pageheader-actions="true">
+                        {kids}
+                    </div>
+                ) : null}
+            </div>
+        </header>
+    );
+}
+
 /** look 'split' — title left, subtitle right-aligned and muted, hairline below. */
 function SplitHeader({ icon, title, subtitle, tags, gap, kids, showDivider, tk = '' }: HeaderParts & { showDivider: boolean }) {
     return (
@@ -203,6 +233,9 @@ export default function AppPageHeader({ node, children }: NodeProps<PageHeaderPr
 
     if (look === 'hero') {
         return <HeroHeader icon={icon} title={shownTitle} subtitle={shownSubtitle} tags={shownTags} gap={gap} kids={kids} tk={textPartClasses(node.style)} />;
+    }
+    if (look === 'spotlight') {
+        return <SpotlightHeader icon={icon} title={shownTitle} subtitle={shownSubtitle} tags={shownTags} kids={kids} tk={textPartClasses(node.style)} />;
     }
     if (look === 'split') {
         return <SplitHeader icon={icon} title={shownTitle} subtitle={shownSubtitle} tags={shownTags} gap={gap} kids={kids} showDivider={showDivider} tk={textPartClasses(node.style)} />;

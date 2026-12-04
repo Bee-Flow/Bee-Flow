@@ -46,6 +46,100 @@ exports[`compat corpus: what the phone plans for every stored app asset-refs 1`]
 }
 `;
 
+exports[`compat corpus: what the phone plans for every stored app bold-bands 1`] = `
+{
+  "defaultScreen": "scr_bands01",
+  "navigable": [
+    "scr_bands01",
+  ],
+  "screens": [
+    {
+      "id": "scr_bands01",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": true,
+                "id": "cmp_bands01",
+                "kind": "page_header",
+                "subtitle": "Revenue, risks and decisions.",
+                "title": "Quarterly review",
+              },
+              {
+                "id": "cmp_bands04",
+                "kind": "heading",
+                "level": 2,
+                "text": "A primary band",
+              },
+              {
+                "id": "cmp_bands06",
+                "kind": "text",
+                "muted": true,
+                "text": "Text on the band.",
+              },
+              {
+                "id": "cmp_bands07",
+                "kind": "stat",
+                "label": "Revenue",
+                "value": "1.2M",
+              },
+              {
+                "id": "cmp_bands08",
+                "kind": "stat",
+                "label": "Tickets",
+                "value": "38",
+              },
+              {
+                "id": "cmp_bands10",
+                "kind": "text",
+                "muted": true,
+                "text": "Inside the card.",
+              },
+              {
+                "id": "cmp_bands11",
+                "kind": "heading",
+                "level": 2,
+                "text": "A contrast band",
+              },
+              {
+                "id": "cmp_bands14",
+                "kind": "text",
+                "muted": true,
+                "text": "A primary box in the contrast band.",
+              },
+              {
+                "id": "cmp_bands15",
+                "kind": "heading",
+                "level": 3,
+                "text": "Fill, shadow and an accent rule",
+              },
+              {
+                "id": "cmp_bands16",
+                "kind": "heading",
+                "level": 2,
+                "text": "A picture band",
+              },
+              {
+                "id": "cmp_bands17",
+                "kind": "text",
+                "muted": true,
+                "text": "A fill painted over the band keeps the theme colours.",
+              },
+            ],
+            "screen": "scr_bands01",
+            "unsupported": [],
+          },
+          "roles": [
+            "(no role)",
+          ],
+        },
+      ],
+    },
+  ],
+}
+`;
+
 exports[`compat corpus: what the phone plans for every stored app box-knobs 1`] = `
 {
   "defaultScreen": "scr_boxkn01",

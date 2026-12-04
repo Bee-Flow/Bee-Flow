@@ -4,10 +4,14 @@ import { getClipboard, hasClipboard, pasteNodes, serializeNodes, setClipboard } 
 import type { PasteTarget } from '../state/clipboard';
 import { useAppEditor } from '../state/AppEditorContext';
 import type { AppEditorValue } from '../state/appEditorState';
-import { duplicateNode, findNode, moveNode, removeNode } from '../state/definitionOps';
+import { findNode, moveNode, removeNode } from '../state/definitionOps';
+import { duplicateNodes } from '../state/selectionOps';
+import { selectionRoots } from './nodeWrapper/nodeWrapperModel';
 
 interface HotkeyHandlers {
     enabled?: boolean;
+    /** The edit canvas is the visible view; selection-scoped keys act on what the user can see. */
+    canvasVisible?: boolean;
     onUndo?: () => void;
     onRedo?: () => void;
     onFlush?: () => unknown;
@@ -53,7 +57,22 @@ function isTyping(target: HTMLElement | null | undefined): boolean {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!target?.isContentEditable;
 }
 
-export default function useEditorHotkeys({ enabled = true, onUndo, onRedo, onFlush, onCommit, onCommandPalette, onTogglePresenter }: HotkeyHandlers) {
+const DIALOG_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],dialog';
+const CONTROL_SELECTOR = 'button,a[href],summary,[role="button"],[role="switch"],[role="checkbox"],[role="radio"],[role="tab"],[role="menuitem"],[role="slider"]';
+
+/**
+ * Whether a key aimed at `target` belongs to something other than the canvas
+ * selection: an open dialog or menu, or a control (a toggle, a button) the user
+ * just used outside the canvas. Canvas nodes are focusable wrappers inside
+ * `[data-node-id]`, so a node clicked on the canvas still takes Delete.
+ */
+function isOutsideCanvasControl(target: Element | null | undefined): boolean {
+    if (!target || typeof target.closest !== 'function') return false;
+    if (target.closest(DIALOG_SELECTOR)) return true;
+    return !!target.closest(CONTROL_SELECTOR) && !target.closest('[data-node-id]');
+}
+
+export default function useEditorHotkeys({ enabled = true, canvasVisible = true, onUndo, onRedo, onFlush, onCommit, onCommandPalette, onTogglePresenter }: HotkeyHandlers) {
     const {
         definition, selectedNodeId, selectedNodeIds, screenId, mode, streamLock, dispatch,
     } = useAppEditor() as AppEditorValue;
@@ -63,7 +82,7 @@ export default function useEditorHotkeys({ enabled = true, onUndo, onRedo, onFlu
     const ctxRef = useRef<HotkeyContext | null>(null);
     useEffect(() => {
         ctxRef.current = {
-            enabled, onUndo, onRedo, onFlush, onCommit, onCommandPalette, onTogglePresenter,
+            enabled, canvasVisible, onUndo, onRedo, onFlush, onCommit, onCommandPalette, onTogglePresenter,
             definition, selectedNodeId, selectedNodeIds, screenId, mode, streamLock, dispatch,
         };
     });
@@ -108,21 +127,32 @@ export default function useEditorHotkeys({ enabled = true, onUndo, onRedo, onFlu
                 return;
             }
 
-            // Selection-scoped shortcuts — never while typing.
+            // Selection-scoped shortcuts — never while typing, never while the
+            // canvas is hidden behind another view (the selection is kept but
+            // the user cannot see it), never aimed at a dialog or a control.
             if (isTyping(e.target as HTMLElement | null)) return;
+            if (!c.canvasVisible || isOutsideCanvasControl(e.target as Element | null)) return;
+            // The selection acts only while its anchor is on the screen being
+            // edited: switching screens leaves the selection alone.
+            const anchorOnScreen = !!c.selectedNodeId
+                && findNode(c.definition, c.selectedNodeId)?.screen?.id === c.screenId;
 
             // Clipboard (edit mode only; typing already excluded above).
             const selIds = c.selectedNodeIds instanceof Set ? c.selectedNodeIds : null;
             if (meta && lower === 'c' && !e.shiftKey) {
-                if (c.mode !== 'edit' || !selIds || !selIds.size) return;
+                if (c.mode !== 'edit' || !selIds || !selIds.size || !anchorOnScreen) return;
                 e.preventDefault();
-                setClipboard(serializeNodes(c.definition, selIds));
+                const payload = serializeNodes(c.definition, selIds);
+                // A section-only selection serialises to nothing: keep the earlier copy.
+                if (payload.nodes.length) setClipboard(payload);
                 return;
             }
             if (meta && lower === 'x' && !e.shiftKey) {
-                if (c.mode !== 'edit' || !selIds || !selIds.size) return;
+                if (c.mode !== 'edit' || !selIds || !selIds.size || !anchorOnScreen) return;
                 e.preventDefault();
-                setClipboard(serializeNodes(c.definition, selIds));
+                const payload = serializeNodes(c.definition, selIds);
+                if (!payload.nodes.length) return;
+                setClipboard(payload);
                 // Cut = copy + remove, as ONE history commit.
                 let def = c.definition;
                 for (const id of selIds) def = removeNode(def, id);
@@ -166,14 +196,16 @@ export default function useEditorHotkeys({ enabled = true, onUndo, onRedo, onFlu
                 if (c.selectedNodeId) c.dispatch({ type: 'select_node', nodeId: null });
                 return;
             }
-            if (!c.selectedNodeId || c.mode !== 'edit') return;
+            if (!c.selectedNodeId || c.mode !== 'edit' || !anchorOnScreen) return;
 
             if (meta && lower === 'd') {
                 e.preventDefault();
-                const { def, nodeId } = duplicateNode(c.definition, c.selectedNodeId);
-                if (!nodeId) return;
+                // Same as the toolbar: the roots of the whole selection, then the copies selected.
+                const roots = selectionRoots(c.definition, selIds && selIds.size ? [...selIds] : [c.selectedNodeId]);
+                const { def, newIds } = duplicateNodes(c.definition, roots);
+                if (!newIds.length) return;
                 c.onCommit?.(def);
-                c.dispatch({ type: 'select_node', nodeId });
+                c.dispatch({ type: 'select_many', ids: newIds });
                 return;
             }
             if (key === 'Delete' || key === 'Backspace') {

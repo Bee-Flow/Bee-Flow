@@ -14,7 +14,7 @@
               <strong>
                 "open requests"
               ", refreshed by an automation."
-          <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_stat01" style="color: var(--app-primary); grid-column: span 3 / span 3; text-align: left">
+          <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_stat01" style="color: var(--app-primary-text, var(--app-primary)); grid-column: span 3 / span 3; text-align: left">
             <div class="app-stat flex gap-2.5 items-start">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
                 <svg class="h-4 lucide lucide-activity w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
@@ -51,7 +51,7 @@
             <ul class="flex flex-col gap-2" data-app-list="true">
               <li data-app-list-row="0">
                 <div class="border flex gap-2.5 items-center px-3 py-2 text-left w-full" style="background: var(--bg-card); border-color: var(--border-default); border-radius: var(--app-radius)">
-                  <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-7 inline-flex items-center justify-center rounded-md shrink-0 w-7">
+                  <span class="[background:var(--app-primary-soft)] [color:var(--app-primary-text,var(--app-primary))] h-7 inline-flex items-center justify-center rounded-md shrink-0 w-7">
                     <svg class="h-3.5 lucide lucide-file-text w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                   <div class="flex-1 min-w-0">
                     <div class="flex gap-2 items-baseline">
@@ -87,7 +87,7 @@
                 <div class="app-node app-span-12 min-w-0" data-app-type="spacer" data-node-id="cmp_space1" style="grid-column: span 12 / span 12">
                   <div aria-hidden="true" style="height: calc(16px * var(--app-space, 1))">
                 <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_docsb1" style="font-size: 0.875em; grid-column: span 3 / span 3; text-align: left">
-                  <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-2.5 py-1 text-xs transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary)">
+                  <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-2.5 py-1 text-xs transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
                     <svg class="h-3.5 lucide lucide-book-open w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                     <span>
                       "Open the docs"
@@ -157,6 +157,6 @@
                   <span>
                     "Send request"
           <div class="app-node app-span-4 min-w-0" data-app-type="button" data-node-id="cmp_toast1" style="font-size: 0.875em; grid-column: span 4 / span 4; text-align: left">
-            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-2.5 py-1 text-xs transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary)">
+            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-2.5 py-1 text-xs transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
               <span>
                 "Test notification"

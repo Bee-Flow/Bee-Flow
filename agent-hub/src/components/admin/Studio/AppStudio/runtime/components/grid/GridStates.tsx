@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { EmptyText } from '../../uiBits';
 import type { RunAction } from './gridTypes';
+import { PRIMARY_TEXT } from '../../styleResolver.constants';
 
 /**
  * The fixed states and edge rows of the App Studio data grid: the empty state
@@ -32,7 +33,7 @@ export function GridEmptyState({ emptyText, isRun, addRowActionId, addRowLabel, 
                     <button
                         type="button"
                         onClick={() => runAction(addRowActionId, {})}
-                        className="inline-flex items-center gap-1.5 px-2 py-1 text-sm font-medium [color:var(--app-primary)]!"
+                        className="inline-flex items-center gap-1.5 px-2 py-1 text-sm font-medium [color:var(--app-primary-text,var(--app-primary))]!"
                     >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         {addRowLabel || t('studio_apps_runtime.grid.add_row', 'Add row')}
@@ -77,7 +78,7 @@ export function GridAddRow({ colSpan, cellPad, addRowLabel, onAdd }: GridAddRowP
                     type="button"
                     onClick={onAdd}
                     className={`flex w-full items-center gap-1.5 ${cellPad} text-left font-medium`}
-                    style={{ color: 'var(--app-primary)' }}
+                    style={{ color: PRIMARY_TEXT }}
                 >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     {addRowLabel || t('studio_apps_runtime.grid.add_row', 'Add row')}

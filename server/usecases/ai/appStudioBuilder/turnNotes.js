@@ -81,11 +81,11 @@ function renderDraftStateNote(def, draftWrap = {}) {
 // ── Editor context — whitelisted, bounded projection of body.context ──
 
 /**
- * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, selectedNodeIds?: string[] }} EditorContext
+ * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, actionId?: string, event?: string, selectedNodeIds?: string[] }} EditorContext
  */
 
-/** @type {Array<'screenId'|'nodeId'|'boundTableId'|'templateId'>} */
-const CONTEXT_STRING_KEYS = ['screenId', 'nodeId', 'boundTableId', 'templateId'];
+/** @type {Array<'screenId'|'nodeId'|'boundTableId'|'templateId'|'actionId'|'event'>} */
+const CONTEXT_STRING_KEYS = ['screenId', 'nodeId', 'boundTableId', 'templateId', 'actionId', 'event'];
 const MAX_SELECTED_NODE_IDS = 20;
 const MAX_CONTEXT_ID_LEN = 64;
 
@@ -120,6 +120,9 @@ function renderEditorContextNote(context) {
     if (context.screenId) lines.push(`open screen: ${context.screenId}`);
     if (context.selectedNodeIds) lines.push(`selected component(s): ${context.selectedNodeIds.join(', ')}`);
     if (context.nodeId) lines.push(`focused component: ${context.nodeId}`);
+    // "Change with AI" in the inspector: the action behind the sentence the person wants changed, and its event slot.
+    if (context.actionId) lines.push(`action to change: ${context.actionId}`);
+    if (context.event) lines.push(`event slot to change: ${context.event}`);
     if (context.boundTableId) lines.push(`data table in view: ${context.boundTableId}`);
     if (context.templateId) lines.push(`started from template: ${context.templateId}`);
     lines.push('When the user says "this"/"here", they most likely mean the ids above.');

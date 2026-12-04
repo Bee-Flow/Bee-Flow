@@ -152,7 +152,25 @@ export function eachSectionNode(def: Obj, screens: unknown, visit: Visit): void 
     });
 }
 
-/** Warn for every node whose hex backgroundColor leaves its text below the AA contrast. */
+/**
+ * A section's hex backgroundColor against the theme text its components inherit. Only the theme
+ * text is measured: a component that sets its own colour is checked by its own fill, if any.
+ */
+function warnSections(def: Obj, screens: unknown, pushW: Push): void {
+    if (!Array.isArray(screens)) return;
+    screens.forEach((screen, si) => {
+        if (!isObj(screen) || !Array.isArray(screen.sections)) return;
+        screen.sections.forEach((section, ci) => {
+            if (!isObj(section) || !isObj(section.style) || !isHexColor(section.style.backgroundColor)) return;
+            if (!Array.isArray(section.children) || !section.children.length) return;
+            const failure = pairFailure(section.style.backgroundColor, undefined, scopedTheme(def.theme, screen, section));
+            if (failure) pushW(lowContrastWarning(`screens[${si}].sections[${ci}].style.backgroundColor`, 'The section backgroundColor', section.style.backgroundColor, failure));
+        });
+    });
+}
+
+/** Warn for every node, and every section, whose hex backgroundColor leaves its text below the AA contrast. */
 export function checkBoxContrast(def: Obj, screens: unknown, pushW: Push): void {
+    warnSections(def, screens, pushW);
     eachSectionNode(def, screens, (node, path, theme) => warnNode(node, path, theme, pushW));
 }

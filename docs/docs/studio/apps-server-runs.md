@@ -70,7 +70,7 @@ On self-hosted, the limits are environment variables (`STUDIO_APP_PAUSE_MAX_MS`,
 
 ## Triggers
 
-A **trigger** starts an action on the server by itself. Add triggers in the Logic tab, or ask the
+A **trigger** starts an action on the server by itself. Add triggers in the Logic view (Advanced mode, see [App Studio](./apps.md#advanced-mode)), or ask the
 AI builder to set one. There are three kinds, at most 20 per app. Each names the action it runs.
 
 A trigger only runs once the app is **published**. In a draft it does nothing, and a change to a

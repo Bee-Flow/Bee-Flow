@@ -8,7 +8,7 @@
 import { ArrowUp, ImagePlus, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, ChangeEvent, KeyboardEvent, RefObject } from 'react';
-import { IMAGE_ACCEPT_ATTR, MAX_IMAGES_PER_TURN, imageFilesFrom, prepareComposerImages } from './composerImages';
+import { IMAGE_ACCEPT_ATTR, MAX_IMAGES_PER_TURN, dataUrlBytes, imageFilesFrom, prepareComposerImages } from './composerImages';
 import { StagedImages } from './TranscriptItems';
 import type { StagedImage } from './TranscriptItems';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
@@ -19,13 +19,19 @@ import { isWorkModeShortcut, nextWorkMode } from '@/components/automation/Builde
 import { ComposerShell } from '@/components/shared/ComposerBox';
 import toast from '@/components/shared/Toast';
 import { APP_MODE_KEY_PREFIX, APP_WORK_MODES } from './appWorkModes';
+import useComposerDraft from './useComposerDraft';
+import type { ComposerDraft } from './useComposerDraft';
 
 interface BuilderComposerProps {
     initialPrompt: string;
     busy: boolean;
     composerRef: RefObject<HTMLTextAreaElement | null>;
-    /** Starts a turn with the text and the attached pictures (data URLs). */
-    onSend: (text: string, images: string[]) => void;
+    /**
+     * Starts a turn with the text and the attached pictures (data URLs).
+     * Resolves false when the turn was refused before it started (the
+     * composer then gives the message and pictures back).
+     */
+    onSend: (text: string, images: string[]) => Promise<boolean> | void;
     onStop: () => void;
     modelTiers: ModelTierMap | null | undefined;
     tier: string;
@@ -37,6 +43,8 @@ interface BuilderComposerProps {
     onWorkModeChange: ((mode: string) => void) | null;
     alwaysPlanLarge: boolean;
     onAlwaysPlanLargeChange: (value: boolean) => void;
+    /** A request "Change with AI" drafted for the box (never sent by itself). */
+    draft?: ComposerDraft | null;
 }
 
 /** Screenshots staged until send, and the three ways they arrive. */
@@ -53,7 +61,8 @@ function useStagedImages(busy: boolean) {
     const stageImageFiles = useCallback(async (files: FileList | File[] | null) => {
         if (!files || !files.length) return;
         const staged = imagesRef.current;
-        const { images: added, errors } = await prepareComposerImages(files, staged.length, t);
+        const stagedBytes = staged.reduce((sum, img) => sum + dataUrlBytes(img.dataUrl), 0);
+        const { images: added, errors } = await prepareComposerImages(files, staged.length, t, stagedBytes);
         if (added.length) setImages((prev) => [...prev, ...added].slice(0, MAX_IMAGES_PER_TURN));
         for (const err of errors) toast.error(err);
     }, [t]);
@@ -165,21 +174,28 @@ function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaE
 
 export default function BuilderComposer({
     initialPrompt, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
-    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange,
+    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null,
 }: BuilderComposerProps) {
     const { t } = useTranslation();
     // initialPrompt (e.g. a "Remix with AI" prefill) seeds the composer once so
     // the user can tweak and send, rather than firing a turn unprompted.
     const [input, setInput] = useState(initialPrompt || '');
     const { images, setImages, onPaste, onPickFiles, removeImage } = useStagedImages(busy);
+    useComposerDraft(draft, input, setInput, composerRef);
 
-    const handleSend = useCallback(() => {
+    const handleSend = useCallback(async () => {
         const text = input.trim();
         const attached = images.map((img) => img.dataUrl);
         if ((!text && !attached.length) || busy) return;
+        const staged = images;
         setInput('');
         setImages([]);
-        onSend(text, attached);
+        // A turn that never started (the pre-turn save failed, Stop pressed
+        // meanwhile) must not eat what the user typed or attached.
+        if (await onSend(text, attached) === false) {
+            setInput((current) => current || input);
+            setImages((current) => (current.length ? current : staged));
+        }
     }, [input, images, busy, onSend, setImages]);
 
     const onKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {

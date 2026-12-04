@@ -23,6 +23,7 @@ const { frameAppData } = require('../../../appStudio/builderPrompt/appDataFrame.
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
 const log = require('../../../telemetry/log');
+const { stopForGoneClient } = require('./clientGone');
 
 /**
  * @typedef {import('./turnClosing').BuilderTurn} BuilderTurn
@@ -318,7 +319,7 @@ async function runToolCall(turn, tc, ctx, ls) {
 }
 
 /**
- * Run the round's tool calls in order; returns whether the draft mutated. Stops at a broken save.
+ * Run the round's tool calls in order; returns whether the draft mutated. Stops at a broken save or a gone client.
  * @param {BuilderTurn} turn
  * @param {RoundToolCall[]} toolCalls
  * @param {BuildCtx} ctx
@@ -326,7 +327,8 @@ async function runToolCall(turn, tc, ctx, ls) {
  */
 async function runRoundTools(turn, toolCalls, ctx, ls) {
     let mutatedThisIter = false;
-    for (const tc of toolCalls) {
+    for (const [i, tc] of toolCalls.entries()) {
+        if (stopForGoneClient(turn, ctx, toolCalls.slice(i))) break;
         if (await runToolCall(turn, tc, ctx, ls)) mutatedThisIter = true;
         if (turn.persistBroken) break;
     }
@@ -364,7 +366,7 @@ function flushVisionImages(messages, ls) {
         role: 'user',
         content: [
             ...ls.pendingVisionImages.map((url) => ({ type: 'image_url', image_url: { url } })),
-            { type: 'text', text: '[SCREENSHOT — machine-generated] Above is the screenshot you just captured with app_screenshot. Inspect it — wrapped or overflowing rows, empty regions, charts without data, clipped text, cramped spacing — and fix what is wrong before finalizing.' },
+            { type: 'text', text: require('./screenshotReviewNote.mts').SCREENSHOT_REVIEW_NOTE },
         ],
     });
     ls.pendingVisionImages.length = 0;

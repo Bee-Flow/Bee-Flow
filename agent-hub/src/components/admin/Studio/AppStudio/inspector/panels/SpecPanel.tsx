@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import BindingField from './BindingField';
 import ExpressionInput from '../logic/ExpressionInput';
@@ -116,6 +116,15 @@ interface SpecNumberFieldProps {
  */
 function SpecNumberField({ label, fs, value, commit, disabled }: SpecNumberFieldProps) {
     const [draft, setDraft] = useState<string | null>(null);
+    // The canvas moves the selection on pointerdown, before this box gets its
+    // blur, and React never delivers a blur to a field it is removing. A box
+    // left empty when its node is deselected commits the cleared value on the
+    // way out, to the node it was typed for (the panel is keyed by node).
+    const pending = useRef<(() => void) | null>(null);
+    useEffect(() => {
+        pending.current = draft === '' ? () => commit(clearedPropValue(fs)) : null;
+    });
+    useEffect(() => () => pending.current?.(), []);
     const ranged = typeof fs.min === 'number' && typeof fs.max === 'number' && Number.isFinite(fs.min) && Number.isFinite(fs.max);
     return (
         <FormField label={label} hint={ranged ? `${fs.min}–${fs.max}` : undefined}>

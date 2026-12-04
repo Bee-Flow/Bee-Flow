@@ -81,7 +81,7 @@ export default function AppRating({ node }: NodeProps<RatingProps>) {
                             tabIndex={current === n || (current === null && n === 1) ? 0 : -1}
                             onClick={() => choose(n)}
                             onKeyDown={onKeyDown}
-                            className={`p-0.5 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] ${filled ? '[color:var(--app-primary)]' : '[color:var(--text-muted)]'} bfa-rating__star`}
+                            className={`p-0.5 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] ${filled ? '[color:var(--app-primary-text,var(--app-primary))]' : '[color:var(--text-muted)]'} bfa-rating__star`}
                         >
                             <Star className="w-5 h-5" fill={filled ? 'currentColor' : 'none'} aria-hidden="true" />
                         </button>

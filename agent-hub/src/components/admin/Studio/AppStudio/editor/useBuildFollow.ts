@@ -80,6 +80,7 @@ export default function useBuildFollow({
     const [following, setFollowing] = useState(true);
     const followingRef = useRef(true);
     const timersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+    const scheduledRef = useRef<RevealCue | null>(null);
     const clearTimers = () => { for (const t of timersRef.current) clearTimeout(t); timersRef.current = []; };
 
     // The chapter: resolved on every cue change, sticky across calls that name
@@ -107,7 +108,7 @@ export default function useBuildFollow({
     // A fresh build follows again; the person's yield lasts one build.
     useEffect(() => {
         if (enabled) { followingRef.current = true; setFollowing(true); }
-        else { clearTimers(); pendingScrollRef.current = null; }
+        else { clearTimers(); pendingScrollRef.current = null; scheduledRef.current = null; }
     }, [enabled]);
 
     // The switch itself: navigation, not motion — reduced motion still
@@ -127,16 +128,19 @@ export default function useBuildFollow({
         scrollTo(pending);
     }, [screenId, buildScreenId, scrollTo]);
 
-    // Schedule one move per card, from the plan's own delays.
+    // Schedule one move per card, from the plan's own delays. A newer reveal
+    // ADDS its moves behind the pending ones: its plan is queued after the
+    // earlier plan's last card, so dropping the pending timers here would skip
+    // the camera's visit to those cards and jump. Timers end with the build
+    // (above) or the hook; a reveal already scheduled is not scheduled twice.
     useEffect(() => {
-        clearTimers();
-        if (!enabled || !reveal || !reveal.plan) return undefined;
+        if (!enabled || !reveal || !reveal.plan || scheduledRef.current === reveal) return;
+        scheduledRef.current = reveal;
         const elapsed = Math.max(0, Date.now() - (reveal.at || Date.now()));
         for (const { id, at } of scheduleFollowMoves(reveal.plan)) {
             const wait = Math.max(0, at - elapsed);
             timersRef.current.push(setTimeout(() => { if (followingRef.current) scrollTo(id); }, wait));
         }
-        return clearTimers;
     }, [enabled, reveal, scrollTo]);
 
     // A gesture on the surface yields the camera.

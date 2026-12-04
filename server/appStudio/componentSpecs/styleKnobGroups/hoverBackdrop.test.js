@@ -38,10 +38,10 @@ test('hover is granted to every type with span, backdrop to the same minus the t
         for (const k of Object.keys(backdrop.knobs)) assert.equal(knobs.includes(k), gets, `${type} ${k}`);
         for (const k of [...Object.keys(hover.knobs), ...Object.keys(backdrop.knobs)]) assert.ok(!Object.hasOwn(spec.defaultStyle || {}, k));
     }
-    for (const k of [...Object.keys(hover.knobs), ...Object.keys(backdrop.knobs)]) {
-        assert.ok(!expandStyleKnobs(SECTION_STYLE_KNOBS).includes(k), `a section does not get ${k}`);
-        assert.ok(STYLE_KNOBS[k]);
-    }
+    // A section lists the backdrop knobs itself (sectionStyle.mjs, marked in keys/sectionStyle/); hover stays out.
+    for (const k of Object.keys(hover.knobs)) assert.ok(!expandStyleKnobs(SECTION_STYLE_KNOBS).includes(k), `a section does not get ${k}`);
+    for (const k of Object.keys(backdrop.knobs)) assert.ok(SECTION_STYLE_KNOBS.includes(k), `a section lists ${k}`);
+    for (const k of [...Object.keys(hover.knobs), ...Object.keys(backdrop.knobs)]) assert.ok(STYLE_KNOBS[k]);
     for (const type of backdrop.withheldFrom) assert.ok(COMPONENT_SPECS[type], `${type} is a component type`);
 });
 

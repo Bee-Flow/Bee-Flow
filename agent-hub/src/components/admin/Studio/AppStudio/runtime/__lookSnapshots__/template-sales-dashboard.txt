@@ -110,7 +110,7 @@
       <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
         <section class="app-grid app-grid--keep-sm" data-section-id="sec_sdwall" style="gap: calc(16px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(24px * var(--app-space, 1))">
           <div class="app-node app-span-12 app-tk-size app-tk-tracking min-w-0" data-app-type="heading" data-node-id="cmp_sdwh" style="font-size: 1.875rem; grid-column: span 12 / span 12; letter-spacing: -0.025em; line-height: 1.2">
-            <h1 class="app-heading--tinted break-words font-semibold text-2xl" style="background: var(--app-primary-soft); border-radius: var(--app-radius, 8px); color: var(--app-primary); padding: 0.125em 0.5em; width: fit-content">
+            <h1 class="app-heading--tinted break-words font-semibold text-2xl" style="background: var(--app-primary-soft); border-radius: var(--app-radius, 8px); color: var(--app-primary-text, var(--app-primary)); padding: 0.125em 0.5em; width: fit-content">
               "Pipeline"
           <div class="app-node app-span-4 app-span-md-12 app-span-sm-12 min-w-0" data-app-type="stat" data-node-id="cmp_sdwpipe" style="grid-column: span 4 / span 4">
             <div class="app-stat app-stat--gradient flex gap-2.5 items-start" style="background: linear-gradient(135deg, color-mix(in srgb, var(--app-primary) 16%, transparent), color-mix(in srgb, var(--app-primary) 3%, transparent)); border-radius: var(--app-radius, 8px); padding: calc(16px * var(--app-space, 1))">
@@ -120,7 +120,7 @@
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Open pipeline"
                 <div class="flex gap-2 items-baseline min-w-0">
-                  <div class="font-semibold leading-tight text-2xl truncate" title="—" style="color: var(--app-primary)">
+                  <div class="font-semibold leading-tight text-2xl truncate" title="—" style="color: var(--app-primary-text, var(--app-primary))">
                     "—"
           <div class="app-node app-span-4 app-span-md-6 app-span-sm-12 min-w-0" data-app-type="stat" data-node-id="cmp_sdwopen" style="grid-column: span 4 / span 4">
             <div class="app-stat flex gap-2.5 items-start">

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 /**
  * A TRANSLATED inspector shell.
@@ -70,6 +70,7 @@ vi.mock('@/hooks/useAutomationApi', () => ({
 }));
 
 import InspectorPanel from './InspectorPanel';
+import { setAdvancedMode } from '../editor/advancedMode';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { KITCHEN_SINK } from '../state/sampleDefinitions';
 import type { TranslateParams } from '@/hooks/useTranslation';
@@ -107,8 +108,13 @@ async function renderPanel(nodeId: unknown) {
 }
 
 /** "Behaviour" is not in the stub, so the tab keeps its English name here. */
-function showBehaviour() {
+// The Actions and Logic accordions belong to Advanced mode; the plain tab is a summary.
+afterEach(() => setAdvancedMode(false));
+// The editors are a module of their own that loads when Advanced mode shows them, so wait for it.
+async function showBehaviour() {
+    setAdvancedMode(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
+    await screen.findByText('Logica');
 }
 
 describe('InspectorPanel — the translated inspector chrome', () => {
@@ -125,7 +131,7 @@ describe('InspectorPanel — the translated inspector chrome', () => {
 
     it('names the Behaviour accordions in the active language', async () => {
         await renderPanel('cmp_refre1');
-        showBehaviour();
+        await showBehaviour();
 
         expect(screen.getByText('Acties')).toBeInTheDocument();
         expect(screen.getByText('Logica')).toBeInTheDocument();
@@ -174,7 +180,7 @@ describe('InspectorPanel — the translated destructive path', () => {
     it('labels the action-kind select, which has no visible name at all', async () => {
         const user = userEvent.setup();
         await renderPanel('cmp_refre1');
-        showBehaviour();
+        await showBehaviour();
         for (const button of screen.queryAllByRole('button', { expanded: false })) {
             if (/all options/i.test(button.textContent || '')) await user.click(button);
         }

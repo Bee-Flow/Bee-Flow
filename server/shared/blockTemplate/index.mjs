@@ -18,7 +18,7 @@ export { parseTemplate } from './parse.mjs';
 export { sanitizeTree } from './sanitize.mjs';
 export { serializeTemplate, serializeFrameBody, escapeText, escapeAttr } from './serialize.mjs';
 export { renderBlock, inspectTemplate } from './render.mjs';
-export { buildFrameDocument, clampFrameHeight, themeVariables, FRAME_SANDBOX, FRAME_CSP, FRAME_MIN_HEIGHT, FRAME_MAX_HEIGHT } from './frame.mjs';
+export { buildFrameDocument, clampFrameHeight, themeVariables, FRAME_THEME_KEYS, FRAME_SANDBOX, FRAME_CSP, FRAME_MIN_HEIGHT, FRAME_MAX_HEIGHT } from './frame.mjs';
 export { domToTree } from './dom.mjs';
 export { splitInterpolations, parseEach, formulasOf } from './interpolation.mjs';
 

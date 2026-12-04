@@ -280,6 +280,7 @@ function walkScreens(screens, ctx) {
             pushE({ code: 'screen.sections_invalid', severity: 'error', path: `${sp}.sections`, message: '`sections` must be an array.', hint: 'Every screen is a vertical stack of sections.' });
             return;
         }
+        require('./validate/customBlockChecks.mts').checkReactBlockPlacement(screen, sp, ctx); // react_block per row, too many per screen
         screen.sections.forEach((section, ci) => {
             const secPath = `${sp}.sections[${ci}]`;
             if (!isObject(section)) {
@@ -291,8 +292,7 @@ function walkScreens(screens, ctx) {
                 return;
             }
             checkSectionKeys(section, secPath, ctx); // title, visibleWhen, visibleToRoles … (validate/sectionChecks.mts)
-            // A section's own sizing, then what it hands its children. The
-            // section knob list has no `span`, so only the height pair applies.
+            // A section's own sizing, then what it hands its children (no `span` knob: only the height pair).
             const sectionKnobs = expandStyleKnobs(SECTION_STYLE_KNOBS);
             if (isObject(section.style)) {
                 validateAdvancedSizing(section.style, `${secPath}.style`, ctx, {

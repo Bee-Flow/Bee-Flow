@@ -1,5 +1,4 @@
 import type { BuilderStreamData } from '../hooks/builderStream';
-import { errorTextOf as safeText } from '../hooks/builderStream';
 import { readEventStream } from './readEventStream';
 import { API_BASE, authFetch } from '../utils/helpers';
 import { handleBuilderEvent } from '../hooks/appBuilderStream/events';
@@ -64,6 +63,31 @@ function failureText(failure: Error): string {
     return looksLikeDrop ? STREAM_DROP_MESSAGE : (failure.message || 'Stream failed');
 }
 
+/**
+ * Codes the pane knows copy for (chat/builderPaneModel). A refusal before the
+ * stream opens is plain JSON, so its status and `code` stand in for the
+ * in-stream `error` event's code: without them a 429 or 402 would show raw
+ * server text and no "Try again".
+ */
+const STATUS_CODES: Record<number, string> = { 402: 'subscription_limit', 429: 'rate_limited' };
+const KNOWN_CODES = new Set(['subscription_limit', 'rate_limited', 'model_unavailable', 'transient_upstream']);
+
+/** The server's message and taxonomy code from a non-2xx response. */
+async function refusalOf(resp: Response): Promise<{ message: string; code?: string }> {
+    let message = '';
+    let bodyCode: string | undefined;
+    try {
+        const body = await resp.json();
+        message = (body && (body.error || body.message)) || '';
+        if (typeof message !== 'string') message = JSON.stringify(message);
+        if (typeof body?.code === 'string') bodyCode = body.code;
+    } catch {
+        message = resp.statusText || '';
+    }
+    const code = bodyCode && KNOWN_CODES.has(bodyCode) ? bodyCode : STATUS_CODES[resp.status];
+    return { message: message || `HTTP ${resp.status}`, code };
+}
+
 /** POST the turn and feed every SSE event to its handler; a dropped stream fails the turn. */
 async function streamResponse(ctx: AppBuilderEventCtx, ac: AbortController, message: string): Promise<void> {
     const { outcome, fail, options } = ctx;
@@ -78,7 +102,11 @@ async function streamResponse(ctx: AppBuilderEventCtx, ac: AbortController, mess
         // A 413 never reaches the route (the body parser rejects it), so
         // it has no server-authored message — say what actually happened.
         if (resp.status === 413) fail(OVERSIZE_MESSAGE);
-        else fail(isGateway ? STREAM_DROP_MESSAGE : (await safeText(resp)) || `HTTP ${resp.status}`);
+        else if (isGateway) fail(STREAM_DROP_MESSAGE);
+        else {
+            const refusal = await refusalOf(resp);
+            fail(refusal.message, refusal.code);
+        }
         return;
     }
     for await (const { event, data } of readEventStream<BuilderStreamData>(resp, { signal: ac.signal })) {

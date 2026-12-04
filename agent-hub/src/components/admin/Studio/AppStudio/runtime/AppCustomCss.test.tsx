@@ -25,6 +25,7 @@ const inEditor = (appId: string, node: ReactNode) => (
 
 afterEach(() => {
     document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-contrast');
     act(() => setAppCssOff('app_1', false));
 });
 
@@ -68,6 +69,17 @@ describe('AppCustomCss', () => {
         act(() => document.documentElement.setAttribute('data-theme', 'high-contrast'));
         await waitFor(() => expect(sheet()).toBeNull());
         expect(root.hasAttribute('data-app-css-root')).toBe(false);
+    });
+
+    it('is not applied under high contrast set as data-contrast over a light or dark theme either', async () => {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        const { root, sheet } = mount(<AppCustomCss definition={styled()} />);
+        expect(sheet()).not.toBeNull();
+        act(() => document.documentElement.setAttribute('data-contrast', 'high'));
+        await waitFor(() => expect(sheet()).toBeNull());
+        expect(root.hasAttribute('data-app-css-root')).toBe(false);
+        act(() => document.documentElement.removeAttribute('data-contrast'));
+        await waitFor(() => expect(sheet()).not.toBeNull());
     });
 
     it('"CSS off" switches it off in the editor of that app only', () => {

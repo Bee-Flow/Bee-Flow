@@ -2270,7 +2270,7 @@ test('schema descriptions spell out the closed vocabularies and caps they teach'
     }
 
     const sectionStyle = toolProps('app_add_section').style;
-    for (const v of STYLE_KNOBS.background.values) {
+    for (const v of STYLE_KNOBS.background.values.filter((x) => !Object.hasOwn(STYLE_KNOBS.background.valuesSince || {}, x))) { // a later value is taught by the extension index
         assert.ok(sectionStyle.description.includes(`"${v}"`), `section style description teaches background "${v}"`);
     }
 

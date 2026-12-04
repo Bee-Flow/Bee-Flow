@@ -17,6 +17,7 @@ const entry: StepKindModule = {
         container: true,
     },
     newStep: () => ({ kind: 'while', expr: '', steps: [] }),
+    phrase: { texts: { while: 'repeats steps while a condition holds' } },
 };
 
 export default entry;

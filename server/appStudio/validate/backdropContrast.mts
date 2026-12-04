@@ -1,6 +1,6 @@
 /**
  * App Studio validator: a warning when a component draws text over a background image that
- * has no veil (style knob group "backdrop").
+ * has no veil (style knob group "backdrop"), and when a section does (its components sit on it).
  *
  * A picture has no single colour, so the text on it cannot be measured. The veil
  * (backgroundOverlay dim or light) is the answer the group offers, so the check is simply
@@ -33,6 +33,21 @@ function warnNode(node: Obj, path: string, pushW: Push): void {
     });
 }
 
+/** A section shows the text of its components over its picture: the same veil rule, once per section. */
+function warnSection(section: Obj, path: string, pushW: Push): void {
+    const style = section.style;
+    if (!isObj(style) || typeof style.backgroundImage !== 'string') return;
+    if (!Array.isArray(section.children) || !section.children.length) return;
+    if (style.backgroundOverlay === 'dim' || style.backgroundOverlay === 'light') return;
+    pushW({
+        code: 'style.image_without_overlay',
+        severity: 'warning',
+        path: `${path}.style.backgroundImage`,
+        message: 'This section shows its components over a background image without a veil, so their text may be hard to read.',
+        hint: 'Set backgroundOverlay to "dim" (for light text) or "light" (for dark text) on the section.',
+    });
+}
+
 function walk(nodes: unknown, path: string, depth: number, pushW: Push): void {
     if (!Array.isArray(nodes) || depth > MAX_WALK_DEPTH) return;
     nodes.forEach((node, i) => {
@@ -43,13 +58,15 @@ function walk(nodes: unknown, path: string, depth: number, pushW: Push): void {
     });
 }
 
-/** Warn for every node with a background image and no overlay. */
+/** Warn for every node, and every section with components, that has a background image and no overlay. */
 export function checkBackdropContrast(screens: unknown, pushW: Push): void {
     if (!Array.isArray(screens)) return;
     screens.forEach((screen, si) => {
         if (!isObj(screen) || !Array.isArray(screen.sections)) return;
         screen.sections.forEach((section, ci) => {
-            if (isObj(section)) walk(section.children, `screens[${si}].sections[${ci}].children`, 0, pushW);
+            if (!isObj(section)) return;
+            warnSection(section, `screens[${si}].sections[${ci}]`, pushW);
+            walk(section.children, `screens[${si}].sections[${ci}].children`, 0, pushW);
         });
     });
 }

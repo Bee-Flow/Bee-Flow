@@ -1,4 +1,6 @@
 import useTranslation from '@/hooks/useTranslation';
+import { useAdvancedMode } from '../../editor/advancedMode';
+import BlockSummary from './BlockSummary';
 import { blockEntries } from '../../runtime/components/customBlock/blockHost';
 import { registerInspector } from '../registry';
 import type { PanelProps } from '../appDefinition';
@@ -32,27 +34,41 @@ function Names({ label, names, none }: { label: string; names: string[]; none: s
     );
 }
 
-function ReactBlockPanel({ node }: PanelProps<{ block?: ReactBlockValue | null }>) {
+function ReactBlockPanel({ node, definition, disabled = false }: PanelProps<{ block?: ReactBlockValue | null }>) {
     const { t } = useTranslation();
+    const [advanced] = useAdvancedMode();
     const block: ReactBlockValue = node.props?.block && typeof node.props.block === 'object' ? node.props.block : {};
     const source = textOf(block.source);
     const compiled = textOf(block.compiled) !== '';
     const error = textOf(block.compileError);
     const wired = blockEntries(block.events).filter(([, id]) => typeof id === 'string' && id).map(([name]) => name);
     const none = t('studio_apps_react_block.none', 'none');
+    const status = (
+        <p className="text-xs text-[var(--text-secondary)]" role="status">
+            {compiled
+                ? t('studio_apps_effects.block_ready', 'It is ready to use.')
+                : t('studio_apps_effects.block_not_ready', 'It is not ready to use yet.')}
+        </p>
+    );
     return (
         <div className="flex flex-col gap-3" data-react-block-panel="true">
-            <p className={HINT}>{t('studio_apps_react_block.panel_hint', 'The builder writes this component and compiles it on every save. Ask it in the chat to change the block.')}</p>
-            <p className="text-xs text-[var(--text-primary)]" role="status">
-                {compiled ? t('studio_apps_react_block.compiled', 'Compiles.') : t('studio_apps_react_block.not_compiled', 'This React block does not compile yet.')}
-            </p>
-            {!compiled && error ? <pre className={`${CODE} text-[var(--error-ink)]`}>{error}</pre> : null}
-            <div className="flex flex-col gap-1">
-                <span className={LABEL}>{t('studio_apps_react_block.source', 'Source')}</span>
-                <pre className={CODE}>{source || none}</pre>
-            </div>
-            <Names label={t('studio_apps_react_block.inputs', 'Inputs')} names={blockEntries(block.inputs).map(([name]) => name)} none={none} />
-            <Names label={t('studio_apps_react_block.events', 'Wired events')} names={wired} none={none} />
+            <BlockSummary node={node} definition={definition} block={block} status={status} problem={compiled ? '' : error} disabled={disabled} />
+            <details open={advanced} className="flex flex-col gap-3" data-testid="block-advanced">
+                <summary className="cursor-pointer text-xs font-medium text-[var(--text-secondary)]">{t('studio_apps_effects.block_advanced', 'Advanced')}</summary>
+                <div className="mt-2 flex flex-col gap-3">
+                    <p className={HINT}>{t('studio_apps_react_block.panel_hint', 'The builder writes this component and compiles it on every save. Ask it in the chat to change the block.')}</p>
+                    <p className="text-xs text-[var(--text-primary)]">
+                        {compiled ? t('studio_apps_react_block.compiled', 'Compiles.') : t('studio_apps_react_block.not_compiled', 'This React block does not compile yet.')}
+                    </p>
+                    {!compiled && error ? <pre className={`${CODE} text-[var(--error-ink)]`}>{error}</pre> : null}
+                    <div className="flex flex-col gap-1">
+                        <span className={LABEL}>{t('studio_apps_react_block.source', 'Source')}</span>
+                        <pre className={CODE}>{source || none}</pre>
+                    </div>
+                    <Names label={t('studio_apps_react_block.inputs', 'Inputs')} names={blockEntries(block.inputs).map(([name]) => name)} none={none} />
+                    <Names label={t('studio_apps_react_block.events', 'Wired events')} names={wired} none={none} />
+                </div>
+            </details>
         </div>
     );
 }

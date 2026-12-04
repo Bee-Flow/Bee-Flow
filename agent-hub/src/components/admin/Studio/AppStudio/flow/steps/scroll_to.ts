@@ -16,6 +16,7 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_ui_steps.catalog.scroll_to_blurb',
     },
     newStep: () => ({ kind: 'scroll_to', nodeId: 'top' }),
+    phrase: { texts: { scroll_to: 'scrolls to a part of the page' } },
 };
 
 export default entry;
