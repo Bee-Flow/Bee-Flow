@@ -14,6 +14,7 @@ const nodeRequire = createRequire(import.meta.url);
 
 interface AgentStore {
     createDirectConversation(userId: string, modelTier?: string, knowledgeBaseIds?: string[], projectId?: string | null): Promise<{ id: string }>;
+    updateDirectConversationTitle(id: string, title: string, userId: string): Promise<unknown>;
     getDirectConversation(id: string, userId: string, o: Record<string, unknown>): Promise<{ title?: string | null } | null>;
 }
 
@@ -34,7 +35,11 @@ export function makeLibraryChatDeps(req: Request, files: LibraryChatDeps['files'
     return {
         ...realConversations(req),
         files,
-        createConversation: async (userId, projectId) => (await agentStore().createDirectConversation(userId, 'fast', [], projectId)).id,
+        createConversation: async (userId, projectId, title) => {
+            const { id } = await agentStore().createDirectConversation(userId, 'fast', [], projectId);
+            await agentStore().updateDirectConversationTitle(id, title, userId);
+            return id;
+        },
         conversationTitle: async (id, userId) => {
             const conv = await agentStore().getDirectConversation(id, userId, { restore: false, encryptionKey }).catch(() => null);
             return conv?.title || null;

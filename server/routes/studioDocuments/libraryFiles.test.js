@@ -25,6 +25,8 @@ let messages = [];
 const chats = new Map();
 
 const droppedChats = [];
+/** The chats made, with the title each was given. */
+const createdChats = [];
 
 function server() {
     const { makeLibraryFilesRouter } = require('./libraryFiles.mts');
@@ -33,7 +35,7 @@ function server() {
         files: kit.files,
         readMessages: async (id, userId) => (userId !== 'ann' && userId !== 'cas' ? null : id === 'c1' ? messages : chats.get(id) ?? null),
         appendRow: async (id, userId, row) => { appended.push({ id, userId, row }); },
-        createConversation: async () => 'new-chat',
+        createConversation: async (userId, projectId, title) => { createdChats.push({ userId, projectId, title }); return 'new-chat'; },
         conversationTitle: async () => 'Jaarrekening netjes maken',
         mayAddToProject: async (userId, projectId) => projectId === 'p1' && userId === 'ann',
         storage: kit.storage,
@@ -214,6 +216,7 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, a picture
     assert.deepEqual(officeOf.library, { documentId: id }, 'the chat reads its versions from Documents');
     assert.match(officeOf.storageKey, new RegExp(`^users/ann/library/${id}/v1-`));
     assert.match(appended.at(-1).row.content, /next version in Documents/);
+    assert.equal(createdChats.at(-1).title, 'Plan.docx', 'the new chat is called after its file until it is named');
     const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
     const picture = await call('POST', `/${png.body.document.id}/file/chat`, { body: {} });
     assert.equal(picture.status, 200, 'a picture goes into the chat as a file of it');
