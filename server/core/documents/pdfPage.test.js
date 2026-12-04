@@ -79,3 +79,13 @@ test('a real PDF is read with its sizes', async () => {
     await done;
     assert.equal(pdfHtml(await readPdf(Buffer.concat(chunks))), `<h1>The move</h1><p>${'Everyone packs their own desk and labels the boxes. '.repeat(6).trim()}</p>`);
 });
+
+test('readPdf with only: the lines of the pages named, in that order; a page that does not exist is left out', async () => {
+    const { PDFDocument, StandardFonts } = require('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const word of ['One', 'Two', 'Three']) doc.addPage([300, 300]).drawText(word, { x: 20, y: 200, size: 14, font });
+    const bytes = Buffer.from(await doc.save());
+    const pages = await readPdf(bytes, [3, 2, 9]);
+    assert.deepEqual(pages.map((p) => p.lines.map((l) => l.text).join(' ')), ['Three', 'Two']);
+});
