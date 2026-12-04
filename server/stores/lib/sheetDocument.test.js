@@ -26,6 +26,13 @@ test('charts of a tab that is no longer listed go, older orphans included; tab-l
     assert.deepStrictEqual(settingsWithTabs(settings, tabs).sheet.charts.map((c) => c.id), ['c1', 'c2', 'all'], 'the next tab write cleans up an orphan');
 });
 
+test('the number formats of a tab that is no longer listed go; the others stay', () => {
+    const formats = { t1: [{ range: 'A1', format: { type: 'percent' } }], t2: [{ range: 'B2', format: { type: 'date' } }] };
+    const out = settingsWithTabs({ sheet: { tabs, formats } }, [tabs[1]]);
+    assert.deepStrictEqual(out.sheet.formats, { t2: formats.t2 });
+    assert.strictEqual(Object.hasOwn(settingsWithTabs({ sheet: { tabs } }, tabs).sheet, 'formats'), false, 'no formats key appears out of nothing');
+});
+
 test('a single-table sheet keeps the charts pinned to its implicit default tab', () => {
     const settings = { sheet: { datatableId: 'dt1', charts: [{ id: 'c1', tab: 'default' }] } };
     const out = settingsWithTabs(settings, [{ id: 'default', name: 'Sheet1', datatableId: 'dt1' }, tabs[1]]);

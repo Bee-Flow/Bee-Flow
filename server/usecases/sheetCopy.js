@@ -46,7 +46,7 @@ async function copyTabs(cellsApi, doc, userId, made, tableName) {
 
 /**
  * A copy of `doc` owned by `userId`: every tab in a new table of theirs, the
- * cells and charts carried over. A copy that cannot finish (the tab cap
+ * cells, charts and number formats carried over. A copy that cannot finish (the tab cap
  * half-way, a read error, a refused save) gives back the tables no document
  * points at, so the failure does not count against the owner.
  * @param {typeof import('../core/documents/sheetCells')} cellsApi
@@ -60,7 +60,7 @@ async function copySheet(cellsApi, documentsApi, doc, { userId, name, ctx, table
     const made = [];
     try {
         const { newTabs, tabIds } = await copyTabs(cellsApi, doc, userId, made, tableName);
-        const charts = copiedCharts(/** @type {{ charts?: unknown } | undefined} */ (doc.settings?.sheet)?.charts, tabIds);
+        const extras = copiedExtras(/** @type {{ charts?: unknown, formats?: unknown } | undefined} */ (doc.settings?.sheet), tabIds);
         const locale = /** @type {{ locale?: unknown }} */ (doc.settings?.sheet || {}).locale;
         const copy = await documentsApi.createDocument({
             userId, name, docType: 'spreadsheet', kind: 'document', visibility: 'private', folderId: null,
@@ -71,10 +71,10 @@ async function copySheet(cellsApi, documentsApi, doc, { userId, name, ctx, table
         // The copy owns its first tab's table from here on.
         made.splice(made.indexOf(newTabs[0].datatableId), 1);
         let updated = null;
-        if (newTabs.length > 1 || charts.length) {
+        if (newTabs.length > 1 || Object.keys(extras).length) {
             const settings = settingsWithTabs(copy.settings, newTabs);
             updated = await documentsApi.updateDocument(copy.id, ctx, {
-                settings: { ...settings, sheet: { ...settings.sheet, ...(charts.length ? { charts } : {}) } },
+                settings: { ...settings, sheet: { ...settings.sheet, ...extras } },
                 expectedVersionId: copy.versionId,
             }, TABS_BY_SERVER);
         }
@@ -101,6 +101,34 @@ function copiedCharts(charts, tabIds) {
     return charts
         .filter((c) => c && typeof c === 'object' && (!c.tab || tabIds.has(c.tab)))
         .map((c) => ({ ...c, id: `chart-${crypto.randomBytes(5).toString('hex')}`, ...(c.tab ? { tab: tabIds.get(c.tab) } : {}) }));
+}
+
+/**
+ * What else the copy's sheet carries: its charts and number formats, each only when there are any.
+ * @param {{ charts?: unknown, formats?: unknown } | undefined} sheet
+ * @param {Map<string, string>} tabIds
+ */
+function copiedExtras(sheet, tabIds) {
+    const charts = copiedCharts(sheet?.charts, tabIds);
+    const formats = copiedFormats(sheet?.formats, tabIds);
+    return { ...(charts.length ? { charts } : {}), ...(Object.keys(formats).length ? { formats } : {}) };
+}
+
+/**
+ * The number formats of a sheet for its copy, under the copied tabs' ids.
+ * @param {unknown} formats
+ * @param {Map<string, string>} tabIds
+ * @returns {Record<string, unknown>}
+ */
+function copiedFormats(formats, tabIds) {
+    if (!formats || typeof formats !== 'object' || Array.isArray(formats)) return {};
+    /** @type {Record<string, unknown>} */
+    const out = {};
+    for (const [tab, list] of Object.entries(formats)) {
+        const id = tabIds.get(tab);
+        if (id && Array.isArray(list) && list.length) out[id] = list;
+    }
+    return out;
 }
 
 module.exports = { TABS_BY_SERVER, copySheet };

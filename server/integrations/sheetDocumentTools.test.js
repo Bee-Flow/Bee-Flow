@@ -253,3 +253,33 @@ test('a tab that was cut at import says so on every read', async () => {
     const other = await readSheetDocument(cut, { cells, evaluate: evaluateSheet }, { tab: 'Totals' });
     assert.doesNotMatch(other.message, /cut when it was imported/);
 });
+
+test('`numberFormats` sets how numbers show on the tab written to; a read lists them; bad input is explained', async () => {
+    const updates = [];
+    let stored = { ...doc, versionId: 'v2' };
+    const documents = {
+        async getDocument() { return stored; },
+        async updateDocument(id, actor, u) { updates.push(u); stored = { ...stored, settings: u.settings }; return { id }; },
+    };
+    writes.length = 0;
+    const out = await writeSheetDocument(doc, {
+        tab: 'Main', cells: { A2: '0.25' },
+        numberFormats: [{ range: 'A1:A9', type: 'percent', decimals: 2 }, { range: 'b', type: 'currency', currency: 'eur', negativeRed: true }],
+    }, { cells, documents });
+    assert.strictEqual(out.numberFormats, 2, JSON.stringify(out));
+    assert.match(out.message, /2 number format\(s\)/);
+    assert.strictEqual(out._sheetEdit.formats, true, 'the open sheet reads the formats again');
+    assert.deepStrictEqual(updates[0].settings.sheet.formats, { t1: [
+        { range: 'A1:A9', format: { type: 'percent', decimals: 2 } },
+        { range: 'B1:B2000', format: { type: 'currency', currency: 'EUR', negativeRed: true } },
+    ] });
+    assert.deepStrictEqual(updates[0].settings.sheet.tabs, doc.settings.sheet.tabs, 'the rest of the sheet stays');
+    const read = await readSheetDocument(stored, { cells, evaluate: evaluateSheet });
+    assert.strictEqual(read.numberFormats.length, 2);
+    const cleared = await writeSheetDocument(stored, { numberFormats: [{ range: 'A1:A9', type: 'none' }] }, { cells, documents });
+    assert.strictEqual(cleared.numberFormats, 1);
+    assert.deepStrictEqual(updates[1].settings.sheet.formats.t1.map((e) => e.range), ['B1:B2000']);
+    assert.match((await writeSheetDocument(doc, { numberFormats: [{ range: 'A1', type: 'fancy' }] }, { cells, documents })).error, /type must be one of/);
+    assert.match((await writeSheetDocument(doc, { numberFormats: [{ range: 'AA1', type: 'date' }] }, { cells, documents })).error, /not a range of this sheet/);
+    assert.strictEqual(Object.hasOwn(await readSheetDocument(doc, { cells, evaluate: evaluateSheet }), 'numberFormats'), false, 'a sheet without formats reads as before');
+});

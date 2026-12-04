@@ -69,6 +69,7 @@ function importNote(result, fileName = '', beside = true) {
         lines.push(`[Tab "${t.tab}" was cut: ${parts.join(' and ')} did not fit in the sheet.]`);
     }
     if (result.skippedSheets.length) lines.push(`[Not imported (too many sheets or cells): ${result.skippedSheets.join(', ')}.]`);
+    if (result.emptySheets?.length) lines.push(`[Not imported (no cells: a chart sheet, a sheet with only a chart, or an empty sheet; its charts stay in the original file): ${result.emptySheets.join(', ')}.]`);
     if (result.unsupportedFunctions.length) {
         lines.push(`[Formulas using ${result.unsupportedFunctions.join(', ')} were kept as typed but the sheet cannot compute them.]`);
     }
