@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { openPdf } from './pdfEngine';
+import { releasePageRendering } from './pageRendering';
 import type { PdfDocHandle } from './pdfTypes';
 
 export interface DocState { status: 'idle' | 'loading' | 'ready' | 'error'; doc: PdfDocHandle | null; error: string | null }
@@ -26,7 +27,8 @@ export function usePdfDocument(blob: Blob | null, open: OpenPdf = openPdf): DocS
                 if (alive) setResult({ blob, doc: null, error: err instanceof Error ? err.message : 'error' });
             }
         })();
-        return () => { alive = false; if (opened) opened.destroy(); };
+        // Closing the document also frees the pages drawn from it (ViewerPage's cache) and drops its queued renders.
+        return () => { alive = false; if (opened) { releasePageRendering(opened); opened.destroy(); } };
     }, [blob]);
     if (!blob) return { status: 'idle', doc: null, error: null };
     if (!result || result.blob !== blob) return { status: 'loading', doc: null, error: null };
