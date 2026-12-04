@@ -10,11 +10,13 @@
  *   formatting  format_text, set_fill_line                                  ./formatOps.mts
  *   shapes      set_geometry, copy_geometry, align, distribute, add_shape   ./shapeOps.mts
  *   slides      set_background, set_slide_layout, set_theme                 ./slideOps.mts
+ *   new slides  duplicate_slide, add_slide (a copy of a slide)               ./slideCopy.mts
  *   pictures    replace_picture, add_picture                                ./pictureOps.mts
  *
  * Shapes are named by ref ("s2/7") or by slides + match (./targets.mts); the
- * signatures are in ./opArgs.mts. Slides, charts and tables are not added,
- * removed or reordered, and masters and layouts are not changed. Every
+ * signatures are in ./opArgs.mts. A slide is added only as a copy of another;
+ * slides are not removed or reordered, chart and table data are not changed,
+ * and masters and layouts are not changed. Every
  * operation reads the presentation as it was before this edit; when one is
  * refused, nothing is stored.
  *
@@ -37,6 +39,7 @@ import { openPptx } from './model.mts';
 import { SIGNATURES } from './opArgs.mts';
 import { addPicture, replacePicture } from './pictureOps.mts';
 import { addShape, align, copyGeometry, distribute, setGeometry } from './shapeOps.mts';
+import { addSlide, copyConflicts, duplicateSlide } from './slideCopy.mts';
 import { setBackground, setSlideLayout, setTheme } from './slideOps.mts';
 import { fitWarnings, replaceText, setNotes, setShapeText } from './textOps.mts';
 
@@ -50,9 +53,9 @@ const FORMAT_OPS: ReadonlyMap<string, OpHandler> = new Map([
     ['set_slide_layout', setSlideLayout], ['set_theme', setTheme], ['replace_picture', replacePicture], ['add_picture', addPicture],
 ]);
 
-const NOT_POSSIBLE = new Set([
-    'add_slide', 'duplicate_slide', 'delete_slide', 'move_slide', 'reorder_slides', 'set_chart_data', 'set_table_data', 'set_table_cell', 'add_table_row',
-]);
+const SLIDE_OPS: ReadonlyMap<string, OpHandler> = new Map([['duplicate_slide', duplicateSlide], ['add_slide', addSlide], ['insert_slide', addSlide], ['copy_slide', duplicateSlide]]);
+
+const NOT_POSSIBLE = new Set(['delete_slide', 'move_slide', 'reorder_slides', 'set_chart_data', 'set_table_data', 'set_table_cell', 'add_table_row']);
 const MASTER_OPS = new Set(['edit_master', 'edit_layout', 'set_layout_placeholder', 'set_master_placeholder', 'format_master', 'format_layout']);
 const ALIASES: Readonly<Record<string, string>> = Object.freeze({
     replace_image: 'replace_picture', set_image: 'replace_picture', insert_picture: 'add_picture', add_image: 'add_picture', insert_image: 'add_picture',
@@ -60,17 +63,17 @@ const ALIASES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 function refusalFor(name: string, i: number): string {
-    if (NOT_POSSIBLE.has(name)) return `Operation ${i}: ${name} is not possible here. Slides cannot be added, duplicated, deleted or reordered, and chart and table data cannot be changed; text, formatting, positions and pictures of shapes can.`;
+    if (NOT_POSSIBLE.has(name)) return `Operation ${i}: ${name} is not possible here. Slides cannot be deleted or reordered, and chart and table data cannot be changed; a slide can be added as a copy (add_slide, duplicate_slide), and text, formatting, positions and pictures of shapes can be changed.`;
     if (MASTER_OPS.has(name)) return `Operation ${i}: ${name} is not possible here: slide masters and layouts are not changed in this round. Change the slides themselves, all at once with "slides" and "match" (for example format_text {slides:"all", match:{role:"title"}, ...}).`;
     const alias = ALIASES[name];
     if (alias) return `Operation ${i}: "${name}" is not an operation for PowerPoint files; use ${alias}: ${SIGNATURES[alias]?.sig}. Example: ${SIGNATURES[alias]?.example}`;
-    return `Operation ${i}: "${name}" is not an operation for PowerPoint files. The operations: ${[...TEXT_OPS.keys(), ...FORMAT_OPS.keys()].join(', ')}.`;
+    return `Operation ${i}: "${name}" is not an operation for PowerPoint files. The operations: ${[...TEXT_OPS.keys(), ...FORMAT_OPS.keys(), 'add_slide', 'duplicate_slide'].join(', ')}.`;
 }
 
 function runOperation(ctx: PptxEditContext, op: Record<string, unknown>, i: number): void {
     const name = String(op.op);
     ctx.plan.opNames.set(i, name);
-    const handler = TEXT_OPS.get(name) ?? FORMAT_OPS.get(name);
+    const handler = TEXT_OPS.get(name) ?? FORMAT_OPS.get(name) ?? SLIDE_OPS.get(name);
     if (!handler) {
         ctx.plan.fail(refusalFor(name, i), i);
         return;
@@ -97,6 +100,14 @@ export interface PptxEditOptions {
 
 const refused = (result: EditResult): PptxEditOutcome => ({ result, changed: false, spans: {} });
 
+/** The parts the edit splices so far (added splices, text replacements, element patches). */
+function changedParts(plan: EditPlan): Set<string> {
+    const parts = new Set(plan.splices.keys());
+    for (const entry of plan.replacements.values()) parts.add(entry.part);
+    for (const [part] of plan.patches.splices()) parts.add(part);
+    return parts;
+}
+
 /** Plan and apply the edit (synchronous; editPptx also knows the package's pictures). */
 export function applyPptxEdit(pkg: OoxmlPackage, args: unknown, options: PptxEditOptions = {}): PptxEditOutcome {
     const { ops, errors } = operationsOf(args, officeEditLimits().maxOps);
@@ -113,6 +124,7 @@ export function applyPptxEdit(pkg: OoxmlPackage, args: unknown, options: PptxEdi
     const signature = signatureState(pkg, acknowledgements(args));
     if (signature.refusal) return refused({ ok: false, errors: [{ message: signature.refusal }] });
     ops.forEach((op, n) => runOperation(ctx, op, n + 1));
+    for (const sentence of copyConflicts(ctx, changedParts(plan))) plan.fail(sentence);
     if (plan.errors.length || !plan.prepare()) return refused(plan.result());
     fitWarnings(ctx);
     const before = formatting ? ctx.deck : undefined;
