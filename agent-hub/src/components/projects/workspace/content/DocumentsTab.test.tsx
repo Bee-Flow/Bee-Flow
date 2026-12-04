@@ -5,6 +5,7 @@ import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { EDITOR_ID, getRouter, MEMBERS, OWNER_ID, pending, tabProps, type RouteAnswer } from './contentTestKit';
 import type { ContentTabProps } from './types';
 import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
+import { onDocumentHandoffProject, takeDocumentHandoff } from '@/components/chat/documentHandoff';
 
 // Fresh spies per test (assigned in beforeEach) rather than reset ones: the
 // module mock hands out this object, and the code reads its methods per call.
@@ -142,6 +143,21 @@ describe('DocumentsTab: list', () => {
         await user.click(screen.getByRole('button', { name: 'More actions for Kick-off deck' }));
         await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
         expect(onOpenSub).toHaveBeenCalledWith('d-theirs');
+    });
+
+    it('Edit on a Bee Flow document of the project starts its chat in the project', async () => {
+        const user = userEvent.setup();
+        const adopted: string[] = [];
+        const stop = onDocumentHandoffProject((id) => adopted.push(id));
+        try {
+            renderTab('editor');
+            await user.click(await screen.findByRole('button', { name: 'More actions for Kick-off deck' }));
+            await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+            expect(adopted).toEqual(['p1']);
+            expect(takeDocumentHandoff()).toBe('d-theirs');
+        } finally {
+            stop();
+        }
     });
 
     it('says who changed a document last when that is not its owner', async () => {

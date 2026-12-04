@@ -94,7 +94,7 @@ export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () 
     if (!ctx.preview || !isBeeFlowKind(item) || item.row.archived || ctx.rights.archived) return items;
     // Where a click shows a document on the right: Edit first (a chat with it beside it, as for a file), then the way
     // into its own editor, which says so.
-    const edit: MenuItem = { id: 'edit', label: use.editInChat, icon: Pencil, onSelect: () => editBeeFlowDocument(item.row.id, use.open) };
+    const edit: MenuItem = { id: 'edit', label: use.editInChat, icon: Pencil, onSelect: () => editBeeFlowDocument(item.row.id, use.open, item.row.projectId ?? null) };
     return [edit, ...items.map((i) => (i.id === 'open' ? { ...i, label: use.edit } : i))];
 }
 

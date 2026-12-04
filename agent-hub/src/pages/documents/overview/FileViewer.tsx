@@ -91,7 +91,7 @@ function DocumentPanel({ props, item }: { props: FileViewerProps; item: LibraryI
     const exported = exportOf(item.row, t);
     const failed = () => toast.error(t('documents_overview.menu.download_failed', 'The file could not be made. Try again.'));
     const toolbar = <Toolbar line={props.libraryLine(item)} name={item.name} title={t('documents_overview.edit_hint', 'Opens a chat with this beside it: say what should change.')}
-        onEdit={() => editBeeFlowDocument(item.row.id, () => props.onEdit(item))} shared={sharedOf(props, item)} />;
+        onEdit={() => editBeeFlowDocument(item.row.id, () => props.onEdit(item), item.row.projectId ?? null)} shared={sharedOf(props, item)} />;
     return (
         <PanelFrame state={props.viewer.side} name={item.name} kind={kindOfFamily(item.family)} versions={[]} shown={null} toolbar={toolbar} fullScreen={props.fullScreen}
             onDownload={exported ? () => { exported.run().catch(failed); } : null}>

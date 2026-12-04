@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { editDocumentInChat, onDocumentHandoff, takeDocumentHandoff } from './documentHandoff';
+import { editDocumentInChat, onDocumentHandoff, onDocumentHandoffProject, takeDocumentHandoff } from './documentHandoff';
 
 /** "Edit" on a Bee Flow document: a new regular chat opens with the document beside it. */
 describe('a document handed to a new chat', () => {
@@ -19,5 +19,15 @@ describe('a document handed to a new chat', () => {
         editDocumentInChat('doc-2');
         stop();
         expect(open).toHaveBeenCalledWith('doc-2');
+    });
+
+    it('a document of a project hands its project to the new chat; one outside a project hands none', () => {
+        const adopt = vi.fn();
+        const stop = onDocumentHandoffProject(adopt);
+        editDocumentInChat('doc-3', 'p1');
+        editDocumentInChat('doc-4');
+        stop();
+        takeDocumentHandoff();
+        expect(adopt.mock.calls).toEqual([['p1']]);
     });
 });

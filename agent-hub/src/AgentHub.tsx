@@ -24,6 +24,7 @@ import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
 import { useSideFileInChat } from './AgentHub/sideFileTurn';
 import { useProjectsQuery, type Project } from './api/queries/projects';
+import useHandedDocumentProject from './AgentHub/useHandedDocumentProject';
 import { canOpenMeetings } from './authedApp/meetingsAccess';
 import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
@@ -255,6 +256,8 @@ const AgentHub = ({
             : activeProject;
     // A question left unanswered by a reload comes back in the composer, once, in the project it was asked in.
     useRestoredQuestion(user?.id, setChatInput, (projectId) => setActiveProject(projects.find(p => p.id === projectId) ?? { id: projectId } as Project));
+    // "Edit" on a document of a project: its new chat is in that project.
+    useHandedDocumentProject((projectId) => setActiveProject(projects.find(p => p.id === projectId) ?? { id: projectId } as Project));
 
     // The URL is the source of truth for which projects view is open. Keeping
     // these in sync one-way (route → state) means a reload, a deep link and a
