@@ -139,7 +139,7 @@ function messageOf(dep, automation, event, payload) {
         || (payload.runId ? paths.automationRunPath(automation.id, payload.runId) : paths.automationPath(automation.id));
     const url = dep('absoluteUrl')(link);
     const short = shortMessage({ event, code: payload.code || null, title: automation.title });
-    return { link, url, short, title: payload.title || short.text, message: payload.message || '' };
+    return { link, url, short, title: payload.title || short.text, message: payload.message || '', words: payload.words || null };
 }
 
 /** A lazy { get() } over the owner's Nextcloud identity, resolved at most once. */
@@ -162,7 +162,7 @@ function lazyNcContext(dep, automation) {
  * @param {{ id?: string, title?: string, userId?: string, organizationId?: string | null, runsLiveVersion?: boolean,
  *   definition?: { notificationSettings?: unknown }, [key: string]: unknown }} automation the automation (a run's view of it is fine)
  * @param {'onError'|'onApproval'|'onSuccess'} event
- * @param {Partial<{ title: string, message?: string, link?: string, runId?: string, code?: string, approverIds?: string[],
+ * @param {Partial<{ title: string, message?: string, words?: import('../../i18n/bellWords.mts').BellWords, link?: string, runId?: string, code?: string, approverIds?: string[],
  *   approval?: { id?: string, [key: string]: unknown }, userIds?: string[] }>} payload  title and message are the
  *   bell / e-mail subject and body; link the SPA path (default: the run, else the automation); code the
  *   notificationMessages code for Nextcloud/Talk; approverIds the resolved approvers (onApproval); approval
