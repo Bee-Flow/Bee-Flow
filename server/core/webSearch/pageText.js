@@ -88,6 +88,26 @@ function isoDate(raw) {
     return year >= 1990 && year <= 2100 ? new Date(t).toISOString().slice(0, 10) : '';
 }
 
+/** @param {string} c */
+const isSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r';
+
+/**
+ * The string value of `"<key>": "<value>"` at the start of `text`, 6 to 40
+ * characters, else ''. String operations only: this is page text.
+ * @param {string} text @param {string} key
+ */
+function quotedValueOf(text, key) {
+    let i = key.length + 2;
+    while (isSpace(text[i] || '')) i++;
+    if (text[i] !== ':') return '';
+    i++;
+    while (isSpace(text[i] || '')) i++;
+    if (text[i] !== '"') return '';
+    const end = text.indexOf('"', i + 1);
+    const value = end === -1 ? '' : text.slice(i + 1, end);
+    return value.length >= 6 && value.length <= 40 ? value : '';
+}
+
 /**
  * The first date a JSON-LD block of the page names under `key`.
  * @param {Doc} $ @param {string} key
@@ -99,8 +119,8 @@ function jsonLdDate($, key) {
         const raw = $(el).text();
         const at = raw.indexOf(`"${key}"`);
         if (at === -1) return;
-        const m = /^"[^"]+"\s*:\s*"([^"]{6,40})"/.exec(raw.slice(at, at + 80));
-        if (m) found = isoDate(m[1]);
+        const value = quotedValueOf(raw.slice(at, at + 80), key);
+        if (value) found = isoDate(value);
     });
     return found;
 }
@@ -355,5 +375,5 @@ function pageText(html, { scope = 'main' } = {}) {
 module.exports = {
     decodeHtml,
     pageText,
-    _internals: { isoDate, sniffMetaCharset, landmark, densestBlock, renderNodes, tidy },
+    _internals: { isoDate, quotedValueOf, sniffMetaCharset, landmark, densestBlock, renderNodes, tidy },
 };

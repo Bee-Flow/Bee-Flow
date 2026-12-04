@@ -59,6 +59,15 @@ test('a date only counts when it is one', () => {
     assert.strictEqual(_internals.isoDate(''), '');
 });
 
+test('a JSON-LD value is read with or without spaces around the colon, 6 to 40 characters', () => {
+    assert.strictEqual(_internals.quotedValueOf('"datePublished":"2025-03-14"', 'datePublished'), '2025-03-14');
+    assert.strictEqual(_internals.quotedValueOf('"datePublished" :\n  "2025-03-14T10:00:00Z",', 'datePublished'), '2025-03-14T10:00:00Z');
+    assert.strictEqual(_internals.quotedValueOf('"datePublished": 2025', 'datePublished'), '', 'not a string');
+    assert.strictEqual(_internals.quotedValueOf('"datePublished": "2025"', 'datePublished'), '', 'too short');
+    assert.strictEqual(_internals.quotedValueOf('"datePublished": "2025-03-14', 'datePublished'), '', 'no closing quote');
+    assert.strictEqual(_internals.quotedValueOf('"datePublished"', 'datePublished'), '');
+});
+
 test('decodeHtml: header charset, <meta> charset, byte-order mark, UTF-8 by default', () => {
     const latin = Buffer.from('<p>Caf\xe9 \x80 5</p>', 'latin1');
     assert.strictEqual(decodeHtml(latin, 'text/html; charset=windows-1252'), '<p>Café € 5</p>');

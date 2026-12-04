@@ -1345,7 +1345,6 @@
     "admin_ai_config.claude_col_model",
     "admin_ai_config.claude_col_tier",
     "admin_ai_config.delete_endpoint",
-    "admin_ai_config.limits_search_bing",
     "admin_ai_config.limits_search_self",
     "admin_ai_config.limits_surface_direct",
     "admin_ai_config.model_count_one",
