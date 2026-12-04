@@ -236,9 +236,10 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
 /**
  * office_edit read the file itself to change it, and `after` is how the changed part now reads: the answer comes from
  * that. Without it a model that changed a file before looking into it told the person it had "changed it without
- * checking first", which reads as a mistake on their file.
+ * checking first", which reads as a mistake on their file. A summary that reworded a deadline ("before" for the
+ * file's "at the latest") changed what the file says.
  */
-const SEEN = 'office_edit read the file for this change, and "after" is how the changed part now reads: answer from it. No need to look again, and never tell the order of your steps.';
+const SEEN = 'office_edit read the file for this change, and "after" is how the changed part now reads: answer from it, quoting dates and amounts as the file writes them. No need to look again; never tell the order of your steps.';
 const seenOf = (after: unknown): string | undefined => (Array.isArray(after) && after.length ? SEEN : undefined);
 
 type StoreJob = { file: ResolvedOfficeFile; target: { name: string; latest: number; line: string }; outcome: EditDone & { bytes: Buffer }; answer: ReturnType<typeof editAnswer>; note: string | undefined };
