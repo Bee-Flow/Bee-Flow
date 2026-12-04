@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { ShieldCheck } from 'lucide-react';
+import { EmptyState } from '@/ui/EmptyState';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import useDrawerMode from '../shared/useDrawerMode';
 import { Intro, RegisterLayout } from './audits/auditForms';
 import DpiaDrawer, { DpiaPill, DPIA_DRAWER_WIDTH } from './dpia/DpiaDrawer';
@@ -139,8 +141,9 @@ export default function DpiaPage({ data = {}, isMobile = false, focusId = null, 
                 testId="dpia-table"
                 empty={(
                     <EmptyState
+                        icon={ShieldCheck}
                         title={t('compliance.dpia_empty_title', 'No agent needs a DPIA')}
-                        description={t('compliance.dpia_empty', 'Nothing here processes personal data at a scale that triggers Art. 35 — the check re-evaluates this on every run.')}
+                        message={t('compliance.dpia_empty', 'Nothing here processes personal data at a scale that triggers Art. 35 — the check re-evaluates this on every run.')}
                     />
                 )}
                 renderRow={(r, ctx) => (
@@ -153,16 +156,16 @@ export default function DpiaPage({ data = {}, isMobile = false, focusId = null, 
                     >
                         <TableCell column={ctx.columns[0]}>
                             <span className="flex flex-col gap-0.5 min-w-0">
-                                <span className="font-semibold text-[var(--text-primary)] truncate">{r.agentName}</span>
+                                <span className="font-medium text-[var(--ui-text)] truncate">{r.agentName}</span>
                                 {r.riskReason && (
-                                    <span className={`${TABLE_FOLDED_ONLY[900]} text-[11px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]`} data-testid={`dpia-reason-line-${r.agentId}`}>
+                                    <span className={cx(TABLE_FOLDED_ONLY[900], 'text-[var(--ui-text-subtle)] [overflow-wrap:anywhere]', TEXT_SM)} data-testid={`dpia-reason-line-${r.agentId}`}>
                                         {r.riskReason}
                                     </span>
                                 )}
                             </span>
                         </TableCell>
                         <TableCell column={ctx.columns[1]}>
-                            <span className="text-[var(--text-secondary)] [overflow-wrap:anywhere]">{r.riskReason || '—'}</span>
+                            <span className="text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{r.riskReason || '—'}</span>
                         </TableCell>
                         <TableCell column={ctx.columns[2]}>
                             <DpiaPill dpia={r.dpia} testId={`dpia-status-${r.agentId}`} />
@@ -170,9 +173,9 @@ export default function DpiaPage({ data = {}, isMobile = false, focusId = null, 
                     </TableRow>
                 )}
                 renderCard={(r) => (
-                    <button type="button" onClick={() => openRow(r)} className="w-full min-w-0 text-left flex flex-col items-start gap-1" data-testid={`dpia-card-${r.agentId}`}>
-                        <span className="text-xs font-semibold text-[var(--text-primary)]">{r.agentName}</span>
-                        {r.riskReason && <span className="text-[11px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]">{r.riskReason}</span>}
+                    <button type="button" onClick={() => openRow(r)} className={cx('w-full min-w-0 text-left flex flex-col items-start gap-1 rounded-[var(--ui-radius-md)]', FOCUS_RING)} data-testid={`dpia-card-${r.agentId}`}>
+                        <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{r.agentName}</span>
+                        {r.riskReason && <span className={cx('text-[var(--ui-text-subtle)] [overflow-wrap:anywhere]', TEXT_SM)}>{r.riskReason}</span>}
                         <DpiaPill dpia={r.dpia} testId={`dpia-card-status-${r.agentId}`} />
                     </button>
                 )}
