@@ -80,3 +80,18 @@ def apply_thread_env() -> int:
     for var in _THREAD_ENV_VARS:
         os.environ.setdefault(var, str(n))
     return n
+
+
+# onnxruntime's own switch for its usage telemetry, read when the library
+# loads. The service runs with it off: a model that runs here makes no call of
+# its own to anyone.
+ORT_TELEMETRY_ENV = "ORT_DISABLE_TELEMETRY"
+
+
+def apply_runtime_env() -> None:
+    """Set onnxruntime's switches. Always ``1``, whatever the environment
+    says: there is no setting that turns it back on. Called from
+    ``app/__init__.py``, so it is in place before anything under ``app`` can
+    load onnxruntime (the model stack imports it on its own).
+    """
+    os.environ[ORT_TELEMETRY_ENV] = "1"
