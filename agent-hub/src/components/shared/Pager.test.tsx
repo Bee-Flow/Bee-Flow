@@ -79,12 +79,16 @@ describe('Pager', () => {
     it('is the 11px tertiary footer row with hairline rounded-md buttons; the live one reads in primary ink', () => {
         render(<Pager offset={0} limit={12} total={93} onOffset={() => {}} testId="p" />);
         const row = screen.getByTestId('p');
-        expect(row.className).toMatch(/\bflex items-center gap-2 px-3\.5 py-2 text-\[11px\] text-\[var\(--text-tertiary\)\]/);
+        expect(row.className).toMatch(/\bflex items-center gap-2 px-4 py-2 text-\[var\(--ui-text-muted\)\]/);
+        expect(row.className).toContain('text-[length:var(--ui-text-sm)]');
         const prev = screen.getByTestId('p-prev');
         const next = screen.getByTestId('p-next');
-        for (const b of [prev, next]) expect(b.className).toMatch(/\bpx-2 py-0\.5 rounded-md border border-\[var\(--border-default\)\]/);
-        expect(next.className).toMatch(/text-\[var\(--text-primary\)\]/);
-        expect(prev.className).not.toMatch(/text-\[var\(--text-primary\)\]/);
+        for (const b of [prev, next]) {
+            expect(b.className).toContain('h-[var(--ui-height-control-sm)]');
+            expect(b.className).toContain('rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)]');
+        }
+        expect(next.className).toMatch(/text-\[var\(--ui-text\)\]/);
+        expect(prev.className).not.toMatch(/text-\[var\(--ui-text\)\]/);
         expect(prev.parentElement!.className).toMatch(/\bml-auto\b/);
     });
 });

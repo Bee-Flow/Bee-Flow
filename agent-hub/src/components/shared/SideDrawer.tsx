@@ -4,6 +4,9 @@ import type { MouseEventHandler, ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 import Modal from './Modal';
 import useTranslation from '../../hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { FOCUS_RING_INSET, TEXT_XS } from '@/ui/cx';
 
 export type SideDrawerMode = 'inline' | 'overlay' | 'modal';
 
@@ -29,8 +32,10 @@ export interface SideDrawerProps {
  * open while you read the table beside it. pages/documents/notebook/shell/Drawer.jsx
  * has the right behaviour (push, no scrim, no trap) but paints a flat
  * `--bg-secondary` panel with no header or footer slot, so this is the
- * Studio-shaped sibling: rounded-xl, hairline border, popover shadow, a
- * header row with an X, a scrolling body, a footer that sinks to the bottom.
+ * sibling in ui/Drawer's look: the surface on the card radius with a 1 px
+ * border (a floating shadow only while it floats in `overlay`), a header row
+ * of the header height with the kit's close IconButton, a scrolling body, a
+ * footer that sinks to the bottom.
  *
  * Three modes, chosen by the HOST (it knows its own width):
  *   inline   the card fills the second column of the host's
@@ -57,10 +62,10 @@ export interface SideDrawerProps {
  * Escape listener is harmless because Modal's document-level handler stops
  * the event before it reaches the window.
  *
- * Also exported: `DrawerSection` (the 10px uppercase label + content stack
+ * Also exported: `DrawerSection` (the quiet 12 px label + content stack
  * that appears seven times across the two artboard drawers: "Data subject",
  * "Timeline", "Decision", "Justification · required when excluded"),
- * `DrawerId` (the mono 11px id in the header: "#2038", "A.5.20") and
+ * `DrawerId` (the mono 12 px id in the header: "#2038", "A.5.20") and
  * `DrawerFooter` (the one action row every drawer ends with: secondary
  * actions on the left, ONE primary on the right, "Save" unless told
  * otherwise).
@@ -111,19 +116,17 @@ export default function SideDrawer({
     if (!open) return null;
 
     const closeButton = (
-        <button
-            type="button"
+        <IconButton
+            icon={X}
+            label={t('common.close', 'Close')}
             onClick={() => onClose?.()}
-            aria-label={t('common.close', 'Close')}
             data-testid={testId ? `${testId}-close` : undefined}
-            className="grid place-items-center w-7 h-7 -mr-1.5 rounded-md flex-shrink-0 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-        >
-            <X size={14} aria-hidden="true" />
-        </button>
+            className="-mr-2"
+        />
     );
 
     const footerBlock = footer ? (
-        <div className="mt-auto flex flex-col gap-1.5 pt-1" data-testid={testId ? `${testId}-footer` : undefined}>
+        <div className="mt-auto flex flex-col gap-2 pt-1" data-testid={testId ? `${testId}-footer` : undefined}>
             {footer}
         </div>
     ) : null;
@@ -143,7 +146,7 @@ export default function SideDrawer({
                     aria-label={ariaLabel}
                     data-testid={testId}
                     data-mode="modal"
-                    className={`flex flex-col gap-3.5 min-h-full ${className}`.trim()}
+                    className={`flex flex-col gap-4 min-h-full ${className}`.trim()}
                 >
                     {children}
                     {footerBlock}
@@ -160,22 +163,22 @@ export default function SideDrawer({
             data-testid={testId}
             data-mode={overlay ? 'overlay' : 'inline'}
             className={[
-                'rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] flex flex-col min-h-0 overflow-hidden',
-                overlay ? 'absolute inset-y-3 right-3 z-30' : 'h-full max-w-full',
+                'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] flex flex-col min-h-0 overflow-hidden',
+                overlay ? 'absolute inset-y-3 right-3 z-30 shadow-[var(--ui-shadow-float)]' : 'h-full max-w-full',
                 className,
             ].join(' ').trim()}
-            style={{ boxShadow: 'var(--shadow-popover)', width }}
+            style={{ width }}
         >
             <div
                 ref={headerRef}
                 tabIndex={-1}
                 data-testid={testId ? `${testId}-header` : undefined}
-                className="flex items-center gap-2 px-3.5 py-3 border-b border-[var(--border-default)] flex-shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+                className={`flex min-h-[var(--ui-height-header)] items-center gap-2 px-4 py-2 border-b border-[var(--ui-border)] flex-shrink-0 outline-none ${FOCUS_RING_INSET}`}
             >
                 <div className="flex-1 min-w-0 flex items-center gap-2">{header}</div>
                 {closeButton}
             </div>
-            <div className="p-3.5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-3.5">
+            <div className="p-4 flex-1 min-h-0 overflow-y-auto flex flex-col gap-4">
                 {children}
                 {footerBlock}
             </div>
@@ -186,8 +189,7 @@ export default function SideDrawer({
     return (
         <>
             <div
-                className="absolute inset-0 z-20"
-                style={{ background: 'rgba(0,0,0,.25)' }}
+                className="absolute inset-0 z-20 bg-[var(--ui-scrim)]"
                 onClick={() => onClose?.()}
                 aria-hidden="true"
                 data-testid={testId ? `${testId}-scrim` : undefined}
@@ -206,17 +208,17 @@ export interface DrawerSectionProps {
 }
 
 /**
- * A labelled block inside the drawer: 10px uppercase tracking-[.08em] label,
- * an optional quieter hint after it ("· required when excluded"), then the
+ * A labelled block inside the drawer: a quiet 12 px sentence-case label, an
+ * optional lighter hint after it ("· required when excluded"), then the
  * content stacked below.
  */
 export function DrawerSection({ label = null, hint = null, children = null, className = '', testId = undefined }: DrawerSectionProps) {
     return (
         <div className={`flex flex-col gap-1.5 ${className}`.trim()} data-testid={testId}>
             {(label || hint) && (
-                <div className="text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">
+                <div className={`font-medium text-[var(--ui-text-subtle)] ${TEXT_XS}`}>
                     {label}
-                    {hint && <span className="font-normal normal-case tracking-normal"> · {hint}</span>}
+                    {hint && <span className="font-normal"> · {hint}</span>}
                 </div>
             )}
             {children}
@@ -230,10 +232,10 @@ export interface DrawerIdProps {
     testId?: string;
 }
 
-/** The mono 11px identifier that leads a drawer header: "#2038", "A.5.20". */
+/** The mono 12 px identifier that leads a drawer header: "#2038", "A.5.20". */
 export function DrawerId({ children, className = '', testId = undefined }: DrawerIdProps) {
     return (
-        <span className={`font-mono text-[11px] text-[var(--text-secondary)] flex-shrink-0 ${className}`.trim()} data-testid={testId}>
+        <span className={`font-mono text-[var(--ui-text-muted)] flex-shrink-0 ${TEXT_XS} ${className}`.trim()} data-testid={testId}>
             {children}
         </span>
     );
@@ -250,22 +252,15 @@ interface PrimaryButtonProps {
 /**
  * The drawer's action row: secondary actions (`children`) on the left, ONE
  * primary on the right. The primary is either a ready element (`primary`)
- * or built from `onPrimary`: the theme's filled button, labelled
+ * or built from `onPrimary`: ui/Button primary at the small size, labelled
  * `primaryLabel` (default "Save") with `primaryIcon` (default Save). No
  * primary at all is fine: a drawer that only reads has only secondaries.
  */
-function PrimaryButton({ onClick, disabled, label, icon: Icon, testId }: PrimaryButtonProps) {
+function PrimaryButton({ onClick, disabled, label, icon, testId }: PrimaryButtonProps) {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            disabled={disabled}
-            data-testid={testId}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] text-[12px] font-medium whitespace-nowrap bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
-        >
-            {Icon ? <Icon size={13} aria-hidden="true" /> : null}
+        <Button variant="primary" size="sm" onClick={onClick} disabled={disabled} data-testid={testId} icon={icon ?? undefined}>
             {label}
-        </button>
+        </Button>
     );
 }
 
@@ -299,7 +294,7 @@ export function DrawerFooter({
     return (
         <div
             data-testid={testId}
-            className={`flex items-center gap-2 pt-3 border-t border-[var(--border-default)] ${className}`.trim()}
+            className={`flex items-center gap-2 pt-3 border-t border-[var(--ui-border)] ${className}`.trim()}
         >
             <div className="flex flex-wrap items-center gap-2 min-w-0" data-testid={testId && `${testId}-secondary`}>
                 {children}

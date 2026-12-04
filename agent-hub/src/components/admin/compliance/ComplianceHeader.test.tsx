@@ -111,7 +111,7 @@ describe('ComplianceHeader — register sections', () => {
         expect(without.secondary).toBeNull();
         render(<ComplianceHeader section={sectionById('dsr')} tab="requests" onTab={vi.fn()} ctx={{ counts, dsr: { requests: [], refresh: vi.fn() }, dl }} />);
         expect(screen.getByTestId('header-pill')).toHaveTextContent('1 past the deadline');
-        expect(screen.getByTestId('header-pill').getAttribute('style')).toMatch(/--error/);
+        expect(screen.getByTestId('header-pill')).toHaveAttribute('data-tone', 'error');
     });
 
     it('incidents: the pill names the next stage and its hours, toned by the rail\'s urgency rule', () => {
