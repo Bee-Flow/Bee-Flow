@@ -15,7 +15,7 @@ import { ChevronRight, Mic, Trash2, X } from 'lucide-react';
 import React, { useEffect, useId, useState } from 'react';
 import {
     TASK_PRIORITIES, useCreateTask, useProjectTasksQuery,
-    type ProjectTask, type TaskInput, type TaskLink, type TaskPriority,
+    type ProjectTask, type TaskInput, type TaskLink, type TaskPriority, type TaskStatus,
 } from '@/api/queries/projectTasks';
 import type { ProjectRole } from '@/api/queries/projects';
 import CommentsPanel from '@/components/comments/CommentsPanel';
@@ -109,43 +109,81 @@ function onTitleEnter(event: React.KeyboardEvent<HTMLTextAreaElement>, then: (fi
     then(event.currentTarget);
 }
 
-/** The one field of a task that does not exist yet. */
+/** What a new task is made with besides its title; only what was chosen is sent. */
+interface Draft { status: TaskStatus; assigneeIds?: string[]; dueDate: string; priority: TaskPriority }
+
+/** The input of a new task: the title, and of the rest only what differs from a plain new task. */
+function newTaskInput(title: string, draft: Draft, start: NewTaskStart | undefined, advanced: boolean): TaskInput {
+    const input: TaskInput = { title, description: start?.description || undefined, links: start?.links?.length ? start.links : undefined, assigneeIds: draft.assigneeIds };
+    if (draft.status !== 'todo') input.status = draft.status;
+    if (draft.priority !== 'normal') input.priority = draft.priority;
+    if (draft.dueDate) input.dueDate = draft.dueDate;
+    if (advanced) Object.assign(input, { itemType: start?.itemType, parentTaskId: start?.parentTaskId || undefined });
+    return input;
+}
+
+/** Status, who, when and priority of a task that does not exist yet: the same controls the task shows later. */
+function NewTaskFields({ projectId, currentUser, draft, pick, busy }: {
+    projectId: string; currentUser: WorkspaceUser | null; draft: Draft; pick: (change: Partial<Draft>) => void; busy: boolean;
+}) {
+    const { t } = useTranslation();
+    const ids = useId();
+    const people = useChatPeople(projectId, currentUser).people;
+    return (
+        <div className="-ml-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <TaskStatusSelect id={`${ids}-status`} value={draft.status} disabled={busy} onChange={status => pick({ status })} />
+            <span className="min-w-0 max-w-[14rem]"><AssigneeField people={people} value={draft.assigneeIds ?? []} onChange={assigneeIds => pick({ assigneeIds })} disabled={busy} /></span>
+            <TaskDateField id={`${ids}-due`} label={t('project_work.tasks.due', 'Due')} emptyText={t('project_work.tasks.no_due', 'No due date')} value={draft.dueDate}
+                disabled={busy} onChange={dueDate => pick({ dueDate })} />
+            <SelectField id={`${ids}-priority`} aria-label={t('project_tasks.priority_label', 'Priority')} bare wrapperClassName="relative inline-block" className={TASK_SELECT_CLASS}
+                value={draft.priority} disabled={busy} onChange={change => pick({ priority: change.target.value as TaskPriority })}>
+                {TASK_PRIORITIES.map(p => <option key={p} value={p}>{priorityLabel(t, p)}</option>)}
+            </SelectField>
+        </div>
+    );
+}
+
+/**
+ * A task that does not exist yet, in one step: the title with status, who, when and priority next to it, as the
+ * task will look. Enter (or the button) makes it with all of that, and the same drawer goes on with the rest.
+ */
 function NewTask({ projectId, currentUser, start, onCreated, onClose }: Pick<TaskDrawerProps, 'projectId' | 'currentUser' | 'start' | 'onCreated' | 'onClose'>) {
     const { t } = useTranslation();
     const advanced = useAdvancedPlanning();
     const create = useCreateTask(projectId);
     // A title somebody started is there again the next time; one that came from a chat belongs to that chat.
     const [title, setTitle] = useTextDraft(start?.title ? undefined : draftKey(currentUser?.id, `new-task:${projectId}`), start?.title ?? '');
+    const [draft, setDraft] = useState<Draft>(() => ({ status: 'todo', assigneeIds: start?.assigneeIds, dueDate: '', priority: 'normal' }));
     const [error, setError] = useState<string | null>(null);
     const ref = useAutoGrow(title);
     useEffect(() => { ref.current?.focus(); }, [ref]);
+    const busy = create.isPending;
     const submit = () => {
         const clean = title.trim();
-        if (!clean || create.isPending) return;
+        if (!clean || busy) return;
         setError(null);
-        const input: TaskInput = { title: clean, description: start?.description || undefined, links: start?.links?.length ? start.links : undefined, assigneeIds: start?.assigneeIds };
-        if (advanced) Object.assign(input, { itemType: start?.itemType, parentTaskId: start?.parentTaskId || undefined });
-        create.mutate(input, { onSuccess: (task) => { setTitle(''); onCreated(task); }, onError: failure => setError(projectErrorText(t, failure)) });
+        create.mutate(newTaskInput(clean, draft, start, advanced), { onSuccess: (task) => { setTitle(''); onCreated(task); }, onError: failure => setError(projectErrorText(t, failure)) });
     };
     return (
         <>
-            <DrawerHead state={create.isPending ? 'saving' : 'idle'} onClose={onClose} />
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <DrawerHead state={busy ? 'saving' : 'idle'} onClose={onClose} />
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
                 <label htmlFor="new-task-title" className="sr-only">{t('project_tasks.title_label', 'What needs to be done?')}</label>
-                <textarea id="new-task-title" ref={ref} rows={1} value={title} maxLength={MAX_TITLE} disabled={create.isPending}
+                <textarea id="new-task-title" ref={ref} rows={1} value={title} maxLength={MAX_TITLE} disabled={busy}
                     placeholder={t('project_tasks.title_placeholder', 'Task title')}
-                    onKeyDown={event => {
+                    onKeyDown={press => {
                         // Away from it, as with Close: what was typed is kept for the next time.
-                        if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); onClose(); return; }
-                        onTitleEnter(event, submit);
+                        if (press.key === 'Escape' && !press.nativeEvent.isComposing) { press.stopPropagation(); onClose(); return; }
+                        onTitleEnter(press, submit);
                     }}
-                    onChange={event => setTitle(event.target.value.replace(/\n/g, ' '))}
+                    onChange={change => setTitle(change.target.value.replace(/\n/g, ' '))}
                     className={TITLE_CLASS} data-testid="new-task-title" />
-                <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_flow.tasks.new_hint', 'You can add who, when and the details after that.')}</p>
-                <Button variant="primary" size="sm" className="mt-3" onClick={submit} disabled={!title.trim()} busy={create.isPending} data-testid="new-task-create">
+                <NewTaskFields projectId={projectId} currentUser={currentUser} draft={draft} pick={change => setDraft(prev => ({ ...prev, ...change }))} busy={busy} />
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_flow.tasks.new_hint_rest', 'Press Enter to make it. A description, steps and links can be added after that.')}</p>
+                <Button variant="primary" size="sm" onClick={submit} disabled={!title.trim()} busy={busy} data-testid="new-task-create">
                     {t('project_flow.tasks.create', 'Create task')}
                 </Button>
-                {error && <p role="alert" className={cx('m-0 mt-2 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>}
+                {error && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>}
             </div>
         </>
     );

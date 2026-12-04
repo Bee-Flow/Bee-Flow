@@ -43719,6 +43719,7 @@ const EN_DEFAULTS = {
     "project_flow.tasks.done_toast": "\"{title}\" is done",
     "project_flow.tasks.gone": "This task no longer exists, or you cannot see it.",
     "project_flow.tasks.new_hint": "You can add who, when and the details after that.",
+    "project_flow.tasks.new_hint_rest": "Press Enter to make it. A description, steps and links can be added after that.",
     "project_flow.tasks.show_all": "Show all tasks",
     "project_frame.list.purpose": "Work towards a goal with Bee, on your own or with colleagues, and keep conversations, tasks and documents together.",
     "project_frame.overview.plan_with_bee": "Discuss your approach with Bee",
