@@ -155,7 +155,7 @@ export default function FilePages(p: FilePagesProps) {
             );
         }
         return (
-            <ViewerPage doc={pdfDoc} pageNumber={n} width={width} height={height} rotation={0} textLayer={false} root={root} onAspect={onAspect}
+            <ViewerPage doc={pdfDoc} pageNumber={n} width={width} height={height} rotation={0} textLayer={p.selectable} root={root} onAspect={onAspect}
                 onError={() => { /* one page that does not draw leaves the others */ }}
                 overlay={(
                     <FilePageOverlay page={hit} pagePx={{ w: width, h: height }} selectable={p.selectable} selected={p.selected} flash={p.flash}

@@ -40063,6 +40063,7 @@ const EN_DEFAULTS = {
     "chat_file_viewer.page_of": "{page} / {count}",
     "chat_file_viewer.chip_slide": "Slide {slide}",
     "chat_file_viewer.chip_object": "Slide {slide} · {what}",
+    "chat_file_viewer.chip_object_quote": "Slide {slide} · “{text}”",
     "chat_file_viewer.chip_many_one_slide": "{count} items on slide {slide}",
     "chat_file_viewer.chip_many": "{count} items on slides {from}–{to}",
     "chat_file_viewer.chip_remove": "Remove {label}",

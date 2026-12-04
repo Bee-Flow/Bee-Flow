@@ -3,7 +3,7 @@
 // measures the PDF.
 //
 // Hover: a dashed outline of the topmost, smallest object under the pointer. Click: that object
-// (empty slide space: the slide). Shift / Ctrl / Cmd + click: add or remove it. Drag on empty space:
+// (empty slide space: the slide); on a line of a body text box, that box with the line's text (one bullet). Shift / Ctrl / Cmd + click: add or remove it. Drag on empty space:
 // what is wholly inside the rectangle. Keyboard (the page is a Tab stop): the arrow keys move to the
 // next or previous object (Shift adds it), Enter asks about the selection; Escape is the panel's. The
 // floating "Ask about this" sits outside the selection on the page that holds the last item.
@@ -14,6 +14,7 @@ import {
     type Box, type HitObject, type HitPage, type SelectedItem,
 } from './fileSelection';
 import { stepObject } from './overlayGeometry';
+import { lineTextAt } from './textSelection';
 import { ASK_BUTTON_ATTR, AskButton, Outline, PAGE_FOCUS_RING, boxStyle } from './overlayParts';
 
 const DRAG_START = 0.01;
@@ -45,6 +46,23 @@ function pointOf(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
 const onAskButton = (target: EventTarget): boolean => target instanceof Element && !!target.closest(`[${ASK_BUTTON_ATTR}]`);
 
 const additiveOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
+
+/** A line whose middle lies inside the shape's box (fractions of the page). */
+const insideBox = (shape: Box) => (line: Box): boolean => {
+    const cx = line[0] + line[2] / 2;
+    const cy = line[1] + line[3] / 2;
+    return cx >= shape[0] && cx <= shape[0] + shape[2] && cy >= shape[1] && cy <= shape[1] + shape[3];
+};
+
+/**
+ * A click on one line of a body text shape (a bullet): the shape, with the text of that line, so the chip and the
+ * request name that paragraph and not the whole box. Read from the page's text layer; without one, the shape alone.
+ */
+function withClickedLine(item: SelectedItem, o: HitObject, e: ReactPointerEvent<HTMLElement>): SelectedItem {
+    if (o.kind !== 'text' || o.role !== 'body') return item;
+    const quote = lineTextAt(e.currentTarget.closest('[data-pdf-viewer-page]'), e.clientX, e.clientY, insideBox(o.box));
+    return quote ? { ...item, quote } : item;
+}
 
 /** The arrow keys and Enter on a page: move between objects, ask about the selection. */
 function usePageKeys(page: HitPage | null, selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: () => void) {
@@ -114,7 +132,7 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
         // A finger takes a small object from a little beside it too (at least TOUCH_TARGET_PX); the outline stays its own size.
         const min = { w: TOUCH_TARGET_PX / (pagePx.w || 1), h: TOUCH_TARGET_PX / (pagePx.h || 1) };
         const o = s.touch ? objectAtTouch(page, s.x, s.y, min) : objectAt(page, s.x, s.y);
-        if (o) onSelect(clickSelect(selected, itemOf(page, o), additiveOf(e)));
+        if (o) onSelect(clickSelect(selected, withClickedLine(itemOf(page, o), o, e), additiveOf(e)));
     };
 
     return (

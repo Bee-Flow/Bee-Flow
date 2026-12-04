@@ -100,3 +100,13 @@ test('attach → select → send in one message: the selection finds the file th
     const foreign = { ...kept, storageKey: 'users/bob/uploads/7_Plan.pptx' };
     assert.equal(await resolveFileSelection(input, { chatFiles: [], userId: USER, uploads: [foreign] }, deps()), null, 'only a file under the person\'s own prefix');
 });
+
+test('one bullet clicked in a text shape: the block names that paragraph alone, and its chip keeps its first words', async () => {
+    // Replay: one bullet clicked on slide 2; the chip read "Slide 2 · Text" and the model rewrote the shape's FIRST bullet.
+    const d = deps();
+    const out = await resolveFileSelection({ name: 'Deck.pptx', version: 2, items: [{ ref: 's1/3', quote: 'Later met  buizen' }] }, { chatFiles: FILES, userId: USER }, d);
+    assert.match(out.block, /In s1\/3 the person picked the paragraph that holds "Later met buizen" \(the line they clicked\)\. "This" is that paragraph only/);
+    assert.match(out.block, /every other paragraph of s1\/3 stays word for word/);
+    assert.deepEqual([out.stored.items, out.stored.roles, out.stored.labels], [['s1/3'], { 's1/3': 'body' }, { 's1/3': 'Later met buizen' }]);
+    assert.ok(d.calls.scanned.some(([text]) => text.includes('Later met buizen')), 'the paragraph goes through the Privacy Shield scan with the block');
+});
