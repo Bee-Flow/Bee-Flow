@@ -1,4 +1,5 @@
 import useTranslation from '../../hooks/useTranslation';
+import { FOCUS_RING, TEXT_SM } from '@/ui/cx';
 
 interface PagerProps {
     offset?: number;
@@ -28,6 +29,9 @@ function suffixed(testId: string | undefined, suffix: string): string | undefine
  * nothing: "Rows 1–12 of 0" would be a count nobody made. An empty table
  * (total 0) renders nothing too — the table's own empty state says why.
  *
+ * Drawn in the kit's dialect: 13 px muted range text, Previous/Next as
+ * ui/Button secondary at the small size (28 high).
+ *
  * Previous/Next disable at the bounds rather than clamping silently; the
  * range text is one translatable sentence with three numbers, not three
  * fragments glued together.
@@ -42,23 +46,23 @@ export default function Pager({ offset = 0, limit = 12, total = null, onOffset, 
     const to = Math.min(at + size, n);
     const prevDisabled = at <= 0;
     const nextDisabled = at + size >= n;
-    const btn = 'px-2 py-0.5 rounded-md border border-[var(--border-default)] transition-colors enabled:hover:bg-[var(--bg-tertiary)] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]';
+    const btn = `inline-flex h-[var(--ui-height-control-sm)] items-center px-3 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] font-medium transition-colors enabled:hover:bg-[var(--ui-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`;
 
     return (
         <div
             data-testid={testId}
-            className={`flex items-center gap-2 px-3.5 py-2 text-[11px] text-[var(--text-tertiary)] ${className}`.trim()}
+            className={`flex items-center gap-2 px-4 py-2 text-[var(--ui-text-muted)] ${TEXT_SM} ${className}`.trim()}
         >
             <span className="tabular-nums" data-testid={suffixed(testId, 'range')}>
                 {t('common.pager_range', 'Rows {from}–{to} of {total}', { from, to, total: n })}
             </span>
-            <span className="ml-auto inline-flex gap-1">
+            <span className="ml-auto inline-flex gap-2">
                 <button
                     type="button"
                     disabled={prevDisabled}
                     onClick={() => onOffset?.(Math.max(0, at - size))}
                     data-testid={suffixed(testId, 'prev')}
-                    className={`${btn} ${prevDisabled ? '' : 'text-[var(--text-primary)]'}`.trim()}
+                    className={`${btn} ${prevDisabled ? '' : 'text-[var(--ui-text)]'}`.trim()}
                 >
                     {t('common.previous', 'Previous')}
                 </button>
@@ -67,7 +71,7 @@ export default function Pager({ offset = 0, limit = 12, total = null, onOffset, 
                     disabled={nextDisabled}
                     onClick={() => onOffset?.(at + size)}
                     data-testid={suffixed(testId, 'next')}
-                    className={`${btn} ${nextDisabled ? '' : 'text-[var(--text-primary)]'}`.trim()}
+                    className={`${btn} ${nextDisabled ? '' : 'text-[var(--ui-text)]'}`.trim()}
                 >
                     {t('common.next', 'Next')}
                 </button>

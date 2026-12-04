@@ -5,44 +5,44 @@ import StatusPill from './StatusPill';
 import type { ComponentProps } from 'react';
 import { stub, malformed } from '@/test/mocks';
 
-describe('StatusPill — hairline in the raw tone, text in the ink tone', () => {
+describe('StatusPill — the soft tone as the fill, the tone ink as the text', () => {
     it.each([
-        ['success', 'var(--success)', 'var(--success-ink)'],
-        ['warning', 'var(--warning)', 'var(--warning-ink)'],
-        ['error', 'var(--error)', 'var(--error-ink)'],
-    ])('%s: border 1px solid raw, colour ink, no fill', (tone, raw, ink) => {
+        ['success', 'bg-[var(--ui-success-soft)]', 'text-[var(--ui-success)]'],
+        ['warning', 'bg-[var(--ui-warning-soft)]', 'text-[var(--ui-warning)]'],
+        ['error', 'bg-[var(--ui-danger-soft)]', 'text-[var(--ui-danger)]'],
+    ])('%s: soft fill, ink text, no border', (tone, fill, ink) => {
         render(<StatusPill tone={stub<ComponentProps<typeof StatusPill>['tone']>(tone)}>7 open</StatusPill>);
         const pill = screen.getByTestId('status-pill');
-        expect(pill.style.border).toBe(`1px solid ${raw}`);
-        expect(pill.style.color).toBe(ink);
-        expect(pill.style.background).toBe('');
+        expect(pill.className).toContain(fill);
+        expect(pill.className).toContain(ink);
+        expect(pill.className).not.toMatch(/\bborder\b/);
         expect(pill).toHaveAttribute('data-tone', tone);
         expect(pill).toHaveTextContent('7 open');
     });
 
-    it('neutral (and the default, and an unknown tone) = border-default hairline + secondary text', () => {
+    it('neutral (and the default, and an unknown tone) = the subtle fill + muted text', () => {
         const { rerender } = render(<StatusPill>nothing to say</StatusPill>);
         let pill = screen.getByTestId('status-pill');
-        expect(pill.style.border).toBe('1px solid var(--border-default)');
-        expect(pill.style.color).toBe('var(--text-secondary)');
+        expect(pill.className).toContain('bg-[var(--ui-bg-subtle)]');
+        expect(pill.className).toContain('text-[var(--ui-text-muted)]');
         expect(pill).toHaveAttribute('data-tone', 'neutral');
         rerender(<StatusPill tone={malformed<ComponentProps<typeof StatusPill>['tone']>('lilac')}>x</StatusPill>);
         pill = screen.getByTestId('status-pill');
         expect(pill).toHaveAttribute('data-tone', 'neutral');
     });
 
-    it('the recipe: inline-flex, 11px semibold, r999, 8px/3px padding', () => {
+    it('the recipe: inline-flex, 12 px medium, a pill', () => {
         render(<StatusPill tone="warning">x</StatusPill>);
         const cls = screen.getByTestId('status-pill').className;
-        for (const c of ['inline-flex', 'items-center', 'gap-1.5', 'text-[11px]', 'font-semibold', 'px-2', 'py-[3px]', 'rounded-full']) {
+        for (const c of ['inline-flex', 'items-center', 'gap-1.5', 'text-[length:var(--ui-text-xs)]', 'font-medium', 'px-2', 'py-0.5', 'rounded-full']) {
             expect(cls).toContain(c);
         }
     });
 
-    it('icon: a lucide component is drawn at 11px, a ready element is used as-is, className/title/testId pass through', () => {
+    it('icon: a lucide component is drawn at 12 px, a ready element is used as-is, className/title/testId pass through', () => {
         const { rerender } = render(<StatusPill tone="warning" icon={TriangleAlert} className="ml-2" title="hint" testId="hdr-pill">x</StatusPill>);
         const pill = screen.getByTestId('hdr-pill');
-        expect((pill.querySelector('svg') as unknown as HTMLElement).style.width).toBe('11px');
+        expect(pill.querySelector('svg')!.getAttribute('class')).toContain('size-3');
         expect(pill.className).toContain('ml-2');
         expect(pill).toHaveAttribute('title', 'hint');
         rerender(<StatusPill icon={<i data-testid="custom-glyph" />}>x</StatusPill>);

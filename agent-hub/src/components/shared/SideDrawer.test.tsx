@@ -47,20 +47,20 @@ describe('SideDrawer', () => {
         expect(screen.getByTestId('d')).toBeInTheDocument();
     });
 
-    it('inline: the artboard card — rounded-xl, hairline, card bg, popover shadow, 380 wide, column flex', () => {
+    it('inline: the kit surface — card radius, 1 px border, surface bg, no shadow, 380 wide, column flex', () => {
         render(<SideDrawer open onClose={() => {}} header="H" ariaLabel="Request" testId="d">x</SideDrawer>);
         const card = screen.getByTestId('d');
         expect(card.tagName).toBe('SECTION');
         expect(card.getAttribute('role')).toBe('complementary');
         expect(card.getAttribute('aria-label')).toBe('Request');
         expect(card.dataset.mode).toBe('inline');
-        expect(card.className).toMatch(/\brounded-xl\b/);
-        expect(card.className).toMatch(/border-\[var\(--border-default\)\]/);
-        expect(card.className).toMatch(/bg-\[var\(--bg-card\)\]/);
+        expect(card.className).toContain('rounded-[var(--ui-radius-lg)]');
+        expect(card.className).toContain('border-[var(--ui-border)]');
+        expect(card.className).toContain('bg-[var(--ui-bg-surface)]');
         expect(card.className).toMatch(/\bflex flex-col min-h-0 overflow-hidden\b/);
         expect(card.className).toMatch(/\bh-full\b/);
-        expect(card.className).not.toMatch(/\babsolute\b/);
-        expect(card.style.boxShadow).toBe('var(--shadow-popover)');
+        expect(card.className).not.toMatch(/\babsolute\b|shadow/);
+        expect(card.style.boxShadow).toBe('');
         expect(card.style.width).toBe('380px');
     });
 
@@ -77,7 +77,8 @@ describe('SideDrawer', () => {
     it('header row: the header node, then the X with the common close label', () => {
         render(<SideDrawer open onClose={() => {}} header={<span data-testid="hdr">#2038 Erasure</span>} testId="d">x</SideDrawer>);
         const row = screen.getByTestId('d-header');
-        expect(row.className).toMatch(/\bpx-3\.5 py-3 border-b\b/);
+        expect(row.className).toContain('min-h-[var(--ui-height-header)]');
+        expect(row.className).toMatch(/\bpx-4 py-2 border-b\b/);
         expect(row.contains(screen.getByTestId('hdr'))).toBe(true);
         const close = screen.getByRole('button', { name: 'Close' });
         expect(row.contains(close)).toBe(true);
@@ -87,8 +88,8 @@ describe('SideDrawer', () => {
     it('body scrolls and stacks; the footer sinks to the bottom with mt-auto', () => {
         render(<SideDrawer open onClose={() => {}} header="H" footer={<button type="button">Fulfil</button>} testId="d"><p>content</p></SideDrawer>);
         const body = screen.getByText('content').parentElement;
-        expect(body!.className).toMatch(/\bp-3\.5\b/);
-        expect(body!.className).toMatch(/\bflex-1 min-h-0 overflow-y-auto flex flex-col gap-3\.5\b/);
+        expect(body!.className).toMatch(/\bp-4\b/);
+        expect(body!.className).toMatch(/\bflex-1 min-h-0 overflow-y-auto flex flex-col gap-4\b/);
         const footer = screen.getByTestId('d-footer');
         expect(footer.className).toMatch(/\bmt-auto\b/);
         expect(body!.contains(footer)).toBe(true);
@@ -112,13 +113,13 @@ describe('SideDrawer', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('the X closes, and its focus ring is the theme\'s focus token', async () => {
+    it('the X closes, and its focus ring is the kit\'s focus token', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         render(<Host onClose={onClose} />);
         const close = screen.getByRole('button', { name: 'Close' });
-        expect(close.className).toContain('focus-visible:ring-[var(--focus-ring)]');
-        expect(screen.getByTestId('d-header').className).toContain('focus-visible:ring-[var(--focus-ring)]');
+        expect(close.className).toContain('focus-visible:outline-[color:var(--ui-focus)]');
+        expect(screen.getByTestId('d-header').className).toContain('focus-visible:outline-[color:var(--ui-focus)]');
         await user.click(close);
         expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -155,10 +156,11 @@ describe('SideDrawer', () => {
         const card = screen.getByTestId('d');
         expect(card.dataset.mode).toBe('overlay');
         expect(card.className).toMatch(/\babsolute inset-y-3 right-3 z-30\b/);
-        expect(card.style.boxShadow).toBe('var(--shadow-popover)');
+        // Floating over the page, it carries the kit's floating shadow; the scrim is the kit's.
+        expect(card.className).toContain('shadow-[var(--ui-shadow-float)]');
         const scrim = screen.getByTestId('d-scrim');
         expect(scrim.className).toMatch(/\babsolute inset-0\b/);
-        expect(scrim.style.background).toBe('rgba(0, 0, 0, 0.25)');
+        expect(scrim.className).toContain('bg-[var(--ui-scrim)]');
         expect(scrim.getAttribute('aria-hidden')).toBe('true');
         await user.click(scrim);
         expect(onClose).toHaveBeenCalledTimes(1);
@@ -229,7 +231,7 @@ describe('SideDrawer', () => {
 });
 
 describe('DrawerSection / DrawerId', () => {
-    it('DrawerSection: 10px uppercase tracked label, optional hint in normal case, content below', () => {
+    it('DrawerSection: a quiet 12 px sentence-case label, optional lighter hint, content below', () => {
         render(
             <DrawerSection label="Justification" hint="required when excluded" testId="s">
                 <textarea aria-label="why" />
@@ -237,10 +239,11 @@ describe('DrawerSection / DrawerId', () => {
         );
         const section = screen.getByTestId('s');
         const label = section.firstElementChild;
-        expect(label!.className).toMatch(/text-\[10px\] uppercase tracking-\[\.08em\] font-semibold text-\[var\(--text-tertiary\)\]/);
+        expect(label!.className).toContain('text-[length:var(--ui-text-xs)]');
+        expect(label!.className).toContain('font-medium text-[var(--ui-text-subtle)]');
+        expect(label!.className).not.toMatch(/uppercase|tracking-/);
         expect(label!.textContent).toBe('Justification · required when excluded');
         const hint = label!.querySelector('span');
-        expect(hint!.className).toMatch(/\bnormal-case\b/);
         expect(hint!.className).toMatch(/\bfont-normal\b/);
         expect(section.contains(screen.getByLabelText('why'))).toBe(true);
     });
@@ -252,13 +255,13 @@ describe('DrawerSection / DrawerId', () => {
         expect(section.textContent).toBe('only');
     });
 
-    it('DrawerId is the mono 11px secondary id', () => {
+    it('DrawerId is the mono 12 px muted id', () => {
         render(<DrawerId testId="id">#2038</DrawerId>);
         const id = screen.getByTestId('id');
         expect(id.textContent).toBe('#2038');
         expect(id.className).toMatch(/\bfont-mono\b/);
-        expect(id.className).toMatch(/text-\[11px\]/);
-        expect(id.className).toMatch(/text-\[var\(--text-secondary\)\]/);
+        expect(id.className).toContain('text-[length:var(--ui-text-xs)]');
+        expect(id.className).toContain('text-[var(--ui-text-muted)]');
     });
 });
 
@@ -274,7 +277,7 @@ describe('DrawerFooter', () => {
         );
         const footer = screen.getByTestId('f');
         expect(footer.className).toMatch(/\bflex items-center gap-2\b/);
-        expect(footer.className).toMatch(/border-t border-\[var\(--border-default\)\]/);
+        expect(footer.className).toMatch(/border-t border-\[var\(--ui-border\)\]/);
         const secondary = screen.getByTestId('f-secondary');
         expect(footer.firstElementChild).toBe(secondary);
         expect(secondary.textContent).toBe('RejectExtend');
@@ -283,8 +286,8 @@ describe('DrawerFooter', () => {
         expect(primary.parentElement!.className).toMatch(/\bml-auto\b/);
         expect(footer.lastElementChild).toBe(primary.parentElement);
         expect(primary.querySelector('svg')).not.toBeNull();
-        expect(primary.className).toContain('bg-[var(--accent-primary)]');
-        expect(primary.className).toContain('focus-visible:ring-[var(--focus-ring)]');
+        expect(primary.className).toContain('bg-[var(--ui-primary)]');
+        expect(primary.className).toContain('focus-visible:outline-[color:var(--ui-focus)]');
         await user.click(primary);
         expect(onPrimary).toHaveBeenCalledTimes(1);
     });

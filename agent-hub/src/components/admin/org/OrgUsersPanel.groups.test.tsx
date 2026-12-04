@@ -443,7 +443,7 @@ describe('OrgUsersPanel — roles section', () => {
         const dpoRow = buttonOf('Data protection officer');
         const chip = within(dpoRow).getByText('Compliance Center');
         expect(chip.style.color).toBe('');
-        expect(chip.className).toContain('border-[var(--border-default)]');
+        expect(chip.className).toContain('border-[var(--ui-border)]');
         // The role marker id ('dpo') is a permission in the mapping but not a
         // capability to show a person.
         expect(within(dpoRow).queryByText('Dpo')).not.toBeInTheDocument();

@@ -185,27 +185,28 @@ describe('ChoiceCards appearance="radio"', () => {
         expect(screen.getByRole('radiogroup', { name: 'Action' })).toBeInTheDocument();
         const chosen = screen.getByRole('radio', { name: /Block the message/ });
         expect(chosen).toHaveAttribute('aria-checked', 'true');
-        expect(chosen.className).toContain('border-[var(--text-primary)]');
+        expect(chosen.className).toContain('border-[var(--ui-text)]');
         expect(chosen.className).not.toContain('#10B981');
         // The ring dot is decoration: aria-checked already says it.
         expect(chosen.querySelector('[aria-hidden="true"]')).not.toBeNull();
         for (const other of screen.getAllByRole('radio').filter(r => r !== chosen)) {
-            expect(other.className).toContain('border-[var(--border-default)]');
+            expect(other.className).toContain('border-[var(--ui-border)]');
         }
     });
 
-    it('draws the default tint look from theme tokens, never a status colour', () => {
+    it('draws the default tint look as ui/Card does, from kit tokens, never a status colour or a shadow', () => {
         setup();
         const chosen = screen.getByRole('radio', { name: /Block the message/ });
         expect(chosen).toHaveAttribute('aria-checked', 'true');
-        expect(chosen.className).toContain('bg-[var(--item-active-bg)]');
-        expect(chosen.className).toContain('border-[var(--text-primary)]');
+        expect(chosen.className).toContain('bg-[var(--ui-bg-subtle)]');
+        expect(chosen.className).toContain('border-[var(--ui-text)]');
+        expect(chosen.className).toContain('rounded-[var(--ui-radius-lg)]');
         for (const radio of screen.getAllByRole('radio')) {
-            expect(radio.className).not.toMatch(/#10B981|rgba\(16,185,129|emerald/i);
+            expect(radio.className).not.toMatch(/#10B981|rgba\(16,185,129|emerald|shadow/i);
         }
         const other = screen.getByRole('radio', { name: /Ask each time/ });
-        expect(other.className).toContain('border-[var(--border-default)]');
-        expect(other.className).not.toContain('bg-[var(--item-active-bg)]');
+        expect(other.className).toContain('border-[var(--ui-border)]');
+        expect(other.className).not.toContain('bg-[var(--ui-bg-subtle)]');
     });
 
     it('puts a locked notice under the card, not inside it', () => {
