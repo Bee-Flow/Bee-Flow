@@ -1,13 +1,11 @@
 import { Wrench, MessageSquare, FileText } from 'lucide-react';
-import React from 'react';
 import { daysUntilMarkingDeadline, MARKING_DEADLINE, ART50_IN_FORCE } from '../ladderOutcome';
 import { type TranslateParams } from '@/hooks/useTranslation';
-import { TONES } from '@/components/shared/statusTone';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { formatCalDate } from '../../shared/calendarMath';
 import type { LadderAssessment, LadderSignals } from '../useAiActAssessment';
 import type { StepProps, SubCardProps, DisclosureCardProps, MarkingCardProps } from '../AiActLadderModal.types';
-
-export const tint = (raw: string, pct: number = 14) => `color-mix(in srgb, ${raw} ${pct}%, transparent)`;
 
 export function LadderModalViewStep2({ verdict, t, locale, signals, now, busy, data, enableMarking }: { verdict: { applies: boolean; articles: string[]; prohibited: boolean; highRisk: boolean; step1: { answered: boolean; ok: boolean; }; step2: { ok: boolean; failures: ("disclosure" | "marking")[]; checks: number; passed: number; }; step3: { answered: boolean; ok: boolean; }; outcomeCode: string; }; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; locale: string; signals: LadderSignals | null; now: string | number | Date | undefined; busy: string | null; data: Partial<{ loading: boolean; error: Error | null; absent: boolean; assessment: LadderAssessment | null; signals: LadderSignals | null; signalsSource: string | null; reload: () => Promise<void>; refetchSignals: () => Promise<LadderSignals | null>; save: (answers: { art5: { answer: string | null; practices: string[]; }; art50: { interacts: boolean | null; disclosure: boolean | null; generates: boolean | null; marking: boolean | null; }; annex_iii: { answer: string | null; category: string | null; domains: { [x: string]: string | null | undefined; }; }; }) => Promise<LadderAssessment | null>; enableMarking: () => Promise<void>; }> | null | undefined; enableMarking: () => Promise<void>; }) {
     return <Step
@@ -34,10 +32,17 @@ function step2State(step2: { ok: boolean; failures: string[]; checks: number; pa
     return 'open';
 }
 
-const DISC: Readonly<Record<string, React.CSSProperties>> = Object.freeze({
-    done: { background: tint(TONES.success.raw), color: TONES.success.ink, border: `1px solid ${TONES.success.raw}` },
-    failing: { background: tint(TONES.error.raw), color: TONES.error.ink, border: `1px solid ${TONES.error.raw}` },
-    open: { background: 'var(--bg-tertiary)', color: 'var(--text-tertiary)', border: '1px solid var(--border-default)' },
+/** The step number's disc per state: a status tint from the theme tokens, literal classes only. */
+const DISC: Readonly<Record<string, string>> = Object.freeze({
+    done: 'border-[var(--ui-success)] bg-[var(--ui-success-soft)] text-[var(--success-ink)]',
+    failing: 'border-[var(--ui-danger)] bg-[var(--ui-danger-soft)] text-[var(--error-ink)]',
+    open: 'border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
+});
+
+const VERDICT_INK: Readonly<Record<string, string>> = Object.freeze({
+    done: 'text-[var(--success-ink)]',
+    failing: 'text-[var(--error-ink)]',
+    open: 'text-[var(--ui-text-muted)]',
 });
 
 export function Step({ n, state, title, meta, verdict, children, testId }: StepProps) {
@@ -45,8 +50,7 @@ export function Step({ n, state, title, meta, verdict, children, testId }: StepP
         <section data-testid={testId} data-state={state} className="flex gap-3">
             <span
                 data-testid={`${testId}-disc`}
-                className="inline-flex items-center justify-center shrink-0 rounded-full text-[12px] font-semibold"
-                style={{ width: 26, height: 26, ...DISC[state] }}
+                className={cx('inline-flex size-[26px] shrink-0 items-center justify-center rounded-full border font-semibold', TEXT_SM, DISC[state] ?? DISC.open)}
                 aria-hidden="true"
             >
                 {n}
@@ -54,14 +58,13 @@ export function Step({ n, state, title, meta, verdict, children, testId }: StepP
             <div className="flex-1 min-w-0">
                 <div className="flex items-baseline justify-between gap-3 flex-wrap">
                     <div className="min-w-0">
-                        <div className="text-[13px] font-semibold text-[var(--text-primary)]">{title}</div>
-                        {meta && <div className="text-[11px] text-[var(--text-tertiary)]">{meta}</div>}
+                        <div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{title}</div>
+                        {meta && <div className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>{meta}</div>}
                     </div>
                     {verdict && (
                         <span
                             data-testid={`${testId}-verdict`}
-                            className="text-[12px] font-semibold"
-                            style={{ color: state === 'failing' ? TONES.error.ink : state === 'done' ? TONES.success.ink : 'var(--text-secondary)' }}
+                            className={cx('font-semibold', TEXT_SM, VERDICT_INK[state] ?? VERDICT_INK.open)}
                         >
                             {verdict}
                         </span>
@@ -73,21 +76,27 @@ export function Step({ n, state, title, meta, verdict, children, testId }: StepP
     );
 }
 
-function toneStyle(tone: string) {
-    if (tone === 'success') return { borderColor: TONES.success.raw };
-    if (tone === 'error') return { borderColor: TONES.error.raw, background: tint(TONES.error.raw, 6) };
-    return { borderColor: 'var(--border-default)' };
-}
+/** A sub-card per tone: a border, plus a tint when something is missing. */
+const CARD: Readonly<Record<string, string>> = Object.freeze({
+    success: 'border-[var(--ui-success)]',
+    error: 'border-[var(--ui-danger)] bg-[var(--ui-danger-soft)]',
+    neutral: 'border-[var(--ui-border)]',
+});
+
+const CARD_INK: Readonly<Record<string, string>> = Object.freeze({
+    success: 'text-[var(--success-ink)]',
+    error: 'text-[var(--error-ink)]',
+    neutral: 'text-[var(--ui-text)]',
+});
 
 function SubCard({ icon: Icon, tone, title, detail, children, testId }: SubCardProps) {
-    const inkColor = tone === 'success' ? TONES.success.ink : tone === 'error' ? TONES.error.ink : 'var(--text-secondary)';
     return (
-        <div data-testid={testId} data-tone={tone} className="rounded-lg border px-3 py-2.5 flex flex-col gap-1.5" style={toneStyle(tone)}>
-            <div className="flex items-center gap-2 text-[12px] font-semibold" style={{ color: inkColor }}>
-                <Icon size={13} aria-hidden="true" />
+        <div data-testid={testId} data-tone={tone} className={cx('flex flex-col gap-1.5 rounded-[var(--ui-radius-md)] border px-3 py-2.5', CARD[tone] ?? CARD.neutral)}>
+            <div className={cx('flex items-center gap-2 font-semibold', TEXT_MD, CARD_INK[tone] ?? CARD_INK.neutral)}>
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
                 <span>{title}</span>
             </div>
-            {detail && <div className="text-[11px] text-[var(--text-secondary)]">{detail}</div>}
+            {detail && <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{detail}</div>}
             {children}
         </div>
     );
@@ -156,16 +165,17 @@ function MarkingCard({ signals, t, locale, now, busy, onEnable }: MarkingCardPro
             detail={`${t('compliance.ladder_marking_detail', 'AI text in a generated document without a marking')} · ${deadlineLine}`}
         >
             {onEnable && (
-                <button
-                    type="button"
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={Wrench}
                     data-testid="ladder-enable-marking"
                     onClick={onEnable}
                     disabled={busy}
-                    className="self-start inline-flex items-center gap-1.5 text-[12px] font-medium px-2.5 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] hover:bg-[var(--bg-secondary)] disabled:opacity-50 transition"
+                    className="self-start"
                 >
-                    <Wrench size={12} aria-hidden="true" />
                     {t('compliance.ladder_enable_marking', 'Enable marking')}
-                </button>
+                </Button>
             )}
         </SubCard>
     );
