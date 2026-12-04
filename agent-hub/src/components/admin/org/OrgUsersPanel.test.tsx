@@ -501,7 +501,7 @@ describe('OrgUsersPanel — per-user AI cost', () => {
 describe('OrgUsersPanel — sections', () => {
     it('renders three tabs for a normal org, as a tab list with the current one selected', async () => {
         await renderPanel();
-        const tabs = within(screen.getByRole('tablist', { name: 'Users & Groups' })).getAllByRole('tab');
+        const tabs = within(screen.getByRole('tablist', { name: 'People' })).getAllByRole('tab');
         expect(tabs.map(el => el.textContent)).toEqual(['Users2', 'Groups2', 'Roles6']);
         expect(screen.getByRole('tab', { name: /^Users/ })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByRole('tab', { name: /^Groups/ })).toHaveAttribute('aria-selected', 'false');

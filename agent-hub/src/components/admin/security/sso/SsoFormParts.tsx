@@ -110,7 +110,7 @@ export function SetupInstructions({ children }: { children: ReactNode }) {
     const { t } = useTranslation();
     return (
         <section className={CARD}>
-            <h3 className={cx(SECTION_HEADING, 'mb-2')}>{t('admin_security.sso_setup_title', '📋 Setup Instructions')}</h3>
+            <h3 className={cx(SECTION_HEADING, 'mb-2')}>{t('admin_security.sso_setup_title', 'Setup Instructions')}</h3>
             <ol className={cx('m-0 list-inside list-decimal space-y-1.5 p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {children}
             </ol>

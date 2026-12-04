@@ -198,7 +198,7 @@ function DefaultsGroup({ agentSearchDefaults: d, setAgentSearchDefaults: set, sa
                     </div>
                 </SettingRow>
                 <SettingRow
-                    label={t('integ.search_web_mode', '🌐 Web Mode')}
+                    label={t('integ.search_web_mode', 'Web Mode')}
                     hint={t('integ.search_full_page_content_reranking', '— full page content + reranking')}
                     expanded={(
                         <FieldGrid>
@@ -212,7 +212,7 @@ function DefaultsGroup({ agentSearchDefaults: d, setAgentSearchDefaults: set, sa
                     )}
                 />
                 <SettingRow
-                    label={t('integ.search_web_fast_mode', '⚡ Web Fast Mode')}
+                    label={t('integ.search_web_fast_mode', 'Web Fast Mode')}
                     hint={t('integ.search_snippets_ai_synthesis', '— snippets + AI synthesis')}
                     expanded={(
                         <FieldGrid>
