@@ -9,6 +9,7 @@
  *   replace_pages, insert_pages, …         on a PDF, a run of page operations goes to ./pdfPages.mts as one list (one
  *                                          load, one save); `deps.pdfSource` reads an operation's `source`, and
  *                                          `pdfPages` says which pages replace_pages took out and put in
+ *   replace_text                           on a PDF, a short run of text changed where it stands (./pdfText.mts)
  *
  * Signed files, one rule for every format: an edit of a signed package is refused unless
  * `acknowledge` holds "signature_removed"; with it the signature parts are dropped first
@@ -22,6 +23,7 @@
  */
 import { findMaskedToken } from '../privacy/maskedTokens.mts';
 import { applyPdfPageOps, PDF_PAGE_OPERATIONS, PdfPageError, pdfPageLimits, PdfSourceError, type LoadPdfSource, type PageTrack } from './pdfPages.mts';
+import { replacePdfText } from './pdfText.mts';
 import { SIGNATURE_REMOVED, SIGNED_REFUSAL } from './ooxml/docx/signature.mts';
 import { isOfficeFileError } from './ooxml/errors.mts';
 import { exceeds } from './ooxml/limits.mts';
@@ -229,7 +231,15 @@ async function applyPdfOp(op: Operation, i: number, w: Working, deps: EditDeps):
         if (r.bytes !== w.bytes && r.removed.length) w.take(r.bytes);
         return [];
     }
-    return [{ i, message: `Operation ${i}: a PDF's pages are changed with replace_pages, insert_pages, delete_pages, move_pages or rotate_pages, its properties with set_properties or remove_personal_info; "${op.op}" is none of these. To change what a page says or looks like, make that page as a designed document and replace_pages it in.` }];
+    if (op.op === 'replace_text') {
+        const r = await replacePdfText(w.bytes, op, i);
+        w.applied.push({ i, op: op.op, summary: r.summary });
+        w.warn(r.warnings);
+        w.after.push(...r.after);
+        w.take(r.bytes);
+        return [];
+    }
+    return [{ i, message: `Operation ${i}: a PDF's text is changed in place with replace_text, its pages with replace_pages, insert_pages, delete_pages, move_pages or rotate_pages, its properties with set_properties or remove_personal_info; "${op.op}" is none of these. To change more of a page than a short run of text, make that page as a designed document and replace_pages it in.` }];
 }
 
 /** No source can be read in this call (the caller gave no reader). */
