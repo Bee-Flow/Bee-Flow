@@ -10,7 +10,7 @@ import { finalizeStreaming, openTurn, useAbortOnUnmount, usePatchAssistant } fro
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { studioAppsApi } from '../components/admin/Studio/AppStudio/studioAppsApi';
 import type { AppBuilderSendOptions, BuilderToolDraft, AppBuilderStreamDeps, ReviewQuestion, UseAppBuilderStreamOptions } from './appBuilderStream/types';
-import { applyBuilderSnapshot, parseSendArgs, startBuilderAction } from './appBuilderStream/session';
+import { applyBuilderSnapshot, parseSendArgs, restoreUnbuiltPlan, startBuilderAction } from './appBuilderStream/session';
 import { runBuilderTurn } from '../api/turn';
 import type { RunTurnParams } from '../api/turn';
 import { logger } from '../utils/logger';
@@ -246,9 +246,8 @@ export default function useAppBuilderStream({
             onErrorRef.current?.(msg, code);
         };
 
-        draftLandedRef.current = false;
         startBuilderAction({
-            lastToolCallRef, phasesTotalRef, setRunning, setLastValidation, setPendingPlan, setReviewQuestions,
+            draftLandedRef, lastToolCallRef, phasesTotalRef, setRunning, setLastValidation, setPendingPlan, setReviewQuestions,
             setPhases, setCheckpoints, setContinuation, setTurn, setToolDraft, setMessages,
         }, parsed);
 
@@ -281,13 +280,7 @@ export default function useAppBuilderStream({
             turnOptions = { continueToken: cont.token, context: options.context, modelTier: options.modelTier };
         }
 
-        // The start of an approval cleared the plan card; a failed one that
-        // built nothing gives it back (edits included) so the user can approve
-        // again instead of facing an empty pane.
-        if (sawError && isApproval && !draftLandedRef.current && options.plan) {
-            const approved = options.plan as { planId?: unknown; plan?: unknown };
-            setPendingPlan({ planId: approved.planId, plan: approved.plan });
-        }
+        restoreUnbuiltPlan({ failed: sawError, draftLanded: draftLandedRef.current, parsed, setPendingPlan });
         setRunning(false);
         setContinuation(null);
         setToolDraft(null);

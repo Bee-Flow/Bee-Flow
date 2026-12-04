@@ -271,8 +271,12 @@ describe('InspectorPanel — drafts stay with the node they were typed for', () 
         const definition = structuredClone(KITCHEN_SINK);
         definition.screens[0].sections[0].children.push(timeline('cmp_tla', 10), timeline('cmp_tlb', 20));
         const onCommit = vi.fn();
-        let dispatch;
-        const Grab = () => { dispatch = useAppEditor().dispatch; return null; };
+        const store = { dispatch: null };
+        const Grab = () => {
+            const { dispatch } = useAppEditor();
+            useEffect(() => { store.dispatch = dispatch; });
+            return null;
+        };
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         client.setQueryData(['studio-apps', 'catalog'], CATALOG);
         const { container } = render(
@@ -284,14 +288,14 @@ describe('InspectorPanel — drafts stay with the node they were typed for', () 
             </QueryClientProvider>,
         );
         await act(async () => {});
-        act(() => dispatch({ type: 'select_node', nodeId: 'cmp_tla' }));
+        act(() => store.dispatch({ type: 'select_node', nodeId: 'cmp_tla' }));
         await act(async () => {});
         const box = () => container.querySelector('input[type="number"]');
         await user.clear(box());
         expect(box().value).toBe('');
 
         // The canvas moves the selection on pointerdown, before any blur.
-        act(() => dispatch({ type: 'select_node', nodeId: 'cmp_tlb' }));
+        act(() => store.dispatch({ type: 'select_node', nodeId: 'cmp_tlb' }));
         await act(async () => {});
 
         // B shows its own value, not A's empty draft…

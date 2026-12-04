@@ -41,9 +41,9 @@ const box: StyleKnobHandler = {
         },
     },
     node: applyBoxKnobs,
-    // A section lists the knobs of this group that make sense on a band (sectionStyle.mjs; not
-    // opacity), and they translate exactly as on a node's cell.
-    section: applyBoxKnobs,
+    // A section lists the knobs of this group that make sense on a band (sectionStyle.mjs), and
+    // they translate exactly as on a node's cell. Opacity is not one of them, so it is not read.
+    section: (s, style) => applyBoxKnobs({ ...s, opacity: undefined }, style),
 };
 
 export default box;

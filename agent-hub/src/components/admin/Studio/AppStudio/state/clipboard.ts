@@ -19,7 +19,8 @@
  */
 
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
-import { collectIds, deepClone, findNode, insertNode, reIdSubtree, subtreeIds, withoutUnknownActions } from './definitionOps';
+import { collectIds, deepClone, findNode, insertNode, reIdSubtree, subtreeIds } from './definitionOps';
+import { withoutUnknownActions } from './nodeActionRefs';
 
 export const CLIPBOARD_KIND = 'appstudio/nodes';
 

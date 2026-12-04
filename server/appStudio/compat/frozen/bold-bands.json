@@ -1,0 +1,56 @@
+{
+  "corpus": "bold-bands",
+  "canonical": {
+    "sha256": "30284e74462395db61c844e662266dbf09f888e3113343481288eff7cda2f22b",
+    "bytes": 4372,
+    "inputIsCanonical": true,
+    "idempotent": true,
+    "keys": [
+      "schemaVersion",
+      "meta",
+      "theme",
+      "roles",
+      "screens",
+      "actions",
+      "homeScreenId"
+    ],
+    "parts": {
+      "schemaVersion": "4e07408562bedb8b",
+      "meta": "205ad274ca19b417",
+      "theme": "5d7eeb0111b89897",
+      "roles": "4f53cda18c2baa0c",
+      "screens[0] scr_bands01": "073da497be125049",
+      "homeScreenId": "60de69e7344500c5"
+    }
+  },
+  "schemaVersion": {
+    "stored": 3,
+    "canonical": 3
+  },
+  "validation": {
+    "strict": {
+      "errors": [],
+      "warnings": [
+        "component.control_inert @ screens[0].sections[0].children[0].children[0]",
+        "component.control_inert @ screens[0].sections[0].children[0].children[1]",
+        "component.control_inert @ screens[0].sections[1].children[1]",
+        "component.control_inert @ screens[0].sections[2].children[1]",
+        "style.low_contrast @ screens[0].sections[5].style.backgroundColor"
+      ]
+    },
+    "save": {
+      "errors": [],
+      "warnings": [
+        "component.control_inert @ screens[0].sections[0].children[0].children[0]",
+        "component.control_inert @ screens[0].sections[0].children[0].children[1]",
+        "component.control_inert @ screens[0].sections[1].children[1]",
+        "component.control_inert @ screens[0].sections[2].children[1]",
+        "style.low_contrast @ screens[0].sections[5].style.backgroundColor"
+      ]
+    }
+  },
+  "ordinals": {
+    "stored": {},
+    "canonical": "same as stored"
+  }
+}

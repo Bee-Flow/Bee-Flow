@@ -33,45 +33,17 @@ interface TurnControlInputs {
     selectedNodeIds: Set<string>;
 }
 
+type FlushResult = Awaited<ReturnType<NonNullable<EditorChrome['flush']>>>;
+
 /**
- * Starting AI turns: a typed message, an idea, a per-issue Fix, a
- * plan approval, "Try again" and a host's auto-sent brief all go through the
- * SAME streamLock/flush/commitTurn flow.
+ * The gate every turn passes: save the pending local edit, then lock the
+ * canvas and run.
  */
-export function useTurnControls({
-    busy, send, tierForSend, modeOptions, autoSend, messageCount, pendingPlan, dispatch, setStarting, beginTurn,
-    definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds,
-}: TurnControlInputs) {
+function useLockedStart({ dispatch, setStarting, beginTurn, chromeRef }: Pick<TurnControlInputs, 'dispatch' | 'setStarting' | 'beginTurn' | 'chromeRef'>) {
     const { t } = useTranslation();
-    // For retry-after-error: a typed turn re-sends its text, an approval
-    // re-approves the SAME (edited) plan — re-sending the original text would
-    // run the wrong turn and propose a fresh plan.
-    const lastTurnRef = useRef<
-        | { kind: 'turn'; text: string; extraContext: unknown; sendOptions: AppBuilderSendOptions | undefined }
-        | { kind: 'approval'; planId: unknown; editedPlan: unknown }
-        | null
-    >(null);
     // Bumped whenever a pending start is cancelled (Stop during the pre-turn
     // flush), so a flush that resolves afterwards knows it was called off.
     const startGenRef = useRef(0);
-
-    // Refs so startTurn reads the LIVE selection without re-binding every chip.
-    const selectionRef = useRef({ selectedNodeId, selectedNodeIds });
-    useEffect(() => { selectionRef.current = { selectedNodeId, selectedNodeIds }; });
-
-    // The editor's current focus (selection / screen / bound table), merged
-    // with any `extraContext` override (e.g. a per-issue Fix targeting a node).
-    const buildContext = useCallback((extraContext?: unknown) => {
-        const def = definitionRef.current;
-        const { selectedNodeId: anchor, selectedNodeIds: ids } = selectionRef.current;
-        const idList = ids instanceof Set ? [...ids] : [];
-        return {
-            screenId: screenIdRef.current,
-            selectedNodeIds: idList,
-            boundTableId: boundTableIdFor(def, anchor || idList[idList.length - 1] || null),
-            ...(extraContext && typeof extraContext === 'object' ? extraContext : {}),
-        };
-    }, [definitionRef, screenIdRef]);
 
     // Persist any pending local edit BEFORE the AI reads the app, then lock and
     // fire `run`. The builder reads the definition from the DB, and locking
@@ -86,7 +58,7 @@ export function useTurnControls({
     const lockAndRun = useCallback(async (run: () => void): Promise<boolean> => {
         setStarting(true);
         const gen = startGenRef.current;
-        let flushed: Awaited<ReturnType<NonNullable<EditorChrome['flush']>>> = null;
+        let flushed: FlushResult = null;
         try {
             flushed = await chromeRef.current?.flush?.();
         } catch {
@@ -112,6 +84,46 @@ export function useTurnControls({
         startGenRef.current += 1;
         setStarting(false);
     }, [setStarting]);
+
+    return { lockAndRun, cancelStart };
+}
+
+/**
+ * Starting AI turns: a typed message, an idea, a per-issue Fix, a
+ * plan approval, "Try again" and a host's auto-sent brief all go through the
+ * SAME streamLock/flush/commitTurn flow.
+ */
+export function useTurnControls({
+    busy, send, tierForSend, modeOptions, autoSend, messageCount, pendingPlan, dispatch, setStarting, beginTurn,
+    definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds,
+}: TurnControlInputs) {
+    const { lockAndRun, cancelStart } = useLockedStart({ dispatch, setStarting, beginTurn, chromeRef });
+    // For retry-after-error: a typed turn re-sends its text, an approval
+    // re-approves the SAME (edited) plan — re-sending the original text would
+    // run the wrong turn and propose a fresh plan.
+    const lastTurnRef = useRef<
+        | { kind: 'turn'; text: string; extraContext: unknown; sendOptions: AppBuilderSendOptions | undefined }
+        | { kind: 'approval'; planId: unknown; editedPlan: unknown }
+        | null
+    >(null);
+
+    // Refs so startTurn reads the LIVE selection without re-binding every chip.
+    const selectionRef = useRef({ selectedNodeId, selectedNodeIds });
+    useEffect(() => { selectionRef.current = { selectedNodeId, selectedNodeIds }; });
+
+    // The editor's current focus (selection / screen / bound table), merged
+    // with any `extraContext` override (e.g. a per-issue Fix targeting a node).
+    const buildContext = useCallback((extraContext?: unknown) => {
+        const def = definitionRef.current;
+        const { selectedNodeId: anchor, selectedNodeIds: ids } = selectionRef.current;
+        const idList = ids instanceof Set ? [...ids] : [];
+        return {
+            screenId: screenIdRef.current,
+            selectedNodeIds: idList,
+            boundTableId: boundTableIdFor(def, anchor || idList[idList.length - 1] || null),
+            ...(extraContext && typeof extraContext === 'object' ? extraContext : {}),
+        };
+    }, [definitionRef, screenIdRef]);
 
     /**
      * Start one AI turn with `text`, threading editor focus as context.

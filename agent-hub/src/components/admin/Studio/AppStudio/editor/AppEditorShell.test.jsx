@@ -3,6 +3,7 @@ import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import toast from '@/components/shared/Toast';
 
 // The component palette reads the session-cached component catalog for its
 // per-card descriptions, so the shell needs the QueryClient it always has
@@ -38,7 +39,6 @@ import { useEditorChrome } from './EditorChromeContext';
 import { useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
-import toast from '@/components/shared/Toast';
 
 const app = {
     id: 'app-1',

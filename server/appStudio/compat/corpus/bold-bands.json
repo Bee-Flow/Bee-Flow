@@ -1,0 +1,390 @@
+{
+  "about": {
+    "source": "hand-made for the bold bands: background primary and contrast on sections and a container, the page_header look spotlight, and the box and backdrop knobs on sections",
+    "captured": "2026-12-04"
+  },
+  "definition": {
+    "schemaVersion": 3,
+    "meta": {
+      "name": "Bold bands",
+      "description": "Primary and contrast bands, a spotlight header, section box and backdrop knobs.",
+      "icon": "Sparkles"
+    },
+    "theme": {
+      "primary": "#0F766E",
+      "radius": "md",
+      "density": "comfortable",
+      "fontScale": "md",
+      "appearance": "auto"
+    },
+    "roles": [],
+    "screens": [
+      {
+        "id": "scr_bands01",
+        "name": "Bands",
+        "icon": "Sparkles",
+        "showInNav": true,
+        "maxWidth": "wide",
+        "sections": [
+          {
+            "id": "sec_bands01",
+            "style": {
+              "padding": 0,
+              "gap": 3,
+              "background": "none",
+              "marginBottom": 4
+            },
+            "children": [
+              {
+                "id": "cmp_bands01",
+                "type": "page_header",
+                "props": {
+                  "title": "Quarterly review",
+                  "subtitle": "Revenue, risks and decisions.",
+                  "titleFrom": {
+                    "kind": "static",
+                    "value": null
+                  },
+                  "subtitleFrom": {
+                    "kind": "static",
+                    "value": null
+                  },
+                  "tagsFrom": {
+                    "kind": "static",
+                    "value": null
+                  },
+                  "icon": "Rocket",
+                  "showDivider": true,
+                  "look": "spotlight"
+                },
+                "style": {
+                  "span": 12,
+                  "gap": 3,
+                  "padding": 0
+                },
+                "visible": true,
+                "children": [
+                  {
+                    "id": "cmp_bands02",
+                    "type": "button",
+                    "props": {
+                      "label": "Open the report",
+                      "variant": "primary",
+                      "iconLeft": null,
+                      "role": "button",
+                      "disabledWhen": null
+                    },
+                    "style": {
+                      "span": 3
+                    },
+                    "visible": true
+                  },
+                  {
+                    "id": "cmp_bands03",
+                    "type": "button",
+                    "props": {
+                      "label": "Share",
+                      "variant": "secondary",
+                      "iconLeft": null,
+                      "role": "button",
+                      "disabledWhen": null
+                    },
+                    "style": {
+                      "span": 3
+                    },
+                    "visible": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec_bands02",
+            "style": {
+              "padding": 6,
+              "gap": 4,
+              "background": "primary"
+            },
+            "children": [
+              {
+                "id": "cmp_bands04",
+                "type": "heading",
+                "props": {
+                  "text": "A primary band",
+                  "level": 2,
+                  "accent": "none"
+                },
+                "style": {
+                  "span": 9
+                },
+                "visible": true
+              },
+              {
+                "id": "cmp_bands05",
+                "type": "button",
+                "props": {
+                  "label": "Start",
+                  "variant": "primary",
+                  "iconLeft": null,
+                  "role": "button",
+                  "disabledWhen": null
+                },
+                "style": {
+                  "span": 3
+                },
+                "visible": true
+              },
+              {
+                "id": "cmp_bands06",
+                "type": "text",
+                "props": {
+                  "text": "Text on the band.",
+                  "muted": true
+                },
+                "style": {
+                  "span": 12
+                },
+                "visible": true
+              },
+              {
+                "id": "cmp_bands07",
+                "type": "stat",
+                "props": {
+                  "label": "Revenue",
+                  "value": {
+                    "kind": "static",
+                    "value": "1.2M"
+                  },
+                  "caption": "this quarter",
+                  "captionSegments": [],
+                  "icon": null,
+                  "delta": {
+                    "kind": "static",
+                    "value": null
+                  },
+                  "deltaFormat": "number",
+                  "trend": {
+                    "kind": "static",
+                    "value": null
+                  },
+                  "positiveIsGood": true,
+                  "look": "plain"
+                },
+                "style": {
+                  "span": 4
+                },
+                "visible": true
+              },
+              {
+                "id": "cmp_bands08",
+                "type": "stat",
+                "props": {
+                  "label": "Tickets",
+                  "value": {
+                    "kind": "static",
+                    "value": "38"
+                  },
+                  "caption": "5 overdue",
+                  "captionSegments": [],
+                  "icon": null,
+                  "delta": {
+                    "kind": "static",
+                    "value": null
+                  },
+                  "deltaFormat": "number",
+                  "trend": {
+                    "kind": "static",
+                    "value": null
+                  },
+                  "positiveIsGood": true,
+                  "look": "tile"
+                },
+                "style": {
+                  "span": 4
+                },
+                "visible": true
+              },
+              {
+                "id": "cmp_bands09",
+                "type": "card",
+                "props": {
+                  "title": "A card",
+                  "description": "On the band.",
+                  "look": "default"
+                },
+                "style": {
+                  "span": 4,
+                  "padding": 4,
+                  "gap": 2,
+                  "background": "surface"
+                },
+                "visible": true,
+                "children": [
+                  {
+                    "id": "cmp_bands10",
+                    "type": "text",
+                    "props": {
+                      "text": "Inside the card.",
+                      "muted": true
+                    },
+                    "style": {
+                      "span": 12
+                    },
+                    "visible": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec_bands03",
+            "style": {
+              "padding": 6,
+              "gap": 4,
+              "background": "contrast"
+            },
+            "children": [
+              {
+                "id": "cmp_bands11",
+                "type": "heading",
+                "props": {
+                  "text": "A contrast band",
+                  "level": 2,
+                  "accent": "none"
+                },
+                "style": {
+                  "span": 12
+                },
+                "visible": true
+              },
+              {
+                "id": "cmp_bands12",
+                "type": "button",
+                "props": {
+                  "label": "Ghost",
+                  "variant": "ghost",
+                  "iconLeft": null,
+                  "role": "button",
+                  "disabledWhen": null
+                },
+                "style": {
+                  "span": 3
+                },
+                "visible": true
+              },
+              {
+                "id": "cmp_bands13",
+                "type": "container",
+                "props": {
+                  "look": "plain"
+                },
+                "style": {
+                  "span": 6,
+                  "gap": 2,
+                  "padding": 4,
+                  "background": "primary"
+                },
+                "visible": true,
+                "children": [
+                  {
+                    "id": "cmp_bands14",
+                    "type": "text",
+                    "props": {
+                      "text": "A primary box in the contrast band.",
+                      "muted": true
+                    },
+                    "style": {
+                      "span": 12
+                    },
+                    "visible": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec_bands04",
+            "style": {
+              "padding": 5,
+              "gap": 3,
+              "background": "none",
+              "marginTop": 2,
+              "shadow": "md",
+              "borderWidth": 3,
+              "borderSides": "top",
+              "borderColor": "primary",
+              "backgroundColor": "primary"
+            },
+            "children": [
+              {
+                "id": "cmp_bands15",
+                "type": "heading",
+                "props": {
+                  "text": "Fill, shadow and an accent rule",
+                  "level": 3,
+                  "accent": "none"
+                },
+                "style": {
+                  "span": 12
+                },
+                "visible": true
+              }
+            ]
+          },
+          {
+            "id": "sec_bands05",
+            "style": {
+              "padding": 6,
+              "gap": 3,
+              "background": "none",
+              "backgroundImage": "asset:bands_pic1",
+              "backgroundFit": "cover",
+              "backgroundOverlay": "dim"
+            },
+            "children": [
+              {
+                "id": "cmp_bands16",
+                "type": "heading",
+                "props": {
+                  "text": "A picture band",
+                  "level": 2,
+                  "accent": "none"
+                },
+                "style": {
+                  "span": 12,
+                  "color": "#ffffff"
+                },
+                "visible": true
+              }
+            ]
+          },
+          {
+            "id": "sec_bands06",
+            "style": {
+              "padding": 4,
+              "gap": 3,
+              "background": "primary",
+              "backgroundColor": "#fef3c7"
+            },
+            "children": [
+              {
+                "id": "cmp_bands17",
+                "type": "text",
+                "props": {
+                  "text": "A fill painted over the band keeps the theme colours.",
+                  "muted": true
+                },
+                "style": {
+                  "span": 12
+                },
+                "visible": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": {},
+    "homeScreenId": "scr_bands01"
+  }
+}

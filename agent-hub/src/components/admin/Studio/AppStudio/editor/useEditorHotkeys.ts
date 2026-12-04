@@ -4,7 +4,8 @@ import { getClipboard, hasClipboard, pasteNodes, serializeNodes, setClipboard } 
 import type { PasteTarget } from '../state/clipboard';
 import { useAppEditor } from '../state/AppEditorContext';
 import type { AppEditorValue } from '../state/appEditorState';
-import { duplicateNodes, findNode, moveNode, removeNode } from '../state/definitionOps';
+import { findNode, moveNode, removeNode } from '../state/definitionOps';
+import { duplicateNodes } from '../state/selectionOps';
 import { selectionRoots } from './nodeWrapper/nodeWrapperModel';
 
 interface HotkeyHandlers {

@@ -93,6 +93,8 @@ export function parseSendArgs(
 }
 
 export interface ActionStartSetters {
+    /** Whether a draft has landed in this action; reset here, set by the draft callback. */
+    draftLandedRef: MutableRefObject<boolean>;
     lastToolCallRef: MutableRefObject<unknown>;
     phasesTotalRef: MutableRefObject<number>;
     setRunning: Dispatch<SetStateAction<boolean>>;
@@ -110,6 +112,7 @@ export interface ActionStartSetters {
 /** A fresh user action: clean plan/phase/checkpoint slate, a new turn record, the user's bubble and a streaming assistant bubble. */
 export function startBuilderAction(s: ActionStartSetters, p: ParsedSend): void {
     const { options, message, isApproval, images } = p;
+    s.draftLandedRef.current = false;
     s.setRunning(true);
     s.setLastValidation(null);
     // A fresh user action starts a clean plan/phase/checkpoint slate. The
@@ -139,4 +142,17 @@ export function startBuilderAction(s: ActionStartSetters, p: ParsedSend): void {
         ...images.map((dataUrl) => ({ kind: 'image', dataUrl, caption: 'You attached this', fromUser: true })),
         { role: 'assistant' as const, content: '', thinkingParts: [], isStreaming: true },
     ]);
+}
+
+/**
+ * A plan approval clears the plan card when it starts. One that failed before
+ * any draft landed built nothing, so the card (edits included) comes back and
+ * the user can approve again instead of facing an empty pane.
+ */
+export function restoreUnbuiltPlan(
+    { failed, draftLanded, parsed, setPendingPlan }: { failed: boolean; draftLanded: boolean; parsed: ParsedSend; setPendingPlan: Dispatch<SetStateAction<unknown>> },
+): void {
+    if (!failed || draftLanded || !parsed.isApproval || !parsed.options.plan) return;
+    const approved = parsed.options.plan as { planId?: unknown; plan?: unknown };
+    setPendingPlan({ planId: approved.planId, plan: approved.plan });
 }

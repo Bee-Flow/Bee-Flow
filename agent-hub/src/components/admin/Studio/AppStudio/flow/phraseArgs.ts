@@ -50,7 +50,7 @@ export function plainText(value: unknown, max: number = PHRASE_TEXT_MAX): string
     if (typeof raw === 'number' && Number.isFinite(raw)) raw = String(raw);
     if (typeof raw !== 'string' || raw.includes('{') || raw.includes('}')) return '';
     const text = raw.replace(/\s+/g, ' ').trim();
-    return text.length > max ? `${text.slice(0, max)}…` : text;
+    return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
 }
 
 /** A pick for a kind whose wording only changes with one optional text: the named wording when there is text. */

@@ -33,9 +33,9 @@ vi.mock('@/utils/imageResize', async (importOriginal) => {
 });
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import toast from '@/components/shared/Toast';
 import { authFetch } from '@/utils/helpers';
 import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
-import toast from '@/components/shared/Toast';
 import { EditorChromeContext } from '../editor/EditorChromeContext';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';

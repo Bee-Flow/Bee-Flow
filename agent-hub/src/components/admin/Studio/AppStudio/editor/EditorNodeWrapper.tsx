@@ -16,7 +16,8 @@ import { getComponentEntry } from '../runtime/componentRegistry';
 import { GRID_CONTAINER_TYPES } from '../runtime/styleResolver';
 import { useRuntime } from '../runtime/RuntimeContext';
 import { useAppEditorState } from '../state/appEditorState';
-import { duplicateNode, duplicateNodes, removeNode } from '../state/definitionOps';
+import { duplicateNode, removeNode } from '../state/definitionOps';
+import { duplicateNodes } from '../state/selectionOps';
 
 /**
  * App Studio editor — the NodeWrapper the canvas hands to AppRenderer.

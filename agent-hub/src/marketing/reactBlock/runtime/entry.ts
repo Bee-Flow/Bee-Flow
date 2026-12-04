@@ -18,13 +18,19 @@
  * Messages (the parent accepts only those from its own frame):
  *   frame -> parent  { type: 'bf-react-resize', height }
  *                    { type: 'bf-react-error', message, stack? }
- *                    { type: 'bf-react-event', event, value }  sealed only: the component's emit()
+ *                    { type: 'bf-react-event', event, value, id }  sealed only: the component's emit()
  *   parent -> frame  { type: 'bf-react-props', props }  re-render, state kept
+ *                    { type: 'bf-react-result', id, ok }  sealed only: how an emit() ended
  *
  * Sealed (OPTS.sealed, App Studio's react_block): the document holds no props, so
  * nothing renders until the first `bf-react-props` arrives, and the component gets
  * one more prop, `emit(event, value)`, which posts a `bf-react-event`. The parent
  * decides what an event may do (only the block's declared events, size-capped).
+ * emit() returns a promise of `{ ok }` that the parent's `bf-react-result` for the
+ * same id settles: one boolean, never the action's data. It never rejects (a block
+ * that ignores it, as every block did before, sees no unhandled rejection) and
+ * settles `{ ok: false }` by itself after EMIT_TIMEOUT_MS, or at once when too many
+ * are still open, so a block never waits for ever.
  * Before the component's code runs, ./seal.ts takes away WebRTC and nested frames.
  *
  * Errors: render errors land in an error boundary; window errors and unhandled
@@ -51,6 +57,10 @@ declare global {
 const MAX_MESSAGE = 2000;
 const MAX_EVENT_NAME = 40;
 const MAX_STACK = 8000;
+/** An emit() the parent has not answered by then settles as not done. Long enough for a server step or an AI call. */
+const EMIT_TIMEOUT_MS = 120_000;
+/** At most this many emit() calls wait for an answer; one more settles `{ ok: false }` at once. */
+const MAX_PENDING_EMITS = 32;
 
 /** react/jsx-dev-runtime has no jsxDEV in a production build; the compiler never emits it, an author may import it. */
 const jsxDevRuntime = {
@@ -192,20 +202,50 @@ function asProps(value: unknown): Props {
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as Props) : {};
 }
 
-/** A sealed component's `emit(event, value)`: one message to the parent, which decides what it does. */
-function emit(event: unknown, value?: unknown): void {
-    if (typeof event !== 'string' || !event || event.length > MAX_EVENT_NAME) return;
-    try {
-        post({ type: 'bf-react-event', event, value: value === undefined ? null : value });
-    } catch (err) {
-        // A value that cannot be cloned (a function, a DOM node) never leaves the frame.
-        reportError(err);
-    }
+/** What a sealed component's emit() settles to. */
+interface EmitResult { ok: boolean }
+
+/**
+ * A sealed component's `emit(event, value)`: one message to the parent, which decides what it
+ * does, and a promise of whether the wired action ran to the end. The id only pairs the answer
+ * with its call; ids are never reused within a document.
+ */
+function createEmitter(): { emit: (event: unknown, value?: unknown) => Promise<EmitResult>; settle: (data: { id?: unknown; ok?: unknown }) => void } {
+    const pending = new Map<number, { resolve: (r: EmitResult) => void; timer: ReturnType<typeof setTimeout> }>();
+    let nextId = 1;
+    const finish = (id: number, ok: boolean) => {
+        const entry = pending.get(id);
+        if (!entry) return;
+        pending.delete(id);
+        clearTimeout(entry.timer);
+        entry.resolve({ ok });
+    };
+    const emit = (event: unknown, value?: unknown): Promise<EmitResult> => {
+        if (typeof event !== 'string' || !event || event.length > MAX_EVENT_NAME) return Promise.resolve({ ok: false });
+        if (pending.size >= MAX_PENDING_EMITS) return Promise.resolve({ ok: false });
+        const id = nextId;
+        nextId += 1;
+        return new Promise<EmitResult>((resolve) => {
+            pending.set(id, { resolve, timer: setTimeout(() => finish(id, false), EMIT_TIMEOUT_MS) });
+            try {
+                post({ type: 'bf-react-event', event, value: value === undefined ? null : value, id });
+            } catch (err) {
+                // A value that cannot be cloned (a function, a DOM node) never leaves the frame.
+                reportError(err);
+                finish(id, false);
+            }
+        });
+    };
+    const settle = (data: { id?: unknown; ok?: unknown }) => {
+        if (typeof data.id === 'number' && Number.isSafeInteger(data.id)) finish(data.id, data.ok === true);
+    };
+    return { emit, settle };
 }
 
 function mount(factory: Factory, initialProps: unknown, opts: MountOptions = {}): void {
     const mode: Mode = opts && opts.mode === 'editor' ? 'editor' : 'public';
     const sealed = Boolean(opts && opts.sealed);
+    const { emit, settle } = createEmitter();
     const withEmit = (value: unknown): Props => (sealed ? { ...asProps(value), emit } : asProps(value));
     // Before the component's code runs: what the frame's policy cannot cover (./seal.ts).
     if (sealed) sealWindow(window);
@@ -234,8 +274,13 @@ function mount(factory: Factory, initialProps: unknown, opts: MountOptions = {})
     };
     window.addEventListener('message', (e: MessageEvent) => {
         if (e.source !== window.parent) return;
-        const data = e.data as { type?: unknown; props?: unknown } | null;
-        if (!data || data.type !== 'bf-react-props') return;
+        const data = e.data as { type?: unknown; props?: unknown; id?: unknown; ok?: unknown } | null;
+        if (!data) return;
+        if (sealed && data.type === 'bf-react-result') {
+            settle(data);
+            return;
+        }
+        if (data.type !== 'bf-react-props') return;
         props = withEmit(data.props);
         ready = true;
         resetKey += 1;
