@@ -160,3 +160,19 @@ describe('a turn refused with an HTTP status', () => {
         expect(html).toMatchObject({ status: 413, serverMessage: null });
     });
 });
+
+describe('a turn closed at `done`', () => {
+    const memory = { isTestChat: true, memoryWriteEnabled: () => false };
+
+    it('is closed once: the stream ending later does not touch the busy state of a newer turn', () => {
+        const { state, deps } = harness([streaming('Answer')]);
+        const turn = newTurn({ sawDone: true });
+        finishStreamEnd(turn, deps, memory); // at `done`
+        expect(state.loading).toBe(false);
+        expect(state.messages[0].isStreaming).toBe(false);
+        state.loading = true; // the next turn started while the title was still pending
+        finishStreamEnd(turn, deps, memory); // the server closes the stream
+        finishWithError(new Error('socket closed'), turn, deps);
+        expect(state.loading).toBe(true);
+    });
+});

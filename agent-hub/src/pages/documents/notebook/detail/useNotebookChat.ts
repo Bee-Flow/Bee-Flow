@@ -26,6 +26,7 @@ import { useClearNotebookChat, useNotebookConversation, type ChatHistoryMessage 
 import type { NotebookEditorHandle } from './editorHandle';
 import useUnsentQuestion from '../hooks/useUnsentQuestion';
 import { logger } from '@/utils/logger';
+import useTranslation from '@/hooks/useTranslation';
 
 export interface SelectionPayload { text: string; from: number | null; to: number | null; action: string }
 
@@ -66,21 +67,24 @@ interface Options {
 const PREVIEW_CHARS = 300;
 const ACTIONS = ['rewrite', 'shorten', 'expand', 'ask'];
 
-/** The instruction for an editor action. Prompts stay in English on purpose: they are not interface text. */
-function actionPrompt(actionKey: string, selectedText: string, customQuery: string | undefined, askInPlace: boolean): string {
+/**
+ * What the chat bubble shows for an editor action. The instruction the model
+ * needs (change the selection in place) is added by the server from
+ * `notebookSelection.action`, so no internal prompt text lands in the chat.
+ */
+function actionMessage(
+    actionKey: string, selectedText: string, customQuery: string | undefined, askInPlace: boolean,
+    t: (key: string, fallback: string) => string,
+): string {
     const preview = selectedText.length > PREVIEW_CHARS ? `${selectedText.slice(0, PREVIEW_CHARS).trimEnd()}…` : selectedText;
     const quoted = `**Selected text:**\n> ${preview.split('\n').join('\n> ')}`;
     const question = customQuery || 'Analyze this text and provide insights.';
-    const prompts: Record<string, string> = {
-        rewrite: 'Rewrite the selected text. Use notebook_doc_replace to apply the change in place.',
-        shorten: 'Shorten the selected text. Use notebook_doc_replace to apply the change in place.',
-        expand: 'Expand the selected text with more detail. Use notebook_doc_replace to apply the change in place.',
-        ask: askInPlace
-            ? `${quoted}\n\nChange the selected text as asked: ${question}. Use notebook_doc_replace to apply the change in place. `
-                + 'If the question cannot be answered by changing the text, answer briefly instead.'
-            : `${quoted}\n\n${question}`,
-    };
-    return prompts[actionKey] || prompts.ask;
+    switch (actionKey) {
+        case 'rewrite': return t('doc_notebook_panel.user_rewrite', 'Rewrite');
+        case 'shorten': return t('doc_notebook_panel.user_shorten', 'Shorten');
+        case 'expand': return t('doc_notebook_panel.user_expand', 'Expand');
+        default: return askInPlace ? question : `${quoted}\n\n${question}`;
+    }
 }
 
 /** The last assistant message of the conversation. */
@@ -123,6 +127,7 @@ function useFollowEditorRun(
 export default function useNotebookChat({
     notebookId, selectedTier, editorRef, getDocument, getDocVersion, bound, onDocUpdate, onSourceAdded, askInPlace = false, onEditorRunEnd,
 }: Options) {
+    const { t } = useTranslation();
     const conversation = useNotebookConversation(notebookId);
     const clearChat = useClearNotebookChat(notebookId);
     const [locked, setLocked] = useState(false);
@@ -210,10 +215,10 @@ export default function useNotebookChat({
         };
         flushEditor();
         setEditorRun({ action, docUpdated: false, started: false });
-        void sendMessage(actionPrompt(actionKey, selectedText, customQuery ?? undefined, askInPlace));
+        void sendMessage(actionMessage(actionKey, selectedText, customQuery ?? undefined, askInPlace, t));
         // An instruction this page wrote, not a question of the person's to bring back.
         keeper.forget();
-    }, [sendMessage, flushEditor, isLoading, askInPlace, keeper]);
+    }, [sendMessage, flushEditor, isLoading, askInPlace, keeper, t]);
 
     /**
      * Put an answer into the document, through the editor so it is saved like

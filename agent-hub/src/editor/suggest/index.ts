@@ -78,8 +78,9 @@ function plainText(n: AstNode): string {
         }
         return s;
     }
+    // A table row reads as its cells side by side, the table as one row per line.
     const inner = kids(n).map(plainText).filter((t) => t !== '');
-    return inner.join('\n');
+    return inner.join(n.type === 'tableRow' ? ' | ' : '\n');
 }
 
 /** Same node types, attributes and normalised text, recursively. */
