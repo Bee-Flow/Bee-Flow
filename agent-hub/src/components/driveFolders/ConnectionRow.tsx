@@ -9,7 +9,7 @@ import { accessLabel, BADGE, ProviderGlyph, providerName } from './driveLook';
 import { ICON_ACTION } from './driveUi';
 
 /** Where the folder is, without a path (members are never sent one). */
-function whereText(t: TranslateFn, conn: DriveConnection, overview: DriveOverview): string {
+export function whereText(t: TranslateFn, conn: DriveConnection, overview: DriveOverview): string {
     const provider = providerName(t, conn.provider);
     if (conn.kind === 'own') return t('documents_drives.mine.where_own', { provider });
     const location = overview.providers[conn.provider]?.locations.find((l) => l.id === conn.locationId);
@@ -17,7 +17,7 @@ function whereText(t: TranslateFn, conn: DriveConnection, overview: DriveOvervie
 }
 
 /** The state of a connection: usable, or the one reason it is not. */
-function stateOf(conn: DriveConnection, reauth: boolean): 'ok' | 'locked' | 'reauth' | DriveConnection['status'] {
+export function stateOf(conn: DriveConnection, reauth: boolean): 'ok' | 'locked' | 'reauth' | DriveConnection['status'] {
     if (conn.locked) return 'locked';
     if (conn.status !== 'ok') return conn.status;
     return reauth ? 'reauth' : 'ok';

@@ -65,6 +65,7 @@ export interface LibraryRow {
     projectId?: string | null;
     updatedBy?: string | null;
     updatedAt?: string;
+    createdAt?: string;
     archived?: boolean;
     /** A template a Solution stage manages: the server refuses its archive, so the library offers no archive or selection. */
     managed?: boolean;
@@ -90,6 +91,8 @@ export interface LibraryFilters {
     files?: '1';
     /** One family of files and Bee Flow kinds (word, excel, powerpoint, pdf, picture). */
     family?: string;
+    /** Only what changed at or after this moment (an ISO time): the period of the overview. */
+    updatedAfter?: string;
     offset: number;
     limit: number;
     archived?: boolean;

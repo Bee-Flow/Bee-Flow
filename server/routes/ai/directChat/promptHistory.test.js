@@ -83,3 +83,19 @@ test('an answer that lost its ending reads back to the model as its note, also w
         assert.strictEqual(messages[1].content, note);
     }
 });
+
+test('an edit or retry names the stored rows its history leaves out; a turn on the stored history leaves none out', async () => {
+    const card = { name: 'Report.docx', officeOf: { name: 'Report.docx', version: 4 } };
+    storedMessages = [
+        { role: 'user', content: 'maak de titel blauw' },
+        { role: 'assistant', content: 'Klaar.', files: [card] },
+        { role: 'user', content: 'en de tweede ook' },
+        { role: 'assistant', content: 'Ook klaar.' },
+    ];
+    const retry = await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [{ role: 'user', content: 'maak de titel blauw' }] });
+    assert.deepStrictEqual(retry.leftOutRows, storedMessages.slice(1));
+    const edit = await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [{ role: 'user', content: 'maak de titel blauw' }, { role: 'assistant', content: 'Klaar.' }] });
+    assert.deepStrictEqual(edit.leftOutRows, storedMessages.slice(2));
+    assert.deepStrictEqual((await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [] })).leftOutRows, []);
+    assert.deepStrictEqual((await resolveHistory({ req, userId: 'u1', conversationId: null, history: [{ role: 'user', content: 'x' }] })).leftOutRows, []);
+});

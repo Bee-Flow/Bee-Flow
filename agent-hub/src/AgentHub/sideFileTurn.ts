@@ -14,7 +14,7 @@ import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useAbandonNewFileMutation } from '@/api/queries/newFileAbandon';
 import { focusChatBox } from '../components/chat/sideFile/sideFileEvents';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
-import { handedFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
+import { handedFileOpen, onFileOpenParked, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';
@@ -104,8 +104,8 @@ export function useFollowFileVersions(
  */
 export function useSideFileInChat({ directChatMode, chat, messages, sideFile, others, document, onScreen = true, onChatGone }: {
     directChatMode: boolean;
-    /** A chat went with its untouched new file: the chat list is read again. */
-    onChatGone?: () => void;
+    /** A chat went with its untouched new file (its id): the chat list is read again, and it is current no more. */
+    onChatGone?: (chatId: string) => void;
     /** The chat is what the page shows: a new, empty file left for another page (Documents) counts as left too. */
     onScreen?: boolean;
     chat: { id?: string | null } | null | undefined;
@@ -147,6 +147,9 @@ function useHandedFileOpen(chatId: string | null, loaded: boolean, sideFile: Sid
         }
     });
     useEffect(() => { open(); }, [chatId, loaded]);
+    // A file of the chat already on screen ("Ask Bee" about a file of the chat open behind Documents): no chat switch
+    // follows, so the park itself opens it.
+    useEffect(() => onFileOpenParked(() => open()), []);
 }
 
 interface Fresh { chatId: string; documentId: string }
@@ -155,11 +158,11 @@ interface Fresh { chatId: string; documentId: string }
  * A new, empty file's chat left without a message of its person: the untouched file goes, with that chat
  * (usecases/files/libraryBlankFile.mts on the server, which also catches a tab closed meanwhile at the next new file).
  */
-function useLeaveUntouched(chatId: string | null, messages: readonly unknown[], onGone?: () => void): (fresh: Fresh) => void {
+function useLeaveUntouched(chatId: string | null, messages: readonly unknown[], onGone?: (chatId: string) => void): (fresh: Fresh) => void {
     const fresh = useRef<(Fresh & { spoke: boolean }) | null>(null);
     const spoke = messages.some((m) => (m as { role?: unknown })?.role === 'user');
     const abandon = useAbandonNewFileMutation().mutate;
-    const gone = useEffectEvent(() => onGone?.());
+    const gone = useEffectEvent((id: string) => onGone?.(id));
     useEffect(() => {
         if (spoke && fresh.current?.chatId === chatId) fresh.current.spoke = true;
     }, [chatId, spoke]);
@@ -168,7 +171,7 @@ function useLeaveUntouched(chatId: string | null, messages: readonly unknown[], 
         if (!left || left.chatId === chatId) return;
         fresh.current = null;
         // A failed call leaves it to the server, which removes it at the next new file.
-        if (!left.spoke) abandon(left.documentId, { onSuccess: () => gone() });
+        if (!left.spoke) abandon(left.documentId, { onSuccess: () => gone(left.chatId) });
     }, [chatId, abandon]);
     return useCallback((next: Fresh) => { fresh.current = { ...next, spoke: false }; }, []);
 }

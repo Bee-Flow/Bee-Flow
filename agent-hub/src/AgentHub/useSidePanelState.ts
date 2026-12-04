@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { GammaPreview } from '../hooks/useChatEngine/sse/gammaPreview';
 import type { PreviewSelection } from '../pages/webpages/preview/usePreviewToken';
 import type { WebpageRow } from '../api/webpageEditorTypes';
@@ -110,50 +110,7 @@ const useSidePanelState = () => {
 
     const clearWebpageSelection = useCallback(() => setAttachedWebpageSelection(null), []);
 
-    // WebpageLinkCard in a chat message dispatches this event so we can host
-    // the webpage in the side slot without losing chat context. Listener
-    // calls preventDefault() to claim it — the card falls back to navigation
-    // when no listener (e.g. message rendered outside the chat shell).
-    useEffect(() => {
-        const onOpenSide = (e: CustomEvent<{ id?: string } | null>) => {
-            const id = e?.detail?.id;
-            if (!id) return;
-            e.preventDefault();
-            openWebpageInSidePanel(id);
-        };
-
-        // Same contract for DocumentLinkCard: claim the event with preventDefault
-        // so the card knows the chat shell handled it, and falls back to plain
-        // navigation when a message is rendered outside the shell.
-        //
-        // ...EXCEPT on a phone, where ChatSidePanels renders no side panel (only
-        // the file viewer, full screen). Claiming the event on a narrow viewport
-        // would set an id that nothing displays, and the tap would look like a
-        // dead link. Declining to claim it hands the click back to the card, which
-        // navigates to the full-screen Studio view — the only place a document
-        // fits on a phone anyway. The breakpoint is useViewport's own MOBILE_QUERY,
-        // read at click time rather than subscribed to: what matters is the width
-        // when somebody taps, not a re-render.
-        const onOpenDocSide = (e: CustomEvent<{ id?: string } | null>) => {
-            const id = e?.detail?.id;
-            if (!id) return;
-            const noRoomForAPanel = typeof window !== 'undefined'
-                && typeof window.matchMedia === 'function'
-                && window.matchMedia('(max-width: 767px)').matches;
-            if (noRoomForAPanel) return;
-            e.preventDefault();
-            openDocumentInSidePanel(id);
-        };
-        window.addEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
-        window.addEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
-        // "Edit" on a document in Documents: the new chat opens with it beside it.
-        const stopHandoff = onDocumentHandoff(openDocumentInSidePanel);
-        return () => {
-            stopHandoff();
-            window.removeEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
-            window.removeEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
-        };
-    }, [openWebpageInSidePanel, openDocumentInSidePanel]);
+    useSideOpenEvents(openWebpageInSidePanel, openDocumentInSidePanel);
 
     return {
         notebookContent, setNotebookContent,
@@ -178,6 +135,64 @@ const useSidePanelState = () => {
 };
 
 export default useSidePanelState;
+
+/** A chat message or another page asks for a webpage or a document beside the chat. */
+function useSideOpenEvents(openWebpage: (id: string) => void, openDocument: (id: string) => void): void {
+    // WebpageLinkCard in a chat message dispatches this event so we can host
+    // the webpage in the side slot without losing chat context. Listener
+    // calls preventDefault() to claim it — the card falls back to navigation
+    // when no listener (e.g. message rendered outside the chat shell).
+    useEffect(() => {
+        const onOpenSide = (e: CustomEvent<{ id?: string } | null>) => {
+            const id = e?.detail?.id;
+            if (!id) return;
+            e.preventDefault();
+            openWebpage(id);
+        };
+
+        // Same contract for DocumentLinkCard: claim the event with preventDefault
+        // so the card knows the chat shell handled it, and falls back to plain
+        // navigation when a message is rendered outside the shell.
+        //
+        // ...EXCEPT on a phone, where ChatSidePanels renders no side panel (only
+        // the file viewer, full screen). Claiming the event on a narrow viewport
+        // would set an id that nothing displays, and the tap would look like a
+        // dead link. Declining to claim it hands the click back to the card, which
+        // navigates to the full-screen Studio view — the only place a document
+        // fits on a phone anyway. The breakpoint is useViewport's own MOBILE_QUERY,
+        // read at click time rather than subscribed to: what matters is the width
+        // when somebody taps, not a re-render.
+        const onOpenDocSide = (e: CustomEvent<{ id?: string } | null>) => {
+            const id = e?.detail?.id;
+            if (!id) return;
+            const noRoomForAPanel = typeof window !== 'undefined'
+                && typeof window.matchMedia === 'function'
+                && window.matchMedia('(max-width: 767px)').matches;
+            if (noRoomForAPanel) return;
+            e.preventDefault();
+            openDocument(id);
+        };
+        window.addEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
+        window.addEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
+        return () => {
+            window.removeEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
+            window.removeEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
+        };
+    }, [openWebpage, openDocument]);
+    useHandedDocument(openDocument);
+}
+
+/**
+ * "Edit" on a document in Documents: the new chat opens with it beside it. The handoff switches to a new chat in the
+ * same render it arrives in; the document opens in the render after that switch, so the rule that closes the previous
+ * chat's document (useCloseDocumentOnChatSwitch) does not take it for that chat's document.
+ */
+function useHandedDocument(open: (id: string) => void): void {
+    const [handed, setHanded] = useState<{ id: string } | null>(null);
+    useEffect(() => onDocumentHandoff((id) => setHanded({ id })), []);
+    const openHanded = useEffectEvent((id: string) => open(id));
+    useEffect(() => { if (handed) openHanded(handed.id); }, [handed]);
+}
 
 /**
  * The document beside the chat belongs to the chat it was opened in: opening another chat from the history, or a new

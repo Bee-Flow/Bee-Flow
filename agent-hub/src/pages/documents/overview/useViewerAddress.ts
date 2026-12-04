@@ -38,20 +38,25 @@ export function useViewerAddress(viewer: FileViewer, openById: (id: string) => b
             window.history.replaceState(window.history.state, '', addressWith(null));
         }
     }, [openId]);
-    // Back and Forward: the address into the open file.
+    // A link to a file: open it once the list has it, while the address still names it (the list remounts when a file
+    // opens beside it; a file closed since is out of the address and stays closed).
+    const linked = useRef(openInAddress());
+    // Back and Forward: the address into the open file. A file the list does not show (not loaded yet, or gone) closes
+    // the open one and is opened as a link is, once the list has it; the address keeps naming it.
     useEffect(() => {
         const onPop = () => {
             const wanted = openInAddress();
             shown.current = wanted;
             if (!wanted) close();
-            else if (wanted !== openId) openById(wanted);
+            else if (wanted !== openId && !openById(wanted)) {
+                shown.current = null;
+                linked.current = wanted;
+                close();
+            }
         };
         window.addEventListener('popstate', onPop);
         return () => window.removeEventListener('popstate', onPop);
     }, [openId, openById, close]);
-    // A link to a file: open it once the list has it, while the address still names it (the list remounts when a file
-    // opens beside it; a file closed since is out of the address and stays closed).
-    const linked = useRef(openInAddress());
     useEffect(() => {
         const id = linked.current;
         if (!id || openId) return;

@@ -168,7 +168,8 @@
     "documents_drives.problem.limit": "Het maximum aantal gekoppelde mappen op deze server is bereikt. Ontkoppel eerst een map.",
     "documents_drives.problem.page_invalid": "Deze lijst is verouderd. Open de map opnieuw.",
     "documents_drives.problem.location_unknown": "Deze gedeelde locatie is niet meer voor je beschikbaar.",
-    "documents_drives.problem.not_a_folder": "Dat is een bestand, geen map."
+    "documents_drives.problem.not_a_folder": "Dat is een bestand, geen map.",
+    "documents_drives.places.more": "Meer acties voor {label}"
   },
   "sameAsEnglish": [
     "documents_drives.live.status",

@@ -82,16 +82,21 @@ export interface FileTileProps {
     fileKey?: string | null;
     /** A library file: its newest version is looked up once the card is near the screen. */
     libraryId?: string | null;
+    /** The library file's newest version as the list knows it: a new one (added, restored) is drawn anew. */
+    version?: number | string | null;
     /** A picture: shown itself, from here. */
     pictureSrc?: string | null;
 }
 
-export default function FileTile({ name, kind, fileKey = null, libraryId = null, pictureSrc = null }: FileTileProps) {
+/** What a miniature is kept under: the stored file, or the library file at the version the list knows. */
+const tileOf = (fileKey: string | null, libraryId: string | null, version: FileTileProps['version']) => (fileKey ? [fileKey] : [libraryId ?? '', version ?? null]);
+
+export default function FileTile({ name, kind, fileKey = null, libraryId = null, version, pictureSrc = null }: FileTileProps) {
     const ref = useRef<HTMLSpanElement | null>(null);
     const near = useNearScreen(ref);
     const sheet = kind === 'spreadsheet';
     const tile = useQuery({
-        queryKey: ['documents', 'file-tile', fileKey ?? libraryId ?? '', sheet],
+        queryKey: ['documents', 'file-tile', ...tileOf(fileKey, libraryId, version), sheet],
         queryFn: ({ signal }) => loadTile({ fileKey, libraryId }, sheet, signal),
         enabled: near && !!(fileKey || libraryId) && !pictureSrc,
         staleTime: Infinity,

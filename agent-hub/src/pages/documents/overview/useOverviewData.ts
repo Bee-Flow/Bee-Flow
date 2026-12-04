@@ -1,5 +1,5 @@
 // The library rows the overview shows: one list that grows page by page ("Load more"), narrowed on the server by
-// place, folder, archive, family and the name search; the count per type chip; and the documents whose text
+// place, folder, archive, family, the name search and the period; the count per type chip; and the documents whose text
 // matches the search (the one search behind Ctrl+K, which reads the text of the most recent documents).
 import { useEffect } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { useSearchQuery, type SearchHit } from '@/api/queries/shellSearch';
 import { listDocumentsPage } from '../documentsApi';
 import { docKeys, type LibraryRow, type People } from '../documentQueries';
 import { listFilterOf, type Family } from './families';
+import { periodStart, type Period } from './rowGroups';
 import type { OverviewSort, Place } from './useOverviewFilters';
 
 const OVERVIEW_PAGE_SIZE = 30;
@@ -25,8 +26,9 @@ export interface OverviewScope {
 
 interface LibraryPage { documents: LibraryRow[]; total: number; people: People; notebooks: boolean; spreadsheets: boolean; categories?: string[]; searchCut?: boolean }
 
-/** The list request's filters for a scope, a family and a search. */
-function requestOf(scope: OverviewScope, family: Family | null, search: string, sort: OverviewSort) {
+/** The list request's filters for a scope, a family, a search and a period (what changed since its start). */
+function requestOf(scope: OverviewScope, family: Family | null, search: string, sort: OverviewSort, period: Period = 'any') {
+    const since = periodStart(period);
     return {
         // Real files in the library too, and a family narrowed on the server (files and Bee Flow kinds alike).
         files: '1' as const,
@@ -36,6 +38,7 @@ function requestOf(scope: OverviewScope, family: Family | null, search: string, 
         ...(scope.category ? { category: scope.category } : {}),
         ...(family ? listFilterOf(family) : {}),
         ...(search ? { query: search } : {}),
+        ...(since !== null ? { updatedAfter: new Date(since).toISOString() } : {}),
         sort,
     };
 }
@@ -52,8 +55,8 @@ function useNotebooksFlag(answered: boolean | undefined): boolean {
     return answered ?? scopedStorage.getItem(NOTEBOOKS_KEY) === '1';
 }
 
-export function useOverviewLibrary(scope: OverviewScope, family: Family | null, search: string, sort: OverviewSort) {
-    const request = requestOf(scope, family, search, sort);
+export function useOverviewLibrary(scope: OverviewScope, family: Family | null, search: string, sort: OverviewSort, period: Period = 'any') {
+    const request = requestOf(scope, family, search, sort, period);
     const query = useInfiniteQuery({
         queryKey: overviewKey(request),
         initialPageParam: 0,
@@ -74,6 +77,8 @@ export function useOverviewLibrary(scope: OverviewScope, family: Family | null, 
     const notebooks = useNotebooksFlag(pages[0] ? pages[0].notebooks === true : undefined);
     return {
         rows: pages.flatMap((p) => p.documents),
+        /** How many pages are loaded: one more is an order the person asked for ("Load more"). */
+        pages: pages.length,
         /** Every category in use (the server lists them all, not only those on the rows loaded). */
         categories: pages[0]?.categories ?? [],
         total: pages[0]?.total ?? 0,

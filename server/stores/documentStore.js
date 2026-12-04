@@ -382,6 +382,17 @@ async function getDocumentVersion(documentId, context, versionId) {
     // filed now is today's fact, never the one frozen into an old snapshot.
     return { ...doc, ...(snapshot || { bodyHtml: v.body_html, css: v.css }), versionId: id, projectId: doc.projectId, sharingRole: doc.sharingRole, projectRole: doc.projectRole };
 }
+/** One page of the list and the count of all; sorted by name over files, sealed names are opened to sort (libraryFileList). */
+async function listPage(from, params, offsetAt, sort, files) {
+    const byName = sort === 'name' && files ? await libraryFiles.sealedNamePage({ from, params: params.slice(1, -1), limit: params[0], offset: params[params.length - 1] }) : null;
+    if (byName) return { rows: byName.rows, total: byName.total, sortCut: byName.cut === true };
+    const rows = await getAll(`SELECT u.*, COUNT(*) OVER() AS total_count FROM (${from}) u
+        ORDER BY ${LIBRARY_ORDERS[sort] || LIBRARY_ORDERS.updated} LIMIT $1 OFFSET ${offsetAt}`, params);
+    if (rows.length || !(Number(params[params.length - 1]) > 0)) return { rows, total: rows[0] ? Number(rows[0].total_count) || 0 : 0, sortCut: false };
+    // An offset past the end answers no rows and so no window count: ask once, $1 (the page size) passed as null so the filters keep their numbers.
+    const count = await getOne(`SELECT COUNT(*)::int AS n FROM (${from}) u WHERE $1::int IS NULL`, [null, ...params.slice(1, -1)]);
+    return { rows, total: Number(count?.n) || 0, sortCut: false };
+}
 /**
  * The library list, one page of it, and how many there are in all.
  *
@@ -427,28 +438,17 @@ async function listDocumentsPage(context, options = {}) {
         shared.category = bind(JSON.stringify([category]));
         where.push(`d.categories @> ${shared.category}::jsonb`);
     }
-    // Notebooks join the list only for a reader the route let through the
-    // notebook gates, and only where the filters leave room for one.
+    // Notebooks join only for a reader the route let through the notebook gates, where the filters leave room for one.
     const withNotebooks = options.includeNotebooks === true && !options.family && notebookLibrary.listsNotebooks({ ...options, archived });
     if (withNotebooks) await notebookLibrary.ready();
-    const from = `SELECT ${LIBRARY_COLUMNS} FROM studio_documents d WHERE ${where.join(' AND ')}`
-        + (withNotebooks ? ` UNION ALL ${notebookLibrary.notebookBranchSql(shared)}` : '');
-    params[0] = Math.min(Math.max(Number(limit) || 50, 1), 200);
-    const offsetAt = bind(Math.max(Number(offset) || 0, 0));
-    const order = LIBRARY_ORDERS[sort] || LIBRARY_ORDERS.updated;
-    const rows = await getAll(`SELECT u.*, COUNT(*) OVER() AS total_count FROM (${from}) u
-        ORDER BY ${order} LIMIT $1 OFFSET ${offsetAt}`, params);
-    // An offset past the end answers no rows and so no window count; ask once.
-    let total = rows[0] ? Number(rows[0].total_count) || 0 : 0;
-    if (!rows.length && Number(params[params.length - 1]) > 0) {
-        // $1 (the page size) is not needed for a count; typed and passed as null so the filters keep their numbers.
-        const count = await getOne(`SELECT COUNT(*)::int AS n FROM (${from}) u WHERE $1::int IS NULL`, [null, ...params.slice(1, -1)]);
-        total = Number(count?.n) || 0;
-    }
+    const from = require('./document/libraryPeriod.mts').sinceSql(`SELECT ${LIBRARY_COLUMNS} FROM studio_documents d WHERE ${where.join(' AND ')}`
+        + (withNotebooks ? ` UNION ALL ${notebookLibrary.notebookBranchSql(shared)}` : ''), options.updatedAfter, bind);
+    params[0] = Math.min(Math.max(Number(limit) || 50, 1), 200); const offsetAt = bind(Math.max(Number(offset) || 0, 0));
+    const { rows, total, sortCut } = await listPage(from, params, offsetAt, sort, options.includeFiles === true);
     // `managed`: a template a Solution stage manages, whose archive the server refuses (document/libraryManaged.mts).
     /** @type {Array<NonNullable<ReturnType<typeof mapListRow>>>} */
     const listed = await libraryFiles.decorateList(rows.map(mapListRow));
-    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut }; // searchCut: not every sealed name was opened
+    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut, sortCut }; // searchCut / sortCut: not every sealed name was opened
 }
 async function listDocuments(context, options = {}) {
     return (await listDocumentsPage(context, options)).documents;

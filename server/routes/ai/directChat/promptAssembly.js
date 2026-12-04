@@ -170,10 +170,10 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     ];
     volatileMessage.content += planExecutionNote(webpagePlanExecution) + imageRequestNote(createImage);
 
-    const { resolvedHistory, clientHistoryProvided } = await resolveHistory({ req, userId, conversationId, history });
+    const { resolvedHistory, clientHistoryProvided, leftOutRows } = await resolveHistory({ req, userId, conversationId, history });
     await appendHistory(messages, resolvedHistory, userId, { filesOnDemand });
     return {
-        messages, volatileMessage, resolvedHistory, clientHistoryProvided, validProjectId: project.validProjectId,
+        messages, volatileMessage, resolvedHistory, clientHistoryProvided, leftOutRows, validProjectId: project.validProjectId,
         extractMemoriesEnabled: project.extractMemoriesEnabled, usableKbIds: attached.usableKbIds,
         memoryPolicy: memory.memoryPolicy, memoryUsed: memory.memoryUsed, memorySwap, queryLogs, kbSources,
     };

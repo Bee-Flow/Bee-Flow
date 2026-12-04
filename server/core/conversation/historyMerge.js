@@ -115,6 +115,21 @@ function alignClientToDb(clientHistory = [], dbMessages = []) {
 }
 
 /**
+ * The stored rows a shorter client history leaves out (an edit or retry): the rows the save of the turn drops
+ * (usecases/ai/directChat/finalizeRows.js persistenceBase keeps only the rows the client history aligns to).
+ * Empty when the client history is not shorter than the stored one.
+ * @param {HistoryMessage[] | null | undefined} clientHistory
+ * @param {HistoryMessage[] | null | undefined} dbMessages
+ * @returns {HistoryMessage[]}
+ */
+function rowsLeftOut(clientHistory, dbMessages) {
+    const db = Array.isArray(dbMessages) ? dbMessages : [];
+    if (!Array.isArray(clientHistory) || clientHistory.length >= db.length) return [];
+    const kept = new Set(alignClientToDb(clientHistory, db).map(({ dbMatch }) => dbMatch));
+    return db.filter((m) => !kept.has(m));
+}
+
+/**
  * Graft persisted attachment sidecars onto a slim client history.
  *
  * The DB sidecar is a strict superset of the client's `{ name, type }` copy,
@@ -321,4 +336,4 @@ function turnSaver(messages, storedHistory) {
 }
 
 module.exports = {
-    modelNoteOf, alignClientToDb, mergeAttachmentSidecars, markPersistedSidecars, isPersistedSidecar, shouldDisableResponsesChaining, historyAnchorId, placeTurnRows, markOf, turnSaver };
+    modelNoteOf, alignClientToDb, rowsLeftOut, mergeAttachmentSidecars, markPersistedSidecars, isPersistedSidecar, shouldDisableResponsesChaining, historyAnchorId, placeTurnRows, markOf, turnSaver };

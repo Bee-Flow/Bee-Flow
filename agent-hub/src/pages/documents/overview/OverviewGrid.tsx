@@ -30,7 +30,7 @@ function FilePicture({ item }: { item: OverviewItem }) {
     const kind = kindOfFamily(item.family);
     if (item.source === 'library') {
         const picture = item.family === 'image' ? libraryFileDownloadUrl(item.row.id) : null;
-        return <FileTile name={item.name} kind={kind} libraryId={item.row.id} pictureSrc={picture} />;
+        return <FileTile name={item.name} kind={kind} libraryId={item.row.id} version={item.row.file?.version ?? item.row.versionId ?? null} pictureSrc={picture} />;
     }
     if (item.source !== 'chat') return null;
     const newest = item.file.versions[0];

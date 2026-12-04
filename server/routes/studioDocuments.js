@@ -135,7 +135,7 @@ const ListQuery = queryOf({
     ...listFilters, ...pageOf('At most 200 are listed.'),
     archived: choice(['0', '1'], 'archived is 1 for your archived documents.').optional(), mine: choice(['1'], 'mine is 1 for your own documents only.').optional(),
     place: choice(['mine', 'shared', 'projects'], 'place is mine (your own), shared (shared with you by somebody else) or projects (filed in a project).').optional(),
-    notebooks: choice(['0'], 'notebooks is 0 to leave notebooks out.').optional(),
+    notebooks: choice(['0'], 'notebooks is 0 to leave notebooks out.').optional(), updatedAfter: z.iso.datetime({ offset: true, error: 'updatedAfter is a moment as an ISO time, like 2026-12-01T00:00:00Z: only what changed since is listed.' }).optional(),
     files: choice(['1'], 'files is 1 to list library files too.').optional(), family: choice(['word', 'excel', 'powerpoint', 'pdf', 'picture'], 'family is word, excel, powerpoint, pdf or picture.').optional(),
 }, 'The document list');
 const TemplatesQuery = queryOf({ ...listFilters, limit: pageOf('At most 200 are listed.').limit }, 'The template list');
@@ -396,10 +396,10 @@ router.get('/', requireAuth, validate({ query: ListQuery }), async (req, res) =>
         // A notebook is a document type, listed for whoever may open notebooks.
         const notebooks = await notebookLibraryRouter.notebooksVisible(req);
         const spreadsheets = await sheetRouter.sheetsVisible(req);
-        const { documents, total, searchCut } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0', includeFiles: withFiles === '1' });
-        // Owner and last editor by name (the reader's organisation only); searchCut: a name search could not open every sealed file name.
+        const { documents, total, searchCut, sortCut } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0', includeFiles: withFiles === '1' });
+        // Owner and last editor by name (the reader's organisation only); searchCut / sortCut: a name search or a name sort could not open every sealed file name.
         const people = await describePeople(documents.flatMap(d => [d.userId, d.updatedBy]), await readerOrgId(req.session));
-        res.json({ documents, total, people, notebooks, spreadsheets, ...(searchCut ? { searchCut: true } : {}), categories: await documentStore.listCategories(req.session.user.id, { archived: archived === '1', notebooks }) });
+        res.json({ documents, total, people, notebooks, spreadsheets, ...(searchCut ? { searchCut: true } : {}), ...(sortCut ? { sortCut: true } : {}), categories: await documentStore.listCategories(req.session.user.id, { archived: archived === '1', notebooks }) });
     } catch (err) {
         sendStoreError(res, err, 'Failed to list documents');
     }

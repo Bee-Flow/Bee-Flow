@@ -42,3 +42,30 @@ test('the client hears which card is replaced, and the earlier library copy is a
     assert.strictEqual(files[0].replaces, undefined, 'what is stored with the message carries no `replaces`');
     assert.deepStrictEqual(archived, [['doc-1', 'u1']]);
 });
+
+test('a card of a Documents file the person has is never archived when another card takes its place', async () => {
+    const { showCard } = require('../../integrations/showFileTool.mts');
+    const { versionCard } = require('../documents/officeFileVersions.mts');
+    const storage = { buildProxyUrl: (/** @type {string} */ k) => `/api/storage/proxy/${k}` };
+    const lib = showCard({ name: 'Report.docx', version: 3, storageKey: 'users/owner1/library/doc-1/v3-abc.docx', format: 'docx', kind: 'office' }, storage);
+    const upload = showCard({ name: 'Report.docx', version: 1, storageKey: 'users/owner1/uploads/x.docx', format: 'docx', kind: 'office' }, storage);
+    const edited = versionCard({
+        name: 'Report.docx', version: 4, derivedFrom: { name: 'Report.docx', version: 3 }, key: 'users/owner1/library/doc-1/v4-def.docx',
+        url: '/api/studio-documents/doc-1/file/4', format: 'docx', bytes: Buffer.from('x'), library: { documentId: 'doc-1' },
+    });
+    const copy = versionCard({
+        name: 'Report.docx', version: 5, derivedFrom: { name: 'Report.docx', version: 4 }, key: 'users/owner1/documents/y.docx',
+        url: '/api/storage/proxy/users/owner1/documents/y.docx', format: 'docx', bytes: Buffer.from('y'),
+    });
+    /** @type {string[]} */
+    const archived = [];
+    const archive = async (/** @type {string} */ id) => { archived.push(id); };
+    /** @type {import('./generatedFiles.mts').GeneratedFile[]} */
+    const files = [];
+    recordGeneratedFile(files, lib, () => {}, 'owner1', archive);
+    recordGeneratedFile(files, upload, () => {}, 'owner1', archive);
+    recordGeneratedFile(files, edited, () => {}, 'owner1', archive);
+    recordGeneratedFile(files, copy, () => {}, 'owner1', archive);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepStrictEqual(archived, []);
+});

@@ -150,15 +150,14 @@ function buildInterruptedTurnMessages({
  */
 async function shownMessages(messages, { locale, translate }) {
     if (!Array.isArray(messages)) return messages;
-    /** @type {string | null} */
-    let calm = null;
     const shown = [];
     for (const m of messages) {
         if (!m || typeof m !== 'object' || modelNoteOf(m) === null) { shown.push(m); continue; }
         const { modelNote, ...rest } = /** @type {Record<string, unknown>} */ (m);
         if (typeof modelNote === 'string' && modelNote) { shown.push(rest); continue; }
-        // Stored before the split: its text is the note. Which error it was is in the note's last line.
-        calm ??= await interruptedLine({ files: rest.files, error: new Error(String(rest.content).includes('Connection error') ? 'Connection error.' : ''), locale, translate });
+        // Stored before the split: its text is the note. Which error it was is in the note's last line; the line is
+        // worked out per row, from that row's own files and error.
+        const calm = await interruptedLine({ files: rest.files, error: new Error(String(rest.content).includes('Connection error') ? 'Connection error.' : ''), locale, translate });
         shown.push({ ...rest, content: calm });
     }
     return shown;

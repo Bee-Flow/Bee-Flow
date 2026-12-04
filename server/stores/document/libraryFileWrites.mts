@@ -15,6 +15,7 @@ import {
 } from './libraryFileCrypto.mts';
 import { readableFileName, withFormatExtension } from './libraryFileFormats.mts';
 import { libraryFileKey, libraryFileUrl } from './libraryFileKeys.mts';
+import { checkLibraryVersion } from './libraryFileLimits.mts';
 import { putObject, removeObjects } from './libraryFileObjects.mts';
 import { mayEditFile, type FileReads } from './libraryFileReads.mts';
 import type { Actor, LibraryFileDeps, Row, VersionMeta } from './libraryFiles.mts';
@@ -217,11 +218,15 @@ export function makeFileWrites(deps: LibraryFileDeps, reads: FileReads) {
     /**
      * A new version of a library file: the next number, whoever makes it (or this turn's version stored again, with
      * `replace`). Identical bytes make no version. `read_only` for a reader of the file, `not_found` for anybody else.
+     * The bytes of somebody who may edit it are held to what a file added is held to (libraryFileLimits
+     * checkLibraryVersion), on every way in.
      */
     async function addVersion(documentId: string, actor: Actor, input: VersionInput): Promise<WriteOutcome> {
         const doc = await deps.getDocument(documentId, actor);
         if (!doc || doc.docType !== 'file') return { status: 'not_found' };
+        // A reader is told read_only first: their change is kept as a copy in their chat, whatever Documents keeps.
         if (!mayEditFile(doc, actorOf(actor).userId)) return { status: 'read_only' };
+        checkLibraryVersion(deps.failure, input);
         return inWrite(deps, async (client, keys) => {
             const open = await openForWrite(ctx, client, documentId, actor, keys);
             return 'status' in open ? open : writeVersion(ctx, { client, open, keys }, input);

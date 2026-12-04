@@ -34,6 +34,7 @@ toc_max_heading_level: 2
 | `mine` | one of `"1"` |  |  |
 | `place` | one of `"mine"`, `"shared"`, `"projects"` |  |  |
 | `notebooks` | one of `"0"` |  |  |
+| `updatedAfter` | string (date-time) |  | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
 | `files` | one of `"1"` |  |  |
 | `family` | one of `"word"`, `"excel"`, `"powerpoint"`, `"pdf"`, `"picture"` |  |  |
 

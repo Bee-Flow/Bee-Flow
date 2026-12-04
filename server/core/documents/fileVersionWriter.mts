@@ -13,7 +13,7 @@
  */
 import { libraryFileUrl } from '../../stores/document/libraryFileKeys.mts';
 import { isLibraryFileKey, librarySeams, parseLibraryFileKey } from './libraryFileSource.mts';
-import { storeVersion, type OfficeStorage } from './officeFileVersions.mts';
+import { OfficeFileUnavailable, storeVersion, type OfficeStorage } from './officeFileVersions.mts';
 
 export interface FileVersionInput {
     userId: string;
@@ -56,6 +56,31 @@ export const COPIED_NOTE = 'The person may only read this file, so the change is
 export const stayedVersionNote = (version: number): string =>
     `Version ${version} stays: somebody changed the file since, or it could not be taken out. Say so in one line.`;
 
+/**
+ * Documents refused the version (too large, a format it does not keep, the version cap): the store's sentence, its
+ * status and its code. An OfficeFileUnavailable, so office_edit tells the model that sentence; a route answers it as
+ * an HttpError (usecases/files/restoreFileVersion.mts).
+ */
+export class LibraryVersionRefused extends OfficeFileUnavailable {
+    readonly status: number;
+    readonly errorClass: string;
+
+    constructor(message: string, status: number, errorClass: string) {
+        super(message);
+        this.name = 'LibraryVersionRefused';
+        this.status = status;
+        this.errorClass = errorClass;
+    }
+}
+
+/** A refusal of the document store (a 4xx with its own code), as a LibraryVersionRefused; anything else as it is. */
+function refusalOf(err: unknown): unknown {
+    const e = err as { status?: unknown; errorClass?: unknown; message?: unknown } | null;
+    const status = Number(e?.status);
+    if (!(status >= 400 && status < 500) || typeof e?.errorClass !== 'string' || typeof e?.message !== 'string') return err;
+    return new LibraryVersionRefused(e.message, status, e.errorClass);
+}
+
 export async function writeFileVersion(input: FileVersionInput, storage: OfficeStorage): Promise<WrittenVersion> {
     const source = isLibraryFileKey(input.sourceKey) ? parseLibraryFileKey(input.sourceKey) : null;
     if (source) {
@@ -63,7 +88,7 @@ export async function writeFileVersion(input: FileVersionInput, storage: OfficeS
         const out = await librarySeams.files().addVersion(source.documentId, input.userId, {
             bytes: input.bytes, format: input.format, maxVersions: input.maxVersions, replace,
             meta: { by: input.by, ...(input.conversationId ? { conversationId: input.conversationId } : {}), name: input.name, ...(input.from ? { from: input.from } : {}) },
-        });
+        }).catch((err: unknown) => { throw refusalOf(err); });
         if (out.status === 'written' || out.status === 'replaced' || out.status === 'unchanged') {
             return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version }, ...(out.name ? { name: out.name } : {}) };
         }

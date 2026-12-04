@@ -38,12 +38,15 @@ async function askedChat(lines, file = null) {
     return { id: doc.id, history: rows };
 }
 
-/** One direct-chat turn over that history: its files, its tools and its prompt (routes/ai/directChat/turnPhases.js). */
-async function turnOver(history, vision = false) {
+/**
+ * One direct-chat turn over that history: its files, its tools and its prompt (routes/ai/directChat/turnPhases.js).
+ * `leftOut`: an edit or retry, the stored rows of the conversation its history leaves out.
+ */
+async function turnOver(history, vision = false, leftOut = null) {
     const turn = {
         resolvedHistory: history, chatFiles: [], filesOnDemand: true, directChatTools: [],
         volatileMessage: { role: 'system', content: 'Now: 10:00' }, adapter: { supportsVision: () => vision }, modelId: 'm',
-        libraryCurrent: await currentLibraryVersions(history, 'ann'),
+        libraryCurrent: await currentLibraryVersions(history, 'ann', leftOut),
     };
     offerChatFiles(turn, 'ann');
     return turn;
@@ -151,4 +154,33 @@ test('a new file named by its first change keeps one name in the chat and in Doc
     const again = await office.edit(t, { file: { name: listed }, saveAs: 'Memo nieuwe vakantieregel 2027', operations: [{ op: 'replace_text', find: 'vakantiedag', replace: 'extra vakantiedag' }] });
     assert.equal(again.error, undefined, again.error);
     assert.equal(again.file.name, (await kit.store.getDocument(doc.id, 'ann')).name);
+});
+
+test('a retried turn starts from the version its kept history names: the change the left-out answer made lands once', async () => {
+    kit.setTier('managed');
+    const { createOfficeTurnFiles } = require('./officeFileVersions.mts');
+    const { id, history } = await askedChat(['Omzet']);
+    const edit = async (turn, replace) => {
+        const t = { userId: 'ann', conversationId: 'chat-1', chatFiles: turn.chatFiles, officeFiles: createOfficeTurnFiles(() => []), cards: [] };
+        const out = await office.edit(t, { file: { name: 'Kwartaal.docx' }, operations: [{ op: 'replace_text', find: 'Omzet', replace }] });
+        assert.equal(out.error, undefined, out.error);
+        return out.file;
+    };
+    const firstAnswer = { role: 'assistant', content: 'Aangepast.', files: [await edit(await turnOver(history), 'Omzet stijgt')] };
+
+    // The retry: the client's history ends before that answer, which the save of the turn leaves out.
+    const retried = await edit(await turnOver(history, false, { conversationId: 'chat-1', rows: [firstAnswer] }), 'Omzet daalt');
+    assert.equal(retried.officeOf.version, 3, 'a version of its own; the left-out one stays in Documents');
+    const after = await turnOver([...history, { role: 'assistant', content: 'Aangepast.', files: [retried] }]);
+    const inspected = JSON.stringify(await office.inspect({ userId: 'ann', chatFiles: after.chatFiles, officeFiles: null }, { file: { name: 'Kwartaal.docx' }, view: 'outline' }));
+    assert.match(inspected, /"Omzet daalt"/, 'made from version 1: the left-out change is not in it');
+
+    // Kept: a turn whose history names the newest version goes on from it.
+    const next = await turnOver([...history, { role: 'assistant', content: 'Aangepast.', files: [retried] }], false, { conversationId: 'chat-1', rows: [firstAnswer] });
+    assert.match(next.volatileMessage.content, /version 3/i);
+
+    // A version somebody else made since is never passed over.
+    await kit.files.addVersion(id, 'ann', { bytes: await minimalDocx(['Uit Documenten']), format: 'docx', meta: { by: 'edit', conversationId: 'other-chat' }, maxVersions: 20 });
+    const later = await turnOver(history, false, { conversationId: 'chat-1', rows: [{ role: 'assistant', files: [retried] }] });
+    assert.match(later.volatileMessage.content, /version 4/i);
 });
