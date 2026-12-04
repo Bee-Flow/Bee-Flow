@@ -40505,6 +40505,7 @@ const EN_DEFAULTS = {
     "chat_templates.preview_show_text": "Show the text",
     "chat_templates.preview_edit_text": "Edit the text",
     "chat_templates.fields_default": "Used if left empty",
+    "chat_titles.new_chat": "Untitled chat",
     "chat_turn_answer.version_ready": "Version {version} of {name} is ready: it is the card below this answer.",
     "chat_turn_answer.versions_ready": "New versions are ready: {list}. They are the cards below this answer.",
     "chat_turn_answer.version_item": "version {version} of {name}",

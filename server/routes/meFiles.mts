@@ -25,6 +25,8 @@ export interface MeFilesDeps {
     /** Requests per person per minute. */
     rateLimit: RequestHandler;
     list: (req: MyFilesRequest) => Promise<MyFiles>;
+    /** What a chat nobody named is called, in the person's language (core/conversation/shownChatTitle.mts). */
+    untitled: (req: Request, userId: string) => Promise<string>;
 }
 
 export const RPM_ENV = 'DOCUMENTS_CHAT_FILES_RPM';
@@ -45,7 +47,20 @@ function defaults(): MeFilesDeps {
         requireAuth,
         rateLimit: perMinute > 0 ? perUserRateLimit({ windowMs: 60_000, max: perMinute, name: 'me-files' }) : passThrough,
         list: (req) => (nodeRequire('../usecases/files/listMyFiles.mts') as typeof import('../usecases/files/listMyFiles.mts')).listMyFiles(req),
+        untitled: async (req, userId) => {
+            const { personLocale } = nodeRequire('../i18n/personLocale.mts') as typeof import('../i18n/personLocale.mts');
+            const { shownChatTitle } = nodeRequire('../core/conversation/shownChatTitle.mts') as typeof import('../core/conversation/shownChatTitle.mts');
+            return shownChatTitle(null, await personLocale(req, userId));
+        },
     };
+}
+
+/** A chat nobody named reads as "new chat" in the person's language, never the store's English placeholder. */
+async function withShownTitles(files: MyFiles, untitled: () => Promise<string>): Promise<MyFiles> {
+    const { isPlaceholderTitle } = nodeRequire('../core/conversation/firstMessageTitle.mts') as typeof import('../core/conversation/firstMessageTitle.mts');
+    if (!files.conversations.some((c) => isPlaceholderTitle(c.title))) return files;
+    const name = await untitled();
+    return { ...files, conversations: files.conversations.map((c) => (isPlaceholderTitle(c.title) ? { ...c, title: name } : c)) };
 }
 
 export function makeMeFilesRouter(over: Partial<MeFilesDeps> = {}): Router {
@@ -54,9 +69,10 @@ export function makeMeFilesRouter(over: Partial<MeFilesDeps> = {}): Router {
     router.get('/', deps.requireAuth, deps.rateLimit, validate({ query: FilesQuery }), async (req: Request, res: Response) => {
         const session = req.session as unknown as Session;
         const { before } = req.query as { before?: string };
-        const files = await deps.list({ userId: String(session.user.id), encryptionKey: session.encryptionKey || null, before: before ?? null });
+        const userId = String(session.user.id);
+        const files = await deps.list({ userId, encryptionKey: session.encryptionKey || null, before: before ?? null });
         res.set('Cache-Control', 'private, no-store');
-        res.json(files);
+        res.json(await withShownTitles(files, () => deps.untitled(req, userId)));
     });
     return router;
 }

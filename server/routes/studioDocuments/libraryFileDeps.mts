@@ -40,9 +40,13 @@ export function makeLibraryChatDeps(req: Request, files: LibraryChatDeps['files'
             await agentStore().updateDirectConversationTitle(id, title, userId);
             return id;
         },
+        // The "From chat …" line of a saved file: a chat nobody named reads as "new chat" in the person's language.
         conversationTitle: async (id, userId) => {
             const conv = await agentStore().getDirectConversation(id, userId, { restore: false, encryptionKey }).catch(() => null);
-            return conv?.title || null;
+            if (!conv) return null;
+            const { personLocale } = nodeRequire('../../i18n/personLocale.mts') as typeof import('../../i18n/personLocale.mts');
+            const { shownChatTitle } = nodeRequire('../../core/conversation/shownChatTitle.mts') as typeof import('../../core/conversation/shownChatTitle.mts');
+            return shownChatTitle(conv.title, await personLocale(req, userId));
         },
         mayAddToProject,
         storage: nodeRequire('../../stores/storageStore.js') as OfficeStorage,
