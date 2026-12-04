@@ -35,7 +35,7 @@ export default function DpiaRecordForm({ onClose }: { onClose: () => void }) {
     };
 
     return (
-        <div className="flex flex-col gap-2 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3" data-testid="cm-dpia-form">
+        <div className="flex flex-col gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3" data-testid="cm-dpia-form">
             <div className="grid gap-2 @[560px]/cpage:grid-cols-2">
                 <Field label={t('chat_monitoring.dpia_risk', 'Risk level in the DPIA')}>
                     <Select
@@ -53,7 +53,7 @@ export default function DpiaRecordForm({ onClose }: { onClose: () => void }) {
                 <TextArea value={measures} onChange={setMeasures} rows={3} data-testid="cm-dpia-form-measures" />
             </Field>
             {failed && (
-                <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]" data-testid="cm-dpia-form-error">
+                <p role="alert" className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--error-ink)]" data-testid="cm-dpia-form-error">
                     {t('chat_monitoring.dpia_record_failed', 'Could not record the DPIA. Try again.')}
                 </p>
             )}

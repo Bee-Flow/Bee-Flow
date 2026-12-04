@@ -2,6 +2,8 @@ import { useCallback, useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import Disclosure from '@/components/shared/Disclosure';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { sectionById, type Section } from '../sections';
 import { splitByToday } from '../shared/calendarMath';
 import RegulatoryCalendar from '../shared/RegulatoryCalendar';
@@ -199,18 +201,18 @@ export default function OverviewPage({
         return (
             <div className={PAGE_FRAME} data-testid="overview-page" data-tab="calendar">
                 <section
-                    className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3.5 shadow-[var(--shadow-sm)]"
+                    className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4"
                     data-testid="overview-calendar"
                     aria-label={t('compliance.ovw_calendar_title', 'Regulatory calendar')}
                 >
-                    <h3 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+                    <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                         {t('compliance.ovw_calendar_title', 'Regulatory calendar')}
                     </h3>
-                    <p className="m-0 mt-0.5 mb-2 text-[11px] text-[var(--text-tertiary)]">
+                    <p className={cx('m-0 mb-3 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('compliance.ovw_calendar_hint', 'Only the frameworks that affect you — not legal advice.')}
                     </p>
                     {milestones === null ? (
-                        <p className="m-0 text-xs text-[var(--text-tertiary)]" data-testid="overview-calendar-unavailable">
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="overview-calendar-unavailable">
                             {calendar.failed
                                 ? t('compliance.ovw_calendar_unavailable', 'Could not read the regulatory calendar right now.')
                                 : t('compliance.ovw_calendar_loading', 'Reading the calendar…')}
@@ -218,15 +220,16 @@ export default function OverviewPage({
                     ) : (
                         <RegulatoryCalendar variant="full" milestones={milestones} testId="overview-calendar-full" />
                     )}
-                    <button
-                        type="button"
+                    <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => navigate?.('aia', undefined, 'timeline')}
-                        className="-mx-1 mt-2 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                        className="-mx-3 mt-2"
                         data-testid="overview-aia-phasing-link"
                     >
                         {t('compliance.ovw_aia_phasing_link', 'AI Act phasing → Timeline')}
-                        <ChevronRight size={12} aria-hidden />
-                    </button>
+                        <ChevronRight className="size-4" aria-hidden="true" />
+                    </Button>
                 </section>
             </div>
         );
@@ -261,7 +264,7 @@ export default function OverviewPage({
 
             {!setupNeeded ? (
                 <Disclosure title={t('compliance.ovw_formula_toggle', 'How the score is calculated')} className="-my-1">
-                    <p className="m-0 -mt-1 max-w-[900px] text-[11px] leading-relaxed text-[var(--text-tertiary)]" data-testid="overview-formula">
+                    <p className={cx('m-0 -mt-1 max-w-[900px] text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="overview-formula">
                         {t('compliance.ovw_score_formula',
                             'Score = Σ(weight × status) / Σ weight × 100 — passing 1 · attention ½ · failing 0 · n/a does not count. Self-attested items are always listed separately, so a green number never promises more than the tooling has seen. The figures support your ISMS, internal auditor and certification body — they do not replace them.')}
                     </p>
@@ -269,19 +272,19 @@ export default function OverviewPage({
             ) : null}
 
             {setupNeeded ? (
-                <p className="m-0 text-[11px] leading-relaxed text-[var(--text-tertiary)]" data-testid="overview-clocks-note">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="overview-clocks-note">
                     {t('compliance.setup_clocks_note', 'Deadlines and the regulatory calendar already work before setup: a request through /dsr starts its clock now too.')}
                 </p>
             ) : null}
 
             {setupNeeded ? (
-                <div className={`grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-2 @max-[960px]/cpage:grid-cols-1'}`} data-testid="overview-clocks">
+                <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-2 @max-[960px]/cpage:grid-cols-1'}`} data-testid="overview-clocks">
                     {clockCards}
                 </div>
             ) : (
                 // items-start: each column is as tall as its content, so a short
                 // list leaves no stretched blank card beside the clocks.
-                <div className={`grid items-start gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_380px] @max-[960px]/cpage:grid-cols-1'}`}>
+                <div className={`grid items-start gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_380px] @max-[960px]/cpage:grid-cols-1'}`}>
                     <AttentionList
                         attention={attention.attention ?? null}
                         items={attention.items ?? null}
@@ -291,7 +294,7 @@ export default function OverviewPage({
                         navigate={navigate}
                         onNavigate={onNavigate}
                     />
-                    <div className="flex flex-col gap-3" data-testid="overview-clocks">{clockCards}</div>
+                    <div className="flex flex-col gap-4" data-testid="overview-clocks">{clockCards}</div>
                 </div>
             )}
         </div>
@@ -299,7 +302,7 @@ export default function OverviewPage({
 }
 
 function OverviewPageSection({ isMobile, frameworks, t, setupNeeded, overview, counts, core, nextAia, navigate }: { isMobile: boolean; frameworks: OverviewFrameworks; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; setupNeeded: boolean; overview: OverviewSummary | null; counts: OverviewCounts | null; core: OverviewCore; nextAia: CalendarItem | null; navigate: (sectionId: string, subId?: string, tab?: string) => void; }) {
-    return <div className={`grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-3 @max-[880px]/cpage:grid-cols-2 @max-[600px]/cpage:grid-cols-1'}`} data-testid="overview-scores">
+    return <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-3 @max-[880px]/cpage:grid-cols-2 @max-[600px]/cpage:grid-cols-1'}`} data-testid="overview-scores">
         {FRAMEWORK_CARDS.map(card => {
             const meta = sectionById(card.section);
             const fwRecord = frameworks.byId?.(card.fw) || null;

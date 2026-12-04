@@ -1,5 +1,10 @@
-import { Check } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { Select, TextField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
+import ChoiceChip from '../shared/ChoiceChip';
 import UserPicker from '../shared/UserPicker';
 import type { OrgUser } from '../shared/UserPicker';
 import type { ReactNode } from 'react';
@@ -147,12 +152,13 @@ export function setupBody(data: SetupData): SetupBody {
     };
 }
 
-const INPUT = 'w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--kind-compliance)]';
+/** The kit fields fill the step's column. */
+const INPUT = 'w-full';
 
 function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
     return (
-        <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">{label}</span>
+        <label className="flex flex-col gap-1.5">
+            <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{label}</span>
             {children}
         </label>
     );
@@ -187,13 +193,13 @@ export default function SetupStepBody({ step, data, onChange, orgUsers = null, t
                     onSelect={u => update({ dpo_name: u.displayName, dpo_email: u.email || '', dpo_phone: u.phone || '' })}
                 />
                 <Field label={t('compliance.dpo_name', 'Name')}>
-                    <input value={data?.dpo_name || ''} onChange={e => update({ dpo_name: e.target.value })} className={INPUT} autoFocus data-testid={`${testId}-dpo-name`} />
+                    <TextField value={data?.dpo_name || ''} onChange={e => update({ dpo_name: e.target.value })} className={INPUT} autoFocus data-testid={`${testId}-dpo-name`} />
                 </Field>
                 <Field label={t('compliance.dpo_email', 'E-mail')}>
-                    <input type="email" value={data?.dpo_email || ''} onChange={e => update({ dpo_email: e.target.value })} className={INPUT} data-testid={`${testId}-dpo-email`} />
+                    <TextField type="email" value={data?.dpo_email || ''} onChange={e => update({ dpo_email: e.target.value })} className={INPUT} data-testid={`${testId}-dpo-email`} />
                 </Field>
                 <Field label={t('compliance.dpo_phone', 'Phone')}>
-                    <input value={data?.dpo_phone || ''} onChange={e => update({ dpo_phone: e.target.value })} className={INPUT} />
+                    <TextField value={data?.dpo_phone || ''} onChange={e => update({ dpo_phone: e.target.value })} className={INPUT} />
                 </Field>
             </div>
         );
@@ -205,24 +211,17 @@ export default function SetupStepBody({ step, data, onChange, orgUsers = null, t
                 {LEGAL_BASES.map(lb => {
                     const active = bases.includes(lb.id);
                     return (
-                        <button
+                        <ChoiceChip
                             key={lb.id}
-                            type="button"
-                            aria-pressed={active}
-                            data-testid={`${testId}-lb-${lb.id}`}
-                            onClick={() => {
+                            label={t(lb.labelKey)}
+                            selected={active}
+                            testId={`${testId}-lb-${lb.id}`}
+                            onToggle={() => {
                                 const s = new Set(bases);
                                 if (s.has(lb.id)) s.delete(lb.id); else s.add(lb.id);
                                 update({ legal_bases: Array.from(s) });
                             }}
-                            className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold"
-                            style={active
-                                ? { background: 'color-mix(in srgb, var(--kind-compliance) 14%, transparent)', borderColor: 'var(--kind-compliance)', color: 'var(--kind-compliance)' }
-                                : { background: 'transparent', borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
-                        >
-                            {active && <Check size={12} />}
-                            {t(lb.labelKey)}
-                        </button>
+                        />
                     );
                 })}
             </div>
@@ -233,18 +232,18 @@ export default function SetupStepBody({ step, data, onChange, orgUsers = null, t
         return (
             <div className="flex flex-col gap-3" data-testid={`${testId}-residency`}>
                 <Field label={t('compliance.data_residency', 'Data residency')}>
-                    <select value={data?.data_residency || 'eu'} onChange={e => update({ data_residency: e.target.value })} className={INPUT} data-testid={`${testId}-residency-select`}>
+                    <Select value={data?.data_residency || 'eu'} onChange={e => update({ data_residency: e.target.value })} wrapperClassName="w-full" data-testid={`${testId}-residency-select`}>
                         <option value="eu">{t('compliance.residency_eu', 'EU only')}</option>
                         <option value="internal">{t('compliance.residency_internal', 'Internal only')}</option>
                         <option value="hybrid">{t('compliance.residency_hybrid', 'Hybrid')}</option>
-                    </select>
+                    </Select>
                 </Field>
                 <Field label={t('compliance.default_retention_days', 'Default retention (days)')}>
-                    <input type="number" min={0} value={data?.default_retention_days ?? ''}
+                    <TextField type="number" min={0} value={data?.default_retention_days ?? ''}
                         onChange={e => update({ default_retention_days: e.target.value })} className={INPUT} data-testid={`${testId}-retention`} />
                 </Field>
                 <Field label={t('compliance.privacy_notice_url', 'Privacy notice URL')}>
-                    <input value={data?.privacy_notice_url || ''}
+                    <TextField value={data?.privacy_notice_url || ''}
                         onChange={e => update({ privacy_notice_url: e.target.value })}
                         placeholder="https://yourcompany.com/privacy" className={INPUT} />
                 </Field>
@@ -265,30 +264,24 @@ export default function SetupStepBody({ step, data, onChange, orgUsers = null, t
                 />
                 {recipients.map((r, i) => (
                     <div key={`${r}-${i}`} className="flex items-center gap-1.5" data-testid={`${testId}-recipient`}>
-                        <span className="flex-1 rounded-md bg-[var(--bg-tertiary)] px-2.5 py-1.5 text-[13px] text-[var(--text-primary)]">{r}</span>
-                        <button
-                            type="button"
-                            aria-label={t('common.remove', 'Remove')}
+                        <span className={cx('min-w-0 flex-1 truncate rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]', TEXT_MD)}>{r}</span>
+                        <IconButton
+                            icon={X}
+                            label={t('common.remove', 'Remove')}
                             onClick={() => update({ breach_recipients: recipients.filter((_, idx) => idx !== i) })}
-                            className="rounded-md px-1.5 text-base leading-none text-[var(--error-ink)]"
-                        >×</button>
+                        />
                     </div>
                 ))}
-                <div className="flex gap-1.5">
-                    <input
+                <div className="flex gap-2">
+                    <TextField
                         value={data?.newRecipient || ''}
                         onChange={e => update({ newRecipient: e.target.value })}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addRecipient(); } }}
                         placeholder="security@example.com"
-                        className={`${INPUT} flex-1`}
+                        className="flex-1"
                         data-testid={`${testId}-recipient-input`}
                     />
-                    <button
-                        type="button"
-                        onClick={addRecipient}
-                        className="rounded-lg border border-[var(--border-default)] px-3 py-2 text-[13px] font-semibold text-[var(--text-primary)]"
-                        data-testid={`${testId}-recipient-add`}
-                    >{t('compliance.add', 'Add')}</button>
+                    <Button variant="secondary" onClick={addRecipient} data-testid={`${testId}-recipient-add`}>{t('compliance.add', 'Add')}</Button>
                 </div>
             </div>
         );

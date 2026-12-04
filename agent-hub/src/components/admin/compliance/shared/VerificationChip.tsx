@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { PenLine, ScanSearch } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { TEXT_XS } from '@/ui/cx';
 
 /**
  * VerificationChip — HOW a check result was established (Compliance Center
@@ -20,7 +21,7 @@ import { useTranslation } from '@/hooks/useTranslation';
  *
  * Props
  *   verification  'automated' | 'attestation' | 'hybrid' — anything else renders nothing
- *   minimal       glyph + label only, 10px, no border (the attention list's
+ *   minimal       glyph + label only, 12px, no border (the attention list's
  *                 meta line: "· ✎ zelf verklaard")
  *   compact       the check table: `automated`, the common case, is only its
  *                 ScanSearch glyph (label for screen readers, hint as title),
@@ -95,7 +96,7 @@ export default function VerificationChip({ verification, minimal = false, compac
             title={hint}
             data-testid={testId}
             data-verification={verification}
-            className={`inline-flex items-center whitespace-nowrap text-[var(--text-secondary)] ${minimal ? 'gap-[3px] text-[10px]' : 'gap-1 text-[11px]'} ${className}`}
+            className={`inline-flex items-center whitespace-nowrap text-[var(--text-secondary)] ${minimal ? 'gap-[3px]' : 'gap-1'} ${TEXT_XS} ${className}`}
             style={minimal ? undefined : { padding: '1px 7px', borderRadius: 999, border: kind.border }}
         >
             {kind.glyphs.map((Glyph, i) => (

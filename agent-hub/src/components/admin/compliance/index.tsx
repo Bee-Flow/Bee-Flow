@@ -5,8 +5,8 @@
  * One rail, one header, one page, framed by ComplianceDesktop (or
  * ComplianceMobile on a phone). The rail (ComplianceRail) lists frameworks,
  * registers and admin as grouped rows with live counts; the header
- * (ComplianceHeader) is the shared StudioSectionHeader with a per-section
- * spec; the page comes from data/pages.jsx, which hands every page ONE props
+ * (ComplianceHeader) is one 56 px row with the section's tabs under it,
+ * drawn from a per-section spec; the page comes from data/pages.jsx, which hands every page ONE props
  * object — `{ section, tab, onTab, navigate, focusId, exportsEnabled, dl,
  * isMobile, data }` — and adapts the legacy pages that have not been rewritten
  * yet onto their old prop names.
@@ -51,13 +51,12 @@ import { pageFor } from './data/pages';
 import ComplianceDesktop from './ComplianceDesktop';
 import AiActLadderModal from './ladder/AiActLadderModal';
 import { ladderTarget, type LadderTarget } from './ladder/ladderTarget';
-import './compliance.css';
 import type { HeaderCtx } from './header/registerSpecs';
 import type { HubHeaderCtx } from './ComplianceHeader';
 import type ComplianceMobile from './ComplianceMobile';
 import { useShellProps } from '@/authedApp/useShellProps';
 import { Scale } from 'lucide-react';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import { useTranslation } from '@/hooks/useTranslation';
 
 /** The hub's one way to move: a section, an optional item and tab; `replace` rewrites the history entry. */
@@ -92,11 +91,11 @@ function HubLadder({ ladder, onClose }: { ladder: LadderState; onClose: () => vo
 function NoOrganisation() {
     const { t } = useTranslation();
     return (
-        <div className="h-full grid place-items-center p-6" data-testid="compliance-no-org">
+        <div className="h-full" data-testid="compliance-no-org">
             <EmptyState
-                icon={<Scale className="w-10 h-10 opacity-30" aria-hidden="true" />}
+                icon={Scale}
                 title={t('admin_no_org.compliance_title', 'No organisation to check')}
-                description={t('admin_no_org.compliance_desc', 'The Compliance Center works on your own organisation, and this account is not in one. Open it with an account of the organisation you want to check.')}
+                message={t('admin_no_org.compliance_desc', 'The Compliance Center works on your own organisation, and this account is not in one. Open it with an account of the organisation you want to check.')}
             />
         </div>
     );

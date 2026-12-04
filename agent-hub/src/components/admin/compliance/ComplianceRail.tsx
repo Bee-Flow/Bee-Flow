@@ -1,21 +1,22 @@
 /**
- * ComplianceRail — the 300 px rail of the Compliance Center
- * ('Compliance Rail.dc.html', redesign Sep 2026).
+ * ComplianceRail — the 300 px rail of the Compliance Center, in the menu
+ * dialect of the admin menu beside it (sidebarTokens).
  *
  * No head of its own: the admin dashboard's page frame already names the page
  * ("Compliance") and the section header names the section, so a third title
  * here only repeated them. Body: search + the reports download · "All | Needs
- * attention N" · grouped rows (KADERS · REGISTERS · BEHEER) with a right-hand
+ * attention N" · grouped rows (Frameworks · Registers · Admin) with a right-hand
  * meta from railMeta.js — an actionable count or nothing; a row's background
  * figures (railHint) are its tooltip and its accessible description. Foot: the
  * evidence-chain line. The hub puts it in a fixed-height column, so THIS
  * component is an `h-full flex flex-col` whose list is the only scrolling part,
  * or the footer scrolls away (the MeetingNotesPage rail has the same constraint).
  *
- * Row recipe (taken from the admin dashboard's former rail): rounded-lg, px-2.5,
- * 13px, a secondary-ink icon; active is a raised card (`bg-card` + `shadow-sm`),
- * never an accent bar; hover is `--item-hover-bg`. Every row carries `title`
- * (the label, plus the hint on a second line when there is one),
+ * Row recipe = the admin menu's (sidebarTokens ROW / ROW_ACTIVE / ROW_IDLE):
+ * 34 px, 14 px label, an 18 px muted icon; the chosen row is a fill and
+ * nothing else (no raised card, no shadow, no bar); group names are quiet
+ * sentence-case labels (SECTION_LBL); the meta is 12 px. Every row carries
+ * `title` (the label, plus the hint on a second line when there is one),
  * `aria-current` and `data-testid="rail-row-<id>"`.
  *
  * "Needs attention" keeps a framework row while it has an open (fail/warn)
@@ -31,7 +32,7 @@
  * enabled them (counts.frameworks[id] present or frameworks.isEnabled(id));
  * the CRA/Data Act registers follow their framework.
  */
-import { Download, Search, ShieldCheck, Timer } from 'lucide-react';
+import { Download, ShieldCheck, Timer } from 'lucide-react';
 import React, { useId, useMemo, useState } from 'react';
 import { searchChecks, type SearchableCheck } from './data/checkSearch';
 import { openChecksFor, type CheckLike } from './data/openChecks';
@@ -40,8 +41,12 @@ import railMeta, { railHint, railRowTitle } from './railMeta';
 import { GROUPS, SECTIONS, frameworkOf, sectionForRegulation, type Section } from './sections';
 import ArticleRef from './shared/ArticleRef';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
+import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from '@/components/shell/sidebar/sidebarTokens';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { SearchField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import DeadlineClock from '../../shared/DeadlineClock';
-import SegmentedControl from '../../shared/SegmentedControl';
 import { toneDotClass, toneInkClass } from './shared/toneClasses';
 import type { TimeInput } from '../../shared/deadlineMath';
 import type { CheckRecord } from './pages/framework/checkSort';
@@ -123,22 +128,22 @@ interface MetaProps {
 function Meta({ meta, t }: MetaProps) {
     if (!meta) return null;
     if (meta.kind === 'text') {
-        return <span className="ml-auto flex-shrink-0 text-[11px] tabular-nums text-[var(--text-tertiary)]" data-testid="rail-meta">{meta.text}</span>;
+        return <span className={cx('ml-auto shrink-0 tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid="rail-meta">{meta.text}</span>;
     }
     if (meta.kind === 'score') {
         return (
-            <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-[var(--text-primary)]" data-testid="rail-meta">
-                <span className={`inline-block w-2 h-2 rounded-full ${toneDotClass(meta.tone)}`} aria-hidden="true" />
+            <span className={cx('ml-auto inline-flex shrink-0 items-center gap-1.5 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="rail-meta">
+                <span className={`inline-block size-2 rounded-full ${toneDotClass(meta.tone)}`} aria-hidden="true" />
                 {meta.score}
             </span>
         );
     }
     if (meta.kind === 'clock') {
         return (
-            <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] tabular-nums text-[var(--text-tertiary)]" data-testid="rail-meta">
+            <span className={cx('ml-auto inline-flex shrink-0 items-center gap-1.5 tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid="rail-meta">
                 {meta.badge && (
-                    <span className={`inline-flex items-center gap-[3px] font-semibold ${toneInkClass(meta.tone)}`}>
-                        <Timer className="w-[11px] h-[11px]" aria-hidden="true" />{meta.badge}
+                    <span className={`inline-flex items-center gap-1 font-medium ${toneInkClass(meta.tone)}`}>
+                        <Timer className="size-3" aria-hidden="true" />{meta.badge}
                     </span>
                 )}
                 {!meta.badge && meta.dueAt && (
@@ -151,8 +156,6 @@ function Meta({ meta, t }: MetaProps) {
     return null;
 }
 
-/** One rail row, as the admin dashboard rail draws it (the active and hover surfaces are added per row). */
-const ROW_CLASS = 'w-full flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] leading-tight transition-colors duration-150';
 
 interface RailRowProps {
     section: Section;
@@ -176,10 +179,10 @@ function RailRow({ section, label, active, meta, hint, onClick, t }: RailRowProp
                 aria-describedby={hint ? hintId : undefined}
                 onClick={onClick}
                 data-testid={`rail-row-${section.id}`}
-                className={`${ROW_CLASS} ${active ? 'bg-[var(--bg-card)] shadow-sm' : 'hover:bg-[var(--item-hover-bg)]'}`}
+                className={cx(ROW, active ? ROW_ACTIVE : ROW_IDLE)}
             >
-                {Icon && <Icon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />}
-                <span className={`min-w-0 truncate text-[var(--text-primary)] ${active ? 'font-semibold' : 'font-medium'}`}>{label}</span>
+                {Icon && <Icon className={cx('size-[18px] shrink-0', active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')} strokeWidth={1.75} aria-hidden="true" />}
+                <span className={cx('min-w-0 truncate text-[var(--ui-text)]', TEXT_MD, active && 'font-medium')}>{label}</span>
                 <Meta meta={meta} t={t} />
             </button>
             {/* Outside the button, so the row's name stays its label + meta. */}
@@ -194,7 +197,7 @@ interface GroupLabelProps {
 
 function GroupLabel({ children }: GroupLabelProps) {
     return (
-        <div className="px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">{children}</div>
+        <div className={cx('px-2.5 pb-1 pt-3', SECTION_LBL)}>{children}</div>
     );
 }
 
@@ -218,6 +221,9 @@ export default function ComplianceRail({
     const [query, setQuery] = useState('');
     const [mode, setMode] = useState('all');
     const attention = countFor(counts, 'attention_open');
+    // The kit's segments take plain words: the open count follows the label, as the badge did.
+    const attentionWords = t('compliance.seg_attention', 'Needs attention');
+    const attentionLabel = typeof attention === 'number' ? `${attentionWords} ${attention}` : attentionWords;
     const q = query.trim().toLowerCase();
 
     const rows = useMemo(() => {
@@ -243,35 +249,26 @@ export default function ComplianceRail({
     const algo = countFor(counts, 'evidence.algorithm') || 'SHA-256';
 
     return (
-        <div className="h-full flex flex-col min-h-0 text-[13px] text-[var(--text-primary)]" data-testid={testId}>
+        <div className="flex h-full min-h-0 flex-col text-[var(--ui-text)]" data-testid={testId}>
             {/* Body */}
-            <div className="p-2.5 flex flex-col gap-2 flex-1 min-h-0">
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                    <label className="relative block min-w-0 flex-1">
-                        <Search className="w-[13px] h-[13px] absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />
-                        <input value={query} onChange={(e) => setQuery(e.target.value)}
-                            placeholder={t('compliance.rail_search_placeholder', 'Search checks, articles or registers…')}
-                            aria-label={t('compliance.rail_search_placeholder', 'Search checks, articles or registers…')}
-                            className="w-full pl-8 pr-2 py-1.5 rounded-lg text-xs text-ellipsis border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus:border-[var(--accent-primary)]"
-                            data-testid={`${testId}-search`} />
-                    </label>
+            <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+                <div className="flex shrink-0 items-center gap-1">
+                    <SearchField value={query} onChange={setQuery} wrapperClassName="flex-1" className="text-ellipsis"
+                        label={t('compliance.rail_search_placeholder', 'Search checks, articles or registers…')}
+                        data-testid={`${testId}-search`} />
                     {exportsEnabled && onOpenReports && (
-                        <button type="button" onClick={onOpenReports} aria-label={t('compliance.rail_reports_aria', 'Reports and downloads')}
-                            title={t('compliance.rail_reports_aria', 'Reports and downloads')}
-                            className="w-8 h-8 flex-shrink-0 rounded-lg grid place-items-center text-[var(--text-secondary)] border border-[var(--border-default)] bg-[var(--bg-card)] hover:bg-[var(--item-hover-bg)]"
-                            data-testid={`${testId}-download`}>
-                            <Download className="w-[13px] h-[13px]" aria-hidden="true" />
-                        </button>
+                        <IconButton icon={Download} onClick={onOpenReports} label={t('compliance.rail_reports_aria', 'Reports and downloads')}
+                            data-testid={`${testId}-download`} />
                     )}
                 </div>
-                <SegmentedControl size="sm" fullWidth ariaLabel={t('compliance.rail_filter_aria', 'Show all or only what needs attention')}
-                    value={mode} onChange={setMode}
+                <SegmentedControl label={t('compliance.rail_filter_aria', 'Show all or only what needs attention')}
+                    value={mode} onChange={setMode} className="w-full [&>button]:flex-1 [&>button:last-child]:flex-[2]"
                     options={[
-                        { value: 'all', label: t('compliance.seg_all', 'All') },
-                        { value: 'attention', label: t('compliance.seg_attention', 'Needs attention'), badge: { count: typeof attention === 'number' ? attention : null, tone: 'warning' } },
+                        { id: 'all', label: t('compliance.seg_all', 'All') },
+                        { id: 'attention', label: attentionLabel },
                     ]} />
 
-                <div className="flex-1 min-h-0 overflow-y-auto -mx-0.5 px-0.5 flex flex-col gap-0.5 mt-0.5" data-testid={`${testId}-list`}>
+                <div className="-mx-1 mt-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1" data-testid={`${testId}-list`}>
                     {overview && (
                         <RailRow section={overview} label={t(overview.labelKey, overview.labelFallback)} active={active === 'overview'}
                             meta={metaOf(overview)} hint={railHint(overview, counts, t, { locale })} onClick={() => onSelect('overview')} t={t} />
@@ -282,11 +279,11 @@ export default function ComplianceRail({
                             {checkHits.map(({ check: c, title, scopes }) => (
                                 <button key={c.check_id} type="button" title={title}
                                     onClick={() => onSelect(sectionForRegulation(c.regulation as string), c.check_id)}
-                                    className={`${ROW_CLASS} text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)]`}
+                                    className={cx(ROW, ROW_IDLE, TEXT_MD, 'text-[var(--ui-text-muted)]')}
                                     data-testid={`${testId}-check-hit`} data-check={c.check_id}>
                                     <span className="truncate">{title}</span>
                                     {scopes > 1 && (
-                                        <span className="flex-shrink-0 text-[11px] tabular-nums text-[var(--text-tertiary)]"
+                                        <span className={cx('shrink-0 tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)}
                                             title={t('compliance.attention_subjects', '{n} affected', { n: scopes })} data-testid={`${testId}-check-scopes`}>
                                             · {scopes}
                                         </span>
@@ -310,19 +307,19 @@ export default function ComplianceRail({
                         );
                     })}
                     {rows.length <= 1 && !checkHits.length && q && (
-                        <div className="px-2.5 py-3 text-[13px] text-[var(--text-tertiary)]">{t('compliance.rail_search_empty', 'Nothing matches')}</div>
+                        <div className={cx('px-2.5 py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('compliance.rail_search_empty', 'Nothing matches')}</div>
                     )}
                 </div>
             </div>
 
             {/* Foot — evidence chain */}
             {chainOk !== undefined && (
-                <div className="flex-shrink-0 px-3.5 py-2.5 border-t border-[var(--border-default)] flex items-center gap-1.5 text-[11px] text-[var(--text-tertiary)]"
+                <div className={cx('flex shrink-0 items-center gap-1.5 border-t border-[var(--ui-border)] px-4 py-3 text-[var(--ui-text-subtle)]', TEXT_XS)}
                     data-testid={`${testId}-chain`}>
-                    <ShieldCheck className={`w-3 h-3 flex-shrink-0 ${chainOk ? 'text-[var(--success-ink)]' : 'text-[var(--error-ink)]'}`} aria-hidden="true" />
+                    <ShieldCheck className={`size-3.5 shrink-0 ${chainOk ? 'text-[var(--ui-success)]' : 'text-[var(--ui-danger)]'}`} aria-hidden="true" />
                     {chainOk
                         ? t('compliance.rail_chain_intact', 'Evidence chain intact · {rows} rows · {algo}', { rows: typeof evidenceRows === 'number' ? evidenceRows.toLocaleString() : '—', algo })
-                        : <span className="text-[var(--error-ink)]">{t('compliance.rail_chain_broken', 'Evidence chain broken — check the integrity report')}</span>}
+                        : <span className="text-[var(--ui-danger)]">{t('compliance.rail_chain_broken', 'Evidence chain broken — check the integrity report')}</span>}
                 </div>
             )}
         </div>

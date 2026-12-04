@@ -1,8 +1,10 @@
 import { useTranslation } from '@/hooks/useTranslation';
-import { TONES, toneOfSeverity } from '@/components/shared/statusTone';
+import { toneOfSeverity } from '@/components/shared/statusTone';
+import { cx, TEXT_XS } from '@/ui/cx';
+import { toneInkClass } from './toneClasses';
 
 /**
- * SeverityTag — the small uppercase weight word on an OPEN check row
+ * SeverityTag — the small weight word on an OPEN check row
  * (Compliance Center redesign, Sep 2026; artboard 1b: "HOOG" in error ink
  * beside a failing title, "GEMIDDELD" in warning ink).
  *
@@ -67,8 +69,7 @@ export default function SeverityTag({ severity, vocabulary = 'check', tone = und
             data-severity={severity}
             data-tone={ink}
             data-vocabulary={vocabulary === 'incident' ? 'incident' : 'check'}
-            className={`text-[10px] font-semibold uppercase tracking-[.04em] whitespace-nowrap ${neutral ? 'text-[var(--text-secondary)]' : ''} ${className}`}
-            style={neutral ? undefined : { color: TONES[ink].ink }}
+            className={cx('whitespace-nowrap font-semibold', TEXT_XS, neutral ? 'text-[var(--text-secondary)]' : toneInkClass(ink), className)}
         >
             {t(entry.key, entry.en)}
         </span>
