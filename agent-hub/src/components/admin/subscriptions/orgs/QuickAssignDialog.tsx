@@ -1,7 +1,7 @@
 import { CalendarPlus, CheckCircle, Clock, Gift } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { toast } from '@/components/shared/Toast';
 import type { PlanRecord } from '../plans/usePlanForm';
 import { Banner } from '../ui/Banner';
@@ -85,7 +85,7 @@ export function QuickAssignDialog({ org, plans, onClose, onSave, onStartTrial }:
             open
             onClose={busy || trialBusy ? undefined : onClose}
             title={t('admin_subscriptions.quick_assign_title', 'Assign subscription')}
-            subtitle={<>{t('admin_subscriptions.quick_assign_for', 'for')} <strong className="text-[var(--text-primary)]">{org.name}</strong></>}
+            subtitle={<>{t('admin_subscriptions.quick_assign_for', 'for')} <strong className="text-[var(--ui-text)]">{org.name}</strong></>}
             width="max-w-md"
             footer={
                 <>
@@ -130,8 +130,8 @@ export function QuickAssignDialog({ org, plans, onClose, onSave, onStartTrial }:
                     </Banner>
                 )}
                 {org.trial_used_at && (
-                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-tertiary)]">
-                        <Clock className="w-3.5 h-3.5" /> {t('admin_subscriptions.quick_assign_trial_used', 'Trial used on {date}', { date: new Date(org.trial_used_at).toLocaleDateString() })}
+                    <div className="flex items-center gap-1.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
+                        <Clock className="size-4" aria-hidden="true" /> {t('admin_subscriptions.quick_assign_trial_used', 'Trial used on {date}', { date: new Date(org.trial_used_at).toLocaleDateString() })}
                     </div>
                 )}
             </div>

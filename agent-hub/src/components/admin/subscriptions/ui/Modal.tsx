@@ -1,10 +1,11 @@
 import { X } from 'lucide-react';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import IconButton from '@/components/shared/IconButton';
 import { useTranslation } from '@/hooks/useTranslation';
 import SharedModal from '@/components/shared/Modal';
-import { DANGER_BTN, PRIMARY_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 /**
  * The subscriptions console's dialog skin — header, scrolling body, optional
@@ -12,9 +13,11 @@ import { DANGER_BTN, PRIMARY_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/
  * the focus trap and focus restore. `onClose` may be undefined (ConfirmModal
  * passes none while it is busy); then nothing closes it.
  *
- * Kept local rather than replaced by the shared ConfirmDialog: callers lean on
- * the header-with-subtitle / footer slots, and ConfirmModal's busy state must
- * lock Escape and the backdrop (admin/modalOverlays.test.tsx pins that).
+ * Kept local rather than replaced by the kit's Dialog: callers lean on the
+ * header-with-subtitle / free footer slots and a wider size, and ConfirmModal's
+ * busy state must lock Escape and the backdrop (admin/modalOverlays.test.tsx
+ * pins that). The look is the Dialog's: the dialog radius, one border, the
+ * kit's buttons.
  */
 interface ModalProps {
     open: boolean;
@@ -38,18 +41,18 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
             size="auto"
             zIndex={1000}
             labelledBy={title ? titleId : undefined}
-            className={`${width} overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-2xl`}
+            className={cx(width, 'overflow-hidden rounded-[var(--ui-radius-xl)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]')}
         >
-            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[var(--border-default)]">
+            <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-5">
                 <div className="min-w-0">
-                    {title && <h3 id={titleId} className="m-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{title}</h3>}
-                    {subtitle && <p className="m-0 mt-0.5 text-xs text-[var(--text-tertiary)]">{subtitle}</p>}
+                    {title && <h2 id={titleId} className="m-0 truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)]">{title}</h2>}
+                    {subtitle && <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_MD)}>{subtitle}</p>}
                 </div>
-                <IconButton size="sm" onClick={onClose} ariaLabel={t('admin_subscriptions.ui_close', 'Close')}><X /></IconButton>
+                <IconButton icon={X} size="sm" onClick={onClose} label={t('admin_subscriptions.ui_close', 'Close')} />
             </div>
-            <div className="px-5 py-4 overflow-y-auto">{children}</div>
+            <div className={cx('overflow-y-auto px-6 py-4', TEXT_MD)}>{children}</div>
             {footer && (
-                <div className="flex justify-end gap-2 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] px-5 py-3">
+                <div className="flex justify-end gap-2 border-t border-[var(--ui-border)] px-6 py-4">
                     {footer}
                 </div>
             )}
@@ -77,26 +80,16 @@ export function ConfirmModal({ open, onClose, onConfirm, title, message, confirm
             title={title}
             footer={
                 <>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        disabled={busy}
-                        className={SECONDARY_BTN}
-                    >
+                    <Button variant="secondary" onClick={onClose} disabled={busy}>
                         {t('admin_subscriptions.ui_cancel', 'Cancel')}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={onConfirm}
-                        disabled={busy}
-                        className={confirmTone === 'danger' ? DANGER_BTN : PRIMARY_BTN}
-                    >
+                    </Button>
+                    <Button variant={confirmTone === 'danger' ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
                         {busy ? t('admin_subscriptions.ui_working', 'Working…') : (confirmLabel ?? t('admin_subscriptions.ui_confirm', 'Confirm'))}
-                    </button>
+                    </Button>
                 </>
             }
         >
-            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">{message}</p>
+            <p className="text-[var(--ui-text-muted)]">{message}</p>
         </Modal>
     );
 }

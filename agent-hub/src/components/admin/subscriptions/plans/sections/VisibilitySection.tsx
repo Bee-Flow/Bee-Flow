@@ -8,8 +8,8 @@ export function VisibilitySection({ form, update }: PlanSectionProps) {
     return (
         <div className="space-y-5">
             <div>
-                <h3 className="text-[15px] font-bold text-[var(--text-primary)] mb-1">{t('admin_subscriptions.visibility_title', 'Visibility')}</h3>
-                <p className="text-[12px] text-[var(--text-tertiary)]">{t('admin_subscriptions.visibility_desc', 'Where this plan appears and which audience auto-receives it.')}</p>
+                <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] mb-1">{t('admin_subscriptions.visibility_title', 'Visibility')}</h3>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.visibility_desc', 'Where this plan appears and which audience auto-receives it.')}</p>
             </div>
 
             <div className="flex flex-col gap-3">

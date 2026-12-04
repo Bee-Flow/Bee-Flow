@@ -18,8 +18,8 @@ export function PricingSection({ form, update }: PlanSectionProps) {
     return (
         <div className="space-y-5">
             <div>
-                <h3 className="text-[15px] font-bold text-[var(--text-primary)] mb-1">{t('admin_subscriptions.pricing_title', 'Pricing & billing')}</h3>
-                <p className="text-[12px] text-[var(--text-tertiary)]">{t('admin_subscriptions.pricing_desc', "Configuration that's pushed to Stripe when you sync.")}</p>
+                <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] mb-1">{t('admin_subscriptions.pricing_title', 'Pricing & billing')}</h3>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.pricing_desc', "Configuration that's pushed to Stripe when you sync.")}</p>
             </div>
 
             <Field label={t('admin_subscriptions.pricing_model', 'Billing model')}>
@@ -103,9 +103,9 @@ export function PricingSection({ form, update }: PlanSectionProps) {
                 </Banner>
             )}
 
-            <div className="pt-5 border-t border-[var(--border-default)]">
-                <h4 className="text-[14px] font-bold text-[var(--text-primary)] mb-1">{t('admin_subscriptions.pricing_limits', 'Limits')}</h4>
-                <p className="text-[12px] text-[var(--text-tertiary)] mb-3">{t('admin_subscriptions.pricing_limits_desc', 'Caps that apply to subscribers on this plan. Leave any field empty for unlimited.')}</p>
+            <div className="pt-4">
+                <h4 className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] mb-1">{t('admin_subscriptions.pricing_limits', 'Limits')}</h4>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] mb-3">{t('admin_subscriptions.pricing_limits_desc', 'Caps that apply to subscribers on this plan. Leave any field empty for unlimited.')}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                     <LimitField
                         field={{ key: 'max_cost_per_month', label: t('admin_subscriptions.pricing_limit_cost', 'Cost cap / month ({sym})', { sym }), type: 'currency' }}

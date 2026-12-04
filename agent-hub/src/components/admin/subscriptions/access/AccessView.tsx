@@ -5,7 +5,7 @@ import useSignupSettings from './useSignupSettings';
 import type { SignupEnvironment, SignupSettings } from './useSignupSettings';
 import WaitlistQueue from './WaitlistQueue';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { Banner } from '../ui/Banner';
 import ViewHeader from '../ui/ViewHeader';
 import Spinner from '@/components/shared/Spinner';
@@ -28,7 +28,7 @@ function OverrideBanners({ settings, env }: { settings: SignupSettings; env: Sig
             )}
 
             {env.allowSignupsEnv && (
-                <Banner tone="info" icon={Info} className="mb-5">
+                <Banner tone="info" icon={Info} className="mb-6">
                     {t('admin_subscriptions.access_immediate', 'These settings take effect immediately. The ALLOW_SIGNUPS environment variable acts as a global override: if set to false, both toggles above are ignored.')}
                 </Banner>
             )}
@@ -45,14 +45,14 @@ function CreateAccountState({ settings, env }: { settings: SignupSettings; env: 
     const anySignups = settings.allowOrgSignups || settings.allowConsumerSignups;
     const effectiveAllowSignups = anySignups && !settings.connectorOnly && env.allowSignupsEnv;
     return (
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium">
-            <span className={`w-2 h-2 rounded-full ${effectiveAllowSignups ? 'bg-[var(--success)]' : 'bg-[var(--error)]'}`} />
-            <span className="text-[var(--text-tertiary)]">{t('admin_subscriptions.access_button_state', 'Create Account button:')}</span>
-            <span className={effectiveAllowSignups ? 'text-[var(--success-ink)]' : 'text-[var(--error-ink)]'}>
+        <span className="inline-flex items-center gap-1.5 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium">
+            <span aria-hidden="true" className={`size-2 rounded-full ${effectiveAllowSignups ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-danger)]'}`} />
+            <span className="text-[var(--ui-text-muted)]">{t('admin_subscriptions.access_button_state', 'Create Account button:')}</span>
+            <span className={effectiveAllowSignups ? 'text-[var(--ui-text)]' : 'text-[var(--ui-danger)]'}>
                 {effectiveAllowSignups ? t('admin_subscriptions.access_button_visible', 'visible on the login page') : t('admin_subscriptions.access_button_hidden', 'hidden')}
             </span>
             {!effectiveAllowSignups && anySignups && (
-                <span className="text-[var(--text-tertiary)]">
+                <span className="text-[var(--ui-text-muted)]">
                     ({!env.allowSignupsEnv ? t('admin_subscriptions.access_reason_env', 'ALLOW_SIGNUPS=false') : settings.connectorOnly ? t('admin_subscriptions.access_reason_connector', 'connector-only mode') : t('admin_subscriptions.access_reason_overridden', 'overridden')})
                 </span>
             )}
@@ -77,9 +77,9 @@ export function AccessView() {
             <OverrideBanners settings={settings} env={env} />
             <GeoRestrictions settings={settings} update={update} />
 
-            <div className="flex items-center justify-between gap-4 mb-8">
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
                 <CreateAccountState settings={settings} env={env} />
-                <Button icon={Save} onClick={handleSave} busy={saving}>
+                <Button variant="primary" icon={Save} onClick={handleSave} busy={saving}>
                     {saving ? t('admin_subscriptions.access_saving', 'Saving…') : t('admin_subscriptions.access_save', 'Save changes')}
                 </Button>
             </div>

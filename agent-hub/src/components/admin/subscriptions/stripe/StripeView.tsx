@@ -3,10 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { StripeKeyField } from './StripeKeyField';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { toast } from '@/components/shared/Toast';
 import { apiJson } from '../hooks/useApi';
 import { Dot } from '../ui/Badge';
+import { Banner } from '../ui/Banner';
 import { Card, CardHeader } from '../ui/Card';
 import { Field, Select, Input } from '../ui/Input';
 import ViewHeader from '../ui/ViewHeader';
@@ -111,13 +112,13 @@ export function StripeView() {
             />
 
             {/* Connection status */}
-            <Card className="mb-4">
+            <Card className="mb-6">
                 <CardHeader
                     icon={Settings}
                     title={t('admin_subscriptions.stripe_status', 'Connection status')}
                     action={
                         <div className="flex items-center gap-2">
-                            <span className={`text-[11px] font-bold uppercase tracking-wider ${config.stripeEnabled ? 'text-[var(--success-ink)]' : 'text-[var(--text-tertiary)]'}`}>
+                            <span className={`text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium ${config.stripeEnabled ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>
                                 {config.stripeEnabled ? t('admin_subscriptions.stripe_enabled', 'Enabled') : t('admin_subscriptions.stripe_disabled', 'Disabled')}
                             </span>
                             <Toggle
@@ -128,7 +129,7 @@ export function StripeView() {
                         </div>
                     }
                 />
-                <div className="flex flex-col gap-1.5 text-[12.5px]">
+                <div className="flex flex-col gap-1.5 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)]">
                     {[
                         // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- a translated field label or i18n key, not a credential
                         { ok: config.hasStripeSecretKey,    label: t('admin_subscriptions.stripe_secret_key', 'Secret key') },
@@ -138,8 +139,8 @@ export function StripeView() {
                     ].map(row => (
                         <div key={row.label} className="flex items-center gap-2">
                             <Dot tone={row.ok ? 'success' : 'danger'} />
-                            <span className="text-[var(--text-secondary)]">{row.label}</span>
-                            <span className={`ml-auto font-semibold ${row.ok ? 'text-[var(--success-ink)]' : 'text-[var(--error-ink)]'}`}>
+                            <span className="text-[var(--ui-text-muted)]">{row.label}</span>
+                            <span className={`ml-auto font-medium ${row.ok ? 'text-[var(--ui-text)]' : 'text-[var(--ui-danger)]'}`}>
                                 {row.ok ? t('admin_subscriptions.stripe_configured', 'Configured') : t('admin_subscriptions.stripe_not_configured', 'Not configured')}
                             </span>
                         </div>
@@ -154,7 +155,7 @@ export function StripeView() {
             <StripeViewCard2 t={t} config={config} saveField={saveField} TAX_COUNTRIES={TAX_COUNTRIES} />
 
             {/* Notifications */}
-            <Card className="mb-4">
+            <Card className="mb-6">
                 <CardHeader
                     icon={CreditCard}
                     title={t('admin_subscriptions.stripe_notify_title', 'Subscription notifications')}
@@ -172,6 +173,7 @@ export function StripeView() {
                             placeholder="billing@yourcompany.com"
                         />
                         <Button
+                            variant="secondary"
                             onClick={() => saveField({ subscriptionNotifyEmail: notifyEmail })}
                             busy={saving}
                             disabled={notifyEmail.trim() === (config.subscriptionNotifyEmail || '')}
@@ -185,13 +187,13 @@ export function StripeView() {
             {/* Setup checklist */}
             <Card>
                 <CardHeader title={t('admin_subscriptions.stripe_checklist', 'Setup checklist')} />
-                <ol className="list-none p-0 m-0 space-y-2 text-[12.5px] text-[var(--text-secondary)]">
+                <ol className="list-none p-0 m-0 space-y-2 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-muted)]">
                     {[
                         { done: config.hasStripeSecretKey, label: t('admin_subscriptions.stripe_step_keys', 'Add the Secret Key and the Publishable Key from Stripe Dashboard → API keys') },
                         { done: config.hasStripeWebhookSecret, label: (
                             <>
                                 {t('admin_subscriptions.stripe_step_webhook', 'Create a Webhook endpoint in Stripe Dashboard pointing to:')}{' '}
-                                <code className="ml-1 px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[11px] text-[var(--info-ink)]">{webhookURL}</code>
+                                <code className="ml-1 rounded-[var(--ui-radius-sm)] px-1.5 py-0.5 font-mono bg-[var(--ui-bg-subtle)] text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-info)]">{webhookURL}</code>
                             </>
                         )},
                         { done: config.hasStripeWebhookSecret, label: (
@@ -199,7 +201,7 @@ export function StripeView() {
                                 {t('admin_subscriptions.stripe_step_events', 'Subscribe to events:')}{' '}
                                 {['checkout.session.completed','customer.subscription.updated','customer.subscription.deleted','invoice.payment_failed'].map((ev, i, arr) => (
                                     <React.Fragment key={ev}>
-                                        <code className="px-1 py-0.5 rounded bg-[var(--bg-tertiary)] text-[10.5px]">{ev}</code>{i < arr.length - 1 ? ', ' : ''}
+                                        <code className="rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-1 py-0.5 font-mono text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)]">{ev}</code>{i < arr.length - 1 ? ', ' : ''}
                                     </React.Fragment>
                                 ))}
                             </>
@@ -207,11 +209,11 @@ export function StripeView() {
                         { done: config.stripeEnabled, label: t('admin_subscriptions.stripe_step_enable', 'Enable Stripe payments using the toggle above') },
                         { done: false, label: t('admin_subscriptions.stripe_step_price', 'Set a price on your subscription plans in the Plans tab') },
                     ].map((item, i) => (
-                        <li key={i} className="flex items-start gap-2.5">
+                        <li key={i} className="flex items-start gap-3">
                             {item.done
-                                ? <CheckCircle className="shrink-0 w-4 h-4 mt-0.5 text-[var(--success-ink)]" />
-                                : <span className="shrink-0 w-4 h-4 mt-0.5 rounded border border-[var(--border-default)]" />}
-                            <span className={item.done ? 'text-[var(--success-ink)]' : ''}>{item.label}</span>
+                                ? <CheckCircle className="mt-0.5 size-4 shrink-0 text-[var(--ui-success)]" aria-hidden="true" />
+                                : <span aria-hidden="true" className="mt-0.5 size-4 shrink-0 rounded-[4px] border border-[var(--ui-border-strong)]" />}
+                            <span className={item.done ? 'text-[var(--ui-text)]' : ''}>{item.label}</span>
                         </li>
                     ))}
                 </ol>
@@ -221,16 +223,17 @@ export function StripeView() {
 }
 
 function StripeViewCard2({ t, config, saveField, TAX_COUNTRIES }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; config: StripeConfig; saveField: (payload: Record<string, unknown>) => Promise<void>; TAX_COUNTRIES: { value: string; label: string; }[]; }) {
-    return <Card className="mb-4">
+    return <Card className="mb-6">
         <CardHeader
             icon={Euro}
             title={t('admin_subscriptions.stripe_tax_title', 'Tax & region (EU compliance)')}
             subtitle={<>{t('admin_subscriptions.stripe_tax_subtitle', 'Configure Stripe Tax for automatic VAT calculation.')}{' '}
-                <a href="https://stripe.com/tax" target="_blank" rel="noopener noreferrer" className="text-[var(--info-ink)] hover:underline font-semibold inline-flex items-center gap-0.5">
-                    {t('admin_subscriptions.stripe_learn_more', 'Learn more')} <ExternalLink className="w-3 h-3" />
+                <a href="https://stripe.com/tax" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--ui-text)] underline underline-offset-2 hover:no-underline">
+                    {t('admin_subscriptions.stripe_learn_more', 'Learn more')} <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
             </>} />
         <Toggle
+            flat
             checked={config.stripeTaxEnabled}
             onChange={v => saveField({ stripeTaxEnabled: v })}
             label={t('admin_subscriptions.stripe_tax_enable', 'Enable Stripe Tax')}
@@ -240,9 +243,9 @@ function StripeViewCard2({ t, config, saveField, TAX_COUNTRIES }: { t: (key: str
             against them) and Stripe Tax needs Dashboard registration.
             Existing subscriptions are backfilled automatically on
             enable; note the real-billing impact. */}
-        <p className="mt-2 text-[11px] text-[var(--warning-ink)]">
+        <Banner tone="warning" className="mt-1">
             {t('admin_subscriptions.stripe_tax_warning', 'Enabling requires: (1) Stripe Tax activated in the Stripe Dashboard (origin address + NL VAT registration), and (2) re-syncing every plan so new Prices carry tax_behavior. Existing active subscriptions are backfilled automatically: their next invoice will include 21% BTW, so announce this to customers first.')}
-        </p>
+        </Banner>
         <div className="mt-3">
             <Field label={t('admin_subscriptions.stripe_nexus', 'Tax nexus country')} hint={t('admin_subscriptions.stripe_nexus_hint', 'where your business is registered for VAT')}>
                 <Select
@@ -258,14 +261,14 @@ function StripeViewCard2({ t, config, saveField, TAX_COUNTRIES }: { t: (key: str
 }
 
 function StripeViewCard({ t, config, secretKey, setSecretKey, saveField, deleteKey, saving, publishableKey, setPublishableKey, webhookSecret, setWebhookSecret }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; config: StripeConfig; secretKey: string; setSecretKey: React.Dispatch<React.SetStateAction<string>>; saveField: (payload: Record<string, unknown>) => Promise<void>; deleteKey: (keyName: string) => Promise<void>; saving: boolean; publishableKey: string; setPublishableKey: React.Dispatch<React.SetStateAction<string>>; webhookSecret: string; setWebhookSecret: React.Dispatch<React.SetStateAction<string>>; }) {
-    return <Card className="mb-4">
+    return <Card className="mb-6">
         <CardHeader
             icon={Shield}
             /* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- a translated field label or i18n key, not a credential */
             title={t('admin_subscriptions.stripe_api_keys', 'API keys')}
             subtitle={<>{t('admin_subscriptions.stripe_get_keys', 'Get your keys from the')}{' '}
-                <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener noreferrer" className="text-[var(--info-ink)] hover:underline font-semibold inline-flex items-center gap-0.5">
-                    {t('admin_subscriptions.stripe_dashboard', 'Stripe Dashboard')} <ExternalLink className="w-3 h-3" />
+                <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--ui-text)] underline underline-offset-2 hover:no-underline">
+                    {t('admin_subscriptions.stripe_dashboard', 'Stripe Dashboard')} <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
             </>} />
         <StripeKeyField

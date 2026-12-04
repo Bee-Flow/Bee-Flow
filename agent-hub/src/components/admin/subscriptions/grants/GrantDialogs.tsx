@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { Copy } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { PRIMARY_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
 import { Modal } from '../ui/Modal';
 import { Field, Input, Select, Textarea } from '../ui/Input';
 
@@ -29,13 +29,13 @@ export function CopyBlobDialog({ blob, onClose }: { blob: string | null; onClose
             width="max-w-lg"
             footer={(
                 <>
-                    <button type="button" onClick={copy} className={SECONDARY_BTN}><Copy className="h-3.5 w-3.5" aria-hidden="true" />{t('admin_subscriptions.grants_copy_again', 'Try copying again')}</button>
-                    <button type="button" onClick={onClose} className={PRIMARY_BTN}>{t('admin_subscriptions.grants_done', 'Done')}</button>
+                    <Button variant="secondary" icon={Copy} onClick={copy}>{t('admin_subscriptions.grants_copy_again', 'Try copying again')}</Button>
+                    <Button variant="primary" onClick={onClose}>{t('admin_subscriptions.grants_done', 'Done')}</Button>
                 </>
             )}
         >
             <Field label={t('admin_subscriptions.grants_blob', 'Licence blob')}>
-                <Textarea aria-label={t('admin_subscriptions.grants_blob', 'Licence blob')} readOnly rows={6} value={blob || ''} onFocus={e => e.currentTarget.select()} className="font-mono text-[11px]" />
+                <Textarea aria-label={t('admin_subscriptions.grants_blob', 'Licence blob')} readOnly rows={6} value={blob || ''} onFocus={e => e.currentTarget.select()} className="font-mono" />
             </Field>
         </Modal>
     );
@@ -68,10 +68,10 @@ function ExtendForm({ grant, busy, onClose, onSave }: ExtendDialogProps & { gran
             title={t('admin_subscriptions.grants_extend_title', 'Change the expiry date')}
             footer={(
                 <>
-                    <button type="button" onClick={onClose} disabled={busy} className={SECONDARY_BTN}>{t('admin_subscriptions.ui_cancel', 'Cancel')}</button>
-                    <button type="button" onClick={() => onSave(date)} disabled={busy || !valid} className={PRIMARY_BTN}>
+                    <Button variant="secondary" onClick={onClose} disabled={busy}>{t('admin_subscriptions.ui_cancel', 'Cancel')}</Button>
+                    <Button variant="primary" onClick={() => onSave(date)} disabled={busy || !valid}>
                         {busy ? t('admin_subscriptions.ui_working', 'Working…') : t('admin_subscriptions.grants_extend_save', 'Save expiry')}
-                    </button>
+                    </Button>
                 </>
             )}
         >
@@ -108,16 +108,16 @@ function ImportForm({ orgs, busy, onClose, onImport }: ImportDialogProps) {
             width="max-w-lg"
             footer={(
                 <>
-                    <button type="button" onClick={onClose} disabled={busy} className={SECONDARY_BTN}>{t('admin_subscriptions.ui_cancel', 'Cancel')}</button>
-                    <button type="button" onClick={() => onImport(blob.trim(), orgId || null)} disabled={busy || !blob.trim()} className={PRIMARY_BTN}>
+                    <Button variant="secondary" onClick={onClose} disabled={busy}>{t('admin_subscriptions.ui_cancel', 'Cancel')}</Button>
+                    <Button variant="primary" onClick={() => onImport(blob.trim(), orgId || null)} disabled={busy || !blob.trim()}>
                         {busy ? t('admin_subscriptions.ui_working', 'Working…') : t('admin_subscriptions.grants_import', 'Import blob')}
-                    </button>
+                    </Button>
                 </>
             )}
         >
             <div className="flex flex-col gap-4">
                 <Field label={t('admin_subscriptions.grants_blob', 'Licence blob')}>
-                    <Textarea aria-label={t('admin_subscriptions.grants_blob', 'Licence blob')} rows={5} value={blob} onChange={e => setBlob(e.target.value)} placeholder="beeflow-admin-v1.…" className="font-mono text-[11px]" />
+                    <Textarea aria-label={t('admin_subscriptions.grants_blob', 'Licence blob')} rows={5} value={blob} onChange={e => setBlob(e.target.value)} placeholder="beeflow-admin-v1.…" className="font-mono" />
                 </Field>
                 <Field label={t('admin_subscriptions.grants_import_org', 'Organisation')}>
                     <Select aria-label={t('admin_subscriptions.grants_import_org', 'Organisation')} value={orgId} onChange={e => setOrgId(e.target.value)}>

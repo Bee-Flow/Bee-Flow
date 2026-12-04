@@ -2,11 +2,11 @@ import { ArrowLeft, ArrowRight, Plus, CheckCircle, Save } from 'lucide-react';
 import React, { useState } from 'react';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { toast } from '@/components/shared/Toast';
 import { apiJson } from '../hooks/useApi';
 import { Banner } from '../ui/Banner';
-import IconButton from '@/components/shared/IconButton';
+import { IconButton } from '@/ui/IconButton';
 import { DetailsStep, GrantResult, GrantReview, ScopeStep } from './GrantWizardSteps';
 
 /** One organization in `GET /auth/organizations`, as the wizard lists it. */
@@ -147,7 +147,7 @@ export function GrantWizard({ orgs, tiers, onBack, onCreated }: GrantWizardProps
     };
 
     return (
-        <div className="absolute inset-0 flex flex-col bg-[var(--bg-primary)]">
+        <div className="absolute inset-0 flex flex-col bg-[var(--ui-bg-surface)]">
             <GrantWizardHeader onBack={onBack} t={t} isServerScope={isServerScope} selectedOrg={selectedOrg} STEPS={STEPS} step={step} />
 
             <div className="flex-1 overflow-y-auto">
@@ -170,18 +170,18 @@ export function GrantWizard({ orgs, tiers, onBack, onCreated }: GrantWizardProps
 }
 
 function GrantWizardFooter({ onBack, t, step, result, setStep, canNext, submit, busy, finish }: { onBack: () => void; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; step: number; result: { blob: string; delivery: EmailDelivery | null; } | null; setStep: React.Dispatch<React.SetStateAction<number>>; canNext: string | boolean; submit: () => Promise<void>; busy: boolean; finish: () => void; }) {
-    return <footer className="shrink-0 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] px-6 py-3 flex items-center justify-between gap-3">
+    return <footer className="shrink-0 border-t border-[var(--ui-border)] px-6 py-3 flex items-center justify-between gap-3">
         <Button variant="ghost" onClick={onBack}>{t('admin_subscriptions.grants_cancel', 'Cancel')}</Button>
         <div className="flex items-center gap-2">
             {step > 0 && !result && <Button variant="secondary" icon={ArrowLeft} onClick={() => setStep(s => s - 1)}>{t('admin_subscriptions.grants_back_btn', 'Back')}</Button>}
             {step < 2 && !result && (
                 <Button
                     variant="primary"
-                    iconRight={<ArrowRight className="w-4 h-4" />}
                     onClick={() => setStep(s => s + 1)}
                     disabled={!canNext}
                 >
                     {t('admin_subscriptions.grants_next', 'Next')}
+                    <ArrowRight aria-hidden="true" className="size-4" />
                 </Button>
             )}
             {step === 2 && !result && (
@@ -197,24 +197,24 @@ function GrantWizardFooter({ onBack, t, step, result, setStep, canNext, submit, 
 }
 
 function GrantWizardHeader({ onBack, t, isServerScope, selectedOrg, STEPS, step }: { onBack: () => void; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; isServerScope: boolean; selectedOrg: GrantOrg | undefined; STEPS: { id: string; label: string; }[]; step: number; }) {
-    return <header className="shrink-0 flex items-center gap-3 px-6 py-3 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]">
-        <IconButton size="sm" onClick={onBack} ariaLabel={t('admin_subscriptions.grants_back', 'Back to grants')}><ArrowLeft /></IconButton>
+    return <header className="shrink-0 flex items-center gap-3 px-6 py-3 border-b border-[var(--ui-border)]">
+        <IconButton icon={ArrowLeft} size="sm" onClick={onBack} label={t('admin_subscriptions.grants_back', 'Back to grants')} />
         <div className="min-w-0">
-            <div className="text-[11px] uppercase tracking-wider text-[var(--text-tertiary)] font-semibold">{t('admin_subscriptions.grants_wizard_title', 'Issue admin license')}</div>
-            <h1 className="text-[16px] font-bold text-[var(--text-primary)] truncate">
+            <div className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.grants_wizard_title', 'Issue admin license')}</div>
+            <h2 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] truncate">
                 {isServerScope ? t('admin_subscriptions.grants_server_no_org', 'Server license (no org)') : (selectedOrg?.name || t('admin_subscriptions.grants_pick_org', 'Pick organization'))}
-            </h1>
+            </h2>
         </div>
         <div className="ml-auto hidden sm:flex items-center gap-2">
             {STEPS.map((s, idx) => (
                 <div key={s.id} className="flex items-center gap-2">
-                    <div className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold ${idx < step ? 'bg-[color-mix(in_srgb,var(--success)_18%,transparent)] text-[var(--success-ink)]' :
-                            idx === step ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]' :
-                                'bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]'}`}>
-                        {idx < step ? <CheckCircle className="w-3.5 h-3.5" /> : idx + 1}
+                    <div className={`size-6 rounded-full inline-flex items-center justify-center text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] font-semibold tabular-nums ${idx < step ? 'bg-[var(--ui-success-soft)] text-[var(--ui-success)]' :
+                            idx === step ? 'bg-[var(--ui-primary)] text-[var(--ui-on-primary)]' :
+                                'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]'}`}>
+                        {idx < step ? <CheckCircle className="size-3.5" aria-hidden="true" /> : idx + 1}
                     </div>
-                    <span className={`text-[12px] ${idx === step ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>{s.label}</span>
-                    {idx < STEPS.length - 1 && <span className="text-[var(--text-tertiary)]">→</span>}
+                    <span className={`text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] ${idx === step ? 'font-medium text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>{s.label}</span>
+                    {idx < STEPS.length - 1 && <span className="text-[var(--ui-text-muted)]">→</span>}
                 </div>
             ))}
         </div>
