@@ -1,6 +1,7 @@
 import { Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 
 interface LicenceLockProps {
     children?: ReactNode;
@@ -17,15 +18,15 @@ interface LicenceLockProps {
  */
 function LicenceLock({ children, upgradeUrl, t }: LicenceLockProps) {
     return (
-        <p className="text-[11px] leading-relaxed flex items-start gap-1.5 text-[var(--text-muted)]">
-            <Lock className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
+        <p className={cx('m-0 flex items-start gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <Lock className="size-3.5 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
                 {children}{' '}
                 <a
                     href={upgradeUrl || 'https://beeflow.nl/pricing'}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-[var(--accent-primary)] underline"
+                    className={cx('rounded-[var(--ui-radius-sm)] text-[var(--ui-accent-ink)] underline underline-offset-2', FOCUS_RING)}
                 >
                     {t('license.upgrade_at_beeflow', 'Upgrade at beeflow.nl')}
                 </a>
