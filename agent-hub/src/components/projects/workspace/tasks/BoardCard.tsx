@@ -13,6 +13,7 @@ import type { useChatPeople } from '../chat/chatPeople';
 import DeleteTaskButton from './DeleteTaskButton';
 import { LabelChip, PriorityIcon, TypeChip } from './TaskFields';
 import { Assignees, TaskMeta } from './TaskRow';
+import { usePointerMenu, type PointerMenu } from '@/ui/usePointerMenu';
 import { AnchoredMenu, ICON_BUTTON_CLASS, MENU_PANEL_CLASS, MenuItem, MenuLabel, MenuSeparator } from './tasksMenu';
 import { checklistProgress, priorityTone, statusLabel } from './taskText';
 import { storyPoints, visibleLabels, workItemType } from './taskPlanning';
@@ -30,13 +31,15 @@ export function ColumnDot({ status }: { status: BoardColumn['status'] }) {
 }
 
 /** "Move to" with one item per column, then Open and Delete. */
-function CardMenu({ task, columns, columnId, onMove, onOpen, onDelete }: {
+function CardMenu({ task, columns, columnId, onMove, onOpen, onDelete, pointer }: {
     task: ProjectTask; columns: BoardColumn[]; columnId: string; onMove: (columnId: string) => void; onOpen: () => void; onDelete?: (task: ProjectTask) => void;
+    /** Right-click on the card: the same menu, opened at the pointer. */
+    pointer: PointerMenu;
 }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchor = useRef<HTMLButtonElement>(null);
-    const close = () => setOpen(false);
+    const close = () => { setOpen(false); pointer.close(); };
     const label = t('project_tasks.card_actions', 'Task actions');
     return (
         <>
@@ -44,7 +47,8 @@ function CardMenu({ task, columns, columnId, onMove, onOpen, onDelete }: {
                 onClick={() => setOpen(v => !v)} className={`${ICON_BUTTON_CLASS} !w-6 !h-6`}>
                 <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
             </button>
-            <AnchoredMenu open={open} onClose={close} anchorRef={anchor} align="right" width={224} role="menu" aria-label={label} className={MENU_PANEL_CLASS}>
+            {pointer.anchor}
+            <AnchoredMenu open={open || !!pointer.at} onClose={close} anchorRef={pointer.at ? pointer.anchorRef : anchor} align={pointer.at ? 'left' : 'right'} width={224} role="menu" aria-label={label} className={MENU_PANEL_CLASS}>
                 <div role="group" aria-label={t('project_tasks.move_to', 'Move to')}>
                     <MenuLabel>{t('project_tasks.move_to', 'Move to')}</MenuLabel>
                     {columns.map(column => {
@@ -93,6 +97,7 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
     const { t } = useTranslation();
     const { setNodeRef: setDragNode, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({ id: task.id, disabled: !canEdit });
     const { setNodeRef: setDropNode, isOver } = useDroppable({ id: `card:${task.id}` });
+    const pointer = usePointerMenu(canEdit);
     const done = task.status === 'done';
     const advanced = useAdvancedPlanning();
     const facts = !!(task.dueDate || checklistProgress(task.checklist) || task.links.length || (advanced && storyPoints(task)) || task.assigneeIds.length || task.source);
@@ -104,7 +109,7 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
             {/* Dropping on a card puts the task before it: the accent line shows where. */}
             {isOver && <span aria-hidden="true" className="absolute -top-[5px] inset-x-1 h-0.5 rounded-full bg-[var(--accent-primary)]" />}
             <div ref={setDragNode} onMouseDown={e => startDrag(e, 'onMouseDown')} onTouchStart={e => startDrag(e, 'onTouchStart')}
-                data-testid={`board-task-${task.id}`}
+                data-testid={`board-task-${task.id}`} onContextMenu={pointer.onContextMenu}
                 className={`group/card relative rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 space-y-2 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:border-[var(--ui-border-strong)] transition-colors ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40' : ''}`}>
                 {/* The title is the open button, so opening, dragging and the menu stay separate keyboard stops. */}
                 <button type="button" data-card-title onClick={onOpen}
@@ -129,7 +134,7 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
                             className={`${ICON_BUTTON_CLASS} !w-6 !h-6 cursor-grab active:cursor-grabbing touch-none`}>
                             <GripVertical className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
-                        <CardMenu task={task} columns={columns} columnId={columnId} onMove={onMove} onOpen={onOpen} onDelete={onDelete} />
+                        <CardMenu task={task} columns={columns} columnId={columnId} onMove={onMove} onOpen={onOpen} onDelete={onDelete} pointer={pointer} />
                     </div>
                 )}
             </div>
