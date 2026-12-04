@@ -256,7 +256,7 @@ test('a file with macros is refused with its own sentence, whatever type it decl
     assert.equal((await upload(DOCX, DOCX_MIME, undefined, 'Brief.docx')).status, 201, 'a plain Word file is kept');
 });
 
-test('New: an empty Word file and the chat it opens in, out of the list until its first change; left untouched, it goes', async () => {
+test('New: an empty Word file and the chat it opens in, in the list at once; left untouched, it goes', async () => {
     await kit.pg.query('CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT)');
     assert.equal((await call('POST', '/files/new', { body: { kind: 'pdf', name: 'x', sheetName: 'Blad1' } })).status, 400, 'a PDF is made from a document, not started empty');
     const made = await call('POST', '/files/new', { body: { kind: 'word', name: 'Naamloos document', sheetName: 'Blad1' } });
@@ -267,7 +267,7 @@ test('New: an empty Word file and the chat it opens in, out of the list until it
     assert.match(appended.at(-1).row.content, /new and empty.*saveAs/, 'Bee names the new file with its first change');
     const id = made.body.document.id;
     const listed = (await kit.store.listDocumentsPage('ann', { includeFiles: true })).documents.map((d) => d.id);
-    assert.ok(!listed.includes(id), 'not in Documents before anything was changed in it');
+    assert.ok(listed.includes(id), 'in Documents at once, as the chat says');
     assert.equal((await call('POST', '/files/new', { user: 'ann', body: { kind: 'word', name: 'Plan', sheetName: 'Blad1', projectId: 'p2' } })).status, 403);
     assert.deepEqual((await call('POST', '/files/new/abandon', { user: 'ben', body: { documentId: id } })).body, { removed: false });
     assert.deepEqual((await call('POST', '/files/new/abandon', { body: { documentId: id } })).body, { removed: true });

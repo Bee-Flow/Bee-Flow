@@ -94,7 +94,8 @@ async function finishWrite(client: Client, open: Open, after: { versionId: strin
     const sealed = await sealFileFields({ id: open.file.id, title, origin: open.file.origin ?? null, file_key: open.fileKey }, open.row, FILE_TYPE, open.context);
     await client.query('UPDATE studio_document_files SET title = $2, origin = $3, file_key = $4, format = $5, current_version = $6 WHERE id = $1',
         [open.file.id, sealed.title, JSON.stringify(sealed.origin), sealed.file_key, after.format, after.version]);
-    // A new, empty file is in the list from its first change on (libraryFileList holdBlank).
+    // A new, empty file is an ordinary file from its first change or new name on (libraryFileList holdBlank); one held out
+    // of the list before blank files were listed at once shows up now.
     await client.query(`UPDATE studio_documents SET name = $2, version_id = $3, updated_by = $4, updated_at = NOW(),
         hidden_from_list = CASE WHEN copy_of LIKE 'blank:%' THEN false ELSE hidden_from_list END,
         copy_of = CASE WHEN copy_of LIKE 'blank:%' THEN NULL ELSE copy_of END WHERE id = $1`,
@@ -131,7 +132,7 @@ async function insertVersion(job: Job, input: VersionInput, version: number): Pr
 }
 
 /**
- * A new, empty file ("New" → Word, still held out of the list: libraryFileList holdBlank) is named by its first change:
+ * A new, empty file ("New" → Word, still marked as such: libraryFileList holdBlank) is named by its first change:
  * the name the chat gave that version (office_edit saveAs), when it gave one, as a person writes it (no slug). Its
  * person had no chance to name it yet.
  */
