@@ -7,6 +7,8 @@ import { askBeeAboutFile, chatFileBytes } from '@/api/libraryFilesApi';
 import { askBeeWithFiles } from '@/components/chat/composerHandoff';
 import { parkFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { navigate } from '@/router/history';
+import { apiRequest } from '@/api/typedRequest';
+import scopedStorage from '@/utils/scopedStorage';
 
 export interface ChatRef { id: string; kind: 'direct' | 'agent'; agentId?: string }
 
@@ -28,9 +30,51 @@ export async function askBeeInChat(conversation: ChatRef, name: string, version:
     navigate(conversationPath(conversation), { state: { page: 'agents' } });
 }
 
-/** A library file: the server puts it in a regular chat, which then opens with the file on the right. */
-export async function askBeeAboutLibraryFile(documentId: string, fallbackName: string): Promise<void> {
+/** The chat Edit last opened for each library file, per person: { [documentId]: { conversationId, version, name } }. */
+const EDIT_CHATS = 'documents.editChats';
+/** Files remembered at most; the oldest go first. */
+const MAX_EDIT_CHATS = 50;
+
+interface EditChat { conversationId: string; version: number | null; name: string }
+
+/**
+ * The chat Edit opened for this file before, when the person has said nothing in it yet and the file is still at the
+ * version it was put in at: opening it again is the same chat, not another "Untitled chat". Null otherwise.
+ */
+async function untouchedEditChat(documentId: string, version: number | null): Promise<EditChat | null> {
+    const kept = scopedStorage.getJSON<Record<string, EditChat>>(EDIT_CHATS, {}) ?? {};
+    const chat = kept[documentId];
+    if (!chat?.conversationId || version === null || chat.version !== version) return null;
+    try {
+        const res = await apiRequest('GET /ai/direct/conversations/{id}', { params: { id: chat.conversationId } });
+        const messages = ((await res.json()) as { messages?: unknown }).messages;
+        return Array.isArray(messages) && !messages.some((m) => (m as { role?: unknown })?.role === 'user') ? chat : null;
+    } catch {
+        return null;
+    }
+}
+
+function rememberEditChat(documentId: string, chat: EditChat): void {
+    const kept = { ...(scopedStorage.getJSON<Record<string, EditChat>>(EDIT_CHATS, {}) ?? {}) };
+    delete kept[documentId];
+    kept[documentId] = chat;
+    const ids = Object.keys(kept);
+    for (const id of ids.slice(0, Math.max(0, ids.length - MAX_EDIT_CHATS))) delete kept[id];
+    scopedStorage.setJSON(EDIT_CHATS, kept);
+}
+
+/**
+ * A library file: the server puts it in a regular chat, which then opens with the file on the right. `version`: the
+ * file's current version, when known; the chat Edit opened for it before is opened again while nothing was said there.
+ */
+export async function askBeeAboutLibraryFile(documentId: string, fallbackName: string, version: number | null = null): Promise<void> {
+    const again = await untouchedEditChat(documentId, version);
+    if (again) {
+        await askBeeInChat({ id: again.conversationId, kind: 'direct' }, again.name || fallbackName, null);
+        return;
+    }
     const { conversationId, name } = await askBeeAboutFile(documentId);
+    rememberEditChat(documentId, { conversationId, version, name: name || fallbackName });
     await askBeeInChat({ id: conversationId, kind: 'direct' }, name || fallbackName, null);
 }
 

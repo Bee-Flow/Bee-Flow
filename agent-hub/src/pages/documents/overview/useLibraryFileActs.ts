@@ -15,7 +15,7 @@ export function useLibraryFileActs(viewer: FileViewer, onOpenDocument: (id: stri
     return {
         open: (item: LibraryItem, version: number | null) => { viewer.openLibrary(item, version); },
         askBee: (row: LibraryRow) => {
-            askBeeAboutLibraryFile(row.id, row.name).catch(fail);
+            askBeeAboutLibraryFile(row.id, row.name, row.file?.version ?? null).catch(fail);
         },
         download: (row: LibraryRow) => { downloadLibraryFile(row.id, null, row.name).catch(fail); },
         convert: (row: LibraryRow) => {

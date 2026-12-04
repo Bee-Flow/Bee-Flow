@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { takeComposerHandoff } from '@/components/chat/composerHandoff';
 import { askBeeAboutLibraryFile, askBeeInChat, conversationPath } from './askBee';
+import scopedStorage from '@/utils/scopedStorage';
 
 /** "Ask Bee" is always the regular chat with the file on the right: the file's own chat, or the one the server makes for a library file. */
 describe('"Ask Bee" about a file', () => {
@@ -34,5 +35,33 @@ describe('"Ask Bee" about a file', () => {
         expect(init.method).toBe('POST');
         expect(window.location.pathname).toBe('/app/d/c9');
         expect(takeFileOpen('c9')).toEqual({ conversationId: 'c9', name: 'Jaarrekening.docx', version: null });
+    });
+
+    it('Edit again on a file whose chat has no word of the person yet opens that chat, not another untitled one', async () => {
+        scopedStorage.setCurrentUser('u1');
+        let spoke = false;
+        const fetched = vi.fn(async (url: string) => {
+            if (String(url).includes('/ai/direct/conversations/c10')) {
+                return new Response(JSON.stringify({ id: 'c10', messages: [{ role: 'assistant', content: 'file' }, ...(spoke ? [{ role: 'user', content: 'hi' }] : [])] }), { headers: { 'Content-Type': 'application/json' } });
+            }
+            return new Response(JSON.stringify({ conversationId: 'c10', card: { officeOf: { name: 'Plan.docx' } } }), { headers: { 'Content-Type': 'application/json' } });
+        });
+        vi.stubGlobal('fetch', fetched);
+        try {
+            const posts = () => fetched.mock.calls.filter(([url]) => String(url).includes('/file/chat')).length;
+            await askBeeAboutLibraryFile('doc2', 'Plan.docx', 3);
+            expect(posts()).toBe(1);
+            await askBeeAboutLibraryFile('doc2', 'Plan.docx', 3);
+            expect(posts()).toBe(1);
+            expect(window.location.pathname).toBe('/app/d/c10');
+            expect(takeFileOpen('c10')).toEqual({ conversationId: 'c10', name: 'Plan.docx', version: null });
+            await askBeeAboutLibraryFile('doc2', 'Plan.docx', 4);
+            expect(posts()).toBe(2);
+            spoke = true;
+            await askBeeAboutLibraryFile('doc2', 'Plan.docx', 4);
+            expect(posts()).toBe(3);
+        } finally {
+            scopedStorage.setCurrentUser(null);
+        }
     });
 });

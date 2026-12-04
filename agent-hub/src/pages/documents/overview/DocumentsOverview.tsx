@@ -202,7 +202,7 @@ function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown
     if (viewed.kind === 'document') return;
     if (viewed.kind === 'chat') editChatFile(viewed.item).catch(fail);
     else if (viewed.kind === 'picture') askBeeAboutChatPicture(viewed.item.conversation, viewed.item.name, storedKeyOf(viewed.item, version)).catch(fail);
-    else askBeeAboutLibraryFile(viewed.item.row.id, viewed.item.name).catch(fail);
+    else askBeeAboutLibraryFile(viewed.item.row.id, viewed.item.name, viewed.item.row.file?.version ?? null).catch(fail);
 }
 
 /** Beside an open file (on a wide screen) the rows are the narrow column's, the open one the current one. */
