@@ -45,6 +45,7 @@ import { LIBRARY_UPLOAD_TYPES, MACRO_REFUSAL, withFormatExtension } from '../../
 import { LibraryFileUnavailable } from '../../stores/document/libraryFileObjects.mts';
 import { makeLibraryChatDeps, makeBlankFileDeps } from './libraryFileDeps.mts';
 import { abandonBlankFile, createBlankFile, type BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
+import { afterLibraryChange } from '../../core/documents/fileVersionWriter.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
@@ -84,6 +85,8 @@ export interface LibraryFileRouteDeps {
     chat?: (req: Request) => LibraryChatDeps;
     maxVersions?: () => number;
     blank?: (req: Request) => BlankFileDeps;
+    /** After a new version: a working copy of a file of a connected folder goes back to its drive (core/documents/fileVersionWriter.mts). */
+    afterChange?: (documentId: string, userId: string) => Promise<unknown>;
 }
 
 const ID_TEXT = (what: string) => `${what} is an id, at most 200 characters.`;
@@ -146,6 +149,7 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
     });
     const chat = deps.chat || ((req: Request) => makeLibraryChatDeps(req, files()));
     const maxVersions = deps.maxVersions || realMaxVersions;
+    const afterChange = deps.afterChange || ((documentId: string, userId: string) => afterLibraryChange(documentId, userId, files()));
     // Adding a file is real work (a virus check, an upload); well above a person dropping a handful in.
     const adding = perUserRateLimit({ windowMs: 60_000, max: 30, name: 'library-file-add' });
     const writing = perUserRateLimit({ windowMs: 60_000, max: 60, name: 'library-file-write' });
@@ -182,6 +186,7 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
     };
     router.post('/:id/file/versions', requireAuth, adding, readable, uploadGuard({ maxBytes, allow: LIBRARY_UPLOAD_TYPES, refuse: macroRefusal }), validate({ body: NewVersionBody }), async (req: Request<{ id: string }>, res: Response) => {
         const made = await refused(() => addUploadedVersion({ documentId: req.params.id, userId: userIdOf(req as Request), file: req.file!, maxVersions: maxVersions() }, acts()));
+        if (made.file.added) await afterChange(req.params.id, userIdOf(req as Request));
         res.status(made.file.added ? 201 : 200).json(made);
     });
 
@@ -208,6 +213,7 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
         const userId = userIdOf(req as Request);
         const out = await refused(() => files().restoreFileVersion(req.params.id, userId, (req.body as { version: number }).version, maxVersions()));
         const version = versionAnswer(out);
+        await afterChange(req.params.id, userId);
         res.json({ document: (await files().getFile(req.params.id, userId))?.document ?? null, version });
     });
 

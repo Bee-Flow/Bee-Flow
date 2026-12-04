@@ -48,7 +48,8 @@ interface Props {
     openPdf?: OpenPdf;
 }
 
-function Body({ connection, item, openPdf }: Omit<Props, 'onClose'>) {
+/** The file's own view: its pages, its grid or its bytes, or where it opens instead. */
+export function DriveFileBody({ connection, item, openPdf }: Omit<Props, 'onClose'>) {
     const { t } = useTranslation();
     const kind = item.canOpen ? viewerKindOf(item) : null;
     if (kind === 'pages') return <ConvertedBody connection={connection} item={item} openPdf={openPdf} />;
@@ -67,7 +68,7 @@ export default function DriveFileViewer({ connection, item, onClose, openPdf }: 
     );
     return (
         <Modal open onClose={onClose} size="xl" title={<span className="block break-words">{item.name}</span>} footer={footer}>
-            <Body connection={connection} item={item} openPdf={openPdf} />
+            <DriveFileBody connection={connection} item={item} openPdf={openPdf} />
         </Modal>
     );
 }

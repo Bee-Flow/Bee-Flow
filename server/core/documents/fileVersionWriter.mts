@@ -43,7 +43,34 @@ export interface WrittenVersion {
     name?: string;
     /** The person may only read the library file: this is a copy in their own chat. */
     copied?: boolean;
+    /**
+     * The library file is Bee Flow's working copy of a file of a connected folder (drives/driveWorkingCopy.mts): `saved`
+     * went back to the drive too, `kept` stays in Bee Flow (the folder may only be read), `conflict` stays in Bee Flow
+     * because the file changed at the drive since, `failed` the drive could not be written now.
+     */
+    drive?: 'saved' | 'kept' | 'conflict' | 'failed';
 }
+
+/** What the model is told about a working copy's version that did not go back to its drive. */
+export const DRIVE_NOTES: Readonly<Record<'kept' | 'conflict' | 'failed', string>> = Object.freeze({
+    kept: 'This file comes from a connected folder Bee Flow may only read: the change is kept as a version in Bee Flow and the file in that folder is unchanged. Say so in one line.',
+    conflict: 'The file changed in its connected folder since Bee Flow last had it, so it was not overwritten: the change is kept as a version in Bee Flow. Say so in one line.',
+    failed: 'The change is kept as a version in Bee Flow, but it could not be saved to the connected folder just now. Say so in one line.',
+});
+
+/**
+ * After a version of a library file was written or taken back: a working copy of a file of a connected folder goes back
+ * to its drive when the folder may be written. Only a store that keeps working copies is asked (a test's stand-in is not).
+ */
+export async function afterLibraryChange(documentId: string, userId: string, store: unknown = librarySeams.files()): Promise<WrittenVersion['drive'] | undefined> {
+    const files = store as LibraryFileAccessWithCopies;
+    if (typeof files.driveCopyOf !== 'function' || !(await files.driveCopyOf(documentId))) return undefined;
+    const { pushWorkingCopy } = await import('./drives/driveWorkingCopy.mts');
+    const state = await pushWorkingCopy(documentId, userId);
+    return state === 'none' ? undefined : state;
+}
+
+type LibraryFileAccessWithCopies = ReturnType<typeof librarySeams.files> & { driveCopyOf?: (documentId: string) => Promise<unknown> };
 
 /**
  * The sentences the model gets about a library file. They name no place of the app: the model copies a name it reads
@@ -90,7 +117,8 @@ export async function writeFileVersion(input: FileVersionInput, storage: OfficeS
             meta: { by: input.by, ...(input.conversationId ? { conversationId: input.conversationId } : {}), name: input.name, ...(input.from ? { from: input.from } : {}) },
         }).catch((err: unknown) => { throw refusalOf(err); });
         if (out.status === 'written' || out.status === 'replaced' || out.status === 'unchanged') {
-            return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version }, ...(out.name ? { name: out.name } : {}) };
+            const drive = out.status === 'unchanged' ? undefined : await afterLibraryChange(out.documentId, input.userId);
+            return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version }, ...(out.name ? { name: out.name } : {}), ...(drive ? { drive } : {}) };
         }
     }
     const stored = await storeVersion({ userId: input.userId, name: input.name, bytes: input.bytes, format: input.format }, storage);
@@ -100,5 +128,7 @@ export async function writeFileVersion(input: FileVersionInput, storage: OfficeS
 /** Take back this turn's library version of a file (undo_file_change); the version that is newest again, or null. */
 export async function dropLibraryVersion(documentId: string, version: number, userId: string, conversationId: string | null): Promise<number | null> {
     if (!conversationId) return null;
-    return librarySeams.files().dropVersion(documentId, userId, { version, conversationId });
+    const newest = await librarySeams.files().dropVersion(documentId, userId, { version, conversationId });
+    if (newest !== null) await afterLibraryChange(documentId, userId);
+    return newest;
 }

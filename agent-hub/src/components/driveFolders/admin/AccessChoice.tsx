@@ -1,4 +1,4 @@
-// Read only / read and write, as two radio buttons, with the honest note that writing from Bee Flow comes later.
+// Read only / read and write, as two radio buttons, with an optional line on what the choice means.
 
 import useTranslation from '@/hooks/useTranslation';
 import type { DriveAccess } from '@/api/queries/driveFolders';
@@ -11,10 +11,12 @@ interface Props {
     legend: string;
     value: DriveAccess;
     disabled?: boolean;
+    /** What the choice means, under it. */
+    hint?: string;
     onChange: (next: DriveAccess) => void;
 }
 
-export default function AccessChoice({ name, legend, value, disabled, onChange }: Props) {
+export default function AccessChoice({ name, legend, value, disabled, hint, onChange }: Props) {
     const { t } = useTranslation();
     return (
         <fieldset className="m-0 border-0 p-0" disabled={disabled}>
@@ -27,7 +29,7 @@ export default function AccessChoice({ name, legend, value, disabled, onChange }
                     </label>
                 ))}
             </div>
-            <p className={HINT_TEXT}>{t('documents_drives.write_later')}</p>
+            {hint && <p className={HINT_TEXT}>{hint}</p>}
         </fieldset>
     );
 }

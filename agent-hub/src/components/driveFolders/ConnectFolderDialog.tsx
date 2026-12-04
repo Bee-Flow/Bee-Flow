@@ -8,10 +8,11 @@ import Modal from '@/components/shared/Modal';
 import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { useConnectFolder, type DriveConnection, type DriveOverview } from '@/api/queries/driveFolders';
+import { useConnectFolder, type DriveAccess, type DriveConnection, type DriveOverview } from '@/api/queries/driveFolders';
+import AccessChoice from './admin/AccessChoice';
 import DriveProblemNote from './DriveProblemNote';
 import FolderPicker, { rootChoice, type PickedFolder } from './FolderPicker';
-import { connectBodyOf, placesOf, type Place } from './connectPlaces';
+import { ceilingOf, connectBodyOf, placesOf, type Place } from './connectPlaces';
 import { ProviderGlyph, providerName } from './driveLook';
 import { PRIMARY_ACTION, QUIET_ACTION, ROW_BUTTON, SECONDARY_ACTION } from './driveUi';
 
@@ -55,6 +56,20 @@ function connectedIdsOf(overview: DriveOverview, place: Place | null): ReadonlyS
     return new Set(overview.connections.filter((c) => c.provider === place.provider && c.providerId).map((c) => String(c.providerId)));
 }
 
+/** Read only or read and write, offered only where the administrator allows writing for this place. */
+function ConnectAccess({ overview, place, value, onChange }: { overview: DriveOverview; place: Place; value: DriveAccess; onChange: (next: DriveAccess) => void }) {
+    const { t } = useTranslation();
+    if (ceilingOf(overview, place) !== 'read_write') return null;
+    return (
+        <AccessChoice name="connect-access" legend={t('documents_drives.connect.access_legend')} value={value} onChange={onChange}
+            hint={t('documents_drives.connect.access_hint', { provider: providerName(t, place.provider) })} />
+    );
+}
+
+/** The access to send: read and write only when chosen where it is allowed (nothing: the server's read only). */
+const accessOf = (overview: DriveOverview, place: Place, access: DriveAccess): { access?: DriveAccess } =>
+    (access === 'read_write' && ceilingOf(overview, place) === 'read_write' ? { access } : {});
+
 interface Props { overview: DriveOverview; onClose: () => void; onConnected?: (c: DriveConnection) => void }
 
 export default function ConnectFolderDialog({ overview, onClose, onConnected }: Props) {
@@ -65,6 +80,7 @@ export default function ConnectFolderDialog({ overview, onClose, onConnected }: 
     const [choice, setChoice] = useState<PickedFolder | null>(first ? rootChoice(placeTitle(t, first), first.kind === 'location') : null);
     const connect = useConnectFolder();
     const sending = useRef(false);
+    const [access, setAccess] = useState<DriveAccess>('read');
 
     const pickPlace = (p: Place | null) => {
         setPlace(p);
@@ -74,7 +90,7 @@ export default function ConnectFolderDialog({ overview, onClose, onConnected }: 
     const submit = () => {
         if (!place || !choice?.connectable || sending.current) return;
         sending.current = true;
-        connect.mutate(connectBodyOf(place, choice), {
+        connect.mutate({ ...connectBodyOf(place, choice), ...accessOf(overview, place, access) }, {
             onSuccess: (result) => {
                 toast.success(result.alreadyConnected ? t('documents_drives.connect.already') : t('documents_drives.connect.done', { label: result.connection.label ?? choice.name }));
                 onConnected?.(result.connection);
@@ -106,6 +122,7 @@ export default function ConnectFolderDialog({ overview, onClose, onConnected }: 
                         view={place.kind === 'shared' ? 'shared' : 'mine'} rootName={placeTitle(t, place)} rootConnectable={place.kind === 'location'}
                         locations={overview.providers[place.provider].locations} connectedIds={connectedIdsOf(overview, place)}
                         onChange={(c) => { setChoice(c); connect.reset(); }} />
+                    <ConnectAccess overview={overview} place={place} value={access} onChange={setAccess} />
                     {connect.isError && <DriveProblemNote error={connect.error} provider={place.provider} at={connect.submittedAt} />}
                 </div>
             )}

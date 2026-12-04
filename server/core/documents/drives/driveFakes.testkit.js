@@ -80,6 +80,8 @@ function driveWorld() {
     const ncTrees = new Map();     // userId → Map(path → entry)
     const odItems = new Map();     // userId → Map(id → item)
     const fail = { next: null };   // an error the next drive call throws
+    let writes = 0;                // bytes written over a file (a new marker each time)
+    const conflict = () => Object.assign(new Error('changed'), { code: 'spreadsheet_conflict', status: 409 });
     const store = makeStore();
     /** What the preview notes were asked: ['note', orgId, entry] | ['purgeConnection', orgId, id] | ['purgeOrgProvider', orgId, provider]. */
     const previewCalls = [];
@@ -122,6 +124,14 @@ function driveWorld() {
                 return { file: ref, size: ref.size, name: ref.name };
             },
             async download() { throw new Error('Nextcloud opens stream through the credential'); },
+            async upload(file, buffer, { ifMatch }) {
+                calls.push({ as: uid, provider: 'nextcloud', verb: 'upload', path: file.path, ifMatch: ifMatch && ifMatch.etag }); takeFail();
+                const e = tree().get(file.path);
+                if (!e) throw notFound();
+                if (ifMatch && ifMatch.etag !== (e.etag || `"${file.path}"`)) throw conflict();
+                e.bytes = buffer; e.etag = `"${file.path}#${++writes}"`;
+                return { marker: { etag: e.etag } };
+            },
         };
     }
     function ncCred(uid) {
@@ -144,7 +154,7 @@ function driveWorld() {
         const refOf = (it) => ({
             provider: 'onedrive', fileId: it.id, driveId: it.driveId, name: it.name, isFolder: !!it.folder,
             size: it.folder ? null : (it.bytes ? it.bytes.length : it.size ?? 0), modifiedAt: '2026-12-01T09:00:00.000Z',
-            etag: `e-${it.id}`, marker: { cTag: `c-${it.id}`, eTag: `e-${it.id}` }, webUrl: `https://onedrive.example.test/${it.id}`,
+            etag: it.eTag || `e-${it.id}`, marker: { cTag: `c-${it.id}`, eTag: it.eTag || `e-${it.id}` }, webUrl: `https://onedrive.example.test/${it.id}`,
             parentId: it.parentId || null, format: it.format || null,
         });
         return {
@@ -168,6 +178,14 @@ function driveWorld() {
                 const it = items().get(file.fileId);
                 if (!it) throw notFound();
                 return { buffer: Buffer.from(it.bytes || '') };
+            },
+            async upload(file, buffer, { ifMatch }) {
+                calls.push({ as: uid, provider: 'onedrive', verb: 'upload', id: file.fileId, ifMatch: ifMatch && ifMatch.eTag }); takeFail();
+                const it = items().get(file.fileId);
+                if (!it) throw notFound();
+                if (ifMatch && ifMatch.eTag !== (it.eTag || `e-${it.id}`)) throw conflict();
+                it.bytes = buffer; it.eTag = `e-${it.id}#${++writes}`;
+                return { marker: { eTag: it.eTag } };
             },
         };
     }
@@ -238,4 +256,41 @@ async function collect(chunks) {
     return Buffer.concat(parts);
 }
 
-module.exports = { driveWorld, collect };
+/** An in-memory library: just what a working copy (driveWorkingCopy.mts) asks of stores/documentStore.js libraryFiles. */
+function fakeLibrary() {
+    const docs = new Map();
+    const copies = new Map();
+    const origins = new Map();
+    let n = 0;
+    const own = (id, actor) => { const d = docs.get(id); return d && d.userId === actor ? d : null; };
+    return {
+        docs, copies,
+        async findByOrigin(userId, ref) { return origins.get(`${userId}|${ref.conversationId}|${ref.line}`) ?? null; },
+        async addFile(input) {
+            const id = `doc_${++n}`;
+            docs.set(id, { id, userId: input.userId, title: input.title, origin: input.origin, hidden: false, versions: input.versions.map((v) => ({ bytes: v.bytes, format: v.format, meta: v.meta })) });
+            origins.set(`${input.userId}|${input.originRef.conversationId}|${input.originRef.line}`, id);
+            return { id, userId: input.userId, name: input.title, docType: 'file' };
+        },
+        async markCopy(id, _owner, copyOf, { hidden }) { Object.assign(docs.get(id), { hidden, copyOf }); },
+        async addVersion(id, actor, input) {
+            const d = own(id, actor);
+            if (!d) return { status: 'not_found' };
+            if (d.versions.at(-1).bytes.equals(input.bytes)) return { status: 'unchanged', documentId: id, version: d.versions.length };
+            d.versions.push({ bytes: input.bytes, format: input.format, meta: input.meta });
+            return { status: 'written', documentId: id, version: d.versions.length };
+        },
+        async getFileDocument(id, actor) {
+            const d = own(id, actor);
+            return d ? { id, userId: d.userId, docType: 'file', name: d.title, file: { version: d.versions.length, origin: d.origin } } : null;
+        },
+        async readVersion(id, actor) {
+            const d = own(id, actor);
+            return d ? { bytes: d.versions.at(-1).bytes, format: d.versions.at(-1).format, version: d.versions.length, documentId: id } : null;
+        },
+        async driveCopyOf(id) { return copies.get(id) ?? null; },
+        async saveDriveCopy(state) { copies.set(state.documentId, { ...state }); },
+    };
+}
+
+module.exports = { driveWorld, collect, fakeLibrary };

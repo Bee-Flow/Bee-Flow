@@ -248,10 +248,11 @@ function ListEnd({ library, chat }: { library: ReturnType<typeof useOverviewLibr
 
 /**
  * What the page shows around the main area: a file open beside the list (on a wide screen) hides the toolbar, the
- * chips and the places column; an open connected folder hides the toolbar and the chips and keeps the places column.
+ * chips and the places column; an open connected folder hides the toolbar and the chips and keeps the places column,
+ * until one of its files opens beside it.
  */
-function layoutOf(fileOpen: boolean, live: boolean): { bare: boolean; column: boolean } {
-    return { bare: fileOpen || live, column: live || !fileOpen };
+function layoutOf(fileOpen: boolean, live: boolean, liveFile = false): { bare: boolean; column: boolean } {
+    return { bare: fileOpen || live, column: (live && !liveFile) || (!live && !fileOpen) };
 }
 
 /** The places column's props: choosing a place, a folder, a category or the archive leaves an open connected folder; a row dropped on a folder moves there. */
@@ -322,7 +323,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const locations = useLocations();
     const placesProps = placesPropsOf(props, locations, library.categories, library.rows);
     const list = <Body props={props} sections={sections} library={library} nothing={<Nothing props={props} searchCut={library.searchCut} />} chat={chat} files={files} viewer={viewer} textCopies={textCopies} wide={wide} />;
-    const { bare, column } = layoutOf(!!viewer.viewed && wide, !!locations.view);
+    const { bare, column } = layoutOf(!!viewer.viewed && wide, !!locations.view, locations.fileBeside);
     const heading = f.search && library.status === 'ok' && !bare ? resultsHeading(sections, f, where, folders, t) : null;
     // A first visit is the welcome alone: no filters over a list that has nothing in it yet.
     if (welcome(props, library, chat)) {

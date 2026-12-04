@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
-import { connection, item, overview, stubDriveApi } from '@/test/driveFoldersKit';
+import { connection, item, overview, refusal, stubDriveApi } from '@/test/driveFoldersKit';
+import { jsonResponse } from '@/test/recordingFetch';
 import { libraryServer } from './library/libraryTestKit';
 import scopedStorage from '@/utils/scopedStorage';
 
@@ -125,6 +126,59 @@ describe('Documents: connected folders under Places', () => {
         await u.click(within(screen.getByTestId('overview-places-menu')).getByRole('button', { name: 'All' }));
         await u.click(screen.getByRole('menuitemradio', { name: 'Offertes 2026' }));
         expect(await screen.findByTestId('drive-live-view')).toBeInTheDocument();
+    });
+});
+
+describe('Documents: a file of a connected folder opens on the right', () => {
+    const COPY = 'POST /api/drive-connections/dc_1/working-copy';
+    const offerFolder = (extra: Record<string, unknown>) => stubDriveApi({
+        [OVERVIEW]: overview({ connections: [OFFERS] }),
+        [ITEMS]: { folder: { ref: 'plans', name: 'Offertes 2026' }, items: [item('Offerte.docx')], nextPage: null },
+        'GET /api/drive-connections/dc_1/preview': refusal(503, 'renderer_unavailable'),
+        ...extra,
+    });
+    const openOffer = async () => {
+        await renderPage();
+        const u = userEvent.setup();
+        await u.click(await within(places()).findByRole('button', { name: 'Open Offertes 2026' }));
+        await u.click(await within(await screen.findByTestId('drive-live-view')).findByRole('button', { name: 'Open Offerte.docx' }));
+        return { u, panel: await screen.findByTestId('side-file-panel') };
+    };
+
+    it('in the same frame as a file of Bee Flow, saying where it is and that changes stay in Bee Flow; nothing is copied before Edit', async () => {
+        const calls = offerFolder({ [COPY]: { workingCopy: null } });
+        await openOffer();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        const bar = screen.getByTestId('file-viewer-toolbar');
+        expect(bar).toHaveTextContent('OneDrive · Offertes 2026 · Read only: changes stay in Bee Flow');
+        expect(within(bar).getByRole('button', { name: 'Edit: Offerte.docx' })).toBeInTheDocument();
+        await waitFor(() => expect(calls.some((c) => c.path.endsWith('/working-copy'))).toBe(true));
+        expect(calls.filter((c) => c.path.endsWith('/working-copy')).map((c) => c.body)).toEqual([{ item: '/Offerte.docx' }]);
+    });
+
+    it('Edit takes the file into Bee Flow and opens the chat with it beside it', async () => {
+        const calls = offerFolder({
+            [COPY]: ({ body }: { body: unknown }) => jsonResponse({ workingCopy: (body as { create?: boolean }).create ? { documentId: 'doc_9', version: 1, access: 'read', inSync: true } : null }),
+            'POST /api/studio-documents/doc_9/file/chat': { conversationId: 'c_1', card: { name: 'Offerte.docx' } },
+        });
+        const { u } = await openOffer();
+        await u.click(within(screen.getByTestId('file-viewer-toolbar')).getByRole('button', { name: 'Edit: Offerte.docx' }));
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c_1'));
+        expect(calls.filter((c) => c.method === 'POST').map((c) => [c.path, c.body])).toEqual([
+            ['/api/drive-connections/dc_1/working-copy', { item: '/Offerte.docx' }],
+            ['/api/drive-connections/dc_1/working-copy', { item: '/Offerte.docx', create: true }],
+            ['/api/studio-documents/doc_9/file/chat', {}],
+        ]);
+    });
+
+    it('a file edited before shows Bee Flow\'s copy with its versions, and says its changes go back to the folder', async () => {
+        const version = (n: number, by: string) => ({ version: n, format: 'docx', size: 10, by, storageKey: `library/doc_9/${n}`, url: `/api/studio-documents/doc_9/file/download?version=${n}` });
+        offerFolder({
+            [COPY]: { workingCopy: { documentId: 'doc_9', version: 2, access: 'read_write', inSync: true } },
+            'GET /api/studio-documents/doc_9/file': { document: { id: 'doc_9', name: 'Offerte.docx' }, versions: [version(1, 'import'), version(2, 'edit')], canEdit: true },
+        });
+        await openOffer();
+        await waitFor(() => expect(screen.getByTestId('file-viewer-toolbar')).toHaveTextContent('OneDrive · Offertes 2026 · Changes are saved to OneDrive'));
     });
 });
 

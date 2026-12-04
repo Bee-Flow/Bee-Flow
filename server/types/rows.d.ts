@@ -3840,6 +3840,14 @@ declare namespace DbRow {
         updated_at: Date;
         user_id: string;
     }
+    /** Row of `studio_document_drive_copies`. */
+    interface StudioDocumentDriveCopies {
+        connection_id: string;
+        document_id: string;
+        synced_marker: string | null;
+        synced_version: number;
+        updated_at: Date;
+    }
     /** Row of `studio_document_file_versions`. */
     interface StudioDocumentFileVersions {
         content_key: string;

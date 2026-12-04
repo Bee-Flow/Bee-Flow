@@ -2,7 +2,6 @@
   "translations": {
     "documents_drives.access.read": "Alleen lezen",
     "documents_drives.access.read_write": "Lezen en schrijven",
-    "documents_drives.write_later": "Bestanden wijzigen vanuit Bee Flow komt later. Tot dan opent elke map alleen om te lezen, wat je hier ook kiest.",
     "documents_drives.save": "Opslaan",
     "documents_drives.cancel": "Annuleren",
     "documents_drives.retry": "Opnieuw proberen",
@@ -169,7 +168,18 @@
     "documents_drives.problem.page_invalid": "Deze lijst is verouderd. Open de map opnieuw.",
     "documents_drives.problem.location_unknown": "Deze gedeelde locatie is niet meer voor je beschikbaar.",
     "documents_drives.problem.not_a_folder": "Dat is een bestand, geen map.",
-    "documents_drives.places.more": "Meer acties voor {label}"
+    "documents_drives.places.more": "Meer acties voor {label}",
+    "documents_drives.connect.access_legend": "Wat Bee in deze map mag",
+    "documents_drives.connect.access_hint": "Met lezen en schrijven zet Bee de wijzigingen die je vraagt terug in het bestand in {provider}. Met alleen lezen blijven ze als versies in Bee Flow.",
+    "documents_drives.access.title": "Toegang",
+    "documents_drives.access.menu": "Toegang voor {label}",
+    "documents_drives.access.not_allowed": "Niet toegestaan",
+    "documents_drives.access.now_write": "{label}: Bee zet wijzigingen nu terug in deze map.",
+    "documents_drives.access.now_read": "{label}: wijzigingen blijven nu in Bee Flow.",
+    "documents_drives.admin.write_hint": "Met lezen en schrijven mogen mensen Bee de wijzigingen terug laten zetten in bestanden in deze mappen. Ieder kiest dat zelf per map.",
+    "documents_drives.viewer.changes_stay": "Alleen lezen: wijzigingen blijven in Bee Flow",
+    "documents_drives.viewer.changes_saved": "Wijzigingen worden in {provider} opgeslagen",
+    "documents_drives.viewer.newer_here": "Bee Flow heeft een nieuwere versie dan {provider}"
   },
   "sameAsEnglish": [
     "documents_drives.live.status",

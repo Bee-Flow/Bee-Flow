@@ -31,6 +31,7 @@ import { putObject, removeObjects } from './libraryFileObjects.mts';
 import { makeFileReads } from './libraryFileReads.mts';
 import { makeFileWrites } from './libraryFileWrites.mts';
 import { makeFileList } from './libraryFileList.mts';
+import { DRIVE_COPIES_DDL, makeDriveCopies } from './libraryDriveCopies.mts';
 
 export type Row = Record<string, unknown>;
 export type Actor = string | { userId: string; isAdmin?: boolean };
@@ -88,11 +89,18 @@ export const FILES_DDL: readonly string[] = Object.freeze([
     // conversation or the name): saving it again is the same file. One file per key.
     `ALTER TABLE studio_document_files ADD COLUMN IF NOT EXISTS origin_key TEXT`,
     `CREATE UNIQUE INDEX IF NOT EXISTS uq_studio_document_files_origin ON studio_document_files(origin_key) WHERE origin_key IS NOT NULL`,
+    ...DRIVE_COPIES_DDL,
 ]);
 
-/** How a file came into the library: `upload` (added here), `conversation` (saved from a chat), `file` (made from another file). */
+/**
+ * How a file came into the library: `upload` (added here), `conversation` (saved from a chat), `file` (made from another
+ * file), `drive` (Bee Flow's working copy of a file of a connected folder: ./libraryDriveCopies.mts).
+ */
 export interface FileOrigin {
-    kind: 'upload' | 'conversation' | 'file' | 'import' | 'blank';
+    kind: 'upload' | 'conversation' | 'file' | 'import' | 'blank' | 'drive';
+    /** A working copy: the connected folder, and the file's reference inside it (a Nextcloud path below it, a OneDrive item id). */
+    connectionId?: string;
+    item?: string;
     conversationId?: string;
     conversationTitle?: string;
     /** Saved from a chat: the file line of that conversation it is (the chat's file of that name folds under it). */
@@ -245,7 +253,7 @@ export function makeLibraryFiles(deps: LibraryFileDeps) {
         return doc;
     }
 
-    return { addFile, findByOrigin, ...reads, ...makeFileWrites(deps, reads), ...makeFileList(deps) };
+    return { addFile, findByOrigin, ...reads, ...makeFileWrites(deps, reads), ...makeFileList(deps), ...makeDriveCopies(deps) };
 }
 
 export type LibraryFiles = ReturnType<typeof makeLibraryFiles>;

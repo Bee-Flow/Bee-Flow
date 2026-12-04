@@ -90,9 +90,11 @@ interface Props {
     backLabel?: string;
     /** The PDF engine of the file viewer (tests pass a stand-in). */
     openPdf?: OpenPdf;
+    /** Open a file somewhere else (Documents: on the right); without it the file viewer opens over the page. */
+    onOpenFile?: (item: DriveItem) => void;
 }
 
-export default function LiveFolderView({ connection, onBack, backLabel, openPdf }: Props) {
+export default function LiveFolderView({ connection, onBack, backLabel, openPdf, onOpenFile }: Props) {
     const { t } = useTranslation();
     const rootName = connection.label ?? t('documents_drives.mine.locked_name');
     const [trail, setTrail] = useState<Level[]>([{ name: rootName }]);
@@ -101,7 +103,11 @@ export default function LiveFolderView({ connection, onBack, backLabel, openPdf 
     const items = useDriveItems(connection.id, level.ref);
     const rows = useMemo(() => (items.data?.pages ?? []).flatMap((p) => p.items), [items.data]);
 
-    const onOpen = (item: DriveItem) => (item.type === 'folder' ? setTrail([...trail, { ref: item.ref, name: item.name }]) : setOpen(item));
+    const onOpen = (item: DriveItem) => {
+        if (item.type === 'folder') setTrail([...trail, { ref: item.ref, name: item.name }]);
+        else if (onOpenFile) onOpenFile(item);
+        else setOpen(item);
+    };
     return (
         <section className="@container flex min-w-0 flex-col gap-3" aria-label={rootName} data-testid="drive-live-view">
             {onBack && (

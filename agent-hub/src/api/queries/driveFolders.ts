@@ -289,6 +289,8 @@ export interface ConnectInput {
     driveId?: string;
     itemId?: string;
     label?: string;
+    /** read_write: Bee saves its changes back to the folder (only within the administrator's ceiling). */
+    access?: DriveAccess;
 }
 
 export function useConnectFolder() {
@@ -304,6 +306,38 @@ export function useRenameConnection() {
     return useMutation<{ connection: DriveConnection }, Error, { id: string; label: string }>({
         mutationFn: ({ id, label }) => apiJson('PATCH /api/drive-connections/{id}', { params: { id }, body: { label } }),
         onSuccess: () => qc.invalidateQueries({ queryKey: OVERVIEW_KEY }),
+    });
+}
+
+/** Read only, or read and write: whether Bee saves its changes to a file of this folder back to the folder. */
+export function useConnectionAccess() {
+    const qc = useQueryClient();
+    return useMutation<{ connection: DriveConnection }, Error, { id: string; access: DriveAccess }>({
+        mutationFn: ({ id, access }) => apiJson('PATCH /api/drive-connections/{id}', { params: { id }, body: { access } }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ['drive-folders'] }),
+    });
+}
+
+/**
+ * Bee Flow's working copy of a file of a connected folder ("Edit"): a Documents file of its own with versions, out of
+ * the Documents list. `inSync`: its newest version is the file in the folder.
+ */
+export interface WorkingCopy { documentId: string; version: number; access: DriveAccess; inSync: boolean }
+
+/** The working copy of a file, brought up to date with the folder; made when `create` asks for it, else null when there is none. */
+export async function workingCopyOf(connectionId: string, item: DriveItem, create: boolean): Promise<WorkingCopy | null> {
+    const out = await apiJson<'POST /api/drive-connections/{id}/working-copy', { workingCopy: WorkingCopy | null }>('POST /api/drive-connections/{id}/working-copy', {
+        params: { id: connectionId }, body: { item: item.ref, ...(create ? { create: true } : {}) },
+    });
+    return out.workingCopy;
+}
+
+/** The working copy of a file, when there is one (null: the file was never edited in Bee Flow). */
+export function useWorkingCopy(connectionId: string, item: DriveItem) {
+    return useQuery<WorkingCopy | null, Error>({
+        queryKey: ['drive-folders', 'working-copy', connectionId, item.ref],
+        queryFn: () => workingCopyOf(connectionId, item, false),
+        retry: false,
     });
 }
 

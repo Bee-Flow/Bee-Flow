@@ -39,7 +39,7 @@ import { latestVersionOf, latestVersionOfLine, lineOf, officeFilesOf, OFFICE_EDI
 import {
     filesOfTurn, OfficeFileUnavailable, readOwnFile, sha256, versionCard, type OfficeStorage, type OfficeTurnFiles,
 } from '../core/documents/officeFileVersions.mts';
-import { COPIED_NOTE, writeFileVersion } from '../core/documents/fileVersionWriter.mts';
+import { COPIED_NOTE, DRIVE_NOTES, writeFileVersion } from '../core/documents/fileVersionWriter.mts';
 import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.mts';
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { normaliseOpRefs } from '../core/documents/ooxml/opRefs.mts';
@@ -273,7 +273,7 @@ async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: strin
     const look = lookHint(file, outcome, ctx.officeFiles?.pagesViewable?.());
     const problems = problemsLine(answer.model.warnings, turn.version);
     const same = turn.edits > 1 ? `Version ${turn.version} holds all ${turn.edits} edits of this turn: describe them together, once.` : undefined;
-    const head = present({ note, copied: stored.copied ? COPIED_NOTE : undefined });
+    const head = present({ note, copied: stored.copied ? COPIED_NOTE : undefined, drive: stored.drive && stored.drive !== 'saved' ? DRIVE_NOTES[stored.drive] : undefined });
     const seen = seenOf(answer.model.after);
     const pages = await pagesOf({ storageKey: stored.key, userId: ctx.userId, bytes: outcome.bytes, format: outcome.format }, deps);
     return { ...head, file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ seen, pages, problems, look }) };

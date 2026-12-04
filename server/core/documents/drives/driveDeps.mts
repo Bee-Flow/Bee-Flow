@@ -45,6 +45,8 @@ export interface FileApi {
     list(opts: { view?: string; path?: string; parentId?: ParentRef; pageToken?: string | null; pageSize?: number | null }): Promise<{ items?: FileRef[]; nextPageToken?: string | null }>;
     probe(file: FileRef): Promise<{ file: FileRef; size?: number | null; name?: string | null; marker?: unknown }>;
     download(file: FileRef, opts?: { maxBytes?: number | null }): Promise<{ buffer: Buffer }>;
+    /** Write new bytes over a file, guarded by its marker (Nextcloud `etag`, OneDrive `eTag`): a changed file is a conflict. */
+    upload?(file: FileRef, buffer: Buffer, opts: { ifMatch: Record<string, unknown> | null }): Promise<{ marker?: Record<string, unknown> | null }>;
     statFolder?(path: string): Promise<FileRef | null>;
     ownDriveId?(): Promise<string | null>;
     root?: string;

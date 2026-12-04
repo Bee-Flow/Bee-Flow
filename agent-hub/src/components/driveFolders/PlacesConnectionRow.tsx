@@ -1,24 +1,16 @@
 // One connected folder in the Documents places column: one line like the column's other places (the provider mark and
-// its name), where it is, whether it can be used and its access as the tooltip, rename and disconnect in its menu.
+// its name), where it is, whether it can be used and its access as the tooltip; rename, its access and disconnect in
+// its menu.
 
 import { Pencil, Unlink } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import { Menu } from '@/ui/Menu';
-import type { DriveConnection, DriveOverview } from '@/api/queries/driveFolders';
-import { stateOf, whereText } from './ConnectionRow';
+import { accessMenuItems } from './accessMenu';
+import { stateOf, whereText, type ConnectionRowProps } from './ConnectionRow';
 import { accessLabel, ProviderGlyph } from './driveLook';
 
-interface Props {
-    connection: DriveConnection;
-    overview: DriveOverview;
-    reauth: boolean;
-    onOpen: () => void;
-    onRename: () => void;
-    onDisconnect: () => void;
-}
-
-export default function PlacesConnectionRow({ connection, overview, reauth, onOpen, onRename, onDisconnect }: Props) {
+export default function PlacesConnectionRow({ connection, overview, reauth, onOpen, onRename, onAccess, onDisconnect }: ConnectionRowProps) {
     const { t } = useTranslation();
     const state = stateOf(connection, reauth);
     const label = connection.label ?? t('documents_drives.mine.locked_name');
@@ -33,6 +25,7 @@ export default function PlacesConnectionRow({ connection, overview, reauth, onOp
             </button>
             <Menu label={t('documents_drives.places.more', { label })} items={[
                 { id: 'rename', label: t('documents_drives.mine.rename_title'), icon: Pencil, onSelect: onRename, disabled: connection.locked },
+                ...accessMenuItems(t, connection, onAccess),
                 { id: 'disconnect', label: t('documents_drives.mine.disconnect_confirm'), icon: Unlink, onSelect: onDisconnect, danger: true },
             ]} />
         </li>
