@@ -46,27 +46,42 @@ export function focusComposer(typed = ''): void {
 
 const PANEL = '[data-testid="side-file-panel"]';
 const CHAT_BOX = '[data-testid="chat-input-form"] textarea';
-/** Frames the chat's box is looked for while a chat that just opened draws it (about half a second). */
-const BOX_FRAMES = 30;
+/**
+ * Frames the chat's box is looked after while a chat that just opened draws and settles (about a second and a half): a
+ * part of the page that is hidden for a moment (a panel still loading) drops the focus, and it comes back.
+ */
+const BOX_FRAMES = 90;
+
+/** The focus went nowhere: the page itself, or an element that is gone. */
+const focusLost = (active: Element | null): boolean => !active || active === document.body || !active.isConnected;
 
 /** Nobody holds the focus, or the file panel does. */
 const focusFree = (): boolean => {
     const active = document.activeElement;
-    return !active || active === document.body || !active.isConnected || !!active.closest(PANEL);
+    return focusLost(active) || !!active?.closest(PANEL);
 };
+
+/** The chat's box that is on screen and ready (the first one when the page cannot say what is drawn). */
+function readyBox(): HTMLTextAreaElement | null {
+    const boxes = [...document.querySelectorAll<HTMLTextAreaElement>(CHAT_BOX)].filter((b) => !b.disabled);
+    return boxes.find((b) => b.getClientRects().length > 0) ?? boxes[0] ?? null;
+}
 
 /**
  * The cursor into the chat's message box: the composer takes it itself; a box that is not there yet (a chat that just
- * opened) or not ready (still disabled) is waited for a few frames. Somebody who moved the focus elsewhere keeps it.
+ * opened) or not ready (still disabled) is waited for, and while the chat settles a focus that drops to nowhere goes
+ * back into the box. Somebody who moved the focus elsewhere keeps it.
  */
 export function focusChatBox(frames = BOX_FRAMES): void {
     if (typeof window === 'undefined') return;
     focusComposer();
+    let held = false;
     const attempt = (left: number) => requestAnimationFrame(() => {
-        if (!focusFree()) return;
-        const box = document.querySelector<HTMLTextAreaElement>(CHAT_BOX);
-        if (box && !box.disabled) box.focus();
-        if (document.activeElement !== box && left > 1) attempt(left - 1);
+        const active = document.activeElement;
+        if (active instanceof HTMLTextAreaElement && active.matches(CHAT_BOX)) held = true;
+        else if (held ? !focusLost(active) : !focusFree()) return;
+        else readyBox()?.focus();
+        if (left > 1) attempt(left - 1);
     });
     attempt(frames);
 }

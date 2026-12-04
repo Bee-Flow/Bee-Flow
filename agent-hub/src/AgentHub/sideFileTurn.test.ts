@@ -4,7 +4,7 @@ import { besideFilePlaceholder, fileSelectionExtras, fileSelectionPayload, useFo
 import { parkFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import useSideFileState, { type SideFileState } from './useSideFileState';
 import { queryWrapper } from '@/test/queryWrapper';
-import { openFileBeside } from '../components/chat/sideFile/sideFileEvents';
+import { focusChatBox, openFileBeside } from '../components/chat/sideFile/sideFileEvents';
 
 /**
  * The file panel's side of a turn: what the turn sends (refs only), what the sent message keeps for its chips,
@@ -205,6 +205,30 @@ describe('a file another page asked to show beside its chat', () => {
             await vi.waitFor(() => expect(document.activeElement).toBe(box));
         } finally {
             form.remove();
+        }
+    });
+
+    it('the box keeps the cursor while the new chat settles (a part of the page hidden a moment drops the focus), unless the person moves it', async () => {
+        const form = document.createElement('form');
+        form.dataset.testid = 'chat-input-form';
+        const box = document.createElement('textarea');
+        const other = document.createElement('button');
+        form.appendChild(box);
+        document.body.append(form, other);
+        const frames = (n: number) => new Promise((done) => { const step = (left: number) => requestAnimationFrame(() => (left > 1 ? step(left - 1) : done(null))); step(n); });
+        try {
+            focusChatBox();
+            await vi.waitFor(() => expect(document.activeElement).toBe(box));
+            await frames(3);
+            box.blur();
+            expect(document.activeElement).toBe(document.body);
+            await vi.waitFor(() => expect(document.activeElement).toBe(box));
+            other.focus();
+            await frames(5);
+            expect(document.activeElement).toBe(other);
+        } finally {
+            form.remove();
+            other.remove();
         }
     });
 
