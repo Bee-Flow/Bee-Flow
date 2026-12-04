@@ -100,8 +100,8 @@ function FolderSection({ folders, total, canEdit }: { folders: FolderView; total
 const familyOfDoc = (d: ProjectDocument): Family => familyOfRow({ docType: d.docType || 'document', file: d.file });
 
 /** "Add a file": the hidden file field and the files it keeps in the project. */
-function useFileInput(projectId: string) {
-    const files = useProjectFiles(projectId);
+function useFileInput(projectId: string, documents: readonly ProjectDocument[]) {
+    const files = useProjectFiles(projectId, documents);
     const fileInput = useRef<HTMLInputElement>(null);
     return { files, fileInput };
 }
@@ -208,7 +208,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const total = items.length + notebooks.length;
     const open = (r: RowItem) => openRow(r, notebooksOn, onOpenSub, onOpenTab);
     const documents = useProjectDocumentMenu({ projectId, projectName: project.name, role, me, documents: items, notebooks, pin, onOpen: open, onOpenSub });
-    const { files, fileInput } = useFileInput(projectId);
+    const { files, fileInput } = useFileInput(projectId, items);
     // The empty list has its own "New document": one button that says it, not two.
     const empty = section.status === 'ok' && total === 0;
 
@@ -247,6 +247,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 onChoose={create.choose} onClose={() => setCreateOpen(false)}
             />
             <Pickers projectId={projectId} me={me} picker={picker} items={[...items, ...notebooks]} onClose={() => setPicker(null)} />
+            {files.question}
             {documents.dialogs}
         </WorkspaceColumn>
     );

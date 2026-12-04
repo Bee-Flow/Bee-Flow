@@ -44,11 +44,21 @@ export function useProjectDocumentMenu({ projectId, projectName, role, me, docum
     return { menuOf, dialogs: actions.dialogs };
 }
 
-/** Files straight into the project, kept as the files they are, then filed here. */
-export function useProjectFiles(projectId: string) {
+/** A file of the project with this name (a new file of that name is offered as its next version). */
+export function projectFileNamed(documents: readonly ProjectDocument[], name: string): ProjectDocument | undefined {
+    const wanted = name.trim().toLowerCase();
+    return documents.find((d) => d.docType === 'file' && (d.name || '').trim().toLowerCase() === wanted);
+}
+
+/**
+ * Files straight into the project, kept as the files they are, then filed here; a file with the name of one the
+ * project has asks first: a new version of that file, or a separate file (the page draws `question`).
+ */
+export function useProjectFiles(projectId: string, documents: readonly ProjectDocument[] = []) {
     const { t } = useTranslation();
     const attach = useAttachResource(projectId);
     return useAddFiles({
+        sameName: (name) => projectFileNamed(documents, name),
         onAdded: (doc) => attach.mutateAsync({ kind: 'document', id: doc.id, attach: true }).catch(() => {
             const text = t('documents_overview.project.not_filed', '"{name}" was added, but could not be put in this project. It is in your own Documents.', { name: doc.name });
             throw new ProjectRequestError(text, { serverMessage: text });

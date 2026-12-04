@@ -539,6 +539,21 @@ describe('DocumentsTab: files kept in the project', () => {
         expect(fetched.mock.calls.some(([url]) => String(url).includes('import-file'))).toBe(false);
     });
 
+    it('a file with the name of one in the project asks: a new version of that file, or a separate file', async () => {
+        const plain = fetched.getMockImplementation()!;
+        fetched.mockImplementation(async (url: string, init?: RequestInit) => (String(url).includes('/api/studio-documents/f1/file/versions')
+            ? json({ document: { id: 'f1' }, file: { added: true, version: 3 } }, 201) : plain(url, init)));
+        const user = userEvent.setup({ applyAccept: false });
+        renderTab('editor');
+        await screen.findByTestId('project-document-f1');
+        await user.upload(screen.getByTestId('project-add-file-input'), new File(['PK'], 'Jaarrekening.docx'));
+        const question = await screen.findByRole('dialog', { name: 'A new version of "Jaarrekening.docx" or a separate file?' });
+        await user.click(within(question).getByRole('button', { name: 'New version' }));
+        await waitFor(() => expect(fetched.mock.calls.some(([url, req]) => String(url).includes('/f1/file/versions') && (req as RequestInit)?.method === 'POST')).toBe(true));
+        expect(fetched.mock.calls.some(([url, req]) => String(url).endsWith('/api/studio-documents/files') && (req as RequestInit)?.method === 'POST')).toBe(false);
+        expect(client.put).not.toHaveBeenCalledWith('/api/projects/p1/resources', expect.anything());
+    });
+
     it('"Edit" on a file of the project opens a regular chat with it', async () => {
         const user = userEvent.setup();
         renderTab('editor');
