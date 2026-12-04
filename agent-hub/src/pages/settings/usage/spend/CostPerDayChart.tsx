@@ -4,6 +4,7 @@
 import { useId } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLocaleFormat, type LocaleFormat } from '@/hooks/useLocaleFormat';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { fMoney } from '../adoption/format';
 import type { TimelineRow } from '../OverviewTab.types';
 import { timelineCost, timelineDate } from './spendFormat';
@@ -15,6 +16,10 @@ interface CostPerDayChartProps {
 }
 
 const TICKS = 5;
+
+/** The chart's name over it (a caption, not a section heading). */
+const CAPTION = cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD);
+const MUTED_XS = cx('text-[var(--ui-text-muted)]', TEXT_XS);
 
 const DAY_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -39,8 +44,8 @@ export function CostPerDayChart({ timeline, currency, isCustomerView = false }: 
     if (timeline.length === 0) {
         return (
             <div className="flex flex-col gap-2">
-                <p className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{label}</p>
-                <div className="flex h-[140px] items-center justify-center rounded-lg bg-[var(--bg-secondary)] text-xs text-[var(--text-muted)]">{t('usage.no_data')}</div>
+                <p className={CAPTION}>{label}</p>
+                <div className={cx('flex h-[140px] items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]', TEXT_SM)}>{t('usage.no_data')}</div>
             </div>
         );
     }
@@ -54,11 +59,11 @@ export function CostPerDayChart({ timeline, currency, isCustomerView = false }: 
     if (timeline.length === 1) {
         return (
             <div className="flex min-w-0 flex-col gap-2">
-                <p className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{label}</p>
-                <div className="flex h-[140px] flex-col items-center justify-center gap-1 rounded-lg bg-[var(--bg-secondary)] text-center" data-testid="cost-per-day-single">
-                    <span className="text-sm font-semibold tabular-nums text-[var(--text-primary)]">{fMoney(values[0], currency)}</span>
-                    <span className="text-[11px] text-[var(--text-muted)]">{shortDate(timelineDate(timeline[0]), lf)}</span>
-                    <span className="mt-1 max-w-xs text-[11px] text-[var(--text-secondary)]">{t('admin_polish.trend_one_day', 'One day of data in this period. The trend appears from two days on.')}</span>
+                <p className={CAPTION}>{label}</p>
+                <div className="flex h-[140px] flex-col items-center justify-center gap-1 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-center" data-testid="cost-per-day-single">
+                    <span className={cx('font-semibold tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{fMoney(values[0], currency)}</span>
+                    <span className={MUTED_XS}>{shortDate(timelineDate(timeline[0]), lf)}</span>
+                    <span className={cx('mt-1 max-w-xs text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_polish.trend_one_day', 'One day of data in this period. The trend appears from two days on.')}</span>
                 </div>
             </div>
         );
@@ -66,10 +71,10 @@ export function CostPerDayChart({ timeline, currency, isCustomerView = false }: 
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
-                <p className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{label}</p>
-                <span className="text-xs text-[var(--text-muted)]">{peak}</span>
+                <p className={CAPTION}>{label}</p>
+                <span className={MUTED_XS}>{peak}</span>
             </div>
-            <div role="img" aria-label={`${label}: ${peak}`} className="h-[140px] w-full border-b border-[var(--border-default)]">
+            <div role="img" aria-label={`${label}: ${peak}`} className="h-[140px] w-full border-b border-[var(--ui-border)]">
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
                     <defs>
                         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -81,7 +86,7 @@ export function CostPerDayChart({ timeline, currency, isCustomerView = false }: 
                     <polyline points={points} className="fill-none stroke-[var(--accent-primary)] stroke-[2] [stroke-linecap:round] [stroke-linejoin:round] [vector-effect:non-scaling-stroke]" />
                 </svg>
             </div>
-            <div className="flex justify-between text-[11px] text-[var(--text-muted)]" aria-hidden="true">
+            <div className={cx('flex justify-between', MUTED_XS)} aria-hidden="true">
                 {tickDates(timeline, lf).map((d, i) => <span key={i}>{d}</span>)}
             </div>
         </div>

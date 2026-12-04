@@ -8,6 +8,8 @@ import { fInt, fMoney } from '../adoption/format';
 import { fNum } from '../format';
 import type { AzureServiceType, AzureTypeRow } from '../OverviewTab.types';
 import type { SpendViewProps } from './spend.types';
+import { cx, TEXT_MD, TEXT_XS } from '@/ui/cx';
+import { HEADING } from '../kitClasses';
 import { CARD } from './tableStyle';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -31,8 +33,8 @@ export function OtherServicesPanel({ azureServices, currency, showTokens }: Pick
     if (byType.length === 0) {
         return (
             <section className={`${CARD} px-6 py-5`}>
-                <h3 className="m-0 mb-1.5 text-[15px] font-semibold text-[var(--text-primary)]">{t('usage.spend_other_ai', 'Other AI services')}</h3>
-                <p className="m-0 text-[13px] text-[var(--text-secondary)]">
+                <h3 className={cx(HEADING, 'mb-1.5')}>{t('usage.spend_other_ai', 'Other AI services')}</h3>
+                <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                     {t('usage.spend_other_empty', 'Document intelligence, content safety, PII detection and embeddings are billed outside the model table. Nothing was used in this period.')}
                 </p>
             </section>
@@ -45,20 +47,20 @@ export function OtherServicesPanel({ azureServices, currency, showTokens }: Pick
                     const info = serviceInfo(svc, showTokens, t);
                     const Icon = info.icon;
                     return (
-                        <li key={svc.service_type} className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] px-3.5 py-3">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-tertiary)] text-[var(--accent-primary)]"><Icon className="h-4 w-4" aria-hidden="true" /></span>
+                        <li key={svc.service_type} className="flex items-center gap-3 border-b border-[var(--ui-border)] px-4 py-3">
+                            <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]"><Icon className="size-4" strokeWidth={1.75} aria-hidden="true" /></span>
                             <div className="min-w-0 flex-1">
-                                <div className="text-xs font-semibold text-[var(--text-primary)]">{info.label}</div>
-                                <div className="mt-px text-[11px] text-[var(--text-muted)]">{fInt(svc.calls)} {t('usage.calls')}{info.metric ? ` · ${info.metric}` : ''}</div>
+                                <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{info.label}</div>
+                                <div className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{fInt(svc.calls)} {t('usage.calls')}{info.metric ? ` · ${info.metric}` : ''}</div>
                             </div>
-                            <div className="shrink-0 text-sm font-bold tabular-nums text-[var(--text-primary)]">{fMoney(svc.total_cost, currency)}</div>
+                            <div className={cx('shrink-0 font-semibold tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{fMoney(svc.total_cost, currency)}</div>
                         </li>
                     );
                 })}
             </ul>
-            <div className="flex items-center justify-between border-t-2 border-[var(--border-subtle)] bg-[var(--bg-tertiary)] px-3.5 py-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-[.05em] text-[var(--text-muted)]">{t('usage.total', 'Total')}</span>
-                <span className="text-base font-bold tabular-nums text-[var(--text-primary)]">{fMoney(total, currency)}</span>
+            <div className="flex items-center justify-between bg-[var(--ui-bg-subtle)] px-4 py-2.5">
+                <span className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_MD)}>{t('usage.total', 'Total')}</span>
+                <span className="text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] tabular-nums text-[var(--ui-text)]">{fMoney(total, currency)}</span>
             </div>
         </section>
     );

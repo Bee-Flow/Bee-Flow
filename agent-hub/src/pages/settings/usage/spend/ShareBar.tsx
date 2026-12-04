@@ -24,7 +24,7 @@ export function ShareBar({ parts, height = 6, maxWidth }: ShareBarProps) {
         <span
             aria-hidden="true"
             ref={el => paint(el, { height: `${height}px`, ...(maxWidth ? { 'max-width': `${maxWidth}px` } : {}) })}
-            className="flex w-full gap-px overflow-hidden rounded-full bg-[var(--bg-tertiary)]"
+            className="flex w-full gap-px overflow-hidden rounded-full bg-[var(--ui-bg-subtle)]"
         >
             {parts.map((p, i) => (
                 <span key={i} ref={el => paint(el, { width: `${Math.max(0, Math.min(100, p.pct))}%`, 'background-color': p.color })} className="block h-full" />

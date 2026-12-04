@@ -13,7 +13,7 @@ export function SourcesTable({ data, currency, showTokens, setFilterSource }: Sp
     const { t } = useTranslation();
     const sources = [...(data.sources || [])].sort((a, b) => costOf(b) - costOf(a));
     const total = sources.reduce((s, r) => s + costOf(r), 0);
-    if (sources.length === 0) return <section className={`${CARD} p-5 text-[13px] text-[var(--text-muted)]`}>{t('usage.no_usage_recorded', 'No usage recorded yet')}</section>;
+    if (sources.length === 0) return <section className={`${CARD} p-5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]`}>{t('usage.no_usage_recorded', 'No usage recorded yet')}</section>;
     return (
         <section aria-label={t('usage.by_app_area')} className={`${CARD} px-3 pb-1 pt-2`}>
             <div className="overflow-x-auto">
@@ -36,7 +36,7 @@ export function SourcesTable({ data, currency, showTokens, setFilterSource }: Sp
                                 <tr key={s.source}>
                                     <td className={TD}>
                                         <button type="button" className={`${ROW_BTN} hover:underline`} onClick={() => setFilterSource(s.source)} title={t('usage.spend_filter_source', 'Filter by this source')}>
-                                            <Icon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+                                            <Icon className="size-4 shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                                             <span className="truncate font-medium">{d.label}</span>
                                         </button>
                                     </td>
@@ -46,7 +46,7 @@ export function SourcesTable({ data, currency, showTokens, setFilterSource }: Sp
                                     <td className={TD}>
                                         <span className="inline-flex items-center gap-2">
                                             <span className="w-[90px]"><ShareBar parts={[{ pct, color: d.color }]} /></span>
-                                            <span className="text-xs text-[var(--text-muted)]">{pct}%</span>
+                                            <span className="text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] tabular-nums text-[var(--ui-text-muted)]">{pct}%</span>
                                         </span>
                                     </td>
                                 </tr>

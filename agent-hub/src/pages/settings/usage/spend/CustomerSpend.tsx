@@ -6,6 +6,8 @@ import { Activity, Cpu, Users, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TIER_META, tierLabel } from '@/components/licensing/tierMeta';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { CARD_TITLE, LABEL } from '../kitClasses';
 import { currencySym, formatDateRange } from '../format';
 import type { OverviewTabProps, SubscriptionInfo, TimelineRow } from '../OverviewTab.types';
 import { Avatar, getSourceDetails } from '../widgets';
@@ -22,17 +24,17 @@ interface ShareRow { id: string; label: string; pct: number; lead: ReactNode }
 function ShareList({ title, icon: Icon, rows, empty }: { title: string; icon: LucideIcon; rows: ShareRow[]; empty: string }) {
     return (
         <article className={`${CARD} min-w-0 overflow-hidden`}>
-            <h3 className="m-0 flex items-center gap-1.5 px-4 pb-1 pt-4 text-[13px] font-semibold text-[var(--text-primary)]">
-                <Icon className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />{title}
+            <h3 className={cx(CARD_TITLE, 'flex items-center gap-2 px-4 pb-2 pt-4')}>
+                <Icon className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />{title}
             </h3>
-            {rows.length === 0 ? <p className="m-0 px-4 py-3 text-xs text-[var(--text-muted)]">{empty}</p> : (
+            {rows.length === 0 ? <p className={cx('m-0 px-4 py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>{empty}</p> : (
                 <ul className="m-0 list-none p-0">
                     {rows.map(r => (
-                        <li key={r.id} className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-4 py-2.5 first:border-t-0">
-                            <span className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                                {r.lead}<span className="truncate">{r.label}</span>
+                        <li key={r.id} className="flex items-center justify-between gap-2 border-t border-[var(--ui-border)] px-4 py-2.5 first:border-t-0">
+                            <span className={cx('flex min-w-0 flex-1 items-center gap-2 font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                                {r.lead}<span className="truncate" title={r.label}>{r.label}</span>
                             </span>
-                            <span className="pl-2.5 text-[13px] font-bold tabular-nums text-[var(--text-primary)]">{r.pct}%</span>
+                            <span className={cx('pl-2.5 font-semibold tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{r.pct}%</span>
                         </li>
                     ))}
                 </ul>
@@ -43,11 +45,13 @@ function ShareList({ title, icon: Icon, rows, empty }: { title: string; icon: Lu
 
 function Badge({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
     return (
-        <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-tertiary)]">
-            <Icon className="h-[13px] w-[13px]" aria-hidden="true" ref={el => el?.style.setProperty('color', color)} />
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]">
+            <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" ref={el => el?.style.setProperty('color', color)} />
         </span>
     );
 }
+
+const PLAN_VALUE = 'text-[length:var(--ui-text-xl)] font-semibold leading-[var(--ui-leading-xl)] text-[var(--ui-text)]';
 
 function capTone(pct: number | null): string {
     if (pct == null || pct < 80) return 'var(--success)';
@@ -60,14 +64,14 @@ function PlanCards({ sub, sym }: { sub: SubscriptionInfo | null; sym: string }) 
     const interval = billing?.billing_interval === 'yearly' ? t('usage.cust_year', 'year') : t('usage.cust_month', 'month');
     return (
         <div className="flex min-w-[200px] flex-col gap-2">
-            <div className="rounded-lg bg-[var(--bg-secondary)] p-3">
-                <div className="text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{t('usage.plan', 'Plan')}</div>
-                <div className="text-lg font-semibold text-[var(--text-primary)]">{sub?.plan_name || '—'}</div>
+            <div className="rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3">
+                <div className={LABEL}>{t('usage.plan', 'Plan')}</div>
+                <div className={PLAN_VALUE}>{sub?.plan_name || '—'}</div>
             </div>
-            <div className="rounded-lg bg-[var(--bg-secondary)] p-3">
-                <div className="text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{t('usage.billed_per_cycle', 'Billed per cycle')}</div>
-                <div className="text-lg font-semibold text-[var(--text-primary)]">{sym}{Number(billing?.subscription_total || 0).toFixed(2)}</div>
-                <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3">
+                <div className={LABEL}>{t('usage.billed_per_cycle', 'Billed per cycle')}</div>
+                <div className={PLAN_VALUE}>{sym}{Number(billing?.subscription_total || 0).toFixed(2)}</div>
+                <div className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>
                     {billing?.per_seat ? `${billing.seat_quantity} × ${sym}${Number(billing.plan_price || 0).toFixed(2)} / ${t('usage.cust_seat', 'seat')}` : `/ ${interval}`}
                 </div>
             </div>
@@ -86,7 +90,7 @@ function CapBar({ pct }: { pct: number }) {
     const { t } = useTranslation();
     return (
         <div className="mt-2 flex flex-col gap-1.5">
-            <div className="flex justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
+            <div className={cx('flex justify-between font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>
                 <span>{t('usage.ai_usage_vs_cap', 'AI usage vs. cap')}</span><span>{pct}%</span>
             </div>
             <ShareBar height={8} parts={[{ pct, color: capTone(pct) }]} />
@@ -102,12 +106,12 @@ function CapHero({ data, sub, sym }: { data: Props['data']; sub: SubscriptionInf
     return (
         <section className={`${CARD} flex flex-wrap gap-6 p-6`}>
             <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2">
-                <p className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{t('usage.ai_usage_this_period', 'AI usage this period')}</p>
+                <p className={LABEL}>{t('usage.ai_usage_this_period', 'AI usage this period')}</p>
                 <div className="flex flex-wrap items-baseline gap-3">
-                    <span className="text-5xl font-semibold leading-none tracking-tight text-[var(--text-primary)]">{pct == null ? '—' : `${pct}%`}</span>
-                    {sub?.status && <span className="rounded-md bg-[var(--bg-tertiary)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-[.06em] text-[var(--text-secondary)]">{sub.status}</span>}
+                    <span className="text-[40px] font-semibold leading-none tabular-nums text-[var(--ui-text)]">{pct == null ? '—' : `${pct}%`}</span>
+                    {sub?.status && <span className={cx('rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-2 py-0.5 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{sub.status}</span>}
                 </div>
-                <p className="m-0 text-[13px] text-[var(--text-muted)]">{activeUsers} {t('usage.active_users', 'active users')}{period ? ` · ${period}` : ''}</p>
+                <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{activeUsers} {t('usage.active_users', 'active users')}{period ? ` · ${period}` : ''}</p>
                 {pct != null && <CapBar pct={pct} />}
             </div>
             <PlanCards sub={sub} sym={sym} />
@@ -148,12 +152,12 @@ export function CustomerSpend({ data, subscription, tierForModel, modelTiers }: 
     }));
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
             <CapHero data={data} sub={sub} sym={sym} />
             <section className={`${CARD} p-5`}>
                 <CostPerDayChart timeline={(data.timeline || []) as TimelineRow[]} currency={sym} isCustomerView />
             </section>
-            <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))]">
+            <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))]">
                 <ShareList title={t('usage.top_users_by_cost', 'Top users by cost')} icon={Users} rows={userRows} empty={t('usage.no_active_users')} />
                 <ShareList title={t('usage.by_tier', 'By tier')} icon={Cpu} rows={tierRows} empty={t('usage.no_model_data')} />
                 <ShareList title={t('usage.by_app_area', 'By app area')} icon={Activity} rows={areaRows} empty={t('usage.no_usage_recorded', 'No usage recorded yet')} />

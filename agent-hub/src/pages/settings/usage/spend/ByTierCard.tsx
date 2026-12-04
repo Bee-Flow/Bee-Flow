@@ -9,6 +9,7 @@ import { fInt, fMoney } from '../adoption/format';
 import type { ModelRow } from '../OverviewTab.types';
 import type { SpendViewProps } from './spend.types';
 import { costOf, share } from './spendFormat';
+import { HEADING } from '../kitClasses';
 import { CARD } from './tableStyle';
 
 interface TierBucket { label: string; cost: number; calls: number }
@@ -37,19 +38,19 @@ export function ByTierCard(props: SpendViewProps) {
     const showStory = buckets.length > 1 && share(top.calls, calls) < share(top.cost, cost);
     return (
         <article className={`${CARD} flex min-w-0 flex-col gap-3 px-6 py-5`}>
-            <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">{t('usage.by_tier', 'By tier')}</h3>
+            <h3 className={HEADING}>{t('usage.by_tier', 'By tier')}</h3>
             <SegmentBar height={10} segments={buckets.map((b, i) => ({ value: b.cost, color: chartSeriesVar(i), label: b.label }))} />
-            <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-[13px] text-[var(--text-primary)]">
+            <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text)]">
                 {buckets.map((b, i) => (
                     <li key={b.label} className="inline-flex items-center gap-1.5">
-                        <Swatch color={chartSeriesVar(i)} className="h-2.5 w-2.5 rounded-sm" />
-                        {b.label} <strong>{fMoney(b.cost, currency)}</strong>
-                        <span className="text-[var(--text-muted)]">{t('usage.spend_n_calls', '{n} calls', { n: fInt(b.calls) })}</span>
+                        <Swatch color={chartSeriesVar(i)} className="size-2.5 rounded-[3px]" />
+                        {b.label} <strong className="font-semibold">{fMoney(b.cost, currency)}</strong>
+                        <span className="text-[var(--ui-text-muted)]">{t('usage.spend_n_calls', '{n} calls', { n: fInt(b.calls) })}</span>
                     </li>
                 ))}
             </ul>
             {showStory && (
-                <p className="m-0 text-[13px] text-[var(--text-secondary)]">
+                <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                     {t('usage.spend_tier_story', '{calls}% of calls made {cost}% of the cost ({tier}).', { calls: share(top.calls, calls), cost: share(top.cost, cost), tier: top.label })}
                 </p>
             )}

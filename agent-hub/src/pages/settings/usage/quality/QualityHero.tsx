@@ -1,13 +1,15 @@
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { fNum } from '../format';
+import { CARD as CARD_BOX, LABEL } from '../kitClasses';
 import { SegmentBar, Swatch } from '../shell';
 import { typeMeta } from './terminationMeta';
 import { approvalPct, typeCounts, type FeedbackSummaryCounts } from './qualityModel';
 import type { TerminationsByType } from '@/pages/settings/OrgTerminationsPanel.types';
 
-const CARD = 'flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6';
-const LABEL = 'm-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]';
-const BIG = 'text-[40px] font-semibold leading-none tracking-[-.03em] text-[var(--text-primary)]';
+const CARD = cx(CARD_BOX, 'flex flex-col gap-3 p-6');
+const BIG = 'text-[40px] font-semibold leading-none tabular-nums text-[var(--ui-text)]';
+const META_LINE = cx('text-[var(--ui-text-muted)]', TEXT_SM);
 
 export interface ApprovalCardProps {
     summary: FeedbackSummaryCounts;
@@ -26,7 +28,7 @@ export function ApprovalCard({ summary, totalCalls }: ApprovalCardProps) {
             <p className={LABEL}>{t('org.quality_approval_label', 'Approval · answers people rated')}</p>
             <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
                 <span className={BIG}>{pct === null ? '—' : `${pct}%`}</span>
-                <span className="text-[13px] text-[var(--text-muted)]">
+                <span className={META_LINE}>
                     {pct === null
                         ? t('org.quality_approval_none', 'No ratings in this period')
                         : t('org.quality_approval_meta', '{total} ratings · {up} up, {down} down · {comments} with a comment', {
@@ -42,7 +44,7 @@ export function ApprovalCard({ summary, totalCalls }: ApprovalCardProps) {
                 ]}
             />
             {coverage !== null && totalCalls !== undefined && (
-                <p className="m-0 text-[13px] text-[var(--text-secondary)]">
+                <p className={cx('m-0', META_LINE)}>
                     {t('org.quality_approval_coverage', 'Ratings cover {pct}% of the {calls} calls.', { pct: coverage, calls: fNum(totalCalls) })}
                 </p>
             )}
@@ -73,13 +75,13 @@ export function TerminationsCard({ total, byType, largeInput, totalCalls }: Term
             <p className={LABEL}>{t('org.quality_term_label', 'Terminations · tasks that ended early')}</p>
             <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
                 <span className={BIG}>{fNum(total)}</span>
-                <span className="text-[13px] text-[var(--text-muted)]">{parts.join(' · ')}</span>
+                <span className={META_LINE}>{parts.join(' · ')}</span>
             </div>
             <SegmentBar height={10} segments={TYPES.map(type => ({ value: counts[type], color: typeMeta(type).color, label: labelOf(type) }))} />
-            <ul className="m-0 flex list-none flex-wrap gap-x-[18px] gap-y-2 p-0 text-xs text-[var(--text-secondary)]">
+            <ul className={cx('m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0', META_LINE)}>
                 {TYPES.map(type => (
                     <li key={type} className="inline-flex items-center gap-1.5">
-                        <Swatch color={typeMeta(type).color} className="h-2.5 w-2.5 rounded-[3px]" />
+                        <Swatch color={typeMeta(type).color} className="size-2.5 rounded-[3px]" />
                         {labelOf(type)} {counts[type]}
                     </li>
                 ))}

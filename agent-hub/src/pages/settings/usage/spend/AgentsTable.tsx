@@ -20,7 +20,7 @@ export function AgentsTable({ data, currency, showTokens }: SpendViewProps) {
         [data.modelsByAgent, t],
     );
     const total = groups.reduce((s, g) => s + g.estimated_cost, 0);
-    if (groups.length === 0) return <section className={`${CARD} p-5 text-[13px] text-[var(--text-muted)]`}>{t('usage.no_data_short')}</section>;
+    if (groups.length === 0) return <section className={`${CARD} p-5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]`}>{t('usage.no_data_short')}</section>;
     return (
         <section aria-label={t('usage.models_per_agent')} className={`${CARD} px-3 pb-1 pt-2`}>
             <div className="overflow-x-auto">
@@ -40,7 +40,7 @@ export function AgentsTable({ data, currency, showTokens }: SpendViewProps) {
                             const pct = share(g.estimated_cost, total);
                             return (
                                 <Fragment key={g.agent_name}>
-                                    <tr className={isOpen ? 'bg-[var(--bg-secondary)]' : ''}>
+                                    <tr className={isOpen ? 'bg-[var(--ui-bg-subtle)]' : ''}>
                                         <td className={TD}>
                                             <button type="button" className={ROW_BTN} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.agent_name)}>
                                                 <Chevron open={isOpen} />
@@ -53,20 +53,20 @@ export function AgentsTable({ data, currency, showTokens }: SpendViewProps) {
                                         <td className={TD}>
                                             <span className="inline-flex items-center gap-2">
                                                 <span className="w-[90px]"><ShareBar parts={[{ pct, color: 'var(--text-primary)' }]} /></span>
-                                                <span className="text-xs text-[var(--text-muted)]">{pct}%</span>
+                                                <span className="text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] tabular-nums text-[var(--ui-text-muted)]">{pct}%</span>
                                             </span>
                                         </td>
                                     </tr>
                                     {isOpen && g.models.map((m, i) => (
-                                        <tr key={`${m.model}-${i}`} className="bg-[var(--bg-secondary)] text-xs">
-                                            <td className="py-1.5 pl-10 pr-3 text-[var(--text-primary)]">{shortModel(m.model)}</td>
+                                        <tr key={`${m.model}-${i}`} className="bg-[var(--ui-bg-subtle)] text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)]">
+                                            <td className="py-1.5 pl-10 pr-3 text-[var(--ui-text)]">{shortModel(m.model)}</td>
                                             <td />
                                             {showTokens && (
-                                                <td className="py-1.5 pr-3 text-right tabular-nums text-[var(--text-muted)]">
+                                                <td className="py-1.5 pr-3 text-right tabular-nums text-[var(--ui-text-muted)]">
                                                     {fNum(Number(m.prompt_tokens) || 0)} · {fNum(Number(m.completion_tokens) || 0)}
                                                 </td>
                                             )}
-                                            <td className="py-1.5 pr-3 text-right tabular-nums text-[var(--text-primary)]">{fMoney(Number(m.estimated_cost) || 0, currency)}</td>
+                                            <td className="py-1.5 pr-3 text-right tabular-nums text-[var(--ui-text)]">{fMoney(Number(m.estimated_cost) || 0, currency)}</td>
                                             <td />
                                         </tr>
                                     ))}

@@ -1,7 +1,10 @@
 import { ChevronRight } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { SearchField } from '@/ui/fields';
 import { Card, EmptyInline, FilterChipBar, Sparkline } from '../kit';
+import { CELL_SUB, HINT, TABLE, TD, TD_R, TH, TH_R } from '../kitClasses';
 import { DeltaPill } from '../shell';
 import type { ChipValue } from '../kit.types';
 import type { AdoptionKind } from './adoption.types';
@@ -31,21 +34,20 @@ interface StudioTableProps {
 
 function NoSignal() {
     const { t } = useTranslation();
-    return <span className="text-[11px] italic text-[var(--text-muted)]">{t('adoption.studio_no_signal', 'no signal')}</span>;
+    return <span className={cx('italic text-[var(--ui-text-muted)]', TEXT_SM)}>{t('adoption.studio_no_signal', 'no signal')}</span>;
 }
 
 function TrendCell({ k, compare }: { k: AdoptionKind; compare: boolean }) {
     return (
         <span className="inline-flex items-center justify-end gap-2.5">
-            <Sparkline values={k.trend} color="var(--text-secondary)" />
+            <Sparkline values={k.trend} color="var(--ui-text-muted)" />
             {k.deltaPct == null
-                ? <span className="text-[11px] text-[var(--text-muted)]">—</span>
+                ? <span className="text-[var(--ui-text-muted)]">—</span>
                 : <DeltaPill delta={k.deltaPct} unit="pct" compare={compare} />}
         </span>
     );
 }
 
-const CELL = 'px-3 py-2.5 text-right tabular-nums text-[12px] text-[var(--text-primary)]';
 const COLS = 8;
 
 interface KindRowProps { k: AdoptionKind; currency: string; compare: boolean; open: boolean; onToggle: (kind: string) => void; panelId: string }
@@ -56,27 +58,27 @@ function KindRow({ k, currency, compare, open, onToggle, panelId }: KindRowProps
     const Icon = meta.icon;
     const usesWhat = k.usage ? usageNoun(k.usage.label, t) : t('adoption.studio_no_signal_sub', 'no usage signal');
     return (
-        <tr className={`border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-tertiary)] ${open ? 'bg-[var(--bg-secondary)]' : ''}`}>
-            <td className="px-3 py-2.5">
+        <tr className={cx('hover:bg-[var(--ui-bg-hover)]', open && 'bg-[var(--ui-bg-subtle)]')}>
+            <td className={TD}>
                 <button type="button" onClick={() => onToggle(k.kind)} aria-expanded={open} aria-controls={open ? panelId : undefined}
-                    className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left">
-                    <ChevronRight className={`h-3 w-3 shrink-0 text-[var(--text-muted)] transition-transform ${open ? 'rotate-90 text-[var(--text-primary)]' : ''}`} aria-hidden="true" />
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
-                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    className={cx('flex cursor-pointer items-center gap-2 rounded-[var(--ui-radius-sm)] border-0 bg-transparent p-0 text-left', FOCUS_RING)}>
+                    <ChevronRight className={cx('size-4 shrink-0 text-[var(--ui-text-muted)] transition-transform', open && 'rotate-90 text-[var(--ui-text)]')} strokeWidth={1.75} aria-hidden="true" />
+                    <span className="grid size-8 shrink-0 place-items-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]">
+                        <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
-                        <span className="block text-[13px] font-semibold text-[var(--text-primary)]">{meta.label}</span>
-                        <span className="block text-[11px] text-[var(--text-muted)]">{usesWhat}</span>
+                        <span className="block font-medium text-[var(--ui-text)]">{meta.label}</span>
+                        <span className={CELL_SUB}>{usesWhat}</span>
                     </span>
                 </button>
             </td>
-            <td className={CELL}>{fInt(k.total)}</td>
-            <td className={CELL}>{fInt(k.published)}</td>
-            <td className={CELL}>{fInt(k.makers)}</td>
-            <td className={CELL}>{k.usage ? fInt(k.usage.people) : <NoSignal />}</td>
-            <td className={CELL}>{k.usage ? `${fInt(k.usage.events)} ${usageNoun(k.usage.label, t)}` : <NoSignal />}</td>
-            <td className={CELL}>{k.cost == null ? '—' : fMoney(k.cost, currency)}</td>
-            <td className="px-3 py-2.5 text-right"><TrendCell k={k} compare={compare} /></td>
+            <td className={TD_R}>{fInt(k.total)}</td>
+            <td className={TD_R}>{fInt(k.published)}</td>
+            <td className={TD_R}>{fInt(k.makers)}</td>
+            <td className={TD_R}>{k.usage ? fInt(k.usage.people) : <NoSignal />}</td>
+            <td className={TD_R}>{k.usage ? `${fInt(k.usage.events)} ${usageNoun(k.usage.label, t)}` : <NoSignal />}</td>
+            <td className={TD_R}>{k.cost == null ? '—' : fMoney(k.cost, currency)}</td>
+            <td className={cx(TD, 'text-right')}><TrendCell k={k} compare={compare} /></td>
         </tr>
     );
 }
@@ -99,11 +101,10 @@ function Toolbar({ group, onGroup, count, query, onQuery }: { group: ChipValue; 
         { value: 'bundle', label: t('adoption.studio_filter_bundle', 'Bundle') },
     ];
     return (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 pt-3 pb-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3">
             <FilterChipBar size="sm" value={group} onChange={onGroup} options={options} />
-            <input type="search" value={query} onChange={e => onQuery(e.target.value)} placeholder={t('adoption.studio_search_placeholder', 'Search')}
-                aria-label={t('adoption.studio_search', 'Search kinds')}
-                className="h-[34px] w-[200px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2.5 text-[13px] text-[var(--text-primary)]" />
+            <SearchField value={query} onChange={onQuery} label={t('adoption.studio_search', 'Search kinds')}
+                placeholder={t('adoption.studio_search_placeholder', 'Search')} wrapperClassName="w-[220px]" />
         </div>
     );
 }
@@ -132,11 +133,11 @@ export default function StudioTable({ kinds, currency, qs, scopeLabel, compare =
                 <Toolbar group={group} onGroup={setGroup} count={present.length} query={query} onQuery={setQuery} />
                 {shown.length === 0 ? <EmptyInline text={t('adoption.studio_empty', 'Nothing built in Studio yet.')} /> : (
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[900px] border-collapse bg-[var(--bg-primary)]">
+                        <table className={cx(TABLE, 'min-w-[900px]')}>
                             <thead>
-                                <tr className="border-b border-[var(--border-subtle)]">
+                                <tr>
                                     {headers(t).map((h, i) => (
-                                        <th key={h} scope="col" className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)] ${i === 0 ? 'text-left' : 'text-right'}`}>{h}</th>
+                                        <th key={h} scope="col" className={i === 0 ? TH : TH_R}>{h}</th>
                                     ))}
                                 </tr>
                             </thead>
@@ -145,8 +146,8 @@ export default function StudioTable({ kinds, currency, qs, scopeLabel, compare =
                                     <Fragment key={k.kind}>
                                         <KindRow k={k} currency={currency} compare={compare} open={openKind === k.kind} onToggle={toggle} panelId={`studio-drill-${k.kind}`} />
                                         {openKind === k.kind && (
-                                            <tr id={`studio-drill-${k.kind}`} className="border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                                                <td colSpan={COLS} className="p-0 text-left">
+                                            <tr id={`studio-drill-${k.kind}`} className="bg-[var(--ui-bg-subtle)]">
+                                                <td colSpan={COLS} className="border-t border-[var(--ui-border)] p-0 text-left">
                                                     <StudioDrilldown kind={k} qs={qs} currency={currency} scopeLabel={scopeLabel} />
                                                 </td>
                                             </tr>
@@ -158,7 +159,7 @@ export default function StudioTable({ kinds, currency, qs, scopeLabel, compare =
                     </div>
                 )}
             </Card>
-            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+            <p className={cx(HINT, 'mt-2')}>
                 {t('adoption.studio_people_note', 'People using: distinct members who ran, opened or chatted with something of this kind in the period (a machine run counts for the person who started it).')}{' '}
                 {t('adoption.studio_no_signal_note', 'No signal: nothing records use of this kind yet; the count and the makers are still exact.')}
             </p>
