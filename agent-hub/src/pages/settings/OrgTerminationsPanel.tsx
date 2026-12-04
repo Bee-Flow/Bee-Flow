@@ -7,6 +7,7 @@ import { TerminationsByAgent } from './usage/quality/TerminationsByAgent';
 import { TerminationsTimeline } from './usage/quality/TerminationsTimeline';
 import { useTerminationsReport } from './usage/quality/qualityData';
 import type { OrgTerminationsPanelProps } from './OrgTerminationsPanel.types';
+import { TEXT_MD, TEXT_XS, cx } from '@/ui/cx';
 
 const TERMINATIONS_ERROR_ALERT_PCT = 5;
 const TERMINATIONS_MIN_SAMPLE = 10;
@@ -22,7 +23,7 @@ export default function OrgTerminationsPanel({ rangeParams, showTokens = true, r
     const errPct = total > 0 ? Math.round((errCount / total) * 100) : null;
 
     if (report.isFetching && rows.length === 0) {
-        return <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-8 text-center text-[var(--text-muted)]">{t('org.terminations_loading', 'Loading terminations…')}</div>;
+        return <div className={cx('rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-8 text-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('org.terminations_loading', 'Loading terminations…')}</div>;
     }
     return (
         <div className="flex flex-col gap-4">
@@ -38,7 +39,7 @@ export default function OrgTerminationsPanel({ rangeParams, showTokens = true, r
             {byAgent.length > 0 && <TerminationsByAgent byAgent={byAgent} rows={rows} showTokens={showTokens} />}
             <TerminationsTimeline data={timeline} />
             <TerminationEvents rows={rows} showTokens={showTokens} filterType={filterType} onFilterType={setFilterType} />
-            <p className="m-0 text-xs text-[var(--text-muted)]">{t('org.terminations_privacy_note', 'Privacy: messages are not logged. Only sanitised metadata is shown here.')}</p>
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('org.terminations_privacy_note', 'Privacy: messages are not logged. Only sanitised metadata is shown here.')}</p>
         </div>
     );
 }

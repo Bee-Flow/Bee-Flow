@@ -3,16 +3,16 @@ import { Loader2 } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { useTeamsOrgOverview } from '@/api/queries/teamsSetup';
 import { CHIP_SUCCESS } from '@/components/shared/adminUi';
+import { Select } from '@/ui/fields';
 import DiagnosticsChecklist from './DiagnosticsChecklist';
 import { failureText, purposeText, skipText } from './checkText';
 import type { TeamsMemberRow, TeamsOrgOverview } from './types';
 
 const WINDOWS = [7, 14, 30] as const;
 
-const TH = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]';
-const TD = 'px-3 py-2 align-top text-[12px] text-[var(--text-primary)]';
-const BADGE = 'inline-block rounded-full px-2 py-0.5 text-[10px] font-medium bg-[var(--bg-tertiary)] text-[var(--text-muted)]';
-const COVERED_BADGE = 'inline-block rounded-full px-2 py-0.5 text-[10px] font-medium bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success-ink)]';
+const TH = 'px-3 py-2 text-left text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] font-medium text-[var(--ui-text-subtle)]';
+const TD = 'px-3 py-2.5 align-top text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]';
+const BADGE = 'inline-block rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-1.5 py-0.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] font-medium text-[var(--ui-text-muted)]';
 
 function connectionText(t: TranslateFn, state: TeamsMemberRow['microsoft']): string {
     switch (state) {
@@ -24,10 +24,10 @@ function connectionText(t: TranslateFn, state: TeamsMemberRow['microsoft']): str
 }
 
 const CONNECTION_INK: Record<TeamsMemberRow['microsoft'], string> = {
-    active: 'text-[var(--success-ink)]',
-    needs_reauth: 'text-[var(--warning-ink)]',
-    revoked: 'text-[var(--error-ink)]',
-    none: 'text-[var(--text-muted)]',
+    active: 'text-[var(--ui-success)]',
+    needs_reauth: 'text-[var(--ui-warning)]',
+    revoked: 'text-[var(--ui-danger)]',
+    none: 'text-[var(--ui-text-muted)]',
 };
 
 /** Bee Flow can reach this member's meetings: an own connection with the Teams permissions, or organisation-wide import. */
@@ -59,7 +59,7 @@ function notReadyText(t: TranslateFn, row: TeamsMemberRow): string {
 function ReadyCell({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoImport: boolean | null }) {
     const { t } = useTranslation();
     if (isReady(row, orgAutoImport)) return <span className={CHIP_SUCCESS}>{t('teams_setup.members.ready_yes')}</span>;
-    return <span className="text-[var(--warning-ink)]">{notReadyText(t, row)}</span>;
+    return <span className="text-[var(--ui-warning)]">{notReadyText(t, row)}</span>;
 }
 
 /**
@@ -73,9 +73,9 @@ function AutoImportCell({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoIm
     const { t } = useTranslation();
     // Organisation-wide import gives a covered member without their own connection the access.
     if (!row.teamsReady && !row.appImportCovered) return null;
-    if (orgAutoImport === true) return <span className="text-[var(--success-ink)]">{t('teams_setup.members.runs')}</span>;
-    if (orgAutoImport === false) return <span className="text-[var(--text-muted)]">{t('teams_setup.members.auto_import_off')}</span>;
-    return <span className="text-[var(--text-muted)]">{t('teams_setup.members.auto_import_member_decides')}</span>;
+    if (orgAutoImport === true) return <span className="text-[var(--ui-success)]">{t('teams_setup.members.runs')}</span>;
+    if (orgAutoImport === false) return <span className="text-[var(--ui-text-muted)]">{t('teams_setup.members.auto_import_off')}</span>;
+    return <span className="text-[var(--ui-text-muted)]">{t('teams_setup.members.auto_import_member_decides')}</span>;
 }
 
 /**
@@ -85,7 +85,7 @@ function AutoImportCell({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoIm
 function ConnectionCell({ row }: { row: TeamsMemberRow }) {
     const { t } = useTranslation();
     if (row.appImportCovered && row.microsoft !== 'active') {
-        return <td className={`${TD} text-[var(--text-muted)]`}>{t('teams_setup.members.connection_not_needed')}</td>;
+        return <td className={`${TD} text-[var(--ui-text-muted)]`}>{t('teams_setup.members.connection_not_needed')}</td>;
     }
     return <td className={`${TD} ${CONNECTION_INK[row.microsoft] ?? CONNECTION_INK.none}`}>{connectionText(t, row.microsoft)}</td>;
 }
@@ -98,16 +98,16 @@ function ConnectionCell({ row }: { row: TeamsMemberRow }) {
 function PermissionsCell({ row }: { row: TeamsMemberRow }) {
     const { t } = useTranslation();
     if (row.microsoft === 'none') return <td className={TD} />;
-    if (row.missingPermissions.length === 0) return <td className={TD}><span className="text-[var(--text-muted)]">{t('teams_setup.members.none')}</span></td>;
-    if (row.appImportCovered) return <td className={TD}><span className="text-[var(--text-muted)]">{t('teams_setup.members.not_needed')}</span></td>;
+    if (row.missingPermissions.length === 0) return <td className={TD}><span className="text-[var(--ui-text-muted)]">{t('teams_setup.members.none')}</span></td>;
+    if (row.appImportCovered) return <td className={TD}><span className="text-[var(--ui-text-muted)]">{t('teams_setup.members.not_needed')}</span></td>;
     const purposes = row.missingPurposes;
-    if (!purposes) return <td className={TD}><span className="font-mono text-[11px] text-[var(--warning-ink)]">{row.missingPermissions.join(', ')}</span></td>;
+    if (!purposes) return <td className={TD}><span className="font-mono text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-warning)]">{row.missingPermissions.join(', ')}</span></td>;
     const required = purposes.filter((p) => p.required).map((p) => purposeText(t, p.purpose));
     const optional = purposes.filter((p) => !p.required).map((p) => purposeText(t, p.purpose));
     return (
         <td className={TD} title={row.missingPermissions.join(', ')}>
-            {required.length > 0 && <span className="block text-[var(--warning-ink)]">{required.join(', ')}</span>}
-            {optional.length > 0 && <span className="block text-[var(--text-muted)]">{t('teams_setup.members.without_purposes', { purposes: optional.join(', ') })}</span>}
+            {required.length > 0 && <span className="block text-[var(--ui-warning)]">{required.join(', ')}</span>}
+            {optional.length > 0 && <span className="block text-[var(--ui-text-muted)]">{t('teams_setup.members.without_purposes', { purposes: optional.join(', ') })}</span>}
         </td>
     );
 }
@@ -121,7 +121,7 @@ function ProblemLines({ totals }: { totals: TeamsOrgOverview['totals'] }) {
     if (totals.skipped > 0 || totals.failedImports > 0) lines.push(t('teams_setup.members.problem_imports', { skipped: totals.skipped, failed: totals.failedImports }));
     if (lines.length === 0) return null;
     return (
-        <ul className="flex flex-col gap-0.5 text-[12px] text-[var(--text-secondary)]" data-testid="teams-members-totals">
+        <ul className="flex flex-col gap-0.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid="teams-members-totals">
             {lines.map((line) => <li key={line}>{line}</li>)}
         </ul>
     );
@@ -136,7 +136,7 @@ function MemberRow({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoImport:
                 <span className="mt-0.5 flex flex-wrap gap-1">
                     {!row.meetingNotesAccess && <span className={BADGE}>{t('teams_setup.members.no_access')}</span>}
                     {!row.verifiedMicrosoftIdentity && <span className={BADGE}>{t('teams_setup.members.no_identity')}</span>}
-                    {row.appImportCovered && <span className={COVERED_BADGE}>{t('teams_setup.members.app_import_covered')}</span>}
+                    {row.appImportCovered && <span className={CHIP_SUCCESS}>{t('teams_setup.members.app_import_covered')}</span>}
                 </span>
             </td>
             <td className={TD} data-cell="ready"><ReadyCell row={row} orgAutoImport={orgAutoImport} /></td>
@@ -144,12 +144,12 @@ function MemberRow({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoImport:
             <PermissionsCell row={row} />
             <td className={TD}>
                 {row.autoImportSkip
-                    ? <span className="text-[var(--warning-ink)]">{skipText(t, row.autoImportSkip.reason, row.autoImportSkip.missingPermissions)}</span>
+                    ? <span className="text-[var(--ui-warning)]">{skipText(t, row.autoImportSkip.reason, row.autoImportSkip.missingPermissions)}</span>
                     : <AutoImportCell row={row} orgAutoImport={orgAutoImport} />}
             </td>
             <td className={TD}>
                 {row.failures.length === 0
-                    ? <span className="text-[var(--text-muted)]">{t('teams_setup.members.none')}</span>
+                    ? <span className="text-[var(--ui-text-muted)]">{t('teams_setup.members.none')}</span>
                     : (
                         <ul className="flex flex-col gap-0.5">
                             {row.failures.map((f) => <li key={f.code}>{failureText(t, f.code)} ({f.count})</li>)}
@@ -178,26 +178,25 @@ export default function TeamsMembersOverview() {
         <section className="flex flex-col gap-3" aria-labelledby="teams-members-title" data-testid="teams-members-overview">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h4 id="teams-members-title" className="text-[13px] font-semibold text-[var(--text-primary)]">{t('teams_setup.members.ready_title')}</h4>
-                    <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.members.ready_intro')}</p>
+                    <h4 id="teams-members-title" className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{t('teams_setup.members.ready_title')}</h4>
+                    <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.members.ready_intro')}</p>
                 </div>
-                <select
+                <Select
                     value={days} onChange={(e) => setDays(Number(e.target.value))}
                     aria-label={t('teams_setup.members.col_failures')}
-                    className="px-3 py-1.5 rounded-lg border outline-none text-[13px] bg-[var(--bg-primary)] border-[var(--border-default)] text-[var(--text-primary)]"
                 >
                     {WINDOWS.map((d) => <option key={d} value={d}>{t('teams_setup.members.window', { days: d })}</option>)}
-                </select>
+                </Select>
             </div>
 
             {overview.isLoading && (
-                <div className="flex items-center gap-2 px-4 py-3 rounded-xl border bg-[var(--bg-secondary)] border-[var(--border-subtle)]">
-                    <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-secondary)]" aria-hidden="true" />
-                    <span className="text-[13px] text-[var(--text-muted)]">{t('common.loading', 'Loading…')}</span>
+                <div className="flex items-center gap-2 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3">
+                    <Loader2 className="size-4 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('common.loading', 'Loading…')}</span>
                 </div>
             )}
             {overview.isError && (
-                <p role="alert" className="px-4 py-3 rounded-xl border text-[13px] bg-[var(--bg-secondary)] border-[var(--border-subtle)] text-[var(--error-ink)]">
+                <p role="alert" className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-danger-soft)] px-4 py-3 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]">
                     {t('teams_setup.members.load_failed')}
                 </p>
             )}
@@ -205,21 +204,21 @@ export default function TeamsMembersOverview() {
             {data && (
                 <>
                     {data.checks.length > 0 && <DiagnosticsChecklist checks={data.checks} />}
-                    {data.checks.length > 0 && <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.members.org_vs_members_hint')}</p>}
+                    {data.checks.length > 0 && <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.members.org_vs_members_hint')}</p>}
                     {!data.truncated && data.members.length > 0 && (
-                        <p className="text-[13px] font-medium text-[var(--text-primary)]" data-testid="teams-members-ready">
+                        <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium text-[var(--ui-text)]" data-testid="teams-members-ready">
                             {t('teams_setup.members.ready_summary', { ready: data.members.filter((row) => isReady(row, data.settings?.autoImport ?? null)).length, members: data.members.length })}
                         </p>
                     )}
                     <ProblemLines totals={data.totals} />
                     {data.truncated && (
-                        <p className="text-[12px] text-[var(--warning-ink)]">{t('teams_setup.members.truncated', { count: data.members.length })}</p>
+                        <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-warning)]">{t('teams_setup.members.truncated', { count: data.members.length })}</p>
                     )}
                     {data.members.length === 0 ? (
-                        <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.members.empty')}</p>
+                        <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.members.empty')}</p>
                     ) : (
-                        <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                            <table className="w-full min-w-[760px] divide-y divide-[var(--border-subtle)]">
+                        <div className="overflow-x-auto rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
+                            <table className="w-full min-w-[760px] divide-y divide-[var(--ui-border)]">
                                 <thead>
                                     <tr>
                                         <th scope="col" className={TH}>{t('teams_setup.members.col_member')}</th>
@@ -230,7 +229,7 @@ export default function TeamsMembersOverview() {
                                         <th scope="col" className={TH}>{t('teams_setup.members.col_failures')}</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-[var(--border-subtle)]">
+                                <tbody className="divide-y divide-[var(--ui-border)]">
                                     {data.members.map((row) => <MemberRow key={row.userId} row={row} orgAutoImport={data.settings?.autoImport ?? null} />)}
                                 </tbody>
                             </table>

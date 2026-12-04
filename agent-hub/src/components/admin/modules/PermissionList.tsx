@@ -3,6 +3,7 @@ import { normalizePermissions, permissionCopy, splitEnvPermissions } from './per
 import type { ModulePermission } from './permissionCopy';
 import { useTranslation } from '@/hooks/useTranslation';
 import { CHIP_SUCCESS, CHIP_WARNING } from '@/components/shared/adminUi';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface PermissionListProps {
     permissions?: unknown;
@@ -18,10 +19,10 @@ function PermissionRow({ perm, granted, isNew }: { perm: ModulePermission; grant
     const { t } = useTranslation();
     return (
         <li className="flex items-start gap-2.5 py-2" data-testid={`perm-${perm.id}`}>
-            <ShieldAlert className="w-4 h-4 mt-0.5 flex-shrink-0 text-[var(--text-muted)]" />
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-medium text-[var(--text-primary)]">
+                    <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {permissionCopy(t, perm.id)}
                     </span>
                     {isNew && (
@@ -31,14 +32,14 @@ function PermissionRow({ perm, granted, isNew }: { perm: ModulePermission; grant
                     )}
                     {granted && (
                         <span className={CHIP_SUCCESS}>
-                            <Check className="w-2.5 h-2.5" /> {t('modules.permissions.granted')}
+                            <Check className="size-3" aria-hidden="true" /> {t('modules.permissions.granted')}
                         </span>
                     )}
                 </div>
                 {perm.reason && (
-                    <p className="text-xs mt-0.5 leading-relaxed text-[var(--text-secondary)]">{perm.reason}</p>
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{perm.reason}</p>
                 )}
-                <code className="text-[10px] text-[var(--text-muted)]">{perm.id}</code>
+                <code className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>{perm.id}</code>
             </div>
         </li>
     );
@@ -48,7 +49,7 @@ export default function PermissionList({ permissions, granted = null, diff = nul
     const { t } = useTranslation();
     const perms = normalizePermissions(permissions);
     if (perms.length === 0) {
-        return <p className="text-xs text-[var(--text-muted)]">{t('modules.permissions.none')}</p>;
+        return <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('modules.permissions.none')}</p>;
     }
 
     const { normal, env } = splitEnvPermissions(perms);
@@ -58,21 +59,21 @@ export default function PermissionList({ permissions, granted = null, diff = nul
     return (
         <div className="space-y-3">
             {normal.length > 0 && (
-                <ul className="divide-y border-[var(--border-subtle)]">
+                <ul className="m-0 list-none divide-y divide-[var(--ui-border)] p-0">
                     {normal.map((p: ModulePermission) => (
                         <PermissionRow key={p.id} perm={p} granted={grantedSet.has(p.id)} isNew={diffSet.has(p.id)} />
                     ))}
                 </ul>
             )}
             {env.length > 0 && (
-                <div className="rounded-lg border p-3 border-[color-mix(in_srgb,var(--error)_35%,transparent)] bg-[color-mix(in_srgb,var(--error)_6%,transparent)]" data-testid="perm-env-section">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--error-ink)]">
-                        <ServerCrash className="w-3.5 h-3.5" /> {t('modules.permissions.env_section')}
+                <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-danger-soft)] p-3" data-testid="perm-env-section">
+                    <div className={cx('flex items-center gap-1.5 font-semibold text-[var(--ui-danger)]', TEXT_MD)}>
+                        <ServerCrash className="size-4" aria-hidden="true" /> {t('modules.permissions.env_section')}
                     </div>
-                    <p className="text-xs mt-1 leading-relaxed text-[var(--text-secondary)]">
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text)]', TEXT_SM)}>
                         {t('modules.permissions.env_disclaimer')}
                     </p>
-                    <ul className="divide-y mt-1 border-[var(--border-subtle)]">
+                    <ul className="m-0 mt-1 list-none divide-y divide-[var(--ui-border)] p-0">
                         {env.map((p: ModulePermission) => (
                             <PermissionRow key={p.id} perm={p} granted={grantedSet.has(p.id)} isNew={diffSet.has(p.id)} />
                         ))}

@@ -6,9 +6,9 @@
 export default function ProgressFill({ percent }: { percent: number }) {
     const clamped = Math.max(0, Math.min(100, percent));
     return (
-        <div className="flex-1 h-2 rounded-full overflow-hidden bg-[var(--bg-tertiary)]">
+        <div className="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-[var(--ui-bg-selected)]">
             <div
-                className={`h-full rounded-full transition-all ${clamped >= 100 ? 'bg-[var(--success)]' : 'bg-[var(--accent-primary)]'}`}
+                className={`h-full rounded-full transition-all ${clamped >= 100 ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-accent)]'}`}
                 style={{ width: `${clamped}%` }}
             />
         </div>

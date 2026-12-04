@@ -1,9 +1,8 @@
 import { Fragment, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
-import { QUIET_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
 import {
-    CARD, CODE, INPUT, LABEL,
+    CARD, CODE, LABEL, SECTION_HEADING, SECTION_HINT,
     ClientIdField, ClientSecretField, ProviderActions, ProviderHeader, SetupInstructions,
 } from './SsoFormParts';
 import { newConnectionId } from './useSsoProviders';
@@ -11,6 +10,9 @@ import type { MicrosoftConnection, SsoProvidersState } from './useSsoProviders';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTeamsRequirements } from '@/api/queries/teamsSetup';
 import MicrosoftAppTestResult from './MicrosoftAppTestResult';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 const TENANT_ALIASES = ['common', 'organizations', 'consumers'];
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,23 +66,23 @@ function TenantIdField({ value, onChange, withHelp, id }: TenantIdFieldProps) {
             <label htmlFor={id} className={LABEL}>
                 {t('admin_security.sso_tenant_id', 'Tenant ID')}
                 {isMultiTenant ? (
-                    <span className="ml-2 font-normal text-[var(--info-ink)]">{t('admin_security.sso_multi_tenant', '(multi-tenant)')}</span>
+                    <span className="ml-2 font-normal text-[var(--ui-info)]">{t('admin_security.sso_multi_tenant', '(multi-tenant)')}</span>
                 ) : tenantIdValid ? (
-                    <span className="ml-2 font-normal text-[var(--success-ink)]">{t('admin_security.sso_single_tenant', '(single-tenant)')}</span>
+                    <span className="ml-2 font-normal text-[var(--ui-success)]">{t('admin_security.sso_single_tenant', '(single-tenant)')}</span>
                 ) : (
-                    <span className="ml-2 font-normal text-[var(--warning-ink)]">{t('admin_security.sso_tenant_invalid', '(invalid format: should be a GUID or "common")')}</span>
+                    <span className="ml-2 font-normal text-[var(--ui-warning)]">{t('admin_security.sso_tenant_invalid', '(invalid format: should be a GUID or "common")')}</span>
                 )}
             </label>
-            <input
+            <TextField
                 id={id}
                 type="text"
                 value={tenantId}
                 onChange={(e) => onChange(e.target.value)}
                 placeholder={t('admin_security.sso_tenant_ph', 'common')}
-                className={`${INPUT} font-mono ${tenantIdValid ? '' : 'border-[var(--warning)]'}`}
+                className={cx('w-full font-mono', !tenantIdValid && 'border-[var(--ui-warning)] hover:border-[var(--ui-warning)]')}
             />
             {withHelp && (
-                <div className="mt-2 rounded-md bg-[var(--bg-secondary)] p-3 text-xs text-[var(--text-secondary)]">
+                <div className={cx('mt-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     <p className="m-0 mb-1"><strong>{t('admin_security.sso_single_app', 'Single-tenant app')}</strong> {t('admin_security.sso_single_app_desc', 'paste your Directory (tenant) ID from Azure Portal → App Overview (e.g.')} <code className={CODE}>xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</code>{t('admin_security.sso_single_app_desc2', '). Required if "Supported account types" is set to "Single tenant".')}</p>
                     <p className="m-0"><strong>{t('admin_security.sso_multi_app', 'Multi-tenant app')}</strong> {t('admin_security.sso_multi_app_use', 'use')} <code className={CODE}>common</code> {t('admin_security.sso_multi_app_any', '(any Microsoft account),')} <code className={CODE}>organizations</code> {t('admin_security.sso_multi_app_work', '(work/school only), or')} <code className={CODE}>consumers</code> {t('admin_security.sso_multi_app_personal', '(personal only).')}</p>
                 </div>
@@ -115,22 +117,21 @@ function LogoField({ value, onChange, inputId }: LogoFieldProps) {
         <div>
             <span className={LABEL}>{t('admin_security.sso_ms_logo', 'Logo')}</span>
             <div className="flex items-center gap-3">
-                <div className="h-9 min-w-9 max-w-[160px] px-2 rounded-md border border-[var(--border-default)] bg-white flex items-center justify-center overflow-hidden">
+                {/* White, as on the login page the logo is drawn on. */}
+                <div className="flex h-9 min-w-9 max-w-[160px] items-center justify-center overflow-hidden rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-white px-2">
                     {value ? <img src={value} alt="" className="h-7 w-auto max-w-[140px] object-contain" /> : <MicrosoftLogo />}
                 </div>
                 <input ref={fileRef} id={inputId} type="file" accept={LOGO_TYPES.join(',')} onChange={onFile} className="sr-only" />
-                <button type="button" onClick={() => fileRef.current?.click()}
-                    className={SECONDARY_BTN}>
-                    <Upload className="h-3.5 w-3.5" aria-hidden="true" /> {t('admin_security.sso_ms_logo_choose', 'Choose image')}
-                </button>
+                <Button variant="secondary" size="sm" icon={Upload} onClick={() => fileRef.current?.click()}>
+                    {t('admin_security.sso_ms_logo_choose', 'Choose image')}
+                </Button>
                 {value && (
-                    <button type="button" onClick={() => { onChange(''); setProblem(null); }}
-                        className={QUIET_BTN}>
-                        <X className="h-3.5 w-3.5" aria-hidden="true" /> {t('admin_security.sso_ms_logo_remove', 'Remove logo')}
-                    </button>
+                    <Button variant="ghost" size="sm" icon={X} onClick={() => { onChange(''); setProblem(null); }}>
+                        {t('admin_security.sso_ms_logo_remove', 'Remove logo')}
+                    </Button>
                 )}
             </div>
-            <p className={`m-0 mt-1.5 text-xs ${problem ? 'text-[var(--warning-ink)]' : 'text-[var(--text-tertiary)]'}`}>
+            <p className={cx('m-0 mt-1.5', TEXT_SM, problem ? 'text-[var(--ui-warning)]' : 'text-[var(--ui-text-subtle)]')}>
                 {problem === 'size' ? t('admin_security.sso_ms_logo_too_large', 'That image is larger than 100 KB.')
                     : problem === 'type' ? t('admin_security.sso_ms_logo_type', 'Choose a PNG, JPEG, SVG or WebP image.')
                         : t('admin_security.sso_ms_logo_hint', 'PNG, JPEG, SVG or WebP, at most 100 KB.')}
@@ -154,14 +155,15 @@ function LoginButtonFields({ label, logo, onLabel, onLogo, idPrefix }: ButtonFie
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div>
                 <label htmlFor={`${idPrefix}-label`} className={LABEL}>{t('admin_security.sso_ms_button_label', 'Button text')}</label>
-                <input id={`${idPrefix}-label`} type="text" value={label} maxLength={60}
+                <TextField id={`${idPrefix}-label`} type="text" value={label} maxLength={60}
                     onChange={(e) => onLabel(e.target.value)}
                     placeholder={t('admin_security.sso_ms_button_label_ph', 'Sign in with Microsoft')}
-                    className={INPUT} />
+                    className="w-full" />
             </div>
             <LogoField value={logo} onChange={onLogo} inputId={`${idPrefix}-logo`} />
             <div className="lg:col-span-2">
                 <span className={LABEL}>{t('admin_security.sso_ms_preview', 'Preview')}</span>
+                {/* Deliberately the login page's own button (white, grey border, lifted), not the kit: this is a preview of that page. */}
                 <div className="max-w-sm py-2.5 px-4 bg-white text-gray-700 border border-gray-200 rounded-xl font-medium flex items-center justify-center gap-2.5 shadow-sm" aria-hidden="true">
                     {logo ? <img src={logo} alt="" className="h-7 w-auto max-w-[120px] object-contain" /> : <MicrosoftLogo />}
                     {label || t('admin_security.sso_ms_button_label_ph', 'Sign in with Microsoft')}
@@ -185,34 +187,34 @@ function ConnectionCard({ index, connection, secret, onChange, onSecret, onRemov
     const idPrefix = `ms-connection-${connection.id}`;
     const set = (patch: Partial<MicrosoftConnection>) => onChange({ ...connection, ...patch });
     return (
-        <div className="space-y-4 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] p-4" data-testid={`ms-connection-${index}`}>
-            <div className="flex items-center justify-between">
-                <h4 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{t('admin_security.sso_ms_connection_n', 'Tenant {n}', { n: index + 1 })}</h4>
-                <button type="button" onClick={onRemove}
-                    className={`${SECONDARY_BTN} hover:text-[var(--error-ink)]`}>
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {t('admin_security.sso_ms_connection_remove', 'Remove')}
-                </button>
+        // A tint, not a second border: the tenants card around it is already a card.
+        <div className="space-y-4 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4" data-testid={`ms-connection-${index}`}>
+            <div className="flex items-center justify-between gap-3">
+                <h4 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{t('admin_security.sso_ms_connection_n', 'Tenant {n}', { n: index + 1 })}</h4>
+                <Button variant="secondary" size="sm" icon={Trash2} onClick={onRemove}>
+                    {t('admin_security.sso_ms_connection_remove', 'Remove')}
+                </Button>
             </div>
             <LoginButtonFields label={connection.label} logo={connection.logo} idPrefix={idPrefix}
                 onLabel={(label) => set({ label })} onLogo={(logo) => set({ logo })} />
-            <p className="m-0 -mt-2 text-xs text-[var(--text-tertiary)]">{t('admin_security.sso_ms_connection_label_hint', 'Shown on the button, for example the name of the subsidiary.')}</p>
+            <p className={cx('m-0 -mt-2 text-[var(--ui-text-subtle)]', TEXT_SM)}>{t('admin_security.sso_ms_connection_label_hint', 'Shown on the button, for example the name of the subsidiary.')}</p>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div>
                     <label htmlFor={`${idPrefix}-client`} className={LABEL}>{t('admin_security.sso_ms_application', 'Application ({label})', { label: t('admin.sso_client_id') })}</label>
-                    <input id={`${idPrefix}-client`} type="text" value={connection.clientId}
+                    <TextField id={`${idPrefix}-client`} type="text" value={connection.clientId}
                         onChange={(e) => set({ clientId: e.target.value })}
                         placeholder={t('admin_security.sso_ms_client_id_ph', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx')}
-                        className={`${INPUT} font-mono`} />
+                        className="w-full font-mono" />
                 </div>
                 <div>
                     <label htmlFor={`${idPrefix}-secret`} className={LABEL}>
-                        {t('admin.sso_client_secret')} {connection.clientSecretSet && <span className="font-normal text-[var(--success-ink)]">{t('admin.sso_secret_configured')}</span>}
+                        {t('admin.sso_client_secret')} {connection.clientSecretSet && <span className={cx('font-normal text-[var(--ui-success)]', TEXT_SM)}>{t('admin.sso_secret_configured')}</span>}
                     </label>
-                    <input id={`${idPrefix}-secret`} type="password" value={secret}
+                    <TextField id={`${idPrefix}-secret`} type="password" value={secret}
                         onChange={(e) => onSecret(e.target.value)}
                         // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- the placeholder text of the empty secret field, not a secret
                         placeholder={connection.clientSecretSet ? t('admin.sso_secret_empty') : t('admin_security.sso_ms_secret_ph', 'Client Secret Value')}
-                        className={`${INPUT} font-mono`} />
+                        className="w-full font-mono" />
                 </div>
                 <TenantIdField id={`${idPrefix}-tenant`} value={connection.tenantId} onChange={(tenantId) => set({ tenantId })} />
             </div>
@@ -228,12 +230,12 @@ function ConnectionsCard({ sso }: { sso: SsoProvidersState }) {
     const replace = (index: number, next: MicrosoftConnection) => setConnections(connections.map((c, i) => (i === index ? next : c)));
     const add = () => setConnections([...connections, { id: newConnectionId(), label: '', logo: '', clientId: '', tenantId: '', clientSecretSet: false }]);
     return (
-        <div className={CARD}>
-            <h4 className="m-0 mb-1 text-[13px] font-semibold text-[var(--text-primary)]">{t('admin_security.sso_ms_connections_title', 'Additional Microsoft tenants')}</h4>
-            <p className="m-0 mb-4 text-xs text-[var(--text-secondary)]">{t('admin_security.sso_ms_connections_desc', 'Each additional tenant has its own app registration and its own button on the login page. Register the same redirect URI in every app.')}</p>
+        <section className={CARD}>
+            <h3 className={cx(SECTION_HEADING, 'mb-1')}>{t('admin_security.sso_ms_connections_title', 'Additional Microsoft tenants')}</h3>
+            <p className={cx(SECTION_HINT, 'mb-4')}>{t('admin_security.sso_ms_connections_desc', 'Each additional tenant has its own app registration and its own button on the login page. Register the same redirect URI in every app.')}</p>
             <div className="space-y-4">
                 {connections.length === 0 && (
-                    <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('admin_security.sso_ms_connections_empty', 'No additional tenants. Everyone signs in through the app registration above.')}</p>
+                    <p className={cx('m-0 text-[var(--ui-text-subtle)]', TEXT_SM)}>{t('admin_security.sso_ms_connections_empty', 'No additional tenants. Everyone signs in through the app registration above.')}</p>
                 )}
                 {connections.map((connection, index) => (
                     <ConnectionCard key={connection.id} index={index} connection={connection}
@@ -243,11 +245,10 @@ function ConnectionsCard({ sso }: { sso: SsoProvidersState }) {
                         onRemove={() => setConnections(connections.filter((_, i) => i !== index))} />
                 ))}
             </div>
-            <button type="button" onClick={add} data-testid="ms-connection-add"
-                className={`mt-4 ${SECONDARY_BTN}`}>
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t('admin_security.sso_ms_connection_add', 'Add tenant')}
-            </button>
-        </div>
+            <Button variant="secondary" size="sm" icon={Plus} onClick={add} data-testid="ms-connection-add" className="mt-4">
+                {t('admin_security.sso_ms_connection_add', 'Add tenant')}
+            </Button>
+        </section>
     );
 }
 
@@ -283,7 +284,7 @@ function GraphPermissionsStep() {
         <li data-testid="ms-graph-permissions">
             {t('admin_security.sso_ms_step7_a', 'Under "API permissions", add the following')} <strong>{t('admin_security.sso_ms_graph', 'Microsoft Graph')}</strong> {t('admin_security.sso_ms_step7_b', 'delegated permissions and grant admin consent:')} {scopes.map((scope, i) => (
                 <Fragment key={scope.name}>{i > 0 && ', '}<code className={CODE}>{scope.name}</code>{scope.adminConsent && (
-                    <span className="ml-1 text-[var(--warning-ink)]">({t('teams_setup.ui.needs_admin_consent')})</span>
+                    <span className="ml-1 text-[var(--ui-warning)]">({t('teams_setup.ui.needs_admin_consent')})</span>
                 )}</Fragment>
             ))}
         </li>
@@ -311,7 +312,7 @@ export default function MicrosoftSsoTab({ sso }: { sso: SsoProvidersState }) {
     const { providers, redirectBase, updateProviderField } = sso;
     const ms = providers.microsoft;
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
             <div className={CARD}>
                 <ProviderHeader
                     logo={<svg className="w-7 h-7" viewBox="0 0 23 23"><path fill="#f35325" d="M1 1h10v10H1z" /><path fill="#81bc06" d="M12 1h10v10H12z" /><path fill="#05a6f0" d="M1 12h10v10H1z" /><path fill="#ffba08" d="M12 12h10v10H12z" /></svg>}
@@ -332,13 +333,13 @@ export default function MicrosoftSsoTab({ sso }: { sso: SsoProvidersState }) {
                 </div>
             </div>
 
-            <div className={CARD}>
-                <h4 className="m-0 mb-1 text-[13px] font-semibold text-[var(--text-primary)]">{t('admin_security.sso_ms_button_title', 'Login button')}</h4>
-                <p className="m-0 mb-4 text-xs text-[var(--text-secondary)]">{t('admin_security.sso_ms_button_desc', 'What this app\'s button on the login page shows. Leave the text empty for "Sign in with Microsoft"; without a logo the Microsoft logo is used.')}</p>
+            <section className={CARD}>
+                <h3 className={cx(SECTION_HEADING, 'mb-1')}>{t('admin_security.sso_ms_button_title', 'Login button')}</h3>
+                <p className={cx(SECTION_HINT, 'mb-4')}>{t('admin_security.sso_ms_button_desc', 'What this app\'s button on the login page shows. Leave the text empty for "Sign in with Microsoft"; without a logo the Microsoft logo is used.')}</p>
                 <LoginButtonFields label={ms.label || ''} logo={ms.logo || ''} idPrefix="ms-primary"
                     onLabel={(v) => updateProviderField('microsoft', 'label', v)}
                     onLogo={(v) => updateProviderField('microsoft', 'logo', v)} />
-            </div>
+            </section>
 
             <ConnectionsCard sso={sso} />
 

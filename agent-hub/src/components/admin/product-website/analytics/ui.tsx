@@ -13,12 +13,13 @@
  */
 import { type CSSProperties, type ReactNode } from 'react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import { TrendChip } from '@/pages/settings/usage/kit';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { CHART_SERIES } from '@/components/shared/charts/chartChrome';
 import { CHIP_INFO, FILTER_CHIP_OFF, FILTER_CHIP_ON } from '@/components/mcpLibrary/ui';
 import { SeriesDot, SortableTable } from '../../monitoring/shared';
 import { Empty, fmt } from '../../monitoring/shared/SvgAreaChart';
 import type { BreakdownRow, BreakdownTableProps, CompareKind, CompareResult, RenderStatTileArgs, SplitBarProps, StatField, StatTileProps, XYRow } from './ui.types';
+import { DeltaChip } from './DeltaChip';
 import { ACCENT, ShareBar } from './BarList';
 import { Skeleton } from './AsyncCard';
 export { Card, ErrorNote, Skeleton, AsyncCard } from './AsyncCard';
@@ -175,10 +176,10 @@ export function compare(current: unknown, previous: unknown, kind: CompareKind =
  *  always printed alongside — colour is never the only carrier. */
 export function rateColor(pct: unknown): string {
     const n = Number(pct);
-    if (!Number.isFinite(n)) return 'var(--text-tertiary)';
-    if (n <= 40) return 'var(--success-ink)';
-    if (n <= 60) return 'var(--warning-ink)';
-    return 'var(--error-ink)';
+    if (!Number.isFinite(n)) return 'var(--ui-text-subtle)';
+    if (n <= 40) return 'var(--ui-success)';
+    if (n <= 60) return 'var(--ui-warning)';
+    return 'var(--ui-danger)';
 }
 
 /** A toggle pill in a card's header (sort by, level, tab): the Studio filter chip, on or off. */
@@ -189,10 +190,10 @@ export function pillClass(active: boolean): string {
 /** rateColor as a text class (literal, for Tailwind). */
 export function rateClass(pct: unknown): string {
     const n = Number(pct);
-    if (!Number.isFinite(n)) return 'text-[var(--text-tertiary)]';
-    if (n <= 40) return 'text-[var(--success-ink)]';
-    if (n <= 60) return 'text-[var(--warning-ink)]';
-    return 'text-[var(--error-ink)]';
+    if (!Number.isFinite(n)) return 'text-[var(--ui-text-subtle)]';
+    if (n <= 40) return 'text-[var(--ui-success)]';
+    if (n <= 60) return 'text-[var(--ui-warning)]';
+    return 'text-[var(--ui-danger)]';
 }
 
 // ── Stat tile with comparison ────────────────────────────────────────
@@ -215,26 +216,26 @@ export function StatTile({
  */
 function renderStatTile({ Icon, label, value, delta, chipDisplay, deltaLabel, goodWhenDown, subtitle, state, t }: RenderStatTileArgs) {
     return (
-        <div className="min-w-0 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 shadow-[var(--shadow-sm)]">
+        <div className="min-w-0 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4">
             <div className="flex flex-wrap items-baseline gap-2">
-                <span className="truncate text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{value}</span>
+                <span className="truncate text-[length:var(--ui-text-2xl)] font-semibold leading-[var(--ui-leading-2xl)] tabular-nums text-[var(--ui-text)]">{value}</span>
                 {state === 'new' ? (
                     <span title={deltaLabel || t('cms_site.analytics.common.new_title', 'nothing in the previous period')} className={CHIP_INFO}>
                         {t('cms_site.analytics.common.new', 'new')}
                     </span>
                 ) : state === 'flat' ? (
                     <span title={deltaLabel || t('cms_site.analytics.common.vs_previous', 'vs previous period')}
-                        className="text-[11px] text-[var(--text-tertiary)]">{t('cms_site.analytics.common.no_change', 'no change')}</span>
+                        className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{t('cms_site.analytics.common.no_change', 'no change')}</span>
                 ) : delta != null && chipDisplay ? (
-                    <TrendChip delta={delta} display={chipDisplay} goodWhenDown={goodWhenDown}
+                    <DeltaChip delta={delta} display={chipDisplay} goodWhenDown={goodWhenDown}
                         title={deltaLabel || t('cms_site.analytics.common.vs_previous', 'vs previous period')} />
                 ) : null}
             </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                {Icon && <span className="text-[var(--text-tertiary)] [&>svg]:h-3.5 [&>svg]:w-3.5"><Icon /></span>}
+            <div className={cx('mt-1 flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                {Icon && <span className="text-[var(--ui-text-subtle)] [&>svg]:size-4"><Icon /></span>}
                 <span>{label}</span>
             </div>
-            {subtitle && <div className="mt-0.5 text-[11px] text-[var(--text-tertiary)]">{subtitle}</div>}
+            {subtitle && <div className={cx('mt-0.5 text-[var(--ui-text-subtle)]', TEXT_XS)}>{subtitle}</div>}
         </div>
     );
 }
@@ -281,7 +282,7 @@ export function BreakdownTable({
                 return (
                     <span
                         title={clickable ? t('cms_site.analytics.common.filter_by', 'Filter by {value}', { value: text }) : text}
-                        className={`text-xs overflow-hidden text-ellipsis whitespace-nowrap underline-offset-[3px] ${r.isBlank ? 'text-[var(--text-tertiary)] italic' : 'text-[var(--text-primary)] not-italic'} ${clickable ? 'underline decoration-dotted' : 'no-underline'}`}
+                        className={cx('overflow-hidden text-ellipsis whitespace-nowrap underline-offset-[3px]', TEXT_MD, r.isBlank ? 'italic text-[var(--ui-text-subtle)]' : 'not-italic text-[var(--ui-text)]', clickable ? 'underline decoration-dotted' : 'no-underline')}
                     >{text}</span>
                 );
             },
@@ -291,7 +292,7 @@ export function BreakdownTable({
             render: (r: BreakdownRow) => (
                 <span className="inline-flex w-full items-center justify-end gap-2">
                     <ShareBar value={r.count} of={total} width={44} />
-                    <span className="min-w-[34px] text-right text-xs font-semibold tabular-nums text-[var(--text-primary)]">{fmt(r.count)}</span>
+                    <span className={cx('min-w-[34px] text-right font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{fmt(r.count)}</span>
                 </span>
             ),
         },
@@ -337,14 +338,14 @@ export function SplitBar({ segments, mode = 'stacked', height = 10, legend = fal
                 })}
             </div>
             {legend && (
-                <div className="flex flex-wrap gap-3 mt-2">
+                <div className="mt-2 flex flex-wrap gap-3">
                     {items.map((s, i) => (
-                        <span key={`${s.label}-${i}`} className="inline-flex items-center gap-1.5 text-[11px]">
+                        <span key={`${s.label}-${i}`} className={cx('inline-flex items-center gap-1.5', TEXT_XS)}>
                             <SeriesDot square color={s.color || (mode === 'diverging'
                                 ? (Number(s.value) >= 0 ? SERIES.primary : SERIES.bad)
                                 : paletteAt(i))} />
-                            <span className="text-[var(--text-tertiary)]">{s.label}</span>
-                            <span className="text-[var(--text-primary)] font-semibold">{formatValue(s.value)}</span>
+                            <span className="text-[var(--ui-text-muted)]">{s.label}</span>
+                            <span className="font-medium text-[var(--ui-text)]">{formatValue(s.value)}</span>
                         </span>
                     ))}
                 </div>

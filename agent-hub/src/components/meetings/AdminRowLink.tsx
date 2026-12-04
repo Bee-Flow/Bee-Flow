@@ -6,6 +6,7 @@
 
 import type { MouseEvent, ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { FOCUS_RING, TEXT_MD, cx } from '@/ui/cx';
 
 /** The address of a rail row, with the current query string (the chosen organisation). */
 function adminRowHref(path: string): string {
@@ -37,10 +38,10 @@ export default function AdminRowLink({ path, children }: AdminRowLinkProps) {
         <a
             href={href}
             onClick={(e) => openAdminRow(e, href)}
-            className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--text-primary)] underline underline-offset-2 hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-sm"
+            className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] underline underline-offset-2 hover:no-underline', TEXT_MD, FOCUS_RING)}
         >
             {children}
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            <ArrowRight className="size-3.5" aria-hidden="true" />
         </a>
     );
 }

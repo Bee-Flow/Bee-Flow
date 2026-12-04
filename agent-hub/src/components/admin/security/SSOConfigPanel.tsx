@@ -1,4 +1,6 @@
 import { useState, useMemo } from 'react';
+import type { ReactNode } from 'react';
+import { AppWindow, Cloud, Search } from 'lucide-react';
 import MicrosoftSsoTab from './sso/MicrosoftSsoTab';
 import { GoogleSsoTab, NextcloudSsoTab } from './sso/SsoProviderTabs';
 import useSsoProviders from './sso/useSsoProviders';
@@ -8,11 +10,12 @@ import { useLicenseContext } from '../../licensing/LicenseContext';
 import { ALERT_ERROR, ALERT_SUCCESS } from '@/components/shared/adminUi';
 import { DetailLayout, DetailListGroup, DetailListNav, DetailListRow } from '@/components/shared/DetailList';
 import Spinner from '@/components/shared/Spinner';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface NavItem {
     id: SsoProviderId;
     label: string;
-    icon: string;
+    icon: ReactNode;
 }
 
 interface SidebarProps {
@@ -44,9 +47,10 @@ function SsoSidebar({ navItems, activeTab, onSelect, providers }: SidebarProps) 
     );
 }
 
-const NEXTCLOUD: NavItem = { id: 'nextcloud', label: 'Nextcloud', icon: '☁️' };
-const GOOGLE: NavItem = { id: 'google', label: 'Google', icon: '🔍' };
-const MICROSOFT: NavItem = { id: 'microsoft', label: 'Microsoft', icon: '🪟' };
+const NAV_ICON = 'size-4 text-[var(--ui-text-muted)]';
+const NEXTCLOUD: NavItem = { id: 'nextcloud', label: 'Nextcloud', icon: <Cloud className={NAV_ICON} strokeWidth={1.75} /> };
+const GOOGLE: NavItem = { id: 'google', label: 'Google', icon: <Search className={NAV_ICON} strokeWidth={1.75} /> };
+const MICROSOFT: NavItem = { id: 'microsoft', label: 'Microsoft', icon: <AppWindow className={NAV_ICON} strokeWidth={1.75} /> };
 
 /** Nextcloud sign-in is in use: switched on, or pointed at a Nextcloud already. */
 function nextcloudInUse(providers: SsoProvidersState['providers']): boolean {
@@ -97,7 +101,7 @@ const SSOConfigPanel = () => {
     const activeTab: SsoProviderId = picked && navItems.some(n => n.id === picked) ? picked : defaultSsoTab(navItems, basis);
 
     if (loading) {
-        return <div className="flex items-center gap-2 text-sm text-[var(--text-tertiary)]"><Spinner size="sm" /> {t('common.loading', 'Loading...')}</div>;
+        return <div className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_MD)}><Spinner size="sm" /> {t('common.loading', 'Loading...')}</div>;
     }
 
     return (

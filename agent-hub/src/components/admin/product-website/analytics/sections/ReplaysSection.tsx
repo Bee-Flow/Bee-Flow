@@ -19,13 +19,17 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { sessionSignals } from '../model';
 import { rich } from '../rich';
-import { SERIES, Empty, StatGrid, StatTile, fmt, fmtDurationMs, fmtAgo, pillClass } from '../ui';
+import { SERIES, Empty, StatGrid, StatTile, fmt, fmtDurationMs, fmtAgo } from '../ui';
+import { HINT, META } from '../text';
+import { Button } from '@/ui/Button';
+import { FilterChip } from '@/ui/FilterChip';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Card, ErrorNote, Skeleton } from '../AsyncCard';
 import { ACCENT } from '../BarList';
 import { useAnalyticsQuery } from '../useAnalyticsQuery';
 import type { AnalyticsScope, AnalyticsSite } from '../../analyticsApi';
 import type { DrillHandler } from '../ui.types';
-import { SECONDARY_BTN, DOT_LIVE, QUIET_BTN } from '@/components/mcpLibrary/ui';
+import { SECONDARY_BTN, DOT_LIVE, ALERT_WARNING } from '@/components/mcpLibrary/ui';
 
 /** A visit as `/query/sessions` returns it. */
 type SessionRecord = {
@@ -106,7 +110,7 @@ export default function ReplaysSection({ scope, site, settings, onOpenSettings, 
     }), [rows]);
 
     if (sessions.loading) {
-        return <div className="flex flex-col gap-3.5"><Skeleton height={100} /><Skeleton height={320} /></div>;
+        return <div className="flex flex-col gap-4"><Skeleton height={100} /><Skeleton height={320} /></div>;
     }
     if (sessions.error) return <ErrorNote message={sessions.error} onRetry={sessions.reload} />;
 
@@ -114,7 +118,7 @@ export default function ReplaysSection({ scope, site, settings, onOpenSettings, 
     const websiteId = site?.websiteId;
 
     return (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
             <RecordingStrip recording={recording} totals={totals} site={site} onOpenSettings={onOpenSettings} />
 
             <StatGrid>
@@ -127,9 +131,9 @@ export default function ReplaysSection({ scope, site, settings, onOpenSettings, 
             </StatGrid>
 
             <Card title={t('cms_site.analytics.replays.visits', 'Visits')} icon={Users} action={
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
                     {FILTERS.map(f => (
-                        <button key={f.id} onClick={() => setFilter(f.id)} aria-pressed={filter === f.id} className={pillClass(filter === f.id)}>{t(f.labelKey, f.label)}</button>
+                        <FilterChip key={f.id} label={t(f.labelKey, f.label)} selected={filter === f.id} onChange={() => setFilter(f.id)} />
                     ))}
                 </div>
             }>
@@ -138,21 +142,21 @@ export default function ReplaysSection({ scope, site, settings, onOpenSettings, 
                         ? t('cms_site.analytics.replays.no_sessions', 'No sessions in this period.')
                         : t('cms_site.analytics.replays.no_match', 'No sessions match that filter in this period.')} />
                 ) : (
-                    <div className="flex flex-col gap-[5px] max-h-[560px] overflow-y-auto">
+                    <div className="flex max-h-[560px] flex-col gap-1.5 overflow-y-auto">
                         {shown.slice(0, 100).map(r => (
                             <SessionRow key={r.session.id} row={r} base={base} websiteId={websiteId} onDrill={onDrill} />
                         ))}
                     </div>
                 )}
                 {shown.length > 100 && (
-                    <p className="text-[11px] text-[var(--text-tertiary)] mt-2.5 mx-0 mb-0">
+                    <p className={HINT}>
                         {t('cms_site.analytics.replays.showing', 'Showing the 100 most notable of {n} — narrow the date range to see the rest.', { n: fmt(shown.length) })}
                     </p>
                 )}
             </Card>
 
             {recording && (
-                <p className="text-[11px] text-[var(--text-tertiary)] m-0">
+                <p className={HINT}>
                     {t('cms_site.analytics.replays.playback', 'Playback opens in Umami — the player itself is not embedded here.')}
                 </p>
             )}
@@ -168,26 +172,26 @@ function SessionRow({ row, base, websiteId, onDrill }: { row: SessionListRow; ba
         : null;
 
     return (
-        <div className={`flex items-center gap-3 rounded-lg border-l-2 bg-[var(--bg-secondary)] px-3 py-2 ${events > 0 ? 'border-[var(--chart-1)]' : 'border-transparent'}`}>
-            <div className="flex-1 min-w-[0]">
-                <div className="flex gap-2 items-baseline flex-wrap">
-                    <span className="text-xs text-[var(--text-primary)]">
+        <div className={`flex items-center gap-3 rounded-[var(--ui-radius-md)] border-l-2 bg-[var(--ui-bg-subtle)] px-3 py-2 ${events > 0 ? 'border-[var(--chart-1)]' : 'border-transparent'}`}>
+            <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-2">
+                    <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>
                         {fmtAgo(s.lastAt, undefined, t)}
                     </span>
                     {reasons.map(rs => (
-                        <span key={rs} className="text-[10px] py-[1px] px-1.5 rounded bg-[var(--bg-secondary)] text-[var(--text-tertiary)]">{rs}</span>
+                        <span key={rs} className={cx('rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-surface)] px-1.5 py-px text-[var(--ui-text-muted)]', TEXT_XS)}>{rs}</span>
                     ))}
                 </div>
-                <div className="text-[11px] text-[var(--text-tertiary)] flex gap-2.5 flex-wrap mt-0.5">
+                <div className={cx('mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
                     <span className="inline-flex items-center gap-1">
-                        <Monitor className="w-[11px] h-[11px]" />
+                        <Monitor className="size-3.5" aria-hidden="true" />
                         {[s.browser, s.os, s.device].filter(Boolean).join(' · ') || t('cms_site.analytics.replays.unknown_device', 'unknown device')}
                         {s.screen ? ` · ${s.screen}` : ''}
                     </span>
                     {s.country && (
-                        <button onClick={() => onDrill?.('country', s.country)}
-                            className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer text-[11px] text-[var(--text-tertiary)]">
-                            <Globe className="w-[11px] h-[11px]" />{s.country}
+                        <button type="button" onClick={() => onDrill?.('country', s.country)}
+                            className={cx('inline-flex cursor-pointer items-center gap-1 rounded-[var(--ui-radius-sm)] bg-transparent p-0 text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] hover:underline', TEXT_XS, FOCUS_RING)}>
+                            <Globe className="size-3.5" aria-hidden="true" />{s.country}
                         </button>
                     )}
                     <span>
@@ -198,10 +202,10 @@ function SessionRow({ row, base, websiteId, onDrill }: { row: SessionListRow; ba
             </div>
             {href ? (
                 <a href={href} target="_blank" rel="noreferrer" className={`${SECONDARY_BTN} shrink-0`}>
-                    {t('cms_site.analytics.replays.play', 'Play')} <ExternalLink className="w-[11px] h-[11px]" />
+                    {t('cms_site.analytics.replays.play', 'Play')} <ExternalLink className="size-4" aria-hidden="true" />
                 </a>
             ) : (
-                <span className="text-[10px] text-[var(--text-tertiary)] shrink-0">{t('cms_site.analytics.replays.not_recorded', 'not recorded')}</span>
+                <span className={cx(META, 'shrink-0')}>{t('cms_site.analytics.replays.not_recorded', 'not recorded')}</span>
             )}
         </div>
     );
@@ -222,32 +226,32 @@ function RecordingStrip({ recording, totals, site, onOpenSettings }: RecordingSt
     const { t } = useTranslation();
     if (!recording) {
         return (
-            <div className="flex gap-2.5 items-start py-3 px-[15px] rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-xs text-[var(--warning-ink)]">
-                <ShieldAlert className="w-[14px] h-[14px] mt-[1px] shrink-0" />
+            <div className={cx(ALERT_WARNING, 'flex-wrap px-4 py-3 sm:flex-nowrap')}>
+                <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span className="flex-1">
                     <strong>{site?.name
                         ? t('cms_site.analytics.replays.off_named', 'Session recording is off for “{name}”.', { name: site.name })
                         : t('cms_site.analytics.replays.off_site', 'Session recording is off for this site.')}</strong>{' '}
                     {t('cms_site.analytics.replays.off_body', 'Every visit below is still being counted — recording only adds replay and heatmaps on top. It captures clicks, scrolling and page structure, so it runs only for visitors who accepted your cookie banner, in every consent mode, and form inputs are masked.')}
                 </span>
-                <button onClick={onOpenSettings} className="shrink-0 py-1.5 px-3 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--bg-card)] text-[var(--warning-ink)] text-[11px] font-semibold cursor-pointer">{t('cms_site.analytics.replays.turn_on', 'Turn it on')}</button>
+                <Button variant="secondary" size="sm" onClick={onOpenSettings} className="shrink-0">{t('cms_site.analytics.replays.turn_on', 'Turn it on')}</Button>
             </div>
         );
     }
 
     const pct = totals.sessions ? Math.round((totals.recorded / totals.sessions) * 100) : 0;
     return (
-        <div className="flex gap-2.5 items-center py-[9px] px-3.5 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-default)] text-xs text-[var(--text-secondary)]">
+        <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-4 py-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
             <span aria-hidden="true" className={DOT_LIVE} />
-            <span className="flex-1">
+            <span className="min-w-0 flex-1">
                 {rich(t('cms_site.analytics.replays.on_status', 'Recording on, inputs masked · {count} sessions recorded ({pct}%). The rest declined the cookie banner — that is expected, not a fault.'), {
-                    count: <strong className="text-[var(--text-primary)]">
+                    count: <strong className="font-medium text-[var(--ui-text)]">
                         {t('cms_site.analytics.replays.on_count', '{recorded} of {total}', { recorded: fmt(totals.recorded), total: fmt(totals.sessions) })}
                     </strong>,
                     pct,
                 })}
             </span>
-            <button type="button" onClick={onOpenSettings} className={`${QUIET_BTN} shrink-0`}>{t('cms_site.analytics.replays.settings_link', 'Recording settings →')}</button>
+            <Button variant="ghost" size="sm" onClick={onOpenSettings} className="shrink-0">{t('cms_site.analytics.replays.settings_link', 'Recording settings →')}</Button>
         </div>
     );
 }

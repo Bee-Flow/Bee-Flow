@@ -70,10 +70,3 @@ export interface ToggleProps {
     checked: boolean;
     onChange: (value: boolean) => void;
 }
-
-export interface ModeChipProps {
-    active: boolean;
-    onClick: React.MouseEventHandler<HTMLButtonElement>;
-    title: string;
-    desc: string;
-}

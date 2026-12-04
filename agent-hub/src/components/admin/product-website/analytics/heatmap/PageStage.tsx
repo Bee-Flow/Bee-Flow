@@ -65,7 +65,7 @@ export default function PageStage({
             ref={scrollerRef}
             // The page behind the heat is the customer's own page: it renders on
             // white whatever the admin theme, exactly as a visitor saw it.
-            className="relative overflow-auto rounded-xl border border-[var(--border-default)] bg-white"
+            className="relative overflow-auto rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-white"
             style={{ maxHeight }}
         >
             <div className="relative" style={{ width: width * scale, height: h * scale }}>
@@ -158,7 +158,7 @@ function ScrollShade({ steps, height, width, viewportH }: ScrollShadeProps) {
             {viewportH > 0 && viewportH < height && (
                 <div className="pointer-events-none absolute left-0" style={{ width, top: viewportH }}>
                     <div className="border-t-2 border-dashed border-[var(--chart-1)]" />
-                    <span className="ml-2 mt-1 inline-block rounded-md border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-sm)]">
+                    <span className="ml-2 mt-1 inline-block rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-2 py-0.5 text-[length:var(--ui-text-xs)] font-medium leading-[var(--ui-leading-xs)] text-[var(--ui-text)]">
                         {t('cms_site.analytics.page_stage.fold', 'The fold — everything below this needs a scroll')}
                     </span>
                 </div>

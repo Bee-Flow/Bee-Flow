@@ -7,10 +7,11 @@ import { messageOf } from '@/utils/caughtError';
 import { RefusedError } from '@/api/mutate';
 import ReleaseNoteCard from './ReleaseNoteCard';
 import type { ReleaseNoteEntry } from './ReleaseNoteCard';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
+import { Skeleton } from '@/ui/Skeleton';
+import { Button } from '@/ui/Button';
 import SectionHeader from '@/components/shared/SectionHeader';
-import Spinner from '@/components/shared/Spinner';
-import { ALERT_ERROR, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { ALERT_ERROR } from '@/components/mcpLibrary/ui';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
 
 /** The operation of a card's action: the entry itself (PUT, DELETE) or its publish switch. */
@@ -88,37 +89,33 @@ export default function ReleaseNotesPanel() {
 
     if (loading) {
         return (
-            <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                <Spinner size="sm" /> {t('cms_site.site.releasenotes.loading', 'Loading release notes…')}
-            </div>
+            <Skeleton variant="paragraph" count={5} />
         );
     }
 
     return (
-        <div className="flex max-w-4xl flex-col gap-4">
+        <div className="flex flex-col gap-6">
+            {/* The frame draws the page title; here the queue's one-line note and Refresh. */}
             <SectionHeader
-                title={t('cms_site.site.releasenotes.title', 'Release notes')}
                 description={t('cms_site.site.releasenotes.intro', 'Drafted automatically on every build. Nothing appears on the website until you publish it.')}
                 status={(
-                    <button type="button" onClick={load} className={SECONDARY_BTN}>
-                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {t('cms_site.site.releasenotes.refresh', 'Refresh')}
-                    </button>
+                    <Button variant="secondary" size="sm" icon={RefreshCw} onClick={load}>
+                        {t('cms_site.site.releasenotes.refresh', 'Refresh')}
+                    </Button>
                 )}
             />
 
             {error ? (
                 <div className={ALERT_ERROR} role="alert">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>{error}</span>
                 </div>
             ) : null}
 
             {entries.length === 0 ? (
                 <EmptyState
-                    className="h-auto rounded-lg border border-dashed border-[var(--border-default)]"
-                    icon={<Newspaper className="h-8 w-8" strokeWidth={1.5} />}
-                    title={t('cms_site.site.releasenotes.title', 'Release notes')}
-                    description={t('cms_site.site.releasenotes.empty', 'No release notes yet. They appear here after the next build.')}
+                    icon={Newspaper}
+                    message={t('cms_site.site.releasenotes.empty', 'No release notes yet. They appear here after the next build.')}
                 />
             ) : null}
 

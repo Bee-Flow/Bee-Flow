@@ -1,8 +1,12 @@
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { EMPTY_NOTE, INPUT, PANEL, PANEL_TITLE, SECONDARY_BUTTON } from './patternTypes';
+import { EMPTY_NOTE, PANEL, PANEL_TITLE } from './patternTypes';
 import type { PatternLibraryProps } from './patternTypes';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { TextField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_XS } from '@/ui/cx';
 
 /** The rules: add one (name + pattern), see them all, delete one. */
 export default function RulesPanel({ rules, setRules, collections, setCollections }: PatternLibraryProps) {
@@ -32,24 +36,24 @@ export default function RulesPanel({ rules, setRules, collections, setCollection
                 {t('admin.gr_patterns_rules', 'Rules')}
             </h3>
             <div className="flex gap-2 mb-4">
-                <input
+                <TextField
                     value={newRuleName}
                     onChange={e => setNewRuleName(e.target.value)}
                     placeholder={t('admin.gr_patterns_rule_name', 'Name')}
                     aria-label={t('admin.gr_patterns_rule_name', 'Name')}
-                    className={`w-1/3 ${INPUT}`}
+                    className="w-1/3"
                 />
-                <input
+                <TextField
                     value={newRulePattern}
                     onChange={e => setNewRulePattern(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && addRule()}
                     placeholder={t('admin.gr_patterns_rule_pattern', 'Pattern…')}
                     aria-label={t('admin.gr_patterns_rule_pattern', 'Pattern…')}
-                    className={`flex-1 ${INPUT} font-mono`}
+                    className="flex-1 font-mono"
                 />
-                <button onClick={addRule} className={SECONDARY_BUTTON}>
+                <Button variant="secondary" onClick={addRule}>
                     {t('admin.gr_add', 'Add')}
-                </button>
+                </Button>
             </div>
 
             <div className="space-y-2 max-h-[420px] overflow-y-auto custom-scrollbar pr-1">
@@ -59,20 +63,13 @@ export default function RulesPanel({ rules, setRules, collections, setCollection
                     </p>
                 )}
                 {rules.map(rule => (
-                    <div key={rule.id} className="flex items-center justify-between gap-3 p-3 rounded-md group bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] transition-colors">
+                    <div key={rule.id} className="flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] py-1.5 pl-3 pr-1.5 transition-colors hover:bg-[var(--ui-bg-hover)]">
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                            <span className="font-medium text-sm text-[var(--text-primary)] whitespace-nowrap">{rule.name}</span>
-                            <code className="text-xs px-2 py-1 rounded font-mono truncate bg-[var(--bg-primary)] text-[var(--text-tertiary)]">{rule.pattern}</code>
+                            <span className={cx('whitespace-nowrap font-medium text-[var(--ui-text)]', TEXT_MD)}>{rule.name}</span>
+                            <code className={cx('truncate rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-surface)] px-2 py-0.5 font-mono text-[var(--ui-text-muted)]', TEXT_XS)} title={rule.pattern}>{rule.pattern}</code>
                         </div>
-                        {/* Was opacity-0 group-hover only — invisible to keyboard and touch. */}
-                        <button
-                            onClick={() => removeRule(rule.id)}
-                            aria-label={t('admin.gr_delete_rule', 'Delete rule')}
-                            title={t('admin.gr_delete_rule', 'Delete rule')}
-                            className="shrink-0 p-1.5 rounded-md text-[var(--text-tertiary)] hover:text-[var(--error-ink)] hover:bg-[var(--bg-tertiary)] transition-all opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--error)]"
-                        >
-                            <Trash2 size={16} />
-                        </button>
+                        {/* Always visible: a hover-only button is invisible to keyboard and touch. */}
+                        <IconButton icon={Trash2} size="sm" label={t('admin.gr_delete_rule', 'Delete rule')} onClick={() => removeRule(rule.id)} />
                     </div>
                 ))}
             </div>

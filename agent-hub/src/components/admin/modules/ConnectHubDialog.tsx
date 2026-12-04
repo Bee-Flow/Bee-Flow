@@ -1,8 +1,10 @@
-import { Loader2, Plug, X } from 'lucide-react';
+import { Plug, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
-import Button from '@/components/shared/Button';
 import { ALERT_ERROR } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 
 interface ConnectHubDialogProps {
     mode?: 'connect' | 'disconnect';
@@ -34,29 +36,26 @@ export default function ConnectHubDialog({ mode = 'connect', licensed = true, bu
             disableEscapeClose={busy}
             title={
                 <span className="flex items-center gap-2">
-                    <Plug className={`w-4 h-4 ${isDisconnect ? 'text-[var(--error-ink)]' : 'text-[var(--text-secondary)]'}`} aria-hidden="true" />
+                    <Plug className={`size-4 ${isDisconnect ? 'text-[var(--ui-danger)]' : 'text-[var(--ui-text-muted)]'}`} aria-hidden="true" />
                     {title}
                 </span>
             }
             headerActions={
-                <button onClick={onCancel} disabled={busy} className="p-1 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('modules.cancel')}>
-                    <X className="w-4 h-4 text-[var(--text-muted)]" />
-                </button>
+                <IconButton icon={X} size="sm" label={t('modules.cancel')} onClick={onCancel} disabled={busy} />
             }
             footer={
                 <>
                     <Button variant="secondary" onClick={onCancel} disabled={busy}>
                         {t('modules.cancel')}
                     </Button>
-                    <Button variant={isDisconnect ? 'danger' : 'primary'} onClick={onConfirm} busy={busy}>
-                        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plug className="w-4 h-4" />}
+                    <Button variant={isDisconnect ? 'danger' : 'primary'} icon={Plug} onClick={onConfirm} busy={busy}>
                         {cta}
                     </Button>
                 </>
             }
         >
             <div className="space-y-3">
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{body}</p>
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>{body}</p>
                 {error && (
                     <div className={ALERT_ERROR} role="alert">{error}</div>
                 )}

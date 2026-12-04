@@ -1,7 +1,9 @@
-import { Loader2, Trash2, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
-import Button from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 
 interface RemoveModuleDialogProps {
     module: { id?: string; name: string };
@@ -23,28 +25,25 @@ export default function RemoveModuleDialog({ module, busy, onCancel, onConfirm }
             disableEscapeClose={busy}
             title={
                 <span className="flex items-center gap-2">
-                    <Trash2 className="w-4 h-4 text-[var(--error-ink)]" aria-hidden="true" />
+                    <Trash2 className="size-4 text-[var(--ui-danger)]" aria-hidden="true" />
                     {t('modules.remove_confirm_title', { name: module.name })}
                 </span>
             }
             headerActions={
-                <button onClick={onCancel} disabled={busy} className="p-1 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('modules.cancel')}>
-                    <X className="w-4 h-4 text-[var(--text-muted)]" />
-                </button>
+                <IconButton icon={X} size="sm" label={t('modules.cancel')} onClick={onCancel} disabled={busy} />
             }
             footer={
                 <>
                     <Button variant="secondary" onClick={onCancel} disabled={busy}>
                         {t('modules.cancel')}
                     </Button>
-                    <Button variant="danger" onClick={onConfirm} busy={busy}>
-                        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                    <Button variant="danger" icon={Trash2} onClick={onConfirm} busy={busy}>
                         {t('modules.remove_confirm_cta')}
                     </Button>
                 </>
             }
         >
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('modules.remove_confirm_body')}
             </p>
         </Modal>

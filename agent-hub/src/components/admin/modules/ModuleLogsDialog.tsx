@@ -4,6 +4,9 @@ import { useModuleLogs } from '@/api/queries/modules';
 import { useTranslation } from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
 import type { ModuleLogEntry } from '@/api/queries/modules.types';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Select } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
 
 interface ModuleLogsDialogProps {
     module: { id: string; name?: string };
@@ -16,10 +19,10 @@ interface ModuleLogsDialogProps {
 const LEVELS = ['debug', 'info', 'warn', 'error'];
 
 const LEVEL_CLASS: Record<string, string> = {
-    debug: 'text-[var(--text-muted)]',
-    info: 'text-[var(--text-secondary)]',
-    warn: 'text-[var(--warning-ink)]',
-    error: 'text-[var(--error-ink)]',
+    debug: 'text-[var(--ui-text-subtle)]',
+    info: 'text-[var(--ui-text-muted)]',
+    warn: 'text-[var(--ui-warning)]',
+    error: 'text-[var(--ui-danger)]',
 };
 
 function formatTs(ts: number | string) {
@@ -49,43 +52,41 @@ export default function ModuleLogsDialog({ module, onClose }: ModuleLogsDialogPr
             zIndex={60}
             title={
                 <span className="flex items-center gap-2 min-w-0">
-                    <ScrollText className="w-4 h-4 flex-shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+                    <ScrollText className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     <span className="truncate">{t('modules.logs_title', { name: module.name || module.id })}</span>
                 </span>
             }
             headerActions={
                 <div className="flex items-center gap-2">
-                    <select
+                    <Select
                         value={level}
                         onChange={(e) => setLevel(e.target.value)}
                         aria-label={t('modules.logs_level_all')}
-                        className="text-xs rounded-lg border px-2 py-1 outline-none [background:var(--bg-primary)] [color:var(--text-primary)]! [border-color:var(--border-default)]"
+                        wrapperClassName="w-36"
                     >
                         <option value="">{t('modules.logs_level_all')}</option>
                         {LEVELS.map((l: string) => <option key={l} value={l}>{l}</option>)}
-                    </select>
-                    <button onClick={onClose} className="p-1 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('modules.close')}>
-                        <X className="w-4 h-4 text-[var(--text-muted)]" />
-                    </button>
+                    </Select>
+                    <IconButton icon={X} size="sm" label={t('modules.close')} onClick={onClose} />
                 </div>
             }
             footer={replica ? (
-                <div className="flex-1 text-[10px] text-[var(--text-muted)]">
+                <div className={cx('flex-1 text-[var(--ui-text-subtle)]', TEXT_XS)}>
                     {t('modules.logs_replica', { replica })}
                 </div>
             ) : null}
         >
-            <div className="font-mono text-xs rounded-lg px-3 py-2 bg-[var(--bg-primary)]">
+            <div className={cx('rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 font-mono', TEXT_SM)}>
                 {logs.length === 0 ? (
-                    <p className="text-[var(--text-muted)]">{t('modules.logs_empty')}</p>
+                    <p className="m-0 text-[var(--ui-text-muted)]">{t('modules.logs_empty')}</p>
                 ) : (
                     logs.map((row: ModuleLogEntry) => (
-                        <div key={row.seq} className="flex gap-2 py-0.5 leading-relaxed">
-                            <span className="flex-shrink-0 text-[var(--text-muted)]">{formatTs(row.ts)}</span>
-                            <span className={`flex-shrink-0 uppercase w-12 ${LEVEL_CLASS[row.level] || 'text-[var(--text-secondary)]'}`}>
+                        <div key={row.seq} className="flex gap-2 py-0.5">
+                            <span className="shrink-0 text-[var(--ui-text-subtle)]">{formatTs(row.ts)}</span>
+                            <span className={`w-12 shrink-0 ${LEVEL_CLASS[row.level] || 'text-[var(--ui-text-muted)]'}`}>
                                 {row.level}
                             </span>
-                            <span className="whitespace-pre-wrap break-all text-[var(--text-primary)]">{row.msg}</span>
+                            <span className="whitespace-pre-wrap break-all text-[var(--ui-text)]">{row.msg}</span>
                         </div>
                     ))
                 )}

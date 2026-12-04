@@ -1,4 +1,4 @@
-import { CheckCircle2, FileUp, KeyRound, Loader2, Upload, X } from 'lucide-react';
+import { CheckCircle2, FileUp, KeyRound, Upload, X } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import PermissionConsentDialog from './PermissionConsentDialog';
 import { normalizePermissions } from './permissionCopy';
@@ -7,8 +7,10 @@ import { useActivateStaged, useOfflineGrant, useSideloadModule } from '@/api/que
 import type { SideloadResponse } from '@/api/queries/modules.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
-import Button from '@/components/shared/Button';
 import { ALERT_ERROR, ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 import { errorBodyRecord, errorMessage, errorStatus } from '@/utils/caughtError';
 
 interface SideloadResult {
@@ -26,8 +28,8 @@ interface SideloadDialogProps {
 function SideloadSuccess({ result, onClose, t }: { result: SideloadResult; onClose: () => void; t: TranslateFn }) {
     return (
         <>
-            <div className="flex items-center gap-2 text-xs text-[var(--text-primary)]" data-testid="sideload-success">
-                <CheckCircle2 className="w-4 h-4 text-[var(--success-ink)]" />
+            <div className={cx('flex items-center gap-2 text-[var(--ui-text)]', TEXT_MD)} data-testid="sideload-success">
+                <CheckCircle2 className="size-4 text-[var(--ui-success)]" aria-hidden="true" />
                 {result.activated
                     ? t('modules.sideload_activated', { version: result.version })
                     : t('modules.sideload_success', { version: result.version })}
@@ -38,7 +40,7 @@ function SideloadSuccess({ result, onClose, t }: { result: SideloadResult; onClo
                 </p>
             )}
             <div className="flex justify-end pt-1">
-                <Button onClick={onClose}>
+                <Button variant="primary" onClick={onClose}>
                     {t('modules.close')}
                 </Button>
             </div>
@@ -148,14 +150,12 @@ export default function SideloadDialog({ onClose, onDone }: SideloadDialogProps)
                 disableEscapeClose={busy}
                 title={
                     <span className="flex items-center gap-2">
-                        <FileUp className="w-4 h-4 text-[var(--text-secondary)]" aria-hidden="true" />
+                        <FileUp className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                         {t('modules.sideload_title')}
                     </span>
                 }
                 headerActions={
-                    <button onClick={onClose} disabled={busy} className="p-1 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('modules.close')}>
-                        <X className="w-4 h-4 text-[var(--text-muted)]" />
-                    </button>
+                    <IconButton icon={X} size="sm" label={t('modules.close')} onClick={onClose} disabled={busy} />
                 }
             >
                 <div className="space-y-3">
@@ -163,7 +163,7 @@ export default function SideloadDialog({ onClose, onDone }: SideloadDialogProps)
                         <SideloadSuccess result={result} onClose={onClose} t={t} />
                     ) : needGrant ? (
                         <>
-                            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                                 {t('modules.sideload_grant_needed')}
                             </p>
                             {error && <div className={ALERT_ERROR} role="alert">{error}</div>}
@@ -179,18 +179,19 @@ export default function SideloadDialog({ onClose, onDone }: SideloadDialogProps)
                                     {t('modules.cancel')}
                                 </Button>
                                 <Button
+                                    variant="primary"
+                                    icon={KeyRound}
+                                    busy={busy}
                                     onClick={() => grantRef.current?.click()}
-                                    disabled={busy}
                                     data-testid="sideload-pick-grant"
                                 >
-                                    {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
                                     {t('modules.sideload_pick_grant')}
                                 </Button>
                             </div>
                         </>
                     ) : (
                         <>
-                            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                                 {t('modules.sideload_body')}
                             </p>
                             {error && <div className={ALERT_ERROR} role="alert">{error}</div>}
@@ -204,10 +205,14 @@ export default function SideloadDialog({ onClose, onDone }: SideloadDialogProps)
                             <button
                                 onClick={() => fileRef.current?.click()}
                                 disabled={busy}
-                                className={`w-full px-3 py-2.5 rounded-lg text-xs border border-dashed disabled:opacity-50 flex items-center justify-center gap-2 bg-[var(--bg-primary)] border-[var(--border-default)] ${file ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}
+                                className={cx(
+                                    'flex w-full items-center justify-center gap-2 rounded-[var(--ui-radius-md)] border border-dashed border-[var(--ui-border-strong)] px-3 py-3 transition-colors hover:bg-[var(--ui-bg-subtle)] disabled:opacity-50',
+                                    file ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]',
+                                    TEXT_MD, FOCUS_RING,
+                                )}
                                 data-testid="sideload-pick-file"
                             >
-                                <FileUp className="w-3.5 h-3.5" />
+                                <FileUp className="size-4" aria-hidden="true" />
                                 {file ? file.name : t('modules.sideload_pick')}
                             </button>
                             <div className="flex items-center justify-end gap-2 pt-1">
@@ -215,11 +220,13 @@ export default function SideloadDialog({ onClose, onDone }: SideloadDialogProps)
                                     {t('modules.cancel')}
                                 </Button>
                                 <Button
+                                    variant="primary"
+                                    icon={Upload}
+                                    busy={busy}
                                     onClick={() => doSideload()}
-                                    disabled={busy || !file}
+                                    disabled={!file}
                                     data-testid="sideload-submit"
                                 >
-                                    {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
                                     {t('modules.sideload_submit')}
                                 </Button>
                             </div>

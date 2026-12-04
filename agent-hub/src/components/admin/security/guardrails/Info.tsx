@@ -41,6 +41,7 @@
 import { HelpCircle } from 'lucide-react';
 import React, { useCallback, useRef, useState } from 'react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 
 // Wide enough for a sentence or two without becoming a wall of text. Matches
 // the `w-64` the popover carried before it moved into the portal.
@@ -63,12 +64,12 @@ export default function Info({ children, title, className = '' }: InfoProps) {
                 ref={anchorRef}
                 type="button"
                 onClick={(e) => { e.stopPropagation(); setOpen(o => !o); }}
-                className="p-0.5 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                className={cx('rounded-[var(--ui-radius-sm)] p-0.5 text-[var(--ui-text-subtle)] transition-colors hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING)}
                 aria-label={title || 'More info'}
                 aria-expanded={open}
                 title={title as string}
             >
-                <HelpCircle className="w-3.5 h-3.5" />
+                <HelpCircle className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
             </button>
             <AnchoredMenu
                 open={open}
@@ -79,10 +80,10 @@ export default function Info({ children, title, className = '' }: InfoProps) {
                 minWidth={HINT_WIDTH}
                 role="tooltip"
                 data-field-hint=""
-                className="p-3 text-xs leading-relaxed text-[var(--text-primary)]"
+                className={cx('p-3 text-[var(--ui-text)]', TEXT_SM)}
             >
                 {title && <div className="font-semibold mb-1">{title}</div>}
-                <div className="text-[var(--text-secondary)]">{children}</div>
+                <div className="text-[var(--ui-text-muted)]">{children}</div>
             </AnchoredMenu>
         </span>
     );

@@ -18,7 +18,7 @@ import { useAdminScopeOverride } from '@/components/admin/dashboard/useAdminScop
 import { ServerWideMark, serverWideLast } from '@/components/admin/dashboard/serverWideNav';
 import AdminAccessDenied from '@/components/admin/dashboard/AdminAccessDenied';
 import ChooseOrgNotice from '@/components/admin/dashboard/ChooseOrgNotice';
-import Tabs from '@/components/shared/Tabs';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { useShellProps } from '@/authedApp/useShellProps';
 
 /**
@@ -90,15 +90,18 @@ function PrivacyShieldPage({ user }: Pick<RowPageProps, 'user'>) {
     return <OrgGuardrails orgId={orgId} activityOrgId={platformAdmin ? orgId : null} />;
 }
 
+const SSO_TABS_ID = 'sso-page';
+
 /** Sign-in & SSO: the providers, and the e-mail domains of every organisation on this server, as two tabs. */
 function SsoPage({ part, go }: Pick<RowPageProps, 'part' | 'go'>) {
     const { t } = useTranslation();
-    const active = part === 'email-domains' ? 'email-domains' : 'providers';
+    const active: 'providers' | 'email-domains' = part === 'email-domains' ? 'email-domains' : 'providers';
     useAdminScopeOverride('instance');
     return (
-        <div className="space-y-5">
+        <div className="space-y-6">
             <Tabs
-                ariaLabel={t('admin_nav.sso', 'Sign-in & SSO')}
+                label={t('admin_nav.sso', 'Sign-in & SSO')}
+                idPrefix={SSO_TABS_ID}
                 value={active}
                 onChange={(id) => go?.(id === 'email-domains' ? 'admin/security/sso/email-domains' : 'admin/security/sso')}
                 items={[
@@ -106,7 +109,9 @@ function SsoPage({ part, go }: Pick<RowPageProps, 'part' | 'go'>) {
                     { id: 'email-domains', label: t('admin_nav.sso_email_domains', 'Email domains') },
                 ]}
             />
-            {active === 'email-domains' ? <FreeEmailDomainsPanel /> : <SSOConfigPanel />}
+            <div role="tabpanel" id={tabPanelId(SSO_TABS_ID, active)} aria-labelledby={tabId(SSO_TABS_ID, active)}>
+                {active === 'email-domains' ? <FreeEmailDomainsPanel /> : <SSOConfigPanel />}
+            </div>
         </div>
     );
 }

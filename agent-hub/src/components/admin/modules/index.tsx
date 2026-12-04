@@ -1,4 +1,4 @@
-import { Boxes, RefreshCw, Store } from 'lucide-react';
+import { Boxes, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import MarketplaceTab from './MarketplaceTab';
 import ModuleCard from './ModuleCard';
@@ -7,10 +7,15 @@ import { useAdminModules, useImportModule, useRemoveModule } from '@/api/queries
 import { type AdminModule } from '@/api/queries/modules.types';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useEntitlements } from '../../licensing/EntitlementsContext';
-import EmptyState from '@/components/shared/EmptyState';
 import Spinner from '@/components/shared/Spinner';
-import Tabs from '@/components/shared/Tabs';
 import { ALERT_ERROR, ALERT_INFO, ALERT_SUCCESS, CHIP_SUCCESS } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
+
+type ModulesTab = 'installed' | 'marketplace';
+const TAB_PREFIX = 'modules';
 
 /** The look of a flash message, by its type. */
 const FLASH_CLASS: Record<string, string> = { success: ALERT_SUCCESS, info: ALERT_INFO, error: ALERT_ERROR };
@@ -25,7 +30,7 @@ export default function ModulesPanel() {
     // 'installed' | 'marketplace' — ?tab=marketplace opens the marketplace
     // directly (Stripe Checkout return URLs rely on this to land the customer
     // back on the tab that handles ?purchase=…).
-    const [tab, setTab] = useState(() => (
+    const [tab, setTab] = useState<ModulesTab>(() => (
         new URLSearchParams(window.location.search).get('tab') === 'marketplace' ? 'marketplace' : 'installed'
     ));
     const [message, setMessage] = useState<{ type: string; text: string } | null>(null);
@@ -79,12 +84,12 @@ export default function ModulesPanel() {
     const importedCount = modules.filter(m => m.status === 'imported').length;
 
     const TABS = [
-        { id: 'installed', label: t('modules.tab_installed'), icon: <Boxes className="h-3.5 w-3.5" aria-hidden="true" /> },
-        { id: 'marketplace', label: t('modules.tab_marketplace'), icon: <Store className="h-3.5 w-3.5" aria-hidden="true" /> },
+        { id: 'installed' as const, label: t('modules.tab_installed') },
+        { id: 'marketplace' as const, label: t('modules.tab_marketplace') },
     ];
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
             {removeTarget && (
                 <RemoveModuleDialog
                     module={removeTarget}
@@ -95,13 +100,13 @@ export default function ModulesPanel() {
             )}
 
             {/* The page header (the rail label) is the dashboard frame's; the intro stays with the panel. */}
-            <p className="m-0 text-sm text-[var(--text-secondary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('modules.subtitle')} {t('modules.members_reload_hint')}
             </p>
 
             {/* Installed | Marketplace tabs */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <Tabs value={tab} onChange={setTab} items={TABS} size="sm" ariaLabel={t('modules.title')} />
+                <Tabs value={tab} onChange={setTab} items={TABS} label={t('modules.title')} idPrefix={TAB_PREFIX} />
                 {importedCount > 0 ? <span className={CHIP_SUCCESS}>{t('modules.imported_count', { count: importedCount })}</span> : null}
             </div>
 
@@ -112,6 +117,7 @@ export default function ModulesPanel() {
                 </div>
             )}
 
+            <div role="tabpanel" id={tabPanelId(TAB_PREFIX, tab)} aria-labelledby={tabId(TAB_PREFIX, tab)}>
             {tab === 'marketplace' ? (
                 <MarketplaceTab flash={flash} reloadEntitlements={reloadEntitlements} />
             ) : isLoading ? (
@@ -121,20 +127,14 @@ export default function ModulesPanel() {
             ) : isError ? (
                 <div className={`${ALERT_ERROR} items-center justify-between`} data-testid="modules-error">
                     <span>{t('modules.error_load')}</span>
-                    <button type="button" onClick={() => refetch()} className="flex items-center gap-1 font-medium hover:opacity-80">
-                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {t('modules.retry')}
-                    </button>
+                    <Button variant="ghost" size="sm" icon={RefreshCw} onClick={() => refetch()}>{t('modules.retry')}</Button>
                 </div>
             ) : modules.length === 0 ? (
                 <div data-testid="modules-empty">
-                    <EmptyState
-                        className="h-auto rounded-lg border border-dashed border-[var(--border-default)]"
-                        icon={<Boxes className="h-8 w-8" strokeWidth={1.5} />}
-                        title={t('modules.empty')}
-                    />
+                    <EmptyState icon={Boxes} message={t('modules.empty')} />
                 </div>
             ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {modules.map(module => (
                         <ModuleCard
                             key={module.id}
@@ -149,6 +149,7 @@ export default function ModulesPanel() {
                     ))}
                 </div>
             )}
+            </div>
         </div>
     );
 }

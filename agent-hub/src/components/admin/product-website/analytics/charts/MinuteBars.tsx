@@ -11,6 +11,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { fmt } from '../ui';
 import { ACCENT } from '../BarList';
 import { CHART_SERIES } from '@/components/shared/charts/chartChrome';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /** One minute of the strip: `t` is the bucket start (ms); `overlay` is the second measure (0 when there is none).
  * Required: `toMinuteStrip` always fills it; the `!= null` at the tooltip predates the type. */
@@ -42,7 +43,7 @@ export default function MinuteBars({
 
     if (!buckets.length) {
         return (
-            <div className="flex items-center justify-center rounded-lg border border-dashed border-[var(--border-default)] text-xs text-[var(--text-tertiary)]" style={{ height }}>
+            <div className={cx('flex items-center justify-center rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border)] text-[var(--ui-text-muted)]', TEXT_SM)} style={{ height }}>
                 {tr('cms_site.analytics.minute_bars.empty', 'Nothing in the last few minutes.')}
             </div>
         );
@@ -68,7 +69,7 @@ export default function MinuteBars({
                     );
                 })}
             </div>
-            <div className="flex justify-between mt-[5px] text-[10px] text-[var(--text-tertiary)]">
+            <div className={cx('mt-1 flex justify-between gap-3 text-[var(--ui-text-muted)]', TEXT_XS)}>
                 <span>{formatLabel(buckets[0].t)}</span>
                 {caption && <span>{caption}</span>}
                 <span>{tr('cms_site.analytics.minute_bars.now', 'now')}</span>
