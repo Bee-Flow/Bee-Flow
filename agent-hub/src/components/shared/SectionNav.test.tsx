@@ -28,6 +28,14 @@ describe('SectionNav', () => {
         expect(screen.getAllByText('Safety')).toHaveLength(1);
     });
 
+    it('marks the current row with the menu fill, no raised card, and draws no uppercase group label', () => {
+        const { container } = render(<SectionNav label="Security" items={items} activeId="roles" onSelect={() => {}} />);
+        const current = screen.getByRole('button', { name: 'Roles' });
+        expect(current.className).toContain('bg-[var(--ui-bg-selected)]');
+        expect(current.className).not.toMatch(/shadow|font-semibold|bg-card/);
+        expect(container.querySelector('.uppercase')).toBeNull();
+    });
+
     it('hands the id of a clicked row to onSelect', async () => {
         const user = userEvent.setup();
         const onSelect = vi.fn();

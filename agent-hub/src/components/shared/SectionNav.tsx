@@ -3,11 +3,13 @@
 // button, the current one carries aria-current="page", and the caller owns
 // the URL: `onSelect` gets the id and navigates.
 //
-// Wide (md and up) it is a vertical list with optional group eyebrows. Below
+// Wide (md and up) it is a vertical list with optional quiet group labels. Below
 // md it turns into one horizontally scrolling row, so it fits the top strip
 // that a `StudioShell responsive` gives the sidebar on a phone.
 
 import type { ComponentType, ReactNode } from 'react';
+import { SECTION_LBL } from '@/components/shell/sidebar/sidebarTokens';
+import { FOCUS_RING_INSET } from '@/ui/cx';
 import { SECTION_NAV_LIST, SECTION_NAV_ROW_ACTIVE, SECTION_NAV_ROW_BOX, SECTION_NAV_ROW_IDLE, SECTION_NAV_ROW_LABEL } from './sectionNavRecipe';
 
 interface SectionNavItem {
@@ -35,15 +37,14 @@ interface SectionNavProps {
     className?: string;
 }
 
-// The rows take the admin rail's recipe (sectionNavRecipe), so an inner list
-// beside a page (Support settings, Languages, Compliance, Studio) reads like
-// the rail.
-const ROW = `flex shrink-0 ${SECTION_NAV_ROW_LABEL} ${SECTION_NAV_ROW_BOX} md:w-full md:shrink`;
+// The rows take the sidebar menu's recipe (sectionNavRecipe), so an inner list
+// beside a page reads like the menu.
+const ROW = `flex shrink-0 ${SECTION_NAV_ROW_LABEL} ${SECTION_NAV_ROW_BOX} ${FOCUS_RING_INSET} md:w-full md:shrink`;
 const ROW_ACTIVE = SECTION_NAV_ROW_ACTIVE;
 const ROW_IDLE = SECTION_NAV_ROW_IDLE;
-const ICON = 'h-4 w-4 shrink-0 text-[var(--text-secondary)]';
-const EYEBROW = 'hidden px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)] md:block';
-const DIVIDER = 'mt-2 border-t border-[var(--border-subtle)]';
+const ICON = 'size-4 shrink-0 text-[var(--ui-text-muted)]';
+const EYEBROW = `hidden px-2.5 pb-1 pt-3 ${SECTION_LBL} md:block`;
+const DIVIDER = 'mt-2 border-t border-[var(--ui-border)]';
 
 export default function SectionNav({ items, activeId, onSelect, label, className = '' }: SectionNavProps) {
     return (
