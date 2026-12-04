@@ -2,7 +2,7 @@
 // library's cards, rows and templates, a project's Library, and the editor's three-dot menu. A place hands in what it
 // can do (`DocumentActs`) and what this reader may (`DocumentRights`); an action shows only when both say so.
 
-import { Archive, ArchiveRestore, Copy, FileDown, FolderInput, FolderOutput, FolderTree, PencilLine, Share2, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Copy, FileDown, FolderInput, FolderOutput, FolderTree, Share2, SquareArrowOutUpRight, TextCursorInput, Trash2 } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { MenuItem } from '@/ui/Menu';
 
@@ -105,13 +105,14 @@ export function useDocumentMenu() {
         const all: Array<Omit<MenuItem, 'onSelect'> & { id: keyof typeof may }> = [
             { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight },
             { id: 'share', label: t('doc_redesign.bar.share', 'Share'), icon: Share2 },
-            { id: 'rename', label: t('doc_redesign.menu.rename', 'Rename'), icon: PencilLine },
+            // Rename has its own mark: the pencil is Edit's, the one AI button.
+            { id: 'rename', label: t('doc_redesign.menu.rename', 'Rename'), icon: TextCursorInput },
             { id: 'copy', label: t('doc_redesign.row.copy', 'Make a copy'), icon: Copy, disabled },
             inProject
                 ? { id: 'move', label: t('project_frame.move.out', 'Move out of project'), icon: FolderOutput, disabled }
                 : { id: 'move', label: t('project_frame.move.to', 'Move to project…'), icon: FolderInput, disabled },
             { id: 'projectFolder', label: t('documents_library.menu.project_folder', 'Put in a project folder…'), icon: FolderTree, disabled },
-            { id: 'file', label: t('doc_library.row.file', 'Folder and categories…'), icon: FolderTree, disabled },
+            { id: 'file', label: t('documents_overview.menu.move_folder', 'Move to a folder…'), icon: FolderTree, disabled },
             { id: 'exportFile', label: t('doc_template_file.export_button', 'Template file'), icon: FileDown, disabled },
             { id: 'archive', label: t('documents.library.archive_confirm', 'Archive'), icon: Archive, disabled },
         ];

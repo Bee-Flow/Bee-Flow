@@ -56,6 +56,10 @@ export interface OfficePreviewInput {
     ownerPrefix: string;
     /** `background` for a conversion made ahead of need; interactive when absent. */
     priority?: RenderPriority;
+    /** A keyed id of the bytes (64 hex) the cache uses instead of their plain sha-256: a file kept encrypted. */
+    cacheId?: string;
+    /** How the cached PDF of such a file is encrypted before it is stored, and opened when it is read. */
+    sealing?: { seal(pdf: Buffer): Buffer | Promise<Buffer>; open(stored: Buffer): Buffer | Promise<Buffer> };
 }
 
 export interface OfficeRenderServiceDeps {
@@ -134,13 +138,25 @@ export function createOfficeRenderService(deps: OfficeRenderServiceDeps) {
                 const out = await convertWaitingOutBusy(client, { bytes: input.bytes, format, priority }, sleep);
                 typicalMs = Math.round(0.8 * typicalMs + 0.2 * Math.max(1, now() - started));
                 if (out.version !== version) client.forgetVersion();
-                await deps.cache.write(out.version === version ? key : previewKey(input.ownerPrefix, sha, out.version), out.pdf);
+                const stored = input.sealing ? await input.sealing.seal(out.pdf) : out.pdf;
+                await deps.cache.write(out.version === version ? key : previewKey(input.ownerPrefix, sha, out.version), stored);
             } catch (err) {
                 if (err instanceof OfficeRenderRejectedError) failures.remember(key);
                 else client.forgetVersion();
                 log.warn(`[OfficePreview] a ${format} preview was not made:`, (err as Error).message);
             }
         };
+    }
+
+    /** The cached PDF of `key`, opened when the file's picture is stored encrypted; null when there is none that opens. */
+    async function readCached(key: string, input: OfficePreviewInput): Promise<Buffer | null> {
+        const stored = await deps.cache.read(key);
+        if (!stored || !input.sealing) return stored;
+        try {
+            return await input.sealing.open(stored);
+        } catch {
+            return null;
+        }
     }
 
     /** One look: the final answer, or the state of the job of `key`. */
@@ -157,9 +173,9 @@ export function createOfficeRenderService(deps: OfficeRenderServiceDeps) {
         } catch {
             return { result: { status: 'unavailable' } };
         }
-        const sha = sha256(input.bytes);
+        const sha = input.cacheId ?? sha256(input.bytes);
         const key = previewKey(input.ownerPrefix, sha, version);
-        const pdf = await deps.cache.read(key);
+        const pdf = await readCached(key, input);
         if (pdf) return { result: { status: 'ready', key, pdf } };
         const failedFor = failures.remaining(key);
         if (failedFor > 0) return { result: { status: 'failed', retryAfterMs: failedFor } };

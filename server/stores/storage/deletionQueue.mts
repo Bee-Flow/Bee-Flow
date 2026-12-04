@@ -25,6 +25,9 @@ export const REFERENCE_COLUMNS: ReadonlyArray<readonly [table: string, column: s
     ['automation_generated_files', 'storage_key'],
     ['automation_form_uploads', 'storage_key'],
     ['automation_run_tables', 'storage_key'],
+    // A file in Documents (stores/document/libraryFiles.mts): its versions' keys are plain columns (only their facts
+    // are sealed). Its bytes live under users/<owner>/library/, which no conversation records, so this is a guard.
+    ['studio_document_file_versions', 'storage_key'],
 ] as const);
 
 /** A failed delete waits 2^attempts minutes, at most this long, before the next try. */

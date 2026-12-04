@@ -439,7 +439,7 @@ class LLMClient {
         // a tool-heavy chat's transcript primes it toward code output.
         const toolFreeNote = 'You have NO tools and cannot browse the web or run code — only read the conversation and output a short title (no code blocks).';
         // In THEIR language, appended to every prompt (an admin-edited one's English examples pull towards English).
-        const languageNote = 'Write the title in the same language as the user\'s messages (a Dutch chat gets a Dutch title, a German chat a German one). Name the topic, not the language.';
+        const languageNote = 'Write the title in the same language as the user\'s messages (a Dutch chat gets a Dutch title, a German chat a German one). Name the topic, not the language. Use that language\'s own capitals: outside English a title is in sentence case, only its first word and names capitalised ("Titelslide aanpassen", "Btw-tarief toevoegen", not "Titelslide Aanpassen").';
         const defaultTitlePrompt = `You are naming a chat conversation. ${toolFreeNote} Output a short 2-5 word title (max ~40 characters) describing its topic. Output ONLY the title — no quotes, no extra text.`;
         // Ensure the tool-free guarantee is present even when an admin-edited
         // system-agent prompt (which predates this) is supplied.

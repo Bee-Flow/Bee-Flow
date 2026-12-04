@@ -15,6 +15,7 @@ import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/Sha
 import { lostSourceNotices } from '../components/chat/sources/chatSources';
 import { chatFileList } from '../components/chat/sources/chatFileList';
 import { ChatFilesContext } from '../components/chat/sources/chatFilesContext';
+import ChatPlaceProvider from '../components/chat/ChatPlaceProvider';
 import SourceLostNotice from '../components/chat/sources/SourceLostNotice';
 import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
 import SourcesMenu from '../components/chat/sources/SourcesMenu';
@@ -42,6 +43,8 @@ import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import { directChatAddRows } from './directChatAddRows';
+import { pickLibraryFile } from './libraryPick';
+import { toast } from '../components/shared/Toast';
 import type { SideFileState } from './useSideFileState';
 import keepComposerFocus from './keepComposerFocus';
 
@@ -120,6 +123,8 @@ interface DirectChatViewProps {
     onLeaveIncognito?: () => void;
     /** Rename and move the open chat from its title (the hub's handlers and my projects). Without it the title offers neither. */
     chatHome?: ChatHomeActions;
+    /** A row the server put in this chat (a file from Documents): shown at the end of the chat. */
+    addChatMessage?: (message: Record<string, unknown>) => void;
 }
 
 const DirectChatView = ({
@@ -141,7 +146,7 @@ const DirectChatView = ({
     // below get it, so the empty state and the conversation say the same.
     chatSignals = null,
     incognito = false, onIncognitoChange, onLeaveIncognito,
-    chatHome,
+    chatHome, addChatMessage,
 }: DirectChatViewProps) => {
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
@@ -180,7 +185,8 @@ const DirectChatView = ({
             node: (
                 <div className="relative">
                     <DocumentPickerPopover anchorRef={pickerAnchorRef} open={documentPickerOpen} onClose={() => setDocumentPickerOpen(false)}
-                        onSelect={openDocumentInSidePanel} placement="above" />
+                        onSelect={openDocumentInSidePanel} placement="above"
+                        onPickFile={(row) => { void pickLibraryFile(row, { conversationId: openChatId, addMessage: (m) => addChatMessage?.(m), failed: (name) => toast.error(t('chat.documents_picker_file_failed', '{name} could not be added to the chat.', { name })) }); }} />
                 </div>
             ),
         },
@@ -290,6 +296,7 @@ const DirectChatView = ({
 
                         {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow); both know the chat's files */}
                         <ChatFilesContext.Provider value={chatFiles}>
+                        <ChatPlaceProvider conversationId={openChatId} project={currentDirectConversationRow?.project_id}>
                         <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
@@ -370,6 +377,7 @@ const DirectChatView = ({
                             {/* The side panels are workspaces stored with a conversation. */}
                             {!incognito && renderSidePanels('direct')}
                         </div>
+                        </ChatPlaceProvider>
                         </ChatFilesContext.Provider>
                         <SourcesDrawer
                             open={sourcesFocus.open}

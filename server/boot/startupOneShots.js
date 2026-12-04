@@ -67,6 +67,15 @@ function runOneShotTasks() {
             log.warn('[Server] trial_history backfill error:', e.message));
     });
 
+    // The page, sheet and deck copies chat builds left in Documents, linked to their conversation so the
+    // library folds them under the file (stores/document/chatCopyBackfill.mts). Idempotent; only proven links.
+    setImmediate(() => {
+        require('../stores/documentStore').initDB()
+            .then(() => require('../stores/document/chatCopyBackfill.mts').backfillChatCopyLinks())
+            .then((n) => { if (n) log.info(`[Documents] linked ${n} chat-build copies to their conversation`); })
+            .catch((e) => log.warn('[Documents] chat-build copy links skipped:', e.message));
+    });
+
     // Subscription-plan tier audit. A paid plan whose `tier` column is unset or
     // unrecognised issues NO licence to the customers who buy it — they pay and
     // silently stay on Community. Cheap read, logged loudly, never fatal: a

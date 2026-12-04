@@ -1,9 +1,9 @@
 // A library card's miniature (thumbnailData.ts says what each type shows). The page or slide is drawn by
 // the real composed HTML in a frame that runs nothing (a deck runs only its own fit script: it has no
 // same-origin access either), scaled down to the card; the frame is a picture, so it takes no focus and
-// no clicks. A page is shown zoomed in on its top left (GUI review 2026-11-30: at the whole page's width
-// the text was three pixels high and every card looked alike), so its heading can be read; it lies on
-// a desk in its type's own soft colour, and is dimmed a little in dark so white paper does not glare.
+// no clicks. A page is shown from its top, its margins cut off, so its heading can be read and nothing in
+// its text column (an address on the right) is cut; it lies on a neutral grey desk, and is dimmed a
+// little in dark so white paper does not glare.
 // Until the card is on screen, while it loads, when there is nothing written yet, and when it cannot
 // be drawn (a locked document, an archived notebook) the card shows its type's icon instead.
 
@@ -15,8 +15,8 @@ import { DECK_FRAME_WIDTH, DECK_WIDTH, PAPER_WIDTH, useThumbnail, type Thumb } f
 
 /** Of an A4 page's 60 px margin, this much is cut off at the left and the top of the miniature. */
 const PAPER_CROP = 40;
-/** How much of the page's width the miniature shows: the left two thirds of the text column. */
-const PAPER_VIEW = 500;
+/** How much of the page's width the miniature shows: the whole text column, the right margin cut as the left one. */
+const PAPER_VIEW = PAPER_WIDTH - 2 * PAPER_CROP;
 
 /**
  * A frame `width` px wide, scaled so that `view` px of it (the whole width when left out) fill the box's
@@ -74,7 +74,7 @@ function MiniSheet({ thumb }: { thumb: Extract<Thumb, { kind: 'sheet' }> }) {
 }
 
 /** The picture itself: a sheet of paper, a slide, or a grid of cells, on the card's desk. */
-function Drawn({ thumb, title }: { thumb: Exclude<Thumb, { kind: 'blank' }>; title: string }) {
+export function Drawn({ thumb, title }: { thumb: Exclude<Thumb, { kind: 'blank' }>; title: string }) {
     if (thumb.kind === 'sheet') {
         return (
             <span className="thumb-sheet absolute inset-x-[9%] top-4 bottom-0 overflow-hidden rounded-t-[4px] bg-white shadow-[0_1px_3px_rgba(27,26,23,.16)]">
@@ -99,7 +99,12 @@ function Drawn({ thumb, title }: { thumb: Exclude<Thumb, { kind: 'blank' }>; tit
 /** What a miniature is drawn from: a library row, or a project's document or notebook in that shape. */
 export type ThumbnailRow = Pick<LibraryRow, 'id' | 'docType' | 'kind' | 'versionId' | 'updatedAt'> & { name: string };
 
-export default function DocThumbnail({ row }: { row: ThumbnailRow }) {
+/** A page or slide's markup as it is drawn: a place's own change to it (the Templates tab shows a gap as its label). */
+type PageMarkup = (html: string) => string;
+
+const shownThumb = (thumb: Thumb, page?: PageMarkup): Thumb => (page && (thumb.kind === 'paper' || thumb.kind === 'deck') ? { ...thumb, html: page(thumb.html) } : thumb);
+
+export default function DocThumbnail({ row, page }: { row: ThumbnailRow; page?: PageMarkup }) {
     const ref = useRef<HTMLSpanElement | null>(null);
     const near = useNearScreen(ref);
     const thumb = useThumbnail(row, near);
@@ -108,7 +113,7 @@ export default function DocThumbnail({ row }: { row: ThumbnailRow }) {
     return (
         <span ref={ref} aria-hidden="true" data-testid={`library-thumb-${row.id}`}
             className={`relative block aspect-[4/3] w-full overflow-hidden ${look.desk}`}>
-            {thumb.data && thumb.data.kind !== 'blank' ? <Drawn thumb={thumb.data} title={row.name} /> : (
+            {thumb.data && thumb.data.kind !== 'blank' ? <Drawn thumb={shownThumb(thumb.data, page) as Exclude<Thumb, { kind: 'blank' }>} title={row.name} /> : (
                 <span className={`absolute inset-0 flex items-center justify-center ${thumb.isFetching ? 'animate-pulse' : ''}`}>
                     <Icon className={`size-9 opacity-70 ${look.ink}`} strokeWidth={1.5} />
                 </span>

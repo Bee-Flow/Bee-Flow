@@ -6,6 +6,7 @@
 // creating a document or notebook straight inside a project, and the project's own
 // files. The caller's own items, for the "add existing" pickers, are in projectPickers.ts.
 
+import type { FileFacts } from '@/api/libraryFilesApi';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '../../utils/helpers';
 import { apiClient } from '../client';
@@ -27,6 +28,10 @@ export interface ProjectDocument {
     updatedBy?: string | null;
     updatedAt?: string;
     createdAt?: string;
+    /** A file of the library (`docType: 'file'`): what the file is. */
+    file?: FileFacts;
+    /** A row made beside another (`file:<id>`: a text made from a library file). */
+    copyOf?: string | null;
 }
 
 /** A meeting filed in a project (the resources card, no transcript text). */

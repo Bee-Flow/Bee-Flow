@@ -2,7 +2,8 @@
  * The bytes behind a chat's Office files, and the changed copies office_edit stores.
  *
  *   - readOwnFile: the bytes behind a storage key, only under the asking person's own
- *     users/<id>/ prefix, cut off at OFFICE_EDIT_MAX_FILE_BYTES.
+ *     users/<id>/ prefix, cut off at OFFICE_EDIT_MAX_FILE_BYTES; a library file's key is read through
+ *     its document's read rule (./libraryFileSource.mts).
  *   - storeVersion: a changed copy under the person's prefix (users/<id>/documents/),
  *     never over the original; served by the storage proxy.
  *   - versionCard: the `file` card the chat shows under the reply. It carries
@@ -19,6 +20,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { collectChatFiles, isOwnKey, versionFileOf, type ChatFile } from './chatFiles.mts';
+import { isLibraryFileKey, readLibraryKey } from './libraryFileSource.mts';
 import { exceeds } from './ooxml/limits.mts';
 
 export interface OfficeStorage {
@@ -53,6 +55,12 @@ export function sha256(bytes: Buffer): string {
 
 /** The bytes behind a key of this person, at most `maxBytes` (0 = no cap). */
 export async function readOwnFile(key: string, userId: string, storage: OfficeStorage, maxBytes: number): Promise<Buffer> {
+    // A file of the Documents library: read through the document's own read rule, opened when it is sealed.
+    if (isLibraryFileKey(key)) {
+        const read = await readLibraryKey(key, userId, maxBytes);
+        if ('error' in read) throw new OfficeFileUnavailable(read.error);
+        return read.file.bytes;
+    }
     if (!isOwnKey(key, userId)) throw new OfficeFileUnavailable('This file is not available to you.');
     if (!storage.isAvailable()) throw new OfficeFileUnavailable('File storage is not available right now, so the file cannot be opened.');
     let source: { stream: Readable; contentLength?: number };
@@ -111,6 +119,8 @@ export interface VersionCardInput {
     summary?: string;
     /** The line the version belongs to (officeFileRef.mts lineOf); kept only when it is not `name`. */
     line?: string;
+    /** A version of a Documents file: its document, whose version list is the one the chat shows (GET /api/studio-documents/:id/file). */
+    library?: { documentId: string } | null;
 }
 
 const MAX_CHANGED_REFS = 500;
@@ -128,7 +138,9 @@ export function versionCard(v: VersionCardInput): Record<string, unknown> {
             name: v.name, version: v.version, derivedFrom: v.derivedFrom, storageKey: v.key, format: v.format, packageHash: sha256(v.bytes),
             ...(v.changed?.length ? { changed: v.changed.slice(0, MAX_CHANGED_REFS) } : {}), ...(v.summary ? { lastChange: v.summary } : {}),
             ...(v.line && v.line.toLowerCase() !== v.name.toLowerCase() ? { line: v.line } : {}),
+            ...(v.library ? { library: { documentId: v.library.documentId } } : {}),
         },
+        ...(v.library ? { documentId: v.library.documentId } : {}),
     };
 }
 

@@ -3,6 +3,7 @@
 // it to the server and the chat; tests render it with a stand-in PDF engine.
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { FOCUS_RING } from '@/ui/cx';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePages, { type PagesScroll } from './FilePages';
 import type { WordParagraph } from '@/api/queries/filePreviews';
@@ -66,6 +67,11 @@ export interface SideFileViewProps {
     headingRef?: RefObject<HTMLHeadingElement | null>;
     /** Counts the restores done here: after one the banner and its button are gone, and the focus goes to "Previous version". */
     restored?: number;
+    /** Outside the chat (Documents): an older version is only looked at (no restore), and `toolbar` sits under the bar. */
+    readOnly?: boolean;
+    toolbar?: ReactNode;
+    /** Read-only, but this file's versions may be restored (a library file its editor looks at in Documents). */
+    canRestore?: boolean;
 }
 
 const SLOW_MS = 10_000;
@@ -119,15 +125,16 @@ function Unsent() {
     return <Centered><div>{t('chat_file_panel.unsent', 'This file shows here once your message is sent.')}</div></Centered>;
 }
 
-function OlderBanner({ version, steps, onRestore, restoring, failed }: { version: number; steps?: readonly VersionStep[]; onRestore: () => void; restoring: boolean; failed: boolean }) {
+function OlderBanner({ version, steps, onRestore, restoring, failed, readOnly = false, canRestore = false }: { version: number; steps?: readonly VersionStep[]; onRestore: () => void; restoring: boolean; failed: boolean; readOnly?: boolean; canRestore?: boolean }) {
     const { t } = useTranslation();
     const step = steps?.find((s) => s.version === version);
+    // On the neutral grey; Restore is a secondary button: the panel's one primary action is elsewhere.
     return (
-        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-2 text-[13px]" role="status" data-testid="file-panel-older">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-4 py-2 text-[13px]" role="status" data-testid="file-panel-older">
             <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : olderVersionText(step, version, t)}</span>
             {/* Never `disabled` while restoring: that would drop the focus. */}
-            {isRestorable(step) && <button type="button" onClick={() => { if (!restoring) onRestore(); }} aria-disabled={restoring || undefined}
-                className="rounded-md bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] aria-disabled:opacity-60">
+            {(!readOnly || canRestore) && isRestorable(step) && <button type="button" onClick={() => { if (!restoring) onRestore(); }} aria-disabled={restoring || undefined}
+                className={`rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] aria-disabled:opacity-60 ${FOCUS_RING}`}>
                 {restoring ? t('chat_file_viewer.restoring', 'Restoring…') : t('chat_file_viewer.restore', 'Restore this version')}
             </button>}
         </div>
@@ -173,12 +180,20 @@ function useFocusAfterRestore(section: RefObject<HTMLElement | null>, restored =
 /** A key that types something (not a shortcut, not a navigation key). */
 const typedKey = (e: KeyboardEvent) => e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
 
-/** Escape clears the selection; typing while something is selected goes to the composer. */
-function useSelectionKeys(selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: (typed?: string) => void) {
+/** A field of its own takes what is typed in it. */
+const typesItself = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+/**
+ * Escape clears the selection; typing while something is selected goes to the composer, about that. Beside the chat
+ * (`whole`) typing with nothing selected goes there too, about the whole file, instead of being lost in the panel.
+ */
+function useSelectionKeys(selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: (typed?: string) => void, place: { readOnly?: boolean; fullScreen?: boolean }) {
     const ref = useRef<HTMLElement>(null);
+    const whole = !place.readOnly && !place.fullScreen;
     const onKey = useEffectEvent((e: KeyboardEvent) => {
         if (e.key === 'Escape' && selected.length) { e.preventDefault(); onSelect([]); return; }
-        if (selected.length && typedKey(e)) { e.preventDefault(); onAsk(e.key); }
+        if (!typedKey(e) || typesItself(e.target)) return;
+        if (selected.length || (whole && e.key !== ' ')) { e.preventDefault(); onAsk(e.key); }
     });
     useEffect(() => {
         const el = ref.current;
@@ -212,7 +227,7 @@ function PanelPages(p: SideFileViewProps) {
 export default function SideFileView(p: SideFileViewProps) {
     const { t } = useTranslation();
     const { preview, selected, selectable, fullScreen = false } = p;
-    const keysRef = useSelectionKeys(selected, p.onSelect, p.onAsk);
+    const keysRef = useSelectionKeys(selected, p.onSelect, p.onAsk, p);
     const ownHeading = useRef<HTMLHeadingElement>(null);
     const headingRef = p.headingRef ?? ownHeading;
     useFocusKept(keysRef, headingRef);
@@ -232,8 +247,9 @@ export default function SideFileView(p: SideFileViewProps) {
             <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
                 stepping={preview.status !== 'unavailable' || !p.isLatest} steps={p.steps} onBack={p.onBack} headingRef={headingRef} headingId={`${ids}-name`}
                 banner={!p.isLatest && p.shown !== null
-                    ? <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />
+                    ? <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} readOnly={p.readOnly} canRestore={p.canRestore} />
                     : null} />
+            {p.toolbar}
             {p.grid ?? <PanelPages {...p} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">

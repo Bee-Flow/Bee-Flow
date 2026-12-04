@@ -45,7 +45,7 @@ function OneDriveViewTabs({ view, onView }: { view: 'mine' | 'shared'; onView: (
     return <div className="flex gap-2">{tab('mine', t('documents_drives.picker.mine'))}{tab('shared', t('documents_drives.picker.shared_with_me'))}</div>;
 }
 
-interface FolderFieldProps { provider: DriveProvider; target: Target | null; homeOrg: boolean; onTarget: (t: Target) => void }
+interface FolderFieldProps { provider: DriveProvider; target: Target | null; homeOrg: boolean; onTarget: (t: Target | null) => void }
 
 function FolderField({ provider, target, homeOrg, onTarget }: FolderFieldProps) {
     const { t } = useTranslation();
@@ -57,17 +57,18 @@ function FolderField({ provider, target, homeOrg, onTarget }: FolderFieldProps) 
             <div className="flex flex-wrap items-center gap-2">
                 <FolderGlyph />
                 <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--text-primary)]" title={target.name}>{target.name}</span>
-                <button type="button" className={QUIET_ACTION} onClick={() => setPicking(true)}>{t('documents_drives.loc.folder_change')}</button>
+                <button type="button" className={QUIET_ACTION} onClick={() => { setPicking(true); onTarget(null); }}>{t('documents_drives.loc.folder_change')}</button>
             </div>
         );
     }
+    const changeView = (v: 'mine' | 'shared') => { setView(v); onTarget(null); };
     return (
         <div className="flex flex-col gap-2">
             <p className={`${HINT_TEXT} mt-0`}>{t('documents_drives.loc.folder_hint')}</p>
-            {provider === 'onedrive' && <OneDriveViewTabs view={view} onView={setView} />}
+            {provider === 'onedrive' && <OneDriveViewTabs view={view} onView={changeView} />}
             <FolderPicker key={`${provider}:${view}`} source="admin" provider={provider} view={view}
                 rootName={view === 'shared' ? t('documents_drives.picker.shared_with_me') : providerName(t, provider)}
-                rootConnectable={false} quietChoose onChoose={(p) => { onTarget(targetFromPick(provider, p)); setPicking(false); }} />
+                rootConnectable={false} onChange={(p) => onTarget(p ? targetFromPick(provider, p) : null)} />
         </div>
     );
 }
@@ -95,9 +96,14 @@ export default function LocationDialog({ provider, location, homeOrg, busy, onSa
         const { name: _name, ...where } = target;
         onSave({ ...(location ? { id: location.id } : {}), label: label.trim(), access, audience, ...where });
     };
-    const chooseTarget = (next: Target) => {
+    // The name follows the chosen folder until the administrator types one of their own.
+    const [autoLabel, setAutoLabel] = useState(location ? null : '');
+    const chooseTarget = (next: Target | null) => {
         setTarget(next);
-        if (!label.trim()) setLabel(next.name.split('/').filter(Boolean).pop() ?? next.name);
+        if (autoLabel === null || label !== autoLabel) return;
+        const name = next ? (next.name.split('/').filter(Boolean).pop() ?? next.name) : '';
+        setLabel(name);
+        setAutoLabel(name);
     };
     const footer = (
         <>

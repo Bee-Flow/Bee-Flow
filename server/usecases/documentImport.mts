@@ -1,5 +1,6 @@
 /**
- * A Word or PDF file as a new page of the person's own. The file is read and
+ * A Word or PDF file as a new page of the person's own: the explicit "turn into a text" of a library file
+ * (usecases/files/libraryFileActs.mts convertToPage); an upload keeps the file instead. The file is read and
  * measured in the document parse worker (core/documents/filePage.mts): a Word
  * file keeps its headings, lists, tables and pictures; a PDF gives its text as
  * headings, paragraphs and lists. When the pictures do not fit, the text comes
@@ -36,7 +37,7 @@ export function pageNameOf(filename: string): string {
 }
 
 export async function importAsPage(
-    { userId, folderId, name, file }: { userId: string; folderId?: string | null; name?: string; file: { buffer: Buffer; mimetype: string; originalname: string } },
+    { userId, folderId, name, file, settings }: { userId: string; folderId?: string | null; name?: string; file: { buffer: Buffer; mimetype: string; originalname: string }; settings?: Record<string, unknown> },
     deps: DocumentImportDeps = realDeps(),
 ): Promise<{ document: Doc; picturesLeftOut: boolean }> {
     const page = await deps.parse(file.buffer, file.mimetype, file.originalname, { maxBytes: deps.maxBytes });
@@ -46,6 +47,7 @@ export async function importAsPage(
     }
     const document = await deps.create({
         userId, name: pageNameOf(name || file.originalname) || file.originalname, docType: 'page', kind: 'document', visibility: 'private', bodyHtml: page.html, ...(folderId ? { folderId } : {}),
+        ...(settings ? { settings } : {}),
     });
     return { document, picturesLeftOut: page.picturesLeftOut };
 }

@@ -18,6 +18,8 @@ module.exports = {
     'chat.documents_close': 'Close',
     'chat.documents_picker_title': 'Open a document',
     'chat.documents_picker_hint': "Bee only reads the document you open here.",
+    'chat.documents_picker_hint_files': 'What you pick opens beside the chat; a picture goes with your message.',
+    'chat.documents_picker_file_failed': '{name} could not be added to the chat.',
     'chat.documents_picker_search': 'Search documents',
     'chat.documents_picker_empty': 'No documents yet.',
     'chat.documents_picker_new_page': 'New page',

@@ -17,6 +17,8 @@ module.exports = {
     "chat_file_viewer.restoring": "Restoring…",
     "chat_file_viewer.restore_failed": "This version could not be restored. Try again.",
     "chat_file_viewer.restored": "Version {from} restored as version {version}.",
+    "chat_file_viewer.opened_from_documents": "{name} (version {version}) from Documents is in this chat. Ask for a change and it becomes the next version in Documents.",
+    "chat_file_viewer.opened_from_documents_read": "{name} (version {version}) from Documents is in this chat. You may only read it there: a change is kept as a copy in this chat.",
     "chat_file_viewer.loading": "Preparing the preview…",
     "chat_file_viewer.still_loading": "Still preparing…",
     "chat_file_viewer.no_preview": "No preview for this file here. You can still ask the AI to change it.",
@@ -57,4 +59,5 @@ module.exports = {
     "chat_file_viewer.sheet_tabs": "Sheets",
     "chat_file_viewer.column_header": "Column {column}",
     "chat_file_viewer.row_header": "Row {row}",
+    "chat_file_viewer.open_named": "Open: {name}",
 };

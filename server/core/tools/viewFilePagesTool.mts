@@ -38,6 +38,8 @@ import { FILE_PICTURES_EVENT, pagesShownRow } from '../documents/pagePictures/tr
 import { defaultPictureFileDeps, pictureFileFor, pictureFilesPresent, pdfBytesOf, realWait, turnFiles, type PictureFileContext, type PictureFileDeps, type RenderWait } from '../documents/pagePictures/fileSource.mts';
 import { canRenderOffice } from '../documents/preview/previewSource.mts';
 import { extractFileImagesTool } from './extractFileImagesTool.mts';
+import { inPersonWords, PAGES_NOT_SHOWN, type WordsDeps } from '../documents/pagePictures/pagesWords.mts';
+import { personLocale } from '../../i18n/personLocale.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -93,6 +95,8 @@ export interface ViewPagesContext extends PictureFileContext {
     /** Shows a picture this turn; `meta.file` is the file version it is a page of. */
     onViewImage?: ((part: ImagePart, label: string, meta?: { file: { name: string; storageKey: string } }) => void) | null;
     orgShield?: unknown;
+    /** The chat request (the person's languages). */
+    req?: unknown;
     send?: ((event: string, data: unknown) => void) | null;
 }
 
@@ -102,6 +106,8 @@ export interface ViewPagesDeps extends PictureFileDeps {
     maskDeps(state: ShieldState, ctx: ViewPagesContext, file: ChatFileRef, totalPages: number): ReturnType<ShowDeps['maskDeps']>;
     /** How a call waits for the converter (default: VIEW_PAGES_RENDER_WAIT_MS of real time). */
     wait?: RenderWait;
+    /** The person's language for a failure's first sentence (default: their account's, else the request's). */
+    personWords?: { locale(ctx: ViewPagesContext): Promise<string>; getStrings?: WordsDeps['getStrings'] };
 }
 type ChatFileRef = { name: string; version: number };
 type Result = Record<string, unknown>;
@@ -196,7 +202,19 @@ const notSeen = (error: string): Result => ({ error: `${error} ${SAY_ONCE}` });
 function failure(err: unknown): Result {
     if (err instanceof OfficeFileUnavailable || (err instanceof Error && err.name === 'PagePicturesError')) return notSeen((err as Error).message);
     (nodeRequire('../../utils/bestEffort') as { bestEffort: (l: string, e: unknown) => void }).bestEffort('tools/viewFilePages', err);
-    return notSeen('The pages of this file could not be shown.');
+    return notSeen(PAGES_NOT_SHOWN);
+}
+
+/** A failure's first sentence in the person's language (the step list shows it); the rest stays for the model. */
+async function inTheirWords(result: Result, ctx: ViewPagesContext, deps: ViewPagesDeps): Promise<Result> {
+    // Without the chat's request there is no person to say it to (a test, an automation): the model's sentence stays.
+    if (typeof result.error !== 'string' || (!deps.personWords && !ctx.req)) return result;
+    try {
+        const words = deps.personWords ?? { locale: (c: ViewPagesContext) => personLocale(c.req as Parameters<typeof personLocale>[0], String(c.userId)) };
+        return { ...result, error: await inPersonWords(result.error, await words.locale(ctx), { getStrings: words.getStrings }) };
+    } catch {
+        return result;
+    }
 }
 
 const NO_VISION = 'This model cannot look at pictures, so pages cannot be shown. Use office_inspect view "layout" for the layout facts.';
@@ -206,6 +224,10 @@ const waitOf = (deps: ViewPagesDeps): RenderWait => deps.wait ?? realWait(deps.l
 
 /** view_file_pages. Never throws. */
 export async function executeViewFilePages(raw: unknown, ctx: ViewPagesContext, deps: ViewPagesDeps = defaultViewPagesDeps()): Promise<Result> {
+    return inTheirWords(await viewPages(raw, ctx, deps), ctx, deps);
+}
+
+async function viewPages(raw: unknown, ctx: ViewPagesContext, deps: ViewPagesDeps): Promise<Result> {
     const userId = ctx.userId;
     if (!userId) return { error: 'Sign in to look at a file.' };
     if (typeof ctx.onViewImage !== 'function') return { error: NO_VISION };

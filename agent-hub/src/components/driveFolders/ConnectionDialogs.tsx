@@ -9,16 +9,17 @@ import useTranslation from '@/hooks/useTranslation';
 import { useDisconnectFolder, useRenameConnection, type DriveConnection } from '@/api/queries/driveFolders';
 import { providerName } from './driveLook';
 import { FIELD_LABEL, HINT_TEXT, PRIMARY_ACTION, SECONDARY_ACTION, TEXT_INPUT } from './driveUi';
+import { driveErrorText } from './driveProblemText';
 
 export function RenameDialog({ connection, onClose }: { connection: DriveConnection; onClose: () => void }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const rename = useRenameConnection();
     const [label, setLabel] = useState(connection.label ?? '');
     const save = async () => {
         try {
             await rename.mutateAsync({ id: connection.id, label: label.trim() });
             onClose();
-        } catch (err) { toast.error(err instanceof Error ? err.message : undefined); }
+        } catch (err) { toast.error(driveErrorText(t, err, connection.provider, locale)); }
     };
     const footer = (
         <>
@@ -38,7 +39,7 @@ export function RenameDialog({ connection, onClose }: { connection: DriveConnect
 }
 
 export function DisconnectDialog({ connection, onClose }: { connection: DriveConnection; onClose: () => void }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const disconnect = useDisconnectFolder();
     const label = connection.label ?? t('documents_drives.mine.locked_name');
     return (
@@ -54,7 +55,7 @@ export function DisconnectDialog({ connection, onClose }: { connection: DriveCon
                 try {
                     await disconnect.mutateAsync(connection.id);
                     onClose();
-                } catch (err) { toast.error(err instanceof Error ? err.message : undefined); }
+                } catch (err) { toast.error(driveErrorText(t, err, connection.provider, locale)); }
             }}
         />
     );

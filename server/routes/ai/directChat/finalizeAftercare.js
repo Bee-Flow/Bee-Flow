@@ -47,13 +47,25 @@ function firstMessageTitleOf(messages) {
 }
 
 /**
- * A title nobody chose: the store's placeholder, or the one taken from the
+ * The name of the file a chat was opened on (Bewerken, New: usecases/files/libraryFileChat.mts), which it is called
+ * after until a model names it.
+ * @param {unknown} title
+ * @param {Array<{ role?: string, fileOpen?: unknown }>} messages
+ */
+function isOpenedFileTitle(title, messages) {
+    if (typeof title !== 'string' || !title.trim()) return false;
+    return (messages || []).some((m) => m?.role === 'assistant' && /** @type {{ name?: unknown } | null | undefined} */ (m.fileOpen)?.name === title.trim());
+}
+
+/**
+ * A title nobody chose: the store's placeholder, the name of the file the chat was opened on, or the one taken from the
  * first message. A model title may replace either.
  * @param {unknown} title
  * @param {Array<{ role?: string, content?: unknown, tokenMap?: unknown }>} messages
  */
 function titleIsReplaceable(title, messages) {
     if (isPlaceholderTitle(title)) return true;
+    if (isOpenedFileTitle(title, messages)) return true;
     const derived = firstMessageTitleOf(messages);
     return !!derived && typeof title === 'string' && title.trim() === derived;
 }

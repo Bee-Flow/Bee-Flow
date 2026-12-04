@@ -41,12 +41,13 @@ export interface ComposerShellProps {
 
 /**
  * The line around every composer box (the chat's home and conversation, the narrow layout under the file panel, the
- * project and Cowork boxes): a 1px hairline in the theme's border colour that turns to the subtle text colour while
- * anything in the box has the focus. No ring, no offset: the darker line is the focus mark. The subtle text colour
+ * project and Cowork boxes): a 1px hairline in the theme's border colour. A click into the box leaves it as it is (no
+ * focus mark after a mouse click); someone who moved there with the keyboard (utils/inputModality) sees it turn to the
+ * subtle text colour while anything in the box has the focus. No ring, no offset: the darker line is the focus mark. The subtle text colour
  * keeps 3:1 or more against both the resting line and the box's fill in Light, Dark and the colour themes; the
  * kit's strong border colour (what the search field turns to) stays under 2:1 against the hairline.
  */
-export const COMPOSER_FRAME = 'border border-[var(--ui-border)] focus-within:border-[var(--ui-text-subtle)]';
+export const COMPOSER_FRAME = 'border border-[var(--ui-border)] in-data-[input=keyboard]:focus-within:border-[var(--ui-text-subtle)]';
 
 export function ComposerShell({ compact = false, squareTop = false, isDragOver = false, label, testId = 'composer-box', className = '', children, ...rest }: ComposerShellProps) {
     return (

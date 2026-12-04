@@ -1,16 +1,17 @@
+import { MiddleName } from '@/components/files/fileParts';
 import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileText } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import useNearScreen from '@/hooks/useNearScreen';
-import { useChatFilePdf, type LoadChatFilePdf } from '@/api/queries/chatFilePdf';
+import { useChatFilePdf, type ChatFilePdfTarget, type LoadChatFilePdf } from '@/api/queries/chatFilePdf';
 import ViewerPage from '../../shared/pdf/ViewerPage';
 import { usePdfDocument, type OpenPdf } from '../../shared/pdf/usePdfDocument';
 import { useElementSize } from '../../shared/pdf/useElementSize';
 import { storageKeyOfUrl } from '../sideFile/fileVersions';
-import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
+import { isShownCard, openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import { chatFileDownloadPath } from './chatFileDownload';
-import { CARD_NAME, fileSize, pageCountOf, type GeneratedFile } from './FileCard';
+import { CARD_ACTION, fileSize, pageCountOf, type GeneratedFile } from './FileCard';
 import { resolveUrl } from './messageItemHelpers';
 import PdfCheckLine from './PdfCheckLine';
 import { useReached, useSlideKeys } from './useCardSteps';
@@ -76,20 +77,20 @@ function PdfActions({ file, t }: { file: GeneratedFile; t: TranslateFn }) {
     const shown = useShownFile();
     const beside = besideOf(file);
     const url = resolveUrl(chatFileDownloadPath(file));
-    const isShown = !!shown && !!beside.name && shown.toLowerCase() === beside.name.toLowerCase();
+    const isShown = isShownCard(shown, beside.name, beside.version);
     const open = () => openPdfFile(file);
     return (
         <div className="flex items-center gap-1.5 shrink-0">
             {isShown
                 ? <span className="text-xs text-[var(--text-secondary)]" data-testid="pdf-card-shown">{t('chat_file_steps.shown_right', 'Open on the right')}</span>
                 : (
-                    <button type="button" onClick={open} aria-label={t('chat_pdf_card.open_label', 'Open {name} beside the chat', { name: beside.name })}
-                        className="px-2.5 py-1 rounded-lg text-xs font-medium [background:var(--accent-primary)] [color:var(--accent-primary-fg,#fff)]" data-testid="pdf-card-open">
+                    <button type="button" onClick={open} aria-label={t('chat_file_viewer.open_named', 'Open: {name}', { name: beside.name })}
+                        className={CARD_ACTION} data-testid="pdf-card-open">
                         {t('chat_pdf_card.open', 'Open')}
                     </button>
                 )}
             {url && (
-                <a href={url} download={file.name || true} className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]" data-testid="pdf-card-download">
+                <a href={url} download={file.name || true} className={CARD_ACTION} data-testid="pdf-card-download">
                     {t('chat_pdf_card.download', 'Download')}
                 </a>
             )}
@@ -97,10 +98,21 @@ function PdfActions({ file, t }: { file: GeneratedFile; t: TranslateFn }) {
     );
 }
 
+/**
+ * Where a card's PDF comes from: a version of a library file (a PDF from Documents put into the chat), or the stored
+ * PDF the chat made; null when the card names neither.
+ */
+function pdfTarget(file: GeneratedFile): ChatFilePdfTarget | null {
+    const library = file.officeOf?.library?.documentId;
+    const version = file.officeOf?.version;
+    if (library && typeof version === 'number') return { documentId: library, libraryVersion: version };
+    const key = storageKeyOfUrl(file.url);
+    return file.documentId && key ? { documentId: file.documentId, key, name: file.name, built: file.builtVersion } : null;
+}
+
 /** The PDF of a card, once wanted, opened with pdf.js; `broken` when it cannot be shown. */
 function usePdfPages(file: GeneratedFile, wanted: boolean, loadPdf?: LoadChatFilePdf, openPdf?: OpenPdf) {
-    const key = storageKeyOfUrl(file.url);
-    const target = wanted && file.documentId && key ? { documentId: file.documentId, key, name: file.name, built: file.builtVersion } : null;
+    const target = wanted ? pdfTarget(file) : null;
     const pdf = useChatFilePdf(target, loadPdf);
     const doc = usePdfDocument(pdf.data ?? null, openPdf);
     const [failed, setFailed] = useState(false);
@@ -150,7 +162,7 @@ export default function PdfPagesCard({ file, loadPdf, openPdf }: PdfPagesCardPro
             <div className="flex items-center gap-3 px-3 py-2.5">
                 <FileText size={18} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
                 <div className="min-w-0 flex-1">
-                    <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{name}</div>
+                    <div className="text-sm font-medium" title={file.name}><MiddleName name={name} /></div>
                     <div className="truncate text-[11px] text-[var(--text-secondary)]">{pdfMeta(file, pages.count || pageCountOf(file.pages), t)}</div>
                 </div>
                 <PdfActions file={file} t={t} />

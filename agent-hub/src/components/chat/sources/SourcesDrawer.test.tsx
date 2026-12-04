@@ -113,11 +113,12 @@ describe('the Files overview', () => {
         await waitFor(() => expect(opened).toEqual([{ name: OFFER }]));
     });
 
-    it('opens a picture in the image viewer', async () => {
+    it('opens a picture on the right in the file panel, like a file', async () => {
         const u = userEvent.setup();
         renderDrawer();
         await u.click(screen.getByRole('button', { name: 'Open logo.png' }));
-        expect(await screen.findByText('2 / 2')).toBeInTheDocument();
+        expect(opened).toEqual([{ name: 'logo.png', picture: expect.any(String) }]);
+        expect(screen.queryByText('2 / 2')).toBeNull();
     });
 
     it('marks the file a name in an answer pointed at', () => {

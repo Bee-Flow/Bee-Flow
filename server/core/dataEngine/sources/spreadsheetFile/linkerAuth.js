@@ -176,8 +176,10 @@ async function resolveUncached(d, source, userId, orgId, { fresh, accept }) {
     try {
         auth = await d.ncClient.resolveAuth(session, userId);
     } catch (e) {
-        throw new SpreadsheetSourceError(503, 'linker_unavailable',
-            'The account that linked this table has no working Nextcloud connection — ask an owner to re-link it.');
+        // The cause stays on the error (never in its message or fields): a caller can tell a Nextcloud address this
+        // server refuses to call from a connection that is gone.
+        throw Object.assign(new SpreadsheetSourceError(503, 'linker_unavailable',
+            'The account that linked this table has no working Nextcloud connection — ask an owner to re-link it.'), { cause: e });
     }
     if (!auth || !auth.baseUrl || typeof auth.fetch !== 'function') {
         throw new SpreadsheetSourceError(503, 'linker_unavailable',

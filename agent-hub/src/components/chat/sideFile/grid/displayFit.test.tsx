@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { GridWindow } from '@/api/queries/filePreviews';
-import { fitForDisplay, MAX_FIT_PX } from './displayFit';
+import { fitForDisplay, MAX_FIT_PX, MAX_TEXT_FIT_PX } from './displayFit';
 import { cellsByRow, geometryOf } from './gridLayout';
 import { GridHarness, gridCell } from './SheetGrid.testkit';
 
@@ -52,6 +52,31 @@ describe('a header word longer than its column', () => {
         expect(g.widths[3]).toBeGreaterThanOrEqual(8 + 'excl.'.length * 12 * 0.55);
         expect(g.widths[3]).toBeLessThan(8 + 'Bedrag excl. btw'.length * 12 * 0.55);
         expect([...fit.wrapRows]).toEqual([1]);
+    });
+});
+
+describe('a text cut by the cell beside it', () => {
+    const textPx = (text: string) => Math.ceil(8 + text.length * 12 * 0.55);
+    const sheet: GridWindow = {
+        sheets: [{ name: 'Q3' }], sheet: 'Q3', size: { rows: 3, columns: 5 }, frozen: null,
+        columns: [{ column: 5, width: 60 }], defaultWidth: 80, merges: [], styles: [], from: 1, to: 100,
+        rows: [
+            { row: 2, cells: [{ column: 1, text: '1' }, { column: 2, text: 'Groepenkast vervangen' }, { column: 3, text: 'Garage Verhoeven' }, { column: 4, text: '€ 100' }, { column: 5, text: 'Installatie' }, { column: 6, text: 'x' }] },
+            { row: 3, cells: [{ column: 1, text: '2' }, { column: 2, text: 'Keuring' }, { column: 3, text: 'x'.repeat(120) }, { column: 4, text: '€ 5' }] },
+        ],
+    };
+
+    it('widens a column the file gave no width to its longest text (up to a cap), as a fitted column in a spreadsheet', () => {
+        const g = geometryOf(fitForDisplay(sheet, cellsByRow([sheet])).meta);
+        expect(g.widths[2]).toBe(textPx('Groepenkast vervangen'));
+        expect(g.widths[3]).toBe(MAX_TEXT_FIT_PX);
+    });
+
+    it('keeps the width the file gives a column, and leaves a text that can run on over an empty neighbour', () => {
+        const g = geometryOf(fitForDisplay(sheet, cellsByRow([sheet])).meta);
+        expect(g.widths[5]).toBe(60);
+        const free: GridWindow = { ...sheet, rows: [{ row: 2, cells: [{ column: 2, text: 'Groepenkast vervangen' }] }] };
+        expect(geometryOf(fitForDisplay(free, cellsByRow([free])).meta).widths[2]).toBe(80);
     });
 });
 

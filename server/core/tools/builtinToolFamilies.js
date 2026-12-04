@@ -259,16 +259,43 @@ async function executeDatatable(toolName, toolArgs, context) {
 // `context.chatFiles` (core/documents/chatFiles.mts); without them there is
 // nothing to read. view_image puts the picture on the turn's own messages
 // through `context.onViewImage`. read_attachment is read_file's earlier name.
-async function executeChatFileTool(toolName, toolArgs, context) {
-    const { executeViewImage, VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
-    if (toolName === VIEW_IMAGE_TOOL_NAME) {
-        if (typeof toolArgs?.name === 'string' && toolArgs.name.trim().startsWith('asset:img_')) {
-            return require('./imageCropTool.mts').viewChatImage(toolArgs, context);
-        }
-        return executeViewImage(toolArgs, context?.chatFiles || [], { onViewImage: context?.onViewImage || null });
+/**
+ * Whether view_image names a picture from Documents among the chat's files.
+ * @param {{ name?: unknown } | null | undefined} toolArgs
+ * @param {{ chatFiles?: import('../documents/chatFiles.mts').ChatFile[] } | null | undefined} context
+ */
+function isLibraryPicture(toolArgs, context) {
+    const { findFile } = require('../documents/chatFiles.mts');
+    const file = typeof toolArgs?.name === 'string' ? findFile(context?.chatFiles || [], toolArgs.name) : null;
+    return !!file && file.kind === 'image' && require('../documents/libraryFileSource.mts').isLibraryFileKey(file.storageKey);
+}
+
+/**
+ * view_image. An image asset, and a picture from Documents (its sealed version opened for this turn, never signed
+ * into a link; for the person who asked), are read as bytes; any other file of the chat is signed.
+ * @param {{ name?: unknown } | null | undefined} toolArgs
+ * @param {{ chatFiles?: import('../documents/chatFiles.mts').ChatFile[], userId?: string | null, askerUserId?: string | null, onViewImage?: ((part: import('../documents/chatFiles.mts').ImagePart, name: string) => void) | null } | null | undefined} context
+ */
+function executeViewImageTool(toolArgs, context) {
+    const { executeViewImage } = require('../documents/chatFiles.mts');
+    if (typeof toolArgs?.name === 'string' && toolArgs.name.trim().startsWith('asset:img_')) {
+        return require('./imageCropTool.mts').viewChatImage(toolArgs, context);
     }
+    if (isLibraryPicture(toolArgs, context)) {
+        return require('./imageCropTool.mts').viewChatImage(toolArgs, { ...context, userId: context?.askerUserId ?? context?.userId ?? null });
+    }
+    return executeViewImage(toolArgs, context?.chatFiles || [], { onViewImage: context?.onViewImage || null });
+}
+
+async function executeChatFileTool(toolName, toolArgs, context) {
+    const { VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
+    if (toolName === VIEW_IMAGE_TOOL_NAME) return executeViewImageTool(toolArgs, context);
     const { executeReadFile } = require('../documents/chatFileRead.mts');
-    return await executeReadFile(toolArgs, context?.chatFiles || []);
+    const { libraryVersionsOf } = require('../documents/libraryFileSource.mts');
+    // This turn's new versions of Documents files are read too: a file changed a moment ago reads as it is now.
+    const files = [...(context?.chatFiles || []), ...libraryVersionsOf(context?.officeFiles?.versions)];
+    // A file from Documents opens for the person who asked (an agent's lent identity decides no access).
+    return await executeReadFile(toolArgs, files, { userId: context?.askerUserId ?? context?.userId ?? null });
 }
 
 // ─── view_file_pages / extract_file_images (pages and pictures of a file of this conversation) ────

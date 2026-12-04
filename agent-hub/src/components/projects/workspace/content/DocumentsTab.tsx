@@ -1,22 +1,22 @@
-// Documents tab of the project workspace: the documents filed in the project
-// (a dot on the ones somebody else changed since the reader looked), "New
-// document" straight into it (the same "Start a document" gallery as the
-// Studio: every document type, a notebook, a spreadsheet, the starters and the
-// reader's own templates), "Add existing" from the caller's own, and the
-// document itself opened in place (sub = document id).
+// Documents tab of the project workspace, on the Documents page's own pieces: the search, list or grid (the same
+// remembered choice, the list until the reader chooses), the one "New" menu (upload a file into the project, from a
+// template, an existing document or notebook moved in, start empty as Word, Excel, PowerPoint, PDF or a notebook), the
+// type chips, and the rows (a dot on the ones somebody else changed since the reader looked). The document itself
+// opens in place (sub = document id).
 
-import { AlertTriangle, FilePlus2, FileUp, FolderInput, LayoutGrid, List } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { AlertTriangle, LayoutGrid, List } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { useCreateProjectDocument, useCreateProjectNotebook, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook } from '@/api/queries/projectContent';
 import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
-import StarterGallery, { type NewChoice } from '@/pages/documents/library/StarterGallery';
+import StarterGallery, { type NewChoice, type RealFileKind } from '@/pages/documents/library/StarterGallery';
+import { useStartNewFile } from '@/pages/documents/overview/newFile';
 import ImportDropArea from '@/pages/documents/library/ImportDropArea';
-import { useLibraryLayout, type LibraryLayout } from '@/pages/documents/library/LibraryControls';
-import { Menu } from '@/ui/Menu';
+import NewMenu, { type NewAction } from '@/pages/documents/overview/NewMenu';
+import { useOverviewLayout, type OverviewLayout } from '@/pages/documents/overview/useOverviewFilters';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { projectErrorText } from '../projectErrorText';
-import { Notice, PrimaryButton, ViewerNote, WorkspaceColumn } from '../workspaceUi';
+import { Notice, ViewerNote, WorkspaceColumn } from '../workspaceUi';
 import SectionToolbar from '../SectionToolbar';
 import type { RowItem } from '../../frame/ProjectItemRows';
 import { useItemPin } from '../../frame/useItemPin';
@@ -24,8 +24,9 @@ import ItemViewers from '../ItemViewers';
 import { backToLibrary } from './libraryOrigin';
 import DocumentPane from '@/pages/documents/project/DocumentPane';
 import DocumentsBody from '@/pages/documents/project/DocumentsBody';
-import { KindFilter, kindOfDoc, kindsPresent, type DocKind } from './documentKinds';
-import { useProjectDocumentMenu, useProjectImport } from '@/pages/documents/project/useProjectDocuments';
+import { familyOfRow, FAMILIES, type Family } from '@/pages/documents/overview/families';
+import { TypeChips } from '@/pages/documents/overview/OverviewToolbar';
+import { useProjectDocumentMenu, useProjectFiles } from '@/pages/documents/project/useProjectDocuments';
 import DocumentFolderBar from './DocumentFolderBar';
 import { DocumentPicker, NotebookPicker } from './pickers';
 import { useDocumentFolderView } from './useDocumentFolderView';
@@ -34,6 +35,9 @@ import { useMemberNames } from './useContentActions';
 import { useProjectUnread } from '../useProjectUnread';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
+
+/** What "Add a file" offers: the Word, Excel, PowerPoint and PDF files and the pictures the library keeps. */
+const PROJECT_FILE_ACCEPT = '.docx,.xlsx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.gif';
 
 /** What a choice in the gallery files into the project; a notebook is made elsewhere. */
 function documentVars(choice: Exclude<NewChoice, { type: 'notebook' }>, t: Translate, locale: string): NewDocumentVars {
@@ -66,8 +70,10 @@ function useDocumentCreate(projectId: string, onCreated: (doc: ProjectDocument) 
         }
         create.mutate(documentVars(choice, t, locale), { onSuccess: onCreated });
     };
+    // A real file, made with Bee in a chat in this project (Documents' "New" → Word, Excel, PowerPoint, PDF).
+    const startFile = useStartNewFile();
     return {
-        choose, busy: create.isPending || createNotebook.isPending,
+        choose, realFile: (kind: RealFileKind) => { void startFile(kind, { projectId }); }, busy: create.isPending || createNotebook.isPending,
         error: failure ? projectErrorText(t, failure) : null,
         reset: () => { create.reset(); createNotebook.reset(); },
     };
@@ -90,9 +96,19 @@ function FolderSection({ folders, total, canEdit }: { folders: FolderView; total
     );
 }
 
-/** Documents and notebooks as the standard rows, filtered by kind and search. */
+/** The type chip a project document answers to: a file by its own family, a Bee Flow kind by what it downloads as. */
+const familyOfDoc = (d: ProjectDocument): Family => familyOfRow({ docType: d.docType || 'document', file: d.file });
+
+/** "Add a file": the hidden file field and the files it keeps in the project. */
+function useFileInput(projectId: string, documents: readonly ProjectDocument[]) {
+    const files = useProjectFiles(projectId, documents);
+    const fileInput = useRef<HTMLInputElement>(null);
+    return { files, fileInput };
+}
+
+/** Documents and notebooks as the standard rows, filtered by type and search. */
 function useDocumentRows({ projectId, documents, notebooks, kind, search, role, me, folders, isUnread }: {
-    projectId: string; documents: ProjectDocument[]; notebooks: ProjectNotebook[]; kind: DocKind; search: string; role: ContentTabProps['role'];
+    projectId: string; documents: ProjectDocument[]; notebooks: ProjectNotebook[]; kind: Family | null; search: string; role: ContentTabProps['role'];
     me: string | null; folders: FolderView; isUnread: (id: string) => boolean;
 }): RowItem[] {
     const { t } = useTranslation();
@@ -107,7 +123,7 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
         return name ? t('documents.library.edited_by', 'edited by {name}', { name }) : '';
     };
     const docs: RowItem[] = kind === 'notebook' ? [] : documents
-        .filter((d) => (kind === 'all' || kindOfDoc(d) === kind) && match(d.name || ''))
+        .filter((d) => (kind === null || familyOfDoc(d) === kind) && match(d.name || ''))
         .map((d) => ({
             id: d.id, kind: 'document', title: d.name, docType: d.docType,
             details: [ownerName(d.userId), editedBy(d)], at: d.updatedAt || d.createdAt || null,
@@ -115,7 +131,7 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
             trailing: <ItemViewers type="document" id={d.id} />,
         }));
     // Folders hold documents only: a folder view lists no notebooks.
-    const nbs: RowItem[] = (kind === 'all' || kind === 'notebook') && !folders.current ? notebooks
+    const nbs: RowItem[] = (kind === null || kind === 'notebook') && !folders.current ? notebooks
         .filter((n) => match(n.name || ''))
         .map((n) => ({
             id: n.id, kind: 'notebook', title: n.name || t('documents.notebook.untitled', 'Untitled notebook'),
@@ -124,27 +140,23 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
     return [...docs, ...nbs];
 }
 
-function AddButtons({ notebooks, onPick, onImport }: { notebooks: boolean; onPick: (kind: 'document' | 'notebook') => void; onImport: () => void }) {
+/** List or grid: the same control and the same remembered choice as on the Documents page. */
+function LayoutChoice({ value, onChange }: { value: OverviewLayout; onChange: (next: OverviewLayout) => void }) {
     const { t } = useTranslation();
     return (
-        // One quiet menu beside "New document": two more buttons in two more styles made the row a toolbar of its own.
-        <span data-testid="documents-add-existing">
-            <Menu label={t('documents_library.project.add_menu', 'Add existing')} icon={FolderInput} button={{ variant: 'secondary', size: 'sm' }} items={[
-                { id: 'move-document', label: t('project_frame.move.existing_document', 'Move an existing document here'), icon: FolderInput, onSelect: () => onPick('document') },
-                ...(notebooks ? [{ id: 'move-notebook', label: t('project_frame.move.existing_notebook', 'Move a notebook here'), icon: FolderInput, onSelect: () => onPick('notebook') }] : []),
-                { id: 'import', label: t('documents_library.import.menu', 'Import a Word or PDF file'), icon: FileUp, onSelect: onImport },
-            ]} />
-        </span>
+        <SegmentedControl iconOnly className="shrink-0" label={t('documents_overview.view', 'Show as')} value={value} onChange={onChange}
+            options={[{ id: 'list', label: t('documents_overview.view_list', 'List'), icon: List }, { id: 'grid', label: t('documents_overview.view_grid', 'Grid'), icon: LayoutGrid }]} />
     );
 }
 
-/** Cards or rows: the same choice as in the library (and kept with it). */
-function LayoutChoice({ value, onChange }: { value: LibraryLayout; onChange: (next: LibraryLayout) => void }) {
-    const { t } = useTranslation();
-    return (
-        <SegmentedControl iconOnly className="shrink-0" label={t('doc_library.layout', 'Show as')} value={value} onChange={onChange}
-            options={[{ id: 'grid', label: t('doc_library.layout_grid', 'Cards'), icon: LayoutGrid }, { id: 'list', label: t('doc_library.layout_list', 'List'), icon: List }]} />
-    );
+/** What a choice in "New" does in a project: everything lands in the project. */
+function runNew(action: NewAction, go: { upload: () => void; gallery: () => void; pick: (kind: 'document' | 'notebook') => void; realFile: (kind: RealFileKind) => void; notebook: () => void }): void {
+    if (action === 'upload') go.upload();
+    else if (action === 'template') go.gallery();
+    else if (action === 'existing') go.pick('document');
+    else if (action === 'existing-notebook') go.pick('notebook');
+    else if (action === 'notebook') go.notebook();
+    else if (action !== 'folder') go.realFile(action);
 }
 
 const pickerFromIntent = (canEdit: boolean, intent: ContentTabProps['intent']): 'document' | null => (canEdit && intent === 'add' ? 'document' : null);
@@ -176,10 +188,10 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const notebooksOn = notebooksEnabled !== false;
     const me = currentUser?.id || null;
     const [search, setSearch] = useState('');
-    const [kind, setKind] = useState<DocKind>('all');
+    const [kind, setKind] = useState<Family | null>(null);
     const [createOpen, setCreateOpen] = useState(() => canEdit && intent === 'create');
     const [picker, setPicker] = useState<'document' | 'notebook' | null>(() => pickerFromIntent(canEdit, intent));
-    const [layout, setLayout] = useLibraryLayout();
+    const [layout, setLayout] = useOverviewLayout();
     const section = useProjectSection<ProjectDocument>(projectId, 'documents');
     const unread = useProjectUnread(projectId);
     const pin = useItemPin(projectId, role);
@@ -196,7 +208,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const total = items.length + notebooks.length;
     const open = (r: RowItem) => openRow(r, notebooksOn, onOpenSub, onOpenTab);
     const documents = useProjectDocumentMenu({ projectId, projectName: project.name, role, me, documents: items, notebooks, pin, onOpen: open, onOpenSub });
-    const importer = useProjectImport(projectId, onOpenSub);
+    const { files, fileInput } = useFileInput(projectId, items);
     // The empty list has its own "New document": one button that says it, not two.
     const empty = section.status === 'ok' && total === 0;
 
@@ -208,29 +220,34 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 headed={!inLibrary}
                 count={null}
                 search={search} onSearch={total === 0 ? undefined : setSearch}
-                searchLabel={t('find.filter.documents', 'Filter documents')}
-                primary={canEdit && !empty && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
-                extras={canEdit && <AddButtons notebooks={notebooksOn} onPick={setPicker} onImport={importer.pick} />}
-                filters={total > 0 && (
-                    <>
-                        <KindFilter value={kind} onChange={setKind} present={kindsPresent(items, notebooks)} />
-                        <LayoutChoice value={layout} onChange={setLayout} />
-                    </>
-                )}
+                searchLabel={t('documents_overview.search.label_name', 'Search by name')}
+                primary={canEdit && !empty && <NewMenu notebooks={notebooksOn} existing existingNotebook={notebooksOn} busy={create.busy} onChoose={(action) => runNew(action, {
+                    upload: () => fileInput.current?.click(), gallery: openCreate, pick: setPicker, realFile: create.realFile,
+                    notebook: () => create.choose({ type: 'notebook' }),
+                })} />}
+                filters={total > 0 && <LayoutChoice value={layout} onChange={setLayout} />}
             />
+            {total > 0 && <TypeChips f={{ family: kind, setFamily: setKind }} families={FAMILIES.filter((x) => x !== 'notebook' || notebooksOn)} />}
             {items.length > 0 && <FolderSection folders={folders} total={items.length} canEdit={canEdit} />}
             {!canEdit && <ViewerNote archived={!!project.archivedAt}>{t('project_content.documents_viewer_note', 'You can read the documents in this project. Ask the owner for editor access to add or change them.')}</ViewerNote>}
-            <ImportDropArea importer={importer} enabled={canEdit}>
-                <DocumentsBody status={section.status} total={total} rows={rows} filtered={!!search.trim() || kind !== 'all'} onRetry={section.refetch}
+            <input ref={fileInput} type="file" multiple accept={PROJECT_FILE_ACCEPT} className="hidden" tabIndex={-1} data-testid="project-add-file-input"
+                aria-label={t('documents_overview.project.add_file', 'Add a file')}
+                onChange={(e) => { const chosen = Array.from(e.target.files ?? []); e.target.value = ''; void files.add(chosen); }} />
+            <ImportDropArea enabled={canEdit} onDropFiles={(dropped) => { void files.add(dropped); }}
+                dropText={t('documents_overview.project.drop', 'Drop files to keep them in this project')}>
+                <DocumentsBody status={section.status} total={total} rows={rows} filtered={!!search.trim() || kind !== null} onRetry={section.refetch}
                     onCreate={canEdit ? openCreate : null} onOpen={open} menuOf={documents.menuOf} pin={pin} layout={layout}
-                    onClear={() => { setSearch(''); setKind('all'); }} />
+                    onClear={() => { setSearch(''); setKind(null); }}
+                    list={{ projectId, me, documents: items, notebooks, onOpenSub }} />
             </ImportDropArea>
             <StarterGallery
                 open={createOpen} busy={create.busy} error={create.error}
+                onRealFile={(kind) => { setCreateOpen(false); create.realFile(kind); }}
                 notebooks={notebooksOn} spreadsheets={mine.data?.spreadsheets === true} templates={mine.data?.templates}
-                onChoose={create.choose} onClose={() => setCreateOpen(false)} onImportFile={() => { setCreateOpen(false); importer.pick(); }}
+                onChoose={create.choose} onClose={() => setCreateOpen(false)}
             />
             <Pickers projectId={projectId} me={me} picker={picker} items={[...items, ...notebooks]} onClose={() => setPicker(null)} />
+            {files.question}
             {documents.dialogs}
         </WorkspaceColumn>
     );

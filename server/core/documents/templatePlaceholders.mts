@@ -10,8 +10,11 @@
  * gets one row of such labels, and what is still open (a required value, a
  * section whose rule has no answer yet) does not block the file.
  *
- * Only the editor's download of a template asks for this. A document keeps
- * refusing (the editor explains and opens "Fill in & preview"), and an
+ * The editor's download of a template asks for this, and the Documents
+ * viewer's download of a document (`placeholders=1`: the viewer shows the
+ * document with its gaps as labels, so the file it gives is that one). The
+ * editor's download of a document keeps refusing (it explains and opens
+ * "Fill in & preview"), and an
  * automation or an app filling a template with a run's data keeps refusing a
  * missing required value: an invoice with "[Customer name]" on it must never
  * be sent.
@@ -36,6 +39,17 @@ const contract = () => nodeRequire('./documentContract') as {
 const template = () => nodeRequire('./documentTemplate') as {
     listPlaceholders: (body: string) => Array<{ key: string; kind: 'value' | 'list' | 'condition' }>;
 };
+
+/** The download routes' `placeholders` (routes/studioDocuments.js GET /:id/pdf, /:id/pptx). */
+export const DOWNLOAD_PLACEHOLDERS = 'placeholders is 1 to print a value nobody gave as its label in brackets.';
+
+/**
+ * Whether a download prints open values as [Label]: a template always (it keeps no sample values), a document when
+ * the reader asked (placeholders=1: the Documents viewer shows it that way).
+ */
+export function printsGaps(req: { query?: Record<string, unknown> } | null | undefined, doc: { kind?: unknown }): boolean {
+    return doc.kind === 'template' || req?.query?.placeholders === '1';
+}
 
 /** What a missing value prints as: its label in brackets. */
 export function placeholderText(field: Field): string {

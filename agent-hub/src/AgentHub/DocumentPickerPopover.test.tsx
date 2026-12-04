@@ -14,14 +14,15 @@ const DOCS = [
     { id: 'd2', name: 'Budget', docType: 'sheet' },
 ];
 
-function setup() {
+function setup(withFiles = false) {
     const onClose = vi.fn();
     const onSelect = vi.fn();
+    const onPickFile = vi.fn();
     render(
-        <DocumentPickerPopover anchorRef={{ current: null }} open onClose={onClose} onSelect={onSelect} />,
+        <DocumentPickerPopover anchorRef={{ current: null }} open onClose={onClose} onSelect={onSelect} onPickFile={withFiles ? onPickFile : undefined} />,
         { wrapper: queryWrapper() },
     );
-    return { onClose, onSelect };
+    return { onClose, onSelect, onPickFile };
 }
 
 beforeEach(() => { get.mockResolvedValue({ documents: DOCS }); post.mockResolvedValue({ document: { id: 'new1' } }); });
@@ -37,6 +38,42 @@ describe('DocumentPickerPopover', () => {
         expect(get).toHaveBeenCalledWith('/api/studio-documents', expect.objectContaining({
             query: { kind: 'document', sort: 'updated', limit: 50 },
         }));
+    });
+
+    it('beside the chat it is Documents itself: its files too, found by name, in the words and glyphs of the Documents page', async () => {
+        get.mockResolvedValue({ documents: [
+            { id: 'f1', name: 'Geschiedenis-van-AI.pptx', docType: 'file', file: { family: 'powerpoint', format: 'pptx', version: 9, size: 1 }, updatedAt: new Date().toISOString() },
+            { id: 'f2', name: 'logo.png', docType: 'file', file: { family: 'picture', format: 'png', version: 1, size: 1 } },
+            { id: 'd1', name: 'Plan', docType: 'page' },
+        ] });
+        const user = userEvent.setup();
+        const { onPickFile, onSelect, onClose } = setup(true);
+        expect(await screen.findByTitle('Geschiedenis-van-AI.pptx')).toBeTruthy();
+        expect(screen.getByRole('dialog', { name: 'From Documents' })).toBeTruthy();
+        expect(screen.getByText(/^PowerPoint · today \d/)).toBeTruthy();
+        expect(screen.getByText('Picture')).toBeTruthy();
+        expect(screen.getByText('Bee Flow text')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'New page' })).toBeNull();
+        expect(get).toHaveBeenCalledWith('/api/studio-documents', expect.objectContaining({
+            query: { kind: 'document', files: '1', sort: 'updated', limit: 50 },
+        }));
+        await user.type(screen.getByRole('textbox', { name: 'Search by name' }), 'logo');
+        await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/studio-documents', expect.objectContaining({
+            query: { kind: 'document', files: '1', sort: 'updated', limit: 50, query: 'logo' },
+        })));
+        await user.click(screen.getByTitle('logo.png'));
+        expect(onPickFile).toHaveBeenCalledWith(expect.objectContaining({ id: 'f2', name: 'logo.png' }));
+        expect(onSelect).not.toHaveBeenCalled();
+        expect(onClose).toHaveBeenCalled();
+    });
+
+    it('a search that finds nothing says so with the search', async () => {
+        const user = userEvent.setup();
+        setup(true);
+        await screen.findByText('Plan');
+        get.mockResolvedValue({ documents: [] });
+        await user.type(screen.getByRole('textbox'), 'zzz');
+        expect(await screen.findByText('Nothing found for ‘zzz’.')).toBeTruthy();
     });
 
     it('searches with a query param', async () => {
@@ -61,18 +98,9 @@ describe('DocumentPickerPopover', () => {
         get.mockResolvedValue({ documents: [{ id: 'nb1', name: 'Regulations', docType: 'notebook' }] });
         const user = userEvent.setup();
         const { onSelect, onClose } = setup();
-        await user.click(await screen.findByText('Regulations'));
+        await user.click(await screen.findByTitle('Regulations'));
         expect(onSelect).toHaveBeenCalledWith('notebook/nb1');
         expect(onClose).toHaveBeenCalled();
-    });
-
-    it('New page creates a page and opens it', async () => {
-        const user = userEvent.setup();
-        const { onSelect } = setup();
-        await screen.findByText('Plan');
-        await user.click(screen.getByRole('button', { name: 'New page' }));
-        await waitFor(() => expect(onSelect).toHaveBeenCalledWith('new1'));
-        expect(post).toHaveBeenCalledWith('/api/studio-documents', { name: 'Untitled page', docType: 'page', kind: 'document' });
     });
 
     it('Escape closes', async () => {

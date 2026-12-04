@@ -23,7 +23,9 @@ import { useRememberLastChat } from './AgentHub/useHubStartup';
 import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
 import { useSideFileInChat } from './AgentHub/sideFileTurn';
+import { useDropUntouchedFileChats } from './AgentHub/untouchedFileChats';
 import { useProjectsQuery, type Project } from './api/queries/projects';
+import useHandedDocumentProject from './AgentHub/useHandedDocumentProject';
 import { canOpenMeetings } from './authedApp/meetingsAccess';
 import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
@@ -255,6 +257,8 @@ const AgentHub = ({
             : activeProject;
     // A question left unanswered by a reload comes back in the composer, once, in the project it was asked in.
     useRestoredQuestion(user?.id, setChatInput, (projectId) => setActiveProject(projects.find(p => p.id === projectId) ?? { id: projectId } as Project));
+    // "Edit" on a document of a project: its new chat is in that project.
+    useHandedDocumentProject((projectId) => setActiveProject(projects.find(p => p.id === projectId) ?? { id: projectId } as Project));
 
     // The URL is the source of truth for which projects view is open. Keeping
     // these in sync one-way (route → state) means a reload, a deep link and a
@@ -359,7 +363,8 @@ const AgentHub = ({
         lists: { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers },
     });
     // The file beside the chat: follows new versions of the file, closes when another chat opens.
-    useSideFileInChat({ directChatMode, chat: currentDirectConversation, messages, sideFile, others: [showNotebook, showGammaPreview, sidePanelWebpageId, sidePanelDocumentId] });
+    useSideFileInChat({ directChatMode, chat: currentDirectConversation, messages, sideFile, others: [showNotebook, showGammaPreview, sidePanelWebpageId, sidePanelDocumentId],
+        document: { id: sidePanelDocumentId, open: openDocumentInSidePanel }, onScreen: currentPage === 'agents', onChatGone: () => { void loadDirectConversations(); } });
 
 
     useRememberLastChat(selectedAgent?.id ?? null, directChatMode); // for the next device (server)
@@ -460,6 +465,8 @@ const AgentHub = ({
         openAtLatest,
         clearActiveProject: () => setActiveProject(null),
     });
+    // A chat Edit in Documents made for a file and left without a word goes.
+    useDropUntouchedFileChats({ chatId: directChatMode ? currentDirectConversation?.id ?? null : null, onScreen: currentPage === 'agents', messages, drop: handleDeleteDirectConversation });
 
     // ── Project workspace → chat ─────────────────────────────────────────
     // A chat started from a project's composer: the project becomes the chat
@@ -638,6 +645,7 @@ const AgentHub = ({
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,
                         chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
+                        addChatMessage: (m: Record<string, unknown>) => setMessages((prev) => [...prev, m as (typeof prev)[number]]),
                     }}
                 />
                 </Suspense>

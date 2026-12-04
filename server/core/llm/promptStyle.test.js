@@ -41,3 +41,24 @@ test('the reply-language rule follows the latest message and outranks a remember
     assert.ok(s.includes('Active Memory never overrides'));
     assert.strictEqual(buildResponseLanguageRule(), s, 'byte-stable for prompt caching');
 });
+
+test('the reply-language rule covers the lines between tool calls and the names of the app\'s places', () => {
+    const { buildResponseLanguageRule } = require('./promptStyle');
+    const s = buildResponseLanguageRule();
+    assert.ok(s.includes('between tool calls'), 'a line between tool calls is in the user\'s language too');
+    assert.ok(s.includes('Documenten, not Documents'));
+});
+
+test('an answer states the result, never a slip the model made and put right within the turn', () => {
+    const { buildResponseLanguageRule } = require('./promptStyle');
+    const s = buildResponseLanguageRule();
+    assert.match(s, /not how you got there/);
+    assert.match(s, /put right/);
+});
+
+test('Dutch is informal by default and follows the person\'s "u": a person who writes "u" is answered with "u"', () => {
+    const { buildResponseLanguageRule } = require('./promptStyle');
+    const s = buildResponseLanguageRule();
+    assert.match(s, /"je"/);
+    assert.match(s, /writes "u"/);
+});

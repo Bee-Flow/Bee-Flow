@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-256 routes, 143 with a request schema. Back to the [endpoint reference](../reference.md).
+257 routes, 144 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -528,6 +528,7 @@ No request schema.
 | `rowsFrom` | integer |  | min 1; max 1048576 |
 | `rowsTo` | integer |  | min 1; max 1048576 |
 | `refs` | string |  | max length 4000 |
+| `priority` | one of `"interactive"`, `"background"` |  |  |
 
 ### `POST /api/file-previews/drafts`
 
@@ -832,6 +833,16 @@ No request schema.
 | `id` | string | yes | min length 1; max length 64 |
 
 ## `api/me`
+
+### `GET /api/me/files`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `before` | string (date-time) |  | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
 
 ### `GET /api/me/notification-prefs`
 

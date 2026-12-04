@@ -44,15 +44,39 @@ function loadCanvas() {
 
 /** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs') | null} */
 let _pdfjs = null;
-/** The pdf.js module (getDocument, OPS), imported once. */
+/** The pdf.js module (getDocument, OPS), imported once, bound to its own worker code. */
 async function loadPdfjs() {
     if (_pdfjs) return _pdfjs;
-    const mod = await Promise.race([
+    const mod = /** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs')} */ (await Promise.race([
         import('pdfjs-dist/legacy/build/pdf.mjs'),
         new Promise((_, reject) => setTimeout(() => reject(new Error('pdfjs-dist import timed out after 10s')), 10000)),
-    ]);
-    _pdfjs = /** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs')} */ (mod);
+    ]));
+    await bindOwnWorker(mod);
+    _pdfjs = mod;
     return _pdfjs;
+}
+
+/**
+ * On a server pdf.js runs its "worker" on the calling thread, and takes the worker code it finds on
+ * `globalThis.pdfjsWorker` first. The text reader (pdf-parse) brings a pdf.js of another version that puts its own
+ * there, so in a document parse worker that had read a PDF's text every page picture failed ("The API version …
+ * does not match the Worker version …"). pdf.js settles which worker code it uses once, on first use: settle it here
+ * on our own version, then put back what was there, so the text reader keeps its own.
+ * @param {typeof import('pdfjs-dist/legacy/build/pdf.mjs')} mod
+ */
+async function bindOwnWorker(mod) {
+    const holder = /** @type {{ pdfjsWorker?: unknown }} */ (globalThis);
+    const had = Object.hasOwn(holder, 'pdfjsWorker');
+    const before = holder.pdfjsWorker;
+    const own = /** @type {{ WorkerMessageHandler: unknown }} */ (await import('pdfjs-dist/legacy/build/pdf.worker.mjs'));
+    holder.pdfjsWorker = { WorkerMessageHandler: own.WorkerMessageHandler };
+    try {
+        // Reading it settles (and keeps) the worker code pdf.js will use from now on.
+        void (/** @type {{ _setupFakeWorkerGlobal?: unknown }} */ (/** @type {unknown} */ (mod.PDFWorker)))._setupFakeWorkerGlobal;
+    } finally {
+        if (had) holder.pdfjsWorker = before;
+        else delete holder.pdfjsWorker;
+    }
 }
 
 /** The folder pdfjs-dist is installed in (its build files sit two levels down). */
@@ -106,8 +130,46 @@ async function drawPdfPage(page, canvasMod, { scale, region = null, background =
         ctx.fillStyle = background;
         ctx.fillRect(0, 0, width, height);
     }
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    await withOwnCanvasClasses(canvasMod, () => page.render({ canvasContext: ctx, viewport }).promise);
     return { canvas, ctx, width, height };
+}
+
+/** The canvas classes pdf.js draws with from the thread's globals (`new Path2D()` and so on). */
+const CANVAS_CLASSES = /** @type {const} */ (['Path2D', 'DOMMatrix', 'ImageData']);
+/** Draws in progress on this thread, and the classes that sat on it before the first. */
+const ownClasses = { depth: 0, /** @type {Map<string, { had: boolean, value: unknown }>} */ before: new Map() };
+
+/**
+ * pdf.js draws with the Path2D, DOMMatrix and ImageData it finds on the thread's globals, and only puts its own there
+ * when none is. The text reader (pdf-parse) brings another canvas build and puts ITS classes there, and a canvas
+ * refuses a path of another build ("parameter 1 is not of type 'Path2D'"): in a worker that had read a PDF's text,
+ * every page with a clip failed to draw. While a page draws, the classes are those of the canvas it draws on; after
+ * the last draw, what was there before is put back, so the text reader keeps its own.
+ * @template T
+ * @param {Record<string, unknown>} canvasMod
+ * @param {() => Promise<T>} draw
+ * @returns {Promise<T>}
+ */
+async function withOwnCanvasClasses(canvasMod, draw) {
+    const holder = /** @type {Record<string, unknown>} */ (globalThis);
+    if (ownClasses.depth++ === 0) {
+        for (const name of CANVAS_CLASSES) {
+            if (!canvasMod[name]) continue;
+            ownClasses.before.set(name, { had: Object.hasOwn(holder, name), value: holder[name] });
+            holder[name] = canvasMod[name];
+        }
+    }
+    try {
+        return await draw();
+    } finally {
+        if (--ownClasses.depth === 0) {
+            for (const [name, was] of ownClasses.before) {
+                if (was.had) holder[name] = was.value;
+                else delete holder[name];
+            }
+            ownClasses.before.clear();
+        }
+    }
 }
 
 /**

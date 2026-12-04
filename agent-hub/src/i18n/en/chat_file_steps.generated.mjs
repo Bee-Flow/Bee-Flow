@@ -73,4 +73,5 @@ export default {
     "chat_file_steps.steer_selection": "Kept to your selection",
     "chat_file_steps.steer_picture": "Picture left as it was",
     "chat_file_steps.steer_cap": "Limit for this answer reached",
+    "chat_file_steps.placeholder_new_file": "Say what this file should become...",
 };

@@ -142,6 +142,32 @@ const FIXTURES = [
         },
     },
     {
+        // A library file of org B, shared with the whole of org B for editing (document/libraryFiles.mts): its bytes in an
+        // object store in memory. The reader's organisation keeps org A out; the owner reads it (200).
+        kind: 'libraryFile',
+        mount: '/api/studio-documents',
+        router: () => require('../../routes/studioDocuments'),
+        // Its organisation is its owner's (the store reads it from the account row).
+        create: async ({ userId, index }) => {
+            const objects = require('../../stores/document/libraryFileObjects.mts');
+            const memory = require('../libraryFile.testkit').memoryStorage();
+            const real = objects.objectSeams.storage;
+            objects.objectSeams.storage = () => { try { const store = real(); return store.isAvailable() ? store : memory; } catch { return memory; } };
+            const documentStore = require('../../stores/documentStore');
+            await documentStore.initDB();
+            const doc = await documentStore.libraryFiles.addFile({
+                userId, title: `File ${index}.docx`, versions: [{ bytes: Buffer.from('PK matrix file'), format: 'docx', meta: { by: 'upload' } }], origin: { kind: 'upload' },
+            });
+            await require('../../stores/lib/documentSharing').setSharing('document', doc.id, userId, { audience: 'organisation', access: 'edit' });
+            return doc.id;
+        },
+        routes: [
+            'GET /api/studio-documents/:id/file', 'GET /api/studio-documents/:id/file/download', 'POST /api/studio-documents/:id/file/restore',
+            'POST /api/studio-documents/:id/file/convert', 'POST /api/studio-documents/:id/file/chat', 'POST /api/studio-documents/:id/file/versions',
+        ],
+        bodies: { 'POST /api/studio-documents/:id/file/restore': { version: 1 } },
+    },
+    {
         // A library folder of user B: folders are their owner's, so a member of org A renames and deletes nothing.
         kind: 'studioDocumentFolder',
         mount: '/api/studio-documents',

@@ -17,10 +17,20 @@ const PAGE_SIZE = 6;
 const CHIP_LIMIT = 3;
 const ICON_BUTTON = 'p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-40';
 
+/**
+ * The tab the list opens on: who it is shared with already, else the first kind that has anybody in it (an office
+ * without groups opens on its people, not on an empty "Groups (0)").
+ */
+function firstTab(value: Selection, directory: SharingDirectory | undefined): Tab {
+    if (value.sharedGroups.length || value.sharedUserIds.length) return 'selected';
+    return !directory?.groups.length && directory?.users.length ? 'users' : 'groups';
+}
+
 export default function SharingRecipients({ value, directory, loading, pending, empty, toggle, clear }: Props) {
     const { t } = useTranslation();
     const id = useId();
-    const [tab, setTab] = useState<Tab>('groups');
+    // Chosen once, with the directory (the dialog draws the list anew when it arrives).
+    const [tab, setTab] = useState<Tab>(() => firstTab(value, directory));
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(0);
     const { sharedGroups, sharedUserIds } = value;
@@ -105,7 +115,7 @@ function RecipientIcon({ kind }: { kind: Recipient['kind'] }) {
 function RecipientChip({ recipient: p, pending, toggle }: { recipient: Recipient; pending: boolean; toggle: Props['toggle'] }) {
     const { t } = useTranslation();
     return <button type="button" disabled={pending} aria-label={t('documents.sharing.remove', 'Remove {name}', { name: p.name })} onClick={() => toggle(p.field, p.id)}
-        className="flex items-center gap-1.5 max-w-[160px] rounded-full border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-1 text-xs hover:bg-[var(--item-hover-bg)]">
+        className="flex items-center gap-1.5 max-w-full rounded-full border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-1 text-xs hover:bg-[var(--item-hover-bg)]">
         <RecipientIcon kind={p.kind} /><span className="truncate" title={p.name}>{p.name}</span><X size={12} aria-hidden="true" className="shrink-0" />
     </button>;
 }

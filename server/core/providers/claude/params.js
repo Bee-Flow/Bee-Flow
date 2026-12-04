@@ -179,6 +179,8 @@ function applyTools(provider, params, options, choice) {
     if (!options.tools || options.tools.length === 0) return;
     params.tools = provider.normalizeTools(options.tools);
     if (options.toolChoice === "auto") params.tool_choice = { type: "auto" };
+    // "none": the tools stay defined (a history with tool calls needs them) and no call is made.
+    if (options.toolChoice === "none") params.tool_choice = { type: "none" };
     if (choice.unforced) {
         params.tool_choice = { type: "auto" };
         params.system = [...(params.system || []), { type: "text", text: forcedToolInstruction(choice.forcedName) }];

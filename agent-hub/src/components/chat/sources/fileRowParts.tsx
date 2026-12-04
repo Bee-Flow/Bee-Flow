@@ -1,5 +1,6 @@
 // What the Files menu, overview and version badges share: when a version was made, Download of a row, and opening
 // a file or one of its versions.
+import { intlLocale } from '@/hooks/useLocaleFormat';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
 import { openLibraryDocument } from '../MessageItem/openLibraryDocument';
@@ -7,11 +8,12 @@ import { chatFileDownloadPath } from '../MessageItem/chatFileDownload';
 import { openFileBeside } from '../sideFile/sideFileEvents';
 import type { ChatFileRow, FileRowVersion } from './chatFileList';
 
-/** "today 10:42", "yesterday 09:15", "1 Dec 16:20"; '' without a usable time. */
-export function fileWhen(at: string | number | undefined, t: TranslateFn, locale: string, now = new Date()): string {
+/** "today 10:42", "yesterday 09:15", "1 Dec 16:20"; '' without a usable time. Plain English is British English. */
+export function fileWhen(at: string | number | undefined, t: TranslateFn, appLocale: string, now = new Date()): string {
     if (at === undefined || at === '') return '';
     const d = new Date(at);
     if (Number.isNaN(d.getTime())) return '';
+    const locale = intlLocale(appLocale);
     const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const days = Math.round((day(now) - day(d)) / 86_400_000);

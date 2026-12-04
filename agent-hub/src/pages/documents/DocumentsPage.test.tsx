@@ -2,42 +2,65 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/shared/Toast';
+import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { setCurrentUser } from '@/utils/scopedStorage';
-import { testQueryClient, withQueryClient } from '../../test/queryWrapper';
-import { filterChoice, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
-import { jsonResponse, stubRecordingFetch } from '../../test/recordingFetch';
+import type React from 'react';
+import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
+import { filesChat, upload, user, versionCard, answer as answerMessage } from '@/components/chat/sources/chatFiles.fixture';
+import { fileVersionsOf } from '@/components/chat/sideFile/fileVersions';
+import { libraryServer, listMock, rowAction, rowActions, showArchive } from './library/libraryTestKit';
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 
 /**
- * The library: loading, failed and empty are different screens; the list on
- * screen stays while the next page or search loads; totals and a pager;
- * archiving and deleting a folder ask first; the archive has a way back;
- * owner and last editor are named; a new page is one click. The intro names
- * only what this reader can make; the gallery copies one of the reader's own
- * templates; a shared row says "Shared"; categories are added, and cleared
- * only after a confirmation.
+ * The library page: the Documents tab is the overview (its own tests are in overview/DocumentsOverview.test.tsx);
+ * here the page around it: loading, failed and the first visit are different screens; the list on screen stays
+ * while a search loads; "Load more" brings the next page; archiving and deleting a folder ask first; the archive is
+ * a place with a way back; a new text is one choice of "New"; "From a template" copies one of the reader's own
+ * templates; several rows are filed at once; the Templates tab has the Documents toolbar.
  */
 
-const { api, client } = vi.hoisted(() => ({
+const { api, client, search, myFiles } = vi.hoisted(() => ({
+    myFiles: vi.fn(),
     api: {
         listDocumentsPage: vi.fn(), documentRequest: vi.fn(), createDocument: vi.fn(), deleteDocument: vi.fn(),
-        unarchiveDocument: vi.fn(), updateDocument: vi.fn(),
+        unarchiveDocument: vi.fn(), updateDocument: vi.fn(), createSpreadsheet: vi.fn(),
     },
     client: { get: vi.fn() },
+    search: { hits: [] as Array<Record<string, unknown>> },
 }));
 vi.mock('./documentsApi', () => api);
-vi.mock('../../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), apiClient: client, default: client }));
+vi.mock('@/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), apiClient: client, default: client }));
 vi.mock('./DocumentEditor', () => ({ default: ({ documentId, onBack }: { documentId: string; onBack?: () => void }) => <div data-testid="editor-stub">editor {documentId}<button type="button" onClick={onBack}>editor back</button></div> }));
 vi.mock('./HouseStylePanel', () => ({ default: () => <div data-testid="house-style-stub" /> }));
+vi.mock('@/api/queries/shellSearch', () => ({
+    useSearchQuery: (term: string, enabled: boolean) => ({ data: enabled ? { results: { documents: search.hits.filter((h) => String(h.snippet).toLowerCase().includes(term.toLowerCase())) } } : undefined, isFetching: false }),
+}));
+vi.mock('@/api/myFilesApi', () => ({ fetchMyFiles: myFiles }));
+// The chat's file panel is tested with the chat; here it shows the file and version it was given.
+vi.mock('@/components/chat/sideFile/SideFilePanel', () => ({
+    default: ({ state, toolbar, readOnly }: { state: { file: { name: string; version: number | null } | null }; toolbar?: React.ReactNode; readOnly?: boolean }) => (
+        state.file ? <section data-testid="side-file-panel">{state.file.name} v{state.file.version ?? 'newest'} {readOnly ? 'read-only' : ''}{toolbar}</section> : null
+    ),
+}));
+vi.mock('./notebook/detail/NotebookDetail', () => ({ default: ({ notebookId }: { notebookId: string }) => <div data-testid="notebook-stub">notebook {notebookId}</div> }));
 
 const { default: DocumentsPage } = await import('./DocumentsPage');
 
 const row = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: `Doc ${id}`, userId: 'me', docType: 'letter', versionId: `v-${id}`, updatedAt: new Date().toISOString(), ...extra });
 const TEMPLATE = { id: 'tpl-1', name: 'Welcome letter', docType: 'letter', kind: 'template' };
 const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+type Answer = { documents: unknown[]; total: number; people?: Record<string, { name?: string }>; notebooks?: boolean; spreadsheets?: boolean };
+/** The list answers this (the type chips' counts follow from it). */
+const lists = (answer: Answer | ((q: Record<string, unknown>) => Answer | Promise<Answer>)) => api.listDocumentsPage.mockImplementation(listMock(typeof answer === 'function' ? answer : () => answer));
+/** The list requests themselves, not the counts. */
+const listCalls = () => api.listDocumentsPage.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.limit !== 1);
+const lastList = () => listCalls().at(-1);
 
 beforeEach(() => {
     sessionStorage.clear();
     window.history.replaceState(null, '', '/app/documents');
+    search.hits = [];
+    myFiles.mockReset().mockResolvedValue({ conversations: [], window: 100, more: false, before: null });
     for (const fn of Object.values(api)) fn.mockReset();
     client.get.mockReset().mockImplementation(async (path: string) => (path === '/api/studio-documents'
         ? { documents: [TEMPLATE], spreadsheets: false }
@@ -48,27 +71,29 @@ beforeEach(() => {
         if (path === '/tpl-1/duplicate') return { document: { id: 'from-tpl' } };
         return {};
     });
-    api.listDocumentsPage.mockResolvedValue({ documents: [row('a'), row('b', { userId: 'anna', updatedBy: 'ben', docType: 'page' })], total: 2, people: { anna: { name: 'Anna' }, ben: {} } });
+    lists({ documents: [row('a'), row('b', { userId: 'anna', updatedBy: 'ben', docType: 'page' })], total: 2, people: { anna: { name: 'Anna' }, ben: {} } });
 });
 
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 const templatesTab = (u: ReturnType<typeof userEvent.setup>) => u.click(screen.getByRole('tab', { name: 'Templates' }));
-/** Text blocks are a kind of the Templates tab: its chip. */
+/** Text blocks are a chip of the Templates tab. */
 const textBlocks = async (u: ReturnType<typeof userEvent.setup>) => {
     await templatesTab(u);
-    await u.click(within(screen.getByRole('group', { name: 'Templates or text blocks' })).getByRole('button', { name: 'Text blocks' }));
+    await u.click(within(screen.getByRole('radiogroup', { name: 'Type' })).getByRole('radio', { name: /^Text blocks/ }));
 };
+/** The button on a name cut in the middle: its whole name is its title. */
+const nameButton = async (name: string) => (await screen.findAllByTitle(name)).find((el) => el.tagName === 'BUTTON') as HTMLElement;
 
 describe('DocumentsPage: workspace and Studio management', () => {
     it('opens owned and shared documents without offering house-style management', async () => {
         const onDocumentChange = vi.fn();
         render(withQueryClient(<DocumentsPage onDocumentChange={onDocumentChange} user={{ id: 'me', permissions: ['page_chat'] }} />));
         await screen.findByTestId('library-row-a');
-        await userEvent.click(screen.getByRole('button', { name: 'More' }));
-        expect(screen.queryByRole('menuitem', { name: 'House style' })).not.toBeInTheDocument();
-        await userEvent.keyboard('{Escape}');
+        // One button in the header: no menu beside it, so no house style either.
+        expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
         expect(screen.getByTestId('documents-new')).toBeInTheDocument();
         await userEvent.click(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
+        await rowAction(userEvent.setup(), 'Doc b', 'Open in editor');
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor b');
         expect(onDocumentChange).toHaveBeenCalledWith('b');
     });
@@ -76,10 +101,11 @@ describe('DocumentsPage: workspace and Studio management', () => {
     it('comes back from a document to the folder it was opened in', async () => {
         window.history.replaceState(null, '', '/app/documents?folder=f1');
         const onDocumentChange = vi.fn();
-        const client = testQueryClient();
-        const ui = (id: string | null) => withQueryClient(<DocumentsPage initialDocumentId={id} onDocumentChange={onDocumentChange} />, client);
+        const qc = testQueryClient();
+        const ui = (id: string | null) => withQueryClient(<DocumentsPage initialDocumentId={id} onDocumentChange={onDocumentChange} />, qc);
         const view = render(ui(null));
         await screen.findByTestId('library-row-a');
+        expect(lastList()).toMatchObject({ folderId: 'f1' });
         window.history.replaceState(null, '', '/app/documents/a');
         view.rerender(ui('a'));
         await userEvent.click(await screen.findByRole('button', { name: 'editor back' }));
@@ -89,60 +115,66 @@ describe('DocumentsPage: workspace and Studio management', () => {
     it('offers house style in Studio and removes the panel on return to workspace mode', async () => {
         const view = render(withQueryClient(<DocumentsPage mode="studio" />));
         await userEvent.click(await screen.findByRole('button', { name: 'More' }));
-        await userEvent.click(await screen.findByRole('menuitem', { name: 'House style' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'House style' }));
         expect(screen.getByTestId('house-style-stub')).toBeInTheDocument();
         view.rerender(withQueryClient(<DocumentsPage mode="workspace" />));
-        expect(await screen.findByTestId('documents-library')).toBeInTheDocument();
         expect(screen.queryByTestId('house-style-stub')).not.toBeInTheDocument();
+    });
+
+    it('offers no converting import in the page\'s menu: a file is made a text from its own menu', async () => {
+        renderPage();
+        await screen.findByTestId('library-row-a');
+        await userEvent.click(screen.getByTestId('documents-new'));
+        expect(screen.queryByRole('menuitem', { name: /Word or PDF/ })).not.toBeInTheDocument();
     });
 });
 
 describe('DocumentsPage: states', () => {
-    it('shows placeholders while the first page loads, then the rows with owner and last editor', async () => {
-        const first = deferred<unknown>();
-        api.listDocumentsPage.mockReturnValueOnce(first.promise);
+    it('shows skeleton rows while the first page loads, then the rows: what a Bee Flow kind is, and who shared it, never "made by you"', async () => {
+        const first = deferred<Answer>();
+        lists(() => first.promise);
         renderPage();
         expect(screen.getByRole('status', { name: 'Loading documents…' })).toBeInTheDocument();
-        await act(async () => { first.resolve({ documents: [row('a'), row('b', { userId: 'anna', updatedBy: 'ben', docType: 'page' })], total: 2, people: { anna: { name: 'Anna' } } }); });
-        expect(await screen.findByTestId('library-row-a')).toHaveTextContent('Letter');
-        expect(screen.getByTestId('library-row-a')).toHaveTextContent('Private · You');
-        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Page');
-        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Private · Anna');
-        expect(screen.getByTestId('library-row-b')).toHaveTextContent('edited by Former member');
+        await act(async () => { first.resolve({ documents: [row('a'), row('b', { userId: 'anna', docType: 'page' })], total: 2, people: { anna: { name: 'Anna' } } }); });
+        expect(await screen.findByTestId('library-row-a')).toHaveTextContent('Designed document');
+        expect(screen.getByTestId('library-row-a')).toHaveTextContent('Letter');
+        expect(screen.getByTestId('library-row-a')).not.toHaveTextContent('Made by you');
+        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Bee Flow text');
+        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Shared by Anna');
+        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Shared with me');
     });
 
     it('says the list could not be loaded, and tries again', async () => {
-        api.listDocumentsPage.mockRejectedValueOnce(new Error('boom'));
+        let fail = true;
+        lists(() => { if (fail) { fail = false; throw new Error('boom'); } return { documents: [row('a')], total: 1, people: {} }; });
         renderPage();
         expect(await screen.findByRole('alert')).toHaveTextContent('The documents could not be loaded.');
         await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
         expect(await screen.findByTestId('library-row-a')).toBeInTheDocument();
     });
 
-    it('an empty library explains itself and offers to start one', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [], total: 0, people: {} });
+    it('a first visit says what comes here and offers an upload or a template', async () => {
+        lists({ documents: [], total: 0, people: {} });
         renderPage();
-        expect(await screen.findByText('No documents here yet')).toBeInTheDocument();
+        expect(await screen.findByText('No documents yet')).toBeInTheDocument();
+        expect(screen.getByTestId('overview-empty-upload')).toHaveTextContent('Upload a file');
+        expect(screen.getByTestId('overview-empty-template')).toHaveTextContent('From a template');
     });
 
-    it('shows no pager while everything fits on one page', async () => {
+    it('keeps the list on screen while a search loads, and loads the next page with "Load more"', async () => {
+        lists((q) => (q.offset ? { documents: [row('next')], total: 2, people: {} } : { documents: [row('a')], total: 2, people: {} }));
         renderPage();
-        await screen.findByTestId('library-row-a');
-        expect(screen.queryByTestId('documents-pager')).not.toBeInTheDocument();
-    });
-
-    it('keeps the list on screen while a search loads, and pages with a total', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('a')], total: 41, people: {} });
-        renderPage();
-        expect(await screen.findByTestId('documents-pager-range')).toHaveTextContent('1–30 of 41');
-        const next = deferred<unknown>();
-        api.listDocumentsPage.mockReturnValueOnce(next.promise);
         const u = userEvent.setup();
-        await u.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'plan');
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'plan', offset: 0 })));
+        await u.click(await screen.findByTestId('overview-load-more'));
+        expect(await screen.findByTestId('library-row-next')).toBeInTheDocument();
+        expect(lastList()).toMatchObject({ offset: 1, limit: 30 });
+        expect(screen.queryByTestId('overview-load-more')).not.toBeInTheDocument();
+        const next = deferred<Answer>();
+        lists((q) => (q.query ? next.promise : { documents: [row('a')], total: 1, people: {} }));
+        await u.type(screen.getByRole('searchbox', { name: 'Search names and text' }), 'plan');
+        await waitFor(() => expect(lastList()).toMatchObject({ query: 'plan', offset: 0 }));
         expect(screen.getByTestId('library-row-a')).toBeInTheDocument();
-        expect(screen.getByTestId('library-grid')).toHaveAttribute('aria-busy', 'true');
-        await act(async () => { next.resolve({ documents: [row('p')], total: 1, people: {} }); });
+        await act(async () => { next.resolve({ documents: [row('p', { name: 'The plan' })], total: 1, people: {} }); });
         expect(await screen.findByTestId('library-row-p')).toBeInTheDocument();
     });
 });
@@ -162,7 +194,7 @@ describe('DocumentsPage: actions that ask first', () => {
     });
 
     it('archives what others can open only after a confirmation that says they lose it', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('a', { audience: 'organisation' })], total: 1, people: {} });
+        lists({ documents: [row('a', { audience: 'organisation' })], total: 1, people: {} });
         api.deleteDocument.mockResolvedValue(true);
         renderPage();
         const u = userEvent.setup();
@@ -180,13 +212,14 @@ describe('DocumentsPage: actions that ask first', () => {
         expect(await rowActions(userEvent.setup(), 'Doc b')).not.toContain('Archive');
     });
 
-    it('the archive lists what was archived and brings it back', async () => {
+    it('the archive is a place: it lists what was archived and brings it back', async () => {
         api.unarchiveDocument.mockResolvedValue({ id: 'a' });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await showArchive(u);
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1' })));
+        await waitFor(() => expect(lastList()).toMatchObject({ archived: '1' }));
+        expect(lastList()).not.toHaveProperty('kind');
         await rowAction(u, 'Doc a', 'Restore');
         await waitFor(() => expect(api.unarchiveDocument).toHaveBeenCalledWith('a'));
     });
@@ -195,10 +228,10 @@ describe('DocumentsPage: actions that ask first', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        const pending = deferred<unknown>();
-        api.listDocumentsPage.mockImplementation(() => pending.promise);
+        const pending = deferred<Answer>();
+        lists(() => pending.promise);
         await showArchive(u);
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1' })));
+        await waitFor(() => expect(lastList()).toMatchObject({ archived: '1' }));
         expect(screen.queryByTestId('library-row-a')).not.toBeInTheDocument();
         await act(async () => { pending.resolve({ documents: [row('z')], total: 1, people: {} }); });
         expect(await screen.findByTestId('library-row-z')).toBeInTheDocument();
@@ -221,98 +254,6 @@ describe('DocumentsPage: actions that ask first', () => {
         await u.click(within(dialog).getByRole('button', { name: 'Delete folder' }));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/folders/f1', undefined, 'DELETE'));
     });
-});
-
-describe('DocumentsPage: starting one', () => {
-    it('a page is one click from the gallery, and opens straight away', async () => {
-        api.createDocument.mockResolvedValue({ id: 'new-page' });
-        renderPage();
-        const u = userEvent.setup();
-        await u.click(await screen.findByTestId('documents-new'));
-        await u.click(await screen.findByTestId('documents-new-page'));
-        await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ docType: 'page', name: 'Untitled page', kind: 'document' })));
-        expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor new-page');
-    });
-});
-
-describe('DocumentsPage: the archive is one view', () => {
-    it('lists every kind when archived, and labels templates and sections', async () => {
-        renderPage();
-        const u = userEvent.setup();
-        await screen.findByTestId('library-row-a');
-        await templatesTab(u);
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template' })));
-        // The archive is a choice of the Home filter, which the Documents tab has.
-        await openFilter(u);
-        expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
-        await u.keyboard('{Escape}');
-        await u.click(screen.getByRole('tab', { name: 'Documents' }));
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('t', { kind: 'template' }), row('s', { kind: 'section' }), row('d', { kind: 'document' })], total: 3, people: {} });
-        await showArchive(u);
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1' })));
-        expect(api.listDocumentsPage.mock.lastCall?.[0]).not.toHaveProperty('kind');
-        expect(await screen.findByTestId('library-kind-t')).toHaveTextContent('Template');
-        expect(screen.getByTestId('library-kind-s')).toHaveTextContent('Text block');
-        expect(screen.queryByTestId('library-kind-d')).not.toBeInTheDocument();
-    });
-});
-
-describe('DocumentsPage: filing several at once', () => {
-    it('offers a checkbox only on rows the reader owns', async () => {
-        renderPage();
-        await screen.findByTestId('library-row-b');
-        expect(screen.getByRole('checkbox', { name: 'Select Doc a' })).toBeInTheDocument();
-        expect(screen.queryByRole('checkbox', { name: 'Select Doc b' })).not.toBeInTheDocument();
-    });
-
-    it('moves without a revision check, goes on past a refusal and says how many moved', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('a'), row('c')], total: 2, people: {} });
-        api.updateDocument.mockImplementation(async (id: string) => { if (id === 'a') throw new Error('nope'); return {}; });
-        renderPage();
-        const u = userEvent.setup();
-        await u.click(await screen.findByRole('checkbox', { name: 'Select Doc a' }));
-        await u.click(screen.getByRole('checkbox', { name: 'Select Doc c' }));
-        await u.selectOptions(screen.getByRole('combobox', { name: 'Move to folder' }), 'f1');
-        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('c', { folderId: 'f1' }));
-        expect(api.updateDocument).toHaveBeenCalledWith('a', { folderId: 'f1' });
-        expect(await screen.findByRole('alert')).toHaveTextContent('Moved 1 of 2; 1 could not be moved.');
-    });
-});
-
-describe('DocumentsPage: what each row offers', () => {
-    it('offers no copy of a spreadsheet to a reader who may not start spreadsheets', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('s', { docType: 'spreadsheet' }), row('a')], total: 2, people: {}, spreadsheets: false });
-        renderPage();
-        await screen.findByTestId('library-row-s');
-        const u = userEvent.setup();
-        expect(await rowActions(u, 'Doc s')).not.toContain('Make a copy');
-        expect(await rowActions(u, 'Doc a')).toContain('Make a copy');
-    });
-
-    it('offers an organisation admin to archive a team template of someone else', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('t', { userId: 'anna', kind: 'template', visibility: 'team' }), row('p', { userId: 'anna', kind: 'document', visibility: 'team' })], total: 2, people: {} });
-        render(withQueryClient(<DocumentsPage user={{ id: 'me', orgRole: 'org_admin' }} />));
-        await screen.findByTestId('library-row-t');
-        const u = userEvent.setup();
-        expect(await rowActions(u, 'Doc t')).toContain('Archive');
-        expect(await rowActions(u, 'Doc p')).not.toContain('Archive');
-    });
-
-    it('steps back a page when archiving empties the last one', async () => {
-        let archived = false;
-        api.deleteDocument.mockImplementation(async () => { archived = true; return true; });
-        api.listDocumentsPage.mockImplementation(async ({ offset }: { offset: number }) => (offset === 30
-            ? { documents: archived ? [] : [row('z')], total: archived ? 30 : 31, people: {} }
-            : { documents: [row('a')], total: archived ? 30 : 31, people: {} }));
-        renderPage();
-        const u = userEvent.setup();
-        await screen.findByTestId('library-row-a');
-        await u.click(screen.getByTestId('documents-pager-next'));
-        await rowAction(u, 'Doc z', 'Archive');
-        expect(await screen.findByTestId('library-row-a')).toBeInTheDocument();
-        expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }));
-        expect(screen.queryByText('No documents here yet')).not.toBeInTheDocument();
-    });
 
     it('stays in a folder whose delete failed', async () => {
         api.documentRequest.mockImplementation(async (path: string, _data: unknown, method?: string) => {
@@ -327,47 +268,37 @@ describe('DocumentsPage: what each row offers', () => {
         await u.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
         await u.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete folder' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Folder not found');
-        expect(screen.getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true');
-        expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ folderId: 'f1' }));
+        expect(within(screen.getByTestId('overview-places')).getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true');
+        expect(lastList()).toMatchObject({ folderId: 'f1' });
     });
 });
 
-describe('DocumentsPage: the intro names what this reader can make', () => {
-    it('without notebooks and spreadsheets', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [], total: 0, people: {} });
+describe('DocumentsPage: starting one', () => {
+    it('a text starts from "New" → "From a template", and opens straight away', async () => {
+        api.createDocument.mockResolvedValue({ id: 'new-page' });
         renderPage();
-        expect(await screen.findByText('Make pages, customer documents and presentations here, on your own or together.')).toBeInTheDocument();
+        const u = userEvent.setup();
+        await u.click(await screen.findByTestId('documents-new'));
+        expect(screen.queryByTestId('documents-new-page')).not.toBeInTheDocument();
+        await u.click(await screen.findByTestId('documents-new-template'));
+        await u.click(await screen.findByTestId('documents-new-page'));
+        await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ docType: 'page', name: 'Untitled page', kind: 'document' })));
+        expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor new-page');
     });
 
-    it('with notebooks and spreadsheets', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [], total: 0, people: {}, notebooks: true, spreadsheets: true });
-        renderPage();
-        expect(await screen.findByText('Make pages, notebooks, spreadsheets, customer documents and presentations here, on your own or together.')).toBeInTheDocument();
-    });
-
-    it('says nothing above a library that has documents', async () => {
-        renderPage();
-        await screen.findByTestId('library-row-a');
-        expect(screen.queryByTestId('documents-intro')).not.toBeInTheDocument();
-    });
-
-    it('calls the designed type "Customer documents" in the Kind filter, and Pages for a page', async () => {
-        renderPage();
-        await screen.findByTestId('library-row-a');
-        const kind = screen.getByRole('group', { name: 'Kind' });
-        expect(within(kind).getAllByRole('button').map((o) => o.textContent)).toEqual(['All kinds', 'Pages', 'Customer documents', 'Presentations']);
-    });
-});
-
-describe('DocumentsPage: own templates in the gallery', () => {
-    it('offers them, and choosing one copies it into a new document in the open folder', async () => {
+    it('"From a template" offers the reader\'s own templates, the starters and the Bee Flow kinds, and copies one into the open folder', async () => {
         api.updateDocument.mockResolvedValue({});
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await u.click(screen.getByRole('button', { name: 'Customers' }));
         await u.click(screen.getByTestId('documents-new'));
-        await u.click(await screen.findByTestId('documents-new-template-tpl-1'));
+        await u.click(await screen.findByTestId('documents-new-template'));
+        const gallery = await screen.findByTestId('document-gallery');
+        expect(within(gallery).getByTestId('documents-new-page')).toBeInTheDocument();
+        expect(within(gallery).getByTestId('documents-new-designed')).toBeInTheDocument();
+        expect(within(gallery).getByTestId('documents-new-presentation')).toBeInTheDocument();
+        await u.click(await within(gallery).findByTestId('documents-new-template-tpl-1'));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/tpl-1/duplicate', { kind: 'document', name: 'Welcome letter' }));
         expect(api.createDocument).not.toHaveBeenCalled();
         await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('from-tpl', { folderId: 'f1' }));
@@ -389,22 +320,29 @@ describe('DocumentsPage: own templates in the gallery', () => {
     });
 });
 
-describe('DocumentsPage: sharing as the row says it', () => {
-    it('says Shared, not Team, and the filter offers Private, Shared, and who it is shared with', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('s', { visibility: 'team' }), row('p', { visibility: 'private' })], total: 2, people: {} });
+describe('DocumentsPage: filing several at once', () => {
+    it('offers a checkbox only on rows the reader owns', async () => {
         renderPage();
-        expect(await screen.findByTestId('library-row-s')).toHaveTextContent('Shared · You');
-        expect(screen.getByTestId('library-row-s')).not.toHaveTextContent('Team');
-        expect(screen.getByTestId('library-row-p')).not.toHaveTextContent('Shared');
-        const filter = await filterChoice(userEvent.setup(), 'Home');
-        expect(within(filter).getAllByRole('option').map((o) => o.textContent)).toEqual(['Private and shared', 'Private', 'Shared', 'Shared with people', 'Whole organisation', 'Archived']);
-        expect(within(filter).getByRole('option', { name: 'Shared' })).toHaveValue('team');
+        await screen.findByTestId('library-row-b');
+        expect(screen.getByRole('checkbox', { name: 'Select Doc a' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'Select Doc b' })).not.toBeInTheDocument();
     });
-});
 
-describe('DocumentsPage: categories on several at once', () => {
+    it('moves without a revision check, goes on past a refusal and says how many moved', async () => {
+        lists({ documents: [row('a'), row('c')], total: 2, people: {} });
+        api.updateDocument.mockImplementation(async (id: string) => { if (id === 'a') throw new Error('nope'); return {}; });
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(await screen.findByRole('checkbox', { name: 'Select Doc a' }));
+        await u.click(screen.getByRole('checkbox', { name: 'Select Doc c' }));
+        await u.selectOptions(screen.getByRole('combobox', { name: 'Move to folder' }), 'f1');
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('c', { folderId: 'f1' }));
+        expect(api.updateDocument).toHaveBeenCalledWith('a', { folderId: 'f1' });
+        expect(await screen.findByRole('alert')).toHaveTextContent('Moved 1 of 2; 1 could not be moved.');
+    });
+
     it('adds categories to what each row already has', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('a', { categories: ['Legal'] }), row('c')], total: 2, people: {} });
+        lists({ documents: [row('a', { categories: ['Legal'] }), row('c')], total: 2, people: {} });
         api.updateDocument.mockResolvedValue({});
         renderPage();
         const u = userEvent.setup();
@@ -416,19 +354,13 @@ describe('DocumentsPage: categories on several at once', () => {
         expect(api.updateDocument).toHaveBeenCalledWith('c', { categories: ['Sales', 'Q3'] });
     });
 
-    it('does not add an empty list', async () => {
-        renderPage();
-        const u = userEvent.setup();
-        await u.click(await screen.findByRole('checkbox', { name: 'Select Doc a' }));
-        expect(screen.getByRole('button', { name: 'Add categories' })).toBeDisabled();
-    });
-
     it('clears categories only after a confirmation', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [row('a', { categories: ['Legal'] })], total: 1, people: {} });
+        lists({ documents: [row('a', { categories: ['Legal'] })], total: 1, people: {} });
         api.updateDocument.mockResolvedValue({});
         renderPage();
         const u = userEvent.setup();
         await u.click(await screen.findByRole('checkbox', { name: 'Select Doc a' }));
+        expect(screen.getByRole('button', { name: 'Add categories' })).toBeDisabled();
         await u.click(screen.getByRole('button', { name: 'Clear categories' }));
         const dialog = await screen.findByRole('dialog');
         expect(api.updateDocument).not.toHaveBeenCalled();
@@ -440,14 +372,45 @@ describe('DocumentsPage: categories on several at once', () => {
     });
 });
 
+describe('DocumentsPage: what each row offers', () => {
+    it('offers no copy of a spreadsheet to a reader who may not start spreadsheets', async () => {
+        lists({ documents: [row('s', { docType: 'spreadsheet' }), row('a')], total: 2, people: {}, spreadsheets: false });
+        renderPage();
+        await screen.findByTestId('library-row-s');
+        const u = userEvent.setup();
+        expect(await rowActions(u, 'Doc s')).not.toContain('Make a copy');
+        expect(await rowActions(u, 'Doc a')).toContain('Make a copy');
+    });
+
+    it('offers the download its kind exports to, before Archive', async () => {
+        lists({ documents: [row('p', { docType: 'page' }), row('d', { docType: 'presentation' }), row('n', { docType: 'notebook' })], total: 3, people: {} });
+        renderPage();
+        await screen.findByTestId('library-row-p');
+        const u = userEvent.setup();
+        const page = await rowActions(u, 'Doc p');
+        expect(page).toContain('Download as Word');
+        expect(page.indexOf('Download as Word')).toBe(page.indexOf('Archive') - 1);
+        expect(await rowActions(u, 'Doc d')).toContain('Download as PowerPoint');
+        expect((await rowActions(u, 'Doc n')).some((i) => i.startsWith('Download'))).toBe(false);
+    });
+
+    it('says where a row lives in plain words', async () => {
+        lists({ documents: [row('s', { visibility: 'team', audience: 'restricted' }), row('o', { audience: 'organisation' }), row('p', { visibility: 'private' }), row('j', { projectId: 'p1' })], total: 4, people: {} });
+        renderPage();
+        expect(await screen.findByTestId('library-row-s')).toHaveTextContent('Shared with colleagues');
+        expect(screen.getByTestId('library-row-o')).toHaveTextContent('Shared with the office');
+        expect(screen.getByTestId('library-row-p')).toHaveTextContent('Private');
+        expect(screen.getByTestId('library-row-j')).toHaveTextContent('In a project');
+    });
+});
+
 /**
- * The library as a library page (FRONTEND-REDESIGN 5.5, increment 10): two tabs, one toolbar row (a filter field
- * and one Filter button on a phone), no folder column until a folder exists, the Templates tab as a grid of cards
- * in three sections, and "New document" with "From a template" and a way to every template.
+ * The Templates tab with the Documents toolbar: the reader's own templates, the organisation's and the built-ins, filing
+ * own templates together, text blocks as a chip of the tab, and a document made from a template shown in Documents.
  */
 const REDESIGN_STARTERS = [{ id: 'proposal', name: 'Offerte', docType: 'quote', settings: { contract: { parameters: [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }] } } }];
 
-describe('the Documents library page (FRONTEND-REDESIGN 5.5)', () => {
+describe('the Templates tab and filing from a row', () => {
 const folders = { list: [] as Array<{ id: string; name: string; parentId: string | null }> };
 beforeEach(() => {
     // The Word templates come over the typed client (fetch): none here.
@@ -460,63 +423,23 @@ beforeEach(() => {
         if (path.startsWith('/starters')) return { starters: REDESIGN_STARTERS };
         return {};
     });
-    api.listDocumentsPage.mockImplementation(async ({ kind }: { kind?: string }) => (kind === 'template'
-        ? { documents: [row('mine', { kind: 'template' }), row('org', { kind: 'template', userId: 'anna', visibility: 'team' })], total: 2, people: { anna: { name: 'Anna' } } }
+    lists(({ kind }): Answer => (kind === 'template'
+        ? { documents: [row('mine', { kind: 'template', updatedAt: '2026-12-02T10:00:00Z' }), row('org', { kind: 'template', userId: 'anna', visibility: 'team', updatedAt: '2026-12-01T10:00:00Z' })], total: 2, people: { anna: { name: 'Anna' } } }
         : { documents: [row('a')], total: 1, people: {} }));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-
-    it('has one tab level and one toolbar row: the search field, the type chips, cards or list, and one Filter button for Home and sort', async () => {
+    it('makes a folder from New, the one button of the header; it shows under Folders in the places column', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates']);
-        const toolbar = screen.getByTestId('documents-toolbar');
-        expect(within(toolbar).getByRole('searchbox', { name: 'Filter documents' })).toBeInTheDocument();
-        // Home and sort are not in the row: they are behind the one Filter button.
-        // (On a narrow list the kinds are one select instead of the chips.)
-        expect(within(toolbar).getAllByRole('combobox').map((c) => c.getAttribute('aria-label'))).toEqual(['Kind of document']);
-        expect(within(toolbar).getByRole('group', { name: 'Kind' })).toBeInTheDocument();
-        expect(within(toolbar).getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
         const u = userEvent.setup();
-        await u.click(within(toolbar).getByTestId('documents-filter-button'));
-        const drawer = await screen.findByRole('dialog', { name: 'Filter documents' });
-        for (const name of ['Home', 'Sort']) expect(within(drawer).getByRole('combobox', { name })).toBeInTheDocument();
-        await u.selectOptions(within(drawer).getByRole('combobox', { name: 'Home' }), 'private');
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ visibility: 'private' })));
-        await u.click(within(drawer).getByRole('button', { name: 'Show documents' }));
-        expect(screen.getByTestId('documents-filter-button')).toHaveTextContent('Filter (1)');
-    });
-
-    it('shows the documents as cards with a picture, and as rows once the reader chooses List (kept for next time)', async () => {
-        localStorage.clear();
-        setCurrentUser('u-layout');
-        const first = renderPage();
-        await screen.findByTestId('library-row-a');
-        expect(screen.getByTestId('library-grid')).toBeInTheDocument();
-        expect(screen.getByTestId('library-thumb-a')).toBeInTheDocument();
-        await userEvent.setup().click(screen.getByRole('radio', { name: 'List' }));
-        expect(screen.getByTestId('library-list')).toBeInTheDocument();
-        expect(screen.queryByTestId('library-thumb-a')).not.toBeInTheDocument();
-        first.unmount();
-        renderPage();
-        await screen.findByTestId('library-row-a');
-        expect(screen.getByTestId('library-list')).toBeInTheDocument();
-        setCurrentUser(null);
-        localStorage.clear();
-    });
-
-    it('shows the folder column once a folder exists; the first one is made from the header\'s menu', async () => {
-        renderPage();
-        await screen.findByTestId('library-row-a');
-        expect(screen.queryByRole('complementary', { name: 'Folders' })).toBeNull();
-        const u = userEvent.setup();
-        await u.click(screen.getByRole('button', { name: 'More' }));
-        await u.click(await screen.findByRole('menuitem', { name: 'New folder' }));
+        expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+        await u.click(screen.getByTestId('documents-new'));
+        await u.click(within(await screen.findByRole('menu', { name: 'New' })).getByRole('menuitem', { name: 'New folder' }));
         await u.type(screen.getByTestId('documents-new-folder-name'), 'Klanten');
         await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create folder' }));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/folders', { name: 'Klanten', parentId: null }));
-        expect(await screen.findByRole('complementary', { name: 'Folders' })).toHaveTextContent('Klanten');
+        expect(await within(screen.getByTestId('overview-places')).findByRole('button', { name: 'Klanten' })).toBeInTheDocument();
     });
 
     it('files one document from its row menu: a folder and categories in one dialog', async () => {
@@ -525,39 +448,42 @@ afterEach(() => { vi.unstubAllGlobals(); });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await rowAction(u, 'Doc a', 'Folder and categories…');
-        const dialog = await screen.findByRole('dialog');
-        await u.selectOptions(within(dialog).getByTestId('file-row-folder'), 'f1');
+        await rowAction(u, 'Doc a', 'Move to a folder…');
+        const dialog = await screen.findByRole('dialog', { name: 'Move to a folder' });
+        await u.click(within(within(dialog).getByTestId('file-row-folder')).getByRole('radio', { name: 'Klanten' }));
         await u.type(within(dialog).getByTestId('file-row-categories'), 'Sales, Q3');
         await u.click(within(dialog).getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('a', { folderId: 'f1', categories: ['Sales', 'Q3'] }));
     });
 
-    it('sorts the templates by what they make: the reader\'s own, the organisation\'s and then the built-ins make a PDF', async () => {
-        api.createDocument.mockResolvedValue({ id: 'filled' });
+    it('lists the reader\'s own templates, the organisation\'s and then the built-ins; a document made from one shows in Documents with Edit', async () => {
+        api.createDocument.mockResolvedValue({ id: 'filled', name: 'Offerte', docType: 'quote' });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New template');
-        const pdf = await screen.findByRole('region', { name: 'Makes a PDF' });
         // One "New template": the header's, which asks what it should make.
         expect(screen.queryByTestId('templates-new')).toBeNull();
         await u.click(screen.getByTestId('documents-new'));
         expect(await screen.findByTestId('new-template-dialog')).toHaveTextContent('What should the template make?');
         expect(screen.queryByTestId('document-gallery')).toBeNull();
         await u.keyboard('{Escape}');
-        const builtIn = await within(pdf).findByTestId('template-row-builtin:proposal');
-        expect(builtIn).toHaveTextContent('4 fields');
-        const mine = within(pdf).getByTestId('template-row-mine');
-        const org = within(pdf).getByTestId('template-row-org');
+        const builtIn = await screen.findByTestId('template-card-builtin:proposal');
+        expect(builtIn).toHaveTextContent('4 to fill in');
+        const [mine, org] = [screen.getByTestId('template-card-mine'), screen.getByTestId('template-card-org')];
         expect(org).toHaveTextContent('Doc org');
-        // What the reader made comes first, then the organisation's; the built-in examples at the end.
+        // The last changed first, as on Documents; the built-in examples at the end.
         expect(mine.compareDocumentPosition(org) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(org.compareDocumentPosition(builtIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        await u.click(within(builtIn).getByRole('button', { name: 'Use Offerte' }));
-        await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ starterId: 'proposal', kind: 'document' })));
-        expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor filled');
+        await u.click(await nameButton('Offerte'));
+        await u.click(within(await screen.findByTestId('side-file-panel')).getByRole('button', { name: 'Make a document' }));
+        await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ starterId: 'proposal', kind: 'document', name: 'Offerte' })));
+        // Not the editor: Documents, with the new document on the right and "Edit" to let Bee fill it in.
+        await waitFor(() => expect(screen.getByRole('tab', { name: 'Documents' })).toHaveAttribute('aria-selected', 'true'));
+        expect(await screen.findByTestId('file-edit')).toBeInTheDocument();
+        expect(within(screen.getByTestId('side-file-panel')).getByRole('heading', { name: 'Offerte' })).toBeInTheDocument();
+        expect(screen.queryByTestId('editor-stub')).toBeNull();
     });
 
     it('says what a text block is when there are none, with one action', async () => {
@@ -577,10 +503,10 @@ afterEach(() => { vi.unstubAllGlobals(); });
         await screen.findByTestId('library-row-a');
         await textBlocks(u);
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New text block');
-        expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
-        await openFilter(u);
-        expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
-        await u.keyboard('{Escape}');
+        // The toolbar of the templates: no Filter button, and no second "Templates" inside the Templates tab.
+        expect(screen.queryByTestId('documents-filter-button')).not.toBeInTheDocument();
+        expect(within(screen.getByRole('radiogroup', { name: 'Type' })).getByRole('radio', { name: /^Text blocks/ })).toHaveAttribute('aria-checked', 'true');
+        expect(within(screen.getByRole('radiogroup', { name: 'Type' })).queryByRole('radio', { name: /^Templates/ })).not.toBeInTheDocument();
         // Cards or a list, as on the documents.
         expect(screen.getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'section' })));
@@ -595,6 +521,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
+        await u.click(screen.getByRole('radio', { name: 'List' }));
         await screen.findByTestId('template-row-mine');
         expect(screen.queryByRole('checkbox', { name: 'Select Doc org' })).not.toBeInTheDocument();
         await u.click(screen.getByRole('checkbox', { name: 'Select Doc mine' }));
@@ -613,45 +540,368 @@ afterEach(() => { vi.unstubAllGlobals(); });
         expect(screen.getByTestId('library-bulk')).toHaveTextContent('1 selected');
     });
 
-    it('finds a built-in template by its name while filtering, and hides the built-ins under another filter', async () => {
+    it('finds a built-in template by its name in the search, the same search the list of the library gets', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
-        await screen.findByTestId('template-row-builtin:proposal');
-        const field = screen.getByRole('searchbox', { name: 'Filter documents' });
+        await screen.findByTestId('template-card-builtin:proposal');
+        const field = screen.getByRole('searchbox', { name: 'Search names and text' });
         await u.type(field, 'offer');
-        expect(await screen.findByRole('button', { name: 'Use Offerte' })).toBeInTheDocument();
+        expect(await screen.findByTestId('template-card-builtin:proposal')).toBeInTheDocument();
         await u.clear(field);
         await u.type(field, 'invoice');
-        await waitFor(() => expect(screen.queryByTestId('template-row-builtin:proposal')).not.toBeInTheDocument());
-        await u.clear(field);
-        await openFilter(u);
-        await u.type(screen.getByRole('textbox', { name: 'Category' }), 'Legal');
-        await waitFor(() => expect(screen.queryByTestId('template-row-builtin:proposal')).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByTestId('template-card-builtin:proposal')).not.toBeInTheDocument());
+        await waitFor(() => expect(lastList()).toMatchObject({ kind: 'template', query: 'invoice' }));
     });
 
-    it('narrows the templates by folder once a folder exists', async () => {
+    it('sorts the templates from the sort menu; no Filter button, even with folders', async () => {
         folders.list = [{ id: 'f1', name: 'Klanten', parentId: null }];
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        expect(screen.queryByRole('combobox', { name: 'Folder' })).not.toBeInTheDocument();
         await templatesTab(u);
-        await u.selectOptions(await filterChoice(u, 'Folder'), 'f1');
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', folderId: 'f1' })));
-        await u.selectOptions(await filterChoice(u, 'Folder'), 'root');
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', folderId: '' })));
+        await screen.findByTestId('template-card-mine');
+        expect(screen.queryByTestId('documents-filter-button')).not.toBeInTheDocument();
+        await u.click(screen.getAllByRole('button', { name: 'Sort' })[0] as HTMLElement);
+        await u.click(screen.getByRole('menuitemradio', { name: 'Name' }));
+        await waitFor(() => expect(lastList()).toMatchObject({ kind: 'template', sort: 'name' }));
     });
 
-    it('"New document" groups the choices, says "From a template", and leads to every template', async () => {
+});
+
+const today = (hour: number) => { const d = new Date(); d.setHours(hour, 0, 0, 0); return d.toISOString(); };
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+
+const ROWS = [
+    row('text', { name: 'Notulen overleg', docType: 'page', updatedAt: today(10) }),
+    row('sheet', { name: 'Begroting', docType: 'spreadsheet', updatedAt: today(8) }),
+    row('deck', { name: 'Klantavond', docType: 'presentation', updatedAt: daysAgo(30) }),
+    row('quote', { name: 'Offerte groenonderhoud', docType: 'quote', updatedAt: daysAgo(40) }),
+    row('nb', { name: 'Onderzoek', docType: 'notebook', updatedAt: daysAgo(50) }),
+];
+/** The library as the server answers it (libraryTestKit.libraryServer). */
+const serve = (rows: Array<ReturnType<typeof row>>, extra: Record<string, unknown> = {}) => api.listDocumentsPage.mockImplementation(libraryServer(rows, extra));
+
+const chips = () => screen.getByRole('group', { name: 'Type' });
+const rowNames = () => screen.getAllByTestId(/^library-row-/).map((r) => r.getAttribute('data-row-id'));
+
+/**
+ * The Documents overview on the library's own data: type chips by what a row downloads as, with counts; the places;
+ * search in names and text; sort and time groups; list or grid; rows of the same name folded; the "New" menu with
+ * no Bee entry, and "Upload a file" opening a new chat with the file; old kinds opening in their own editors; the
+ * keyboard; and the places as one menu where the column does not fit.
+ */
+describe('the Documents overview', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        setCurrentUser(null);
+        client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
+        api.documentRequest.mockImplementation(async (path: string) => {
+            if (path === '/folders') return { folders: [{ id: 'f1', name: 'Klanten', parentId: null }] };
+            if (path.startsWith('/starters')) return { starters: [] };
+            return {};
+        });
+        serve(ROWS);
+    });
+
+    describe('type chips', () => {
+        it('lists the families by name alone, no counts, and asks the server for no counts', async () => {
+            renderPage();
+            await screen.findByTestId('library-row-text');
+            expect(within(chips()).getAllByRole('button').map((c) => c.textContent)).toEqual(['All', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Pictures', 'Notebooks']);
+            // One count request remains: what this reader may start (notebooks, sheets); none per chip.
+            expect(api.listDocumentsPage.mock.calls.filter((c) => (c[0] as Record<string, unknown>).limit === 1 && (c[0] as Record<string, unknown>).family)).toHaveLength(0);
+            // Colour only in the glyph: no chip, row or badge carries a coloured fill.
+            expect(document.querySelectorAll('[class*="-soft"]')).toHaveLength(0);
+        });
+
+        it('a chip narrows the list to its family, with the row\'s type saying which kind it is', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            await u.click(within(chips()).getByRole('button', { name: /^Excel/ }));
+            await waitFor(() => expect(lastList()).toMatchObject({ family: 'excel', files: '1' }));
+            await waitFor(() => expect(rowNames()).toEqual(['sheet']));
+            expect(screen.getByTestId('library-row-sheet')).toHaveTextContent('Bee Flow sheet');
+            expect(within(chips()).getByRole('button', { name: /^Excel/ })).toHaveAttribute('aria-pressed', 'true');
+        });
+
+        it('every chip is a Tab stop, as in any file app, and Enter chooses it', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            within(chips()).getByRole('button', { name: /^All/ }).focus();
+            await u.tab();
+            expect(within(chips()).getByRole('button', { name: /^Word/ })).toHaveFocus();
+            await u.keyboard('{Enter}');
+            await waitFor(() => expect(lastList()).toMatchObject({ family: 'word' }));
+        });
+    });
+
+    describe('places', () => {
+        it('All, Mine, Shared with me and In projects narrow the list on the server', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            expect(lastList()).not.toHaveProperty('place');
+            for (const [name, place] of [['Mine', 'mine'], ['Shared with me', 'shared'], ['In projects', 'projects']] as const) {
+                await u.click(within(screen.getByTestId('overview-places')).getByRole('radio', { name }));
+                await waitFor(() => expect(lastList()).toMatchObject({ place }));
+            }
+            await u.click(within(screen.getByTestId('overview-places')).getByRole('radio', { name: 'All' }));
+            await waitFor(() => expect(lastList()).not.toHaveProperty('place'));
+        });
+
+        it('where the column does not fit, the places, the folders and the archive are one menu', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            await u.click(within(screen.getByTestId('overview-places-menu')).getByRole('button', { name: 'All' }));
+            const items = screen.getAllByRole('menuitemradio').map((i) => i.textContent);
+            expect(items).toEqual(['All', 'Mine', 'Shared with me', 'In projects', 'Not in a folder', 'Klanten', 'Archive']);
+            await u.click(screen.getByRole('menuitemradio', { name: 'Shared with me' }));
+            await waitFor(() => expect(lastList()).toMatchObject({ place: 'shared' }));
+        });
+    });
+
+    describe('search', () => {
+        it('finds by name and by text, in two groups, with the match bold and underlined', async () => {
+            search.hits = [{ id: 'body', name: 'Werkplan', docType: 'page', snippet: '…de offerte voor het groenonderhoud…', updatedAt: daysAgo(2) }];
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            await u.type(screen.getByRole('searchbox', { name: 'Search names and text' }), 'offerte');
+            await waitFor(() => expect(lastList()).toMatchObject({ query: 'offerte' }));
+            expect(await screen.findByRole('heading', { name: 'In the name' })).toBeInTheDocument();
+            expect(screen.getByRole('heading', { name: 'In the text' })).toBeInTheDocument();
+            expect(screen.getByTestId('overview-search-heading')).toHaveTextContent(/^2 results for ‘offerte’$/);
+            expect(screen.getByTestId('library-row-quote').querySelector('mark')).toHaveTextContent('Offerte');
+            const hit = screen.getByTestId('library-row-text:body');
+            expect(within(hit).getByTestId('snippet-match').querySelector('mark')).toHaveTextContent('offerte');
+            await u.click(within(hit).getByRole('button', { name: 'Werkplan' }));
+            expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor body');
+        });
+
+        it('says when nothing is found, where else to look, and clears the search', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            await u.type(screen.getByRole('searchbox', { name: 'Search names and text' }), 'zzz');
+            expect(await screen.findByText('Nothing found for ‘zzz’.')).toBeInTheDocument();
+            expect(screen.getByText('Looking in a chat? Try Search (Ctrl K).')).toBeInTheDocument();
+            await u.click(screen.getByRole('button', { name: 'Clear the search' }));
+            expect(await screen.findByTestId('library-row-text')).toBeInTheDocument();
+        });
+
+        it('"/" puts the cursor in the search', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            await u.keyboard('/');
+            expect(screen.getByRole('searchbox', { name: 'Search names and text' })).toHaveFocus();
+        });
+    });
+
+    describe('order, period and view', () => {
+        it('groups by Today and Earlier while sorted by date, and drops the groups when sorted by name', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
+            expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument();
+            expect(rowNames()).toEqual(['text', 'sheet', 'deck', 'quote', 'nb']);
+            await u.click(screen.getByRole('button', { name: 'Name' }));
+            await waitFor(() => expect(rowNames()).toEqual(['sheet', 'deck', 'text', 'quote', 'nb']));
+            expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
+        });
+
+        it('a period keeps only what changed in it, and an empty result offers to clear the filters', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            await u.click(screen.getByRole('button', { name: 'Any time' }));
+            await u.click(screen.getByRole('menuitemradio', { name: 'Today' }));
+            expect(rowNames()).toEqual(['text', 'sheet']);
+            await u.click(within(chips()).getByRole('button', { name: /^PowerPoint/ }));
+            expect(await screen.findByText('Nothing here with these filters.')).toBeInTheDocument();
+            await u.click(screen.getByRole('button', { name: 'Clear the filters' }));
+            await waitFor(() => expect(rowNames()).toHaveLength(5));
+        });
+
+        it('opens as a list, shows cards on request, and keeps the choice for next time', async () => {
+            setCurrentUser('u-overview');
+            const first = renderPage();
+            await screen.findByTestId('library-row-text');
+            expect(screen.getByTestId('overview-list')).toBeInTheDocument();
+            await userEvent.setup().click(screen.getByRole('radio', { name: 'Grid' }));
+            expect(screen.getByTestId('overview-grid')).toBeInTheDocument();
+            expect(screen.getAllByTestId('overview-card')).toHaveLength(5);
+            first.unmount();
+            renderPage();
+            expect(await screen.findByTestId('overview-grid')).toBeInTheDocument();
+            setCurrentUser(null);
+        });
+    });
+
+    describe('rows', () => {
+        it('folds rows of the same name under the newest, without touching any of them', async () => {
+            serve([row('new', { name: 'Offerte 2027', updatedAt: today(11) }), row('old', { name: 'Offerte 2027', updatedAt: today(9) }), row('x', { name: 'Brief' })]);
+            renderPage();
+            const u = userEvent.setup();
+            const head = await screen.findByTestId('library-row-new');
+            expect(screen.queryByTestId('library-row-old')).not.toBeInTheDocument();
+            // The wide list says what the count is: a bare "+1" read as if the upload had been merged.
+            const fold = within(head).getByRole('button', { name: '+1 with the same name' });
+            expect(fold).toHaveTextContent(/^\+1 with the same name$/);
+            expect(fold).toHaveAttribute('aria-expanded', 'false');
+            await u.click(fold);
+            const same = within(head).getByTestId('same-name-rows');
+            expect(same).toHaveTextContent('Offerte 2027');
+            await u.click(within(same).getByRole('button', { name: /Offerte 2027/ }));
+            expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor old');
+        });
+
+        it('shows each old kind on the right, and opens it in its own editor from its menu', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await u.click(within(await screen.findByTestId('library-row-text')).getByRole('button', { name: 'Notulen overleg' }));
+            await rowAction(u, 'Notulen overleg', 'Open in editor');
+            expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor text');
+        });
+
+        it('opens a notebook in the notebook workspace', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await u.click(within(await screen.findByTestId('library-row-nb')).getByRole('button', { name: 'Onderzoek' }));
+            expect(await screen.findByTestId('notebook-stub')).toHaveTextContent('notebook nb');
+        });
+
+        it('moves between rows with the arrow keys, and opens the menu with Shift+F10', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            const first = within(await screen.findByTestId('library-row-text')).getByRole('button', { name: 'Notulen overleg' });
+            first.focus();
+            await u.keyboard('{ArrowDown}');
+            expect(within(screen.getByTestId('library-row-sheet')).getByRole('button', { name: 'Begroting' })).toHaveFocus();
+            await u.keyboard('{End}');
+            expect(within(screen.getByTestId('library-row-nb')).getByRole('button', { name: 'Onderzoek' })).toHaveFocus();
+            await u.keyboard('{Shift>}{F10}{/Shift}');
+            expect(await screen.findByRole('menu', { name: 'More actions for Onderzoek' })).toBeInTheDocument();
+            await u.keyboard('{Escape}');
+            first.focus();
+            await u.keyboard('{Enter}');
+            expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
+            await rowAction(u, 'Notulen overleg', 'Open in editor');
+            expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor text');
+        });
+    });
+
+    describe('"New"', () => {
+        it('offers an upload, a template, a folder and starting empty, one line each, and nothing that makes something with Bee', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await u.click(await screen.findByTestId('documents-new'));
+            const menu = await screen.findByRole('menu', { name: 'New' });
+            const items = within(menu).getAllByRole('menuitem');
+            expect(items.map((i) => i.textContent)).toEqual(['Upload a file', 'From a template', 'New folder', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Notebook']);
+            expect(within(menu).queryByRole('menuitem', { name: /make it with bee/i })).not.toBeInTheDocument();
+            expect(within(menu).getByText('Start empty')).toBeInTheDocument();
+        });
+    });
+});
+
+/**
+ * The files of the person's chats in the overview: one row per file with its versions (the chat's own), opened in the
+ * chat's file panel read-only, with one "Edit" that opens that chat at the version shown, or a new chat with the
+ * file for one without a chat; a library copy folded into its file's row; the failure banner and older chats.
+ */
+describe('files from chats', () => {
+    const conversation = (extra: Record<string, unknown> = {}) => ({ id: 'c1', kind: 'direct', title: 'Jaarrekening netjes maken', updatedAt: new Date().toISOString(), projectId: null, messages: filesChat(), ...extra });
+    beforeEach(() => {
+        client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
+        api.documentRequest.mockImplementation(async (path: string) => (path === '/folders' ? { folders: [] } : {}));
+        serve([row('lib', { name: 'Notulen', docType: 'page' })]);
+        myFiles.mockResolvedValue({ conversations: [conversation()], window: 100, more: false, before: null });
+    });
+    const chatRow = (name: string) => screen.getAllByTestId(/^chat-row-/).find((r) => within(r).queryByRole('button', { name })) as HTMLElement;
+
+    it('lists each file once with the versions its chat has, and where it came from in plain text', async () => {
+        renderPage();
+        const offer = await waitFor(() => chatRow('Offerte.docx'));
+        const versions = fileVersionsOf(filesChat(), 'Offerte.docx').filter((v) => v.origin !== 'source');
+        expect(within(offer).getByTestId('file-row-expand')).toHaveTextContent(`${versions.length} versions`);
+        expect(offer).toHaveTextContent('From chat ‘Jaarrekening netjes maken’');
+        expect(within(offer).queryByRole('link', { name: /Jaarrekening/ })).not.toBeInTheDocument();
+        expect(chatRow('Offerte (nieuwe opmaak).pdf').textContent).toMatch(/^(?!.*From chat).*Made from Offerte\.docx/);
+        expect(chatRow('Plan.pptx')).toBeInTheDocument();
+        expect(screen.getAllByTestId(/^picture-row-/)).toHaveLength(2);
+        await userEvent.setup().click(within(offer).getByTestId('file-row-expand'));
+        expect(within(offer).getAllByTestId('timeline-version')).toHaveLength(versions.length);
+    });
+
+    it('shows them under their type chips and leaves them out of Shared with me', async () => {
         renderPage();
         const u = userEvent.setup();
-        await screen.findByTestId('library-row-a');
-        await u.click(screen.getByTestId('documents-new'));
-        const gallery = await screen.findByRole('dialog', { name: 'New document' });
-        expect(within(gallery).getByRole('heading', { name: 'From a template' })).toBeInTheDocument();
-        await u.click(within(gallery).getByTestId('documents-see-templates'));
-        await waitFor(() => expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true'));
+        await waitFor(() => chatRow('Offerte.docx'));
+        await u.click(screen.getByTestId('overview-type-image'));
+        await waitFor(() => expect(screen.queryByTestId(/^chat-row-/)).not.toBeInTheDocument());
+        expect(screen.getAllByTestId(/^picture-row-/)).toHaveLength(2);
+        await u.click(screen.getByTestId('overview-type-all'));
+        await u.click(within(screen.getByTestId('overview-places')).getByRole('radio', { name: 'Shared with me' }));
+        await waitFor(() => expect(screen.queryAllByTestId(/^chat-row-/)).toHaveLength(0));
+    });
+
+    it('opens a version in the chat\'s file panel, read-only, with one "Edit": a new chat with the file, kept in Documents first, never the old chat', async () => {
+        const kept = jsonResponse({ document: { id: 'k1', name: 'Offerte.docx', docType: 'file' }, alreadyInDocuments: true });
+        const calls = stubRecordingFetch((call) => (call.url.includes('/files/from-chat') ? kept : jsonResponse({ conversationId: 'c-new', card: { name: 'Offerte.docx' } }, 201)));
+        renderPage();
+        const u = userEvent.setup();
+        const offer = await waitFor(() => chatRow('Offerte.docx'));
+        await u.click(within(offer).getByTestId('file-row-expand'));
+        await u.click(within(offer).getByRole('button', { name: /^Open version 2 of Offerte.docx/ }));
+        const panel = await screen.findByTestId('side-file-panel');
+        expect(panel).toHaveTextContent(/Offerte\.docx v2 read-only.*From chat ‘Jaarrekening netjes maken’ · Private/);
+        expect(within(panel).getAllByRole('button').filter((b) => /^(edit|ask bee)$/i.test(b.textContent || ''))).toHaveLength(1);
+        await u.click(within(panel).getByRole('button', { name: 'Edit: Offerte.docx' }));
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c-new'));
+        expect(calls.filter((c) => c.method === 'POST').map((c) => c.url.replace(/^.*\/api\/studio-documents/, ''))).toEqual(['/files/from-chat', '/k1/file/chat']);
+        expect(takeFileOpen('c-new')).toMatchObject({ conversationId: 'c-new', name: 'Offerte.docx' });
+        vi.unstubAllGlobals();
+    });
+
+    it('folds the library copy a chat made of a file into that file\'s row', async () => {
+        lists({ documents: [row('copy1', { name: 'Begroting', docType: 'spreadsheet' }), row('lib', { name: 'Notulen', docType: 'page' })], total: 2, people: {} });
+        const built = [user('u1', [], '2026-12-03T09:00:00'), answerMessage('a1', { files: [versionCard('Begroting.xlsx', 1, { source: 'create_spreadsheet', documentId: 'copy1' })] }, '2026-12-03T09:01:00')];
+        myFiles.mockResolvedValue({ conversations: [conversation({ messages: built })], window: 100, more: false, before: null });
+        renderPage();
+        const u = userEvent.setup();
+        const book = await waitFor(() => chatRow('Begroting.xlsx'));
+        expect(screen.queryByTestId('library-row-copy1')).not.toBeInTheDocument();
+        await rowAction(u, 'Begroting.xlsx', 'Also as a Bee Flow sheet');
+        await u.click(await screen.findByTestId('file-edit'));
+        await waitFor(() => expect(window.location.pathname).toBe('/app'));
+    });
+
+    it('says when they could not be loaded, keeps the library rows, and tries again', async () => {
+        myFiles.mockRejectedValueOnce(new Error('boom'));
+        renderPage();
+        const u = userEvent.setup();
+        expect(await screen.findByTestId('chat-files-failed')).toHaveTextContent('Your files from chats could not be loaded.');
+        expect(screen.getByTestId('library-row-lib')).toBeInTheDocument();
+        await u.click(within(screen.getByTestId('chat-files-failed')).getByRole('button', { name: 'Try again' }));
+        await waitFor(() => chatRow('Offerte.docx'));
+    });
+
+    it('reads the files of older chats on request', async () => {
+        myFiles.mockResolvedValueOnce({ conversations: [conversation({ messages: [user('u1', [upload('Nieuw.docx')])] })], window: 1, more: true, before: '2026-12-01T10:00:00.000000Z' });
+        myFiles.mockResolvedValueOnce({ conversations: [conversation({ id: 'c0', messages: [user('u0', [upload('Oud.pdf')])] })], window: 1, more: false, before: null });
+        renderPage();
+        const u = userEvent.setup();
+        await waitFor(() => chatRow('Nieuw.docx'));
+        await u.click(screen.getByTestId('chat-files-older'));
+        await waitFor(() => chatRow('Oud.pdf'));
+        expect(myFiles).toHaveBeenLastCalledWith('2026-12-01T10:00:00.000000Z');
+        expect(screen.queryByTestId('chat-files-older')).not.toBeInTheDocument();
     });
 });

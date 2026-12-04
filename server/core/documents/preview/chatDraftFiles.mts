@@ -112,6 +112,21 @@ export function configDraftIndex(store: ConfigStore = nodeRequire('../../../stor
     };
 }
 
+/** The previews of a swept draft, through ./previewCleanup.mts over the real storage. */
+function realPreviews() {
+    const cleanup = nodeRequire('./previewCleanup.mts') as typeof import('./previewCleanup.mts');
+    return { hash: (key: string) => cleanup.hashOfObject(key), remove: (userId: string, hash: string) => cleanup.removePreviewsOf(userId, [hash]) };
+}
+
+type DraftPreviews = { hash(key: string): Promise<string | null>; remove(userId: string, hash: string): Promise<unknown> };
+
+/** A draft and the previews made of it (./previewCleanup.mts): a draft nobody sent leaves nothing behind. */
+async function removeDraftAndPreviews(on: { store: DraftStorage; previews: DraftPreviews | null }, userId: string, key: string): Promise<void> {
+    const hash = on.previews ? await on.previews.hash(key).catch(() => null) : null;
+    await on.store.deleteFile(key).catch(() => undefined);
+    if (on.previews && hash) await on.previews.remove(userId, hash).catch(() => undefined);
+}
+
 export interface DraftStorage {
     isAvailable: () => boolean;
     deleteFile: (key: string) => Promise<unknown>;
@@ -122,7 +137,10 @@ export interface DraftStorage {
  * @returns how many drafts were deleted
  */
 export async function sweepStaleChatDrafts(
-    { storage, index, now = Date.now(), env = process.env }: { storage?: DraftStorage; index?: DraftIndex; now?: number; env?: Record<string, string | undefined> } = {},
+    { storage, index, now = Date.now(), env = process.env, previews = storage ? null : realPreviews() }: {
+        storage?: DraftStorage; index?: DraftIndex; now?: number; env?: Record<string, string | undefined>;
+        previews?: DraftPreviews | null;
+    } = {},
 ): Promise<number> {
     const ttl = draftTtlMs(env);
     if (ttl <= 0) return 0;
@@ -133,7 +151,7 @@ export async function sweepStaleChatDrafts(
     for (const { userId, keys } of await drafts.all()) {
         for (const key of keys) {
             if ((draftWrittenAt(key) ?? 0) > now - ttl) continue;
-            await store.deleteFile(key).catch(() => undefined);
+            await removeDraftAndPreviews({ store, previews }, userId, key);
             await drafts.remove(userId, key);
             deleted += 1;
         }

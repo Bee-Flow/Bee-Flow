@@ -19,6 +19,7 @@ import {
     DRAFT_MIMES, configDraftIndex, draftExtension, draftKey, draftsPerUser, isDraftOf, type DraftIndex,
 } from '../core/documents/preview/chatDraftFiles.mts';
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
+import { hashOfObject, removePreviewsOf } from '../core/documents/preview/previewCleanup.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
@@ -51,6 +52,9 @@ export interface FilePreviewDraftDeps {
     /** The upload guard: one file, its size, its kind (declared and sniffed). */
     upload: RequestHandler;
     maxPerUser: () => number;
+    /** The previews made of a draft go with it (core/documents/preview/previewCleanup.mts): the hash, read before it goes. */
+    previewHash: (key: string) => Promise<string | null>;
+    removePreviews: (userId: string, hash: string | null) => Promise<unknown>;
 }
 
 const KEY_TEXT = 'file is the storage key of one of your drafts.';
@@ -70,12 +74,20 @@ function defaults(): Omit<FilePreviewDraftDeps, 'requireAuth'> {
         rateLimit: perMinute > 0 ? perUserRateLimit({ windowMs: 60_000, max: perMinute, name: 'chat-draft-files' }) : (_req, _res, next) => next(),
         upload: uploadGuard({ maxBytes: envCap('CHAT_DRAFT_FILE_MAX_BYTES', DEFAULT_DRAFT_MAX_BYTES) || DEFAULT_DRAFT_MAX_BYTES, allow: Object.values(DRAFT_MIMES) }),
         maxPerUser: () => draftsPerUser(),
+        previewHash: (key) => hashOfObject(key),
+        removePreviews: (userId, hash) => removePreviewsOf(userId, [hash]),
     };
 }
 
 export function makeFilePreviewDraftsRouter(over: Partial<FilePreviewDraftDeps> & Pick<FilePreviewDraftDeps, 'requireAuth'>): Router {
     const deps: FilePreviewDraftDeps = { ...defaults(), ...over };
     const router = express.Router();
+    /** A draft and the previews made of it: nothing of a file that was never sent stays behind (an incognito chat's too). */
+    async function removeDraft(userId: string, key: string): Promise<void> {
+        const hash = await deps.previewHash(key).catch(() => null);
+        await deps.storage.deleteFile(key).catch(() => undefined);
+        await deps.removePreviews(userId, hash).catch(() => undefined);
+    }
 
     router.post('/', deps.requireAuth, deps.rateLimit, deps.upload, validate({ body: DraftBody }), async (req: Request, res: Response) => {
         const userId = userIdOf(req);
@@ -86,7 +98,7 @@ export function makeFilePreviewDraftsRouter(over: Partial<FilePreviewDraftDeps> 
         const key = draftKey(userId, extension);
         await deps.storage.uploadFile(key, file.buffer, DRAFT_MIMES[extension] as string);
         const over = await deps.index.add(userId, key, deps.maxPerUser());
-        for (const old of over) await deps.storage.deleteFile(old).catch(() => undefined);
+        for (const old of over) await removeDraft(userId, old);
         res.status(201).json({ file: key });
     });
 
@@ -94,7 +106,7 @@ export function makeFilePreviewDraftsRouter(over: Partial<FilePreviewDraftDeps> 
         const userId = userIdOf(req);
         const key = ownStorageKey((req.query as { file: string }).file, userId);
         if (!key || !isDraftOf(key, userId)) throw new HttpError(404, 'file_not_found', 'File not found');
-        await deps.storage.deleteFile(key).catch(() => undefined);
+        await removeDraft(userId, key);
         await deps.index.remove(userId, key);
         res.status(204).end();
     });

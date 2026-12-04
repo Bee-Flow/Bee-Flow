@@ -53,6 +53,8 @@ export interface ChatFileRow {
     /** Index of the first and the last message that carried the file. */
     first: number;
     last: number;
+    /** The person's library file the newest version is (an upload with the same bytes): Documents lists it as that file. */
+    library?: string;
 }
 
 export interface ChatImageItem {
@@ -61,11 +63,13 @@ export interface ChatImageItem {
     src: string;
     img: GeneratedImage;
     last: number;
+    /** The person's library file this attached picture is (the same bytes). */
+    library?: string;
 }
 
 export interface ChatFileList { rows: ChatFileRow[]; images: ChatImageItem[] }
 
-interface Attachment { name?: unknown; type?: unknown; url?: unknown; content?: unknown; storageKey?: unknown; documentId?: unknown }
+interface Attachment { name?: unknown; type?: unknown; url?: unknown; content?: unknown; storageKey?: unknown; documentId?: unknown; library?: { documentId?: unknown } | null }
 interface Card { name?: unknown; kind?: unknown; url?: unknown; documentId?: unknown; webUrl?: unknown; builtVersion?: unknown; source?: unknown; officeOf?: { name?: unknown; line?: unknown } | null }
 interface Seen { at?: string | number; index: number }
 
@@ -80,6 +84,9 @@ interface Line {
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const lower = (s: string) => s.toLowerCase();
+
+/** The library file an attachment is (the server found the same bytes there), or ''. */
+const libraryOf = (a: Attachment | null | undefined): string => text(a?.library?.documentId);
 
 const isImageAttachment = (a: Attachment) => text(a.type).startsWith('image/');
 const atOf = (msg: ChatMessage): string | number | undefined => (typeof msg.timestamp === 'string' || typeof msg.timestamp === 'number' ? msg.timestamp : undefined);
@@ -112,7 +119,7 @@ function imagesOf(msg: ChatMessage, index: number): ChatImageItem[] {
             if (!a || !isImageAttachment(a)) return;
             const src = resolveUrl(text(a.url)) || text(a.content) || null;
             const item = imageOf(src, { url: text(a.url) || undefined, filename: text(a.name) || undefined, mimeType: text(a.type) }, text(a.name), index, n);
-            if (item) out.push(item);
+            if (item) out.push(libraryOf(a) ? { ...item, library: libraryOf(a) } : item);
         });
         return out;
     }
@@ -196,6 +203,12 @@ function elsewhereOf(card: Card | undefined): Pick<ChatFileRow, 'documentId' | '
     return { ...(documentId ? { documentId } : {}), ...(webUrl ? { webUrl } : {}) };
 }
 
+/** The library file a row is: its newest version is the upload, and the upload has a library file's bytes. */
+function libraryTwinOf(line: Line, versions: readonly FileRowVersion[]): Pick<ChatFileRow, 'library'> {
+    const library = versions[0]?.origin === 'upload' ? libraryOf(line.upload) : '';
+    return library ? { library } : {};
+}
+
 function rowOf(id: string, line: Line, messages: readonly ChatMessage[], ctx: ReturnType<typeof collect>, states: ReadStates): ChatFileRow {
     const all = fileVersionsOf(messages, line.name);
     const source = all.find((v) => v.origin === 'source') ?? null;
@@ -210,6 +223,7 @@ function rowOf(id: string, line: Line, messages: readonly ChatMessage[], ctx: Re
         ...elsewhereOf(last),
         previewable: versions.length > 0 && isPreviewableName(name),
         first: line.first, last: line.last,
+        ...libraryTwinOf(line, versions),
     };
 }
 

@@ -75,7 +75,7 @@ describe('images that went into a deck the same answer built', () => {
             images: images(10),
             files: [{ kind: 'presentation', name: 'History.pptx', slideCount: 9, url: '/api/storage/file/u/p/h.pptx' }],
         })} />);
-        const card = screen.getByText('History.pptx');
+        const card = screen.getByTitle('History.pptx');
         const fold = screen.getByRole('button', { name: /Images used \(10\)/ });
         expect(card.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(fold.getAttribute('aria-expanded')).toBe('false');
@@ -89,5 +89,14 @@ describe('images that went into a deck the same answer built', () => {
         render(<GeneratedMediaBlock setLightboxImage={vi.fn()} msg={message({ images: images(3) })} />);
         expect(screen.getByTestId('image-gallery')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Images used/ })).not.toBeInTheDocument();
+    });
+
+    it('the viewer draws a picture on a solid neutral ground, so a transparent one is not see-through, and its caption on a dark band', async () => {
+        const user = userEvent.setup();
+        render(<GeneratedImages msg={message({ images: images(3) })} setLightboxImage={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Open picture-1.png' }));
+        const viewer = screen.getByRole('dialog');
+        expect(within(viewer).getByRole('img', { name: 'picture-1.png' }).className).toContain('bg-[var(--ui-bg-subtle)]');
+        expect(within(viewer).getByText('picture-1.png').parentElement?.className).toMatch(/bg-black\/\d+/);
     });
 });

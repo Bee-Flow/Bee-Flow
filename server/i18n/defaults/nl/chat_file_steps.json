@@ -66,7 +66,8 @@
     "chat_file_steps.steer_existing_document": "Bestaand document gebruikt",
     "chat_file_steps.steer_selection": "Bij je selectie gebleven",
     "chat_file_steps.steer_picture": "Afbeelding gelaten zoals hij was",
-    "chat_file_steps.steer_cap": "Grens voor dit antwoord bereikt"
+    "chat_file_steps.steer_cap": "Grens voor dit antwoord bereikt",
+    "chat_file_steps.placeholder_new_file": "Zeg wat dit bestand moet worden..."
   },
   "sameAsEnglish": []
 }

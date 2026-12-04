@@ -126,3 +126,23 @@ describe('<ResizableSidePanel layer>', () => {
         }
     });
 });
+
+describe('Tab out of the file panel', () => {
+    it('goes from the panel\'s last control on to the chat\'s message box', async () => {
+        const user = userEvent.setup();
+        render(
+            <div>
+                <div data-chat-composer><textarea aria-label="Message" /><button type="button">Send</button></div>
+                <ResizableSidePanel className="x" layer>
+                    <button type="button">Close</button>
+                    <div role="tablist"><button type="button" role="tab" tabIndex={0}>Sheet1</button><button type="button" role="tab" tabIndex={-1}>Sheet2</button></div>
+                </ResizableSidePanel>
+            </div>,
+        );
+        screen.getByRole('button', { name: 'Close' }).focus();
+        await user.tab();
+        expect(screen.getByRole('tab', { name: 'Sheet1' })).toHaveFocus();
+        await user.tab();
+        expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    });
+});

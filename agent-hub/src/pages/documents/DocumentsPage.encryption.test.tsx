@@ -41,6 +41,7 @@ const start = async () => {
     render(withQueryClient(<DocumentsPage />));
     const u = userEvent.setup();
     await u.click(await screen.findByTestId('documents-new'));
+    await u.click(await screen.findByTestId('documents-new-template'));
     await u.click(await screen.findByRole('button', { name: /Security statement/ }));
     return u;
 };

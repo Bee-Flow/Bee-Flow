@@ -29,9 +29,9 @@ const renderLibrary = () => {
 describe('LibraryTab', () => {
     it('holds the documents and the reference for Bee, each saying what it is for', async () => {
         renderLibrary();
-        expect(screen.getByText('Everything this project works with. Bee can read all of it.')).toBeInTheDocument();
+        expect(screen.queryByText('Everything this project works with. Bee can read all of it.')).not.toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 2, name: 'Documents' })).toBeInTheDocument();
-        expect(screen.getByText(/What you work on together: documents, notebooks and spreadsheets/)).toBeInTheDocument();
+        expect(screen.getByText('What you work on together. Everyone in the project can open it.')).toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 2, name: 'Reference for Bee' })).toBeInTheDocument();
         expect(screen.getByText(/What Bee looks things up in\. Nobody edits these here/)).toBeInTheDocument();
         expect(await screen.findByTestId('project-documents-tab')).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe('LibraryTab', () => {
         expect(screen.queryByTestId('project-reference-section')).toBeNull();
     });
 
-    it('opens a shared document from cards and rows, and returns to the part of the Library it was opened from', async () => {
+    it('shows a shared document from cards and rows, opens it in its editor from its menu, and returns to the part of the Library it was opened from', async () => {
         const doc = { id: 'd1', name: 'Customer portal rollout plan', docType: 'presentation', userId: 'owner', editable: false, projectId: 'p1', bodyHtml: '<p>Launch plan</p>', settings: {} };
         const file = { id: 'f1', name: 'Handbook.pdf', status: 'ready' };
         const api = makeFakeApi({
@@ -72,6 +72,9 @@ describe('LibraryTab', () => {
         ));
 
         await user.click(await screen.findByRole('button', { name: doc.name }));
+        // A click shows it on the right; its editor is in its menu.
+        await user.click((await screen.findAllByRole('button', { name: `More actions for ${doc.name}` }))[0] as HTMLElement);
+        await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
         const editor = await screen.findByTestId('designed-editor', {}, { timeout: 5000 });
         expect(within(editor).getByRole('heading', { name: doc.name })).toBeInTheDocument();
         expect(navigate).toHaveBeenLastCalledWith('documents', doc.id);
@@ -80,15 +83,19 @@ describe('LibraryTab', () => {
         await user.click(within(editor).getByRole('button', { name: 'Library' }));
         const library = await screen.findByTestId('project-library-tab');
         expect(navigate).toHaveBeenLastCalledWith('library', null);
-        expect(within(library).getByRole('radio', { name: 'All' })).toBeChecked();
+        // The Library's own switch, not the type chips' "All".
+        const show = () => screen.getByRole('radiogroup', { name: 'Show' });
+        expect(within(show()).getByRole('radio', { name: 'All' })).toBeChecked();
         await user.click(within(library).getByRole('radio', { name: 'Documents' }));
         await user.click(within(library).getByRole('radio', { name: 'List' }));
         await user.click(await screen.findByRole('button', { name: doc.name }));
+        await user.click((await screen.findAllByRole('button', { name: `More actions for ${doc.name}` }))[0] as HTMLElement);
+        await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
         expect(await screen.findByTestId('designed-editor')).toBeInTheDocument();
 
         await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Library' }));
         expect(navigate).toHaveBeenLastCalledWith('documents', null);
-        await user.click(await screen.findByRole('radio', { name: 'All' }));
+        await user.click(within(await screen.findByRole('radiogroup', { name: 'Show' })).getByRole('radio', { name: 'All' }));
         expect(navigate).toHaveBeenLastCalledWith('library', null);
         await user.click(await screen.findByRole('button', { name: file.name }));
         expect(navigate).toHaveBeenLastCalledWith('knowledge', file.id);

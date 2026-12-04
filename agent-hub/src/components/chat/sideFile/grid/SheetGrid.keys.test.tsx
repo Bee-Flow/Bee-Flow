@@ -85,6 +85,15 @@ describe('SheetGrid keyboard and changes', () => {
         expect(document.querySelector('[data-row="2"][data-col="1"]')).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('Enter with nothing selected asks about the whole file (the chat\'s box takes it), instead of doing nothing', async () => {
+        const user = userEvent.setup();
+        const onAsk = vi.fn();
+        render(<Harness onAsk={onAsk} />);
+        await user.tab();
+        await user.keyboard('{Enter}');
+        expect(onAsk).toHaveBeenCalledTimes(1);
+    });
+
     it('after a change scrolls to the first changed block and outlines the tab of a whole-sheet change', () => {
         const proto = HTMLElement.prototype as unknown as { scrollTo?: unknown };
         const before = proto.scrollTo;

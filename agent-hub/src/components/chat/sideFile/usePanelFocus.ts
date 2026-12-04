@@ -7,20 +7,13 @@
 import { useEffect, useRef } from 'react';
 import type { SideFileState } from '@/AgentHub/useSideFileState';
 import { isPanelShortcut } from './panelShortcut';
-import { focusComposer } from './sideFileEvents';
+import { focusChatBox } from './sideFileEvents';
 import { usePanelLayout } from './panelLayout';
 
 const PANEL = '[data-testid="side-file-panel"]';
 
 /** The chat's message box: the composer takes the focus itself; on the chat's home it is found on the page. */
-function focusChat(): void {
-    focusComposer();
-    requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active && active !== document.body && !active.closest(PANEL)) return;
-        document.querySelector<HTMLTextAreaElement>('[data-testid="chat-input-form"] textarea')?.focus();
-    });
-}
+const focusChat = (): void => focusChatBox(1);
 
 export default function usePanelFocus(state: SideFileState) {
     const headingRef = useRef<HTMLHeadingElement>(null);

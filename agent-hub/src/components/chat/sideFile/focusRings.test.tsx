@@ -27,10 +27,33 @@ describe('focus rings in the file panel', () => {
         expect(slide.className).not.toContain('ring-offset');
     });
 
+    it('the file\'s name is plain text: the focus lands on it when the panel opens, without a ring around it', () => {
+        render(<FileVersionBar name="Offerte.pdf" versions={[1]} shown={1} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
+        const heading = screen.getByRole('heading', { name: 'Offerte.pdf' });
+        expect(heading.tagName).toBe('H2');
+        expect(heading.className).toContain('outline-none');
+        expect(heading.className).not.toMatch(/focus-visible:outline-solid|focus:ring|focus-visible:ring/);
+    });
+
     it('the version arrows keep room around the version label', () => {
         render(<FileVersionBar name="Deck.pptx" versions={[1, 2, 3]} shown={3} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
         const row = screen.getByTestId('file-panel-version').parentElement as HTMLElement;
         expect(row.className).toMatch(/\bgap-1\.5\b/);
+    });
+
+    it('the bar\'s controls draw their ring just inside, so the panel\'s top edge never cuts it off', () => {
+        render(<FileVersionBar name="Deck.pptx" versions={[1, 2, 3]} shown={2} onStep={vi.fn()} downloadUrl="/d" onClose={vi.fn()} />);
+        for (const name of ['Previous version', 'Next version', 'Close']) {
+            const control = screen.getByRole('button', { name });
+            expect(control.className).toContain('focus-visible:-outline-offset-2');
+            expect(control.className.split(' ')).not.toContain('focus-visible:outline-offset-2');
+        }
+    });
+
+    it('an arrow at the end of the versions is out of the Tab order, the other one in it', () => {
+        render(<FileVersionBar name="Deck.pptx" versions={[1, 2, 3]} shown={3} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
+        expect(screen.getByRole('button', { name: 'Next version' })).toHaveAttribute('tabindex', '-1');
+        expect(screen.getByRole('button', { name: 'Previous version' })).not.toHaveAttribute('tabindex');
     });
 
     it('the grid’s ring is a layer over it, above its sticky headers, shown while the grid has the keyboard focus', () => {

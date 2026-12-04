@@ -143,10 +143,10 @@ function deckDocumentUrl(id) {
  *
  * @param {KeepDeckArgs} [args]  `userId` is the library owner; `deck` a normalised deck (renderPresentation
  *   returns it); `theme` the per-deck look overrides it was built with; `houseStyle` false = built
- *   without the house style
+ *   without the house style; `copyOf` marks a copy of a chat's deck file, kept out of the list
  * @returns {Promise<{documentId:string, url:string, name:string}|null>}
  */
-async function keepDeckInLibrary({ userId, deck, title = '', theme = null, houseStyle = true, description = '', source = '' } = /** @type {KeepDeckArgs} */ ({})) {
+async function keepDeckInLibrary({ userId, deck, title = '', theme = null, houseStyle = true, description = '', source = '', copyOf = '' } = /** @type {KeepDeckArgs} */ ({})) {
     if (!userId || !deck) return null;
     try {
         const { deckToMarkdown } = require('./deckModel');
@@ -162,6 +162,8 @@ async function keepDeckInLibrary({ userId, deck, title = '', theme = null, house
                 ...(source ? { generatedFrom: { source, at: new Date().toISOString() } } : {}),
             },
         });
+        // A chat's deck file is the person's file; this copy only draws its slides in the chat, out of the Documents list.
+        if (copyOf) await documentStore.libraryFiles.markCopy(doc.id, userId, copyOf, { hidden: true });
         return { documentId: doc.id, url: deckDocumentUrl(doc.id), name: doc.name };
     } catch (e) {
         log.warn(`[deckDocument] the deck could not be kept in the library: ${/** @type {Error} */ (e).message}`);
@@ -181,7 +183,7 @@ async function emptyDeckHtml(userId) {
 
 /**
  * @typedef {{ userId?: string, title?: string, description?: string, source?: string,
- *   deck: ReturnType<typeof import('./deckModel').normalizeDeck>, theme?: object | null, houseStyle?: boolean }} KeepDeckArgs
+ *   deck: ReturnType<typeof import('./deckModel').normalizeDeck>, theme?: object | null, houseStyle?: boolean, copyOf?: string }} KeepDeckArgs
  */
 
 module.exports = { DECK_DOC_TYPE, isDeckDocument, deckOverridesOf, deckFromDocument, renderDeckDocument, keepDeckInLibrary, deckDocumentUrl, emptyDeckHtml };

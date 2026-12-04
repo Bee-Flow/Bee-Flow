@@ -192,6 +192,8 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         await user.click(screen.getByTestId('sidebar-new-chat'));
         expect(onDirectChat).toHaveBeenCalled();
         expect(screen.getByTestId('sidebar-search')).toHaveTextContent(/Ctrl K|⌘K/);
+        // No keyboard on a phone or a touch screen: the shortcut is not shown there.
+        expect(screen.getByTestId('search-shortcut')).toHaveClass('max-md:hidden', 'pointer-coarse:hidden');
         await user.click(screen.getByTestId('sidebar-search'));
         expect(onOpenSearch).toHaveBeenCalled();
     });

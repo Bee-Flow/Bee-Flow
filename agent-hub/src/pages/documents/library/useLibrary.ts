@@ -37,7 +37,7 @@ export const isNotebookRow = (row: Pick<LibraryRow, 'docType'>) => row.docType =
  * spreadsheet is one. The archive is one view over documents (notebooks
  * among them), templates and sections together, so every type filters it.
  */
-export function formatApplies(format: LibraryFormat, kind: LibraryKind, archived: boolean): boolean {
+function formatApplies(format: LibraryFormat, kind: LibraryKind, archived: boolean): boolean {
     if (archived) return true;
     if (format === 'page' || format === 'spreadsheet' || format === 'notebook') return kind === 'document';
     return true;

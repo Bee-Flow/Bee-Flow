@@ -19,9 +19,11 @@ const assert = require('node:assert');
 const { installResolveStub } = require('../../testUtils/stubRequire');
 
 const created = [];
+const copies = [];
 installResolveStub({
     '../../stores/documentStore': {
         createDocument: async (input) => { created.push(input); return { id: `doc-${created.length}`, name: input.name, versionId: 'v1' }; },
+        libraryFiles: { markCopy: async (id, owner, copyOf, options) => { copies.push([id, owner, copyOf, options]); } },
     },
     '../../stores/configStore': { getConfig: async () => null, setConfig: async () => {} },
     '../../../services/browserProvider': { withContext: async () => { throw new Error('no browser in this test'); } },
@@ -123,8 +125,11 @@ test('keepDeckInLibrary writes the outline of a normalised deck as a presentatio
     assert.deepStrictEqual(again.slides.map((s) => [s.layout, s.title, s.notes]), [['bullets', 'Omzet', 'zeg dit'], ['cards', 'Cards', null]]);
     assert.strictEqual(again.slides[1].cards[0].icon, 'shield');
     assert.strictEqual(input.bodyHtml, deckToMarkdown(deck));
+    assert.deepStrictEqual(copies, [], 'outside a chat the deck is a row of its own');
+    await dd.keepDeckInLibrary({ userId: 'u1', deck, source: 'create_presentation', copyOf: 'conversation' });
+    assert.deepStrictEqual(copies, [['doc-2', 'u1', 'conversation', { hidden: true }]], 'a chat\'s deck copy is kept out of the list');
     const off = await dd.keepDeckInLibrary({ userId: 'u1', deck, houseStyle: false });
-    assert.strictEqual(created[1].settings.houseStyle, false);
+    assert.strictEqual(created[2].settings.houseStyle, false);
     assert.ok(off);
     assert.strictEqual(await dd.keepDeckInLibrary({ userId: '', deck }), null);
 });

@@ -1,0 +1,9 @@
+{
+  "translations": {
+    "chat_interrupted.version_ready_connection": "De wijziging staat klaar als versie {version}; daarna viel de verbinding weg.",
+    "chat_interrupted.version_ready": "De wijziging staat klaar als versie {version}; daarna stopte het antwoord.",
+    "chat_interrupted.steps_done_connection": "De stappen hierboven zijn uitgevoerd; daarna viel de verbinding weg.",
+    "chat_interrupted.steps_done": "De stappen hierboven zijn uitgevoerd; daarna stopte het antwoord."
+  },
+  "sameAsEnglish": []
+}

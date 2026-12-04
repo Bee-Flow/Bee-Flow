@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/recordingFetch';
-import { connection, folder, item, overview, refusal, renderDrive, stubDriveApi, type DriveCall } from '@/test/driveFoldersKit';
+import { connection, folder, item, overview, refusal, renderDrive, stubDriveApi } from '@/test/driveFoldersKit';
 import ConnectedFolders from './ConnectedFolders';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -27,12 +27,10 @@ describe('Connected folders', () => {
         expect(screen.queryByRole('button', { name: 'Connect a folder' })).not.toBeInTheDocument();
     });
 
-    it('connects a folder through the picker: place, folder, name, connect', async () => {
+    it('connects a folder through the picker: place, then one click on the folder and Connect', async () => {
         const calls = stubDriveApi({
             'GET /api/drive-connections': overview(),
-            'GET /api/drive-connections/browse': (call: DriveCall) => jsonResponse(call.query.get('parent') === 'plans'
-                ? LISTING([], 'plans')
-                : LISTING([folder('Plans'), folder('Archive')])),
+            'GET /api/drive-connections/browse': LISTING([folder('Plans'), folder('Archive')]),
             'POST /api/drive-connections': () => jsonResponse({ connection: connection(), alreadyConnected: false }, 201),
         });
         renderDrive(<ConnectedFolders />);
@@ -44,16 +42,12 @@ describe('Connected folders', () => {
             'My OneDrive', 'Shared with meShared with me in OneDrive', 'FinanceShared location in Nextcloud',
         ]);
         await userEvent.click(within(places).getByRole('button', { name: /My OneDrive/ }));
-        expect(within(dialog).getByRole('button', { name: 'Choose this folder' })).toBeDisabled();
         await userEvent.type(within(dialog).getByRole('searchbox'), 'pla');
-        expect(await within(dialog).findByRole('button', { name: 'Open Plans' })).toBeInTheDocument();
-        expect(within(dialog).queryByRole('button', { name: 'Open Archive' })).not.toBeInTheDocument();
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Open Plans' }));
-        expect(within(dialog).getByRole('navigation', { name: 'Where you are' })).toHaveTextContent('My OneDrivePlans');
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Choose this folder' }));
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
-        await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
-        expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'onedrive', itemId: 'plans', driveId: 'd1', label: 'Plans' });
+        expect(await within(dialog).findByRole('button', { name: 'Plans' })).toBeInTheDocument();
+        expect(within(dialog).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Plans' }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Connect “Plans”' }));
+        await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'onedrive', itemId: 'plans', driveId: 'd1' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
@@ -91,6 +85,16 @@ describe('Connected folders', () => {
         renderDrive(<ConnectedFolders />);
         await userEvent.click(await screen.findByRole('button', { name: 'Connect Finance' }));
         await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'nextcloud', locationId: 'loc_fin' }));
+    });
+
+    it('a shared location that cannot be connected says why in words, not the server text', async () => {
+        stubDriveApi({
+            'GET /api/drive-connections': overview(),
+            'POST /api/drive-connections': refusal(503, 'drive_address_refused', { setting: 'NEXTCLOUD_ALLOW_PRIVATE_HOSTS' }),
+        });
+        renderDrive(<ConnectedFolders />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Connect Finance' }));
+        expect(await screen.findByText('Nextcloud is on an internal network address that this Bee Flow server may not call yet. Your administrator must allow it first.')).toBeInTheDocument();
     });
 
     it('renames in Bee Flow and disconnects after a confirmation', async () => {

@@ -34,7 +34,12 @@ export type RenderResult =
 
 /** `background`: converted ahead of need, nobody is looking yet; interactive when absent. */
 export type PreviewPriority = 'interactive' | 'background';
-export interface PreviewInput { bytes: Buffer; format: string; ownerPrefix: string; priority?: PreviewPriority }
+/**
+ * `cacheId` and `sealing`: a file kept encrypted (a sealed library file) is cached under a keyed id instead of the plain
+ * hash of its bytes, and its picture is stored encrypted (core/documents/officeRender/service.mts).
+ */
+export interface PreviewSealing { seal(pdf: Buffer): Buffer | Promise<Buffer>; open(stored: Buffer): Buffer | Promise<Buffer> }
+export interface PreviewInput { bytes: Buffer; format: string; ownerPrefix: string; priority?: PreviewPriority; cacheId?: string; sealing?: PreviewSealing }
 
 export interface OfficeRenderer {
     /** Turn an Office file into a PDF, or say it is on its way, or that nothing here can. */

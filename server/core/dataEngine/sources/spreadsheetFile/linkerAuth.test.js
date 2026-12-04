@@ -31,7 +31,7 @@ const modules = {
 };
 // Core reaches these through core/integrations/integrationClients.js (boot registers the real ones).
 require('../../../integrations/integrationClients').registerIntegrationClients({
-    nextcloud: () => ({ resolveAuth: async () => { if (world.authThrows) throw new Error('Nextcloud not connected'); return world.auth; } }),
+    nextcloud: () => ({ resolveAuth: async () => { if (world.authThrows) throw (world.authThrows instanceof Error ? world.authThrows : new Error('Nextcloud not connected')); return world.auth; } }),
 });
 const restore = installResolveStub({
     '../../../automationRunner/sessionResolution': { resolveUserSession: async () => world.session },
@@ -120,6 +120,12 @@ test('Nextcloud gates: nc_instance_changed, nc_scope_denied before any auth, lin
 
     linkerAuth._memo.clear(); world.authThrows = false; world.auth = { authError: 'no connection' };
     await assert.rejects(() => linkerAuth.resolveLinker(nc, { orgId: 'org_1' }), (e) => e.code === 'linker_unavailable' && /no connection/.test(e.message));
+});
+
+test('a Nextcloud address the server refuses stays the cause of linker_unavailable, so a caller can name it', async () => {
+    const refused = Object.assign(new Error('private'), { code: 'ENEXTCLOUDPRIVATEHOST', host: 'nc.lan' });
+    world.authThrows = refused;
+    await assert.rejects(() => linkerAuth.resolveLinker(nc, { orgId: 'org_1' }), (e) => e.code === 'linker_unavailable' && e.cause === refused);
 });
 
 test('a linker moved to another organisation is refused before any scope check or auth — the connector call would route on THEIR org, not the table\'s', async () => {

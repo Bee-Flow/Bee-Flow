@@ -43,7 +43,8 @@ export default function ImageGalleryViewer({ items, at, onAt }: ImageGalleryView
     return (
         <Modal open onClose={close} variant="bare" size="auto" zIndex={9999} label={name} className="max-w-[92vw]">
             <div className="flex flex-col items-center gap-2">
-                <div className="flex w-full items-center gap-2 text-white">
+                {/* A dark band under the caption, so it reads on whatever lies behind the scrim. */}
+                <div className="flex w-full items-center gap-2 rounded-lg bg-black/70 px-3 py-1.5 text-white">
                     <span className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>{name}</span>
                     <span className="text-xs tabular-nums opacity-80">{`${(at as number) + 1} / ${count}`}</span>
                     <a href={current.src} download={name} className={`${ROUND_BUTTON} gap-1.5 px-3 py-1.5 text-xs font-medium`}>
@@ -61,7 +62,7 @@ export default function ImageGalleryViewer({ items, at, onAt }: ImageGalleryView
                             <ChevronLeft size={20} aria-hidden="true" />
                         </button>
                     )}
-                    <img src={current.src} alt={name} className="max-h-[80vh] max-w-full rounded-xl object-contain shadow-2xl" />
+                    <img src={current.src} alt={name} className="max-h-[80vh] max-w-full rounded-xl bg-[var(--ui-bg-subtle)] object-contain shadow-2xl" />
                     {count > 1 && (
                         <button type="button" onClick={() => step(1)} aria-label={t('chat_gallery.next_image', 'Next image')}
                             className={`${ROUND_BUTTON} absolute right-2 size-10`}>

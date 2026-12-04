@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "chat_turn_answer.version_ready": "Versie {version} van {name} staat klaar: het is de kaart onder dit antwoord.",
+    "chat_turn_answer.versions_ready": "Er staan nieuwe versies klaar: {list}. Het zijn de kaarten onder dit antwoord.",
+    "chat_turn_answer.version_item": "versie {version} van {name}",
+    "chat_turn_answer.no_answer": "Er kwam deze keer geen antwoord terug. Vraag het nog eens, eventueel met andere woorden.",
+    "chat_turn_answer.in_notebook": "Ik heb het antwoord in je Notitieboek gezet: open het Notitieboek om het te lezen."
+  },
+  "sameAsEnglish": []
+}

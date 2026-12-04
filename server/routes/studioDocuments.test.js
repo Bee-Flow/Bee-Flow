@@ -152,3 +152,15 @@ test('a template downloads with its gaps shown; a document is not asked for plac
     await dispatch('GET', '/security/pdf');
     assert.deepEqual(renderCalls.map((c) => [c.id, c.placeholders === true]), [['offer', true], ['security', false]]);
 });
+
+test('a document downloads as it is shown, gaps as [Label], when the viewer asks for that (placeholders=1)', async () => {
+    renderCalls = [];
+    doc.settings.sampleValues = {};
+    const refused = await dispatch('GET', '/security/pdf');
+    assert.equal(refused.statusCode, 422, 'without the ask a document with open values is still refused (the editor explains)');
+    const shown = await dispatch('GET', '/security/pdf', { query: { placeholders: '1' } });
+    assert.equal(shown.statusCode, 200, JSON.stringify(shown.body));
+    const deckShown = await dispatch('GET', '/deck/pptx', { query: { placeholders: '1' } });
+    assert.equal(deckShown.statusCode, 200);
+    assert.deepEqual(renderCalls.map((c) => [c.id, c.placeholders === true]), [['security', false], ['security', true], ['deck', true]]);
+});

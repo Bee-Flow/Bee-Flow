@@ -19,7 +19,7 @@ describe('ComposerShell', () => {
     it('marks the focus with a darker line of its own, not a ring with an offset', () => {
         render(<ComposerShell label="Box"><textarea aria-label="Message" /></ComposerShell>);
         const classes = screen.getByRole('form', { name: 'Box' }).classList;
-        expect([...classes]).toEqual(expect.arrayContaining(['border', 'border-[var(--ui-border)]', 'focus-within:border-[var(--ui-text-subtle)]']));
+        expect([...classes]).toEqual(expect.arrayContaining(['border', 'border-[var(--ui-border)]', 'in-data-[input=keyboard]:focus-within:border-[var(--ui-text-subtle)]']));
         expect([...classes].filter((c) => /ring|outline|ui-focus/.test(c))).toEqual([]);
     });
 });

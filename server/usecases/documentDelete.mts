@@ -14,7 +14,7 @@ export type DeleteOutcome = 'deleted' | 'not_found' | 'not_archived';
 
 export interface DocumentDeleteDeps {
     store: {
-        ownDocumentState: (id: string, userId: string) => Promise<{ archived: boolean; sheetTables: string[] } | null>;
+        ownDocumentState: (id: string, userId: string) => Promise<{ archived: boolean; sheetTables: string[]; docType?: string } | null>;
         removeArchivedDocument: (id: string, userId: string) => Promise<boolean>;
     };
     /** Refuses a template a Solution stage manages. */
@@ -23,6 +23,8 @@ export interface DocumentDeleteDeps {
     itemDeleted: (kind: string, id: string) => Promise<unknown>;
     dropSuggestions: (id: string) => Promise<unknown>;
     dropSheetTable: (ownerId: string, tableId: string) => Promise<unknown>;
+    /** The bytes of every version of a library file (stores/document/libraryFileObjects.mts). */
+    dropFileBytes: (ownerId: string, documentId: string) => Promise<unknown>;
     log: { info: (text: string) => void; warn: (text: string) => void };
 }
 
@@ -32,6 +34,7 @@ const realDeps = (): DocumentDeleteDeps => ({
     itemDeleted: (kind, id) => nodeRequire('../core/projectContent/itemLifecycle').deleted(kind, id),
     dropSuggestions: (id) => nodeRequire('../stores/documentSuggestionStore').deleteForTarget('document', id),
     dropSheetTable: (ownerId, tableId) => nodeRequire('../core/documents/sheetCells').dropSheetTable(ownerId, tableId),
+    dropFileBytes: (ownerId, documentId) => nodeRequire('../stores/document/libraryFileObjects.mts').removeFileObjects(ownerId, documentId),
     log: nodeRequire('../telemetry/log') as DocumentDeleteDeps['log'],
 });
 
@@ -47,6 +50,7 @@ export async function deleteDocumentForGood(documentId: string, userId: string, 
     await step('clearing the project state', () => deps.itemDeleted('document', documentId));
     await step('dropping the suggestions', () => deps.dropSuggestions(documentId));
     for (const table of state.sheetTables) await step('dropping a cell table', () => deps.dropSheetTable(userId, table));
+    if (state.docType === 'file') await step('removing the file\'s bytes', () => deps.dropFileBytes(userId, documentId));
     deps.log.info(`[Documents] document ${documentId} deleted for good (${state.sheetTables.length} cell tables)`);
     return 'deleted';
 }

@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, type RefObject } from 'react';
 import InputArea from '../components/chat/InputArea';
 import SelectionChips from '../components/chat/SelectionChips';
 import { selectionChips } from '../components/chat/sideFile/selectionChips';
+import { besideFilePlaceholder } from './sideFileTurn';
 import { COMPOSER_FOCUS_EVENT } from '../components/chat/sideFile/sideFileEvents';
 import { useTranslation } from '../hooks/useTranslation';
 import type { InputAreaProps, ComposerHandle } from '../components/chat/InputArea/index.types';
@@ -52,7 +53,7 @@ export default function ConversationComposer({
             <SelectionChips chips={fileChips} onRemove={(id) => sideFile?.removeRefs(id.split('\n'))} className="mx-4 mb-2" />
             <InputArea
                 {...composerProps}
-                placeholder={fileChips.length ? t('chat_file_steps.placeholder_pointed', 'What do you want to know or change about this?') : composerProps.placeholder}
+                placeholder={besideFilePlaceholder(t, sideFile, fileChips.length > 0, composerProps.placeholder)}
                 onSendMessage={(text: string, attachments: ChatAttachment[]) => {
                     onSend(text, attachments);
                     // A file shown beside the chat from the composer: from now on its sent copy.
