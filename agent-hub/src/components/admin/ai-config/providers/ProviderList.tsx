@@ -6,6 +6,7 @@
 // retrieval, not here.
 
 import { Plus } from 'lucide-react';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import type { ProviderEntry, ProviderGroup } from './providerRegistry';
 import { ADD_LOCAL_ID, localPaneId } from './providerRegistry';
 import { DetailListGroup as Group, DetailListNav, DetailListRow as Row } from '@/components/shared/DetailList';
@@ -75,14 +76,14 @@ export default function ProviderList({ entries, connectedIds, modelCounts, local
                     ))}
                 </Group>
             )}
-            <div className="mt-2 flex flex-col gap-1 border-t border-[var(--border-subtle)] pt-2">
+            <div className="mt-2 flex flex-col gap-1 border-t border-[var(--ui-border)] pt-2">
                 <button
                     type="button"
                     onClick={() => onSelect(ADD_LOCAL_ID)}
                     aria-current={selectedId === ADD_LOCAL_ID ? 'true' : undefined}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[var(--border-default)] px-2 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)]"
+                    className={cx('inline-flex items-center gap-2 rounded-[var(--ui-radius-md)] border border-dashed border-[var(--ui-border-strong)] px-3 py-2 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] aria-[current=true]:bg-[var(--ui-bg-selected)]', TEXT_SM, FOCUS_RING)}
                 >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
                     {t('admin_ai_config.add_local_runtime', 'Add local runtime')}
                 </button>
             </div>

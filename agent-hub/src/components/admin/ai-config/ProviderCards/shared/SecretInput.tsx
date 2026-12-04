@@ -1,20 +1,15 @@
-// Masked secret input with a show/hide toggle — replaces the
-//
-//   <div className="relative flex-1">
-//       <input type={showKey ? 'text' : 'password'} ... />
-//       <button onClick={() => setShowKey(!showKey)}>👁️</button>
-//   </div>
-//
-// block that was copy-pasted across the provider API-key cards and
-// RerankerConfig. Visibility state is internal by default; pass `show` +
-// `onToggleShow` to control it from the parent (e.g. to re-mask the field
-// after a successful save, like ProviderApiKeyCard does).
+// Masked secret input with a show/hide eye button, shared by the provider
+// API-key panes, the Azure form and RerankerConfig. Visibility state is
+// internal by default; pass `show` + `onToggleShow` to control it from the
+// parent (to re-mask the field after a successful save, as ApiKeyDetail does).
 //
 // `onChange` receives the raw string value (not the event); `onEnter`
-// (optional) runs on the Enter key for save-on-Enter cards.
+// (optional) runs on the Enter key for save-on-Enter panes.
 
 import React, { useState } from 'react';
-import { FIELD_INPUT } from '@/components/shared/SettingsList';
+import { Eye, EyeOff } from 'lucide-react';
+import { TextField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
 import { useTranslation } from '@/hooks/useTranslation';
 
 interface SecretInputProps {
@@ -43,23 +38,17 @@ const SecretInput = ({ value, onChange, placeholder, onEnter, show, onToggleShow
 
     return (
         <div className={className}>
-            <input
+            <TextField
                 type={visible ? 'text' : 'password'}
                 value={value}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
                 placeholder={placeholder}
-                className={`${FIELD_INPUT} pr-10`}
+                className="w-full pr-10"
                 onKeyDown={onEnter ? ((e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && onEnter()) : undefined}
             />
-            <button
-                type="button"
-                onClick={toggleShow}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-tertiary)] hover:bg-[var(--item-hover-bg)]"
-                title={toggleLabel}
-                aria-label={toggleLabel}
-            >
-                {visible ? '👁️' : '👁️‍🗨️'}
-            </button>
+            <span className="absolute right-1 top-1/2 -translate-y-1/2">
+                <IconButton icon={visible ? EyeOff : Eye} size="sm" label={toggleLabel} onClick={toggleShow} />
+            </span>
         </div>
     );
 };

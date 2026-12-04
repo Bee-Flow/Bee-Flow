@@ -8,7 +8,9 @@ import { CLAUDE_RECOMMENDED, CLAUDE_REC_TIER_ORDER, TIERS } from './constants';
 import { applicableRecommendations } from './claudeRecommendations';
 import { getModelMeta } from './modelMeta';
 import type { CatalogModel } from './tierTypes';
-import { QUIET_BUTTON, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { useToastOnMessage } from '../ui/useToastOnMessage';
 import useConfirm from '@/components/shared/useConfirm';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -33,12 +35,12 @@ function recNote(t: TranslateFn, tierKey: string): string {
     }
 }
 
-const HEAD = 'px-3 py-2 font-semibold uppercase tracking-wider';
+const HEAD = 'px-3 py-2 font-medium';
 
 function RecTableHead({ t }: { t: TranslateFn }) {
     return (
         <thead>
-            <tr className="bg-[var(--bg-secondary)] text-[var(--text-tertiary)]">
+            <tr className={cx('bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]', TEXT_SM)}>
                 <th className={`text-left ${HEAD}`}>{t('admin_ai_config.claude_col_tier', 'Tier')}</th>
                 <th className={`text-left ${HEAD}`}>{t('admin_ai_config.claude_col_model', 'Model')}</th>
                 <th className={`text-right ${HEAD}`}>{t('admin_ai_config.claude_col_max', 'Max tokens')}</th>
@@ -63,25 +65,25 @@ interface RecRowProps {
 function RecRow({ t, tierKey, modelId, flash, onApply }: RecRowProps) {
     const rec = CLAUDE_RECOMMENDED[tierKey];
     const tier = TIERS.find(x => x.key === tierKey);
-    const muted = <span className="text-[var(--text-tertiary)]">—</span>;
+    const muted = <span className="text-[var(--ui-text-subtle)]">—</span>;
     return (
-        <tr className={`border-t border-[var(--border-default)] text-[var(--text-primary)] transition-colors duration-300 ${flash ? 'bg-[color-mix(in_srgb,var(--success)_10%,transparent)]' : ''}`}>
+        <tr className={cx('border-t border-[var(--ui-border)] text-[var(--ui-text)] transition-colors duration-300', flash && 'bg-[var(--ui-success-soft)]')}>
             <td className="px-3 py-2"><span className="font-medium">{tier?.label || tierKey}</span></td>
-            <td className="px-3 py-2 font-mono text-[11px] text-[var(--text-tertiary)]">{modelId ? (getModelMeta(modelId)?.name || modelId) : '—'}</td>
+            <td className={cx('px-3 py-2 font-mono text-[var(--ui-text-muted)]', TEXT_XS)}>{modelId ? (getModelMeta(modelId)?.name || modelId) : '—'}</td>
             <td className="px-3 py-2 text-right tabular-nums">{rec.maxTokens.toLocaleString()}</td>
             <td className="px-3 py-2">{rec.reasoningEffort || muted}</td>
             <td className="px-3 py-2 text-right tabular-nums">
                 {rec.budgetTokens
                     ? rec.budgetTokens.toLocaleString()
-                    : <span className="text-[var(--text-tertiary)]">{t('admin_ai_config.claude_adaptive', 'adaptive')}</span>}
+                    : <span className="text-[var(--ui-text-muted)]">{t('admin_ai_config.claude_adaptive', 'adaptive')}</span>}
             </td>
-            <td className="px-3 py-2 text-[var(--text-tertiary)]">
+            <td className={cx('px-3 py-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {modelId ? recNote(t, tierKey) : t('ai_model_setup.claude_rec_unavailable', 'This server offers no model of this kind.')}
             </td>
             <td className="px-3 py-2 text-right">
-                <button type="button" onClick={onApply} disabled={!modelId} className={`${QUIET_BUTTON} disabled:cursor-not-allowed`}>
+                <Button variant="ghost" size="sm" onClick={onApply} disabled={!modelId}>
                     {t('admin_ai_config.claude_apply', 'Apply')}
-                </button>
+                </Button>
             </td>
         </tr>
     );
@@ -115,20 +117,20 @@ export default function ClaudeSettingsSection({
             title={t('admin_ai_config.claude_title', 'Claude models')}
             description={t('ai_model_setup.claude_recs_subtitle', 'Recommended settings per tier for the Claude models on this server: the newest model of each kind it offers.')}
             actions={(
-                <button
-                    type="button"
+                <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => { void onApplyAll(); }}
                     disabled={applicableTiers.length === 0}
                     title={applicableTiers.length === 0 ? t('ai_model_setup.claude_rec_none_available', 'None of the recommended models is offered by a provider on this server.') : undefined}
-                    className={`${QUIET_BUTTON} disabled:cursor-not-allowed`}
                 >
                     {t('admin_ai_config.claude_apply_all', 'Apply all recommended')}
-                </button>
+                </Button>
             )}
         >
             <SettingsList>
                 <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
+                    <table className={cx('w-full', TEXT_MD)}>
                         <RecTableHead t={t} />
                         <tbody>
                             {CLAUDE_REC_TIER_ORDER.map(tierKey => (
@@ -144,7 +146,7 @@ export default function ClaudeSettingsSection({
                         </tbody>
                     </table>
                 </div>
-                <p className="m-0 px-4 py-2 text-[11px] text-[var(--text-tertiary)]">
+                <p className={cx('m-0 px-4 py-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('ai_model_setup.claude_apply_hint', 'Apply fills in the tier above. Nothing is stored until you save the page.')}
                 </p>
             </SettingsList>

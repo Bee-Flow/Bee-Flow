@@ -1,7 +1,11 @@
 import { useId } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { INPUT, HINT, LABEL, QUIET_BTN } from '@/components/shared/adminUi';
+import { HINT, LABEL } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD } from '@/ui/cx';
 import { AZURE_IMAGE_MODEL_SUGGESTIONS, MAX_DEPLOYMENT_NAME, MAX_IMAGE_DEPLOYMENTS, MAX_IMAGE_PRICE, emptyImageRow } from './azureImageRows';
 import type { AzureImageRow } from './azureImageRows';
 
@@ -26,29 +30,29 @@ export default function AzureImageDeployments({ rows, onChange }: AzureImageDepl
 
     return (
         <div className="space-y-2 pt-1">
-            <p className="text-[13px] font-medium text-[var(--text-primary)]">{t('azure_image_deployments.title', 'Image deployments')}</p>
+            <p className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('azure_image_deployments.title', 'Image deployments')}</p>
             <datalist id={listId}>
                 {AZURE_IMAGE_MODEL_SUGGESTIONS.map(m => <option key={m} value={m} />)}
             </datalist>
             {rows.length > 0 && (
-                <div className="hidden sm:grid grid-cols-[1fr_1fr_7rem_2rem] gap-2">
+                <div className="hidden sm:grid grid-cols-[1fr_1fr_7rem_2.25rem] gap-2">
                     <span className={LABEL}>{deploymentLabel}</span>
                     <span className={LABEL}>{modelLabel}</span>
                     <span className={LABEL}>{priceLabel}</span>
                 </div>
             )}
             {rows.map((row, i) => (
-                <div key={row.key} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_7rem_2rem] gap-2 items-center">
-                    <input
+                <div key={row.key} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_7rem_2.25rem] gap-2 items-center">
+                    <TextField
                         type="text"
                         value={row.deployment}
                         maxLength={MAX_DEPLOYMENT_NAME}
                         onChange={e => update(row.key, { deployment: e.target.value })}
                         placeholder={t('azure_image_deployments.deployment_placeholder', 'e.g. images-prod')}
                         aria-label={`${deploymentLabel} ${i + 1}`}
-                        className={`${INPUT} col-span-2 sm:col-span-1`}
+                        className="col-span-2 w-full sm:col-span-1"
                     />
-                    <input
+                    <TextField
                         type="text"
                         list={listId}
                         value={row.model}
@@ -56,9 +60,9 @@ export default function AzureImageDeployments({ rows, onChange }: AzureImageDepl
                         onChange={e => update(row.key, { model: e.target.value })}
                         placeholder={t('azure_image_deployments.model_placeholder', 'e.g. gpt-image-1.5')}
                         aria-label={`${modelLabel} ${i + 1}`}
-                        className={`${INPUT} col-span-2 sm:col-span-1`}
+                        className="col-span-2 w-full sm:col-span-1"
                     />
-                    <input
+                    <TextField
                         type="number"
                         min="0"
                         max={MAX_IMAGE_PRICE}
@@ -68,24 +72,20 @@ export default function AzureImageDeployments({ rows, onChange }: AzureImageDepl
                         onChange={e => update(row.key, { price: e.target.value })}
                         placeholder={t('azure_image_deployments.price_placeholder', 'Not set')}
                         aria-label={`${priceLabel} ${i + 1}`}
-                        className={INPUT}
+                        className="w-full"
                     />
-                    <button
-                        type="button"
+                    <IconButton
+                        icon={Trash2}
                         onClick={() => remove(row.key)}
-                        aria-label={t('azure_image_deployments.remove', 'Remove deployment {n}', { n: i + 1 })}
-                        title={t('azure_image_deployments.remove_title', 'Remove')}
-                        className={`${QUIET_BTN} justify-self-end`}
-                    >
-                        <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                        label={t('azure_image_deployments.remove', 'Remove deployment {n}', { n: i + 1 })}
+                        className="justify-self-end"
+                    />
                 </div>
             ))}
             {rows.length < MAX_IMAGE_DEPLOYMENTS && (
-                <button type="button" onClick={() => onChange([...rows, emptyImageRow()])} className={QUIET_BTN}>
-                    <Plus className="w-3.5 h-3.5" />
+                <Button variant="ghost" size="sm" icon={Plus} onClick={() => onChange([...rows, emptyImageRow()])}>
                     {t('azure_image_deployments.add', 'Add image deployment')}
-                </button>
+                </Button>
             )}
             <p className={HINT}>
                 {t('azure_image_deployments.hint', 'Uses the endpoint and key above. Supported models: gpt-image and MAI-Image (FLUX is not). The price per image is what Usage shows for each image; leave it empty to record no cost.')}

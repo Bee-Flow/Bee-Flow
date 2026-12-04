@@ -1,6 +1,9 @@
 import React from 'react';
 import DeleteConfirmButtons from '../ProviderCards/shared/DeleteConfirmButtons';
-import { HINT, INPUT, LABEL, PRIMARY_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { HINT, LABEL } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { FIELD, TextField } from '@/ui/fields';
+import { cx } from '@/ui/cx';
 import Section from '@/components/shared/Section';
 import { useVertexForm } from './useVertexForm';
 import type { ProviderPaneProps } from './types';
@@ -10,35 +13,31 @@ const VertexForm = ({ onMessage }: ProviderPaneProps) => {
 
     return (
         <Section title={t('admin_ai_config.vertex_section', 'Connection')}>
-            <div className="space-y-3">
+            <div className="space-y-4">
                 {/* Project + Location row */}
                 <div className="flex gap-2">
-                    <input
+                    <TextField
                         type="text"
                         value={project}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setProject(e.target.value)}
                         placeholder={hasProject ? '••••••••••••••••' : t('admin_ai_config.vertex_project_placeholder', 'GCP Project ID')}
-                        className={`flex-1 ${INPUT}`}
+                        className="flex-1"
                     />
-                    <input
+                    <TextField
                         type="text"
                         value={location}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocation(e.target.value)}
                         placeholder={t('admin_ai_config.vertex_location_placeholder', 'europe-west4')}
-                        className={`w-40 ${INPUT}`}
+                        className="w-40"
                         title={t('admin_ai_config.vertex_location_title', 'GCP Location (e.g. europe-west4, us-central1)')}
                     />
                 </div>
 
                 {/* Service Account Key */}
                 {!showKeyInput ? (
-                    <button
-                        type="button"
-                        onClick={() => setShowKeyInput(true)}
-                        className={`self-start ${SECONDARY_BTN}`}
-                    >
+                    <Button variant="secondary" onClick={() => setShowKeyInput(true)} className="self-start">
                         {hasKey ? t('admin_ai_config.vertex_update_key', 'Update Service Account Key') : t('admin_ai_config.vertex_add_key', 'Add Service Account Key')}
-                    </button>
+                    </Button>
                 ) : (
                     <div>
                         <label className={LABEL}>
@@ -49,7 +48,7 @@ const VertexForm = ({ onMessage }: ProviderPaneProps) => {
                             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setServiceAccountKey(e.target.value)}
                             placeholder={t('admin_ai_config.vertex_key_placeholder', 'Paste your service account JSON key here...')}
                             rows={4}
-                            className={`${INPUT} resize-y font-mono text-xs`}
+                            className={cx(FIELD, 'h-auto w-full resize-y py-2 font-mono')}
                         />
                         <p className={HINT}>
                             {t('admin_ai_config.vertex_key_hint', 'GCP Console → IAM → Service Accounts → Keys → Add Key → JSON')}
@@ -61,20 +60,15 @@ const VertexForm = ({ onMessage }: ProviderPaneProps) => {
                 <div className="flex justify-between items-center">
                     <div className="flex gap-2">
                         {hasProject && (
-                            <DeleteConfirmButtons onConfirm={handleDeleteProject} label={t('admin_ai_config.vertex_delete_project', 'Project')} title={t('admin_ai_config.vertex_remove_project', 'Remove Vertex project')} size="xs" />
+                            <DeleteConfirmButtons onConfirm={handleDeleteProject} label={t('admin_ai_config.vertex_delete_project', 'Project')} title={t('admin_ai_config.vertex_remove_project', 'Remove Vertex project')} />
                         )}
                         {hasKey && (
-                            <DeleteConfirmButtons onConfirm={handleDeleteServiceKey} label={t('admin_ai_config.delete_key', 'Key')} title={t('admin_ai_config.vertex_remove_key', 'Remove service account key')} size="xs" />
+                            <DeleteConfirmButtons onConfirm={handleDeleteServiceKey} label={t('admin_ai_config.delete_key', 'Key')} title={t('admin_ai_config.vertex_remove_key', 'Remove service account key')} />
                         )}
                     </div>
-                    <button
-                        type="button"
-                        onClick={handleSave}
-                        disabled={saving || (!project.trim() && !serviceAccountKey.trim())}
-                        className={PRIMARY_BTN}
-                    >
+                    <Button variant="primary" onClick={handleSave} disabled={saving || (!project.trim() && !serviceAccountKey.trim())}>
                         {saving ? t('admin_ai_config.saving_ellipsis', 'Saving…') : t('admin_ai_config.save', 'Save')}
-                    </button>
+                    </Button>
                 </div>
             </div>
         </Section>

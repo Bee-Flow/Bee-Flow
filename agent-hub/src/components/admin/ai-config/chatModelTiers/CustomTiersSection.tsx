@@ -6,7 +6,9 @@ import type { CustomTier } from './tierTypes';
 import type { CustomTiersState } from './useCustomTiers';
 import CustomTierCard from './CustomTierCard';
 import CustomTierEuRow from './CustomTierEuRow';
-import { QUIET_BUTTON, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { useTranslation } from '@/hooks/useTranslation';
 
 interface CustomTiersSectionProps extends ModelPickerSource {
@@ -32,10 +34,10 @@ export default function CustomTiersSection({
             <SettingsGroup
                 title={t('admin_ai_config.tier_custom_title', 'Custom Tiers')}
                 description={t('ai_model_setup.custom_tiers_hint', 'Extra tiers next to the standard ones. Limit each one to task types here; which groups may use it is set on the group, under People > Groups.')}
-                actions={<button type="button" onClick={addCustomTier} className={QUIET_BUTTON}>{t('admin_ai_config.tier_custom_add', '+ Add Custom Tier')}</button>}
+                actions={<Button variant="secondary" size="sm" onClick={addCustomTier}>{t('admin_ai_config.tier_custom_add', '+ Add Custom Tier')}</Button>}
             >
                 {customTiers.length === 0 ? (
-                    <p className="m-0 rounded-lg border border-dashed border-[var(--border-default)] px-4 py-3 text-center text-xs text-[var(--text-tertiary)]">
+                    <p className={cx('m-0 rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border)] px-4 py-3 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('admin_ai_config.tier_custom_none', 'No custom tiers yet.')}
                     </p>
                 ) : (

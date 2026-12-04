@@ -3,7 +3,8 @@
 // right. The per-tier settings open in the inset area under the row
 // (TierCardSettings). All bindings are threaded in as props from the panel.
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { IconButton } from '@/ui/IconButton';
 import type { TierDef, TierDefaults } from './constants';
 import TierCardSettings from './TierCardSettings';
 import { TierGlyph } from './tierIcons';
@@ -60,15 +61,12 @@ export default function TierCard(props: TierCardProps) {
                         onToggleHidden={toggleHiddenModel} />
                 </div>
                 {hasSettings && (
-                    <button
-                        type="button"
+                    <IconButton
+                        icon={isExpanded ? ChevronUp : ChevronDown}
                         onClick={() => setExpandedTier(isExpanded ? null : tier.key)}
                         aria-expanded={isExpanded}
-                        aria-label={t('admin_ai_config.tier_settings_toggle', 'Settings for {name}', { name: tier.label })}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]"
-                    >
-                        <ChevronDown className={`h-4 w-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-                    </button>
+                        label={t('admin_ai_config.tier_settings_toggle', 'Settings for {name}', { name: tier.label })}
+                    />
                 )}
             </div>
         </SettingRow>

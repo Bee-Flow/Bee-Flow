@@ -4,6 +4,7 @@ import Disclosure from '@/components/shared/Disclosure';
 import { CHIP } from '@/components/shared/adminUi';
 import { getModelMeta } from '@/api/modelMeta';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 interface ProviderModelsProps {
     models: ModelRow[];
@@ -20,7 +21,7 @@ export default function ProviderModels({ models, loading }: ProviderModelsProps)
         <Section>
                 <Disclosure title={title} defaultOpen>
                     {models.length === 0 ? (
-                        <p className="text-xs text-[var(--text-tertiary)]">
+                        <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {loading
                                 ? t('admin_ai_config.index_loading_models', 'Loading available models...')
                                 : t('admin_ai_config.models_none', 'No models yet. Connect this provider to see what it offers.')}
@@ -30,8 +31,8 @@ export default function ProviderModels({ models, loading }: ProviderModelsProps)
                             {models.map(model => {
                                 const meta = getModelMeta(model.id);
                                 return (
-                                    <li key={model.id} className="flex items-center gap-2 rounded-lg bg-[var(--bg-tertiary)] px-3 py-2 text-xs">
-                                        <span className="flex-1 truncate font-medium text-[var(--text-primary)]">
+                                    <li key={model.id} className={cx('flex items-center gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2', TEXT_MD)}>
+                                        <span className="flex-1 truncate font-medium text-[var(--ui-text)]">
                                             {meta?.name || model.name || model.id}
                                         </span>
                                         {meta?.cat && <span className={CHIP}>{meta.cat}</span>}
