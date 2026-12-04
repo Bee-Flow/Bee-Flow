@@ -18,9 +18,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
-# core/llm/transformersRuntime.mts sets the same switch in the process.
-ENV ORT_DISABLE_TELEMETRY=1
 
 COPY package*.json ./
 
@@ -45,6 +42,9 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY . .
 
+# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
+# core/llm/transformersRuntime.mts sets the same switch in the process.
+ENV ORT_DISABLE_TELEMETRY=1
 ENV NODE_ENV=development
 ENV PORT=3001
 EXPOSE 3001
@@ -172,9 +172,6 @@ RUN if ! getent group "$DOCKER_GID" >/dev/null; then groupadd -g "$DOCKER_GID" d
     && usermod -aG "$(getent group "$DOCKER_GID" | cut -d: -f1)" node
 
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
-# core/llm/transformersRuntime.mts sets the same switch in the process.
-ENV ORT_DISABLE_TELEMETRY=1
 
 # The code and node_modules belong to root and are read-only for `node`: a
 # process that can rewrite its own source turns one file-write bug into code
@@ -228,6 +225,9 @@ RUN rm -f /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/infocmp \
 # (scripts/healthcheck-wget.js; check-release-container.sh accepts only it).
 RUN install -m 0755 /app/scripts/healthcheck-wget.js /usr/local/bin/wget
 
+# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
+# core/llm/transformersRuntime.mts sets the same switch in the process.
+ENV ORT_DISABLE_TELEMETRY=1
 ENV NODE_ENV=production
 ENV PORT=3001
 
