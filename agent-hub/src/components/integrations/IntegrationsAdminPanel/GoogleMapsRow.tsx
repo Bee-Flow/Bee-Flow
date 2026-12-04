@@ -7,9 +7,10 @@ import type React from 'react';
 import { useHasGoogleMapsKey } from '@/api/queries/settingsConsumer';
 import { useTranslation } from '@/hooks/useTranslation';
 import { apiRequest } from '@/api/typedRequest';
-import { FIELD_INPUT, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { SetMessage } from './adminPanel.types';
 import { HINT_LINK, Hint, SaveButton, StatusChip } from './ui';
+import { TextField } from '@/ui/fields';
 
 const MASK = '••••••••••••••••';
 
@@ -53,14 +54,14 @@ export default function GoogleMapsRow({ setMessage }: { setMessage: SetMessage }
         >
             <SettingsList>
                 <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row">
-                    <input
+                    <TextField
                         type="password"
                         value={key}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setKey(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') void save(); }}
                         placeholder={hasKey ? MASK : t('admin_platform.maps_key_ph', 'Google Maps API key')}
                         aria-label={t('admin_platform.maps_key_ph', 'Google Maps API key')}
-                        className={FIELD_INPUT}
+                        className="w-full"
                     />
                     <SaveButton saving={saving} disabled={!key.trim()} onClick={() => void save()}>{t('integ.services_save', 'Save')}</SaveButton>
                 </div>
