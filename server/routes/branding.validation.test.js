@@ -130,7 +130,7 @@ test('a three-digit accent and a misspelled preset are refused, not dropped unde
     assert.deepStrictEqual(touched, []);
 });
 
-test('the Look editor\'s whole form still saves, as sent', async () => {
+test('a whole older-look body (the old Look editor\'s form) still saves, as sent: the API did not change', async () => {
     const form = {
         preset: 'glass', accent: '#3b82f6', radiusScale: 1.05, font: 'inter',
         glassIntensity: 2, wallpaperPreset: 'sand', glassTint: 'warm', glassLens: 'off',
@@ -141,6 +141,25 @@ test('the Look editor\'s whole form still saves, as sent', async () => {
     const res = await dispatch({ method: 'PUT', url: '/admin', body: form });
     assert.strictEqual(res.statusCode, 200);
     assert.deepStrictEqual(touched, [{ what: 'setOrgDefault', args: [form] }]);
+});
+
+test('the Look page\'s writes pass as sent: one setting at a time, and the clean default that replaces an older look', async () => {
+    const bodies = [
+        { preset: 'system' },
+        { palette: 'honey' },
+        { allowUserOverride: false },
+        // olderLook.standardLook('light', 'honey') in agent-hub: every custom value at its default, allowUserOverride left out.
+        {
+            preset: 'light', palette: 'honey', accent: '#9ca3af', radiusScale: 1, font: 'inter', wallpaperOverlay: 0.1,
+            glassIntensity: 1, wallpaperPreset: 'mono', glassTint: 'neutral', glassLens: 'on', glassAnimation: 'off',
+            glassGrain: 'subtle', glassBorder: 'subtle', glassTierSubtle: null, glassTierDefault: null, glassTierOpaque: null,
+        },
+    ];
+    for (const body of bodies) {
+        const res = await dispatch({ method: 'PUT', url: '/admin', body });
+        assert.strictEqual(res.statusCode, 200, JSON.stringify(body));
+    }
+    assert.deepStrictEqual(touched, bodies.map((body) => ({ what: 'setOrgDefault', args: [body] })));
 });
 
 test('a member\'s PUT with no body clears the override — the one "nothing" both clients can send', async () => {
