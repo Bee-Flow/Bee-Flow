@@ -192,7 +192,7 @@ describe('the Templates tab in the look of Documents', () => {
         expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
     });
 
-    it('a card shows the template: a designed one its page, a Word one its first page through the file previews, a built-in its glyph', async () => {
+    it('a card shows the template: a designed one its page, a Word one its first page through the file previews, a built-in deck its cover', async () => {
         vi.stubGlobal('IntersectionObserver', class { constructor(private cb: (e: Array<{ isIntersecting: boolean }>) => void) {} observe() { this.cb([{ isIntersecting: true }]); } disconnect() {} });
         renderTab();
         const quote = await screen.findByTestId('template-card-quote');
@@ -200,12 +200,13 @@ describe('the Templates tab in the look of Documents', () => {
         const word = await screen.findByTestId('template-card-word:w1');
         await waitFor(() => expect(calls.some((c) => c.url.includes('/api/file-previews') && c.url.includes(encodeURIComponent('users/me/templates/engagement.docx')))).toBe(true));
         expect(within(word).getByTestId('file-tile-glyph')).toBeInTheDocument();
-        // A built-in page is drawn from its own body, its fields as their labels; a built-in deck keeps its glyph.
+        // A built-in page is drawn from its own body, its fields as their labels; a built-in deck its cover slide.
         const invoice = screen.getByTestId('template-card-builtin:invoice');
         expect(within(invoice).getByTestId('starter-thumb-builtin:invoice').querySelector('iframe')?.getAttribute('srcdoc')).toContain('Invoice');
         const pitch = screen.getByTestId('template-card-builtin:deck-pitch');
-        expect(within(pitch).queryByTestId('starter-thumb-builtin:deck-pitch')).toBeNull();
-        expect(pitch.querySelector('[data-file-kind="presentation"]')).not.toBeNull();
+        const cover = within(pitch).getByTestId('starter-thumb-builtin:deck-pitch').querySelector('iframe')?.getAttribute('srcdoc') ?? '';
+        expect(cover).toContain('[Presentation title]');
+        expect(cover).not.toContain('The challenge');
     });
 
     it('a click shows the template read-only on the right, with one primary action and the editor in the menu, said to change the template', async () => {
@@ -218,6 +219,15 @@ describe('the Templates tab in the look of Documents', () => {
         await u.click(within(panel).getByRole('button', { name: 'More actions for Office quote' }));
         await u.click(screen.getByRole('menuitem', { name: 'Edit the template itself' }));
         expect(list.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'quote' }));
+    });
+
+    it('a built-in deck shows its cover slide on the right, above its slides in words', async () => {
+        renderTab();
+        const u = userEvent.setup();
+        const panel = await openTemplate(u, 'Pitch deck');
+        const cover = within(panel).getByTestId('builtin-slide').querySelector('iframe')?.getAttribute('srcdoc') ?? '';
+        expect(cover).toContain('[Presentation title]');
+        expect(within(panel).getByTestId('builtin-outline')).toHaveTextContent('Slides: The challenge, Next steps');
     });
 
     it('a template of your own shows its gaps as [label] on its card and on the right, never as {{tokens}}', async () => {

@@ -163,6 +163,29 @@ export function starterPaperHtml(starter: StarterBody): string | null {
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${STARTER_PAPER_CSS}${starter.css ?? ''}</style></head><body>${filled}</body></html>`;
 }
 
+/** The cover as a deck draws it by default: a deep blue slide, the title large and white, the line under it softer. */
+const STARTER_SLIDE_CSS = 'html,body{margin:0}body{box-sizing:border-box;width:1123px;height:632px;padding:0 96px;display:flex;flex-direction:column;'
+    + 'justify-content:center;background:#173a5e;color:#fff;font-family:ui-sans-serif,system-ui,sans-serif}'
+    + 'h1{margin:0 0 20px;font-size:60px;line-height:1.1;font-weight:700}p{margin:0;font-size:28px;color:#c9d6e3}';
+
+/**
+ * A built-in deck's first slide to look at: its cover ("# " title and the line under it), every field shown as its
+ * [label]. Null for a page template or a deck without a cover.
+ */
+export function starterSlideHtml(starter: StarterBody): string | null {
+    if (starter.docType !== 'presentation') return null;
+    const lines = (starter.bodyHtml ?? '').split('\n').map((line) => line.trim());
+    const at = lines.findIndex((line) => line.startsWith('# '));
+    if (at < 0) return null;
+    const rest = lines.slice(at + 1);
+    const end = rest.findIndex((line) => line.startsWith('#'));
+    const under = (end < 0 ? rest : rest.slice(0, end)).find((line) => line && !line.startsWith('<!--')) ?? '';
+    const labels = fieldLabels(starter.settings?.contract?.parameters ?? []);
+    const title = showGaps(escapeHtml((lines[at] as string).slice(2)), labels);
+    const line = under ? `<p>${showGaps(escapeHtml(under), labels)}</p>` : '';
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${STARTER_SLIDE_CSS}</style></head><body><h1>${title}</h1>${line}</body></html>`;
+}
+
 /**
  * What a built-in template is made of, in words: what the person fills in and, for a deck, its slides (the "## "
  * headings of its outline that are not a {{field}} of their own).

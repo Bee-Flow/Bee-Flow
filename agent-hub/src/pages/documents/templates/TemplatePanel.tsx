@@ -18,7 +18,8 @@ import { kindOfFamily } from '../overview/families';
 import { libraryItem } from '../overview/overviewItems';
 import type { TemplateMenu } from './templateMenu';
 import { withStyle } from '../library/thumbnailData';
-import { builtinOutline, FAMILY_OF_OUTPUT, starterPaperHtml, type TemplateItem } from './templateOutputs';
+import { builtinOutline, FAMILY_OF_OUTPUT, starterPaperHtml, starterSlideHtml, type TemplateItem } from './templateOutputs';
+import { Drawn } from '../library/DocThumbnail';
 import { storedWordFile } from './TemplatePicture';
 import type { TemplateActs } from './useTemplateUse';
 
@@ -60,21 +61,33 @@ function Toolbar({ item, line, busy, menu, onMake }: { item: TemplateItem; line:
 const PANEL_PAPER = 'body{width:auto;max-width:794px;min-height:0;margin:0 auto}';
 
 /**
- * A built-in template: a page on a plain sheet, its fields as their labels (a deck, an outline, only in words), and
- * what goes in; it takes the reader's house style once a document is made from it.
+ * A built-in template: a page on a plain sheet or a deck's cover slide, its fields as their labels (a deck's other
+ * slides in words), and what goes in; it takes the reader's house style once a document is made from it.
  */
 function BuiltinOutline({ item }: { item: Extract<TemplateItem, { source: 'builtin' }> }) {
     const { t } = useTranslation();
     const { fields, slides } = builtinOutline(item.starter);
     const page = starterPaperHtml(item.starter);
+    const slide = starterSlideHtml(item.starter);
     const words = (
         <div className={cx('flex flex-col items-center gap-2 p-6 text-center text-[var(--ui-text-muted)]', page ? 'shrink-0 border-t border-[var(--ui-border)]' : 'min-h-0 flex-1 justify-center', TEXT_SM)} data-testid="builtin-outline">
-            {!page && <FileKindMark kind={kindOfFamily(FAMILY_OF_OUTPUT[item.output])} inked />}
+            {!page && !slide && <FileKindMark kind={kindOfFamily(FAMILY_OF_OUTPUT[item.output])} inked />}
             <p className="m-0 max-w-sm">{t('documents_templates.builtin.look', 'It takes your house style once you make a document from it.')}</p>
             {slides.length > 0 && <p className="m-0 max-w-sm text-[var(--ui-text)]">{t('documents_templates.builtin.slides', 'Slides: {titles}', { titles: slides.join(', ') })}</p>}
             {fields.length > 0 && <p className="m-0 max-w-sm text-[var(--ui-text)]">{t('documents_templates.builtin.asks', 'What goes in: {fields}', { fields: fields.join(', ') })}</p>}
         </div>
     );
+    if (slide) {
+        return (
+            <>
+                {/* A deck: its cover slide, its fields as their labels, the slides after it in words. */}
+                <span className="relative block aspect-video w-full shrink-0 bg-[var(--bg-secondary)]" data-testid="builtin-slide">
+                    <Drawn thumb={{ kind: 'deck', html: slide }} title={item.name} />
+                </span>
+                {words}
+            </>
+        );
+    }
     if (!page) return words;
     return (
         <>
