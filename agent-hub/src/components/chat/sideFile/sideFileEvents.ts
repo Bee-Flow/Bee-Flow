@@ -71,13 +71,16 @@ export function focusChatBox(frames = BOX_FRAMES): void {
     attempt(frames);
 }
 
-let shownName: string | null = null;
+/** The file the panel shows, and its version on screen (null: not known yet). */
+export interface ShownFile { name: string; version: number | null }
+
+let shownFile: ShownFile | null = null;
 const listeners = new Set<() => void>();
 
-/** The panel says which file it shows (null when closed). */
-export function setShownFile(name: string | null): void {
-    if (shownName === name) return;
-    shownName = name;
+/** The panel says which file it shows, at which version (null when closed). */
+export function setShownFile(next: ShownFile | null): void {
+    if (shownFile === next || (shownFile && next && shownFile.name === next.name && shownFile.version === next.version)) return;
+    shownFile = next;
     for (const l of listeners) l();
 }
 
@@ -86,7 +89,13 @@ const subscribe = (l: () => void) => {
     return () => { listeners.delete(l); };
 };
 
-/** The name of the file the panel shows, or null. */
-export function useShownFile(): string | null {
-    return useSyncExternalStore(subscribe, () => shownName, () => null);
+/** The file the panel shows, or null. */
+export function useShownFile(): ShownFile | null {
+    return useSyncExternalStore(subscribe, () => shownFile, () => null);
+}
+
+/** Whether the panel shows this card's file at this card's version (a card or a panel without a version: by name). */
+export function isShownCard(shown: ShownFile | null, name: string | null | undefined, version: number | null): boolean {
+    if (!shown || !name || shown.name.toLowerCase() !== name.toLowerCase()) return false;
+    return version === null || shown.version === null || shown.version === version;
 }

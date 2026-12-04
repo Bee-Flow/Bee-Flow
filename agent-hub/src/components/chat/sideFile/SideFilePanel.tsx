@@ -184,6 +184,15 @@ function useShownFile(mode: PanelMode | null, fileKey: string | null, shown: Fil
     return { view, map: map.data ?? null, visible };
 }
 
+/** The chat's cards learn which file and version the panel shows (the one on screen says "Open on the right"). */
+function useAnnounceShown(name: string, shown: FileVersion | null) {
+    const version = shown ? shown.version : null;
+    useEffect(() => {
+        setShownFile(name ? { name, version } : null);
+    }, [name, version]);
+    useEffect(() => () => setShownFile(null), []);
+}
+
 /** A Word file's changed paragraphs with their text, so they are found on its pages and outlined. */
 function useFlashParagraphs(mode: PanelMode | null, latestKey: string | null, flash: readonly string[]) {
     return useWordParagraphs(mode === 'words' ? latestKey : null, flash).data;
@@ -228,10 +237,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
     // The one-time hint, kept per person in this browser.
     const [hintSeen, setHintSeen] = useStoredSwitch('fileViewerHintSeen');
 
-    useEffect(() => {
-        setShownFile(name || null);
-        return () => setShownFile(null);
-    }, [name]);
+    useAnnounceShown(name, shown);
 
     const ask = useAskInChat(state, fullScreen);
 

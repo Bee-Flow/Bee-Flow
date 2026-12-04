@@ -113,7 +113,8 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
 }): void {
     const chatId = directChatMode ? chat?.id ?? null : null;
     useCloseDocumentOnChatSwitch(chatId, !!(sideFile.file || sideFile.selection), sideFile.close);
-    useChatPanelMemory({ chatId, loaded: messages.length > 0, sideFile, document });
+    const sideTaken = () => others.some(Boolean) || !!handedFileOpen(chatId);
+    useChatPanelMemory({ chatId, messages, sideFile, document, sideTaken });
     useFollowFileVersions(chatId, messages, sideFile, others.some(Boolean));
     const onFresh = useLeaveUntouched(chatId, messages);
     useHandedFileOpen(chatId, messages.length > 0, sideFile, onFresh);

@@ -20,6 +20,8 @@ import { useReached, useSlideKeys } from './useCardSteps';
 interface DeckSlidesCardProps {
     file: GeneratedFile;
     loadHtml?: LoadDeckHtml;
+    /** The newest version of the file in the whole chat: an older one without slides is its quiet line. */
+    newest?: number | null;
 }
 
 const ARROW = 'flex size-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/75 disabled:opacity-0 focus-visible:outline-2 focus-visible:outline-white';
@@ -63,7 +65,7 @@ function DeckCardShell({ file, slide, t }: { file: GeneratedFile; slide: ReactNo
     );
 }
 
-export default function DeckSlidesCard({ file, loadHtml }: DeckSlidesCardProps) {
+export default function DeckSlidesCard({ file, loadHtml, newest = null }: DeckSlidesCardProps) {
     const { t } = useTranslation();
     const ref = useRef<HTMLDivElement | null>(null);
     const near = useNearScreen(ref);
@@ -73,7 +75,7 @@ export default function DeckSlidesCard({ file, loadHtml }: DeckSlidesCardProps) 
     const count = slides.state === 'ready' ? slides.count : 0;
     const step = (to: number) => setIndex(Math.max(0, Math.min(count - 1, to)));
     useSlideKeys(ref, count > 0, index, count, step);
-    if (!file.documentId || slides.state === 'unavailable') return <FileCardRow file={file} />;
+    if (!file.documentId || slides.state === 'unavailable') return <FileCardRow file={file} newest={newest} />;
     const name = file.name || t('chat.files.file', 'File');
     const opener = cardOpener(file);
     const slide = slides.state === 'ready' ? (

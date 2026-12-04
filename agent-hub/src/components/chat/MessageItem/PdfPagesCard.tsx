@@ -9,7 +9,7 @@ import ViewerPage from '../../shared/pdf/ViewerPage';
 import { usePdfDocument, type OpenPdf } from '../../shared/pdf/usePdfDocument';
 import { useElementSize } from '../../shared/pdf/useElementSize';
 import { storageKeyOfUrl } from '../sideFile/fileVersions';
-import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
+import { isShownCard, openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import { chatFileDownloadPath } from './chatFileDownload';
 import { CARD_ACTION, fileSize, pageCountOf, type GeneratedFile } from './FileCard';
 import { resolveUrl } from './messageItemHelpers';
@@ -77,7 +77,7 @@ function PdfActions({ file, t }: { file: GeneratedFile; t: TranslateFn }) {
     const shown = useShownFile();
     const beside = besideOf(file);
     const url = resolveUrl(chatFileDownloadPath(file));
-    const isShown = !!shown && !!beside.name && shown.toLowerCase() === beside.name.toLowerCase();
+    const isShown = isShownCard(shown, beside.name, beside.version);
     const open = () => openPdfFile(file);
     return (
         <div className="flex items-center gap-1.5 shrink-0">

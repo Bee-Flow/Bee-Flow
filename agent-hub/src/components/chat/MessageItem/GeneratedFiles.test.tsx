@@ -177,7 +177,7 @@ describe('GeneratedFiles', () => {
         it('while the panel shows the file, the newest card says "Open on the right"; an older card stays its quiet line', () => {
             const first = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2) });
             const later = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(3) });
-            setShownFile('Brief-netjes.docx');
+            setShownFile({ name: 'Brief-netjes.docx', version: 3 });
             try {
                 const { unmount } = render(<GeneratedFiles msg={later} allMessages={[first, later]} />);
                 expect(screen.getByTestId('generated-file-shown').textContent).toBe('Open on the right');
@@ -185,6 +185,20 @@ describe('GeneratedFiles', () => {
                 render(<GeneratedFiles msg={first} allMessages={[first, later]} />);
                 expect(screen.queryByTestId('generated-file-shown')).toBeNull();
                 expect(screen.getByTestId('generated-file-older')).toBeTruthy();
+            } finally { setShownFile(null); }
+        });
+
+        it('a card of another version than the panel shows keeps its Open: only the version on the right says so', () => {
+            const card = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(7) });
+            setShownFile({ name: 'Brief-netjes.docx', version: 8 });
+            try {
+                const { unmount } = render(<GeneratedFiles msg={card} />);
+                expect(screen.queryByTestId('generated-file-shown')).toBeNull();
+                expect(screen.getByRole('button', { name: 'Open: Brief-netjes.docx' })).toBeTruthy();
+                unmount();
+                setShownFile({ name: 'Brief-netjes.docx', version: 7 });
+                render(<GeneratedFiles msg={card} />);
+                expect(screen.getByTestId('generated-file-shown')).toBeTruthy();
             } finally { setShownFile(null); }
         });
     });

@@ -211,9 +211,34 @@ describe('coming back to a chat', () => {
         const { result, rerender } = hub({ chatId: 'a' });
         act(() => result.current.open({ name: 'Offerte.docx', version: 1 }));
         rerender({ chatId: 'b' });
-        expect(result.current.file).toBeNull();
+        expect(result.current.file).toMatchObject({ name: 'Notes.docx' });
         rerender({ chatId: 'a' });
         expect(result.current.file).toMatchObject({ name: 'Offerte.docx', version: 1 });
+    });
+
+    it('a chat this tab never showed (a new tab, another day) opens with the newest file of its cards beside it', () => {
+        window.sessionStorage.clear();
+        const { result, rerender } = hub({ chatId: null });
+        expect(result.current.file).toBeNull();
+        rerender({ chatId: 'a' });
+        expect(result.current.file).toMatchObject({ name: 'Offerte.docx', version: null });
+        expect(result.current.claimFocus()).toBe(false);
+    });
+
+    it('a chat without a file card, or with another panel beside it, opens as it is', () => {
+        window.sessionStorage.clear();
+        const { result } = renderHook(() => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: { id: 'n' }, messages: [{ role: 'user', content: 'hoi' }], sideFile, others: [] });
+            return sideFile;
+        }, { wrapper: queryWrapper() });
+        expect(result.current.file).toBeNull();
+        const other = renderHook(() => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: { id: 'a' }, messages: [card('Offerte.docx', 2)], sideFile, others: [true] });
+            return sideFile;
+        }, { wrapper: queryWrapper() });
+        expect(other.result.current.file).toBeNull();
     });
 
     it('a panel closed in that chat stays closed', () => {

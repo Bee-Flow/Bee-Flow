@@ -7,7 +7,7 @@ import { chatFileDownloadPath } from './chatFileDownload';
 import { downloadNameFor } from './fileCardGroups';
 import { toast } from '@/components/shared/Toast';
 import { cardVersion, isPreviewableName } from '../sideFile/fileVersions';
-import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
+import { isShownCard, openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PdfCheck } from './PdfCheckLine';
@@ -209,13 +209,13 @@ export function FileCardRow({ file, changes = 1, newest = null }: { file: Genera
     const kind = fileKind(file);
     const meta = fileMeta(file, t, changes);
     // While the panel beside the chat shows this file, the newest card only says so; an older card keeps its actions.
-    const shownName = useShownFile();
+    const shownFile = useShownFile();
     const beside = besideName(file);
     const version = versionOfCard(file);
     const isNewest = newest === null || version === null || version >= newest;
     // An older version is quiet: the newest card carries the buttons.
     if (!isNewest && beside && version !== null) return <OlderVersionLine name={beside} version={version} />;
-    const shown = !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
+    const shown = isShownCard(shownFile, beside, version);
     return (
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
             <FileKindMark kind={kind} />
