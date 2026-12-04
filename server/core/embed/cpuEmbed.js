@@ -19,7 +19,7 @@ const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 const { markUsed } = require('../llm/cpuPipelineUsage');
 const { envInt } = require('../../utils/envNumber.mts');
-const { loadTransformers } = require('../llm/transformersRuntime.mts');
+const { loadTransformers } = require('../llm/transformersRuntime');
 
 // Pinned permissive-licensed embedding model (MIT). Multilingual-e5
 // requires the "query: " / "passage: " prefix for best quality —

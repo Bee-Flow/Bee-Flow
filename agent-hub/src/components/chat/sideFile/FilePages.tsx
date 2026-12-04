@@ -119,7 +119,9 @@ function useSelectKeptOnZoom(selected: readonly SelectedItem[], onSelect: (items
 
 export default function FilePages(p: FilePagesProps) {
     const { t } = useTranslation();
-    const doc = usePdfDocument(p.blob, p.openPdf);
+    // A new version of the file keeps the pages of the previous one on screen until it is open (each page is then
+    // drawn over in place); another file is another FilePages (SideFileView keys it by name).
+    const doc = usePdfDocument(p.blob, p.openPdf, { holdPrevious: true });
     const [size, measure] = useElementSize();
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const [aspects, setAspects] = useState<Record<number, number>>({});

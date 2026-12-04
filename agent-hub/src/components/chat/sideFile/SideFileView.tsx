@@ -39,6 +39,8 @@ export interface SideFileViewProps {
     /** The storage key on screen: the "still preparing" clock restarts with it. */
     shownKey: string | null;
     preview: PreviewView;
+    /** A newer version is being prepared: the pages shown are the previous ones, drawn over in place once it is there. */
+    updating?: boolean;
     map: HitMap | null;
     selectable: boolean;
     selected: readonly SelectedItem[];
@@ -218,9 +220,16 @@ function PanelPages(p: SideFileViewProps) {
     if (preview.status === 'unsent') return <Unsent />;
     if (preview.status === 'failed' || mode === 'grid') return <Failed onRetry={p.onRetry} />;
     return (
-        <FilePages blob={preview.blob} openPdf={p.openPdf} mode={mode} map={p.map} selectable={p.selectable} selected={p.selected} flash={p.flash}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+        {p.updating && (
+            <div role="status" className="pointer-events-none absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-1 text-xs text-[var(--text-secondary)] shadow-sm" data-testid="file-updating">
+                {t('chat_file_viewer.updating', 'Updating…')}
+            </div>
+        )}
+        <FilePages key={p.name} blob={preview.blob} openPdf={p.openPdf} mode={mode} map={p.map} selectable={p.selectable} selected={p.selected} flash={p.flash}
             flashParagraphs={p.flashParagraphs} onSelect={p.onSelect} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />}
             scroll={p.scroll} onPageCount={p.onPageCount} label={label} />
+        </div>
     );
 }
 

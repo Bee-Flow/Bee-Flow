@@ -39,7 +39,7 @@ const { buildAudioArgs, runFfmpeg } = require('../media/ffmpeg');
 const { fallback, bestEffort, ignoreGone } = require('../../utils/bestEffort');
 const { markUsed } = require('../llm/cpuPipelineUsage');
 const { envInt, envNumber } = require('../../utils/envNumber.mts');
-const { loadTransformers } = require('../llm/transformersRuntime.mts');
+const { loadTransformers } = require('../llm/transformersRuntime');
 
 const LOCAL_WHISPER_MODEL_ID = process.env.LOCAL_WHISPER_MODEL || 'Xenova/whisper-base';
 const LOCAL_WHISPER_DTYPE    = process.env.LOCAL_WHISPER_DTYPE   || 'q4';

@@ -6,7 +6,9 @@
  *                                              of what the person selected in that workbook
  *   checkSelection(...)                        in a turn with a selection, every operation stays inside
  *                                              it (a selected slide holds its shapes, a selected header
- *                                              cell its column); one that reaches outside is refused
+ *                                              cell its column, a selected shape the new pictures and
+ *                                              shapes added to its slide, and its whole slide when the
+ *                                              message says "deze dia"); one that reaches outside is refused
  *                                              before anything is stored, naming what falls outside,
  *                                              unless the call says outsideSelection: true AND the
  *                                              person's message asks for more (./selectionReach.mts;
@@ -26,7 +28,7 @@ import type { ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { rangesOverlap } from '../core/documents/ooxml/xlsx/cellRef.mts';
 import { parseSheetRef, quoteSheet } from '../core/documents/ooxml/xlsx/sheetRef.mts';
 import { formatFamily, type OfficeFormat } from './officeFileToolDefs.mts';
-import { asksBeyondSelection } from './selectionReach.mts';
+import { asksBeyondSelection, saysThisSlide } from './selectionReach.mts';
 
 /** The person's selection of this turn, as the stored user message keeps it (usecases/ai/directChat/fileSelection.mts). */
 export interface TurnSelection {
@@ -48,6 +50,8 @@ const SHEET_OPS: ReadonlySet<string> = new Set([
 /** Selection items that are text quotes or dragged areas: no place an edit can be checked against. */
 const UNCHECKED_ROLES: ReadonlySet<string> = new Set(['quote', 'area']);
 const CHIPS_SHOWN = 6;
+/** Deck operations that add a new object to a slide: next to a selected shape they change nothing already there. */
+const ADDS_TO_SLIDE: ReadonlySet<string> = new Set(['add_picture', 'add_shape']);
 
 const isDigits = (text: string): boolean => text.length > 0 && [...text].every((c) => c >= '0' && c <= '9');
 const strings = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.length > 0) : []);
@@ -145,8 +149,28 @@ export function inside(selected: string, touched: string, family: OfficeFormat |
     return placeOfSlide(slide) && touched.startsWith(`${slide}/`);
 }
 
+/** A deck selection with the slides its shapes are on, when the message speaks of "this slide". */
+function withOwnSlides(items: string[], family: OfficeFormat | null, message: unknown): string[] {
+    if (family !== 'pptx' || !saysThisSlide(message)) return items;
+    const slides = items.map((item) => item.split('/')[0] ?? '').filter(placeOfSlide);
+    return [...new Set([...items, ...slides])];
+}
+
 /** "s4" names a whole slide. */
 const placeOfSlide = (ref: string): boolean => ref.length > 1 && ref[0] === 's' && isDigits(ref.slice(1));
+
+/** The slide of a deck ref ("s4", "s4/7", "s4/bg" → "s4"), or null. */
+function slideRef(ref: string): string | null {
+    const slide = ref.split('/')[0] ?? '';
+    return placeOfSlide(slide) ? slide : null;
+}
+
+/** Whether an operation that adds a new object lands on the slide of a selected item ("put a picture next to this"). */
+function addsBeside(op: Operation, selected: string, touched: string, family: OfficeFormat | null): boolean {
+    if (family !== 'pptx' || !ADDS_TO_SLIDE.has(op.op)) return false;
+    const slide = slideRef(selected);
+    return slide !== null && slide === slideRef(touched);
+}
 
 /** The selected items an edit can be checked against, with the column under each selected header cell. */
 function checkableItems(selection: TurnSelection): string[] {
@@ -180,7 +204,7 @@ function outsideOf(input: { file: ResolvedOfficeFile; ops: readonly Operation[];
     const out: string[] = [];
     input.ops.forEach((op, k) => {
         const reach = own ? reachOf(op, byIndex.get(k + 1), family) : [WHOLE_FILE];
-        const outside = (reach ?? []).filter((ref) => ref === WHOLE_FILE || !scope.some((item) => inside(item, ref, family)));
+        const outside = (reach ?? []).filter((ref) => ref === WHOLE_FILE || !scope.some((item) => inside(item, ref, family) || addsBeside(op, item, ref, family)));
         if (outside.length) out.push(`#${k + 1} ${op.op} ${own ? chips(outside) : `on ${input.file.name}`}`);
     });
     return out;
@@ -188,7 +212,8 @@ function outsideOf(input: { file: ResolvedOfficeFile; ops: readonly Operation[];
 
 /**
  * The selection rule: in a turn with a selection every operation stays inside it (a selected slide holds its
- * shapes, a selected header cell its column). An edit that reaches outside is refused (nothing is stored) and
+ * shapes, a selected header cell its column, a selected shape the pictures and shapes added to its slide, and its
+ * whole slide when the message says "deze dia"). An edit that reaches outside is refused (nothing is stored) and
  * the refusal names what falls outside, unless the call says outsideSelection: true and the person's own
  * message asks for more than the selection (`message`, ./selectionReach.mts); the result then says so first.
  */
@@ -197,12 +222,13 @@ export function checkSelection(
     selection: TurnSelection | null | undefined,
 ): SelectionVerdict {
     if (!selection) return { ok: true };
-    const items = checkableItems(selection);
+    const family = formatFamily(input.file.format || input.file.name);
+    const items = withOwnSlides(checkableItems(selection), family, input.message);
     if (!items.length) return { ok: true };
     const outside = outsideOf(input, items, sameName(selection.name, input.file.name));
     if (!outside.length) return { ok: true };
     const where = `${chips(selection.items)} in ${selection.name}`;
-    const beyond = asksBeyondSelection(input.message, selection, formatFamily(input.file.format || input.file.name));
+    const beyond = asksBeyondSelection(input.message, selection, family);
     if (!input.outsideSelection || !beyond) {
         const next = beyond ? 'Change only the selection, or, as the message asks for more, repeat with outsideSelection:true.' : 'The person\'s message names nothing outside it: change only the selection.';
         return { ok: false, error: `The person selected ${where}. Outside it: ${outside.join('; ')}. ${next}` };
