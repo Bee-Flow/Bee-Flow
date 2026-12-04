@@ -1,26 +1,26 @@
 // @typecheck
 const { chartFromAny, statsFromAny, stepsFromAny } = require('./deckChart');
-const { MAX_CARDS, stripInlineMarkdown, classifyImageRef } = require('./deckBase');
+const { MAX_CARDS, stripInlineMarkdown, bulletFrom, classifyImageRef } = require('./deckBase');
 const { fieldsFromContent, slideFromFields, deckFromMarkdown } = require('./deckParse');
 const { resolveStatIcons } = require('./deckSlideAssembly');
 
+/**
+ * One bullet from a JSON item: an object ({ text | label | title, level?, bold? }) or a markdown line.
+ * @returns {{ text: string; level: number; runs?: Array<{ text: string, bold?: true }> }}
+ */
+function bulletOfItem(b) {
+    if (typeof b === 'object' && !Array.isArray(b)) {
+        const bullet = bulletFrom(b.text ?? b.label ?? b.title ?? '', Number(b.level) >= 1 ? 1 : 0);
+        return b.bold === true && bullet.text && !bullet.runs ? { ...bullet, runs: [{ text: bullet.text, bold: true }] } : bullet;
+    }
+    const raw = String(b);
+    const indent = /^(\s+)/.exec(raw);
+    return bulletFrom(raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ''), indent && indent[1].replace(/\t/g, '  ').length >= 2 ? 1 : 0);
+}
+
 function asBulletList(value) {
     if (!Array.isArray(value)) return [];
-    /** @type {{ text: string; level: number; }[]} */
-    const out = [];
-    for (const b of value) {
-        if (b === null || b === undefined) continue;
-        if (typeof b === 'object' && !Array.isArray(b)) {
-            const text = stripInlineMarkdown(b.text ?? b.label ?? b.title ?? '');
-            if (text) out.push({ text, level: Number(b.level) >= 1 ? 1 : 0 });
-            continue;
-        }
-        const raw = String(b);
-        const indent = /^(\s+)/.exec(raw);
-        const text = stripInlineMarkdown(raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ''));
-        if (text) out.push({ text, level: indent && indent[1].replace(/\t/g, '  ').length >= 2 ? 1 : 0 });
-    }
-    return out;
+    return value.filter((b) => b !== null && b !== undefined).map(bulletOfItem).filter((b) => b.text);
 }
 
 function asTable(value) {

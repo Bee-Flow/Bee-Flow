@@ -186,8 +186,15 @@ function mdList(values) {
     return items.join(sep);
 }
 
+/** A bullet's text with its bold parts marked again, so a deck round-trips with them. */
+function mdBulletText(b) {
+    if (!Array.isArray(b.runs) || !b.runs.length) return mdLine(b.text);
+    const flat = (/** @type {string} */ t) => String(t ?? '').replace(/\s+/g, ' ');
+    return b.runs.map((r) => (r.bold && r.text.trim() ? `**${flat(r.text)}**` : flat(r.text))).join('').trim();
+}
+
 function mdBullets(bullets) {
-    return bullets.map((b) => `${b.level ? '  ' : ''}- ${mdLine(b.text)}`);
+    return bullets.map((b) => `${b.level ? '  ' : ''}- ${mdBulletText(b)}`);
 }
 
 /** The table as GFM rows; a cell's "|" would end the cell. */
@@ -314,7 +321,7 @@ module.exports = {
 };
 
 /**
- * @typedef {{ text: string, level: number }} BulletItem
+ * @typedef {{ text: string, level: number, runs?: Array<{ text: string, bold?: true }> }} BulletItem
  * @typedef {{ dataUrl?: string, storageKey?: string, rejected?: string, alt: string }} ImageRef
  * @typedef {{ columns: string[], rows: unknown[][] }} SlideTable
  * @typedef {{ title: string, bullets: BulletItem[], body: string[], icon?: string | null, image?: ImageRef | null }} ParsedColumn
