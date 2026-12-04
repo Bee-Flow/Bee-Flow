@@ -2,6 +2,8 @@ import { useId } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { IMAGE_LIMIT_WINDOWS, MAX_IMAGE_LIMIT } from '@/utils/imageLimits';
 import type { ImageLimitWindow, ImageLimits, ImageLimitsInput } from '@/utils/imageLimits';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { TextField } from '@/ui/fields';
 
 /** The label key and English text of each window's input. */
 const WINDOW_LABELS: Record<ImageLimitWindow, { key: string; en: string }> = {
@@ -18,7 +20,7 @@ interface ImageLimitsFieldProps {
     label: string;
     /** What this level means (who it applies to, what an empty window does). */
     hint?: string;
-    /** Smaller text, for the inline editors of the organisation panel. */
+    /** A quieter heading, for the inline editors of the organisation panel. */
     compact?: boolean;
     /** The limits an empty window falls back to (the organisation's), shown in place of "Not set". */
     inherited?: ImageLimits | null;
@@ -33,19 +35,16 @@ export default function ImageLimitsField({ value, onChange, label, hint, compact
     const { t } = useTranslation();
     const baseId = useId();
     const notSet = t('image_limits.not_set', 'Not set');
-    const inputClass = compact
-        ? 'w-full px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-xs outline-none focus:border-[var(--accent-primary)]'
-        : 'w-full px-3 py-2 rounded-lg border bg-transparent outline-none focus:border-[var(--accent-primary)] border-[var(--border-default)] text-[var(--text-primary)]';
     return (
-        <fieldset>
-            <legend className={compact ? 'text-xs text-[var(--text-secondary)] mb-1' : 'block text-sm font-medium mb-1 text-[var(--text-primary)]'}>{label}</legend>
+        <fieldset className="m-0 min-w-0 border-0 p-0">
+            <legend className={cx('mb-1.5 p-0 font-medium text-[var(--ui-text)]', compact ? TEXT_SM : TEXT_MD)}>{label}</legend>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {IMAGE_LIMIT_WINDOWS.map(window => {
                     const id = `${baseId}-${window}`;
                     return (
                         <div key={window} className="min-w-0">
-                            <label htmlFor={id} className="block text-[11px] mb-0.5 text-[var(--text-muted)]">{t(WINDOW_LABELS[window].key, WINDOW_LABELS[window].en)}</label>
-                            <input
+                            <label htmlFor={id} className={cx('mb-1 block text-[var(--ui-text-muted)]', TEXT_SM)}>{t(WINDOW_LABELS[window].key, WINDOW_LABELS[window].en)}</label>
+                            <TextField
                                 id={id}
                                 type="number"
                                 min="0"
@@ -57,13 +56,13 @@ export default function ImageLimitsField({ value, onChange, label, hint, compact
                                 placeholder={typeof inherited?.[window] === 'number' && inherited[window] > 0
                                     ? t('image_gen.inherited', 'Organisation: {limit}', { limit: inherited[window] })
                                     : notSet}
-                                className={inputClass}
+                                className="w-full tabular-nums"
                             />
                         </div>
                     );
                 })}
             </div>
-            <p className={`${compact ? 'text-[10px]' : 'text-xs'} mt-1 text-[var(--text-muted)]`}>
+            <p className={cx('m-0 mt-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {hint ? `${hint} ` : ''}{t('image_limits.rules_hint', 'Empty: not set. 0: no limit.')}
             </p>
         </fieldset>

@@ -6,6 +6,7 @@ import type { ImageLimits, ImageLimitsInput } from '@/utils/imageLimits';
 import ImageLimitsField from './ImageLimitsField';
 import { useOrgImageGeneration } from '@/api/queries/orgImageGeneration';
 import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
+import { Button } from '@/ui/Button';
 
 interface ImageLimitsEditorProps {
     /** The stored limits; null/undefined = none set. */
@@ -48,18 +49,14 @@ export default function ImageLimitsEditor({ value, label, hint, onSave }: ImageL
         <div>
             <ImageLimitsField compact value={shown} onChange={setDraft} label={label} hint={hint} inherited={inherited} />
             {draft && (
-                <div className="flex items-center gap-2 mt-2">
-                    <button
-                        type="button"
-                        onClick={() => void save()}
-                        disabled={saving}
-                        className="px-3 py-1 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-50"
-                    >
-                        {saving ? '...' : t('image_limits.save', 'Save image limits')}
-                    </button>
-                    <button type="button" onClick={() => setDraft(null)} className="px-3 py-1 rounded-lg text-xs text-[var(--text-muted)] hover:bg-[var(--bg-tertiary)]">
+                <div className="mt-2 flex items-center gap-2">
+                    {/* Secondary: it saves one row of a page that has its own primary action. */}
+                    <Button variant="secondary" size="sm" onClick={() => void save()} busy={saving}>
+                        {t('image_limits.save', 'Save image limits')}
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
                         {t('image_limits.cancel', 'Cancel')}
-                    </button>
+                    </Button>
                 </div>
             )}
         </div>

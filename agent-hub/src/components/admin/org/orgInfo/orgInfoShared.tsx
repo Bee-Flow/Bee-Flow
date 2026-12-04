@@ -5,7 +5,10 @@ import type { LucideIcon } from 'lucide-react';
 import type { AuthMethodId } from './signInAvailability';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { SettingsGroup } from '@/components/shared/SettingsList';
-import { CHIP, HINT, INPUT, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { CHIP, HINT } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Select, TextField } from '@/ui/fields';
 
 // Map a 3-letter currency code to its glyph for inline display.
 const currencySym = (c: string | null | undefined): string => ({ EUR: '€', USD: '$', GBP: '£' }[String(c || 'EUR').toUpperCase()] || (c || '€'));
@@ -13,10 +16,16 @@ const currencySym = (c: string | null | undefined): string => ({ EUR: '€', USD
 // Labelled form field wrapper. Defined at module scope (not inside the panel's
 // render) so its component identity is stable across renders — otherwise React
 // remounts the wrapped input on every keystroke and the field loses focus.
-// A single input/select/textarea child is tied to the label (htmlFor/id) and
-// to the hint (aria-describedby); any other child (the logo picker) keeps a
-// plain caption, as a label pointing at a <div> names nothing.
-const FORM_CONTROLS = new Set(['input', 'select', 'textarea']);
+// A single input/select/textarea child (or the kit's TextField / Select) is
+// tied to the label (htmlFor/id) and to the hint (aria-describedby); any other
+// child (the logo picker) keeps a plain caption, as a label pointing at a
+// <div> names nothing. Label, control, then the hint under it.
+const FORM_CONTROLS = new Set<unknown>(['input', 'select', 'textarea', TextField, Select]);
+
+/** A heading inside an organisation settings page: 16 px semibold (the page's h1 is the frame's). */
+const SECTION_HEADING = 'm-0 font-semibold text-[var(--ui-text)] text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]';
+/** The one muted line under such a heading. */
+const SECTION_DESC = cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM);
 interface FieldProps {
     label: ReactNode;
     hint?: ReactNode;
@@ -27,17 +36,17 @@ type ControlProps = { id?: string; 'aria-describedby'?: string };
 
 const Field = ({ label, hint, children }: FieldProps) => {
     const autoId = useId();
-    const isControl = isValidElement<ControlProps>(children) && typeof children.type === 'string' && FORM_CONTROLS.has(children.type);
+    const isControl = isValidElement<ControlProps>(children) && FORM_CONTROLS.has(children.type);
     const control = isControl ? (children as ReactElement<ControlProps>) : null;
     const controlId = control ? (control.props.id || autoId) : undefined;
     const hintId = hint ? `${autoId}-hint` : undefined;
     return (
         <div>
-            <label htmlFor={controlId} className="block text-sm font-medium mb-1.5 text-[var(--text-primary)]">{label}</label>
-            {hint && <p id={hintId} className="text-[11px] text-[var(--text-muted)] mb-1.5">{hint}</p>}
+            <label htmlFor={controlId} className={cx('mb-1.5 block font-medium text-[var(--ui-text)]', TEXT_MD)}>{label}</label>
             {control
                 ? cloneElement(control, { id: controlId, 'aria-describedby': hintId })
                 : children}
+            {hint && <p id={hintId} className={cx('m-0 mt-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{hint}</p>}
         </div>
     );
 };
@@ -45,12 +54,12 @@ const Field = ({ label, hint, children }: FieldProps) => {
 // Skeleton loader — the page body only: the settings shell draws the menu
 // and the frame, so a sidebar column here would be a phantom second one.
 const Skeleton = () => (
-    <div className="max-w-3xl space-y-5 animate-pulse">
-        <div className="h-6 w-40 bg-[var(--bg-tertiary)] rounded-lg" />
+    <div className="space-y-5 animate-pulse">
+        <div className="h-6 w-40 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]" />
         {[1, 2, 3].map(i => (
             <div key={i} className="space-y-1.5">
-                <div className="h-4 w-24 bg-[var(--bg-tertiary)] rounded" />
-                <div className="h-10 w-full bg-[var(--bg-tertiary)] rounded-xl" />
+                <div className="h-4 w-24 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]" />
+                <div className="h-9 w-full rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]" />
             </div>
         ))}
     </div>
@@ -176,7 +185,7 @@ const AllowedDomainsEditor = ({ domains = [], onChange, t }: AllowedDomainsEdito
         >
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                    <input
+                    <TextField
                         ref={inputRef}
                         type="text"
                         value={inputValue}
@@ -186,15 +195,14 @@ const AllowedDomainsEditor = ({ domains = [], onChange, t }: AllowedDomainsEdito
                         aria-invalid={error ? true : undefined}
                         aria-describedby={error ? `${ids}-error` : `${ids}-hint`}
                         placeholder={t('org_signin.allowed_domains_placeholder', 'company.com')}
-                        className={`${INPUT} min-w-[12rem] flex-1`}
+                        className="min-w-[12rem] flex-1"
                     />
-                    <button type="button" onClick={addDomain} disabled={!inputValue.trim()} className={SECONDARY_BTN}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Button variant="secondary" icon={Plus} onClick={addDomain} disabled={!inputValue.trim()}>
                         {t('org.add_domain', 'Add domain')}
-                    </button>
+                    </Button>
                 </div>
                 {error && (
-                    <p id={`${ids}-error`} role="alert" className="m-0 text-xs text-[var(--error-ink)]">{error}</p>
+                    <p id={`${ids}-error`} role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>
                 )}
                 {domains.length > 0 ? (
                     <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={t('org_signin.allowed_domains', 'Allowed domains')}>
@@ -205,15 +213,15 @@ const AllowedDomainsEditor = ({ domains = [], onChange, t }: AllowedDomainsEdito
                                     type="button"
                                     onClick={() => removeDomain(domain)}
                                     aria-label={t('org.remove_domain', 'Remove {domain}', { domain })}
-                                    className="-mr-1 rounded-full p-0.5 text-[var(--text-tertiary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)]"
+                                    className={cx('-mr-1 rounded-full p-0.5 text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING)}
                                 >
-                                    <X className="h-3 w-3" aria-hidden="true" />
+                                    <X className="size-3" aria-hidden="true" />
                                 </button>
                             </li>
                         ))}
                     </ul>
                 ) : null}
-                <p id={`${ids}-hint`} className={`${HINT} mt-0`}>
+                <p id={`${ids}-hint`} className={cx(HINT, 'mt-0')}>
                     {t('org_signin.allowed_domains_save_hint', 'Add a domain, then save the page with Save changes.')}
                 </p>
             </div>
@@ -239,7 +247,7 @@ const UsageBar = ({ label, icon: Icon, used, limit, unit, pctLabel, percentOnly 
     const pct = isUnlimited ? 0 : (limit as number) > 0 ? Math.min(100, Math.round((used / (limit as number)) * 100)) : 0;
     const isWarning = pct >= 80 && pct < 95;
     const isCritical = pct >= 95;
-    const barColor = isCritical ? 'bg-[var(--error)]' : isWarning ? 'bg-[var(--warning)]' : 'bg-[var(--accent-primary)]';
+    const barColor = isCritical ? 'bg-[var(--ui-danger)]' : isWarning ? 'bg-[var(--ui-warning)]' : 'bg-[var(--ui-primary)]';
 
     const formatValue = (val: number | null | undefined) => {
         if (val === null || val === undefined || val === -1) return '∞';
@@ -251,17 +259,17 @@ const UsageBar = ({ label, icon: Icon, used, limit, unit, pctLabel, percentOnly 
     return (
         <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-                    <Icon className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                <div className={cx('flex items-center gap-2 font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                    <Icon className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                     {label}
                 </div>
                 {!percentOnly && (
-                    <span className="text-xs text-[var(--text-muted)]">
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {formatValue(used)}{unit ? ` ${unit}` : ''} / {formatValue(limit)}{unit ? ` ${unit}` : ''}
                     </span>
                 )}
             </div>
-            <div className="h-2 rounded-full bg-[var(--bg-tertiary)] overflow-hidden">
+            <div className="h-2 rounded-full bg-[var(--ui-bg-subtle)] overflow-hidden">
                 <div
                     className={`h-full rounded-full transition-all duration-500 ${isUnlimited ? 'bg-transparent' : barColor}`}
                     style={{ width: isUnlimited ? '0%' : `${pct}%` }}
@@ -269,7 +277,7 @@ const UsageBar = ({ label, icon: Icon, used, limit, unit, pctLabel, percentOnly 
             </div>
             {!isUnlimited && (
                 <div className="flex justify-end">
-                    <span className={`text-[10px] font-medium ${isCritical ? 'text-[var(--error-ink)]' : isWarning ? 'text-[var(--warning-ink)]' : 'text-[var(--text-muted)]'}`}>
+                    <span className={cx('font-medium', TEXT_XS, isCritical ? 'text-[var(--ui-danger)]' : isWarning ? 'text-[var(--ui-warning)]' : 'text-[var(--ui-text-muted)]')}>
                         {pctLabel || `${pct}% used`}
                     </span>
                 </div>
@@ -278,4 +286,4 @@ const UsageBar = ({ label, icon: Icon, used, limit, unit, pctLabel, percentOnly 
     );
 };
 
-export { currencySym, Field, Skeleton, AUTH_METHODS, SECTIONS, AllowedDomainsEditor, UsageBar };
+export { currencySym, Field, SECTION_DESC, SECTION_HEADING, Skeleton, AUTH_METHODS, SECTIONS, AllowedDomainsEditor, UsageBar };
