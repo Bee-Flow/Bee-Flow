@@ -51,8 +51,8 @@ function previewActivity(t: TranslateFn, form: ChatMonitoringForm): RopaActivity
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
     return (
         <div className="flex flex-col gap-0.5 @[560px]/cpage:flex-row @[560px]/cpage:gap-3">
-            <dt className="shrink-0 text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)] @[560px]/cpage:w-[120px]">{label}</dt>
-            <dd className="m-0 min-w-0 text-[11px] leading-snug text-[var(--text-secondary)] [overflow-wrap:anywhere]">{children}</dd>
+            <dt className="shrink-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] @[560px]/cpage:w-[120px]">{label}</dt>
+            <dd className="m-0 min-w-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text)] [overflow-wrap:anywhere]">{children}</dd>
         </div>
     );
 }
@@ -65,9 +65,9 @@ export default function RopaPreview({ form }: { form: ChatMonitoringForm }) {
     const stored = ropa.data?.activity ?? null;
     const a = stored ?? previewActivity(t, form);
     return (
-        <div className="flex flex-col gap-1.5 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3" data-testid="cm-ropa" data-source={stored ? 'register' : 'preview'}>
-            <p className="m-0 text-xs font-semibold text-[var(--text-primary)]">{a.name}</p>
-            {!stored && <p className="m-0 text-[11px] text-[var(--text-tertiary)]">{t('chat_monitoring.ropa.preview_note', 'Preview: the entry appears in the processing register once you save.')}</p>}
+        <div className="flex flex-col gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3" data-testid="cm-ropa" data-source={stored ? 'register' : 'preview'}>
+            <p className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{a.name}</p>
+            {!stored && <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('chat_monitoring.ropa.preview_note', 'Preview: the entry appears in the processing register once you save.')}</p>}
             <dl className="m-0 flex flex-col gap-1.5">
                 <Row label={t('chat_monitoring.ropa.f_purpose', 'Purpose')}>{a.purpose}</Row>
                 <Row label={t('chat_monitoring.ropa.f_processing', 'Processing')}>{a.processing}</Row>

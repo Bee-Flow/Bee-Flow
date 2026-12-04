@@ -24,7 +24,7 @@ function Scope({ form, patch }: SetupSectionProps) {
     const { t } = useTranslation();
     return (
         <fieldset className="m-0 p-0 border-0 flex flex-col gap-1.5" data-testid="cm-wc-scope">
-            <legend className="text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">
+            <legend className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium text-[var(--ui-text-subtle)]">
                 {t('chat_monitoring.works_council_scope', 'What the consent covers')}
             </legend>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -99,7 +99,7 @@ export default function SetupWorksCouncil(props: SetupSectionProps) {
                 data-testid="cm-wc"
             />
             {form.works_council === 'pending' && (
-                <p className="m-0 text-[11px] text-[var(--warning-ink)]" data-testid="cm-wc-pending">
+                <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--warning-ink)]" data-testid="cm-wc-pending">
                     {t('chat_monitoring.works_council_pending_hint', 'Employee chats cannot be counted while consent is pending (WOR art. 27(1)(l)).')}
                 </p>
             )}

@@ -74,8 +74,8 @@ function OffView({ config, onSetUp }: { config: ChatMonitoringConfig; onSetUp: (
                     </ActionButton>
                 )}
             </div>
-            {remove.isSuccess && <p role="status" className="m-0 text-[11px] text-[var(--text-secondary)]" data-testid="cm-deleted">{t('chat_monitoring.deleted', 'Collected counts deleted.')}</p>}
-            {remove.isError && <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]">{t('chat_monitoring.err_generic', 'Could not save. Try again.')}</p>}
+            {remove.isSuccess && <p role="status" className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid="cm-deleted">{t('chat_monitoring.deleted', 'Collected counts deleted.')}</p>}
+            {remove.isError && <p role="alert" className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--error-ink)]">{t('chat_monitoring.err_generic', 'Could not save. Try again.')}</p>}
             {confirmDialog}
         </div>
     );
@@ -90,10 +90,10 @@ function CardBody({ orgName = null, onOpenChecks = null }: ChatMonitoringCardPro
 
     let body: React.ReactNode;
     if (query.isPending) {
-        body = <p className="m-0 text-xs text-[var(--text-tertiary)]" data-testid="cm-loading">{t('chat_monitoring.loading', 'Reading the chat-signals settings…')}</p>;
+        body = <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid="cm-loading">{t('chat_monitoring.loading', 'Reading the chat-signals settings…')}</p>;
     } else if (!config) {
         body = (
-            <div className="flex items-center gap-2 text-xs text-[var(--text-tertiary)]" data-testid="cm-read-failed">
+            <div className="flex items-center gap-2 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid="cm-read-failed">
                 <span>{t('chat_monitoring.read_failed', 'The chat-signals settings could not be read.')}</span>
                 <ActionButton size="sm" onClick={() => { void query.refetch(); }}>{t('chat_monitoring.retry', 'Try again')}</ActionButton>
             </div>
@@ -107,10 +107,10 @@ function CardBody({ orgName = null, onOpenChecks = null }: ChatMonitoringCardPro
     }
 
     return (
-        <section className="shrink-0 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-[var(--shadow-sm)] px-3.5 py-3 flex flex-col gap-3" data-testid="chat-monitoring-card">
+        <section className="flex shrink-0 flex-col gap-4 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4" data-testid="chat-monitoring-card">
             <header className="flex flex-wrap items-center gap-2">
-                <MessagesSquare size={15} aria-hidden="true" className="text-[var(--text-tertiary)]" />
-                <h3 className="m-0 flex-1 text-sm font-bold text-[var(--text-primary)]">{t('chat_monitoring.title', 'Chat signals (optional)')}</h3>
+                <MessagesSquare aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-text-muted)]" />
+                <h3 className="m-0 flex-1 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{t('chat_monitoring.title', 'Chat signals (optional)')}</h3>
                 {config && <HeaderPill config={config} />}
             </header>
             {body}
