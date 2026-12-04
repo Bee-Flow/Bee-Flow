@@ -78,6 +78,8 @@ interface SwitchProps {
     /** What it switches, for a screen reader; a visible label beside it can name it through `aria-labelledby` instead. */
     label?: string;
     'aria-labelledby'?: string;
+    /** For a `<label htmlFor>` elsewhere in the row: a click on it moves the switch. */
+    id?: string;
     disabled?: boolean;
     'data-testid'?: string;
 }

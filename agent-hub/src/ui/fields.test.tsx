@@ -48,6 +48,16 @@ describe('the kit form controls', () => {
         expect(sw).toHaveAttribute('aria-checked', 'false');
     });
 
+    it('Switch takes an id, so a label elsewhere names it and a click on the label moves it once', async () => {
+        const onChange = vi.fn();
+        render(<><label htmlFor="sw-web">Web search</label><Switch id="sw-web" checked={false} onChange={onChange} /></>);
+        const sw = screen.getByRole('switch', { name: 'Web search' });
+        expect(sw).toHaveAttribute('id', 'sw-web');
+        await userEvent.click(screen.getByText('Web search'));
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith(true);
+    });
+
     it('Switch that is disabled does nothing', async () => {
         const onChange = vi.fn();
         render(<Switch checked={false} onChange={onChange} label="Off" disabled />);

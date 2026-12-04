@@ -26,10 +26,10 @@ interface SettingsGroupProps {
     className?: string;
 }
 
-/** A titled block of settings: header, then whatever the section puts below it (a SettingsList, a footer). */
+/** A titled block of settings: header, then whatever the section puts below it (a SettingsList, a footer). As wide as the settings page (960). */
 export function SettingsGroup({ title, description, actions, children, className = '' }: SettingsGroupProps) {
     return (
-        <section className={`flex max-w-4xl flex-col gap-3 ${className}`}>
+        <section className={`flex max-w-[960px] flex-col gap-3 ${className}`}>
             <header className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{title}</h3>

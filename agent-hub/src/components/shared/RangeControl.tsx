@@ -4,12 +4,15 @@
 // Today/7d/30d/All/Custom selectors that Feedback & Terminations carried.
 // Controlled: owns no state — parent holds `range` and re-fetches on change.
 //
-// The presets are a segmented control: the chosen one is a raised card in ink
-// (like the admin rail's active row), not an accent fill, so it reads the same
-// with the grey default accent. Theme tokens only.
+// The presets are the kit's SegmentedControl (a radio group: one period among
+// a few, the arrow keys move and choose). Its accessible name is "Range", so no
+// visible eyebrow is drawn. The custom pickers use the kit's field recipe.
 
 import { Calendar } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { FIELD } from '@/ui/fields';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 
 export interface UsageRange {
     preset: string;
@@ -45,11 +48,8 @@ export function defaultRange(preset = '30d'): UsageRange {
     return { preset, customStart: localInputValue(start), customEnd: localInputValue(end) };
 }
 
-const PRESET_BASE = 'inline-flex items-center gap-[5px] rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
-const PRESET_ON = `${PRESET_BASE} bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm`;
-const PRESET_OFF = `${PRESET_BASE} bg-transparent text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)]`;
-const GROUP = 'flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-0.5';
-const DATE_INPUT = 'rounded-md border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-1.5 py-[3px] text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--text-secondary)]';
+// A date picker the height of the segments beside it (a toolbar control).
+const DATE_INPUT = cx(FIELD, 'h-8 px-2');
 
 export default function RangeControl({ range, onChange, t, presets }: {
     range: UsageRange;
@@ -63,27 +63,15 @@ export default function RangeControl({ range, onChange, t, presets }: {
     // Optional subset (array of preset ids) for compact hosts — the Privacy
     // Shield Activity tab shows 7d/30d/90d only. Default: all presets.
     const shown = Array.isArray(presets) ? PRESETS.filter(p => presets.includes(p.id)) : PRESETS;
+    const options = shown.map(p => ({ id: p.id, label: tr(p.key, p.label), icon: p.id === 'custom' ? Calendar : undefined }));
 
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
-                {tr('usage.range', 'Range')}
-            </span>
-            <div className={GROUP}>
-                {shown.map(p => {
-                    const active = range.preset === p.id;
-                    return (
-                        <button key={p.id} type="button" aria-pressed={active} onClick={() => setPreset(p.id)} className={active ? PRESET_ON : PRESET_OFF}>
-                            {p.id === 'custom' && <Calendar className="h-[11px] w-[11px]" aria-hidden="true" />}
-                            {tr(p.key, p.label)}
-                        </button>
-                    );
-                })}
-            </div>
+            <SegmentedControl options={options} value={range.preset} onChange={setPreset} label={tr('usage.range', 'Range')} />
             {range.preset === 'custom' && (
-                <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1">
+                <div className="flex items-center gap-2">
                     <input type="datetime-local" aria-label={tr('admin_ui.range_from', 'From')} value={range.customStart} max={range.customEnd} onChange={e => setCustom({ customStart: e.target.value })} className={DATE_INPUT} />
-                    <span className="text-[11px] text-[var(--text-tertiary)]" aria-hidden="true">→</span>
+                    <span className={cx(TEXT_SM, 'text-[var(--ui-text-subtle)]')} aria-hidden="true">→</span>
                     <input type="datetime-local" aria-label={tr('admin_ui.range_to', 'To')} value={range.customEnd} min={range.customStart} onChange={e => setCustom({ customEnd: e.target.value })} className={DATE_INPUT} />
                 </div>
             )}

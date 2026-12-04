@@ -1,4 +1,5 @@
-import React from 'react';
+import type React from 'react';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /**
  * Section — bordered panel container with an optional title bar.
@@ -11,9 +12,9 @@ import React from 'react';
  *   </div>
  *
  * Used to give settings panels and admin sections a consistent shell so
- * the spacing/border style only lives in one place. The surface is the one
- * of SettingsList (bg-primary, default border, rounded-lg), so a Section and
- * a settings card next to it read as the same kind of box in every theme.
+ * the spacing/border style only lives in one place. Drawn in the kit's
+ * dialect: a card with a 1 px border and no shadow (radius 16), the title a
+ * 16 px semibold section heading, the description a 13 px muted line.
  */
 
 export interface SectionProps {
@@ -38,23 +39,23 @@ export default function Section({
     const hasHeader = title != null || description != null || actions != null;
     return (
         <section
-            className={
-                'rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] ' +
-                (padded ? 'p-4 ' : '') +
-                className
-            }
+            className={cx(
+                'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]',
+                padded && 'p-4',
+                className,
+            )}
         >
             {hasHeader && (
-                <header className={`flex items-start justify-between gap-3 ${children ? 'mb-3' : ''}`}>
+                <header className={cx('flex items-start justify-between gap-3', Boolean(children) && 'mb-4')}>
                     <div className="min-w-0">
                         {title != null && (
-                            <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
+                            <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{title}</h3>
                         )}
                         {description != null && (
-                            <p className="text-xs text-[var(--text-secondary)] mt-0.5">{description}</p>
+                            <p className={cx(TEXT_SM, 'mt-1 text-[var(--ui-text-muted)]')}>{description}</p>
                         )}
                     </div>
-                    {actions != null && <div className="flex-shrink-0">{actions}</div>}
+                    {actions != null && <div className="shrink-0">{actions}</div>}
                 </header>
             )}
             {children}

@@ -36,6 +36,13 @@ function renderSection(setMessage = vi.fn()) {
 beforeEach(() => { authFetch.mockReset(); });
 
 describe('SearchSection saves', () => {
+    it('has one primary button, Save Defaults; the Save beside the key is secondary', () => {
+        renderSection();
+        const primaries = screen.getAllByRole('button').filter(b => b.className.includes('bg-[var(--ui-primary)]'));
+        expect(primaries.map(b => b.textContent)).toEqual(['Save Defaults']);
+        expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    });
+
     it('a refused "Save Defaults" reports an error, not success', async () => {
         authFetch.mockImplementation(() => fail(403, { error: 'forbidden' }));
         const setMessage = renderSection();

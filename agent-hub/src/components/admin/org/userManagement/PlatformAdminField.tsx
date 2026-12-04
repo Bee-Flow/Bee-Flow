@@ -2,8 +2,8 @@ import { ServerCog } from 'lucide-react';
 import { useState } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
-import Toggle from '@/components/shared/Toggle';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Switch } from '@/ui/fields';
 
 /** The platform role that makes an account a platform admin (server: users.role). */
 export const PLATFORM_ADMIN_ROLE = 'admin';
@@ -60,16 +60,19 @@ export default function PlatformAdminField({ role, storedRole, personName, isSel
                     {t('admin_org.user_modal_server_access', 'Whole server')}
                 </h4>
             </div>
-            {/* Stays the shared Toggle row: its words are a <label> for the switch (a click on them flips it),
-                and the kit's Switch takes no id for a label to point at. */}
-            <Toggle
-                id="user-platform-admin"
-                flat
-                checked={checked}
-                onChange={request}
-                label={t('admin_org.user_modal_platform_admin', 'Platform administrator')}
-                description={t('admin_org.user_modal_platform_admin_hint', 'Can change settings for the whole server and see every organisation.')}
-            />
+            {/* The words are a <label> for the switch, so a click on them flips it, as the older Toggle row did. */}
+            <div className="flex items-start justify-between gap-4 px-4 py-3">
+                <label htmlFor="user-platform-admin" className="min-w-0 cursor-pointer">
+                    <span className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('admin_org.user_modal_platform_admin', 'Platform administrator')}</span>
+                    <span className={cx('mt-0.5 block text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_org.user_modal_platform_admin_hint', 'Can change settings for the whole server and see every organisation.')}</span>
+                </label>
+                <Switch
+                    id="user-platform-admin"
+                    checked={checked}
+                    onChange={request}
+                    label={t('admin_org.user_modal_platform_admin', 'Platform administrator')}
+                />
+            </div>
             {refusal && (
                 <p role="alert" className={cx('m-0 px-4 text-[var(--ui-danger)]', TEXT_SM)}>{refusal}</p>
             )}

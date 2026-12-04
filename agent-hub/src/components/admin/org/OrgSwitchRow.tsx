@@ -24,13 +24,14 @@ interface OrgSwitchRowProps {
  */
 export default function OrgSwitchRow({ checked, onChange, label, description, disabled = false, inList = false, ...rest }: OrgSwitchRowProps) {
     const labelId = useId();
+    const switchId = useId();
     return (
-        <label className={cx('flex items-center justify-between gap-4', inList && 'px-4 py-3.5', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+        <label htmlFor={switchId} className={cx('flex items-center justify-between gap-4', inList && 'px-4 py-3.5', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
             <span className={cx('min-w-0', disabled && 'opacity-60')}>
                 <span id={labelId} className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>{label}</span>
                 {description != null && <span className={cx('mt-0.5 block text-[var(--ui-text-muted)]', TEXT_SM)}>{description}</span>}
             </span>
-            <Switch checked={checked} onChange={onChange} disabled={disabled} aria-labelledby={labelId} data-testid={rest['data-testid']} />
+            <Switch id={switchId} checked={checked} onChange={onChange} disabled={disabled} aria-labelledby={labelId} data-testid={rest['data-testid']} />
         </label>
     );
 }

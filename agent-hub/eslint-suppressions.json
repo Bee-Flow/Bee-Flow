@@ -7622,18 +7622,6 @@
     }
   },
   "src/components/knowledge/KnowledgePanel.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 2
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-restricted-imports": {
       "count": 1
     }

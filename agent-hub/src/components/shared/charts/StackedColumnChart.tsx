@@ -68,7 +68,7 @@ function segmentShape(key: string) {
 
 function Legend({ series }: { series: StackedSeries[] }) {
     return (
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--text-secondary)]" aria-hidden="true">
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-text-muted)]" aria-hidden="true">
             {series.map(s => (
                 <li key={s.key} className="inline-flex items-center gap-1.5">
                     <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />
@@ -113,7 +113,7 @@ export default function StackedColumnChart({
             <div role="img" aria-label={ariaLabel}>
                 <BarChart width={width} height={height} data={rows} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
                     <CartesianGrid vertical={false} stroke={CHART_GRID_STROKE} />
-                    <XAxis dataKey="x" tick={CHART_AXIS} tickLine={false} axisLine={{ stroke: CHART_GRID_STROKE }} tickFormatter={labelOf} minTickGap={8} />
+                    <XAxis dataKey="x" tick={CHART_AXIS} tickLine={false} axisLine={{ stroke: CHART_GRID_STROKE }} tickFormatter={labelOf} minTickGap={16} />
                     <YAxis tick={CHART_AXIS} tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => fmt(v)} />
                     <Tooltip
                         contentStyle={CHART_TOOLTIP_STYLE}

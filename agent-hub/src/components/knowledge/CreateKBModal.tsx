@@ -17,8 +17,11 @@
 // `className`, `title`, and the placeholder props while keeping the shared
 // input/button markup.
 
-import React from 'react';
+import type React from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface CreateKBModalProps {
     name: string;
@@ -45,32 +48,27 @@ export default function CreateKBModal({
     title,
     namePlaceholder = 'Knowledge base name',
     descPlaceholder = 'Description (optional)',
-    className = 'p-4 rounded-xl border bg-[var(--bg-tertiary)] border-[var(--border-default)] space-y-3',
+    className = 'space-y-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4',
 }: CreateKBModalProps) {
     const { t } = useTranslation();
-    const fieldStyle = { background: 'var(--bg-secondary)', borderColor: 'var(--border-default)', color: 'var(--text-primary)' };
     return (
         <div className={className}>
             {title && (
-                <h4 className="text-sm font-medium text-[var(--text-primary)]">{title}</h4>
+                <h4 className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{title}</h4>
             )}
-            <input value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onNameChange(e.target.value)}
-                placeholder={namePlaceholder} autoFocus
-                className="w-full px-3 py-2 rounded-lg border text-sm outline-none"
-                style={fieldStyle} />
-            <input value={description} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onDescChange(e.target.value)}
-                placeholder={descPlaceholder}
-                className="w-full px-3 py-2 rounded-lg border text-sm outline-none"
-                style={fieldStyle} />
-            <div className="flex gap-2 justify-end">
-                <button onClick={onCancel}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-default)] text-[var(--text-secondary)]">
+            <TextField value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onNameChange(e.target.value)}
+                placeholder={namePlaceholder} aria-label={namePlaceholder} autoFocus
+                className="w-full" />
+            <TextField value={description} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onDescChange(e.target.value)}
+                placeholder={descPlaceholder} aria-label={descPlaceholder}
+                className="w-full" />
+            <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={onCancel}>
                     {t('knowledge.create_kbmodal_cancel', 'Cancel')}
-                </button>
-                <button onClick={onCreate} disabled={creating || !name.trim()}
-                    className="px-4 py-1.5 rounded-lg text-xs font-medium text-white disabled:opacity-50 bg-[var(--accent-primary)]">
+                </Button>
+                <Button variant="primary" onClick={onCreate} disabled={creating || !name.trim()}>
                     {creating ? 'Creating...' : 'Create'}
-                </button>
+                </Button>
             </div>
         </div>
     );
