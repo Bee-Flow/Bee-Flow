@@ -251,7 +251,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                                 currentUserId={currentUserId}
                                 onNavigate={onNavigate}
                                 onMakeTasks={onMakeTasks || (isOwner && currentUserId ? () => overlays.setTasksOpen(true) : undefined)}
-                                taskLinks={taskLinks}
+                                taskLinks={followTasks.links}
                                 taskHref={projectId ? (taskId) => projectRoutePath(projectId, 'tasks', taskId) : undefined}
                                 onOpenTask={projectId && onNavigate ? (taskId) => onNavigate(`projects/${projectId}/tasks/${taskId}`) : undefined}
                                 side={tab === TABS.NOTES ? (
