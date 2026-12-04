@@ -16,7 +16,7 @@
 # the binary is swapped below. Drop this stage once a Playwright base ships
 # 24.22.3 or later (the 2026-11-10 security release), and keep the version assert in
 # scripts/check-release-container.sh in step.
-FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS node
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS node
 
 # IMPORTANT: this version MUST match the `playwright` version the server
 # installs (server/package.json). Playwright's connect() handshake rejects a
