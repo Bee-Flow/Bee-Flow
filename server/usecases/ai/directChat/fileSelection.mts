@@ -175,7 +175,7 @@ async function blockOf(described: DescribedSelection, input: FileSelectionInput,
 
 /** The quotes by the ref the stored message keeps for them: a PDF numbers every item, a Word file its quotes. */
 function quotesByRef(kind: Kind, items: readonly FileSelectionItem[]): Array<[string, string]> {
-    if (kind === 'pdf') return items.flatMap((item, i): Array<[string, string]> => (typeof item === 'object' && 'quote' in item ? [[`page:${item.page}/quote:${i + 1}`, item.quote]] : []));
+    if (kind === 'pdf') return items.flatMap((item, i): Array<[string, string]> => (typeof item === 'object' && 'page' in item && 'quote' in item ? [[`page:${item.page}/quote:${i + 1}`, item.quote]] : []));
     return quotesOf(items).map((q, i): [string, string] => [`page:${q.page}/quote:${i + 1}`, q.quote]);
 }
 
