@@ -1,5 +1,4 @@
-// Projects (proposal 5.7.3): the standard Library page. Two tabs, Projects
-// and My tasks. A card shows what helps choose: name, one line of
+// Projects (proposal 5.7.3): the standard Library page. A card shows what helps choose: name, one line of
 // description, who is in it, my role there (Owner, Editor, Viewer), my open
 // tasks there and the last activity. The filter chips say how many projects
 // each holds. Archived projects are an option of the filter, not a view of
@@ -18,14 +17,12 @@ import { EmptyState } from '@/ui/EmptyState';
 import { FilterChip } from '@/ui/FilterChip';
 import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
-import { Tabs } from '@/ui/Tabs';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { SearchField, Select } from '@/ui/fields';
-import MyTasksTab from './frame/MyTasksTab';
 import { useProjectFacts, type ProjectFacts } from './frame/projectFacts';
 import { projectIcon, projectTileStyle } from './workspace/projectVisuals';
 import { RequireTier } from './workspace/studioParts';
-import { toWorkspaceUser, type AppUserLike } from './workspace/types';
+import type { AppUserLike } from './workspace/types';
 import { Avatar, ErrorText, Skeleton } from './workspace/workspaceUi';
 
 export interface ProjectsHomeProps {
@@ -38,17 +35,10 @@ export interface ProjectsHomeProps {
     onSelectProject: (project: Project) => void;
     onCreateProject: () => void;
     onClose: () => void;
-    /** Opens a project on one of its tabs, e.g. a task from "My tasks". Absent: the project's overview. */
-    onOpenProjectTab?: (project: Project, tab: string, sub: string | null) => void;
-    /** My tasks is on screen, at this place (`''`, its view, its view and a task); null: the projects. Absent: this page keeps it itself. */
-    myTasks?: string | null;
-    /** Go to a place in My tasks, or (null) back to the projects. */
-    onMyTasks?: (sub: string | null) => void;
 }
 
 type Filter = 'all' | 'mine' | 'shared' | 'archived';
 type Sort = 'recent' | 'az';
-type Place = 'projects' | 'tasks';
 
 /** The caller's role in a list row. Unknown stays unknown: it is neither "mine" nor "shared". */
 export function listRole(project: Project, userId: string | undefined): ProjectRole | null {
@@ -262,50 +252,29 @@ function ProjectsList({ list, archivedList, loading, error, user, filter, query,
     );
 }
 
-/** The place on this page: the address when the host keeps one, else this page's own state. */
-function useMyTasksRoute({ myTasks, onMyTasks }: Pick<ProjectsHomeProps, 'myTasks' | 'onMyTasks'>): [string | null, (sub: string | null) => void] {
-    const [own, setOwn] = useState<string | null>(null);
-    return onMyTasks ? [myTasks ?? null, onMyTasks] : [own, setOwn];
-}
-
-function ProjectsHomeInner({ myTasks, onMyTasks, projects, archivedProjects, loading, error, user, onSelectProject, onCreateProject, onOpenProjectTab }: ProjectsHomeProps) {
+function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, onSelectProject, onCreateProject }: ProjectsHomeProps) {
     const { t } = useTranslation();
-    const [myTasksPlace, goMyTasks] = useMyTasksRoute({ myTasks, onMyTasks });
-    const place: Place = myTasksPlace === null ? 'projects' : 'tasks';
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState<Filter>('all');
     const [sort, setSort] = useState<Sort>('recent');
     const list = useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
     const archivedList = useMemo(() => (Array.isArray(archivedProjects) ? archivedProjects : []).filter((p) => !!p.archivedAt), [archivedProjects]);
     const facts = useProjectFacts(list, user?.id);
-    const myTaskCount = Object.values(facts).reduce((n, f) => n + (f.myOpenTasks?.length ?? 0), 0);
     const counts = useFilterCounts(list, archivedList, user?.id);
 
     const header = (
         <PageHeader title={t('project_home.list.title', 'Projects')}
             primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
     );
-    const tabs = (
-        <Tabs idPrefix="projects-place" label={t('project_home.list.title', 'Projects')} value={place} onChange={(next: Place) => goMyTasks(next === 'tasks' ? '' : null)}
-            items={[
-                { id: 'projects', label: t('project_home.list.title', 'Projects') },
-                { id: 'tasks', label: t('project_frame.list.my_tasks', 'My tasks'), count: myTaskCount },
-            ]} />
-    );
     return (
         <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">
-            <LibraryPage header={header} tabs={tabs}
-                description={place === 'projects' ? t('project_frame.list.purpose', 'Work towards a goal with Bee, on your own or with colleagues, and keep conversations, tasks and documents together.') : undefined}
-                toolbar={place === 'projects' && (list.length > 0 || archivedList.length > 0) ? (
+            <LibraryPage header={header}
+                description={t('project_frame.list.purpose', 'Work towards a goal with Bee, on your own or with colleagues, and keep conversations, tasks and documents together.')}
+                toolbar={list.length > 0 || archivedList.length > 0 ? (
                     <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} counts={counts} />
                 ) : undefined}>
-                {place === 'projects' ? (
-                    <ProjectsList list={list} archivedList={archivedList} loading={loading} error={error} user={user} filter={filter} query={query} sort={sort}
-                        onClear={() => { setQuery(''); setFilter('all'); }} onArchived={() => setFilter('archived')} onSelectProject={onSelectProject} onCreateProject={onCreateProject} />
-                ) : (
-                    <MyTasksTab projects={list} facts={facts} currentUser={toWorkspaceUser(user)} place={myTasksPlace ?? ''} onPlace={goMyTasks} onOpenProject={onSelectProject}
-                        onOpenProjectTab={(project, tab, sub) => (onOpenProjectTab ? onOpenProjectTab(project, tab, sub) : onSelectProject(project))} />
-                )}
+                <ProjectsList list={list} archivedList={archivedList} loading={loading} error={error} user={user} filter={filter} query={query} sort={sort}
+                    onClear={() => { setQuery(''); setFilter('all'); }} onArchived={() => setFilter('archived')} onSelectProject={onSelectProject} onCreateProject={onCreateProject} />
             </LibraryPage>
         </div>
     );

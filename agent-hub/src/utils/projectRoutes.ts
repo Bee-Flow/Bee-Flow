@@ -4,9 +4,10 @@
 //
 // Five destinations:
 //   /app/projects                  the list
-//   /app/projects/my-tasks[/:view[/:taskId]]
-//                                  my tasks across my projects, as a list, a
-//                                  board or planning, with one task open
+//   /app/tasks[/:view[/:taskId]]   my tasks across my projects, as a list, a
+//                                  board or planning, with one task open (its
+//                                  own place in the sidebar; the old
+//                                  /app/projects/my-tasks forwards here)
 //   /app/projects/new              the create form   (AgentHub's `''` sentinel)
 //   /app/projects/:id[/:tab]       one project, on one of its sections
 //   /app/projects/:id/:tab/:sub    one item inside a section (a team chat, a
@@ -18,6 +19,14 @@
 
 /** The tab of the projects list that shows my tasks; its `sub` is `view` or `view/taskId`. */
 export const MY_TASKS_TAB = 'my-tasks';
+
+/** The address of Tasks, the place with my tasks in it. */
+const MY_TASKS_PATH = '/app/tasks';
+
+/** Whether an address is Tasks (or a view or task inside it). */
+export function isMyTasksPath(pathname: string | null | undefined): boolean {
+    return pathname === MY_TASKS_PATH || String(pathname ?? '').startsWith(`${MY_TASKS_PATH}/`);
+}
 
 /** Where a projects URL points: a project (`''` is the create form), a section, an item. */
 export interface ProjectUrl {
@@ -31,6 +40,8 @@ export interface ProjectUrl {
  *   "no project" apart from "the project list". `''` means the create form.
  */
 export function parseProjectUrl(pathname: string): ProjectUrl | null {
+    const tasks = pathname.match(/^\/app\/tasks(?:\/([a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)?))?\/?$/);
+    if (tasks) return { projectId: null, tab: MY_TASKS_TAB, sub: tasks[1] || null };
     if (!/^\/app\/projects(\/|$)/.test(pathname)) return null;
     const mine = pathname.match(/^\/app\/projects\/my-tasks(?:\/([a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)?))?\/?$/);
     if (mine) return { projectId: null, tab: MY_TASKS_TAB, sub: mine[1] || null };
@@ -43,7 +54,7 @@ export function parseProjectUrl(pathname: string): ProjectUrl | null {
 /** Inverse of parseProjectUrl. `''` → the create form, null/undefined → the list (or my tasks on it). */
 export function projectRoutePath(projectId?: string | null, tab?: string | null, sub?: string | null): string {
     if (projectId === '') return '/app/projects/new';
-    if (!projectId) return tab === MY_TASKS_TAB ? `/app/projects/${MY_TASKS_TAB}${sub ? `/${sub}` : ''}` : '/app/projects';
+    if (!projectId) return tab === MY_TASKS_TAB ? `${MY_TASKS_PATH}${sub ? `/${sub}` : ''}` : '/app/projects';
     if (!tab) return `/app/projects/${projectId}`;
     return `/app/projects/${projectId}/${tab}${sub ? `/${sub}` : ''}`;
 }

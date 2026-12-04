@@ -300,7 +300,16 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
         expect(matchAppRoute('/app/templates')).toMatchObject({ page: 'templates', redirect: '/app/documents?tab=templates' });
         expect(matchAppRoute('/app/templates/t1').redirect).toBe('/app/documents?tab=templates');
         expect(matchAppRoute('/app/help').redirect).toBe('/app/settings/help_support');
-        expect(matchAppRoute('/app/tasks').redirect).toBe('/app/cowork');
+    });
+
+    it('gives my tasks their own address, and forwards the old one under Projects', () => {
+        expect(matchAppRoute('/app/tasks')).toMatchObject({ page: 'projects', redirect: null });
+        expect(matchAppRoute('/app/tasks/board')).toMatchObject({ page: 'projects', redirect: null });
+        expect(matchAppRoute('/app/tasks/list/t1')).toMatchObject({ page: 'projects', redirect: null });
+        expect(matchAppRoute('/app/projects/my-tasks').redirect).toBe('/app/tasks');
+        expect(matchAppRoute('/app/projects/my-tasks/board').redirect).toBe('/app/tasks/board');
+        expect(matchAppRoute('/app/projects/my-tasks/list/t1').redirect).toBe('/app/tasks/list/t1');
+        expect(matchAppRoute('/app/projects/p1')).toMatchObject({ page: 'projects', redirect: null });
     });
 
     it('answers /login before the legacy ?page= branch — the one behaviour change', () => {

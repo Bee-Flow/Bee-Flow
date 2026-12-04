@@ -114,6 +114,7 @@ export const INVENTORY: Row[] = [
     { page: 'projects', flags: 'showProjects, initialProjectRoute (create)', url: '/app/projects/new', shows: { testId: 'project-create' }, nav: 'projects/new' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id)', url: '/app/projects/p1', shows: { testId: 'project-workspace' }, nav: 'projects/p1' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id, tab)', url: '/app/projects/p1/chats', shows: { testId: 'project-workspace' }, nav: 'projects/p1/chats' },
+    { page: 'projects', flags: 'showProjects, initialProjectRoute (my tasks)', url: '/app/tasks', shows: { testId: 'tasks-home' }, nav: 'tasks' },
     { page: 'toolbox', url: '/app/apps', shows: { testId: 'more-overview' }, nav: 'toolbox' },
     { page: 'webpages', flags: 'webpageId (from the address)', url: '/app/apps/webpages', shows: { heading: 'Webpages' }, nav: 'webpages' },
     { page: 'apps', url: '/app/apps/list', shows: { heading: 'Applications' }, nav: 'apps' },

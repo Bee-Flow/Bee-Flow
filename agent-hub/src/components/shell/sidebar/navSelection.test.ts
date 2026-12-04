@@ -65,4 +65,10 @@ describe('which sidebar place is selected', () => {
         expect(selectedPlace({ currentPage: 'projects', showMarketplace: true })).toBe('agents');
         expect(selectedPlace({ currentPage: 'projects', showMarketplace: false })).toBe('projects');
     });
+    it('my tasks are their own place, though they are the projects page: the address tells them apart', () => {
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/tasks' })).toBe('tasks');
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/tasks/board/t1' })).toBe('tasks');
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/projects' })).toBe('projects');
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/tasks', showMarketplace: true })).toBe('agents');
+    });
 });

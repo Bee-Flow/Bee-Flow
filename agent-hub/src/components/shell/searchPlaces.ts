@@ -1,7 +1,7 @@
 // The places of the menu, for the search: typing "settings" finds Settings, "wachtwoord" finds Account (the
 // search found chats that mentioned settings and not the page itself). One list for the start of the
 // overlay ("Go to") and for the matches above the results.
-import { Bell, Bot, CodeXml, FileText, FolderOpen, Handshake, LayoutGrid, LifeBuoy, Lightbulb, Link2, type LucideIcon, Palette, PenLine, Settings, Shield, UserRound } from 'lucide-react';
+import { Bell, Bot, CheckSquare, CodeXml, FileText, FolderOpen, Handshake, LayoutGrid, LifeBuoy, Lightbulb, Link2, type LucideIcon, Palette, PenLine, Settings, Shield, UserRound } from 'lucide-react';
 import { morePlaces, type MoreAccess, type MoreId } from '@/authedApp/morePlaces';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -44,7 +44,8 @@ const PLACES: readonly Def[] = [
     { id: 'agents', key: 'shell.places.agents', label: 'Agents', Icon: Bot, page: '/app/agents', words: ['agent', 'skills', 'assistent', 'vaardigheden'] },
     { id: 'cowork', key: 'shell.places.cowork', label: 'Cowork', Icon: Handshake, page: 'cowork', words: ['assignment', 'opdracht', 'taak', 'schedule', 'planning', 'approval', 'goedkeuring'] },
     { id: 'documents', key: 'shell.places.documents', label: 'Documents', Icon: FileText, page: 'documents', words: ['document', 'template', 'sjabloon', 'notebook', 'spreadsheet', 'presentation', 'presentatie'] },
-    { id: 'projects', key: 'shell.places.projects', label: 'Projects', Icon: FolderOpen, page: 'projects', words: ['project', 'tasks', 'taken', 'team'], needs: 'projects' },
+    { id: 'projects', key: 'shell.places.projects', label: 'Projects', Icon: FolderOpen, page: 'projects', words: ['project', 'team'], needs: 'projects' },
+    { id: 'tasks', key: 'my_work.title', label: 'Tasks', Icon: CheckSquare, page: 'tasks', words: ['task', 'tasks', 'taak', 'todo', 'to-do', 'my work', 'mijn werk', 'deadline'], needs: 'projects' },
 ];
 
 const AFTER_MORE: readonly Def[] = [

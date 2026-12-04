@@ -22,10 +22,10 @@ const upcomingKeys = {
     teams: ['meeting-notes', 'upcoming', 'teams'] as const,
 };
 
-function useSourceRead<D>(key: readonly string[], read: () => Promise<unknown>) {
+function useSourceRead<D>(key: readonly string[], read: () => Promise<unknown>, enabled = true) {
     const qc = useQueryClient();
-    const query = useQuery<D, Error>({ queryKey: key, ...READ_ONCE, queryFn: async () => (await read()) as D });
-    const loading = query.isFetching || query.isPending;
+    const query = useQuery<D, Error>({ queryKey: key, enabled, ...READ_ONCE, queryFn: async () => (await read()) as D });
+    const loading = query.isFetching || (enabled && query.isPending);
     const state = useMemo<SourceRead<D>>(() => ({
         loading,
         error: loading ? null : query.error,
@@ -37,6 +37,9 @@ function useSourceRead<D>(key: readonly string[], read: () => Promise<unknown>) 
     return [state, update, query.refetch] as const;
 }
 
-export function useUpcomingTalkMeetings<D>() { return useSourceRead<D>(upcomingKeys.talk, () => listTalkMeetings()); }
-export function useUpcomingGmeetMeetings<D>() { return useSourceRead<D>(upcomingKeys.gmeet, () => listGoogleMeetMeetings()); }
-export function useUpcomingTeamsMeetings<D>() { return useSourceRead<D>(upcomingKeys.teams, () => listTeamsMeetings()); }
+/** `enabled` false: nothing is asked (a calendar that is not connected). */
+export function useUpcomingTalkMeetings<D>(enabled = true) { return useSourceRead<D>(upcomingKeys.talk, () => listTalkMeetings(), enabled); }
+/** `enabled` false: nothing is asked (a calendar that is not connected). */
+export function useUpcomingGmeetMeetings<D>(enabled = true) { return useSourceRead<D>(upcomingKeys.gmeet, () => listGoogleMeetMeetings(), enabled); }
+/** `enabled` false: nothing is asked (a calendar that is not connected). */
+export function useUpcomingTeamsMeetings<D>(enabled = true) { return useSourceRead<D>(upcomingKeys.teams, () => listTeamsMeetings(), enabled); }

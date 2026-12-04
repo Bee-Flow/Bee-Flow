@@ -9,7 +9,9 @@
  * a row off: such a list misses every page added later, which then has two
  * rows lit at once.
  */
-export type Place = 'projects' | 'documents' | 'cowork' | 'agents';
+import { isMyTasksPath } from '@/utils/projectRoutes';
+
+export type Place = 'projects' | 'tasks' | 'documents' | 'cowork' | 'agents';
 
 export interface NavSelectionInput {
     currentPage: string;
@@ -23,6 +25,8 @@ export interface NavSelectionInput {
     currentDirectConversation?: { id: string | null } | null;
     /** The project the chat on screen belongs to (its chat context). */
     activeProject?: { id: string } | null;
+    /** The address on screen: Tasks and Projects are one page, told apart by it. */
+    pathname?: string | null;
 }
 
 /** The chat (a new one, a direct chat or an agent chat) holds the main column, with no page or panel over it. */
@@ -52,6 +56,7 @@ export function selectedPlace(p: NavSelectionInput): Place | null {
     // The page on screen wins: Documents opened after the Agents page leaves the marketplace flag set
     // underneath (pages are drawn above the overlays), and Agents must not stay lit.
     // Projects is the exception: the Agents page is drawn above it and its address does not change the page.
+    if (p.currentPage === 'projects' && isMyTasksPath(p.pathname) && !p.showMarketplace) return 'tasks';
     const onPage = PAGE_PLACES[p.currentPage];
     if (onPage && !(p.showMarketplace && p.currentPage === 'projects')) return onPage;
     if (p.showMarketplace && !ABOVE_OVERLAYS.has(p.currentPage)) return 'agents';

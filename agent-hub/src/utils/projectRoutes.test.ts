@@ -1,15 +1,21 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { parseProjectUrl, projectRoutePath } from './projectRoutes';
+import { isMyTasksPath, parseProjectUrl, projectRoutePath } from './projectRoutes';
 
 describe('my tasks', () => {
     it.each([
-        ['/app/projects/my-tasks', null],
-        ['/app/projects/my-tasks/board', 'board'],
-        ['/app/projects/my-tasks/list/task-1', 'list/task-1'],
+        ['/app/tasks', null],
+        ['/app/tasks/board', 'board'],
+        ['/app/tasks/list/task-1', 'list/task-1'],
     ])('%s is an address of its own', (path, sub) => {
         expect(parseProjectUrl(path)).toEqual({ projectId: null, tab: 'my-tasks', sub });
         expect(projectRoutePath(null, 'my-tasks', sub)).toBe(path);
+    });
+
+    it('still reads the old address under Projects, and builds the new one', () => {
+        expect(parseProjectUrl('/app/projects/my-tasks/board')).toEqual({ projectId: null, tab: 'my-tasks', sub: 'board' });
+        expect(isMyTasksPath('/app/tasks/board')).toBe(true);
+        expect(isMyTasksPath('/app/tasksforce')).toBe(false);
     });
 
     it('is not mistaken for a project', () => {

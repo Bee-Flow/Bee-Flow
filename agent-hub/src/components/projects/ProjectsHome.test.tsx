@@ -6,6 +6,7 @@ import type { Project } from '../../api/queries/projects';
 import { toast } from '@/components/shared/Toast';
 import { withQueryClient } from '@/test/queryWrapper';
 import ProjectsHome, { listRole, type ProjectsHomeProps } from './ProjectsHome';
+import TasksHome, { type TasksHomeProps } from './TasksHome';
 import { makeFakeApi, reply } from './workspace/workspaceTestApi';
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
@@ -18,6 +19,7 @@ vi.mock('@/utils/helpers', async (importOriginal) => ({
 const { gate } = vi.hoisted(() => ({ gate: { feature: '' as string | undefined, allowed: true } }));
 // Behaves like RequireTier's feature branch: the page, or the upgrade panel.
 vi.mock('../licensing/LicenseContext', () => ({
+    useLicenseContext: () => ({ hasFeature: () => false }),
     RequireTier: ({ feature, children }: { feature?: string; children: React.ReactNode }) => {
         gate.feature = feature;
         return gate.allowed ? <>{children}</> : <div data-testid="upgrade-panel" />;
@@ -40,6 +42,12 @@ function renderHome(over: Partial<ProjectsHomeProps> = {}) {
         projects: PROJECTS, user: { id: ME }, onSelectProject: vi.fn(), onCreateProject: vi.fn(), onClose: vi.fn(), ...over,
     };
     render(withQueryClient(<ProjectsHome {...props} />));
+    return { props, user: userEvent.setup() };
+}
+
+function renderTasks(over: Partial<TasksHomeProps> = {}) {
+    const props: TasksHomeProps = { projects: PROJECTS, user: { id: ME }, onSelectProject: vi.fn(), ...over };
+    render(withQueryClient(<TasksHome {...props} />));
     return { props, user: userEvent.setup() };
 }
 
@@ -121,11 +129,10 @@ describe('ProjectsHome — list', () => {
     });
 });
 
-describe('ProjectsHome — My tasks', () => {
+describe('TasksHome', () => {
     it('lists my open tasks from every project, grouped by project with a way into it, and opens a task beside the list', async () => {
         const onSelectProject = vi.fn();
-        const { user } = renderHome({ onSelectProject });
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const { user } = renderTasks({ onSelectProject });
         const a = await screen.findByTestId('my-tasks-a');
         const b = screen.getByTestId('my-tasks-b');
         expect(within(a).getByRole('heading', { name: /Budget 2027/ })).toBeInTheDocument();
@@ -139,12 +146,13 @@ describe('ProjectsHome — My tasks', () => {
         expect(onSelectProject).toHaveBeenCalledWith(PROJECTS[1]);
         await user.click(within(b).getByText('Task t3'));
         expect(await screen.findByRole('dialog')).toBeInTheDocument();
-        expect(screen.getByTestId('projects-home')).toBeInTheDocument();
+        expect(screen.getByTestId('tasks-home')).toBeInTheDocument();
     });
 
     it('by due date, every row names its project; the filters narrow the list and say when nothing matches', async () => {
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        // Far off, so My work does not list it a second time.
+        api.routes['GET /api/projects/a/tasks'] = { tasks: [task('t1', ME, 'todo', '2099-01-05')] };
+        const { user } = renderTasks();
         await screen.findByTestId('my-tasks-a');
         await user.click(screen.getByRole('radio', { name: 'Due date' }));
         const later = await screen.findByTestId('my-tasks-due-none');
@@ -159,8 +167,7 @@ describe('ProjectsHome — My tasks', () => {
     });
 
     it('shows my tasks as a board too: each card names its project, my finished ones are under Done, and a card moves in its own project', async () => {
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const { user } = renderTasks();
         await user.click(await screen.findByRole('radio', { name: 'Board' }));
         const board = await screen.findByTestId('my-tasks-board');
         expect(within(within(board).getByTestId('board-column-done')).getByText('Task t4')).toBeInTheDocument();
@@ -173,8 +180,7 @@ describe('ProjectsHome — My tasks', () => {
     });
 
     it('shows my tasks as Planning too: a dated task is a row on the timeline that names its project', async () => {
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const { user } = renderTasks();
         await user.click(await screen.findByRole('radio', { name: 'Planning' }));
         const planning = await screen.findByTestId('my-tasks-planning');
         const row = within(within(planning).getByTestId('planning-row-t1'));
@@ -185,23 +191,44 @@ describe('ProjectsHome — My tasks', () => {
         expect(within(unscheduled).getByTestId('my-task-project')).toHaveTextContent('Acme onboarding');
     });
 
-    it('has an address: the tab, the view and the open task go through the host, which brings them back', async () => {
-        const onMyTasks = vi.fn();
-        const { user } = renderHome({ myTasks: null, onMyTasks });
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
-        expect(onMyTasks).toHaveBeenLastCalledWith('');
-        cleanup();
-
-        renderHome({ myTasks: 'board', onMyTasks });
+    it('has an address: the view and the open task go through the host, which brings them back', async () => {
+        const onPlace = vi.fn();
+        const { user } = renderTasks({ place: 'board', onPlace });
         expect(await screen.findByTestId('my-tasks-board')).toBeInTheDocument();
         await user.click(within(await screen.findByTestId('board-task-t1')).getByText('Task t1'));
-        expect(onMyTasks).toHaveBeenLastCalledWith('board/t1');
+        expect(onPlace).toHaveBeenLastCalledWith('board/t1');
         cleanup();
 
-        renderHome({ myTasks: 'list/t1', onMyTasks });
+        renderTasks({ place: 'list/t1', onPlace });
         expect(await screen.findByTestId('task-title')).toHaveValue('Task t1');
         await user.click(screen.getByTestId('task-drawer-close'));
-        expect(onMyTasks).toHaveBeenLastCalledWith('list');
+        expect(onPlace).toHaveBeenLastCalledWith('list');
+    });
+
+    it('is titled Tasks and has no tab back to the projects', async () => {
+        renderTasks();
+        expect(screen.getByRole('heading', { level: 1, name: 'Tasks' })).toBeInTheDocument();
+        expect(screen.queryByRole('tab')).toBeNull();
+    });
+
+    it('opens with My work on top: what is due soon, and a click opens that task', async () => {
+        const onPlace = vi.fn();
+        const soon = new Date(Date.now() + 2 * 86_400_000);
+        const due = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+        api.routes['GET /api/projects/b/tasks'] = { tasks: [task('t3', ME, 'todo', due), task('t4', ME, 'done')] };
+        const { user } = renderTasks({ place: 'board', onPlace });
+        const strip = await screen.findByTestId('my-work-strip');
+        expect(await within(strip).findByTestId('my-work-task-t3')).toHaveTextContent('Task t3');
+        expect(within(strip).queryByTestId('my-work-task-t4')).toBeNull();
+        await user.click(within(strip).getByTestId('my-work-task-t3'));
+        expect(onPlace).toHaveBeenLastCalledWith('board/t3');
+    });
+
+    it('says what will appear in My work when nothing is due, nothing is planned and nothing waits', async () => {
+        api.routes['GET /api/projects/a/tasks'] = { tasks: [task('t1', ME, 'todo', null)] };
+        api.routes['GET /api/projects/b/tasks'] = { tasks: [] };
+        renderTasks();
+        expect(await screen.findByTestId('my-work-empty')).toHaveTextContent('appear here');
     });
 
     it('makes a new task, mine, in the project I choose', async () => {
@@ -210,8 +237,7 @@ describe('ProjectsHome — My tasks', () => {
             api.routes['GET /api/projects/a/tasks'] = { tasks: [made] };
             return { task: made };
         };
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const { user } = renderTasks();
         await user.click(await screen.findByRole('button', { name: 'New task' }));
         // A project I may only read is not offered.
         expect(screen.queryByRole('menuitem', { name: 'Handbook' })).toBeNull();
@@ -223,8 +249,7 @@ describe('ProjectsHome — My tasks', () => {
 
     it('says which projects could not be read instead of passing a short list off as all of it', async () => {
         api.routes['GET /api/projects/b/tasks'] = reply(500, { error: 'boom' });
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: /^My tasks/ }));
+        const { user } = renderTasks();
         expect(await screen.findByTestId('my-tasks-failed')).toHaveTextContent('The tasks of Acme onboarding could not be loaded.');
         api.routes['GET /api/projects/b/tasks'] = { tasks: [task('t3', ME)] };
         await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -236,8 +261,7 @@ describe('ProjectsHome — My tasks', () => {
         const said = vi.spyOn(toast, 'error');
         const undoable = vi.spyOn(toast, 'undoable');
         api.routes['PATCH /api/projects/a/tasks/t1'] = reply(409, { error: 'The project is archived', code: 'x' });
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const { user } = renderTasks();
         await user.click(await screen.findByRole('checkbox', { name: 'Mark "Task t1" as done' }));
         await waitFor(() => expect(said).toHaveBeenCalledWith('The project is archived'));
         await user.click(screen.getByRole('checkbox', { name: 'Mark "Task t3" as done' }));
@@ -249,8 +273,7 @@ describe('ProjectsHome — My tasks', () => {
     });
 
     it('completes a task when it is ticked', async () => {
-        const { user } = renderHome();
-        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const { user } = renderTasks();
         await user.click(await screen.findByRole('checkbox', { name: 'Mark "Task t1" as done' }));
         await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')).toHaveLength(1));
         expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')[0].body).toEqual({ status: 'done' });

@@ -98,7 +98,7 @@ describe('Sidebar — menus close like menus', () => {
 });
 
 // Agents, Cowork, Documents, Projects, the same for everyone; everything else is under More.
-const PLACES = ['agents', 'cowork', 'documents', 'projects'];
+const PLACES = ['agents', 'cowork', 'documents', 'projects', 'tasks'];
 
 describe('Sidebar — one shell: New chat, Search, the places', () => {
     const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));

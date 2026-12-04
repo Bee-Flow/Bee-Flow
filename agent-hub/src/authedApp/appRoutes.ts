@@ -176,7 +176,7 @@ export function mobilePageKey(page: string | null | undefined): string {
 // editor each render their own refusal). `redirect` is the address a cold load
 // forwards to, with `replace`, so Back never returns to the forwarding one: the
 // legacy pages that moved into Studio, the desktop client's hand-over addresses
-// (desktop/src/main/deepLink.ts: /app/chat, /app/knowledge, /app/tasks) and
+// (desktop/src/main/deepLink.ts: /app/chat, /app/knowledge, /app/tasks/<id>) and
 // /app/billing, whose target depends on the account (`billing` is resolved by
 // navigateToPage).
 type RouteAccess = 'member' | 'admin' | 'orgAdmin' | 'manageAgents';
@@ -239,7 +239,18 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // Studio → Documents.
     { pattern: '/app/notebooks', page: 'notebooks', redirect: '/app/studio/documents' },
     { pattern: '/app/notebooks/:id/*', page: 'studio' },
+    // My tasks has its own place (Tasks): the old address under Projects forwards to it. The page is the projects
+    // page, which shows the list of tasks when the address says so (utils/projectRoutes).
+    { pattern: '/app/projects/my-tasks', page: 'projects', redirect: '/app/tasks' },
+    { pattern: '/app/projects/my-tasks/:view', page: 'projects', redirect: '/app/tasks/:view' },
+    { pattern: '/app/projects/my-tasks/:view/:taskId', page: 'projects', redirect: '/app/tasks/:view/:taskId' },
     { pattern: '/app/projects/*', page: 'projects' },
+    // Tasks: my tasks as a list, a board or a planning, and one task open in it. Any other /app/tasks/<id> is the
+    // desktop client's hand-over of a Cowork item (below).
+    { pattern: '/app/tasks', page: 'projects' },
+    { pattern: '/app/tasks/list/:taskId?', page: 'projects' },
+    { pattern: '/app/tasks/board/:taskId?', page: 'projects' },
+    { pattern: '/app/tasks/planning/:taskId?', page: 'projects' },
     // The address the webpage tools still mint (core/appPaths.webpagePath).
     { pattern: '/app/webpages', page: 'webpages', redirect: '/app/apps/webpages' },
     { pattern: '/app/webpages/:webpageId/*', page: 'webpages', redirect: '/app/apps/webpages/:webpageId' },
@@ -277,7 +288,6 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/knowledge/:id/*', page: 'studio', redirect: '/app/studio/knowledge/:id' },
     { pattern: '/app/chat', page: 'agents', redirect: '/app' },
     { pattern: '/app/chat/:id/*', page: 'agents', redirect: '/app/d/:id' },
-    { pattern: '/app/tasks', page: 'cowork', redirect: '/app/cowork' },
     { pattern: '/app/tasks/:id/*', page: 'cowork', redirect: '/app/cowork/:id' },
     // Chat addresses: an agent (short id, optional conversation) or a direct
     // conversation, under /app and in their bare legacy form.

@@ -102,7 +102,7 @@ function sidebarNav(p: ResolvedSidebarProps, s: SidebarState): NavRowItem[] {
     const { kept, lit } = s.more;
     return [
         ...buildPlaces({
-            t: s.t, onNavigate: p.onNavigate, selected: lit.pinned ? null : selectedPlace(p),
+            t: s.t, onNavigate: p.onNavigate, selected: lit.pinned ? null : selectedPlace({ ...p, pathname: s.pathname }),
             onOpenAgents: p.onOpenMarketplace,
             coworkWaiting: s.workCounts.waiting,
             showProjects: s.showProjects,

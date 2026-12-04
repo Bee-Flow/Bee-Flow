@@ -111,6 +111,8 @@ const RESOLVERS: readonly Resolver[] = [
         const route = projectRouteFromPage(page);
         return target(projectRoutePath(route.projectId, route.tab, route.sub), { page: 'projects', projectId: route.projectId }, replace);
     },
+    // Tasks: 'tasks', or 'tasks/<view>[/<task>]'. It is the projects page, which shows my tasks at this address.
+    (page, replace) => (page === 'tasks' || page.startsWith('tasks/') ? target(`/app/${page}`, { page: 'projects', projectId: null }, replace) : null),
     (page) => (page === '/' || page === 'home' ? target('/app', {}) : null),
     meetingsTarget,
     webpagesTarget,
