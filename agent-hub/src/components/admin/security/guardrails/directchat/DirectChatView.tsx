@@ -62,14 +62,12 @@ const DirectChatView = ({ collections, directChat, setDirectChat, onSaved }: Dir
 
     return (
         <div className="space-y-6">
-            {/* The tab names the view ("Direct chat"); the page title is the dashboard frame's. */}
-            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
-                {t('admin.gr_directchat_desc', 'Collections applied to direct chat across this whole installation.')}
-            </p>
+            {/* The tab names the view and the console draws the tab's description line
+                above it (the same sentence), so the view repeats neither. */}
 
             {/* Scope warning: this is not per-organisation, and nothing on the old
                 screen said so. */}
-            <p className={cx(ALERT_WARNING, 'm-0')}>
+            <p className={ALERT_WARNING}>
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span>{t('admin.gr_directchat_scope_note', 'This setting is installation-wide. Every organisation shares it — per-organisation rules are configured on the Organisations tab.')}</span>
             </p>
@@ -94,11 +92,11 @@ const DirectChatView = ({ collections, directChat, setDirectChat, onSaved }: Dir
 
                 {directChat.enabled && (
                     <div>
-                        <p className={cx('m-0 mb-2 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
+                        <p className={cx('mb-2 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                             {t('admin.gr_directchat_collections', 'Collections')}
                         </p>
                         {collections.length === 0 ? (
-                            <p className={cx('m-0 italic text-[var(--ui-text-subtle)]', TEXT_SM)}>
+                            <p className={cx('italic text-[var(--ui-text-subtle)]', TEXT_SM)}>
                                 {t('admin.gr_patterns_create_rules_first', 'Create rules first.')}
                             </p>
                         ) : (

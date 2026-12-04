@@ -39,7 +39,7 @@ const MICROSOFT_IDENTITY_KEY = ['admin', 'microsoftIdentity'] as const;
 const NO_REQUESTS: LinkRequest[] = [];
 const MONO_INPUT = 'w-full font-mono';
 /** A part of the panel (requests, binding, disconnect): 14 px semibold under the panel's 16 px heading. */
-const H4 = cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD);
+const H4 = cx('font-semibold text-[var(--ui-text)]', TEXT_MD);
 
 /** Picks a local account from the server's accounts; a typed id when the list cannot be read. */
 function AccountField({ id, label, fallbackLabel, users, value, onChange }: {
@@ -139,15 +139,15 @@ export default function MicrosoftIdentityPanel({ ssoTenantId = null }: Microsoft
         <div>
             <h3 className={SECTION_HEADING}>{t('azure.identity_admin_title', 'Microsoft identities and directory sync')}</h3>
             {/* A risk note, not a hint: kept at interface size. */}
-            <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('azure.identity_admin_help', 'Verify the person and their tenant before linking an identity. An email match alone is insufficient.')}</p>
+            <p className={cx('mt-1 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('azure.identity_admin_help', 'Verify the person and their tenant before linking an identity. An email match alone is insufficient.')}</p>
         </div>
         {error && <p role="alert" className={ALERT_ERROR}>{error}</p>}
 
         <div className="space-y-3">
             <h4 className={H4}>{t('azure.identity_requests_title', 'Pending identity links')}</h4>
-            {requests.length === 0 && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('azure.identity_requests_empty', 'No pending link requests.')}</p>}
+            {requests.length === 0 && <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('azure.identity_requests_empty', 'No pending link requests.')}</p>}
             {requests.map(row => <div key={row.id} className="space-y-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4">
-                <p className={cx('m-0 break-all font-mono text-[var(--ui-text-muted)]', TEXT_SM)}>{row.email} · {row.tenant_id} · {row.object_id}</p>
+                <p className={cx('break-all font-mono text-[var(--ui-text-muted)]', TEXT_SM)}>{row.email} · {row.tenant_id} · {row.object_id}</p>
                 <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                     <div className="flex-1">
                         <AccountField

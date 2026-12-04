@@ -80,24 +80,24 @@ export default function EncryptExistingData({ orgId, dirty }: Props) {
             className="space-y-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4"
             aria-label={t('admin.encryption.backfill_title', 'Encrypt existing data')}
         >
-            <h2 className="m-0 flex items-center gap-2 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
+            <h2 className="flex items-center gap-2 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                 <DatabaseZap className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                 {t('admin.encryption.backfill_title', 'Encrypt existing data')}
             </h2>
-            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
+            <p className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t(
                     'admin.encryption.backfill_intro',
                     'New messages are already encrypted. This also encrypts what was stored before. Existing messages stay readable either way. It can take a while, so keep a database backup, and note that searching message text in SQL will not work on encrypted rows.',
                 )}
             </p>
-            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t(
                     'admin.encryption.backfill_legacy_note',
                     'Old plaintext copies of conversations are removed once they have been encrypted.',
                 )}
             </p>
             {dirty && (
-                <p className={cx('m-0 font-medium text-[var(--ui-warning)]', TEXT_MD)}>
+                <p className={cx('font-medium text-[var(--ui-warning)]', TEXT_MD)}>
                     {t('admin.encryption.backfill_save_first', 'Save your encryption level first.')}
                 </p>
             )}
@@ -113,7 +113,7 @@ export default function EncryptExistingData({ orgId, dirty }: Props) {
 
             {job && job.status !== 'idle' && (
                 <div className={cx('space-y-2 text-[var(--ui-text-muted)]', TEXT_SM)} role="status" aria-live="polite">
-                    <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                    <p className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {job.status === 'running' && (job.dryRun
                             ? t('admin.encryption.backfill_running_preview', 'Preview is running…')
                             : t('admin.encryption.backfill_running', 'Encrypting existing data…'))}
@@ -123,7 +123,7 @@ export default function EncryptExistingData({ orgId, dirty }: Props) {
                         {job.status === 'error' && (job.error || t('admin.encryption.backfill_error', 'The run failed.'))}
                     </p>
                     {entries.length > 0 && (
-                        <ul className="m-0 list-none space-y-1 p-0">
+                        <ul className="list-none space-y-1 p-0">
                             {entries.map(([surface, st]) => (
                                 <SurfaceLine key={surface} surface={surface} label={labelFor(surface)} st={st} dryRun={!!job.dryRun} />
                             ))}

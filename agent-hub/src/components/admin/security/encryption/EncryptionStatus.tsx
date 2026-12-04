@@ -20,14 +20,14 @@ export function EncryptionStatusLine({ tier }: { tier: EncryptionTier }) {
     const { t } = useTranslation();
     if (tier === 'none') {
         return (
-            <p className={cx(ALERT_WARNING, 'm-0')} role="status" data-testid="encryption-status">
+            <p className={cx(ALERT_WARNING)} role="status" data-testid="encryption-status">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t('admin_encryption.status_off', 'Encryption is off. Messages are stored without content encryption, so anyone with access to the database can read them.')}</span>
             </p>
         );
     }
     return (
-        <p className={cx(ALERT_SUCCESS, 'm-0')} role="status" data-testid="encryption-status">
+        <p className={cx(ALERT_SUCCESS)} role="status" data-testid="encryption-status">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
                 {tier === 'zk'
@@ -57,8 +57,8 @@ export function RecommendManaged({ onSwitch, onEncryptExisting, busy }: Recommen
     };
     return (
         <div className="flex flex-col gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4">
-            <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('admin_encryption.recommend_title', 'We recommend Managed')}</p>
-            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <p className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('admin_encryption.recommend_title', 'We recommend Managed')}</p>
+            <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin_encryption.recommend_body', 'Messages are stored encrypted, and an administrator can still help someone who forgets their password.')}
             </p>
             <div className="pt-1">
@@ -88,7 +88,7 @@ export function RecommendManaged({ onSwitch, onEncryptExisting, busy }: Recommen
 export function KeyLocationNote() {
     const { t } = useTranslation();
     return (
-        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="encryption-key-note">
+        <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="encryption-key-note">
             {t('admin_encryption.key_location', 'The key is in the server setting MASTER_ENCRYPTION_KEY. Keep it with your backups: a database backup cannot be read without it.')}
         </p>
     );

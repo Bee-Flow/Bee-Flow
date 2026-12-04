@@ -154,7 +154,7 @@ const GuardrailsHub = ({ section, onNavigate, mode = 'all' }: GuardrailsHubProps
             )}
 
             {activeMeta?.descKey && (
-                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t(activeMeta.descKey, activeMeta.descFallback)}
                 </p>
             )}

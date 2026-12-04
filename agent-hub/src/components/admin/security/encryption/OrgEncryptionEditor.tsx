@@ -196,10 +196,10 @@ function TierHeading() {
     const { t } = useTranslation();
     return (
         <div>
-            <h2 className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
+            <h2 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                 {t('admin.encryption.choose_tier', 'Encryption level')}
             </h2>
-            <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <p className={cx('mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t(
                     'admin.encryption.intro',
                     'Choose how your organisation’s conversation content is stored. This affects new messages; existing messages are left exactly as they are and stay readable either way.',
@@ -274,7 +274,7 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
             />
 
             {hasZk && !showAll && (
-                <Button variant="ghost" size="sm" onClick={() => setMoreOptions(true)} className="-mt-3">
+                <Button variant="ghost" size="sm" onClick={() => setMoreOptions(true)}>
                     {t('admin_encryption.more_options', 'More options: Zero-knowledge (no password recovery)')}
                 </Button>
             )}
