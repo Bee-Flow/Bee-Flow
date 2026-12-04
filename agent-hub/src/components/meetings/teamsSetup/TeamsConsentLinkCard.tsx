@@ -1,12 +1,16 @@
-import { Copy, ExternalLink, KeyRound, Loader2 } from 'lucide-react';
+import { Copy, ExternalLink, KeyRound } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import useCopyToClipboard from '@/hooks/useCopyToClipboard';
 import { useCreateTeamsConsentLink } from '@/api/queries/teamsSetup';
 import { messageOf } from '@/utils/caughtError';
 import { codeText, fixText, fixerText } from './checkText';
 import type { ConsentUnavailableReason } from './types';
+import { BUTTON_VARIANT_CLASSES, Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { FOCUS_RING, TEXT_SM, cx } from '@/ui/cx';
 
-const BUTTON = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium border disabled:opacity-40 border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)]';
+/** A link that opens the approval page, drawn as the kit's small secondary button (it navigates, so it stays an <a>). */
+const LINK_BUTTON = cx('inline-flex h-[var(--ui-height-control-sm)] items-center gap-2 rounded-[var(--ui-radius-md)] px-3 font-medium transition-colors', TEXT_SM, FOCUS_RING, BUTTON_VARIANT_CLASSES.secondary);
 
 /** What to do when no link can be made, per reason (the same remediations as the org.consent_link check). */
 const REASON_FIX: Record<ConsentUnavailableReason, string> = {
@@ -26,12 +30,12 @@ function LinkUnavailable({ reason }: { reason: ConsentUnavailableReason }) {
     const { t } = useTranslation();
     const fix = fixText(t, REASON_FIX[reason]);
     return (
-        <div role="alert" className="mt-3 rounded-lg border px-3 py-2.5 text-[12px] border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_8%,var(--bg-secondary))]">
-            <p className="font-medium text-[var(--warning-ink)]">{t('teams_setup.consent.unavailable')}</p>
-            <p className="text-[var(--text-primary)]">{codeText(t, reason, {})}</p>
-            {fix && <p className="mt-1 text-[var(--text-secondary)]">{fix}</p>}
+        <div role="alert" className="mt-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-warning-soft)] px-4 py-3 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)]">
+            <p className="font-medium text-[var(--ui-warning)]">{t('teams_setup.consent.unavailable')}</p>
+            <p className="text-[var(--ui-text)]">{codeText(t, reason, {})}</p>
+            {fix && <p className="mt-1 text-[var(--ui-text-muted)]">{fix}</p>}
             {/* Every reason is the platform administrator's (the org.consent_link check says the same). */}
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            <p className="mt-0.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-text-muted)]">
                 <span className="font-medium">{t('teams_setup.ui.who_fixes')}:</span> {fixerText(t, 'platform_admin')}
             </p>
         </div>
@@ -45,21 +49,21 @@ function LinkReady({ url, expiresAt }: { url: string; expiresAt: string }) {
     const expiresMs = Date.parse(expiresAt);
     return (
         <div className="mt-3 flex flex-col gap-2">
-            <input
+            <TextField
                 type="text" readOnly value={url} aria-label={t('teams_setup.consent.approval_title')}
                 onFocus={(e) => e.currentTarget.select()}
-                className="w-full px-3 py-1.5 rounded-lg border font-mono text-[11px] border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
+                className="w-full font-mono"
             />
             <div className="flex flex-wrap items-center gap-2">
-                <a href={url} target="_blank" rel="noopener noreferrer" className={BUTTON}>
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />{t('teams_setup.consent.open')}
+                <a href={url} target="_blank" rel="noopener noreferrer" className={LINK_BUTTON}>
+                    <ExternalLink className="size-4" aria-hidden="true" />{t('teams_setup.consent.open')}
                 </a>
-                <button type="button" onClick={() => { void copy(url); }} className={BUTTON}>
-                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />{copied ? t('teams_setup.consent.copied') : t('teams_setup.consent.copy')}
-                </button>
+                <Button variant="secondary" size="sm" icon={Copy} onClick={() => { void copy(url); }}>
+                    {copied ? t('teams_setup.consent.copied') : t('teams_setup.consent.copy')}
+                </Button>
             </div>
             {Number.isFinite(expiresMs) && (
-                <p className="text-[11px] text-[var(--text-muted)]">{t('teams_setup.consent.expires', { time: new Date(expiresMs).toLocaleTimeString() })}</p>
+                <p className="text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-text-muted)]">{t('teams_setup.consent.expires', { time: new Date(expiresMs).toLocaleTimeString() })}</p>
             )}
         </div>
     );
@@ -79,26 +83,25 @@ export default function TeamsConsentLinkCard({ embedded = false }: TeamsConsentL
     const Title = embedded ? 'h6' : 'h4';
 
     return (
-        <div className={embedded ? '' : 'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-5 py-4'} data-testid="teams-consent-link">
+        <div className={embedded ? '' : 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-5 py-4'} data-testid="teams-consent-link">
             <div className="flex items-center gap-2 mb-1">
-                <KeyRound className="w-4 h-4 text-[var(--accent-secondary)]" aria-hidden="true" />
-                <Title className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{t('teams_setup.consent.approval_title')}</Title>
+                <KeyRound className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                <Title className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{t('teams_setup.consent.approval_title')}</Title>
             </div>
-            <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.consent.approval_intro')}</p>
-            <ul className="mt-2 list-disc pl-5 text-[11px] text-[var(--text-muted)]">
+            <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.consent.approval_intro')}</p>
+            <ul className="mt-2 list-disc pl-5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                 <li>{t('teams_setup.consent.roles_delegated')}</li>
                 <li>{t('teams_setup.consent.roles_application')}</li>
             </ul>
 
             {!link?.available && (
-                <button type="button" onClick={() => create.mutate()} disabled={busy} className={`mt-3 ${BUTTON}`}>
-                    {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                <Button variant="secondary" size="sm" busy={busy} onClick={() => create.mutate()} className="mt-3">
                     {busy ? t('teams_setup.consent.creating') : t('teams_setup.consent.create')}
-                </button>
+                </Button>
             )}
 
             {create.isError && (
-                <p role="alert" className="mt-2 text-[12px] text-[var(--error-ink)]">{messageOf(create.error, t('teams_setup.consent.unavailable'))}</p>
+                <p role="alert" className="mt-2 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-danger)]">{messageOf(create.error, t('teams_setup.consent.unavailable'))}</p>
             )}
 
             {link && !link.available && <LinkUnavailable reason={link.reason} />}
