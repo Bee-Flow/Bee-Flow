@@ -83,7 +83,8 @@ function TimelineHeader({ timeline, planned, overdue }: { timeline: Timeline; pl
                         <div key={day} style={cell} className={`shrink-0 flex flex-col justify-end pb-1.5 text-[10.5px] leading-none tabular-nums text-[var(--text-tertiary)] ${isWeekend(day) ? 'bg-[var(--bg-secondary)]/60' : ''}`}>
                             {(i === 0 || day.endsWith('-01')) && <span className="pl-1.5 mb-1 text-[10px] font-medium text-[var(--text-secondary)] whitespace-nowrap">{format(day, { month: 'short' })}</span>}
                             <span className="text-center whitespace-nowrap">
-                                {format(day, { weekday: 'narrow' })}{' '}
+                                {/* Two letters ('ma di wo do'), because one letter is ambiguous: D is both Tuesday and Thursday. */}
+                                {format(day, { weekday: 'short' }).slice(0, 2)}{' '}
                                 <span className={isToday ? 'px-1 py-0.5 rounded-md bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold' : ''}>{format(day, { day: 'numeric' })}</span>
                             </span>
                         </div>

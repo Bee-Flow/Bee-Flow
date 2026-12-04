@@ -88,7 +88,7 @@ function useHeaderActions({ projectId, chat, onDeleted }: Pick<TeamChatHeaderPro
 
 /** The chip next to the title: "Team chat · 3", the people who read along. */
 function teamChatChip(t: ReturnType<typeof useTranslation>['t'], peopleCount: number): string {
-    return peopleCount > 1 ? t('project_work.chats.chip_team', 'Team chat · {count}', { count: peopleCount }) : t('project_work.chats.kind_team', 'Team chat');
+    return t('project_work.chats.chip_team', 'Team chat · {count}', { count: peopleCount });
 }
 
 /** The three-dot menu: Rename, "Bee answers…", a task of the chat, Archive and Delete, each for who may. */
@@ -131,7 +131,8 @@ export default function TeamChatHeader(props: TeamChatHeaderProps) {
                     ...(project ? [{ label: project.name, onClick: props.onOpenProject }] : []),
                     { label: t('project_home.tab.chats', 'Chats'), onClick: props.onBack },
                 ]}
-                home={<HomeChip home={{ kind: 'project', projectName: project?.name || '' }} label={teamChatChip(t, props.peopleCount)} />}
+                // Alone in the project there is no team to name: the chip would only say "Team chat" over a chat of one.
+                home={props.peopleCount > 1 ? <HomeChip home={{ kind: 'project', projectName: project?.name || '' }} label={teamChatChip(t, props.peopleCount)} /> : undefined}
                 secondary={(
                     <>
                         <ItemViewers type="chat" id={chat.id} />

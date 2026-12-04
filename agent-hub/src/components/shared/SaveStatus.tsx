@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Check } from 'lucide-react';
 import useTranslation from '../../hooks/useTranslation';
+import useRelativeTime from '../../hooks/useRelativeTime';
 
 interface SaveStatusProps {
     /** 'idle' | 'saving' | 'saved' | 'error'; any other truthy value is drawn as saved (only compared, never read) */
@@ -28,13 +29,6 @@ interface SaveStatusProps {
  * Colours go through `--vsc-fg-muted` where that theme is in scope and fall
  * back to the project tokens everywhere else.
  */
-function fmtTime(date?: Date | null): string {
-    if (!date) return '';
-    const diff = (Date.now() - date.getTime()) / 1000;
-    if (diff < 60) return 'just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    return `${Math.floor(diff / 3600)}h ago`;
-}
 
 const MUTED = 'var(--vsc-fg-muted, var(--text-tertiary))';
 const DANGER = 'var(--error)';
@@ -48,6 +42,7 @@ export default function SaveStatus({
     showWhenIdle = false,
 }: SaveStatusProps) {
     const { t } = useTranslation();
+    const fmtTime = useRelativeTime();
     // "just now" must not still say "just now" ten minutes later. Only ticks
     // while there is a timestamp on screen to go stale.
     const [, tick] = useState(0);

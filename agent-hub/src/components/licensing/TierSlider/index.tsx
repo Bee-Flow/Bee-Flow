@@ -86,6 +86,18 @@ function OtherTierPills({ keys, value, metaFor, onSelect }: { keys: string[]; va
                     );
                 })}
             </div>
+            {/* One line of what each kind of work does: the names alone (Flow, Swarm) say nothing to most people. */}
+            <ul className="[margin:10px_0_0] [padding:0] [list-style:none] [display:flex] [flex-direction:column] [gap:4px]" data-testid="tier-slider-other-notes">
+                {keys.map(key => {
+                    const meta = metaFor(key);
+                    return meta.desc ? (
+                        <li key={key} className="[font-size:11.5px] [line-height:1.35] [color:var(--text-secondary)]">
+                            <span className="[font-weight:600] [color:var(--text-primary)]">{t(`tier.${key}`, meta.label)}</span>
+                            {' · '}{meta.desc}
+                        </li>
+                    ) : null;
+                })}
+            </ul>
         </div>
     );
 }
@@ -276,6 +288,7 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, memor
                         Padded clear of the memory toggle so a long tier name
                         can't run under it. */}
                     <div className="[text-align:center] [margin-bottom:14px] [padding:0_26px]">
+                        <div className="[font-size:11px] [color:var(--text-tertiary)] [margin-bottom:2px]">{t('chat_state.depth_heading', 'How Bee thinks')}</div>
                         <div className="[font-size:15px] [font-weight:600] [color:var(--text-primary)]">
                             {t(`tier.${value}`, currentMeta.label)}
                         </div>
@@ -328,7 +341,7 @@ function TierSliderSection({ setOpen, open, currentMeta, depthFraction, isAuto }
             transition: 'background 0.15s, border-color 0.15s, box-shadow 0.15s',
             boxShadow: open ? 'var(--shadow-sm)' : 'none',
         }}
-        title={`${currentMeta.label} — ${currentMeta.desc || ''}`.trim()}
+        title={`${t('chat_state.depth_heading', 'How Bee thinks')}: ${currentMeta.label}${currentMeta.desc ? ` — ${currentMeta.desc}` : ''}`}
         aria-label={t('chat_state.response_depth_value', 'Response depth: {name}', { name: currentMeta.label })}
         aria-haspopup="dialog"
         aria-expanded={open}
