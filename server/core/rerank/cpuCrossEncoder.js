@@ -26,6 +26,7 @@ const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 const { markUsed } = require('../llm/cpuPipelineUsage');
 const { envInt } = require('../../utils/envNumber.mts');
+const { loadTransformers } = require('../llm/transformersRuntime.mts');
 
 // Pinned permissive-licensed cross-encoder model (MIT). Do NOT swap to
 // a Llama-Community-licensed reranker without a licence audit.
@@ -63,7 +64,7 @@ async function getPipeline() {
 
     _pipelinePromise = (async () => {
         try {
-            const { pipeline, env } = await import('@huggingface/transformers');
+            const { pipeline, env } = await loadTransformers();
             env.cacheDir = CPU_RERANK_CACHE_DIR;
             env.allowRemoteModels = true;
             env.allowLocalModels = true;

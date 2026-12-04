@@ -42,6 +42,9 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY . .
 
+# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
+# core/llm/transformersRuntime.mts sets the same switch in the process.
+ENV ORT_DISABLE_TELEMETRY=1
 ENV NODE_ENV=development
 ENV PORT=3001
 EXPOSE 3001
@@ -222,6 +225,9 @@ RUN rm -f /usr/bin/mount /usr/bin/umount /usr/bin/nsenter /usr/bin/infocmp \
 # (scripts/healthcheck-wget.js; check-release-container.sh accepts only it).
 RUN install -m 0755 /app/scripts/healthcheck-wget.js /usr/local/bin/wget
 
+# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
+# core/llm/transformersRuntime.mts sets the same switch in the process.
+ENV ORT_DISABLE_TELEMETRY=1
 ENV NODE_ENV=production
 ENV PORT=3001
 

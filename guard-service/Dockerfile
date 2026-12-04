@@ -131,6 +131,9 @@ ENV GUARD_GUARD_BUILD_ID=${GUARD_BUILD_ID}
 
 USER app
 
+# onnxruntime runs with its usage telemetry off; app/cpu.py sets the same
+# switch in the process. Declared after the model layers so they stay cached.
+ENV ORT_DISABLE_TELEMETRY=1
 ENV PYTHONUNBUFFERED=1
 
 EXPOSE 8100
