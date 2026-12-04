@@ -31,7 +31,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const asked = () => fetchMock.mock.calls.map(([url]) => String(url));
 
 function props(over: Partial<AdminTabContentProps>): AdminTabContentProps {
-    return { activeTab: 'support', hasPermission: () => true, agentSection: '', adminPath: {}, title: 'Page', description: 'What the page is for.', ...over };
+    return { activeTab: 'support', hasPermission: () => true, adminPath: {}, title: 'Page', description: 'What the page is for.', ...over };
 }
 
 describe('AdminTabContent: the support inbox at its address', () => {

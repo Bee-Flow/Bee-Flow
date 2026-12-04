@@ -25,7 +25,7 @@ import { rewriteComplianceNav } from '../pages/settings/complianceNavAdapter';
  * re-implemented: same path family, same `overview` default, same checkId
  * decoding. It returns null for anything outside `admin/compliance/*`, which
  * is the behaviour we want for the remediation links that point elsewhere —
- * `admin/agents`, `admin/security/guardrails`, `admin/monitoring/activity`.
+ * `studio/agents`, `admin/security/guardrails`, `admin/monitoring/activity`.
  * Those screens are not in this demo, and a no-op is better than dumping the
  * visitor on an unrelated section or a blank pane.
  */

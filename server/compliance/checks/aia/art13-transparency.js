@@ -30,7 +30,7 @@ module.exports = {
     titleKey: 'compliance.checks.aia_art13.title',
     descriptionKey: 'compliance.checks.aia_art13.desc',
     remediationKey: 'compliance.checks.aia_art13.fix',
-    remediationLink: 'admin/agents',
+    remediationLink: 'studio/agents',
     /** @param {string} orgId */
     async evaluate(orgId) {
         const scope = orgId || pd.NO_ORG_ORG_ID;

@@ -21,7 +21,7 @@
 //             AI providers and models, Privacy Shield, Guardrail library,
 //             Transcription, Connected apps, Modules, the server's MCP servers;
 //   fill      the tools with a list beside a detail or their own columns:
-//             Agents, Support inbox, Languages and Appearance (inset); People,
+//             System agents, Support inbox, Languages and Appearance (inset); People,
 //             Organisations, Roles & permissions, Compliance (ComplianceDesktop),
 //             Nextcloud instances, Website analytics and Subscriptions (they pad
 //             themselves).
@@ -32,7 +32,7 @@
 // Either way edge to edge: no tab sits in an extra framed inset.
 
 import type { ReactNode } from 'react';
-import AgentConfigHub from '@/components/agents/AgentConfigHub';
+import SystemAgentsPanel from '@/components/agents/SystemAgentsPanel';
 import AIConfigPanel from '@/components/admin/ai-config';
 import SecurityHub from '@/components/admin/security/SecurityHub';
 import IntegrationsAdminPanel from '@/components/integrations/IntegrationsAdminPanel';
@@ -57,7 +57,6 @@ import AdminPage, { type AdminPageWidth } from './AdminPage';
 export interface AdminTabContentProps {
     activeTab: string;
     hasPermission: (perm: string) => boolean;
-    agentSection: string;
     adminPath: { seg1?: string; seg2?: string; seg3?: string };
     /** The page's name: the page header. */
     title?: string;
@@ -142,7 +141,8 @@ const seg = (value: string | undefined): string | undefined => value || undefine
  * keep theirs and fill the pane.
  */
 const PANELS: Record<string, Panel> = {
-    agents: { render: (p) => <AgentConfigHub nav={false} hasPermission={p.hasPermission} activeSection={p.agentSection} />, frame: FILL_INSET },
+    // The tab's one section: System agents (an organisation's agents are built in Studio).
+    agents: { render: (p) => <SystemAgentsPanel hasPermission={p.hasPermission} />, frame: FILL_INSET },
     organisation: {
         render: (p) => <OrganisationHub activeSection={p.adminPath.seg2} title={p.title} description={p.description} />,
         frame: 'own',

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Sidebar from './Sidebar';
 import { AdminMenuPortal, AdminMenuSlotProvider } from './sidebar/AdminMenuSlot';
 import { queryWrapper } from '../../test/queryWrapper';
+import LicenseContext from '@/components/licensing/LicenseContext';
 
 vi.mock('../../hooks/useTranslation', () => import('@/test/useTranslationMock'));
 vi.mock('./NotificationCenter', () => ({ default: () => <span data-testid="bell" /> }));
@@ -62,6 +63,23 @@ describe('the switch: who gets the Admin half', () => {
     it('gives a member no Admin half', () => {
         renderSidebar({ user: MEMBER, hasPermission: () => false });
         expect(screen.queryByTestId('workspace-switch-admin')).toBeNull();
+    });
+
+    // The organisation's Agents page left the dashboard (Studio builds agents): a person whose only admin permission
+    // was that page's gets no Admin side without pages, on Enterprise too, where the page used to open for them.
+    it('gives no Admin half to someone whose only admin permission was the agents page, on Enterprise', () => {
+        const enterprise = { tier: 'enterprise', deploymentMode: 'cloud', serverOverride: false, loading: false, error: null, hasTier: () => true, hasFeature: () => true } as unknown as ComponentProps<typeof LicenseContext.Provider>['value'];
+        const sideFor = (user: { id: string; isAdmin: boolean; role: string; permissions: string[] }) => {
+            const all = { isOpen: true, toggleSidebar: () => {}, user, hasPermission: (perm: string) => user.permissions.includes(perm), onNavigate: vi.fn(), currentPage: 'agents', onOpenSearch: vi.fn() } as unknown as ComponentProps<typeof Sidebar>;
+            const view = render(<LicenseContext.Provider value={enterprise}><AdminMenuSlotProvider afterSelect={vi.fn()}><Sidebar {...all} /></AdminMenuSlotProvider></LicenseContext.Provider>, { wrapper: queryWrapper() });
+            const shown = !!screen.queryByTestId('workspace-switch-admin');
+            view.unmount();
+            return shown;
+        };
+        expect(sideFor({ ...MEMBER, id: 'u4', permissions: ['admin_agents_chat'] })).toBe(false);
+        expect(sideFor({ ...MEMBER, id: 'u5', permissions: ['admin_agents', 'admin_agents_chat', 'admin_agents_system'] })).toBe(false);
+        // The same licence still gives the Admin half to an organisation admin.
+        expect(sideFor({ ...MEMBER, id: 'u6', permissions: ['admin_security'] })).toBe(true);
     });
 
     it('offers no Admin half on a phone, nor in Simple Mode, the way the search leaves the admin pages out there', () => {

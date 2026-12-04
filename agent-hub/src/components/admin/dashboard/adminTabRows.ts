@@ -22,17 +22,16 @@ function children(parent: Parent, defs: readonly ChildDef[]): AdminRailRowDef[] 
     return defs.map(def => ({ ...def, group: parent.group, block: parent.block, kind: 'child' }));
 }
 
-/** Agents: the organisation's chat agents, and the server-wide system agents in the whole-server block. */
-export const AGENT_RAIL_ROWS: readonly AdminRailRowDef[] = [
-    {
-        section: 'chat', labelKey: 'admin_nav.agents', labelFallback: 'Agents',
-        descriptionKey: 'admin_nav.agents_desc', descriptionFallback: "The organisation's chat agents: what they know, which tools they use and who may use them.",
-        icon: Bot, group: 'ai', block: 'org', kind: 'row', gate: (c) => c.agentSections.includes('chat'),
-    },
+/**
+ * System agents: the server's built-in agents, in the whole-server block. The
+ * agents tab is the platform admin's alone, so the row has no gate of its own.
+ * An organisation's own agents are built in Studio → Agents.
+ */
+export const SYSTEM_AGENT_RAIL_ROWS: readonly AdminRailRowDef[] = [
     {
         section: 'system', labelKey: 'admin_nav.system_agents', labelFallback: 'System agents',
         descriptionKey: 'admin_nav.system_agents_desc', descriptionFallback: 'The built-in agents this server runs for its own tasks.',
-        icon: Settings, group: 'ai', block: 'instance', kind: 'row', gate: (c) => c.agentSections.includes('system'),
+        icon: Settings, group: 'ai', block: 'instance', kind: 'row',
     },
 ];
 

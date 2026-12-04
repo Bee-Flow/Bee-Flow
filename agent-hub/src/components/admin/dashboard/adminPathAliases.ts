@@ -10,6 +10,12 @@
 // read it without closing an import cycle. adminPathAliases.test.ts holds every
 // target to a registered tab or rail row, and every admin address the server
 // and the Settings redirects write to one that resolves.
+//
+// An address that left the dashboard altogether is forwarded by the route
+// table instead (authedApp/appRoutes), for anyone, before the dashboard is
+// reached: the organisation's Agents page (admin/agents, admin/agents/chat and
+// the older admin/chat) is Studio → Agents now. admin/agents/system and
+// admin/system stay the dashboard's System agents.
 
 /**
  * The old section ids and tab names of the AI configuration page (inner "go
@@ -24,9 +30,6 @@ export const AI_CONFIG_LEGACY_SECTIONS: Readonly<Record<string, string>> = {
     'web-search': 'retrieval',
     webSearchInference: 'retrieval',
 };
-
-/** The Agents hub's sections, once addressable on their own as admin/<section> (/admin/chat). */
-const AGENT_SECTION_IDS: readonly string[] = ['chat', 'system'];
 
 /** The Guardrail library's sections, once tabs of Security > Guardrails. */
 const GUARDRAIL_LIBRARY_SECTIONS: readonly string[] = ['presets', 'patterns', 'terms', 'pii', 'dlp', 'directchat'];
@@ -71,7 +74,8 @@ export const ORG_SECTION_ALIASES: Readonly<Record<string, string>> = {
  * A target is never itself a key (no chains).
  */
 export const ADMIN_PATH_ALIASES: Readonly<Record<string, string>> = {
-    ...Object.fromEntries(AGENT_SECTION_IDS.map(id => [id, `agents/${id}`])),
+    // System agents, once addressable on its own as admin/system.
+    system: 'agents/system',
     ...Object.fromEntries(Object.entries(AI_CONFIG_LEGACY_SECTIONS).map(([old, id]) => [`ai-config/${old}`, `ai-config/${id}`])),
     // The reranker had a pane in the provider list; it is part of Search & retrieval now.
     'ai-config/providers/reranker': 'ai-config/retrieval',

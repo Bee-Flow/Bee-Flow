@@ -12,7 +12,7 @@ import { ADMIN_TABS, type AdminTab } from './adminTabs';
 /** The English dictionary, as the screen says it. */
 const t = ((key: string, fallback?: string) => (EN_DEFAULTS as Record<string, string>)[key] ?? fallback ?? key) as TranslateFn;
 const viewer = (isPlatformAdmin: boolean, over: Partial<RailGateViewer> = {}): RailGateViewer => ({
-    isPlatformAdmin, isHomeOrgAdmin: true, agentSections: isPlatformAdmin ? ['chat', 'system'] : ['chat'],
+    isPlatformAdmin, isHomeOrgAdmin: true,
     hasFeature: () => true, hasTier: () => true, canManageUsers: true, ...over,
 });
 
@@ -25,7 +25,7 @@ function menuFor(list: readonly AdminTab[], over = {}, isPlatformAdmin = false, 
 }
 
 const tabs = (ids: string[]) => ADMIN_TABS.filter(tab => ids.includes(tab.id));
-const ORG_ADMIN_TABS = ['agents', 'organisation', 'people', 'security', 'access', 'compliance', 'monitoring'];
+const ORG_ADMIN_TABS = ['organisation', 'people', 'security', 'access', 'compliance', 'monitoring'];
 const EVERYTHING = { githubAvailable: true, ncSectionAvailable: true, microsoft365: true, canManageKnowledge: true };
 
 /** Each group of a side as `Group: page labels`. */
@@ -36,11 +36,12 @@ function side(sides: readonly AdminMenuSide[], id: 'org' | 'instance') {
 const tabIds = (sides: readonly AdminMenuSide[], pageId: string) => menuPages(sides).find(p => p.id === pageId)?.tabs.map(tab => tab.id);
 
 describe('foldAdminPages: the organisation side', () => {
+    // Changed on purpose: the organisation's Agents page left the dashboard (agents are built in Studio).
     it('folds the sections of one subject into pages, in the menu order of the contract', () => {
         const { sides } = menuFor(tabs(ORG_ADMIN_TABS), EVERYTHING);
         expect(side(sides, 'org')).toEqual([
             'Workspace: Organisation, People, Projects, Learning Center, Usage & monitoring',
-            'AI & agents: Agents, Knowledge bases, Chat & models, Meetings, Cowork',
+            'AI & agents: Knowledge bases, Chat & models, Meetings, Cowork',
             'Security & access: Access, Security, Privacy Shield, Compliance',
             'Connections: Integrations, MCP, Nextcloud, Microsoft 365, GitHub sync',
         ]);

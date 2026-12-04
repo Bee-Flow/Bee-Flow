@@ -15,7 +15,6 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { openOrgSection, visibleOrgSections, type OrgFactsUser, type OrgHubSection, type OrgSectionFacts } from '@/components/admin/organisation/orgSections';
 import { useOrgSectionFacts } from '@/components/admin/organisation/useOrgSectionFacts';
-import { resolveAgentSection } from '@/components/agents/agentSections';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import { isHomeOrgAdmin } from '@/utils/adminAccess';
 import type { AdminRailBlock, AdminRailGateContext, AdminRailRowDef, AdminRailRowView, AdminRailSectionView } from './adminRailRowDef';
@@ -244,7 +243,6 @@ export function useAdminRail({ user, choice, tabs, isPlatformAdmin, t }: AdminRa
     const viewer: RailGateViewer = {
         isPlatformAdmin,
         isHomeOrgAdmin: isHomeOrgAdmin(user),
-        agentSections: resolveAgentSection(user ? { ...user, isAdmin: user.isAdmin ?? undefined, role: user.role ?? undefined } : null, '').visible,
         hasFeature: (feature) => !!hasFeature(feature),
         hasTier: (tier) => !!hasTier(tier),
         hasNextcloudInstances,

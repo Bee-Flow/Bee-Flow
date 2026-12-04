@@ -57,7 +57,7 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
     // (adminPathAliases); a tab that exists but is not this viewer's is refused on
     // its own address, not swapped.
     const menu = useAdminMenu({ user, choice: orgChoice, isPlatformAdmin: isSuperAdmin, checkTabAccess, adminPath });
-    const { activeTab, agentSection, path, firstAllowedTab, isTabAllowed } = menu.resolved;
+    const { activeTab, path, firstAllowedTab, isTabAllowed } = menu.resolved;
 
     const go = (rowPath: string) => onNavigate(rowPath ? `admin/${rowPath}` : 'admin');
     // The browser tab names the page on screen (the hub leaves the admin pages to the dashboard).
@@ -81,7 +81,7 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
         return (
             <div className="relative h-full bg-[var(--bg-primary)]">
                 {isTabAllowed
-                    ? <ProductWebsitePanel onExit={() => go(firstAllowedTab?.id || 'agents')} onNavigate={onNavigate} />
+                    ? <ProductWebsitePanel onExit={() => go(firstAllowedTab?.id ?? '')} onNavigate={onNavigate} />
                     : <RefusedTab pending={gatesPending} noPlan={false} onBack={onBack} />}
             </div>
         );
@@ -114,7 +114,7 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
                                 ? (
                                     <AdminOrgGate choice={orgChoice}>
                                         <AdminScopeOverrideProvider value={setScopeOverride}>
-                                            <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} agentSection={agentSection} adminPath={path} title={menu.heading.title} description={menu.heading.description} />
+                                            <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} adminPath={path} title={menu.heading.title} description={menu.heading.description} />
                                         </AdminScopeOverrideProvider>
                                     </AdminOrgGate>
                                 )

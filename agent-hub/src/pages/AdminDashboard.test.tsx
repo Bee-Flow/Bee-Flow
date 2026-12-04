@@ -97,8 +97,11 @@ describe('AdminDashboard: the menu', () => {
         const website = nav.getByRole('link', { name: 'Product Website Opens full screen' });
         expect(within(website).getByTestId('admin-rail-full-screen')).toBeInTheDocument();
         expect(nav.getByText('Website')).toBeInTheDocument();
+        expect(nav.getByRole('link', { name: 'System agents' })).toBeInTheDocument();
         await user.click(nav.getByRole('radio', { name: 'Organisation' }));
-        for (const name of ['Agents', 'Compliance']) expect(nav.getByRole('link', { name })).toBeInTheDocument();
+        expect(nav.getByRole('link', { name: 'Compliance' })).toBeInTheDocument();
+        // Changed on purpose: the organisation's agents are built in Studio; the dashboard has no Agents page.
+        expect(nav.queryByRole('link', { name: 'Agents' })).not.toBeInTheDocument();
     });
 
     // Compliance follows the capability, as Settings did: the plan name is not the rule.
@@ -263,16 +266,17 @@ describe('AdminDashboard scope groups', () => {
 
     it('gives a platform admin both sides: the organisation and the whole server', async () => {
         const user = userEvent.setup();
-        renderDashboard({ seg1: 'agents', license: { ...enterprise, hasTier: () => true }, capabilities: COMPLIANCE });
+        renderDashboard({ license: { ...enterprise, hasTier: () => true }, capabilities: COMPLIANCE });
         const nav = within(menu());
         // Changed on purpose (wave 3): the Nextcloud instances page goes once the organisations say none has a Nextcloud.
         await waitFor(() => expect(screen.queryByText('Nextcloud instances')).not.toBeInTheDocument());
         // With "All organisations" chosen there is no organisation to read: a platform admin's pages fail open.
         // Changed on purpose (admin redesign): the folded pages of the contract's menu.
+        // Changed on purpose: the organisation's Agents page left the dashboard (agents are built in Studio).
         expect(nav.getByRole('radio', { name: 'Organisation' })).toHaveAttribute('aria-checked', 'true');
         expect(pageNames()).toEqual([
             'Organisation', 'People', 'Projects', 'Learning Center', 'Usage & monitoring',
-            'Agents', 'Knowledge bases', 'Chat & models', 'Meetings', 'Cowork',
+            'Knowledge bases', 'Chat & models', 'Meetings', 'Cowork',
             'Access', 'Security', 'Privacy Shield', 'Compliance',
             'Integrations', 'MCP', 'Nextcloud', 'Microsoft 365', 'GitHub sync',
         ]);
@@ -293,28 +297,30 @@ describe('AdminDashboard scope groups', () => {
     });
 
     it('gives an organisation admin one side and no page about the whole server', async () => {
-        renderDashboard({ user: orgAdmin, seg1: 'agents', license: enterprise, capabilities: COMPLIANCE });
+        renderDashboard({ user: orgAdmin, license: enterprise, capabilities: COMPLIANCE });
         const nav = within(menu());
         // The pages that follow the organisation's availability come once it is read (closed until then).
         await nav.findByRole('link', { name: 'Microsoft 365' });
         expect(nav.queryByRole('radiogroup')).not.toBeInTheDocument();
         expect(nav.queryByText('Server')).not.toBeInTheDocument();
         // Changed on purpose (admin redesign): the folded pages; the Privacy Shield needs an admin of the home organisation.
+        // Changed on purpose: no Agents page (Studio builds agents), although this admin holds admin_agents.
         expect(pageNames()).toEqual([
             'Organisation', 'People', 'Projects', 'Usage & monitoring',
-            'Agents', 'Chat & models', 'Cowork',
+            'Chat & models', 'Cowork',
             'Access', 'Security', 'Compliance',
             'Integrations', 'MCP', 'Nextcloud', 'Microsoft 365',
         ]);
         expect(nav.queryByTestId('server-wide-mark')).not.toBeInTheDocument();
     });
 
-    it('leaves the Agents page out when the viewer has no agent section left', () => {
-        const systemOnly = { ...orgAdmin, permissions: [...orgAdmin.permissions, 'admin_agents_system'], allowedAgentTypes: ['system'] };
-        renderDashboard({ user: systemOnly, seg1: 'agents', license: enterprise });
-        const names = pageNames();
-        expect(names).not.toContain('Agents');
-        expect(names.slice(0, 2)).toEqual(['Organisation', 'People']);
+    // Changed on purpose: the agents tab is System agents, the platform admin's alone; the agent permissions open nothing else.
+    it('refuses System agents to an organisation admin who holds every agent permission, with the menu still there', () => {
+        const agentPerms = { ...orgAdmin, permissions: [...orgAdmin.permissions, 'admin_agents_chat', 'admin_agents_system'] };
+        renderDashboard({ user: agentPerms, seg1: 'agents', seg2: 'system', license: enterprise });
+        expect(screen.getByTestId('admin-access-denied-section')).toBeInTheDocument();
+        expect(screen.queryByTestId('admin-tab-agents')).not.toBeInTheDocument();
+        expect(pageNames()).not.toContain('System agents');
     });
 
     it('lists the Organisation pages for an organisation admin by role alone, and opens the overview on the bare address', async () => {
@@ -337,26 +343,30 @@ describe('AdminDashboard scope groups', () => {
         renderDashboard({ user: orgAdmin, seg1: 'ai-config', license: enterprise });
         expect(screen.getByTestId('admin-access-denied-section')).toBeInTheDocument();
         expect(screen.queryByTestId('admin-tab-ai-config')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('admin-tab-agents')).not.toBeInTheDocument();
-        expect(within(menu()).getByRole('link', { name: 'Agents' })).not.toHaveAttribute('aria-current');
+        expect(screen.queryByTestId('admin-tab-people')).not.toBeInTheDocument();
+        expect(within(menu()).getByRole('link', { name: 'People' })).not.toHaveAttribute('aria-current');
     });
 
     it('waits for the licence before refusing a tier-gated tab: a fresh load of a deep link does not flash "access denied"', () => {
-        // While the licence status loads the tier reads as Community, so Agents (Enterprise) is not open yet.
-        renderDashboard({ seg1: 'agents', license: { loading: true } });
+        // While the licence status loads the tier reads as Community, so System agents (Enterprise) is not open yet.
+        renderDashboard({ seg1: 'agents', seg2: 'system', license: { loading: true } });
         expect(screen.getByTestId('admin-gates-pending')).toBeInTheDocument();
         expect(screen.queryByTestId('admin-access-denied-section')).not.toBeInTheDocument();
     });
 
-    it('keeps the Agents page when a re-read of the licence fails (a 429 on a fast reload)', () => {
+    // Changed on purpose: System agents (the platform admin's) is the tier-gated page here; the organisation's Agents page is gone.
+    it('keeps the System agents page when a re-read of the licence fails (a 429 on a fast reload)', async () => {
+        const user = userEvent.setup();
         // Sign-in names the person (AuthedApp), whose memory this is.
-        setCurrentUser(orgAdmin.id);
-        renderDashboard({ user: orgAdmin, seg1: 'agents', license: enterprise });
-        expect(within(menu()).getByRole('link', { name: 'Agents' })).toBeInTheDocument();
+        setCurrentUser(superAdmin.id);
+        renderDashboard({ seg1: 'agents', seg2: 'system', license: enterprise });
+        expect(within(menu()).getByRole('link', { name: 'System agents' })).toBeInTheDocument();
         cleanup();
         // A full reload in the same tab: the read answers 429, so the context's tier is its Community default.
-        renderDashboard({ user: orgAdmin, seg1: 'agents', license: { error: 'HTTP 429' } });
-        expect(within(menu()).getByRole('link', { name: 'Agents' })).toHaveAttribute('aria-current', 'page');
+        renderDashboard({ seg1: 'agents', seg2: 'system', license: { error: 'HTTP 429' } });
+        expect(within(menu()).getByRole('link', { name: 'System agents' })).toHaveAttribute('aria-current', 'page');
         expect(screen.getByTestId('admin-tab-agents')).toBeInTheDocument();
+        await user.click(within(menu()).getByRole('radio', { name: 'Organisation' }));
+        expect(pageNames()).not.toContain('Agents');
     });
 });

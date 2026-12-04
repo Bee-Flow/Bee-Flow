@@ -17,8 +17,6 @@ export interface AdminRailGateContext {
     isHomeOrgAdmin: boolean;
     /** The chosen organisation's section facts (organisation/orgSections), when the viewer has the Organisation tab. */
     orgFacts: OrgSectionFacts | null;
-    /** The Agents hub's sections this viewer gets (agents/agentSections). */
-    agentSections: readonly string[];
     /** A licence feature of the install (LicenseContext.hasFeature). */
     hasFeature: (feature: string) => boolean;
     /** The install's REAL tier reaches this one (LicenseContext.hasTier). */

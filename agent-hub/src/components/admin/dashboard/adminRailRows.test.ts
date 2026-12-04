@@ -8,7 +8,7 @@ import { activeRailRow, adminRailView, adminRowHeading, canManageUsersOf, railRo
 
 const t = ((key: string, fallback?: string) => fallback ?? key) as TranslateFn;
 const viewer = (isPlatformAdmin: boolean, over: Partial<RailGateViewer> = {}): RailGateViewer => ({
-    isPlatformAdmin, isHomeOrgAdmin: true, agentSections: isPlatformAdmin ? ['chat', 'system'] : ['chat'],
+    isPlatformAdmin, isHomeOrgAdmin: true,
     hasFeature: () => true, hasTier: () => true, ...over,
 });
 const tabs = (ids: string[]) => ADMIN_TABS.filter(tab => ids.includes(tab.id));
@@ -16,7 +16,7 @@ const rowsFor = (list: readonly AdminTab[], over = {}, isPlatformAdmin = false):
     visibleRailRows(list, { org: { sections: visibleOrgSections(orgFacts(over)), facts: orgFacts(over) }, viewer: viewer(isPlatformAdmin) });
 const view = (list: readonly AdminTab[], over = {}, isPlatformAdmin = false) =>
     adminRailView({ tabs: list, rows: rowsFor(list, over, isPlatformAdmin), isPlatformAdmin, t });
-const ORG_ADMIN_TABS = ['agents', 'organisation', 'people', 'security', 'access', 'compliance', 'monitoring'];
+const ORG_ADMIN_TABS = ['organisation', 'people', 'security', 'access', 'compliance', 'monitoring'];
 
 /** Each group of a block as `group: row ids`. */
 function block(sections: ReturnType<typeof adminRailView>, id: 'org' | 'instance') {
@@ -29,7 +29,7 @@ describe('adminRailView: the Organisation sections as rows of the rail', () => {
         const rail = view(tabs(ORG_ADMIN_TABS), { githubAvailable: true, ncSectionAvailable: true, microsoft365: true });
         expect(block(rail, 'org')).toEqual([
             'organisation: organisation/info organisation/license people organisation/projects organisation/academy monitoring organisation/reports',
-            'ai: agents/chat organisation/models organisation/conversations organisation/memory organisation/meeting-notes organisation/cowork',
+            'ai: organisation/models organisation/conversations organisation/memory organisation/meeting-notes organisation/cowork',
             'security: organisation/auth access security/guardrails organisation/encryption organisation/mcp-access compliance',
             'connections: organisation/integrations organisation/drive-folders organisation/mcp organisation/nextcloud-sync organisation/azure organisation/github-sync organisation/integration-cache',
         ]);
@@ -114,7 +114,8 @@ describe('adminRailView: the whole-server block', () => {
         // Changed on purpose (wave 3): Connected apps holds the Maps key every tier uses; Email stays Enterprise.
         expect(rows.integrations.map(r => r.section)).toEqual(['defaults', 'connected-apps']);
         expect(rows.security.map(r => r.section)).toEqual([]);
-        expect(rows.agents.map(r => r.section)).toEqual(['chat']);
+        // Changed on purpose: the agents tab is System agents alone (the tab itself is the platform admin's).
+        expect(rows.agents.map(r => r.section)).toEqual(['system']);
         const homeAdmin = visibleRailRows(ADMIN_TABS, { org: { sections: [], facts: null }, viewer: viewer(false) });
         expect(homeAdmin.monitoring.map(r => r.section)).toContain('feedback');
         expect(homeAdmin.security.map(r => r.section)).toEqual(['guardrails']);
@@ -190,8 +191,8 @@ describe('rows by section scope: a tab of its own with section rows', () => {
 describe('activeRailRow and railRowLabel', () => {
     it('is the tab, or for a tab that gave way to its rows the section it opens (the first visible one without a section)', () => {
         const rows = rowsFor(ADMIN_TABS);
-        expect(activeRailRow('agents', 'chat', rows)).toBe('agents/chat');
-        expect(activeRailRow('agents', undefined, rows)).toBe('agents/chat');
+        expect(activeRailRow('agents', 'system', rows)).toBe('agents/system');
+        expect(activeRailRow('agents', undefined, rows)).toBe('agents/system');
         // Changed on purpose (admin redesign): People's sections are its page's tabs; Users is the tab's own address.
         expect(activeRailRow('people', 'groups', rows)).toBe('people/groups');
         expect(activeRailRow('people', 'users', rows)).toBe('people');

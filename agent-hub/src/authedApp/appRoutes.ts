@@ -205,6 +205,15 @@ export interface RouteDef {
 export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/', page: 'agents' },
     { pattern: '/app', page: 'agents' },
+    // The organisation's Agents page left the admin dashboard: its agents are built
+    // in Studio → Agents. Its old addresses (the bare tab, its chat section, the
+    // older admin/chat; components/admin/dashboard/adminPathAliases) forward there
+    // for anyone, matched before the dashboard's rule. admin/agents/system stays.
+    ...['/app/admin', '/admin'].flatMap((base): RouteDef[] => [
+        { pattern: `${base}/agents`, page: 'studio', redirect: '/app/studio/agents' },
+        { pattern: `${base}/agents/chat/*`, page: 'studio', redirect: '/app/studio/agents' },
+        { pattern: `${base}/chat/*`, page: 'studio', redirect: '/app/studio/agents' },
+    ]),
     { pattern: '/app/admin/*', page: 'admin', access: 'admin' },
     { pattern: '/admin/*', page: 'admin', access: 'admin' },
     { pattern: '/app/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },

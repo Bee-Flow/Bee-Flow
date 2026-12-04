@@ -17,7 +17,7 @@ import CreateKBModal from './CreateKBModal';
 
 export type KnowledgeBasesState = ReturnType<typeof useKnowledgeBases>;
 
-export interface KnowledgeBaseRow extends KnowledgeBase {
+interface KnowledgeBaseRow extends KnowledgeBase {
     organization_id?: string;
     document_count?: number;
     total_chunks?: number;
