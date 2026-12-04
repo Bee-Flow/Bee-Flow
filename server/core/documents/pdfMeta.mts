@@ -6,6 +6,8 @@
  *                                      (read with pdf.js; nothing in the file is run)
  *   setPdfProperties(bytes, args)      title, subject, keywords, author, creator, producer written to the Info dictionary
  *   removePdfPersonalInfo(bytes)       author, creator, producer, custom Info entries and the XMP packet removed
+ *   openForRewrite(bytes)              the file opened with pdf-lib for a rewrite, with the refusals below (also the
+ *                                      page operations, ./pdfPages.mts)
  *
  * The two edits write the whole file again with pdf-lib (the bytes of the file change, its pages do not),
  * so they are refused, with a plain sentence, on a digitally signed or a password-protected PDF: a
@@ -107,7 +109,7 @@ export function pdfDateToIso(raw: string): string {
 }
 
 /** pdf-lib refuses an encrypted file with an error whose message says so. */
-function isEncryptedError(err: unknown): boolean {
+export function isEncryptedError(err: unknown): boolean {
     return err instanceof loadPdfLib().EncryptedPDFError || String((err as { message?: unknown } | null)?.message).includes('is encrypted');
 }
 
@@ -209,10 +211,10 @@ export async function readPdfMetadata(bytes: Buffer): Promise<PdfMetadata> {
     }
 }
 
-type PdfDocument = import('pdf-lib').PDFDocument;
+export type PdfDocument = import('pdf-lib').PDFDocument;
 
 /** The document opened for a rewrite; refuses a signed or an encrypted file. */
-async function openForRewrite(bytes: Buffer): Promise<PdfDocument> {
+export async function openForRewrite(bytes: Buffer): Promise<PdfDocument> {
     if (bytes.includes(SIGNATURE_MARK)) {
         throw new PdfMetaError('signed', 'This PDF is digitally signed. Changing it would break the signature, so it was left as it is.');
     }
