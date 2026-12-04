@@ -22,7 +22,8 @@ const { entrySig, shellSig } = require('./batchIdentity');
 // built, not the entry — so `computed`, `onClick` or a typo'd `visibleIf`
 // would vanish with the call still reporting success. Diffed below, in the
 // canonicalizer's own wording.
-const COMPONENT_ENTRY_KEYS = ['type', 'props', 'style', 'children', 'tempId', ...NODE_AUTHORABLE_FIELDS];
+// cssClass (schema 3) rides last: the class design.customCss styles as .u-<name>, set when the node is added.
+const COMPONENT_ENTRY_KEYS = ['type', 'props', 'style', 'children', 'tempId', ...NODE_AUTHORABLE_FIELDS, 'cssClass'];
 const COMPONENT_ENTRY_KEY_SET = new Set(COMPONENT_ENTRY_KEYS);
 
 /**
@@ -96,7 +97,7 @@ function buildComponentNode(entry, at, taken, tempSeen, idMap, added, hints = []
     // + computed/validations) — a bad shape rejects THIS entry, same rule as
     // an unknown type (the caller decides what that costs: the batch for the
     // legacy callers, the one entry under the partial apply).
-    for (const field of NODE_AUTHORABLE_FIELDS) {
+    for (const field of [...NODE_AUTHORABLE_FIELDS, 'cssClass']) {
         if (entry[field] === undefined || entry[field] === null) continue;
         const norm = normalizeNodeField(field, entry[field]);
         if (norm.error) throw new Error(`${at}: ${norm.error}`);

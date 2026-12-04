@@ -117,15 +117,23 @@ describe('CanvasBody — Edit looks like Preview', () => {
         expect(container.querySelector('[data-section-id="sec_managers"] [data-section-chip]')).not.toBeNull();
     });
 
+    // React picks the animationend name it listens for once, by feature detection; jsdom
+    // offers no AnimationEvent, so send the event under every name React may have chosen.
+    const animationEnd = (el: Element) => act(() => {
+        for (const type of ['animationend', 'webkitAnimationEnd', 'MozAnimationEnd', 'oanimationend']) {
+            el.dispatchEvent(new Event(type, { bubbles: true }));
+        }
+    });
+
     it("keeps a cell's reveal pulse when a descendant's animation ends first", () => {
         const { container } = renderCanvas();
         dispatch({ type: 'set_recent_ids', ids: ['cmp_title'] });
         const cell = container.querySelector('[data-node-id="cmp_title"]') as HTMLElement;
         expect(cell.classList.contains('ase-added-pulse')).toBe(true);
         const inner = cell.querySelector('h1, h2, h3') as HTMLElement;
-        act(() => { inner.dispatchEvent(new Event('animationend', { bubbles: true })); });
+        animationEnd(inner);
         expect(editor.current?.recentlyAddedIds.has('cmp_title')).toBe(true);
-        act(() => { cell.dispatchEvent(new Event('animationend', { bubbles: true })); });
+        animationEnd(cell);
         expect(editor.current?.recentlyAddedIds.has('cmp_title')).toBe(false);
     });
 

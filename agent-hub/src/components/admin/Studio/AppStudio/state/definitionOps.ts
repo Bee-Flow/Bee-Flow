@@ -632,7 +632,6 @@ export function nodeWithoutAction(node: AppNode, actionId: string): AppNode {
     }
     return copy;
 }
-
 export function removeAction(def: AppDefinition, actionId: string | null) {
     if (!def.actions || actionId === null || !(actionId in def.actions)) return def;
     const actions = { ...def.actions };

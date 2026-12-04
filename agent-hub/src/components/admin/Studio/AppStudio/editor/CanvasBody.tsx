@@ -245,7 +245,7 @@ export function CanvasBody({
         return ids;
     }, [screen]);
 
-    const { surfaceRef, sectionEls } = useSectionElements(definition, screenId, mode, previewRole);
+    const { surfaceRef, sectionEls } = useSectionElements(definition, screenId, mode, null);
 
     const emptySections = mode === 'edit'
         ? (screen?.sections || []).filter((s: AppSection) => !(s.children || []).length)

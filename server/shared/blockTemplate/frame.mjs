@@ -42,8 +42,22 @@ function only(text, chars) {
 }
 
 /**
- * The look of the app as CSS variables (`--bf-<key>`). A value keeps only the characters a
- * colour, a length or a font list needs, so it can say nothing else.
+ * The `--bf-<key>` variables a frame may receive, and nothing else: one list for the custom_block
+ * frame and the react_block frame (agent-hub runtime/components/customBlock/blockTheme.ts
+ * FRAME_VARIABLES writes exactly these), so what a block can rely on is written down once.
+ */
+export const FRAME_THEME_KEYS = Object.freeze([
+    'primary', 'primary-contrast', 'primary-soft', 'accent',
+    'background', 'surface', 'text', 'text-muted', 'border',
+    'success', 'warning', 'danger',
+    'shadow', 'shadow-lg', 'radius', 'space',
+    'font', 'font-heading',
+]);
+
+/**
+ * The look of the app as CSS variables (`--bf-<key>`), for the keys of FRAME_THEME_KEYS only.
+ * A value keeps only the characters a colour, a length, a shadow or a font list needs, so it can
+ * say nothing else (no quote, semicolon, brace, angle bracket or url).
  * @param {Record<string, unknown>} theme
  */
 export function themeVariables(theme) {
@@ -51,7 +65,7 @@ export function themeVariables(theme) {
     for (const [key, raw] of Object.entries(theme || {})) {
         const name = only(String(key), THEME_KEY_CHARS);
         const value = only(String(raw ?? ''), THEME_CHARS).slice(0, 200);
-        if (name && name === key && value && !value.toLowerCase().includes('url')) out += `--bf-${name}:${value};`;
+        if (name && name === key && FRAME_THEME_KEYS.includes(name) && value && !value.toLowerCase().includes('url')) out += `--bf-${name}:${value};`;
     }
     return out;
 }

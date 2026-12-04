@@ -88,6 +88,33 @@ const BASE_CSS = [
     '.bf-react-error pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font:inherit;opacity:.8}',
 ].join('\n');
 
+/**
+ * The helper classes of a sealed frame (App Studio's react_block): a button, an input, a card,
+ * a pill, muted text and a screen-reader-only line, drawn only from the `--bf-*` variables the
+ * app hands the frame (AppReactBlock.tsx). Every selector sits inside :where(), so it weighs
+ * nothing: any rule of the block's own stylesheet or a style attribute wins. The `bf-` prefix
+ * keeps them off the class names a block already uses. A website frame (policy 'site') does not
+ * get them: its theme has no --bf-border, --bf-shadow or --bf-space to draw them with.
+ */
+export const SEALED_HELPER_CSS = [
+    ':where(.bf-btn){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 calc(var(--bf-space,4px)*3.5);border:1px solid var(--bf-border);border-radius:var(--bf-radius);background:var(--bf-surface);color:var(--bf-text);font:inherit;font-size:14px;font-weight:600;line-height:1.2;cursor:pointer;text-decoration:none;transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}',
+    ':where(.bf-btn:hover){border-color:var(--bf-primary)}',
+    ':where(.bf-btn--primary){background:var(--bf-primary);border-color:var(--bf-primary);color:var(--bf-primary-contrast)}',
+    ':where(.bf-btn--primary:hover){box-shadow:var(--bf-shadow,none)}',
+    ':where(.bf-btn--ghost){background:transparent;border-color:transparent}',
+    ':where(.bf-btn--ghost:hover){background:var(--bf-primary-soft,transparent);border-color:transparent}',
+    ':where(.bf-btn:disabled,.bf-btn[aria-disabled=true]){opacity:.55;cursor:not-allowed;box-shadow:none}',
+    ':where(.bf-input){box-sizing:border-box;width:100%;min-height:36px;padding:8px 12px;border:1px solid var(--bf-border);border-radius:var(--bf-radius);background:var(--bf-background);color:var(--bf-text);font:inherit;font-size:14px}',
+    ':where(.bf-input)::placeholder{color:var(--bf-text-muted)}',
+    ':where(.bf-input:disabled){opacity:.6;cursor:not-allowed}',
+    ':where(.bf-btn:focus-visible,.bf-input:focus-visible){outline:2px solid var(--bf-primary);outline-offset:2px}',
+    ':where(.bf-card){box-sizing:border-box;padding:calc(var(--bf-space,4px)*4);border:1px solid var(--bf-border);border-radius:var(--bf-radius);background:var(--bf-surface);box-shadow:var(--bf-shadow,none)}',
+    ':where(.bf-pill){display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;background:var(--bf-primary-soft,transparent);color:var(--bf-text);font-size:12px;font-weight:600;line-height:1.5}',
+    ':where(.bf-muted){color:var(--bf-text-muted)}',
+    ':where(.bf-sr){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}',
+    '@media (prefers-reduced-motion:reduce){:where(.bf-btn,.bf-input){transition:none}}',
+].join('\n');
+
 export interface FrameDocInput {
     /** The runtime IIFE (virtual:cms-react-runtime). */
     runtime: string;
@@ -195,7 +222,7 @@ export function buildReactFrameDoc({ runtime, compiled, css = '', theme, props, 
     const opts = sealed ? { mode, sealed: true } : { mode };
     return [
         `<!DOCTYPE html><html${tag ? ` lang="${tag}"` : ''}><head>${head}`,
-        `<style>${defangStyleClose(theme)}\n${BASE_CSS}</style>`,
+        `<style>${defangStyleClose(theme)}\n${BASE_CSS}${sealed ? `\n${SEALED_HELPER_CSS}` : ''}</style>`,
         css ? `<style>${defangStyleClose(css)}</style>` : '',
         '</head><body><div id="root"></div>',
         `<script>${defangScriptClose(runtime)}</script>`,

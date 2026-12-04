@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -60,7 +60,8 @@ describe('AppEditorShell', () => {
         const user = userEvent.setup();
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
 
-        expect(screen.getByText('Kitchen sink')).toBeInTheDocument();
+        // The editor header's own title (the edit canvas's app shell shows the name in its brand too).
+        expect(within(screen.getByTestId('app-editor-header')).getByText('Kitchen sink')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /publish/i })).toBeInTheDocument();
@@ -73,8 +74,8 @@ describe('AppEditorShell', () => {
         expect(screen.getByTestId('palette-kicker')).toBeInTheDocument();
         expect(screen.queryByRole('toolbar', { name: 'Add a component' })).toBeNull();
 
-        // Screen tabs + canvas content from the fixture.
-        expect(screen.getByText('Dashboard')).toBeInTheDocument();
+        // Screen tabs + canvas content from the fixture (the canvas's app navigation names the screen too).
+        expect(within(screen.getByTestId('editor-tool-row')).getByText('Dashboard')).toBeInTheDocument();
         // 'New request' exists as a tab AND as a canvas button label.
         expect(screen.getAllByText('New request').length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText('Team dashboard')).toBeInTheDocument();
@@ -261,7 +262,8 @@ describe('AppEditorShell', () => {
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(screen.getByRole('menuitem', { name: 'Version history' }));
         await user.click(await screen.findByRole('button', { name: /Restore/ }));
-        await waitFor(() => expect(screen.getByText('Restored dashboard')).toBeInTheDocument());
+        // The header's screen pills (the edit canvas's app navigation names the screen too).
+        await waitFor(() => expect(within(screen.getByTestId('editor-tool-row')).getByText('Restored dashboard')).toBeInTheDocument());
 
         // The next edit must save against 12 — with a stale base every save
         // comes back as a conflict.
@@ -310,7 +312,7 @@ describe('AppEditorShell', () => {
         await user.click(loadLatest);
 
         // Server definition adopted…
-        await waitFor(() => expect(screen.getByText('Server dashboard')).toBeInTheDocument());
+        await waitFor(() => expect(within(screen.getByTestId('editor-tool-row')).getByText('Server dashboard')).toBeInTheDocument());
         // …and undo history is preserved (the dialog promises this).
         expect(screen.getByRole('button', { name: 'Undo' })).not.toBeDisabled();
     });
