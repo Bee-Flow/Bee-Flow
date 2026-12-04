@@ -1,9 +1,7 @@
-// Admin → Appearance is a StudioShell: Look and Icons are rows of a named
-// section nav (the label it had as a tab strip), the open one carries
-// aria-current, and switching swaps the editor in the main pane. The editors'
-// reads never answer here, so only the chrome is under test.
+// Admin → Appearance shows the one tab its address names (the frame draws the page title and the tabs):
+// Look or Icon packs, with no section column of its own. The panels' reads never answer here, so only
+// which panel opens is under test (LookSettings.test.tsx and PackEditor.test.tsx test the panels).
 import { screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setDemoTransport } from '@/utils/helpers';
 import AppearancePanel from './AppearancePanel';
@@ -13,25 +11,15 @@ beforeEach(() => { setDemoTransport(() => new Promise<Response>(() => {})); });
 afterEach(() => { setDemoTransport(null); });
 
 describe('AppearancePanel', () => {
-    it('lists Look and Icon packs in the "Appearance sections" nav and opens Look', () => {
-        renderWithClient(<AppearancePanel />);
-        const nav = screen.getByRole('navigation', { name: 'Appearance sections' });
-        expect(nav).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Look' })).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByRole('button', { name: 'Icon packs' })).not.toHaveAttribute('aria-current');
-    });
-
-    it('switches to Icon packs from the nav', async () => {
-        const user = userEvent.setup();
-        renderWithClient(<AppearancePanel />);
-        await user.click(screen.getByRole('button', { name: 'Icon packs' }));
-        expect(screen.getByRole('button', { name: 'Icon packs' })).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByText('Loading icon packs...')).toBeInTheDocument();
-    });
-
-    it('shows one section without the nav in the admin dashboard, whose child rows are the sections', () => {
+    it('shows Icon packs without a section nav', () => {
         renderWithClient(<AppearancePanel section="icon-packs" />);
         expect(screen.queryByRole('navigation', { name: 'Appearance sections' })).not.toBeInTheDocument();
         expect(screen.getByText('Loading icon packs...')).toBeInTheDocument();
+    });
+
+    it('shows Look, not the icon packs', () => {
+        renderWithClient(<AppearancePanel section="look" />);
+        expect(screen.queryByText('Loading icon packs...')).not.toBeInTheDocument();
+        expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     });
 });

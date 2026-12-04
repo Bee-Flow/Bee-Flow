@@ -115,7 +115,7 @@ export const LICENSE_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: '
 
 /** Appearance: the server's look, and the icon packs. */
 export const APPEARANCE_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'platform', block: 'instance' }, [
-    { section: 'look', labelKey: 'admin_nav.look', labelFallback: 'Look', descriptionKey: 'admin_nav.look_desc', descriptionFallback: 'Colours, fonts, logo and name of this server.', icon: Palette },
+    { section: 'look', labelKey: 'admin_nav.look', labelFallback: 'Look', descriptionKey: 'admin_nav.look_desc', descriptionFallback: 'The default theme of this server, and whether people may choose their own.', icon: Palette },
     { section: 'icon-packs', labelKey: 'admin_nav.icon_packs', labelFallback: 'Icon packs', descriptionKey: 'admin_nav.icon_packs_desc', descriptionFallback: 'The icon sets people can choose from.', icon: Package },
 ]);
 

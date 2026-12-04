@@ -5327,40 +5327,6 @@
       "count": 1
     }
   },
-  "src/components/appearance/studio/look/LookEditor.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/appearance/studio/look/preview/LookPreviewIframe.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    }
-  },
-  "src/components/appearance/studio/look/sections/AdvancedGlassDisclosure.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/appearance/studio/look/sections/WallpaperSection.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/appearance/studio/look/useLookForm.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/apps/AppsPicker.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 2

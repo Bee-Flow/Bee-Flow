@@ -12,7 +12,7 @@
 // The widths per row (which kind each row is):
 //   settings  the forms: Organisation info, Licence & usage, Projects, Models,
 //             Conversations, Memory, Meeting notes, Preferred sign-in method,
-//             Encryption, MCP client access, the Connections forms
+//             Encryption, MCP client access, Appearance's Look, the Connections forms
 //             (organisation/OrgSectionBody); AI configuration's Search &
 //             retrieval, Direct chat and Setup status; Sign-in & SSO; Platform
 //             services' Defaults and Email; Licence & features; Release notes;
@@ -21,7 +21,7 @@
 //             AI providers and models, Privacy Shield, Guardrail library,
 //             Transcription, Connected apps, Modules, the server's MCP servers;
 //   fill      the tools with a list beside a detail or their own columns:
-//             Agents, Support inbox, Languages and Appearance (inset); People,
+//             Agents, Support inbox, Languages and Appearance's Icon packs (inset); People,
 //             Organisations, Roles & permissions, Compliance (ComplianceDesktop),
 //             Nextcloud instances, Website analytics and Subscriptions (they pad
 //             themselves).
@@ -171,7 +171,7 @@ const PANELS: Record<string, Panel> = {
     support: { render: (p) => <SupportInboxPanel view={p.adminPath.seg2 ?? ''} item={seg(p.adminPath.seg3)} />, frame: FILL_INSET },
     licenses: { render: (p) => <LicensePage section={p.adminPath.seg2} />, frame: SETTINGS },
     modules: { render: () => <ModulesPanel />, frame: WIDE },
-    appearance: { render: (p) => <AppearancePanel section={p.adminPath.seg2 === 'icon-packs' ? 'icon-packs' : 'look'} />, frame: FILL_INSET },
+    appearance: { render: (p) => <AppearancePanel section={p.adminPath.seg2 === 'icon-packs' ? 'icon-packs' : 'look'} />, frame: (section) => (section === 'icon-packs' ? FILL_INSET : SETTINGS) },
     languages: { render: (p) => <LanguagesPanel locale={seg(p.adminPath.seg2)} section={seg(p.adminPath.seg3)} />, frame: FILL_INSET },
     organisations: { render: () => <UserManagement sections={['organizations']} activeSection="organizations" />, frame: FILL },
     roles: { render: (p) => <UsersScreen sections={ROLES_SECTIONS} requested={p.adminPath.seg2} />, frame: FILL },

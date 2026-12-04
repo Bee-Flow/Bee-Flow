@@ -94,7 +94,7 @@
     "admin_nav.ps_transcription_desc": "Welke dienst opnames van vergaderingen omzet in tekst, met wie wat zei.",
     "admin_nav.ps_connected_apps_desc": "De sleutels van externe diensten waarmee mensen daarna kunnen koppelen.",
     "admin_nav.server_licence_desc": "De licentiesleutel van deze server en wat daarbij hoort.",
-    "admin_nav.look_desc": "Kleuren, lettertypes, logo en naam van deze server.",
+    "admin_nav.look_desc": "Het standaardthema van deze server, en of mensen hun eigen thema mogen kiezen.",
     "admin_nav.icon_packs_desc": "De iconensets waaruit mensen kunnen kiezen.",
     "admin_nav.access_desc": "Welke functies en integraties leden en groepen krijgen, binnen wat het abonnement van de organisatie toestaat.",
     "admin_nav.compliance_desc": "Controles, registraties en rapporten over privacy en beveiliging van de organisatie.",
