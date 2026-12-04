@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Toggle } from './Toggle';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /**
  * Tri-state, org-settings-style card grid for plan-level integrations and
@@ -11,7 +13,7 @@ import { useTranslation } from '@/hooks/useTranslation';
  *   value === [id, …]      → explicit allow-list
  *
  * Visual model mirrors agent-hub/src/components/admin/OrgFeatureTogglesPanel.jsx
- * (lines 214–279). Per-card emerald pill toggle, category headers, optional
+ * (lines 214–279). A kit switch per card, quiet category labels, optional
  * grouping.
  *
  * Props:
@@ -93,7 +95,7 @@ export function FeatureCardGrid({
 
     if (options.length === 0 && emptyHint) {
         return (
-            <div className="px-3 py-2.5 rounded-lg bg-[var(--bg-tertiary)] text-[12px] text-[var(--text-tertiary)]">
+            <div className={cx('rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {emptyHint}
             </div>
         );
@@ -109,34 +111,25 @@ export function FeatureCardGrid({
                     description={restrictDescriptionText}
                 />
                 {restricted && (
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
+                    <div className={cx('mt-2 flex items-center justify-between gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         <span>{t('admin_subscriptions.ui_of_included', '{count} of {total} included in this plan.', { count: arrValue.length, total: options.length })}</span>
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                onClick={() => onChange(options.map(o => o.id))}
-                                className="font-semibold text-[var(--info-ink)] hover:underline"
-                            >
+                        <div className="flex gap-1">
+                            <Button variant="ghost" size="sm" onClick={() => onChange(options.map(o => o.id))}>
                                 {t('admin_subscriptions.ui_select_all', 'Select all')}
-                            </button>
-                            <span className="text-[var(--text-tertiary)]">·</span>
-                            <button
-                                type="button"
-                                onClick={() => onChange([])}
-                                className="font-semibold text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
-                            >
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => onChange([])}>
                                 {t('admin_subscriptions.ui_clear', 'Clear')}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 )}
             </div>
 
-            <div className={`space-y-4 ${restricted ? '' : 'opacity-70'}`}>
+            <div className={cx('space-y-6', !restricted && 'opacity-70')}>
                 {grouping.map(([cat, opts]) => (
                     <div key={cat || '_'}>
                         {grouped && cat && (
-                            <div className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--text-tertiary)]">
+                            <div className={cx('mb-2 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                                 {cat}
                             </div>
                         )}
@@ -176,33 +169,37 @@ function FeatureCard({ item, selected, disabled, icon, onToggle, lockedHint }: F
             role="button"
             tabIndex={interactive ? 0 : -1}
             aria-disabled={disabled}
-            // The switch toggles by itself; a click on it (or its label) must not toggle twice.
-            onClick={e => interactive && !(e.target as Element).closest('label') && onToggle()}
+            // The switch toggles by itself; a click or a key on it must not toggle twice.
+            onClick={e => interactive && !(e.target as Element).closest('[role="switch"]') && onToggle()}
             onKeyDown={e => {
-                if (!interactive) return;
+                if (!interactive || e.target !== e.currentTarget) return;
                 if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onToggle(); }
             }}
-            className={`flex items-center gap-3 p-3 rounded-xl transition-all border ${
+            className={cx(
+                'flex items-center gap-3 rounded-[var(--ui-radius-lg)] border p-3 transition-colors',
                 selected
-                    ? 'border-[var(--text-primary)] bg-[var(--item-active-bg)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-primary)] opacity-90'
-            } ${interactive ? 'cursor-pointer hover:border-[var(--text-tertiary)]' : 'cursor-not-allowed'}`}
+                    ? 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-selected)]'
+                    : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)]',
+                interactive ? 'cursor-pointer hover:border-[var(--ui-border-strong)]' : 'cursor-not-allowed',
+                FOCUS_RING,
+            )}
         >
             <div
-                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                    selected ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]' : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)]'
-                }`}
+                className={cx(
+                    'flex size-9 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)]',
+                    selected ? 'bg-[var(--ui-bg-surface)] text-[var(--ui-text)]' : 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
+                )}
             >
-                {icon || <span className="text-[10px] uppercase font-bold">{(item.label || item.id || '?').slice(0, 2)}</span>}
+                {icon || <span className={cx('font-semibold', TEXT_XS)}>{(item.label || item.id || '?').slice(0, 2)}</span>}
             </div>
             <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{item.label}</p>
+                <p className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)} title={item.label}>{item.label}</p>
                 {item.description && (
-                    <p className="text-[11px] text-[var(--text-tertiary)] line-clamp-2 leading-snug">{item.description}</p>
+                    <p className={cx('line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{item.description}</p>
                 )}
             </div>
             {lockedHint ? (
-                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)] whitespace-nowrap">{lockedHint}</span>
+                <span className={cx('shrink-0 whitespace-nowrap font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{lockedHint}</span>
             ) : (
                 <span className="shrink-0">
                     <Toggle checked={selected} disabled={disabled} onChange={() => interactive && onToggle()} ariaLabel={item.label} />

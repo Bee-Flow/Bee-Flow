@@ -9,8 +9,8 @@ export function BasicsSection({ form, update }: PlanSectionProps) {
     return (
         <div className="space-y-5">
             <div>
-                <h3 className="text-[15px] font-bold text-[var(--text-primary)] mb-1">{t('admin_subscriptions.basics_title', 'Basics')}</h3>
-                <p className="text-[12px] text-[var(--text-tertiary)]">{t('admin_subscriptions.basics_desc', 'Who this plan is for and how it appears to customers.')}</p>
+                <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] mb-1">{t('admin_subscriptions.basics_title', 'Basics')}</h3>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.basics_desc', 'Who this plan is for and how it appears to customers.')}</p>
             </div>
 
             <Field label={t('admin_subscriptions.basics_type', 'Plan type')} hint={t('admin_subscriptions.basics_type_hint', 'who this plan is sold to')}>

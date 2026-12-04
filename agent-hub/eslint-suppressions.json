@@ -4787,9 +4787,6 @@
   "src/components/admin/subscriptions/audit/AuditView.tsx": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/components/admin/subscriptions/grants/GrantWizard.tsx": {
@@ -4816,9 +4813,6 @@
     }
   },
   "src/components/admin/subscriptions/orgs/OrgsView.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

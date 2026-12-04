@@ -2,7 +2,7 @@ import { CalendarPlus, Building2, Users, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PlanRecord } from './usePlanForm';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { toast } from '@/components/shared/Toast';
 import { apiJson } from '../hooks/useApi';
 import { Card, CardHeader } from '../ui/Card';
@@ -77,8 +77,8 @@ export function TrialOffersPanel({ plans }: TrialOffersPanelProps) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                 <Field
                     label={
-                        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-                            <Building2 className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> {t('admin_subscriptions.trial_org_label', 'Organization trial plan')}
+                        <span className="inline-flex items-center gap-1.5">
+                            <Building2 className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" /> {t('admin_subscriptions.trial_org_label', 'Organization trial plan')}
                         </span>
                     }
                 >
@@ -92,12 +92,12 @@ export function TrialOffersPanel({ plans }: TrialOffersPanelProps) {
                         ))}
                     </Select>
                     {orgPlan && (
-                        <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
+                        <p className="mt-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                             {t('admin_subscriptions.trial_org_receive', 'New orgs receive a {days}-day trial of {name}.', { days: orgPlan.trial_days, name: orgPlan.name })}
                         </p>
                     )}
                     {orgOptions.length === 0 && (
-                        <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
+                        <p className="mt-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                             {t('admin_subscriptions.trial_org_none_eligible', 'No org plans with trial_days > 0 and a Stripe price yet. Edit a plan to enable.')}
                         </p>
                     )}
@@ -105,8 +105,8 @@ export function TrialOffersPanel({ plans }: TrialOffersPanelProps) {
 
                 <Field
                     label={
-                        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-                            <Users className="w-3.5 h-3.5 text-[var(--success-ink)]" /> {t('admin_subscriptions.trial_consumer_label', 'Personal-account trial plan')}
+                        <span className="inline-flex items-center gap-1.5">
+                            <Users className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" /> {t('admin_subscriptions.trial_consumer_label', 'Personal-account trial plan')}
                         </span>
                     }
                 >
@@ -120,12 +120,12 @@ export function TrialOffersPanel({ plans }: TrialOffersPanelProps) {
                         ))}
                     </Select>
                     {consumerPlan && (
-                        <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
+                        <p className="mt-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                             {t('admin_subscriptions.trial_consumer_receive', 'New personal accounts receive a {days}-day trial of {name}.', { days: consumerPlan.trial_days, name: consumerPlan.name })}
                         </p>
                     )}
                     {consumerOptions.length === 0 && (
-                        <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
+                        <p className="mt-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                             {t('admin_subscriptions.trial_consumer_none_eligible', 'No consumer plans with trial_days > 0 and a Stripe price yet.')}
                         </p>
                     )}

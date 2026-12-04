@@ -1,6 +1,7 @@
 import type { LimitFieldDef } from '../constants';
 import { Field, NumberInput } from './Input';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
 
 export type LimitValue = number | '' | null;
 
@@ -22,24 +23,21 @@ export function LimitField({ field, value, onChange, planDefault, showOverride =
     return (
         <Field
             label={
-                <span className="inline-flex items-center gap-2 w-full">
+                <span className="inline-flex w-full items-center gap-2">
                     <span>{field.label}</span>
                     {showOverride && (
-                        <button
-                            type="button"
+                        <Button
+                            variant={isOverridden ? 'secondary' : 'ghost'}
+                            size="sm"
                             onClick={e => { e.preventDefault(); onChange(isOverridden ? null : (planDefault ?? '')); }}
-                            className={`ml-auto text-[10px] font-semibold px-2 py-0.5 rounded ${
-                                isOverridden
-                                    ? 'bg-[color-mix(in_srgb,var(--info)_14%,transparent)] text-[var(--info-ink)]'
-                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
-                            }`}
+                            className="ml-auto"
                         >
                             {isOverridden ? t('admin_subscriptions.limit_override_on', 'Override ✓') : t('admin_subscriptions.limit_override', 'Override')}
-                        </button>
+                        </Button>
                     )}
                 </span>
             }
-            className="mb-3"
+            className="mb-4"
         >
             <NumberInput
                 value={value}
@@ -48,7 +46,6 @@ export function LimitField({ field, value, onChange, planDefault, showOverride =
                 step={field.type === 'currency' ? '0.01' : '1'}
                 allowDecimal={field.type === 'currency'}
                 disabled={showOverride && !isOverridden}
-                className={showOverride && !isOverridden ? 'opacity-50' : ''}
             />
         </Field>
     );
