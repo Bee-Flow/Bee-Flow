@@ -16,7 +16,7 @@ import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
-import { alsoAsLabel, fileKindLabel, useKindLabel, useNotedOrigin, useOriginLabel, useWhereLabel } from './overviewWords';
+import { alsoAsLabel, fileKindLabel, useKindLabel, useNotedOrigin, useOriginLabel, useProjectWhere, useWhereLabel } from './overviewWords';
 import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
 import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
@@ -59,10 +59,11 @@ export interface RowContext {
 export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }) {
     const { t, locale } = useTranslation();
     const words = useWordsOf(ctx);
+    const inProject = useProjectWhere();
     const lineOf = (item: OverviewItem): string => {
         if (item.source === 'library') { const w = words(item); return [w.kind, w.origin, w.when].join(' · '); }
         if (item.source === 'text') return [words.kindLabel({ docType: item.hit.docType || '' }).kind, fileWhen(item.updatedAt ?? undefined, t, locale)].join(' · ');
-        const w = chatRowWords(item, t, locale);
+        const w = chatRowWords(item, t, locale, inProject);
         return [w.kind, w.origin, w.when].join(' · ');
     };
     return (
@@ -236,6 +237,7 @@ function WhereCell({ item, ctx, text }: { item: LibraryItem; ctx: RowContext; te
 function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
     const { t, locale } = useTranslation();
     const when = fileWhen(item.updatedAt ?? undefined, t, locale);
+    const where = useWhereLabel(ctx.me);
     return (
         <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName calm versions={[]} onOpen={() => ctx.onOpen(item)} testId={`library-row-${item.id}`}
             leading={ctx.selection && !ctx.rights.archived ? <span className={BOX_SLOT} aria-hidden="true" /> : null}
@@ -243,7 +245,7 @@ function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
             trailing={(
                 <>
                     <span className={COLUMNS}>
-                        <span className={CELL}>{item.hit.projectId ? t('documents_overview.where.project', 'In a project') : ''}</span>
+                        <span className={CELL}>{item.hit.projectId ? where({ projectId: item.hit.projectId, userId: '' }) : ''}</span>
                         <span className={CELL}>{when}</span>
                     </span>
                     <span className={MENU_SLOT} aria-hidden="true" />

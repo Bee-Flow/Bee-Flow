@@ -150,6 +150,7 @@
     "documents_overview.family.excel",
     "documents_overview.family.pdf",
     "documents_overview.family.powerpoint",
-    "documents_overview.family.word"
+    "documents_overview.family.word",
+    "documents_overview.where.in_project"
   ]
 }

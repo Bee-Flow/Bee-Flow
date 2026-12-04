@@ -95,7 +95,7 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
                 <span className="flex min-w-0 flex-1 flex-col">
                     <button type="button" {...rowTarget} title={item.name} onClick={open} className={cx(STRETCH, TEXT_SM)}><MiddleName name={item.name} /></button>
                     <span className={cx('flex min-w-0 gap-2 text-[var(--ui-text-muted)]', TEXT_XS)}>
-                        <span className="min-w-0 truncate">{[kind, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
+                        <span className="min-w-0 truncate">{[kind, item.source === 'library' && item.row.projectId ? ctx.whereOf?.(item) : null, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
                         <SameName count={same.length} />
                     </span>
                 </span>
