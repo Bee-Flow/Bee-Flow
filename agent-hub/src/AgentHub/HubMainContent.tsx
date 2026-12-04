@@ -142,7 +142,7 @@ function adminSlot({ user, adminPath, onNavigate, isMobile }: HubMainContentProp
     if (isMobile) return null;
     return (
         <ErrorBoundary label="admin">
-            <AdminDashboard user={user as never} onBack={() => onNavigate('agents')} adminPath={adminPath ?? {}} onNavigate={onNavigate} />
+            <AdminDashboard user={user} onBack={() => onNavigate('agents')} adminPath={adminPath ?? {}} onNavigate={onNavigate} />
         </ErrorBoundary>
     );
 }
