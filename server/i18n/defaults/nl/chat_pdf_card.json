@@ -37,7 +37,10 @@
     "chat_pdf_card.count_changed_one": "1 veranderd",
     "chat_pdf_card.count_changed": "{count} veranderd",
     "chat_pdf_card.count_reworded_one": "1 anders verwoord",
-    "chat_pdf_card.count_reworded": "{count} anders verwoord"
+    "chat_pdf_card.count_reworded": "{count} anders verwoord",
+    "chat_pdf_card.changes_counts": "Vergeleken met {name}: {counts}",
+    "chat_pdf_card.changes_one": "Vergeleken met {name}: 1 verschil",
+    "chat_pdf_card.changes": "Vergeleken met {name}: {count} verschillen"
   },
   "sameAsEnglish": [
     "chat_pdf_card.page_of"

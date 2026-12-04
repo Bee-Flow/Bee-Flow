@@ -40,6 +40,7 @@ import { latestVersionOf, officeFilesOf } from '../core/documents/officeFileRef.
 import { filesOfTurn, rememberVersion } from '../core/documents/officeFileVersions.mts';
 import { regressionOf, type Regression } from '../core/documents/pdfQuality.mts';
 import { deliveryName } from './pdfDeliveryName.mts';
+import { steered } from '../core/tools/toolOutcome.mts';
 import { incognitoFileMessage, sendIncognitoFile } from '../core/conversation/incognitoFile.mts';
 import { defaultPdfDeliveryDeps } from './pdfDeliveryDeps.mts';
 import { cardOf, modelFactsOf, renderAndCheck, type Made } from './pdfDeliveryMade.mts';
@@ -124,10 +125,28 @@ function unchanged(f: ChatFile, doc: PdfDocument, ctx: PdfDeliveryCtx, storage: 
     };
 }
 
-/** The document with the file it was made from recognised and stored, when it names none; null when none is clear. */
-async function withRecognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<PdfDocument | null> {
+/** The file of the chat the document holds, when it names none; null when none is clear. */
+async function recognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<BasedOn | null> {
     if (basedOnOf(doc.settings)) return null;
-    const basedOn = await deps.recognise(deps.documentText(doc), ctx).catch(() => null);
+    return deps.recognise(deps.documentText(doc), ctx).catch(() => null);
+}
+
+const isPdfName = (name: string): boolean => name.toLowerCase().endsWith('.pdf');
+
+/**
+ * A document that named no source (create_document without basedOn) but holds a PDF of the chat was made to change
+ * that PDF: its pages go into it with office_edit replace_pages, as its next version (core/documents/pdfChangePath.mts).
+ * A separate "(new layout)" PDF next to that version would be two results for one request, so none is made.
+ */
+function samePdfRefusal(source: BasedOn, documentId: string): Result {
+    return steered({
+        error: `This document holds "${source.name}", a PDF of this chat: change that file itself. office_edit file "${source.name}" replace_pages {pages:[n], source:{documentId:"${documentId}"}} `
+            + `puts this document's pages in as its next version; no separate PDF. A separate PDF in a new look only when the person asked for one: create_document {basedOn: "${source.name}"}, then document_download "pdf".`,
+    }, 'own_file');
+}
+
+/** The document with the file it was made from stored, when it names none and one was recognised; null otherwise. */
+async function withRecognisedSource(doc: PdfDocument, basedOn: BasedOn | null, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<PdfDocument | null> {
     if (!basedOn) return null;
     const before = doc.settings ?? {};
     const settings = { ...before, ...(before.houseStyle === undefined ? { houseStyle: false } : {}), basedOn };
@@ -136,8 +155,8 @@ async function withRecognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps:
 }
 
 /** The document as delivered (its source recognised when it named none), its fingerprint, and its PDF when unchanged. */
-async function startOf(given: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps) {
-    const recognised = await withRecognisedSource(given, ctx, deps).catch(() => null);
+async function startOf(given: PdfDocument, source: BasedOn | null, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps) {
+    const recognised = await withRecognisedSource(given, source, ctx, deps).catch(() => null);
     const doc = recognised ?? given;
     const builtVersion = await deps.fingerprint(doc).catch(() => undefined);
     return { doc, recognised: recognised !== null, builtVersion, before: builtVersion ? deliveredBefore(ctx, doc.id, builtVersion) : null };
@@ -226,7 +245,9 @@ function deliverIncognito(made: Made, doc: PdfDocument, ctx: PdfDeliveryCtx, nam
 export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
     if (given.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
     if (ctx.incognito !== true && !deps.storage.isAvailable()) return { error: 'File storage is not available on this server, so the PDF cannot be kept. Ask an administrator to configure storage.' };
-    const { doc, recognised, builtVersion, before } = await startOf(given, ctx, deps);
+    const source = await recognisedSource(given, ctx, deps);
+    if (source && isPdfName(source.name)) return samePdfRefusal(source, given.id);
+    const { doc, recognised, builtVersion, before } = await startOf(given, source, ctx, deps);
     if (before) return unchanged(before, doc, ctx, deps.storage);
     const language = await deps.language(ctx.userId, deps.documentText(doc)).catch(() => 'en');
     const taken = takeRender(ctx, doc.id, deps.limits().maxRenders);

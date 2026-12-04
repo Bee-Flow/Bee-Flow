@@ -30,9 +30,25 @@ describe('PdfCheckLine with renamed labels and added texts', () => {
         expect(warn).toHaveTextContent('Added: Naam en datum');
     });
 
-    it('a text added alone is a point to look at, even when nothing is missing', () => {
+    it('a text added alone is a calm summary of what changed, not a warning: nothing of the original is lost', () => {
         render(<PdfCheckLine check={{ ok: true, source: 'Offerte.pdf', facts: 14, kept: 14, added: [{ kind: 'text', text: 'Naam en datum' }], wordForWord: false, counts: { missing: 0, changed: 0, changedLabels: 0, added: 1, reworded: 0 } }} />);
-        expect(screen.getByTestId('pdf-check-warn')).toHaveTextContent('Checked against Offerte.pdf: 1 text added');
+        expect(screen.queryByTestId('pdf-check-warn')).toBeNull();
+        expect(screen.getByTestId('pdf-check-changes')).toHaveTextContent('Compared with Offerte.pdf: 1 text added');
+    });
+
+    it('an edit (a value changed, a text added) reads as a calm summary that opens to the list', async () => {
+        const user = userEvent.setup();
+        render(<PdfCheckLine check={{ ok: false, source: 'Offerte.pdf', facts: 14, kept: 13, missing: [], changed: [{ kind: 'amount', text: '€ 1.500,00', now: '€ 1.550,00' }], added: [{ kind: 'text', text: 'Korting' }], counts: { missing: 0, changed: 1, changedLabels: 0, added: 1, reworded: 0 } }} />);
+        expect(screen.queryByTestId('pdf-check-warn')).toBeNull();
+        const line = screen.getByTestId('pdf-check-changes');
+        expect(line).toHaveTextContent('Compared with Offerte.pdf: 1 text added, 1 changed');
+        await user.click(screen.getByRole('button', { name: /1 changed/ }));
+        expect(line).toHaveTextContent('Changed: € 1.500,00 → € 1.550,00');
+    });
+
+    it('something of the original missing, or a placeholder left, stays a warning', () => {
+        render(<PdfCheckLine check={{ ok: false, source: 'Offerte.pdf', facts: 14, missing: [], changed: [{ text: 'a', now: 'b' }], placeholders: ['[person_1]'] }} />);
+        expect(screen.getByTestId('pdf-check-warn')).toBeTruthy();
     });
 
     it('counts beyond the capped lists come from `counts`', () => {

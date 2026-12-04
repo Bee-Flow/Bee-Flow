@@ -69,6 +69,32 @@ describe('ChatActivity', () => {
         expect(screen.getByTestId('chat-activity-row').hasAttribute('open')).toBe(true);
     });
 
+    it('while the turn runs, a failed step stays folded and quiet: the assistant may still try another way', () => {
+        render(asMember(<ChatActivity msg={{
+            isStreaming: true,
+            toolHistory: [done('office_edit', { file: { name: 'Offerte.pdf' } }), running('create_document', { docType: 'quote' })],
+            toolResults: [{ name: 'office_edit', result: { error: 'Gmail is not connected for this user.' } }],
+        }} />));
+        expect(screen.queryByText(/failed/)).toBeNull();
+        const rows = screen.getAllByTestId('chat-activity-row');
+        expect(rows[0].getAttribute('data-status')).toBe('retrying');
+        expect(rows[0].hasAttribute('open')).toBe(false);
+        expect(rows[0].textContent).toContain('trying another way');
+    });
+
+    it('a failure the turn ended with is counted, once the turn has ended', () => {
+        const msg = (isStreaming: boolean) => ({
+            isStreaming,
+            toolHistory: [done('gmail_send', { to: 'x@y.z' })],
+            toolResults: [{ name: 'gmail_send', result: { error: 'Gmail is not connected for this user.' } }],
+        });
+        const { rerender } = render(asMember(<ChatActivity msg={msg(true)} />));
+        expect(screen.getByTestId('chat-activity-row').hasAttribute('open')).toBe(false);
+        expect(screen.queryByText('1 failed')).toBeNull();
+        rerender(asMember(<ChatActivity msg={msg(false)} />));
+        expect(screen.getByText('1 failed')).toBeTruthy();
+    });
+
     it('a session skill row carries the skill step name', () => {
         render(<ChatActivity
             msg={{ toolHistory: [done('activate_session_skill', { skill_ids: ['s2'] })] }}
