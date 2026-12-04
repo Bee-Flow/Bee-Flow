@@ -83,3 +83,16 @@ test('the names that offer the tools, by ending or type', () => {
     assert.ok(!isOfficeCandidateName('photo.jpg', 'image/jpeg'), 'a picture alone does not offer the tools');
     assert.ok(!isOfficeCandidateName('a.odt', 'application/vnd.oasis.opendocument.text'));
 });
+
+test('what the model reads about a library file names no place in English (it copies it into a Dutch answer)', () => {
+    const { libraryFileKey } = require('../../stores/document/libraryFileKeys.mts');
+    const { COPIED_NOTE, stayedVersionNote } = require('./fileVersionWriter.mts');
+    const { NOT_SHARED } = require('./aiDocumentScope');
+    const key = libraryFileKey('me', 'doc-1', 3, 'docx');
+    const manifest = filesManifest(collectChatFiles([
+        { role: 'assistant', content: 'x', files: [{ kind: 'word', name: 'Brief.docx', url: '/u', source: 'library_file', documentId: 'doc-1', officeOf: { name: 'Brief.docx', version: 3, storageKey: key, format: 'docx', library: { documentId: 'doc-1' } } }] },
+    ], 'me'));
+    assert.match(manifest, /Brief\.docx/);
+    assert.match(stayedVersionNote(4), /Version 4 stays/);
+    for (const text of [manifest, COPIED_NOTE, stayedVersionNote(4), NOT_SHARED]) assert.doesNotMatch(text, /Documents/, text);
+});

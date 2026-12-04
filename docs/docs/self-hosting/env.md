@@ -118,6 +118,8 @@ Each limit is in bytes, has a generous default, and `0` means no limit. They kee
 | `DOCUMENT_MAX_PICTURES` | `40` | Different pictures one designed document may place. `0` = unlimited. |
 | `DOCUMENT_PICTURE_MAX_KB` | `4096` (4 MB) | One picture of a designed document after it is fitted for print; a larger one is made smaller in steps, and refused when it still does not fit. `0` = unlimited. |
 | `DOCUMENT_PICTURE_DPI` | `300` | Print resolution a picture of a designed document is fitted to: it is kept no wider than the width it is shown at (else the page's text column) at this many pixels per inch, never enlarged. 72 to 1200. |
+| `DOCUMENTS_CHAT_FILE_WINDOW` | `100` | Conversations one request of the Documents overview reads for the files of a person's own chats, newest first; the overview asks for the next older ones when the person scrolls on. `0` = all of them in one request. |
+| `DOCUMENTS_CHAT_FILES_RPM` | `60` | Such requests one person may make per minute. `0` = unlimited. |
 
 ### Office previews (the document converter)
 
@@ -252,6 +254,9 @@ Optional; empty means the default.
 | `CHAT_DRAFT_FILE_MAX_PER_USER` | `20` | Such files one person holds at once; the oldest goes first. `0` = unlimited. |
 | `CHAT_DRAFT_FILE_MAX_BYTES` | `15204352` (14.5 MB) | Largest such file, the same as a file in a chat message. |
 | `CHAT_DRAFT_FILE_RPM` | `30` | Such files one person may keep per minute. `0` = unlimited. |
+| `DOCUMENTS_FILE_MAX_MB` | `50` | Largest Word, Excel, PowerPoint, PDF or picture file that can be added to Documents as a file (an upload, an import, a file saved from a chat). Each version of a file counts on its own; versions follow `OFFICE_EDIT_MAX_VERSIONS`. `0` = unlimited. |
+| `DOCUMENTS_FILE_MAX_PER_USER` | `10000` | Files in Documents one person may own. `0` = unlimited. |
+| `DOCUMENTS_FILE_SEARCH_WINDOW` | `1000` | Under encryption the names of files in Documents are sealed, so a name search opens the names of this many of the reader's most recently changed files and matches those. `0` = every file. |
 | `OUTBOUND_HTTP_TIMEOUT_MS` | `30000` (30 s) | How long an outbound HTTP call of the server (an integration, an OAuth token exchange, a sidecar such as the guard or search service) may take when the code sets no time-out of its own. Streams and downloads count only the wait for the answer, not the body. `0` = no time-out. |
 | `LEGACY_MCP_TOKEN_MAX_AGE_DAYS` | `365` | MCP access tokens that carry no expiry of their own stop working this many days after they were created. `0` = no limit. |
 | `CMS_REACT_SOURCE_MAX_BYTES` | `200000` | Largest source (bytes, UTF-8) of a website React component block the server compiles on save. A bigger source is stored with a compile error and the block renders nothing. `0` = unlimited. |
@@ -299,12 +304,30 @@ in a Compose override file, next to the value in `.env`.
 
 | Variable | Default | What it relaxes |
 |----------|---------|-----------------|
-| `NEXTCLOUD_ALLOW_PRIVATE_HOSTS` | empty (refuse) | Lets the server call a Nextcloud on a private or loopback address. A comma-separated list of hosts allows exactly those; `1` allows every private address, for every Nextcloud address anyone on the server enters. Cloud-metadata addresses stay refused. |
+| `NEXTCLOUD_ALLOW_PRIVATE_HOSTS` | empty (refuse) | Lets the server call a Nextcloud on a private or loopback address. A comma-separated list of hosts allows exactly those; `1` allows every private address, for every Nextcloud address anyone on the server enters. Cloud-metadata addresses stay refused. It covers every call to Nextcloud alike: chat tools, user sync, the connector's address (`localhost`, a LAN address, or a name that resolves to one) and connected folders. Without it a connected folder answers `drive_address_refused`: a person reads that their administrator must allow it, a platform admin the host to list. See [Nextcloud on a private address](#nextcloud-on-a-private-address). |
 | `COMPONENT_ALLOW_PRIVATE_HOSTS` | empty (refuse) | Lets workflow components reach private addresses; see [above](#workflow-components-and-internal-addresses). |
 | `KB_ALLOW_PRIVATE_HOSTS` | off | `1` lets knowledge-base web sources fetch private addresses, for an intranet wiki. Only the exact value `1` counts. Cloud-metadata addresses and non-http(s) schemes stay refused. |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`; see [Inbound and integration limits](#inbound-and-integration-limits). |
 | `N8N_ALLOW_INSECURE_TLS` | off | `1` stops certificate verification for `https` calls to n8n, for a self-signed or internal n8n. Only the exact value `1` counts, and it is read once at start-up. The n8n API key travels over that connection. |
 | `LICENSE_ALLOW_BUNDLED_KEY` | off | `true` lets a production server verify licence keys against a development public key file; see [Connecting to the license server](../licensing/server-deploy.md). |
+
+### Nextcloud on a private address
+
+The server makes every Nextcloud call itself, also when Nextcloud is connected through the
+Nextcloud connector (the server calls the connector's address, which Nextcloud's AppAPI fronts).
+When that address is private, list its host in `.env` next to the server's `docker-compose.yml`
+and restart the server:
+
+```bash
+NEXTCLOUD_ALLOW_PRIVATE_HOSTS=nextcloud.lan          # one host
+NEXTCLOUD_ALLOW_PRIVATE_HOSTS=nextcloud.lan,10.0.0.5 # several
+```
+
+The host is what the server connects to, without scheme or path (a port may be written and is
+ignored). The installer writes it when it asked for a private Nextcloud. A platform admin who
+opens a connected folder or the folder picker while the host is missing is shown the exact host
+to list; [Folders from OneDrive and Nextcloud](../admin/drive-folders.md) describes what other
+people see.
 
 ## Datatable storage limits
 
@@ -356,6 +379,7 @@ Requests per minute one signed-in user may make on the routes that spend money o
 | `IMAGE_GEN_RPM` | `30` | Images generated from the chat. |
 | `AVATAR_GEN_RPM` | `10` | Avatars generated in Settings → Account (each one also counts against the person's image limit). |
 | `CHAT_BUSY_RETRIES` | `3` | How often a chat round is tried again when the AI provider answers that it is busy (overloaded, 429, 503, 529), after the wait the provider asks for. `0` = never. |
+| `CHAT_CONNECTION_RETRIES` | `1` | How often a chat round is tried again when the connection to the AI provider dropped before anything came back (after two seconds). `0` = never. |
 | `CHAT_BUSY_RETRY_MAX_WAIT_MS` | `20000` | The longest single wait before such a new attempt. |
 | `TRANSCRIPTION_UPLOAD_RPM` | `20` | Audio uploads for transcription. Checked before the file is read. |
 | `NOTEBOOK_AI_RPM` | `30` | Notebook generations (summary, quiz, ai-fill). |

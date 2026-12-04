@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2084 operations. */
+/** 2095 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3223,6 +3223,7 @@ export interface ApiOperations {
     'GET /api/file-previews': Op<NoParams, {
         file: string;
         part: 'pdf' | 'map' | 'grid';
+        priority?: 'interactive' | 'background';
         refs?: string;
         rowsFrom?: number;
         rowsTo?: number;
@@ -3870,6 +3871,9 @@ export interface ApiOperations {
         enabled: boolean;
     }>;
     'DELETE /api/mcp-tokens/{id}': Op<{ id: string | number }>;
+    'GET /api/me/files': Op<NoParams, {
+        before?: string;
+    }>;
     'GET /api/me/notification-prefs': Op;
     'PUT /api/me/notification-prefs': Op<NoParams, UndeclaredQuery, {
         bell?: {
@@ -5738,17 +5742,40 @@ export interface ApiOperations {
         archived?: '0' | '1';
         category?: string;
         docType?: string;
+        family?: 'word' | 'excel' | 'powerpoint' | 'pdf' | 'picture';
+        files?: '1';
         folderId?: string;
         kind?: 'document' | 'template' | 'section';
         limit?: number;
         mine?: '1';
         notebooks?: '0';
         offset?: number;
+        place?: 'mine' | 'shared' | 'projects';
         query?: string;
         sort?: 'updated' | 'oldest' | 'created' | 'name';
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';
     }>;
     'POST /api/studio-documents': Op;
+    'POST /api/studio-documents/files': Op<NoParams, UndeclaredQuery, {
+        folderId?: string;
+        name?: string;
+    }>;
+    'POST /api/studio-documents/files/from-chat': Op<NoParams, UndeclaredQuery, {
+        conversationId: string;
+        folderId?: string;
+        name: string;
+        projectId?: string;
+    }>;
+    'POST /api/studio-documents/files/new': Op<NoParams, UndeclaredQuery, {
+        folderId?: string;
+        kind: 'word' | 'excel' | 'powerpoint';
+        name: string;
+        projectId?: string;
+        sheetName: string;
+    }>;
+    'POST /api/studio-documents/files/new/abandon': Op<NoParams, UndeclaredQuery, {
+        documentId: string;
+    }>;
     'GET /api/studio-documents/folders': Op;
     'POST /api/studio-documents/folders': Op<NoParams, UndeclaredQuery, {
         name: string;
@@ -5834,15 +5861,31 @@ export interface ApiOperations {
         text: string;
     }>;
     'DELETE /api/studio-documents/{id}/field-notes/{noteId}': Op<{ id: string | number; noteId: string | number }>;
+    'GET /api/studio-documents/{id}/file': Op<{ id: string | number }>;
+    'POST /api/studio-documents/{id}/file/chat': Op<{ id: string | number }, UndeclaredQuery, {
+        conversationId?: string;
+    }>;
+    'POST /api/studio-documents/{id}/file/convert': Op<{ id: string | number }, UndeclaredQuery, {
+        version?: number;
+    }>;
+    'GET /api/studio-documents/{id}/file/download': Op<{ id: string | number }, {
+        version?: number;
+    }>;
+    'POST /api/studio-documents/{id}/file/restore': Op<{ id: string | number }, UndeclaredQuery, {
+        version: number;
+    }>;
+    'POST /api/studio-documents/{id}/file/versions': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-documents/{id}/insert-section': Op<{ id: string | number }, UndeclaredQuery, {
         expectedVersionId?: string;
         sourceId: string;
     }>;
     'GET /api/studio-documents/{id}/pdf': Op<{ id: string | number }, {
+        placeholders?: '0' | '1';
         versionId?: string;
     }>;
     'DELETE /api/studio-documents/{id}/permanently': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/pptx': Op<{ id: string | number }, {
+        placeholders?: '0' | '1';
         versionId?: string;
     }>;
     'POST /api/studio-documents/{id}/presence': Op<{ id: string | number }, UndeclaredQuery, {

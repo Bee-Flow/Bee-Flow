@@ -1,28 +1,42 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/ui/Button';
 import Modal from '@/components/shared/Modal';
-import useTranslation from '@/hooks/useTranslation';
+import { toast } from '@/components/shared/Toast';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { documentRequest } from '../documentsApi';
 import { docKeys, type LibraryRow } from '../documentQueries';
 import { isNotebookRow } from './useLibrary';
 import SharingRecipients, { type SharingDirectory } from './SharingRecipients';
+import { recipientNames, sharingBase, useDocumentSharing, useSharingDirectory, type Sharing } from './sharingQueries';
 
-interface Sharing { audience: 'private' | 'organisation' | 'restricted'; sharedGroups: string[]; sharedUserIds: string[]; access?: 'view' | 'edit'; organizationId?: string | null }
 const CONTROL = 'rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 text-sm';
 const needsRecipient = (value: Sharing | undefined) => value?.audience === 'restricted' && !value.sharedGroups.length && !value.sharedUserIds.length;
+
+/** What the toast after saving says: who has it now ("Plan is shared with Bob and Finance."). */
+function savedText(name: string, value: Sharing, directory: SharingDirectory | undefined, t: TranslateFn): string {
+    if (value.audience === 'private') return t('documents.sharing.saved_private', '{name} is private.', { name });
+    if (value.audience === 'organisation') return t('documents.sharing.saved_office', '{name} is shared with the whole office.', { name });
+    const names = recipientNames(value, directory);
+    if (!names.length) return t('documents.sharing.saved', 'Sharing of {name} saved.', { name });
+    return t('documents.sharing.saved_with', '{name} is shared with {who}.', { name, who: names.join(', ') });
+}
 
 export default function DocumentSharingDialog({ row, onClose }: { row: Pick<LibraryRow, 'id' | 'name' | 'docType'> & { userId?: string }; onClose: () => void }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const base = `${isNotebookRow(row) ? '/notebooks' : ''}/${encodeURIComponent(row.id)}/sharing`;
+    const base = sharingBase(row);
     const [draft, setDraft] = useState<Sharing | null>(null);
-    const sharing = useQuery({ queryKey: [...docKeys.all, 'sharing', row.docType, row.id], queryFn: async () => (await documentRequest(base) as { sharing: Sharing }).sharing });
-    const directory = useQuery({ queryKey: [...docKeys.all, 'sharing-directory', row.docType, row.id], queryFn: () => documentRequest(`${base}/principals`) as Promise<SharingDirectory> });
+    const sharing = useDocumentSharing(row);
+    const directory = useSharingDirectory(row);
     const value = draft || sharing.data;
     const save = useMutation({
         mutationFn: () => documentRequest(base, { audience: value!.audience, sharedGroups: value!.audience === 'restricted' ? value!.sharedGroups : [], sharedUserIds: value!.audience === 'restricted' ? value!.sharedUserIds : [], ...(isNotebookRow(row) ? {} : { access: value!.audience === 'private' ? 'view' : value!.access || 'view' }) }, 'PUT'),
-        onSuccess: async () => { await qc.invalidateQueries({ queryKey: docKeys.all }); onClose(); },
+        onSuccess: async () => {
+            if (value) toast.success(savedText(row.name, value, directory.data, t));
+            await qc.invalidateQueries({ queryKey: docKeys.all });
+            onClose();
+        },
     });
     const change = (patch: Partial<Sharing>) => { if (value) setDraft({ ...value, ...patch }); save.reset(); };
     const toggle = (field: 'sharedGroups' | 'sharedUserIds', id: string) => {
@@ -53,7 +67,7 @@ export default function DocumentSharingDialog({ row, onClose }: { row: Pick<Libr
                             <option value="edit">{t('documents.sharing.access_edit', 'Editor')}</option>
                         </select>
                     </label>}
-                    {value.audience === 'restricted' && <SharingRecipients value={value} directory={directory.data} loading={directory.isPending} pending={save.isPending} empty={!!empty} toggle={toggle} clear={() => change({ sharedGroups: [], sharedUserIds: [] })} />}
+                    {value.audience === 'restricted' && <SharingRecipients key={directory.data ? 'ready' : 'loading'} value={value} directory={directory.data} loading={directory.isPending} pending={save.isPending} empty={!!empty} toggle={toggle} clear={() => change({ sharedGroups: [], sharedUserIds: [] })} />}
                     {value.audience !== 'private' && <p className="text-sm text-[var(--text-secondary)]">{t('documents.sharing.encryption', 'When encryption is enabled, shared content uses organisation encryption so recipients can open it.')}</p>}
                 </>}
             </div>

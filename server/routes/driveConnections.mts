@@ -183,6 +183,7 @@ export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
     mountPreview(router, { requireAuth, limit: openLimit, viewerOf, drive, preview: deps.preview || realDrivePreviewDeps });
 
     router.use(retryAfterOnError);
+    router.use(operatorDetailOnError);
     return router;
 }
 
@@ -223,6 +224,20 @@ function mountPreview(router: Router, m: PreviewMount): void {
 /** A drive that throttled: the Retry-After it asked for goes back to the client with the 503. */
 export function retryAfterOnError(err: Error & { retryAfterSeconds?: number }, _req: Request, res: Response, next: NextFunction): void {
     if (err && typeof err.retryAfterSeconds === 'number' && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfterSeconds));
+    next(err);
+}
+
+/**
+ * An address the server refused to call (driveAccess.mts drive_address_refused): the server's operator, who sets
+ * NEXTCLOUD_ALLOW_PRIVATE_HOSTS, is told so (`operator: true`) and which host to list. Everyone else gets the code and the setting's name,
+ * never an internal host.
+ */
+export function operatorDetailOnError(err: Error & { code?: string; details?: unknown; refusedHost?: string | null }, req: Request, _res: Response, next: NextFunction): void {
+    const { isSuperAdmin } = nodeRequire('../auth/permissions.js') as { isSuperAdmin: (r: Request) => boolean };
+    if (err && err.code === 'drive_address_refused' && isSuperAdmin(req)) {
+        const base = err.details && typeof err.details === 'object' ? err.details : {};
+        err.details = { ...base, operator: true, ...(err.refusedHost ? { host: err.refusedHost } : {}) };
+    }
     next(err);
 }
 

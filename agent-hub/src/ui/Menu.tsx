@@ -4,7 +4,7 @@ import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { IconButton } from './IconButton';
-import { cx, TEXT_MD, TEXT_XS } from './cx';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_XS } from './cx';
 
 /**
  * Menu: the three-dot menu (or any icon trigger) with a short list of
@@ -92,7 +92,9 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                         onClick={() => { anchorRef.current?.focus(); setOpen(false); onSelect(); }}
                         className={cx(
                             'flex h-[var(--ui-height-nav)] w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-3 text-left',
-                            'enabled:hover:bg-[var(--ui-bg-subtle)] focus-visible:bg-[var(--ui-bg-subtle)] focus-visible:outline-none disabled:opacity-50',
+                            'enabled:hover:bg-[var(--ui-bg-subtle)] focus-visible:bg-[var(--ui-bg-subtle)] disabled:opacity-50',
+                            // The app's one focus ring, as on the tiles of a menu: a grey band alone is easily missed.
+                            FOCUS_RING_INSET,
                             danger ? 'text-[var(--ui-danger)]' : 'text-[var(--ui-text)]',
                             TEXT_MD,
                         )}

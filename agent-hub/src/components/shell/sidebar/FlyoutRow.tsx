@@ -6,6 +6,7 @@ import type { RecentItem } from './useStudioSectionData';
 import type { FlyoutPosition } from './useSidebarFlyouts';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { formatRelativeTime } from '@/utils/dateFormatters';
+import { focusPageHeading } from '@/ui/SkipLink';
 
 type FlyoutRowItem = Omit<NavItem, 'icon'> & {
     icon?: React.ComponentType<{ className?: string; style?: React.CSSProperties; strokeWidth?: number }>;
@@ -67,7 +68,7 @@ const FlyoutRow = ({
         const row = (
             <button
                 key={key}
-                onClick={locked ? () => {} : () => { closeFlyout(); onClick?.(); }}
+                onClick={locked ? () => {} : (e) => { closeFlyout(); onClick?.(); if (e.detail === 0) focusPageHeading(); }}
                 title={locked ? (lockHint || undefined) : undefined}
                 className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left relative transition-all duration-150 ${active ? ROW_ACTIVE : ROW_IDLE} ${locked ? 'opacity-60 cursor-not-allowed' : ''}`}
                 aria-current={active ? 'page' : undefined}

@@ -167,6 +167,12 @@ test('the first ask waits on a conversion on its way: a small file is answered w
         slow = true;
         const later = await ask();
         assert.deepEqual([later.status, later.body], [202, { status: 'rendering', position: 0, retryAfterMs: 500 }]);
+        // A miniature in a grid asks ahead of need: behind every person who opened a file.
+        const tile = await waiting.call('GET', `/api/file-previews?file=${encodeURIComponent('users/ann/uploads/Deck.pptx')}&part=pdf&priority=background`, { user: ANN });
+        assert.equal(tile.status, 202);
+        assert.deepEqual(waits.at(-1), ['pptx', 'background', 1500]);
+        const odd = await waiting.call('GET', `/api/file-previews?file=${encodeURIComponent('users/ann/uploads/Deck.pptx')}&part=pdf&priority=urgent`, { user: ANN });
+        assert.equal(odd.status, 400);
     } finally {
         await waiting.close();
     }

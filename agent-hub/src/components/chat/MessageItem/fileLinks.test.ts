@@ -18,7 +18,13 @@ describe('links to a file of the conversation are drawn as their text', () => {
         expect(withoutFileLinks('Hier is [Geschiedenis-van-AI.pptx](Geschiedenis-van-AI.pptx).', names)).toBe('Hier is Geschiedenis-van-AI.pptx.');
         expect(withoutFileLinks('Zie [de presentatie](/api/files/Geschiedenis-van-AI.pptx#p2)', names)).toBe('Zie de presentatie');
         expect(withoutFileLinks('Zie [de brief](sandbox:/mnt/data/Brief.docx?dl=1)', names)).toBe('Zie de brief');
-        expect(withoutFileLinks('[**brief.DOCX**](#)', names)).toBe('**brief.DOCX**');
+        expect(withoutFileLinks('Zie [**brief.DOCX**](#).', names)).toBe('Zie **brief.DOCX**.');
+    });
+
+    it('leaves out a line that is only a link to such a file: its card stands under the answer', () => {
+        expect(withoutFileLinks('Klaar.\n\n[Brief.docx](https://x/api/storage/file/Brief.docx)\n\nNog iets?', names)).toBe('Klaar.\n\n\nNog iets?');
+        expect(withoutFileLinks('- **[Geschiedenis-van-AI.pptx](Geschiedenis-van-AI.pptx)**', names)).toBe('');
+        expect(withoutFileLinks('[Brief.docx](Brief.docx) is klaar.', names)).toBe('Brief.docx is klaar.');
     });
 
     it('keeps other links, pictures and code as they are', () => {

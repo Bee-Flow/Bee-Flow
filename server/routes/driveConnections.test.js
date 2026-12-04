@@ -162,6 +162,20 @@ test('an account that must sign in again says so in the details, apart from one 
     assert.deepEqual(never.body.details, { reason: 'not_connected' });
 });
 
+test('a Nextcloud address the server may not call: everyone gets the code, only the server operator the host to allow', async () => {
+    const conn = await connectClients();
+    const refused = () => { const e = new TypeError('fetch failed'); e.cause = Object.assign(new Error('Refused'), { code: 'EPRIVATEADDRESS', host: 'nc.lan' }); return e; };
+    w.fail.next = refused();
+    const member = await api.call('GET', `/api/drive-connections/${conn.id}/items`, { user: ANN });
+    assert.equal(member.status, 503);
+    assert.equal(member.body.code, 'drive_address_refused');
+    assert.deepEqual(member.body.details, { setting: 'NEXTCLOUD_ALLOW_PRIVATE_HOSTS' });
+    assert.doesNotMatch(JSON.stringify(member.body), /nc\.lan/, 'a member never learns an internal host');
+    w.fail.next = refused();
+    const operator = await api.call('GET', `/api/drive-connections/${conn.id}/items`, { user: { ...ANN, role: 'admin' } });
+    assert.deepEqual(operator.body.details, { setting: 'NEXTCLOUD_ALLOW_PRIVATE_HOSTS', operator: true, host: 'nc.lan' });
+});
+
 test('rename and disconnect', async () => {
     const conn = await connectClients();
     assert.equal((await api.call('PATCH', `/api/drive-connections/${conn.id}`, { user: ANN, body: {} })).status, 400);

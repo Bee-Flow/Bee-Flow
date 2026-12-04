@@ -46,3 +46,13 @@ describe('MessageAttachments read state', () => {
         expect(states).toEqual(['Read 32 pages', "Couldn't be read"]);
     });
 });
+
+describe('MessageAttachments picture', () => {
+    it('shows an attached picture whole: a logo is not cut to "Volt…"', () => {
+        const msg = { id: 'm1', attachments: [{ name: 'logo.png', type: 'image/png', url: '/api/storage/file/users/u1/uploads/l.png' }] };
+        render(<MessageAttachments msg={msg} isUser setLightboxImage={() => {}} />);
+        const img = screen.getByRole('img', { name: 'logo.png' });
+        expect(img.className).toContain('object-contain');
+        expect(img.className).not.toContain('object-cover');
+    });
+});

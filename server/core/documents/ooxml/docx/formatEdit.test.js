@@ -138,3 +138,32 @@ test('the styles summary of a 30-page document stays under 2,500 characters', as
     assert.ok(text.length < 2500, `${text.length} chars:\n${text}`);
     assert.ok(text.includes('paragraph styles in use:') && text.includes('direct formatting:'));
 });
+
+/** A memo whose paragraphs have no w14:paraId (ordinal ids), each label in one run with its value: "Aan: Iedereen". */
+async function memoDocx() {
+    const d = require('docx');
+    const lines = ['Aan: Alle collega\'s', 'Van: De directie', 'Datum: 3 december', 'Onderwerp: Vakantie', 'Beste collega\'s, van Aan tot Z.'];
+    const doc = new d.Document({ sections: [{ children: [
+        new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, children: [new d.TextRun('Memo')] }),
+        ...lines.map((text) => new d.Paragraph({ children: [new d.TextRun(text)] })),
+    ] }] });
+    return d.Packer.toBuffer(doc);
+}
+
+test('format_runs with find makes only that text bold: the label of a line, not its value; the review shows the lines', async () => {
+    const memo = await memoDocx();
+    const r = await edit(memo, [{ op: 'format_runs', match: { all: true }, find: 'Aan:', bold: true }, { op: 'format_runs', match: { all: true }, find: 'Van:', bold: true }]);
+    assert.equal(r.result.ok, true, JSON.stringify(r.result));
+    const page = await html(r.out);
+    assert.ok(page.includes('<strong>Aan:</strong> Alle collega'), page);
+    assert.ok(page.includes('<strong>Van:</strong> De directie'), page);
+    assert.ok(!page.includes('<strong>Aan: Alle'), 'the value stays plain');
+    assert.ok(page.includes('van Aan tot Z.'), 'text that does not match stays as it was');
+    assert.equal(await raw(r.out), await raw(memo), 'the words are the same');
+    assert.match(r.result.applied[0].summary, /1 match/);
+    assert.ok(r.result.after.some((line) => line.includes('"Aan: Alle collega') && /bold/.test(line)), `the review names the changed line and its look:\n${r.result.after.join('\n')}`);
+    const none = await edit(memo, [{ op: 'format_runs', match: { all: true }, find: 'Nergens:', bold: true }]);
+    assert.equal(none.result.ok, true);
+    assert.match(none.result.applied[0].summary, /No text "Nergens:"/);
+    assert.equal(none.out, null, 'nothing changed, nothing stored');
+});

@@ -84,6 +84,10 @@ describe('ProjectsHome — list', () => {
         expect(screen.getByTestId('project-meta-d')).toHaveTextContent(/^Owner/);
         expect(within(screen.getByTestId('project-card-a')).getByText('Numbers')).toBeInTheDocument();
         await waitFor(() => expect(screen.getByTestId('project-card-a')).toHaveTextContent('1 open task for you'));
+        // Each part of the line stays whole ("2 d ago" never breaks after the 2); the line breaks between the parts.
+        const parts = Array.from(screen.getByTestId('project-meta-a').children);
+        expect(parts.length).toBeGreaterThan(1);
+        for (const part of parts) expect(part.className).toContain('whitespace-nowrap');
     });
 
     it('filters Owned by me and Shared with me, searches, and sorts A–Z', async () => {

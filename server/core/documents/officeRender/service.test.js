@@ -161,3 +161,19 @@ test('the advice when to ask again follows the queue position and how long conve
     assert.equal((await ask('b')).retryAfterMs, 1500, 'one ahead at about a second each');
     assert.equal((await ask('c')).retryAfterMs, 2500);
 });
+
+test('a file kept encrypted is cached under its keyed id, its picture stored encrypted and opened on the next ask', async () => {
+    const { svc, queue, cache } = service();
+    const bytes = Buffer.from('sealed library file');
+    const cacheId = 'a'.repeat(64);
+    const sealing = { seal: (pdf) => Buffer.concat([Buffer.from('SEALED:'), pdf]), open: (stored) => stored.subarray(7) };
+    const input = { bytes, format: 'docx', ownerPrefix: OWNER, cacheId, sealing };
+    await svc.render(input);
+    const key = `${OWNER}previews/${cacheId}-v1.pdf`;
+    await queue.settled(key);
+    assert.equal(cache.store.has(keyOf(bytes)), false, 'never under the plain hash of the bytes');
+    assert.equal(cache.store.get(key).subarray(0, 7).toString(), 'SEALED:', 'the stored picture is encrypted');
+    assert.deepEqual(await svc.render(input), { status: 'ready', key, pdf: PDF });
+    const failing = { ...input, sealing: { ...sealing, open: () => { throw new Error('other key'); } } };
+    assert.notEqual((await svc.render(failing)).status, 'ready', 'a cached picture that does not open is made again');
+});

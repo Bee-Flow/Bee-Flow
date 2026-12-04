@@ -14,3 +14,8 @@ export default function useBeeOpen() {
     }, []);
     return { open, show, close: useCallback(() => show(false), [show]), toggle: useCallback(() => show(!open), [show, open]) };
 }
+
+/** The next page opened shows its "Ask Bee" panel (a page asked to "Ask Bee" about a document opens its editor). */
+export function openBeeNextTime(): void {
+    scopedStorage.setItem(STORAGE_ID, '1');
+}

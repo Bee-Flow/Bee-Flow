@@ -1,18 +1,21 @@
 // The plain card of a file a tool built, and the parts a larger card (DeckSlidesCard) shares with it: the line
-// under the name and the actions — open its copy in Documents, open it where it lives (Nextcloud Office), or
-// download it.
+// under the name and the actions — open its copy in Documents, open it where it lives (Nextcloud Office), download
+// it, or keep it in Documents (in the project, for a project chat).
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
 import { chatFileDownloadPath } from './chatFileDownload';
 import { downloadNameFor } from './fileCardGroups';
 import { toast } from '@/components/shared/Toast';
 import { cardVersion, isPreviewableName } from '../sideFile/fileVersions';
-import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
+import { isShownCard, openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PdfCheck } from './PdfCheckLine';
 import FileVersionsBadge from '../sources/FileVersionsBadge';
-import { FileKindMark, type FileKind } from '@/components/files/fileParts';
+import { FileKindMark, MiddleName, type FileKind } from '@/components/files/fileParts';
+import { useSaveChatFile } from '@/components/files/useSaveChatFile';
+import { useChatPlace, type ChatPlace } from '../chatPlaceContext';
+import { FolderInput } from 'lucide-react';
 
 export interface GeneratedFile {
     kind?: string;
@@ -32,13 +35,16 @@ export interface GeneratedFile {
     basedOn?: { name?: string };
     check?: PdfCheck;
     /** A changed copy of a file the person gave the chat: its version and what it was made from. */
-    officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown };
+    officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown; library?: { documentId?: string } };
     /** The tool that made the card; `show_file` only opened a version beside the chat and draws no card. */
     source?: string;
 }
 
 /** A file's name on a card: it wraps to a second line before it is cut, so a narrow chat column still shows it. */
 export const CARD_NAME = 'break-words line-clamp-2';
+
+/** Every action on a file card (Open, Open in Nextcloud Office, Download): one quiet look, no colour. */
+export const CARD_ACTION = 'px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]';
 
 export const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
 
@@ -98,7 +104,40 @@ export function cardOpener(file: GeneratedFile): { open: () => void; beside: str
     return null;
 }
 
-/** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download: whichever the file has. */
+const LIBRARY_FILE = '/api/studio-documents/';
+
+/**
+ * "Save to Documents" on a file of this chat (to the project, for a project chat): every version of its line is kept
+ * in the library. A card of a file that is already in the library (its address is the library's) has none.
+ */
+function SaveToDocuments({ file }: { file: GeneratedFile }) {
+    const place = useChatPlace();
+    const name = file.officeOf?.name || file.name || '';
+    if (!place || !name || !file.url || file.url.includes(LIBRARY_FILE)) return null;
+    return <SaveButton name={name} place={place} />;
+}
+
+function SaveButton({ name, place }: { name: string; place: ChatPlace }) {
+    const { t } = useTranslation();
+    const save = useSaveChatFile();
+    const label = place.projectId ? t('documents_overview.save_to_project', 'Save to the project') : t('documents_overview.save', 'Save to Documents');
+    return (
+        <button type="button" onClick={() => { void save({ conversationId: place.conversationId, name, projectId: place.projectId }); }} aria-label={`${label}: ${name}`} title={label}
+            className="inline-flex size-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]" data-testid="generated-file-save">
+            <FolderInput aria-hidden="true" className="size-3.5" />
+        </button>
+    );
+}
+
+/** What confirms a download: the version and the file's name when the card is a version, else the name it is saved under. */
+function downloadedWords(file: GeneratedFile, saveAs: string, t: ReturnType<typeof useTranslation>['t']): string {
+    const version = versionOfCard(file);
+    const name = file.officeOf?.name || file.name;
+    if (version !== null && name) return t('chat_file_panel.downloading_version', 'Downloading version {version} of {name}', { version, name });
+    return t('chat_file_steps.downloaded', 'Downloaded: {name}', { name: saveAs || t('chat.files.file', 'File') });
+}
+
+/** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download, Save to Documents: whichever the file has. */
 export function FileActions({ file, newest = null }: { file: GeneratedFile; newest?: number | null }) {
     const { t } = useTranslation();
     // The person gets the file under its own name; an older version says which one it is.
@@ -111,28 +150,29 @@ export function FileActions({ file, newest = null }: { file: GeneratedFile; newe
                 the chat, also when a copy of it is in Documents. */}
             {opener?.beside && (
                 <button type="button" onClick={opener.open}
-                    aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: opener.beside })}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open-beside">
+                    aria-label={t('chat_file_viewer.open_named', 'Open: {name}', { name: opener.beside })}
+                    className={CARD_ACTION} data-testid="generated-file-open-beside">
                     {t('chat_file_viewer.open', 'Open')}
                 </button>
             )}
             {opener && !opener.beside && (
-                <button type="button" onClick={opener.open} aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: file.name || t('chat.files.file', 'File') })}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
+                <button type="button" onClick={opener.open} aria-label={t('chat_file_viewer.open_named', 'Open: {name}', { name: file.name || t('chat.files.file', 'File') })}
+                    className={CARD_ACTION} data-testid="generated-file-open">
                     {t('chat.files.open', 'Open')}
                 </button>
             )}
             {file.webUrl && (
-                <a href={file.webUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]">
+                <a href={file.webUrl} target="_blank" rel="noopener noreferrer" className={CARD_ACTION}>
                     {t('chat.files.open_nextcloud', 'Open in Nextcloud Office')}
                 </a>
             )}
             {url && (
-                <a href={url} download={saveAs || true} onClick={() => toast.success(t('chat_file_steps.downloaded', 'Downloaded: {name}', { name: saveAs || t('chat.files.file', 'File') }))}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]">
+                <a href={url} download={saveAs || true} onClick={() => toast.success(downloadedWords(file, saveAs, t))}
+                    className={CARD_ACTION}>
                     {t('chat.download', 'Download')}
                 </a>
             )}
+            <SaveToDocuments file={file} />
         </div>
     );
 }
@@ -149,7 +189,7 @@ export function FileMetaLine({ file, meta }: { file: GeneratedFile; meta: string
                     {t('chat_file_viewer.version', 'Version {version}', { version })}
                 </span>
             )}
-            {version !== null && <FileVersionsBadge name={file.officeOf?.name || file.name} version={version} />}
+            {version !== null && <FileVersionsBadge name={file.officeOf?.name || file.name} version={version} documentId={file.officeOf?.library?.documentId} />}
             {meta && <span className="min-w-0 truncate">{meta}</span>}
         </div>
     );
@@ -177,18 +217,19 @@ export function FileCardRow({ file, changes = 1, newest = null }: { file: Genera
     const kind = fileKind(file);
     const meta = fileMeta(file, t, changes);
     // While the panel beside the chat shows this file, the newest card only says so; an older card keeps its actions.
-    const shownName = useShownFile();
+    const shownFile = useShownFile();
     const beside = besideName(file);
     const version = versionOfCard(file);
     const isNewest = newest === null || version === null || version >= newest;
     // An older version is quiet: the newest card carries the buttons.
     if (!isNewest && beside && version !== null) return <OlderVersionLine name={beside} version={version} />;
-    const shown = !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
+    const shown = isShownCard(shownFile, beside, version);
     return (
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
             <FileKindMark kind={kind} />
             <div className="min-w-0 flex-1">
-                <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
+                {/* One line, cut in the middle, so the end and the extension stay in sight in any width. */}
+                <div className="text-sm font-medium" title={file.name}><MiddleName name={file.name || t('chat.files.file', 'File')} /></div>
                 <FileMetaLine file={file} meta={meta} />
             </div>
             {shown

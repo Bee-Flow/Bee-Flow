@@ -7,7 +7,11 @@
     "documents.deck_sample.col_supplier": "Leverancier",
     "documents.deck_sample.col_invoice": "Factuur",
     "documents.deck_sample.col_total": "Totaal",
-    "documents.folder_empty": "Deze map bevat nog geen documenten."
+    "documents.folder_empty": "Deze map bevat nog geen documenten.",
+    "documents.sharing.saved_private": "{name} is privé.",
+    "documents.sharing.saved_office": "{name} is gedeeld met het hele kantoor.",
+    "documents.sharing.saved": "Delen van {name} opgeslagen.",
+    "documents.sharing.saved_with": "{name} is gedeeld met {who}."
   },
   "sameAsEnglish": []
 }

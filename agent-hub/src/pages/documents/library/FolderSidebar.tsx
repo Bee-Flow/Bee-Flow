@@ -1,9 +1,11 @@
 // The library's folders, all of them as a tree: the chosen one is marked, opening one leaves the others in sight, and
 // each has a menu to add a folder in it, rename it or delete it (after a confirmation that says its documents move up,
-// not away). The first folder is made from the page's menu: the column shows once there is one.
+// not away). The first folder is made from the page's menu: the column shows once there is one. With `onDropDocument`
+// a row dragged onto a folder (or onto "Not in a folder") moves there; the folder under the drag is marked.
 
 import { Folder, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type DragEvent } from 'react';
+import { carriesDocument, DOCUMENT_DRAG_TYPE } from '@/components/files/rowGestures';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING } from '@/ui/cx';
 import { Dialog } from '@/ui/Dialog';
@@ -18,7 +20,31 @@ export interface FolderSidebarProps {
     onRename: (folder: FolderRow) => void;
     /** A new folder inside this one. */
     onNew: (parent: FolderRow) => void;
+    /** "All documents" on top (left out where the place column has its own "All"). */
+    showAll?: boolean;
+    /** A document dragged here: into this folder ('' for none). */
+    onDropDocument?: (documentId: string, folderId: string) => void;
 }
+
+/** What makes a folder row a place to drop a dragged document: the mark while a document is over it, and the drop. */
+function useDropTarget(onDrop: FolderSidebarProps['onDropDocument']) {
+    const [over, setOver] = useState<string | null>(null);
+    const target = (folderId: string) => (!onDrop ? {} : {
+        onDragOver: (e: DragEvent<HTMLElement>) => { if (!carriesDocument(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(folderId); },
+        onDragLeave: () => setOver((was) => (was === folderId ? null : was)),
+        onDrop: (e: DragEvent<HTMLElement>) => {
+            setOver(null);
+            const id = e.dataTransfer.getData(DOCUMENT_DRAG_TYPE);
+            if (!id) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onDrop(id, folderId);
+        },
+    });
+    return { over, target };
+}
+
+const OVER = 'bg-[var(--ui-bg-selected)] outline-dashed outline-1 outline-[var(--ui-border-strong)]';
 
 const ROW = cx('flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-md)] px-2.5 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]', FOCUS_RING);
 const ACTIVE = 'bg-[var(--ui-bg-selected)] font-medium';
@@ -36,13 +62,14 @@ function folderTree(folders: FolderRow[]): TreeNode[] {
     return under(null, 0);
 }
 
-function FolderItem({ node, active, props, onAskDelete }: { node: TreeNode; active: boolean; props: FolderSidebarProps; onAskDelete: () => void }) {
+function FolderItem({ node, active, props, onAskDelete, drop }: { node: TreeNode; active: boolean; props: FolderSidebarProps; onAskDelete: () => void; drop: ReturnType<typeof useDropTarget> }) {
     const { t } = useTranslation();
     const { folder, depth } = node;
     const Icon = active ? FolderOpen : Folder;
     return (
         <li className={cx('group/folder relative', INDENT[Math.min(depth, INDENT.length - 1)])}>
-            <button type="button" className={cx(ROW, 'pr-9', active && ACTIVE)} aria-current={active ? 'true' : undefined} onClick={() => props.onFolder(folder.id)} title={folder.name}>
+            <button type="button" className={cx(ROW, 'pr-9', active && ACTIVE, drop.over === folder.id && OVER)} aria-current={active ? 'true' : undefined} onClick={() => props.onFolder(folder.id)} title={folder.name}
+                data-testid={`folder-${folder.id}`} {...drop.target(folder.id)}>
                 <Icon className="size-[15px] shrink-0" aria-hidden="true" /><span className="truncate">{folder.name}</span>
             </button>
             <span className={cx('absolute right-0.5 top-0.5 focus-within:opacity-100 group-hover/folder:opacity-100 pointer-coarse:opacity-100', !active && 'opacity-0')}>
@@ -57,10 +84,11 @@ function FolderItem({ node, active, props, onAskDelete }: { node: TreeNode; acti
 }
 
 export default function FolderSidebar(props: FolderSidebarProps) {
-    const { folders, folderId, onFolder, onDelete } = props;
+    const { folders, folderId, onFolder, onDelete, showAll = true } = props;
     const { t } = useTranslation();
     const [confirming, setConfirming] = useState<FolderRow | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const drop = useDropTarget(props.onDropDocument);
     const remove = async (folder: FolderRow) => {
         setDeleting(true);
         // Only a folder that is gone is left; a refused delete stays where it is (the page says why).
@@ -71,11 +99,12 @@ export default function FolderSidebar(props: FolderSidebarProps) {
     };
     return (
         <aside className="min-w-0" aria-label={t('documents.library.folders', 'Folders')}>
-            <button type="button" className={cx(ROW, folderId === undefined && ACTIVE)} aria-current={folderId === undefined ? 'true' : undefined} onClick={() => onFolder(undefined)}>{t('documents.library.all', 'All documents')}</button>
-            <button type="button" className={cx(ROW, folderId === '' && ACTIVE)} aria-current={folderId === '' ? 'true' : undefined} onClick={() => onFolder('')}>{t('documents.library.root', 'Not in a folder')}</button>
+            {showAll && <button type="button" className={cx(ROW, folderId === undefined && ACTIVE)} aria-current={folderId === undefined ? 'true' : undefined} onClick={() => onFolder(undefined)}>{t('documents.library.all', 'All documents')}</button>}
+            <button type="button" className={cx(ROW, folderId === '' && ACTIVE, drop.over === '' && OVER)} aria-current={folderId === '' ? 'true' : undefined} onClick={() => onFolder('')}
+                data-testid="folder-none" {...drop.target('')}>{t('documents.library.root', 'Not in a folder')}</button>
             <ul className="m-0 mt-1 list-none p-0">
                 {folderTree(folders).map((node) => (
-                    <FolderItem key={node.folder.id} node={node} active={folderId === node.folder.id} props={props} onAskDelete={() => setConfirming(node.folder)} />
+                    <FolderItem key={node.folder.id} node={node} active={folderId === node.folder.id} props={props} onAskDelete={() => setConfirming(node.folder)} drop={drop} />
                 ))}
             </ul>
             <Dialog open={!!confirming} onClose={() => setConfirming(null)}

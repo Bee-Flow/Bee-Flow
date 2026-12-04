@@ -48,6 +48,7 @@ const { SHEET_DOC_TYPE, applySheetRules, keepSheetOnUpdate, sheetSettingsForCrea
 // into something the PDF renderer will choke on anyway. A designed document's pictures are kept
 // apart (document/documentPictures.mts) and do not count.
 const documentPictures = require('./document/documentPictures.mts');
+const libraryFileModule = require('./document/libraryFiles.mts'), { FILE_DOC_TYPE } = libraryFileModule;
 const MAX_HTML_BYTES = documentPictures.documentPictureLimits().bodyBytes;
 const { MAX_CSS_BYTES } = documentPictures;
 // The house style a document is stored with (the organisation's, or none when it opts out).
@@ -69,8 +70,9 @@ const MAX_PAGE_DEPTH = 500;
 // together, live, and what one person stores is what the next one's editor
 // loads. Its `css` stays empty; it prints with the house style and the page
 // stylesheet of core/documents/pageDocument.js.
-// A 'spreadsheet' keeps its cells in a datatable (stores/lib/sheetDocument.js).
-const DOC_TYPES = Object.freeze(['invoice', 'quote', 'letter', 'report', 'security', 'document', 'presentation', 'page', 'spreadsheet']);
+// A 'spreadsheet' keeps its cells in a datatable (stores/lib/sheetDocument.js); a 'file' is a Word, Excel,
+// PowerPoint, PDF or picture file kept as it is, with its versions (document/libraryFiles.mts).
+const DOC_TYPES = Object.freeze(['invoice', 'quote', 'letter', 'report', 'security', 'document', 'presentation', 'page', 'spreadsheet', 'file']);
 const DEFAULT_DOC_TYPE = 'document';
 const DECK_DOC_TYPE = 'presentation';
 const PAGE_DOC_TYPE = 'page';
@@ -183,6 +185,7 @@ const initDB = makeStoreInit('DocumentStore', async () => { // stepwise: a boot 
         // document remembers who changed it last.
         ...versions.VERSION_DDL,
         ...documentPictures.PICTURES_DDL,
+        ...libraryFileModule.FILES_DDL,
     ]);
     // Claim to be initialised only when the column really exists: every read
     // below names it, and a memo resolved over a half-migrated table would
@@ -244,6 +247,7 @@ function metadata(input) {
     if (!['document', 'template', 'section'].includes(input.kind || 'document')) throw failure('Invalid document kind');
     if (!['private', 'team'].includes(input.visibility || 'private')) throw failure('Invalid visibility');
     if (input.visibility === 'team' && input.kind === 'document') throw failure('Only templates and sections can be shared');
+    if (normaliseType(input.docType) === FILE_DOC_TYPE) throw failure('A file is added to Documents by uploading it.', 422, 'document_type_fixed');
     if (input.settings?.contract) input.settings.contract = normalizeContract(input.settings.contract);
     if (input.kind !== 'document' && input.settings) {
         input.settings = { ...input.settings }; delete input.settings.sampleValues; delete input.settings.sectionOverrides;
@@ -347,7 +351,9 @@ const PROJECT_DOCUMENT_SQL = `d.project_id IS NOT NULL AND d.kind = 'document' A
  * The owner path stays one indexed query; the project path is a second read,
  * taken only when the first finds nothing.
  */
-async function getDocument(documentId, context) {
+/** @returns {ReturnType<typeof readDocument>} */
+async function getDocument(documentId, context) { const doc = await readDocument(documentId, context); return doc?.docType === FILE_DOC_TYPE ? { ...doc, ...await libraryFiles.fileFactsOf(doc.id) } : doc; }
+async function readDocument(documentId, context) {
     await initDB(); const a = actor(context);
     const own = await getOne(`SELECT d.* FROM studio_documents d WHERE d.id = $1 AND ${accessSql()}`, [documentId, a.userId]);
     if (own) {
@@ -391,11 +397,16 @@ async function listDocumentsPage(context, options = {}) {
     const bind = (value) => { params.push(value); return '$' + params.length; };
     const where = archived ? [accessSql(), 'd.archived = true', 'd.user_id = $2'] : [accessSql(), 'd.archived = false'];
     // The filters a notebook row answers too, by placeholder (notebookLibrary).
-    const shared = { query: '', folder: /** @type {string | null} */ (null), folderSet: folderId !== undefined, category: '', visibility, archived };
+    const shared = { query: '', folder: /** @type {string | null} */ (null), folderSet: folderId !== undefined, category: '', visibility, archived, place: /** @type {string | undefined} */ (undefined) };
     const search = librarySearch(query, options.onlyFillable === true, bind);
-    where.push(...search.clauses);
+    // Files only for a reader that asks for them (`includeFiles`); a sealed file's name is matched by opening it.
+    const sealed = options.includeFiles === true && search.phrase ? await libraryFiles.sealedTitleMatches(a.userId, String(query).slice(0, 200), { archived }) : { ids: [], cut: false };
+    if (sealed.ids.length) search.clauses[0] = `(${search.clauses[0]} OR d.id = ANY(${bind(sealed.ids)}::text[]))`;
+    where.push(...search.clauses, options.includeFiles === true ? 'd.hidden_from_list = false' : `d.hidden_from_list = false AND d.doc_type <> '${FILE_DOC_TYPE}'`);
+    if (options.family) where.push(require('./document/libraryFileList.mts').familyClause(options.family, bind));
     shared.query = search.phrase;
-    if (options.mine) where.push('d.user_id = $2');
+    shared.place = options.mine ? 'mine' : options.place;
+    where.push(...require('./document/libraryPlace.mts').placeClauses('d', shared.place)); // whose and where
     if (kind) where.push(`d.kind = ${bind(kind)}`);
     else if (options.onlyFillable) where.push("d.kind != 'section'");
     if (options.onlyFillable) where.push(`d.doc_type <> ${bind(SHEET_DOC_TYPE)}`); // nothing in a sheet is filled in
@@ -418,7 +429,7 @@ async function listDocumentsPage(context, options = {}) {
     }
     // Notebooks join the list only for a reader the route let through the
     // notebook gates, and only where the filters leave room for one.
-    const withNotebooks = options.includeNotebooks === true && notebookLibrary.listsNotebooks({ ...options, archived });
+    const withNotebooks = options.includeNotebooks === true && !options.family && notebookLibrary.listsNotebooks({ ...options, archived });
     if (withNotebooks) await notebookLibrary.ready();
     const from = `SELECT ${LIBRARY_COLUMNS} FROM studio_documents d WHERE ${where.join(' AND ')}`
         + (withNotebooks ? ` UNION ALL ${notebookLibrary.notebookBranchSql(shared)}` : '');
@@ -430,15 +441,14 @@ async function listDocumentsPage(context, options = {}) {
     // An offset past the end answers no rows and so no window count; ask once.
     let total = rows[0] ? Number(rows[0].total_count) || 0 : 0;
     if (!rows.length && Number(params[params.length - 1]) > 0) {
-        // $1 (the page size) is not needed for a count; typed and passed as
-        // null so the filters keep their parameter numbers.
+        // $1 (the page size) is not needed for a count; typed and passed as null so the filters keep their numbers.
         const count = await getOne(`SELECT COUNT(*)::int AS n FROM (${from}) u WHERE $1::int IS NULL`, [null, ...params.slice(1, -1)]);
         total = Number(count?.n) || 0;
     }
     // `managed`: a template a Solution stage manages, whose archive the server refuses (document/libraryManaged.mts).
     /** @type {Array<NonNullable<ReturnType<typeof mapListRow>>>} */
-    const listed = rows.map(mapListRow);
-    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total };
+    const listed = await libraryFiles.decorateList(rows.map(mapListRow));
+    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut }; // searchCut: not every sealed name was opened
 }
 async function listDocuments(context, options = {}) {
     return (await listDocumentsPage(context, options)).documents;
@@ -531,6 +541,7 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
         if (!locked) return null;
         const { asMember } = locked;
         const current = mapRow(locked.row);
+        if (current.docType === FILE_DOC_TYPE) return libraryFiles.patchFromDocument(client, locked, a, updates, current);
         let merge = null;
         const sentHtml = updates.bodyHtml;
         if (updates.expectedVersionId && updates.expectedVersionId !== current.versionId) {
@@ -615,7 +626,7 @@ async function fileDocument(documentId, context, filing) {
         if (FILING_KEYS.every(k => JSON.stringify(current[k]) === JSON.stringify(next[k]))) return current;
         if (locked.asMember) throw failure('Only the owner of this document can change its type, sharing, folder or categories', 403, 'document_owner_only');
         if (next.folderId) await assertFolder(next.folderId, current.userId);
-        const { rows } = await client.query('UPDATE studio_documents SET folder_id = $2, categories = $3 WHERE id = $1 RETURNING *',
+        const { rows } = await client.query(`UPDATE studio_documents SET folder_id = $2, categories = $3, copy_of = CASE WHEN copy_of LIKE 'blank:%' THEN NULL ELSE copy_of END WHERE id = $1 RETURNING *`,
             [documentId, next.folderId, JSON.stringify(next.categories)]);
         return mapRow(rows[0]);
     });
@@ -679,7 +690,12 @@ const projectDocuments = require('./document/projectDocuments.mts').makeProjectD
     initDB, run, getAll, withTransaction, mapProjectCard, projectDocumentSql: PROJECT_DOCUMENT_SQL,
     transitionSharing: (/** @type {import('./lib/documentCrypto').QueryClient} */ client, row, audience) => require('./lib/documentSharingCrypto').transition(client, 'document', row, audience),
 });
-const { setDocumentProject, detachDocumentFromProject, listProjectDocuments, countProjectDocuments, clearProjectFromDocuments } = projectDocuments;
+const { setDocumentProject, detachDocumentFromProject, countProjectDocuments, clearProjectFromDocuments } = projectDocuments;
+/** A project's cards show a file's title (a sealed file keeps it out of the name column). @param {string} projectId @param {{ limit?: number, offset?: number }} [page] */
+const listProjectDocuments = async (projectId, page) => libraryFiles.decorateList(await projectDocuments.listProjectDocuments(projectId, page));
+// Files in the library (document/libraryFiles.mts), over this store's read rule and write lock.
+const libraryFiles = libraryFileModule.makeLibraryFiles({ initDB, getDocument: readDocument, lockForWrite, withTransaction, getAll, rawGetAll: require('../db').getAll,
+    accessSql: (alias) => accessSql(alias), assertFolder, failure });
 
 const libraryExtras = require('./document/libraryExtras.mts').makeLibraryExtras({ initDB, run, getAll, getOne, accessSql: () => accessSql(), notebooksReady: () => notebookLibrary.ready() });
 
@@ -760,7 +776,7 @@ module.exports = {
     listProjectDocuments,
     countProjectDocuments,
     clearProjectFromDocuments,
-    searchDocumentBodies, ...libraryExtras,
+    searchDocumentBodies, ...libraryExtras, libraryFiles, FILE_DOC_TYPE,
     mapRow, assertWithinCaps, pictures,
     _test: { mapRow, mapListRow, mapProjectCard, normaliseType, assertWithinCaps, sanitizePageBody },
 };

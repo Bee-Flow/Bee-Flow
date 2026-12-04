@@ -15,7 +15,9 @@
     "chat.jump_latest": "Naar het laatste bericht",
     "chat.webpage_button": "Webpagina",
     "chat.webpage_close_hint": "De webpagina sluiten",
-    "chat.webpage_open_hint": "Een webpagina openen"
+    "chat.webpage_open_hint": "Een webpagina openen",
+    "chat.documents_picker_hint_files": "Wat je kiest, opent naast de chat; een afbeelding gaat mee met je bericht.",
+    "chat.documents_picker_file_failed": "{name} kon niet aan de chat worden toegevoegd."
   },
   "sameAsEnglish": [
     "chat.code.label"

@@ -4,7 +4,6 @@ import { groupSteps, runTitle } from './activityGroups';
 import { askedFor } from './stepAsked';
 import { recoveredSteps } from './stepRecovery';
 import { describeChatTool, detailPayload, resultFor, stepFileOf, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
-import { DurationPill } from './timelineParts';
 import { askedLines, readableResult } from './toolDetailText';
 import { setTechnicalDetails, useTechnicalDetails } from './toolDetailPref';
 import { isStudioBuilder } from '@/components/admin/Studio/studioNav';
@@ -37,10 +36,9 @@ import AppEmoji from '../../icons/AppEmoji';
  * has no step family to be tinted by, and the logo is what the Apps panel
  * and the old timeline already showed for it.
  *
- * Durations ARE shown. The builders refuse them because their stream carries
- * no timing; the chat stamps `startTime`/`endTime` on every history row, so
- * here the pill is a measurement, not a guess. The sum sits in the header,
- * rounded by the same `formatDurationMs` as the rows.
+ * No durations, as in the builders: the steps say what was done, and a
+ * person reading an answer has no use for "308ms" beside a step or the sum
+ * in the header (the answer's trace keeps the timing for whoever looks).
  *
  * Failure is read off the result (chatToolCallDisplay.errorOf), since the
  * stream marks nothing as failed: a guard refusal or an `{ error }` result
@@ -83,7 +81,6 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
         ? { ...r, status: 'done' as const, error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') }
         : r));
     const failed = rows.filter(r => r.status === 'failed').length;
-    const totalMs = rows.reduce((acc, r) => acc + (r.durationMs || 0), 0);
 
     // One finished step that went well is its own line: a header would only count it.
     const bare = !streaming && rows.length === 1 && failed === 0;
@@ -91,7 +88,7 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
         <div className="mt-1.5 mb-2 w-full max-w-3xl text-[length:var(--ui-text-sm)]" data-testid="chat-activity" data-running={streaming ? '' : undefined}>
             {bare
                 ? <ActivityRow row={rows[0]} entry={entries[0]} result={results[0]} t={t} />
-                : <ActivityList rows={rows} entries={entries} results={results} streaming={streaming} failed={failed} totalMs={totalMs} t={t} />}
+                : <ActivityList rows={rows} entries={entries} results={results} streaming={streaming} failed={failed} t={t} />}
         </div>
     );
 }
@@ -102,16 +99,15 @@ interface ActivityListProps {
     results: unknown[];
     streaming: boolean;
     failed: number;
-    totalMs: number;
     t: TranslateFn;
 }
 
 /**
- * The header (what is happening, how many steps, how long) and under it the steps. Open while the turn runs, folded
+ * The header (what is happening, how many steps) and under it the steps. Open while the turn runs, folded
  * once it has finished. A choice the person makes holds for the phase it was made in: one made while the turn runs
  * lasts until the turn ends, then the list folds once; one made after the turn stays.
  */
-function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }: ActivityListProps) {
+function ActivityList({ rows, entries, results, streaming, failed, t }: ActivityListProps) {
     const [chosen, setChosen] = useState<{ open: boolean; streaming: boolean } | null>(null);
     const open = chosen && chosen.streaming === streaming ? chosen.open : streaming;
     const count = rows.length === 1 ? t('chat_steps.count_one', '1 step') : t('chat_steps.count_other', '{count} steps', { count: rows.length });
@@ -122,7 +118,6 @@ function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }:
                 : <ListChecks size={14} className="flex-shrink-0" />}
             <span className="whitespace-nowrap font-medium">{streaming ? t('chat.act.working', 'Working') : t('chat_file_steps.title', 'What I did')}</span>
             <span className="whitespace-nowrap text-[var(--ui-text-subtle)]">{count}</span>
-            {!streaming && totalMs > 0 && <DurationPill ms={totalMs} />}
             {failed > 0 && (
                 <span className="flex items-center gap-1 whitespace-nowrap text-[var(--warning)]">
                     <TriangleAlert size={12} />
@@ -151,16 +146,14 @@ function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }:
 }
 
 /** A run of the same image step as one line ("Cropped 9 images") that opens to its steps. */
-function RunRow({ name, indices, rows, entries, results, t }: Omit<ActivityListProps, 'streaming' | 'failed' | 'totalMs'> & { name: string; indices: number[] }) {
+function RunRow({ name, indices, rows, entries, results, t }: Omit<ActivityListProps, 'streaming' | 'failed'> & { name: string; indices: number[] }) {
     const [open, setOpen] = useState(false);
-    const totalMs = indices.reduce((acc, i) => acc + (rows[i].durationMs || 0), 0);
     return (
         <div data-testid="chat-activity-run">
             <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
                 className="flex w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-2 py-1.5 text-left hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">
                 <ToolTile name={name} failed={false} />
                 <span className="min-w-0 flex-1 font-medium text-[var(--ui-text)]">{runTitle(name, indices.length, t)}</span>
-                <DurationPill ms={totalMs} />
                 <StatusGlyph status="done" />
                 <ChevronRight size={12} className={`flex-shrink-0 opacity-40 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
             </button>
@@ -263,7 +256,6 @@ function ActivityRow({ row, entry, result, t }: ActivityRowProps) {
                     )}
                     {row.outcome && <span className="shrink-0 whitespace-nowrap text-[var(--ui-text-subtle)]">{row.outcome}</span>}
                 </span>
-                <DurationPill ms={row.durationMs} />
                 <StatusGlyph status={row.status} />
                 <ChevronRight size={12} className="flex-shrink-0 opacity-40 transition-transform group-open/act:rotate-90" />
             </summary>

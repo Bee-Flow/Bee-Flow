@@ -6,7 +6,7 @@
 // their own.
 
 import { Archive, Folder, FolderOpen, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { Project, ProjectRole } from '../../api/queries/projects';
 import useRelativeTime from '../../hooks/useRelativeTime';
 import useTranslation from '../../hooks/useTranslation';
@@ -137,7 +137,10 @@ function ProjectCard({ project, role, facts, onOpen }: { project: Project; role:
                 footer={(
                     <>
                         {people && people.length > 0 && <Faces people={people} />}
-                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`project-meta-${project.id}`}>{[roleName(t, role), tasks, when].filter(Boolean).join(' · ')}</span>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`project-meta-${project.id}`}>
+                            {/* Each part stays on one line ("2 d ago" never breaks after the 2); the line breaks between them. */}
+                            {[roleName(t, role), tasks, when].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}<span className="whitespace-nowrap">{part}</span></Fragment>)}
+                        </span>
                         {project.archivedAt && (
                             <span className={cx('inline-flex items-center gap-1 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`project-archived-chip-${project.id}`}>
                                 <Archive className="size-3" aria-hidden="true" />

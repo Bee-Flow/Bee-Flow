@@ -16,6 +16,12 @@ export function askBeeWithFiles(files: File[], text = ''): void {
     window.dispatchEvent(new Event(HANDOFF_EVENT));
 }
 
+/** Attach these files to the chat's own composer, as if the person had picked them there. */
+export function handFilesToComposer(files: File[]): void {
+    pending = { files, text: '' };
+    window.dispatchEvent(new Event(HANDOFF_EVENT));
+}
+
 /** What is waiting for the composer, taken once. */
 export function takeComposerHandoff(): Handoff | null {
     const taken = pending;

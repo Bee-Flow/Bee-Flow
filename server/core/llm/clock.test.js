@@ -75,3 +75,13 @@ test('an unknown zone falls back to the default instead of throwing', () => {
     assert.strictEqual(formatLocalNow('', { now }), formatLocalNow(DEFAULT_TZ, { now }));
     assert.strictEqual(formatLocalNow(undefined, { now }), formatLocalNow(DEFAULT_TZ, { now }));
 });
+
+test('a browser that reports UTC says nothing about where its person is: their day is the instance\'s zone', () => {
+    const { browserZone, DEFAULT_TZ: home } = require('./clock');
+    for (const z of ['UTC', 'Etc/UTC', 'etc/utc', 'GMT', 'Etc/GMT', 'Universal', 'Zulu']) assert.strictEqual(browserZone(z), home, z);
+    assert.strictEqual(browserZone('Europe/London'), 'Europe/London');
+    assert.strictEqual(browserZone('America/New_York'), 'America/New_York');
+    assert.strictEqual(browserZone(undefined), undefined);
+    // 00:57 on 4 December in Amsterdam is 23:57 on 3 December in UTC: the person's date is the 4th.
+    assert.match(formatLocalNow(browserZone('UTC'), { now: new Date('2026-12-03T23:57:00Z') }), /^2026-12-04 00:57/);
+});

@@ -123,6 +123,9 @@ router.get('/file/{*fileKey}', async (req, res) => {
         // Security: user can only access their own files or shared assets
         const isOwnFile = key.startsWith(`users/${userId}/`);
         const isSharedFile = key.startsWith('shared/');
+        // A library file's bytes may be encrypted and are the document's, not the owner's alone: the one door is the
+        // document's own route (routes/studioDocuments/libraryFiles.mts), behind the document's read rule.
+        if (require('../stores/document/libraryFileKeys.mts').inLibraryPrefix(key)) return res.status(404).json({ error: 'File not found' });
         if (!isOwnFile && !isSharedFile) {
             log.warn(`[StorageProxy] Access denied: sessionUserId="${userId}" key="${key}"`);
             return res.status(403).json({ error: 'Access denied' });

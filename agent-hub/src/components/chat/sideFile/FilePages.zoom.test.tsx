@@ -64,6 +64,13 @@ describe('FilePages: zoom in a narrow panel', () => {
         await waitFor(() => expect(pages).not.toHaveAttribute('data-zoom'));
     });
 
+    it('a page\'s number stands at the left, never under the zoom buttons at the right', async () => {
+        renderPages();
+        await screen.findByRole('button', { name: 'Zoom in' });
+        const number = await screen.findByText('1 / 1');
+        expect(number).toHaveClass('text-left');
+    });
+
     it('a wide panel has no zoom buttons', async () => {
         width = 900;
         renderPages();

@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useState } from 'react';
 import { cx, PAGE_COLUMN, TEXT_MD } from './cx';
 
 /**
@@ -38,7 +39,11 @@ function TabsRow({ tabs }: { tabs: React.ReactNode }) {
     return <div className={cx('shrink-0', PAGE_COLUMN)}>{tabs}</div>;
 }
 
-/** Library: one toolbar row, then a list or grid (Chats, Projects, Meetings, Documents, Agents, Cowork). */
+/**
+ * Library: one toolbar row, then a list or grid (Chats, Projects, Meetings, Documents, Agents, Cowork). Once the list
+ * scrolls, a hairline under the header and tabs marks where it goes under them, so a row cut there reads as scrolled,
+ * not as broken.
+ */
 export function LibraryPage({ header, tabs, toolbar, description, children, className }: PageProps & {
     /** A Tabs row under the header (Agents | Skills, Apps | Forms). */
     tabs?: React.ReactNode;
@@ -47,11 +52,13 @@ export function LibraryPage({ header, tabs, toolbar, description, children, clas
     /** One muted line, shown while the list is empty. */
     description?: React.ReactNode;
 }) {
+    const [scrolled, setScrolled] = useState(false);
     return (
         <div className={cx(PAGE, LIST_WIDTH, className)} data-testid="library-page">
             {header}
             {tabs ? <TabsRow tabs={tabs} /> : null}
-            <div className={SCROLL}>
+            <div className={cx(SCROLL, 'border-t', scrolled ? 'border-[var(--ui-border)]' : 'border-transparent')} data-scrolled={scrolled || undefined}
+                onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)} data-testid="library-page-scroll">
                 <div className={cx(PAGE_COLUMN, PAD_Y)}>
                     {description ? <p className={cx('m-0 mb-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{description}</p> : null}
                     {toolbar ? <div className="mb-4 flex min-h-[var(--ui-height-toolbar)] flex-wrap items-center gap-2">{toolbar}</div> : null}

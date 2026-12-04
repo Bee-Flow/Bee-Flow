@@ -22,12 +22,30 @@
  * Wiring rule: ONLY the follow-up stream callback gets the wrapped
  * streamContent — the primary stream never needs a separator, and wrapping it
  * would prepend one to retried primary streams.
+ *
+ * What the person keeps (`answer`): when the turn ends with a final text, the
+ * short lines of earlier rounds are narration between tool calls ("Ik
+ * controleer het bestand nu.") and are left out, so the answer does not open
+ * with them. An earlier round longer than a line of narration is content and
+ * stays; a turn without a final text keeps every round.
  */
+
+/** Characters up to which an earlier round's text counts as a line of narration. */
+const NARRATION_MAX_CHARS = 400;
 
 function createDisplaySegments() {
     /** @type {string[]} */
     const segments = [];
     let pendingSeparator = false;
+
+    /**
+     * Join all recorded segments + the final round's text with paragraph
+     * breaks — the persisted content now matches the streamed view.
+     * @param {string} fullContent
+     */
+    const joinFinal = (fullContent) => [...segments, fullContent]
+        .filter(s => s && s.trim())
+        .join('\n\n');
 
     return {
         /**
@@ -68,15 +86,18 @@ function createDisplaySegments() {
             return segments.length > 0;
         },
 
+        joinFinal,
+
         /**
-         * Join all recorded segments + the final round's text with paragraph
-         * breaks — the persisted content now matches the streamed view.
-         * @param {string} fullContent
+         * The answer the person keeps, and how many narration lines it left out.
+         * @param {string} fullContent  the final round's text
+         * @returns {{ content: string, dropped: number }}
          */
-        joinFinal(fullContent) {
-            return [...segments, fullContent]
-                .filter(s => s && s.trim())
-                .join('\n\n');
+        answer(fullContent) {
+            if (!fullContent || !fullContent.trim()) return { content: joinFinal(fullContent), dropped: 0 };
+            const kept = segments.filter(s => s.trim().length > NARRATION_MAX_CHARS);
+            const content = [...kept, fullContent].filter(s => s.trim()).join('\n\n');
+            return { content, dropped: segments.filter(s => s.trim()).length - kept.length };
         },
     };
 }

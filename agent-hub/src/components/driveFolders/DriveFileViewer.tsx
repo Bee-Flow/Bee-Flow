@@ -13,15 +13,16 @@ import { downloadDriveFile, type DriveConnection, type DriveItem } from '@/api/q
 import { ConvertedBody, GridBody, OwnBytesBody } from './DriveFileBodies';
 import { providerName, viewerKindOf } from './driveLook';
 import { SECONDARY_ACTION } from './driveUi';
+import { driveErrorText } from './driveProblemText';
 
 const MESSAGE = 'm-0 py-10 px-4 text-center text-[13.5px] leading-relaxed text-[var(--text-secondary)]';
 
 function ViewerActions({ connection, item }: { connection: DriveConnection; item: DriveItem }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const [busy, setBusy] = useState(false);
     const download = async () => {
         setBusy(true);
-        try { await downloadDriveFile(connection.id, item); } catch (err) { toast.error(err instanceof Error ? err.message : undefined); } finally { setBusy(false); }
+        try { await downloadDriveFile(connection.id, item); } catch (err) { toast.error(driveErrorText(t, err, connection.provider, locale)); } finally { setBusy(false); }
     };
     return (
         <div className="flex flex-wrap items-stretch gap-2">

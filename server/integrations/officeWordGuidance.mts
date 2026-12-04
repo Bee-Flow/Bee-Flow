@@ -12,11 +12,11 @@ export const WORD_EDIT_BLOCK = 'Word: styles, fonts, sizes, colours, spacing, al
     + 'Text: replace_text {find, replace, matchCase?, wholeWord?, scope?}, set_paragraph_text {paragraphId, text}, insert_paragraph_after {paragraphId, text, style?}, delete_paragraph {paragraphId}, set_table_cell {table, row, column, text}, add_table_row {table, cells}. '
     + 'Look: set_style {style, font? (a face, or "major"/"minor" for the theme fonts), size? (pt), color? (#hex or accent1..6), bold?, italic?, align?, spaceBefore?, spaceAfter? (pt), lineSpacing? (1 = single), keepWithNext?}: every paragraph of that style changes at once; '
     + 'clear_direct_formatting {refs|match? (default every body paragraph), keep?}: removes fonts, sizes, colours, spacing and indents set on paragraphs themselves, so the styles decide (bold, italic, links and alignment stay); '
-    + 'apply_style {refs|match, style}; format_paragraph {refs|match, align?, spaceBefore?, spaceAfter?, lineSpacing?, indentLeft? (cm), firstLine? (cm)}; format_runs {refs|match, font?, size?, color?, bold?, italic?, underline?, highlight?}; '
+    + 'apply_style {refs|match, style}; format_paragraph {refs|match, align?, spaceBefore?, spaceAfter?, lineSpacing?, indentLeft? (cm), firstLine? (cm)}; format_runs {refs|match, find? (only that text, e.g. a label "Aan:"), font?, size?, color?, bold?, italic?, underline?, highlight?}; '
     + 'set_table_style {refs:["t2"]|tables:"all", style: "Table Grid"|"Grid Table 1 Light"|"Grid Table 4 Accent 1", headerRow?, bandedRows?}; set_page_setup {size?: A4|Letter, orientation?, margins? (cm)}; '
     + 'insert_picture {after:"p:<id>" | header:true, image, width? (cm), align?}. Also format_table, set_theme, replace_picture. '
-    + 'How: (1) office_inspect "styles" without refs; with a selection from the person, skip inspecting. (2) Change styles rather than every paragraph: set_style on Normal and the headings. '
-    + '(3) When the summary shows much direct formatting, that is what makes the document uneven: add clear_direct_formatting to the same edit. (4) ONE office_edit with every operation.';
+    + 'How: office_inspect "styles" when you need ids or styles (a find needs none: the result shows what changed). Change styles rather than every paragraph: set_style on Normal and headings. '
+    + 'Much direct formatting makes a document uneven: add clear_direct_formatting to the same edit. ONE office_edit with every operation.';
 
 interface Schema { type: string; items?: unknown; description?: string }
 

@@ -5,7 +5,8 @@
  *   1. an attached image by name (as attached, as the files list writes it, or without its
  *      extension when that names one picture): this turn's attachments and the conversation's
  *      earlier files (an earlier file only outside incognito); a storage key counts only under
- *      the person's own users/<id>/ prefix, else an inline data: URL;
+ *      the person's own users/<id>/ prefix, else an inline data: URL; a picture from Documents is
+ *      opened through its document's read rule (core/documents/libraryFileSource.mts), sealed or not;
  *   2. an asset ref ("asset:img_…", what generate_image and crop_image return), looked up
  *      among the person's own image assets (not in incognito);
  *   3. nothing named: the one image attached to this message, else the one image this
@@ -20,7 +21,8 @@ import { createRequire } from 'node:module';
 import { collectChatFiles, latestFiles, type ChatFile } from '../documents/chatFiles.mts';
 import { assetIdOf, isOwnStorageKey } from '../../stores/imageAssets.mts';
 import { imageFilenameFromKey } from './imageFilename.mts';
-import { ImageCropError, inlineCropSource, readCropSource } from './imageCrop.mts';
+import { ImageCropError, inlineCropSource, MAX_CROP_INPUT_BYTES, readCropSource } from './imageCrop.mts';
+import { isLibraryFileKey, readLibraryKey } from '../documents/libraryFileSource.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -62,7 +64,15 @@ export function sniffImageType(bytes: Buffer): string {
 
 const readableImages = (files: ChatFile[]): ChatFile[] => files.filter((file) => file.kind === 'image' && file.state === 'readable');
 
+/** The bytes of a library picture's version, sealed or not, for a reader of its document (the cap is on the stored size). */
+async function readLibraryPicture(key: string, userId: string): Promise<Buffer> {
+    const read = await readLibraryKey(key, userId, MAX_CROP_INPUT_BYTES + 64);
+    if ('error' in read) throw new ImageCropError(read.error);
+    return read.file.bytes;
+}
+
 async function readKey(key: string, userId: string, sources: ImageSources): Promise<Buffer> {
+    if (isLibraryFileKey(key)) return readLibraryPicture(key, userId);
     if (!isOwnStorageKey(key, userId)) throw new ImageCropError('This image is unavailable.');
     return readCropSource(await sources.storage().streamFile(key));
 }

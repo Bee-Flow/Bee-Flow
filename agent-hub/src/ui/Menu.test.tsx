@@ -16,6 +16,8 @@ describe('ui/Menu', () => {
         await user.click(trigger);
         expect(screen.getByRole('menu', { name: 'More' })).toBeInTheDocument();
         expect(screen.getByRole('menuitem', { name: 'Delete' }).className).toContain('text-[var(--ui-danger)]');
+        // The keyboard's item has the app's one focus ring, not only a grey band.
+        expect(screen.getByRole('menuitem', { name: 'Rename' }).className).toContain('focus-visible:outline-[color:var(--ui-focus)]');
 
         await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
         expect(rename).toHaveBeenCalledTimes(1);

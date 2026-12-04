@@ -177,7 +177,8 @@ export default function SheetGrid(p: SheetGridProps) {
     };
     const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
         if (e.key === 'Enter') {
-            if (p.selected.length) { e.preventDefault(); p.onAsk(); }
+            // With nothing selected the question is about the whole file: the chat's box takes it.
+            if (p.selected.length || p.selectable) { e.preventDefault(); p.onAsk(); }
             return;
         }
         const next = p.selectable ? navKey({ ranges, ...cursor }, e.key, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, nav) : null;

@@ -35,6 +35,12 @@ describe('groupFileCards', () => {
         expect(groupFileCards([doc('d1'), doc('d1')])).toHaveLength(1);
         expect(groupFileCards([doc('d1'), doc('d2')])).toHaveLength(2);
     });
+    it('draws no bare card (nothing to open, download or count) beside a real card of the same file', () => {
+        const real = { ...card('Kwartaaloverzicht.xlsx', 4), documentId: 'lib-1' };
+        const bare: GeneratedFile = { name: 'Kwartaaloverzicht.xlsx', kind: 'spreadsheet' };
+        expect(groupFileCards([bare, real]).map((g) => g.file)).toEqual([real]);
+        expect(groupFileCards([bare])).toHaveLength(1);
+    });
     it('keeps a file without a version once, however often a tool reported it, and says no number of changes', () => {
         const plain: GeneratedFile = { name: 'Deck.pptx', kind: 'presentation' };
         const groups = groupFileCards([plain, plain, plain]);

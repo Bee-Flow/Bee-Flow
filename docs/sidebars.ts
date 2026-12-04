@@ -243,6 +243,7 @@ const sidebars: SidebarsConfig = {
           label: 'Settings',
           items: [
             'admin/organisation-settings',
+            'admin/drive-folders',
             'admin/usage-and-adoption',
             'admin/local-models',
             'admin/scaleway-models',

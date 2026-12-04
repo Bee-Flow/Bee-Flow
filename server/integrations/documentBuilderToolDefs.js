@@ -27,7 +27,7 @@ const DOCUMENT_TOOLS = [
                     docType: {
                         type: 'string',
                         // 'page' first: writing is a page; the others are designed (body + css).
-                        enum: ['page', ...documentStore.DOC_TYPES.filter((/** @type {string} */ t) => t !== 'page' && t !== 'spreadsheet')],
+                        enum: ['page', ...documentStore.DOC_TYPES.filter((/** @type {string} */ t) => t !== 'page' && t !== 'spreadsheet' && t !== 'file')],
                         description: 'page for writing (the usual choice); invoice, quote, letter, report, security or document only for a designed document the user asked for; presentation for slides.',
                     },
                     description: {

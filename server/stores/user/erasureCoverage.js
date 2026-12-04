@@ -115,6 +115,10 @@ const ERASURE_COVERAGE = Object.freeze({
     studio_documents: { mode: 'deleted', column: 'user_id' },
     studio_document_versions: { mode: 'cascade', parent: 'studio_documents' },
     studio_document_pictures: { mode: 'cascade', parent: 'studio_documents' },
+    // A library file and its versions (document/libraryFiles.mts): they go with the document; their bytes sit under
+    // the owner's prefix, which the account erasure deletes. A version names who made it: cleared for that person.
+    studio_document_files: { mode: 'cascade', parent: 'studio_documents' },
+    studio_document_file_versions: { mode: 'detached', column: 'created_by' },
     studio_document_folders: { mode: 'deleted', column: 'user_id' },
     document_suggestions: { mode: 'deleted', column: 'author_user_id' },
     word_templates: { mode: 'deleted', column: 'user_id' },

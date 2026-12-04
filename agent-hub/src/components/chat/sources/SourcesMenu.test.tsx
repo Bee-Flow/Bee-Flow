@@ -68,7 +68,17 @@ describe('the Files menu at the top right of a chat', () => {
         expect(opened).toEqual([]);
     });
 
-    it('a picture opens in the image viewer', async () => {
+    it('a picture opens on the right in the file panel, like a file', async () => {
+        const u = userEvent.setup();
+        render(<SourcesMenu files={chatFileList(filesChat())} onOpen={vi.fn()} />);
+        await u.click(screen.getByRole('button', { name: 'Files (5)' }));
+        await u.click(await screen.findByRole('menuitem', { name: 'logo.png' }));
+        expect(opened).toEqual([{ name: 'logo.png', picture: expect.any(String) }]);
+        expect(screen.queryByText('2 / 2')).toBeNull();
+    });
+
+    it('outside a chat with a file panel a picture opens in the image viewer', async () => {
+        window.removeEventListener(OPEN_FILE_SIDE_EVENT, claim);
         const u = userEvent.setup();
         render(<SourcesMenu files={chatFileList(filesChat())} onOpen={vi.fn()} />);
         await u.click(screen.getByRole('button', { name: 'Files (5)' }));

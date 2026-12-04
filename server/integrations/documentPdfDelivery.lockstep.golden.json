@@ -117,7 +117,7 @@
      }
     }
    },
-   "message": "card: \"Offerte (nieuwe opmaak).pdf\" (2 pages) is in the chat with Open and Download; no link, not Documents\nchecks: 3 problems (check, layoutWarnings)\nrenders_left: 2 for this document in this turn\nnext: put right what check and layoutWarnings list with document_edit (values verbatim from the original), then document_download\nanswer_in: nl; what improved and what was kept; places on pages only from \"pages\"; \"word for word\" only when check.wordForWord"
+   "message": "card: \"Offerte (nieuwe opmaak).pdf\" (2 pages) is in the chat with Open and Download; no link, nowhere else\nchecks: 3 problems (check, layoutWarnings)\nrenders_left: 2 for this document in this turn\nnext: put right what check and layoutWarnings list with document_edit (values verbatim from the original), then document_download\nanswer_in: nl; what improved and what was kept; places on pages only from \"pages\"; \"word for word\" only when check.wordForWord"
   },
   "row": {
    "name": "document_download",

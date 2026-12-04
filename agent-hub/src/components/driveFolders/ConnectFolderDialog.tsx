@@ -1,17 +1,19 @@
-// "Connect a folder": where the folder is (only the places the administrator allows), the folder itself through the
-// picker, a name in Bee Flow, connect. One step at a time, with Back.
+// "Connect a folder": where the folder is (only the places the administrator allows; skipped when there is one), then
+// the folder itself in the picker, and one primary action that connects it. The name in Bee Flow is the folder's own;
+// renaming is on the connected folder's row.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import Modal from '@/components/shared/Modal';
 import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { useConnectFolder, type DriveConnection, type DriveOverview, type VisibleLocation } from '@/api/queries/driveFolders';
+import { useConnectFolder, type DriveConnection, type DriveOverview } from '@/api/queries/driveFolders';
 import DriveProblemNote from './DriveProblemNote';
-import FolderPicker, { type PickedFolder } from './FolderPicker';
+import FolderPicker, { rootChoice, type PickedFolder } from './FolderPicker';
 import { connectBodyOf, placesOf, type Place } from './connectPlaces';
 import { ProviderGlyph, providerName } from './driveLook';
-import { FIELD_LABEL, HINT_TEXT, PRIMARY_ACTION, ROW_BUTTON, SECONDARY_ACTION, TEXT_INPUT } from './driveUi';
+import { PRIMARY_ACTION, QUIET_ACTION, ROW_BUTTON, SECONDARY_ACTION } from './driveUi';
 
 function placeTitle(t: TranslateFn, place: Place): string {
     if (place.kind === 'location') return place.location?.label ?? '';
@@ -47,36 +49,10 @@ function PlaceStep({ places, onPick }: { places: Place[]; onPick: (p: Place) => 
     );
 }
 
-interface NameStepProps { place: Place; picked: PickedFolder; onDone: (c: DriveConnection) => void; onBack: () => void }
-
-function NameStep({ place, picked, onDone, onBack }: NameStepProps) {
-    const { t } = useTranslation();
-    const connect = useConnectFolder();
-    const [label, setLabel] = useState(picked.name);
-    const submit = () => connect.mutate(connectBodyOf(place, picked, label), {
-        onSuccess: (result) => {
-            toast.success(result.alreadyConnected ? t('documents_drives.connect.already') : t('documents_drives.connect.done', { label: result.connection.label ?? label }));
-            onDone(result.connection);
-        },
-    });
-    return (
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-            <div>
-                <label className={FIELD_LABEL} htmlFor="drive-connect-label">{t('documents_drives.label')}</label>
-                <input id="drive-connect-label" className={TEXT_INPUT} value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
-                <p className={HINT_TEXT}>{t('documents_drives.label_hint', { provider: providerName(t, place.provider) })}</p>
-            </div>
-            {connect.isError && <DriveProblemNote error={connect.error} provider={place.provider} at={connect.submittedAt} />}
-            <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" className={SECONDARY_ACTION} onClick={onBack}>{t('documents_drives.back')}</button>
-                <button type="submit" className={PRIMARY_ACTION} disabled={connect.isPending}>{t('documents_drives.connect.submit')}</button>
-            </div>
-        </form>
-    );
-}
-
-function rootNameOf(t: TranslateFn, place: Place): string {
-    return placeTitle(t, place);
+/** The provider ids already connected from this provider, marked in the picker. */
+function connectedIdsOf(overview: DriveOverview, place: Place | null): ReadonlySet<string> {
+    if (!place) return new Set();
+    return new Set(overview.connections.filter((c) => c.provider === place.provider && c.providerId).map((c) => String(c.providerId)));
 }
 
 interface Props { overview: DriveOverview; onClose: () => void; onConnected?: (c: DriveConnection) => void }
@@ -84,24 +60,55 @@ interface Props { overview: DriveOverview; onClose: () => void; onConnected?: (c
 export default function ConnectFolderDialog({ overview, onClose, onConnected }: Props) {
     const { t } = useTranslation();
     const places = placesOf(overview);
-    const [place, setPlace] = useState<Place | null>(places.length === 1 ? places[0] : null);
-    const [picked, setPicked] = useState<PickedFolder | null>(null);
-    const locations: VisibleLocation[] = place ? overview.providers[place.provider].locations : [];
-    const back = () => (picked ? setPicked(null) : setPlace(null));
+    const first = places.length === 1 ? places[0] : null;
+    const [place, setPlace] = useState<Place | null>(first);
+    const [choice, setChoice] = useState<PickedFolder | null>(first ? rootChoice(placeTitle(t, first), first.kind === 'location') : null);
+    const connect = useConnectFolder();
+    const sending = useRef(false);
+
+    const pickPlace = (p: Place | null) => {
+        setPlace(p);
+        setChoice(p ? rootChoice(placeTitle(t, p), p.kind === 'location') : null);
+        connect.reset();
+    };
+    const submit = () => {
+        if (!place || !choice?.connectable || sending.current) return;
+        sending.current = true;
+        connect.mutate(connectBodyOf(place, choice), {
+            onSuccess: (result) => {
+                toast.success(result.alreadyConnected ? t('documents_drives.connect.already') : t('documents_drives.connect.done', { label: result.connection.label ?? choice.name }));
+                onConnected?.(result.connection);
+                onClose();
+            },
+            onSettled: () => { sending.current = false; },
+        });
+    };
+    const footer = (
+        <>
+            <button type="button" className={SECONDARY_ACTION} onClick={onClose}>{t('documents_drives.cancel')}</button>
+            {place && (
+                <button type="button" className={`${PRIMARY_ACTION} max-w-full`} disabled={!choice?.connectable || connect.isPending} onClick={submit}>
+                    <span className="truncate">{choice ? t('documents_drives.connect.submit_named', { name: choice.name }) : t('documents_drives.connect.submit')}</span>
+                </button>
+            )}
+        </>
+    );
     return (
         <Modal open onClose={onClose} size="lg" title={t('documents_drives.connect.title')}
-            description={place ? undefined : t('documents_drives.connect.where')}
-            footer={<button type="button" className={SECONDARY_ACTION} onClick={onClose}>{t('documents_drives.cancel')}</button>}>
-            {!place && <PlaceStep places={places} onPick={setPlace} />}
-            {place && !picked && (
+            description={place ? undefined : t('documents_drives.connect.where')} footer={footer}>
+            {!place && <PlaceStep places={places} onPick={pickPlace} />}
+            {place && (
                 <div className="flex flex-col gap-3">
+                    {places.length > 1 && (
+                        <div><button type="button" className={QUIET_ACTION} onClick={() => pickPlace(null)}><ArrowLeft size={15} aria-hidden="true" />{t('documents_drives.connect.other_place')}</button></div>
+                    )}
                     <FolderPicker key={place.key} source="person" provider={place.provider} location={place.location ?? null}
-                        view={place.kind === 'shared' ? 'shared' : 'mine'} rootName={rootNameOf(t, place)}
-                        rootConnectable={place.kind === 'location'} locations={locations} onChoose={setPicked} />
-                    {places.length > 1 && <div><button type="button" className={SECONDARY_ACTION} onClick={back}>{t('documents_drives.back')}</button></div>}
+                        view={place.kind === 'shared' ? 'shared' : 'mine'} rootName={placeTitle(t, place)} rootConnectable={place.kind === 'location'}
+                        locations={overview.providers[place.provider].locations} connectedIds={connectedIdsOf(overview, place)}
+                        onChange={(c) => { setChoice(c); connect.reset(); }} />
+                    {connect.isError && <DriveProblemNote error={connect.error} provider={place.provider} at={connect.submittedAt} />}
                 </div>
             )}
-            {place && picked && <NameStep place={place} picked={picked} onBack={back} onDone={(c) => { onConnected?.(c); onClose(); }} />}
         </Modal>
     );
 }

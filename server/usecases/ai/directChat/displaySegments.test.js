@@ -82,3 +82,32 @@ test('a follow-up retry that re-streams does not double-record (onRoundEnd only 
     assert.strictEqual(seg.joinFinal('Final answer.'), 'Preamble.\n\nFinal answer.',
         'only real round boundaries are recorded');
 });
+
+test('the answer the person keeps is the final text: a line of narration between tool calls is not its opening', () => {
+    const seg = createDisplaySegments();
+    seg.onRoundEnd('Ik heb de rijen met Materiaal nog niet gecontroleerd, dus ik lees het bestand nu na.');
+    seg.onRoundEnd('De volgorde klopt nog niet. Ik controleer de paragraaf-ID\'s.');
+    assert.deepStrictEqual(seg.answer('Klaar: elf rijen hebben nu 9% btw.'), { content: 'Klaar: elf rijen hebben nu 9% btw.', dropped: 2 });
+});
+
+test('an earlier round with real content stays in the answer; without a final text the earlier rounds are the answer', () => {
+    const long = `Hier is de samenvatting.\n\n${'- Een punt dat telt voor de klant.\n'.repeat(20)}`;
+    const seg = createDisplaySegments();
+    seg.onRoundEnd(long);
+    seg.onRoundEnd('Ik sla het nu op.');
+    assert.deepStrictEqual(seg.answer('Opgeslagen als Word-bestand.'), { content: `${long}\n\nOpgeslagen als Word-bestand.`, dropped: 1 });
+    const silent = createDisplaySegments();
+    silent.onRoundEnd('Ik zoek het op.');
+    assert.deepStrictEqual(silent.answer('  '), { content: 'Ik zoek het op.', dropped: 0 });
+});
+
+test('the end of the turn shows the person the answer without the narration it dropped', () => {
+    const { settleStreamedContent } = require('./finalizeContent');
+    const seg = createDisplaySegments();
+    seg.onRoundEnd('Ik controleer het bestand nu.');
+    const events = [];
+    const send = (type, data) => events.push({ type, ...data });
+    const stored = settleStreamedContent({ fullContent: 'Het staat erin.', streamContentFlush: () => undefined, displaySegments: seg, toolCallRounds: 1, send });
+    assert.strictEqual(stored, 'Het staat erin.');
+    assert.deepStrictEqual(events, [{ type: 'content_replace', text: 'Het staat erin.' }]);
+});

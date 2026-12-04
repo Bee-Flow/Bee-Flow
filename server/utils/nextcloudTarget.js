@@ -48,6 +48,9 @@ const LINK_LOCAL_MAPPED_RE = /^\[?::ffff:(?:a9fe:|169\.254\.)/i;
 
 const MAX_URL_LENGTH = 512;
 
+/** The code of the refusal of a private host this deployment does not allow. */
+const PRIVATE_HOST_REFUSED = 'ENEXTCLOUDPRIVATEHOST';
+
 /**
  * A host as compared: lower case, without IPv6 brackets.
  * @param {string} host
@@ -127,11 +130,12 @@ function assertAllowedNextcloudHost(rawUrl) {
         throw new Error('That address is not a valid Nextcloud host.');
     }
     if (isPrivateHostname(parsed.hostname) && !privateHostAllowed(parsed.hostname)) {
-        throw new Error(
+        // The code and host let a caller name the refusal without reading the text.
+        throw Object.assign(new Error(
             'That Nextcloud URL points to a private or local network address. '
             + 'If this is a self-hosted install on your own network, list that host in '
             + 'NEXTCLOUD_ALLOW_PRIVATE_HOSTS on the server (or set NEXTCLOUD_ALLOW_PRIVATE_HOSTS=1) to allow it.'
-        );
+        ), { code: PRIVATE_HOST_REFUSED, host: bareHost(parsed.hostname) });
     }
     return parsed;
 }
@@ -338,4 +342,5 @@ module.exports = {
     nextcloudOAuthUrl,
     makePrivateModeDispatcher,
     MAX_URL_LENGTH,
+    PRIVATE_HOST_REFUSED,
 };

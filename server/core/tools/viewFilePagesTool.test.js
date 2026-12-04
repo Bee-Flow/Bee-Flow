@@ -199,3 +199,15 @@ test('a PDF made twice in one turn (same name and number, new bytes): the look s
     assert.deepStrictEqual(s.reads, ['users/u1/documents/second.pdf']);
     assert.deepStrictEqual(s.pictures[0].meta, { file: { name: 'Offer (new layout).pdf', storageKey: 'users/u1/documents/second.pdf' } });
 });
+
+test('a failure reads in the person\'s language in its first sentence; what the model is told stays behind it', async () => {
+    const fixture = await quotePdf();
+    const s = setup(fixture.bytes);
+    s.ctx.chatFiles = [{ name: 'Offer.docx', kind: 'document', state: 'readable', storageKey: 'users/u1/uploads/offer.docx', format: 'docx' }];
+    s.deps.personWords = { locale: async () => 'nl-NL', getStrings: async () => ({ 'file_pages.no_renderer': 'Pagina\'s van Word-, Excel- en PowerPoint-bestanden kunnen op deze server niet worden getekend.' }) };
+    const out = /** @type {any} */ (await executeViewFilePages({ pages: '1' }, s.ctx, s.deps));
+    assert.ok(out.error.startsWith('Pagina\'s van Word-, Excel- en PowerPoint-bestanden kunnen op deze server niet worden getekend. Use office_inspect'), out.error);
+    assert.ok(out.error.endsWith(SAY_ONCE));
+    s.deps.personWords = { locale: async () => 'en', getStrings: async () => ({}) };
+    assert.deepStrictEqual(await executeViewFilePages({ pages: '1' }, s.ctx, s.deps), { error: `${NO_OFFICE_RENDERER} ${SAY_ONCE}` });
+});

@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import type { NextFunction, Request, RequestHandler, Response, Router } from 'express';
 import { adminDisconnectAll, adminSave, adminView } from '../core/documents/drives/driveAdmin.mts';
 import { adminBrowse, type AdminBrowseQuery } from '../core/documents/drives/driveAdminBrowse.mts';
-import { pickerQueryFields, retryAfterOnError } from './driveConnections.mts';
+import { operatorDetailOnError, pickerQueryFields, retryAfterOnError } from './driveConnections.mts';
 import { defaultDriveDeps, type DriveDeps } from '../core/documents/drives/driveDeps.mts';
 import { drivesEnabled } from '../core/documents/drives/driveLimits.mts';
 import { ProviderPolicyBody, type DriveProvider, type ProviderPolicyInput } from '../core/documents/drives/drivePolicy.mts';
@@ -101,6 +101,7 @@ export function makeOrgDrivePolicyRouter(deps: OrgDrivePolicyRouterDeps = {}): R
     });
 
     router.use(retryAfterOnError);
+    router.use(operatorDetailOnError);
     return router;
 }
 

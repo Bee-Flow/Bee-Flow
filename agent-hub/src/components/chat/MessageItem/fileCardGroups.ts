@@ -19,8 +19,23 @@ const identityOf = (f: GeneratedFile): string => (f.documentId ? `doc:${f.docume
 
 const versionOf = (f: GeneratedFile): number => (typeof f.officeOf?.version === 'number' ? f.officeOf.version : -1);
 
+/** A card with nothing on it but a name: nothing to open, download or count. */
+const bare = (f: GeneratedFile): boolean => !f.url && !f.documentId && !f.webUrl && typeof f.officeOf?.version !== 'number';
+
+const namesOf = (f: GeneratedFile): string[] => [f.name, f.officeOf?.name].filter((n): n is string => !!n).map((n) => n.toLowerCase());
+
+/** A bare card of a file that has a real card in the same answer is that file once more: it is left out. */
+function withoutBareTwins(groups: FileCardGroup[]): FileCardGroup[] {
+    const real = new Set(groups.filter((g) => !bare(g.file)).flatMap((g) => namesOf(g.file)));
+    return groups.filter((g) => !bare(g.file) || !namesOf(g.file).some((n) => real.has(n)));
+}
+
 /** The cards grouped by file, in the order each file first appears, each showing its newest card; a show_file card is none. */
 export function groupFileCards(files: readonly GeneratedFile[]): FileCardGroup[] {
+    return withoutBareTwins(groupedCards(files));
+}
+
+function groupedCards(files: readonly GeneratedFile[]): FileCardGroup[] {
     const groups = new Map<string, { file: GeneratedFile; seen: Set<number> }>();
     for (const f of files) {
         if (!f || isShowFileCard(f)) continue;

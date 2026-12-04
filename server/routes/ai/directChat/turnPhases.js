@@ -70,14 +70,17 @@ function officeFormats(turn, userId) {
 /**
  * The earlier files of this conversation, the tools that read them back and
  * the list of them in the volatile system block (core/documents/chatFiles.mts,
- * chatFilesPrompt.mts). Only on demand, and only when there is a file.
- * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, incognito?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * chatFilesPrompt.mts). Only on demand, and only when there is a file. A file
+ * from Documents is there at its current version (`turn.libraryCurrent`,
+ * core/documents/libraryChatFiles.mts).
+ * @param {{ resolvedHistory: unknown, libraryCurrent?: ReadonlyMap<string, import('../../../core/documents/libraryChatFiles.mts').LibraryCurrent> | null, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, incognito?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
  * @param {string} userId
  */
 function offerChatFiles(turn, userId) {
     const { collectChatFiles, viewImageTool, chatFileTools } = require('../../../core/documents/chatFiles.mts');
     const { filesManifest } = require('../../../core/documents/chatFilesPrompt.mts');
-    turn.chatFiles = collectChatFiles(turn.resolvedHistory, userId);
+    const { withCurrentLibraryVersions } = require('../../../core/documents/libraryChatFiles.mts');
+    turn.chatFiles = withCurrentLibraryVersions(collectChatFiles(turn.resolvedHistory, userId), turn.libraryCurrent, userId);
     if (!turn.filesOnDemand || !Array.isArray(turn.directChatTools)) return;
     const vision = !!(turn.adapter?.supportsVision && turn.modelId && turn.adapter.supportsVision(turn.modelId));
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
@@ -175,6 +178,7 @@ async function runSetupPhases(turn, body) {
         sidePanelDocument, history: turn.resolvedHistory, message,
     });
     noteMadeDocuments(turn);
+    turn.libraryCurrent = await require('../../../core/documents/libraryChatFiles.mts').currentLibraryVersions(turn.resolvedHistory, userId);
     offerChatFiles(turn, userId);
     announceChatSources(turn, userId);
 

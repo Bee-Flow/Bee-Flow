@@ -44,6 +44,12 @@ test('the sweep deletes drafts older than the set hours and keeps the rest; 0 ho
     assert.equal(await D.sweepStaleChatDrafts({ storage, index, now, env: {} }), 1);
     assert.deepEqual(deleted, [old]);
     assert.deepEqual(rows.get('ann'), [fresh]);
+    // With previews: the swept draft's previews go with it.
+    rows.set('ann', [old]);
+    const removed = [];
+    const previews = { hash: async (key) => `hash-of-${key}`, remove: async (userId, hash) => { removed.push([userId, hash]); } };
+    assert.equal(await D.sweepStaleChatDrafts({ storage, index, now, env: {}, previews }), 1);
+    assert.deepEqual(removed, [['ann', `hash-of-${old}`]]);
 });
 
 test('the index in config rows: added oldest first, the oldest past the limit handed back, an empty row removed', async () => {

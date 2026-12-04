@@ -18,11 +18,13 @@ export interface VersionPopoverProps extends Omit<VersionTimelineProps, 'standal
     testId?: string;
 }
 
-/** The neutral "5 versions" look: a thin border, the normal text colour, no fill. */
-export const VERSION_BADGE = cx(
+/** The neutral "5 versions" look: a thin border, the normal text colour, no fill (here without its touch height). */
+const VERSION_BADGE_LOOK = cx(
     'inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--ui-border-strong)] px-2 leading-5 text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]',
-    'pointer-coarse:min-h-[var(--ui-height-control-touch)]', TEXT_XS, FOCUS_RING,
+    TEXT_XS, FOCUS_RING,
 );
+/** The same badge, as tall as a touch target on a touch screen. */
+export const VERSION_BADGE = cx(VERSION_BADGE_LOOK, 'pointer-coarse:min-h-[var(--ui-height-control-touch)]');
 
 export default function VersionPopover({ children, label, className = VERSION_BADGE, testId, onOpen, ...timeline }: VersionPopoverProps) {
     const { t } = useTranslation();

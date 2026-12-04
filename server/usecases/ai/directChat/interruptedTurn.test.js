@@ -52,11 +52,11 @@ test('persists user + assistant rows when a side effect ran', () => {
     assert.strictEqual(assistantSave.role, 'assistant');
     assert.strictEqual(assistantSave.interrupted, true);
     assert.strictEqual(assistantSave.toolHistory, toolHistory);
-    assert.match(assistantSave.content, /ALREADY completed and MUST NOT be repeated/);
-    assert.match(assistantSave.content, /youtrack_create_issue/);
-    assert.match(assistantSave.content, /PROJ-42/);
-    assert.match(assistantSave.content, /API error: stream died/);
-    assert.ok(!assistantSave.content.includes('youtrack_search_issues'), 'read-only calls stay out of the note');
+    assert.match(assistantSave.modelNote, /ALREADY completed and MUST NOT be repeated/);
+    assert.match(assistantSave.modelNote, /youtrack_create_issue/);
+    assert.match(assistantSave.modelNote, /PROJ-42/);
+    assert.match(assistantSave.modelNote, /API error: stream died/);
+    assert.ok(!assistantSave.modelNote.includes('youtrack_search_issues'), 'read-only calls stay out of the note');
 });
 
 test('does not mutate baseMessages and tolerates a null base', () => {
@@ -99,7 +99,7 @@ test('long args are truncated in the note', () => {
         toolHistory: [{ name: 'youtrack_create_issue', args: { description: 'a'.repeat(500) }, status: 'done', resultPreview: 'ok' }],
         errorNote: 'e',
     });
-    const line = msgs[1].content.split('\n')[1];
+    const line = msgs[1].modelNote.split('\n')[1];
     assert.ok(line.length < 450, `note line stays compact (${line.length} chars)`);
 });
 
@@ -115,6 +115,52 @@ test('an overtaken interrupted turn is placed after the message it was asked on'
         errorNote: 'stream died',
         anchorId: 'r1',
     });
-    assert.deepStrictEqual(msgs.map(m => m.content.slice(0, 16)), ['earlier', 'create the issue', msgs[2].content.slice(0, 16), 'asked later, fin']);
+    assert.deepStrictEqual(msgs.map(m => String(m.content).slice(0, 16)), ['earlier', 'create the issue', String(msgs[2].content).slice(0, 16), 'asked later, fin']);
     assert.strictEqual(msgs[2].role, 'assistant');
+});
+
+test('the person sees a calm line and the files the turn made; the note for the model is kept apart', () => {
+    const card = { name: 'Deck.pptx', kind: 'powerpoint', officeOf: { name: 'Deck.pptx', version: 6, storageKey: 'users/u1/library/d/v6.pptx' } };
+    const msgs = buildInterruptedTurnMessages({
+        baseMessages: [],
+        tokenizedMessage: 'make the title bigger',
+        toolHistory: [{ name: 'office_edit', args: { operations: [{ op: 'format_text' }] }, status: 'done', resultPreview: '{"version":6,"url":"/api/studio-documents/x/file/download?version=6"}' }],
+        errorNote: 'Error: Connection error.',
+        visibleLine: 'De wijziging staat klaar als versie 6; daarna viel de verbinding weg.',
+        partialContent: 'Ik maak de titel groter.',
+        files: [card],
+    });
+    const row = msgs[1];
+    assert.strictEqual(row.content, 'Ik maak de titel groter.\n\nDe wijziging staat klaar als versie 6; daarna viel de verbinding weg.');
+    assert.ok(!row.content.includes('MUST NOT'), 'no note for the model in what the person reads');
+    assert.ok(!row.content.includes('/api/'), 'no address in what the person reads');
+    assert.match(row.modelNote, /office_edit/);
+    assert.deepStrictEqual(row.files, [card]);
+});
+
+test('the calm line names the new version and why the answer stopped, in the person\'s words', async () => {
+    const { interruptedLine } = require('./interruptedTurn');
+    const asked = [];
+    const translate = async (locale, key, vars) => { asked.push({ locale, key, vars }); return `${key}:${JSON.stringify(vars)}`; };
+    const lost = Object.assign(new Error('Connection error.'), { name: 'APIConnectionError' });
+    const card = { name: 'Deck.pptx', officeOf: { name: 'Deck.pptx', version: 6 } };
+    assert.strictEqual(await interruptedLine({ files: [{ name: 'a.png' }, card], error: lost, locale: 'nl', translate }), 'chat_interrupted.version_ready_connection:{"version":6}');
+    assert.strictEqual(await interruptedLine({ files: [card], error: new Error('bad gateway'), locale: 'nl', translate }), 'chat_interrupted.version_ready:{"version":6}');
+    assert.strictEqual(await interruptedLine({ files: [], error: lost, locale: 'nl', translate }), 'chat_interrupted.steps_done_connection:{}');
+    assert.strictEqual(await interruptedLine({ files: null, error: null, locale: 'nl', translate }), 'chat_interrupted.steps_done:{}');
+    assert.ok(asked.every((a) => a.locale === 'nl'));
+});
+
+test('what the person is shown of a stored conversation: never a note for the model, also of an answer stored before the split', async () => {
+    const { shownMessages } = require('./interruptedTurn');
+    const translate = async (_l, key) => `<${key}>`;
+    const legacy = { role: 'assistant', interrupted: true, content: '[The response was interrupted by an error, but these actions had ALREADY completed and MUST NOT be repeated:\n - office_edit({}) → {"url":"/api/x"}\nError: Connection error.]' };
+    const current = { role: 'assistant', interrupted: true, content: 'De wijziging staat klaar als versie 6; daarna viel de verbinding weg.', modelNote: '[The response was interrupted …]' };
+    const plain = { role: 'assistant', content: 'Hallo' };
+    const shown = await shownMessages([plain, legacy, current], { locale: 'nl', translate });
+    assert.deepStrictEqual(shown[0], plain);
+    assert.strictEqual(shown[1].content, '<chat_interrupted.steps_done_connection>');
+    assert.strictEqual(shown[2].content, current.content);
+    assert.ok(shown.every((m) => !('modelNote' in m)));
+    assert.ok(!JSON.stringify(shown).includes('MUST NOT'));
 });

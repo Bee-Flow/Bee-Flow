@@ -54,7 +54,7 @@ function listsNotebooks(options) {
  * notebook row answers too, already bound by the caller. `archived` is the
  * Archived view: the reader's own archived notebooks only, as for documents.
  *
- * @param {{ query?: string, folder?: string|null, folderSet?: boolean, category?: string, visibility?: string, archived?: boolean }} bound
+ * @param {{ query?: string, folder?: string|null, folderSet?: boolean, category?: string, visibility?: string, archived?: boolean, place?: string }} bound
  * @returns {string}
  */
 function notebookBranchSql(bound) {
@@ -70,6 +70,7 @@ function notebookBranchSql(bound) {
     if (bound.query) where.push(`(n.name ILIKE ${bound.query} OR n.description ILIKE ${bound.query})`);
     if (bound.folderSet) where.push(bound.folder ? `n.folder_id = ${bound.folder}` : 'n.folder_id IS NULL');
     if (bound.category) where.push(`COALESCE(n.categories, '[]'::jsonb) @> ${bound.category}::jsonb`);
+    where.push(...require('./document/libraryPlace.mts').placeClauses('n', bound.place));
     return `SELECT n.id, n.user_id, n.name, '${NOTEBOOK_DOC_TYPE}'::text AS doc_type, COALESCE(n.description, '') AS description,
             'document'::text AS kind, ${visibility}::text AS visibility, n.folder_id, COALESCE(n.categories, '[]'::jsonb) AS categories,
             NULL::text AS version_id, 0 AS html_size, n.project_id, n.last_edited_by AS updated_by, n.archived,

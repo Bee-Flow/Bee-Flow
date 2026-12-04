@@ -3840,6 +3840,31 @@ declare namespace DbRow {
         updated_at: Date;
         user_id: string;
     }
+    /** Row of `studio_document_file_versions`. */
+    interface StudioDocumentFileVersions {
+        content_key: string;
+        created_at: Date;
+        created_by: string | null;
+        document_id: string;
+        format: string;
+        id: string;
+        meta: Json | null;
+        size: string;
+        storage_key: string;
+        version: number;
+    }
+    /** Row of `studio_document_files`. */
+    interface StudioDocumentFiles {
+        created_at: Date;
+        current_version: number;
+        document_id: string;
+        file_key: string | null;
+        format: string;
+        id: string;
+        origin: Json | null;
+        origin_key: string | null;
+        title: string;
+    }
     /** Row of `studio_document_folders`. */
     interface StudioDocumentFolders {
         id: string;
@@ -3876,11 +3901,13 @@ declare namespace DbRow {
         baseline_version_id: string | null;
         body_html: string;
         categories: Json;
+        copy_of: string | null;
         created_at: Date;
         css: string;
         description: string | null;
         doc_type: string;
         folder_id: string | null;
+        hidden_from_list: boolean;
         id: string;
         kind: string;
         name: string;

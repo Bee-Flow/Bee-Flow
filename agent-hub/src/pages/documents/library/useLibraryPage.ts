@@ -30,7 +30,8 @@ export function useLibraryPage(user: unknown, onList = true) {
     // Templates follow the language on screen, not the stored preference.
     const locale = readingLocale(preferred, strings, ['documents.new.title']);
     const f = useLibraryFilters(onList);
-    const list = useLibrary(f.filters);
+    // The Documents tab reads its own list (overview/useOverviewData); this one is the Templates tab's.
+    const list = useLibrary(f.filters, f.kind !== 'document');
     const folders = useFolders();
     const actions = useLibraryActions();
     const me = useSessionUser(true);

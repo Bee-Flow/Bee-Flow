@@ -359,8 +359,8 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
 
             {!isUser && <StoppedNote msg={msg} allMessages={p.allMessages} onContinue={p.onContinue} />}
 
-            {/* Action Buttons + Timestamp row */}
-            {!isUser && !msg.isStreaming && !msg.isError && (
+            {/* Action Buttons + Timestamp row; none under a line the app wrote (a file put into the chat, a version restored): no AI answered there */}
+            {!isUser && !msg.isStreaming && !msg.isError && !msg.fileOpen && !msg.fileRestore && (
                 <MessageActionsRow
                     msg={msg}
                     idx={idx}

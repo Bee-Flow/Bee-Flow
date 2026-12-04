@@ -1,6 +1,6 @@
 // The file panel beside the chat: a person's PDF or Office file in its real layout, one version at
 // a time, where they select something and ask the AI to change it. Versions come from the chat's
-// own messages (fileVersions.ts); the picture, the hit map and a workbook's grid from
+// own messages (fileVersions.ts), and for a file of Documents from the library as well (libraryLine.ts); the picture, the hit map and a workbook's grid from
 // /api/file-previews (api/queries/filePreviews.ts). How a file is shown depends on its kind
 // (panelModeOf): a presentation's objects, a Word file's or a PDF's text (and a PDF's areas), a
 // workbook's cells. A new version of the file arrives with the refs it changed, which are outlined
@@ -8,6 +8,7 @@
 // shown from its own bytes (LocalFilePanel) until the message is sent.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
 import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -21,10 +22,12 @@ import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './
 import type { PagesPlace, PagesScroll } from './FilePages';
 import SheetPanel from './grid/SheetPanel';
 import LocalFilePanel from './LocalFilePanel';
+import PicturePanel from './PicturePanel';
 import usePanelFocus from './usePanelFocus';
 import useAskInChat from './useAskInChat';
 import useChangeFlash, { NO_REFS } from './useChangeFlash';
 import type { SelectedItem } from './fileSelection';
+import { LibraryLineContext, useLibraryLine } from './libraryLine';
 
 
 interface SideFilePanelProps {
@@ -35,6 +38,18 @@ interface SideFilePanelProps {
     onRestored?: (message: Record<string, unknown>) => void;
     fullScreen?: boolean;
     openPdf?: OpenPdf;
+    /** Shown outside the chat (Documents): nothing is selected or restored here, and `toolbar` sits under the bar. */
+    readOnly?: boolean;
+    toolbar?: ReactNode;
+    /** A file of the Documents library: where a version downloads from, and (for whoever may change it) its restore. */
+    library?: LibraryFileHooks;
+}
+
+export interface LibraryFileHooks {
+    /** The library file shown (Documents' own panel): the version label lists its versions, as beside the chat. */
+    documentId?: string;
+    downloadUrl: (version: number) => string;
+    restore?: (version: number) => Promise<unknown>;
 }
 
 function previewOf(query: ReturnType<typeof useFilePreview>, shown: FileVersion | null): PreviewView {
@@ -63,28 +78,54 @@ function useShownVersion(file: SideFileTarget | null, messages: readonly unknown
     return { name, versions, latest, shown, isLatest: !!shown && shown === latest };
 }
 
-/** "Version 1 restored as version 4.", from the row the restore put in the chat. */
-function restoredText(message: Record<string, unknown>, t: TranslateFn): string | null {
-    const info = message.fileRestore as { from?: unknown; version?: unknown } | undefined;
-    if (typeof info?.from !== 'number' || typeof info.version !== 'number') return null;
-    return t('chat_file_panel.restored_toast', 'Version {from} restored as version {version}.', { from: info.from, version: info.version });
+/** "Version 1 restored as version 4." */
+function restoredText(done: Restored, t: TranslateFn): string | null {
+    if (!done.version) return null;
+    return t('chat_file_panel.restored_toast', 'Version {from} restored as version {version}.', { from: done.from, version: done.version });
 }
 
-/** "Restore this version": the server stores it as the newest and puts it in the chat; a toast says it is done. */
-function useRestore(shown: FileVersion | null, conversationId: string | null, onDone: (message: Record<string, unknown>) => void) {
+/** What a restore made: the row it put in the chat (none in Documents), and the version it became. */
+interface Restored { message: Record<string, unknown>; from: number; version: number }
+
+/** Where a restore goes: Documents' own panel (`library`), a version the chat holds, or a version only Documents holds. */
+export interface RestoreRoute { conversationId: string | null; library?: LibraryFileHooks; libraryId: string | null; heldByChat: boolean }
+
+/**
+ * The restore itself. In Documents through the library's route. In the chat a version the chat holds through the
+ * chat (the next version of the file, a row in the chat); a version only Documents holds (a file put into the chat
+ * at a later version) through the library's route, after which the file's new version is put into the chat.
+ */
+export async function restoreVia(shown: FileVersion, route: RestoreRoute): Promise<Restored> {
+    const from = shown.version;
+    if (route.library?.restore) return { message: {}, from, version: Number(await route.library.restore(from)) || 0 };
+    if (!route.heldByChat && route.libraryId && route.conversationId) {
+        const version = await restoreLibraryFile(route.libraryId, from);
+        return { message: await putLibraryFileInChat(route.libraryId, route.conversationId), from, version };
+    }
+    const message = (await restoreFileVersion(shown.key, route.conversationId as string)).message;
+    const info = message.fileRestore as { version?: unknown } | undefined;
+    return { message, from, version: typeof info?.version === 'number' ? info.version : 0 };
+}
+
+/** Whether the chat itself holds this version of the file (else only Documents does). */
+const heldBy = (chatMessages: readonly unknown[], name: string, shown: FileVersion | null): boolean => !!shown && fileVersionsOf(chatMessages, name).some((v) => v.key === shown.key);
+
+function useRestore(shown: FileVersion | null, route: RestoreRoute, onDone: (message: Record<string, unknown>) => void) {
     const { t } = useTranslation();
+    const queryClient = useQueryClient();
     const [restoring, setRestoring] = useState(false);
     const [failed, setFailed] = useState(false);
     const [count, setCount] = useState(0);
     const restore = async () => {
-        if (!shown || !conversationId || restoring) return;
+        if (!shown || restoring || !(route.library?.restore || route.conversationId)) return;
         setRestoring(true);
         setFailed(false);
         try {
-            const { message } = await restoreFileVersion(shown.key, conversationId);
-            onDone(message);
+            const done = await restoreVia(shown, route);
+            onDone(done.message);
+            if (route.libraryId) void queryClient.invalidateQueries({ queryKey: ['studio-documents', 'file', route.libraryId] });
             setCount((n) => n + 1);
-            const said = restoredText(message, t);
+            const said = restoredText(done, t);
             if (said) toast.success(said);
         } catch {
             setFailed(true);
@@ -145,19 +186,48 @@ function useShownFile(mode: PanelMode | null, fileKey: string | null, shown: Fil
     return { view, map: map.data ?? null, visible };
 }
 
+/** The library file the panel's versions are: the chat's line of it, else Documents' own panel's file. */
+const libraryIdOf = (fromChat: string | null, library: LibraryFileHooks | undefined): string | null => fromChat ?? library?.documentId ?? null;
+
+/** The chat's cards learn which file and version the panel shows (the one on screen says "Open on the right"). */
+function useAnnounceShown(name: string, shown: FileVersion | null) {
+    const version = shown ? shown.version : null;
+    useEffect(() => {
+        setShownFile(name ? { name, version } : null);
+    }, [name, version]);
+    useEffect(() => () => setShownFile(null), []);
+}
+
 /** A Word file's changed paragraphs with their text, so they are found on its pages and outlined. */
 function useFlashParagraphs(mode: PanelMode | null, latestKey: string | null, flash: readonly string[]) {
     return useWordParagraphs(mode === 'words' ? latestKey : null, flash).data;
 }
 
 export default function SideFilePanel(props: SideFilePanelProps) {
+    const picture = props.state.file?.picture;
+    if (picture) return <PicturePanel state={props.state} name={props.state.file?.name ?? ''} versions={[1]} shown={null} src={picture} toolbar={props.toolbar} fullScreen={props.fullScreen} />;
     const local = props.state.file?.local;
     if (local) return <LocalFilePanel state={props.state} blob={local} fullScreen={props.fullScreen} openPdf={props.openPdf} />;
     return <SentFilePanel {...props} />;
 }
 
-function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf }: SideFilePanelProps) {
-    const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, messages);
+/** Where the shown version downloads from: a library file's own route, else the stored file. */
+function downloadUrlOf(fileKey: string | null, shown: FileVersion | null, library?: LibraryFileHooks): string | null {
+    if (!fileKey || !shown) return null;
+    return library ? library.downloadUrl(shown.version) : resolveUrl(storageFileUrl(fileKey)) || null;
+}
+
+/** Whether the shown version takes a selection: the newest, in the chat, where the file's kind allows it. */
+function canSelect(readOnly: boolean | undefined, isLatest: boolean, mode: PanelMode | null, map: HitMapLike | null): boolean {
+    if (readOnly || !isLatest) return false;
+    return mode === 'objects' ? map?.selectable === true : mode !== null;
+}
+
+interface HitMapLike { selectable?: boolean }
+
+function SentFilePanel({ state, messages: chatMessages, conversationId, onRestored, fullScreen = false, openPdf, readOnly, toolbar, library }: SideFilePanelProps) {
+    const line = useLibraryLine(chatMessages, state.file?.name ?? '');
+    const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, line.messages);
     const focus = usePanelFocus(state);
     const mode = panelModeOf(name);
     const fileKey = shown ? shown.key : null;
@@ -166,16 +236,13 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
     const flash = useChangeFlash(shown, state.file, file.visible);
     const flashParagraphs = useFlashParagraphs(mode, isLatest ? fileKey : null, flash);
     const queryClient = useQueryClient();
-    const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); });
+    const restore = useRestore(shown, { conversationId, library, libraryId: line.documentId, heldByChat: heldBy(chatMessages, name, shown) }, (message) => { onRestored?.(message); state.showVersion(null); });
     const scroll = useScrollMemory(name);
     const [pageCount, setPageCount] = useState(0);
     // The one-time hint, kept per person in this browser.
     const [hintSeen, setHintSeen] = useStoredSwitch('fileViewerHintSeen');
 
-    useEffect(() => {
-        setShownFile(name || null);
-        return () => setShownFile(null);
-    }, [name]);
+    useAnnounceShown(name, shown);
 
     const ask = useAskInChat(state, fullScreen);
 
@@ -187,14 +254,15 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
     const retry = () => {
         if (fileKey) void queryClient.resetQueries({ queryKey: mode === 'grid' ? ['file-preview', 'grid', fileKey] : filePreviewKeys.pdf(fileKey) });
     };
-    const downloadUrl = fileKey ? resolveUrl(storageFileUrl(fileKey)) || null : null;
-    const selectable = isLatest && (mode === 'objects' ? file.map?.selectable === true : mode !== null);
+    const downloadUrl = downloadUrlOf(fileKey, shown, library);
+    const selectable = canSelect(readOnly, isLatest, mode, file.map);
     const shownFlash = isLatest ? flash : NO_REFS;
     const grid = gridOf({
         mode, fileKey, sheet, onSheet: setSheet, selected, flash: shownFlash, selectable, select, ask: () => ask(), fullScreen,
         states: { loading: <Preparing shownKey={fileKey} />, unavailable: <NoPreview downloadUrl={downloadUrl} name={name} />, failed: <Failed onRetry={retry} /> },
     });
     return (
+        <LibraryLineContext.Provider value={libraryIdOf(line.documentId, library)}>
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
             versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
@@ -202,7 +270,8 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
-            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)}
+            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} readOnly={readOnly} toolbar={toolbar} canRestore={!!library?.restore}
         />
+        </LibraryLineContext.Provider>
     );
 }

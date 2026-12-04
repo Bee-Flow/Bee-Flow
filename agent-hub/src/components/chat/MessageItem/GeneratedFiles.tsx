@@ -13,7 +13,7 @@ import type { ChatMessage } from './messageTypes';
 function FileCardFor({ group, newest, loadDeckHtml }: { group: FileCardGroup; newest: number | null; loadDeckHtml?: LoadDeckHtml }) {
     const { file } = group;
     const kind = fileKind(file);
-    if (kind === 'presentation' && file.documentId) return <DeckSlidesCard file={file} loadHtml={loadDeckHtml} />;
+    if (kind === 'presentation' && file.documentId) return <DeckSlidesCard file={file} loadHtml={loadDeckHtml} newest={newest} />;
     if (kind === 'pdf' && file.documentId) return <PdfPagesCard file={file} />;
     return <FileCardRow file={file} changes={group.versions} newest={newest} />;
 }

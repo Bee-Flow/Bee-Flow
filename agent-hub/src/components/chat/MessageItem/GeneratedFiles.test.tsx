@@ -32,12 +32,12 @@ describe('GeneratedFiles', () => {
         const { container } = render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
             { kind: 'word', name: 'Offerte-Acme.docx', size: 12288, url: '/api/storage/file/users/u1/documents/x_Offerte-Acme.docx', source: 'create_word_document' },
         ] })} />);
-        expect(screen.getByText('Offerte-Acme.docx')).toBeTruthy();
+        expect(screen.getByTitle('Offerte-Acme.docx')).toBeTruthy();
         expect(container.querySelector('[data-file-kind]')!.getAttribute('data-file-kind')).toBe('word');
         expect(screen.getByText('Download').closest('a')!.getAttribute('href')).toMatch(/\/documents\/x_Offerte-Acme\.docx\?name=Offerte-Acme\.docx$/);
     });
 
-    it('a long name wraps to a second line before it is cut (narrow chat column, large zoom)', () => {
+    it('a long name stays on one line, cut in the middle so its end and extension stay in sight (narrow chat column, large zoom)', () => {
         const name = 'Geschiedenis-van-de-kunstmatige-intelligentie-2026.pptx';
         render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
             { kind: 'presentation', name, url: `/api/storage/file/users/u1/documents/x_${name}`, source: 'create_presentation' },
@@ -45,8 +45,8 @@ describe('GeneratedFiles', () => {
         ] })} />);
         for (const shown of [name, `${name}.pdf`]) {
             const el = screen.getByTitle(shown);
-            expect(el).toHaveClass('line-clamp-2');
-            expect(el).not.toHaveClass('truncate');
+            expect(el).not.toHaveClass('line-clamp-2');
+            expect(el.lastElementChild?.lastElementChild?.textContent).toBe(shown.slice(-(shown.length - shown.lastIndexOf('.') + 4)));
         }
     });
 
@@ -122,13 +122,13 @@ describe('GeneratedFiles', () => {
             expect(container.querySelector('[data-testid="generated-files"]')).toBeNull();
             unmount();
             render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [...files(2), shown] })} />);
-            expect(screen.getAllByText('Brief-netjes.docx')).toHaveLength(1);
+            expect(screen.getAllByTitle('Brief-netjes.docx')).toHaveLength(1);
             expect(screen.queryByText(/Version 3/)).toBeNull();
         });
 
         it('shows the newest version once, with its version and how many changes went into it', () => {
             render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2, 3, 4, 5) })} />);
-            expect(screen.getAllByText('Brief-netjes.docx')).toHaveLength(1);
+            expect(screen.getAllByTitle('Brief-netjes.docx')).toHaveLength(1);
             expect(screen.getByTestId('file-version-badge')).toHaveTextContent(/^Version 5$/);
             expect(screen.getByText('4 changes in this answer')).toBeTruthy();
             expect(screen.getAllByText('Download')).toHaveLength(1);
@@ -164,20 +164,21 @@ describe('GeneratedFiles', () => {
             link.addEventListener('click', (e) => e.preventDefault());
             expect(link.getAttribute('download')).toBe('Brief-netjes.docx');
             await user.click(link);
-            expect(toasts).toEqual(['Downloaded: Brief-netjes.docx']);
+            // The toast names the version, as the panel's Download does.
+            expect(toasts).toEqual(['Downloading version 3 of Brief-netjes.docx']);
             window.removeEventListener('beeflow:toast', listen);
         });
 
         it('the Open and Download of a card are real buttons and links with names in the person\'s language', () => {
             render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2) })} />);
-            expect(screen.getByRole('button', { name: 'Open Brief-netjes.docx beside the chat' })).toBeTruthy();
+            expect(screen.getByRole('button', { name: 'Open: Brief-netjes.docx' })).toBeTruthy();
             expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy();
         });
 
         it('while the panel shows the file, the newest card says "Open on the right"; an older card stays its quiet line', () => {
             const first = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2) });
             const later = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(3) });
-            setShownFile('Brief-netjes.docx');
+            setShownFile({ name: 'Brief-netjes.docx', version: 3 });
             try {
                 const { unmount } = render(<GeneratedFiles msg={later} allMessages={[first, later]} />);
                 expect(screen.getByTestId('generated-file-shown').textContent).toBe('Open on the right');
@@ -185,6 +186,20 @@ describe('GeneratedFiles', () => {
                 render(<GeneratedFiles msg={first} allMessages={[first, later]} />);
                 expect(screen.queryByTestId('generated-file-shown')).toBeNull();
                 expect(screen.getByTestId('generated-file-older')).toBeTruthy();
+            } finally { setShownFile(null); }
+        });
+
+        it('a card of another version than the panel shows keeps its Open: only the version on the right says so', () => {
+            const card = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(7) });
+            setShownFile({ name: 'Brief-netjes.docx', version: 8 });
+            try {
+                const { unmount } = render(<GeneratedFiles msg={card} />);
+                expect(screen.queryByTestId('generated-file-shown')).toBeNull();
+                expect(screen.getByRole('button', { name: 'Open: Brief-netjes.docx' })).toBeTruthy();
+                unmount();
+                setShownFile({ name: 'Brief-netjes.docx', version: 7 });
+                render(<GeneratedFiles msg={card} />);
+                expect(screen.getByTestId('generated-file-shown')).toBeTruthy();
             } finally { setShownFile(null); }
         });
     });

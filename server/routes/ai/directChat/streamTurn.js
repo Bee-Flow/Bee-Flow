@@ -15,7 +15,7 @@
  */
 
 /** @typedef {ReturnType<typeof import('./turnState').createTurnState>} Turn */
-/** @typedef {(reason: string) => Promise<void>} InterruptedTurnPersister */
+/** @typedef {(reason: string, error?: unknown) => Promise<string | null>} InterruptedTurnPersister */
 const express = require('express');
 const log = require('../../../telemetry/log');
 const router = express.Router();
@@ -27,6 +27,7 @@ const orgHealth = require('../../../services/orgHealth');
 const { encryptionOpts, emitThreadEvent } = require('./shared');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
 const { openSse } = require('../../../core/http/sseHelpers');
+const { browserZone } = require('../../../core/llm/clock');
 
 // requireAuth is the canonical gate from auth/permissions (verifies the
 // user still exists in the DB, cached 5s, and destroys deleted-user sessions).
@@ -48,6 +49,7 @@ const { prepareToolLoop } = require('./toolLoopSetup');
 const { runToolLoop } = require('./toolLoopRounds');
 const { toFriendlyTurnError } = require('../../../usecases/ai/directChat/turnErrors');
 const { finalizeDirectChatTurn } = require('./finalizeTurn');
+const { endWithCalmLine } = require('../../../usecases/ai/directChat/interruptedTurn');
 const { finishTurnLogs, failTurnLogs } = require('../../../core/kb/queryLog/hook.mts');
 const { validate } = require('../../../core/http/validate');
 // Typed, not closed: see the header of ./turnSchema.js.
@@ -71,15 +73,16 @@ const TITLE_HOLD_MS = 15_000;
  */
 function makeInterruptedTurnPersister(turn) {
     const { req, userId } = turn;
-    /** @param {string} reason */
-    return async (reason) => {
-        // Incognito: there is no conversation to record it in, and none is made for it.
-        if (turn.incognito) return;
+    /** @param {string} reason @param {unknown} [error] */
+    return async (reason, error) => {
         try {
-            const { buildInterruptedTurnMessages } = require('../../../usecases/ai/directChat/interruptedTurn');
+            const { buildInterruptedTurnMessages, interruptedLine } = require('../../../usecases/ai/directChat/interruptedTurn');
             const { turnAnchorId } = require('../../../usecases/ai/directChat/finalizeRows');
             const { placeTurnRows } = require('../../../core/conversation/historyMerge');
+            const { personLocale } = require('../../../i18n/personLocale.mts');
+            const { translate } = require('../../../i18n/translate');
             const anchorId = turnAnchorId(turn);
+            const visibleLine = await interruptedLine({ files: turn.generatedFiles, error, locale: await personLocale(req, userId), translate });
             // This turn's own two rows (null: nothing side-effecting ran).
             const rows = buildInterruptedTurnMessages({
                 baseMessages: [],
@@ -87,17 +90,24 @@ function makeInterruptedTurnPersister(turn) {
                 persistedAttachments: turn.persistedAttachments,
                 toolHistory: turn.collectedToolHistory,
                 errorNote: reason,
+                visibleLine,
+                partialContent: turn.fullContent,
+                files: turn.generatedFiles,
             });
-            if (!rows) return;
+            if (!rows) return null;
+            // Incognito: there is no conversation to record it in, and none is made for it.
+            if (turn.incognito) return visibleLine;
             // Saved under the row lock like a finished turn
             // (finalizeTurn.persistTurn); the whole array only where that does
             // not apply. meta null → meta_json stays untouched. Not incognito
             // (returned above), so the attachment intake made the conversation.
-            if (anchorId !== null && await agentStore.placeDirectConversationTurn(/** @type {string} */ (turn.convId), { rows, anchorId, ...turn.turnMark }, userId, null, encryptionOpts(req))) return;
+            if (anchorId !== null && await agentStore.placeDirectConversationTurn(/** @type {string} */ (turn.convId), { rows, anchorId, ...turn.turnMark }, userId, null, encryptionOpts(req))) return visibleLine;
             const convNow = await agentStore.getDirectConversation(turn.convId, userId, encryptionOpts(req));
             await agentStore.updateDirectConversation(turn.convId, placeTurnRows(convNow?.messages || [], rows, anchorId), userId, null, encryptionOpts(req));
+            return visibleLine;
         } catch (e) {
             log.warn('[DirectChat] Interrupted-turn persistence failed:', /** @type {Error} */ (e).message);
+            return null;
         }
     };
 }
@@ -177,7 +187,9 @@ async function handleTurnError(error, { turn, clientAbort, persistInterruptedTur
     });
     const raw = String(error?.message || error || '');
     const friendly = toFriendlyTurnError(raw);
-    if (persistInterruptedTurn) await persistInterruptedTurn(friendly);
+    const line = persistInterruptedTurn ? await persistInterruptedTurn(friendly, error) : null;
+    // The work landed and only the answer was lost: the turn ends on one calm line, not on an error.
+    if (line && endWithCalmLine(turn, line)) return;
     try {
         if (!res.writableEnded) {
             send('error', { error: friendly, raw });
@@ -264,7 +276,8 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     const body = {
         message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
-        sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
+        // A browser on a machine set to UTC says nothing about its person's day (core/llm/clock.js browserZone).
+        sidePanelWebpage, sidePanelDocument, projectId, timezone: browserZone(timezone), requestSystemPrompt, activeSkillIds, requestReasoningEffort,
         requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito,
         // The composer's Image switch: true on, false off (no image tool then), null from a client without it.
         createImage: imageSwitchOf(createImage), browseWebEnabled, fileSelection,

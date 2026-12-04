@@ -9597,7 +9597,7 @@
   },
   "src/pages/documents/DocumentsPage.tsx": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/pages/documents/HouseStylePanel.tsx": {

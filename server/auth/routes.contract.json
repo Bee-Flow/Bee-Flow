@@ -2514,6 +2514,9 @@
     "GET /api/mcp-tokens": {
       "gate": "auth"
     },
+    "GET /api/me/files": {
+      "gate": "auth"
+    },
     "GET /api/me/notification-prefs": {
       "gate": "middleware",
       "via": "requireUser"
@@ -3298,6 +3301,12 @@
       "gate": "auth"
     },
     "GET /api/studio-documents/:id/export": {
+      "gate": "auth"
+    },
+    "GET /api/studio-documents/:id/file": {
+      "gate": "auth"
+    },
+    "GET /api/studio-documents/:id/file/download": {
       "gate": "auth"
     },
     "GET /api/studio-documents/:id/pdf": {
@@ -7030,6 +7039,18 @@
     "POST /api/studio-documents/:id/field-notes": {
       "gate": "auth"
     },
+    "POST /api/studio-documents/:id/file/chat": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/:id/file/convert": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/:id/file/restore": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/:id/file/versions": {
+      "gate": "auth"
+    },
     "POST /api/studio-documents/:id/insert-section": {
       "gate": "auth"
     },
@@ -7094,6 +7115,18 @@
     "POST /api/studio-documents/:id/versions/:ref/restore": {
       "gate": "handler",
       "via": "route,handler"
+    },
+    "POST /api/studio-documents/files": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/files/from-chat": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/files/new": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/files/new/abandon": {
+      "gate": "auth"
     },
     "POST /api/studio-documents/folders": {
       "gate": "auth"

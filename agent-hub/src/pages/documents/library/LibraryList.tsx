@@ -19,9 +19,6 @@ import { docTypeLook } from './docTypeLook';
 import LibraryGrid, { GridSkeleton } from './LibraryGrid';
 import { CategoryChips, KindLabel, useRowActions, useRowMeta, useRowMetaParts } from './libraryRowParts';
 
-// Shared with the template cards (TemplatesView), which import them from here.
-export { CategoryChips, useRowActions, useRowMeta } from './libraryRowParts';
-
 export interface LibraryListProps {
     rows: LibraryRow[];
     people: People;

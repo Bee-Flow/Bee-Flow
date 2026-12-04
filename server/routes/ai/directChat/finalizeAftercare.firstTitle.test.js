@@ -125,3 +125,18 @@ test('the title call gets the first exchange only, as quoted text', async () => 
     assert.ok(user.includes('<conversation>\nUser: Summarise our moving plan\nAssistant: Sure.\n</conversation>'), user);
     assert.ok(!user.includes('Second'), user);
 });
+
+test('a chat opened on a file is called after the file until a model title replaces it', async () => {
+    const h = harness();
+    const adapter = { chat: async () => ({ content: 'Brief netter opmaken' }) };
+    const { pendingTitle } = await scheduleTitle({
+        conv: { title: 'Brief-netjes.docx' }, moderationViolation: false, convId: 'c1', userId: 'u1', send: h.send,
+        savedMessages: [
+            { role: 'assistant', content: 'The file "Brief-netjes.docx" (version 4) from Documents is part of this conversation.', fileOpen: { documentId: 'd1', name: 'Brief-netjes.docx', version: 4, canEdit: true } },
+            { role: 'user', content: 'Maak de brief netter' }, { role: 'assistant', content: 'Klaar.' },
+        ],
+        tiers: {}, modelId: 'm', adapter, apiKey: 'k', apiUrl: '',
+    }, h.deps);
+    await pendingTitle;
+    assert.deepStrictEqual(h.titles, [['c1', 'Brief netter opmaken']]);
+});

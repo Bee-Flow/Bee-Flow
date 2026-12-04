@@ -19,6 +19,7 @@ import { initOpenObserve } from './telemetry/openobserve'
 import { queryClient } from './api/queryClient'
 import './index.css'
 import { ensureAppUtilities } from './styles/appUtilities'
+import { trackInputModality } from './utils/inputModality'
 
 // Nextcloud embed: the language it hands over (#ncLang=) first, as the deep link (?ncPath=) swaps the whole
 // address; both must run before anything reads the URL.
@@ -60,6 +61,9 @@ await ensureAppUtilities(
     () => Promise.all([import('./tailwind-utilities.css'), import('./themes.css'), import('./app.css')]),
     (e) => console.warn('[main] utilities stylesheet failed to load', e),
 );
+
+// The page knows whether the person works with the keyboard: the composer shows its focus only then.
+trackInputModality()
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>

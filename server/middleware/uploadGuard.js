@@ -297,11 +297,13 @@ function capLabel(maxBytes) {
 }
 
 /**
- * @param {{ maxBytes?: number, allow?: readonly string[], field?: string }} [opts]  `maxBytes` is the
- *   size cap (bytes), 413 when exceeded; `allow` the declared-MIME allowlist, 415 otherwise;
- *   `field` the multipart field name (default 'file')
+ * @param {{ maxBytes?: number, allow?: readonly string[], field?: string,
+ *   refuse?: (file: { originalname: string, mimetype: string }) => { status: number, code: string, error: string } | null }} [opts]
+ *   `maxBytes` is the size cap (bytes), 413 when exceeded; `allow` the declared-MIME allowlist, 415 otherwise;
+ *   `field` the multipart field name (default 'file'); `refuse` a route's own refusal of a file it never takes,
+ *   with its own sentence, asked before the allowlist (it can only refuse more, never let a file through)
  */
-function uploadGuard({ maxBytes = DEFAULT_MAX_BYTES, allow = DEFAULT_ALLOW, field = 'file' } = {}) {
+function uploadGuard({ maxBytes = DEFAULT_MAX_BYTES, allow = DEFAULT_ALLOW, field = 'file', refuse = undefined } = {}) {
     const allowSet = new Set(allow);
     const parseOne = multer({
         storage: multer.memoryStorage(),
@@ -326,6 +328,9 @@ function uploadGuard({ maxBytes = DEFAULT_MAX_BYTES, allow = DEFAULT_ALLOW, fiel
             if (file.size > maxBytes) {
                 return res.status(413).json({ error: `File exceeds the ${capLabel(maxBytes)} limit` });
             }
+
+            const refusal = refuse ? refuse(file) : null;
+            if (refusal) return res.status(refusal.status).json({ code: refusal.code, error: refusal.error });
 
             const declaredRaw = String(file.mimetype || '').toLowerCase();
             let declared = declaredRaw;

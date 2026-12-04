@@ -73,12 +73,12 @@ export function makeLibraryExtras(deps: LibraryExtrasDeps) {
     }
 
     /** Where an owner's document stands: null when it is not theirs, else whether it is archived and the tables its cells are in. */
-    async function ownDocumentState(documentId: string, userId: string): Promise<{ archived: boolean; sheetTables: string[] } | null> {
+    async function ownDocumentState(documentId: string, userId: string): Promise<{ archived: boolean; sheetTables: string[]; docType: string } | null> {
         await initDB();
-        const row = await getOne(`SELECT id, archived FROM studio_documents WHERE id = $1 AND ${OWN}`, [documentId, userId]);
+        const row = await getOne(`SELECT id, archived, doc_type FROM studio_documents WHERE id = $1 AND ${OWN}`, [documentId, userId]);
         if (!row) return null;
         const tables = await getAll('SELECT datatable_id FROM studio_sheet_documents WHERE document_id = $1', [documentId]);
-        return { archived: row.archived === true, sheetTables: tables.map((t) => String(t.datatable_id)) };
+        return { archived: row.archived === true, sheetTables: tables.map((t) => String(t.datatable_id)), docType: String(row.doc_type) };
     }
 
     /** Delete the owner's ARCHIVED document with its versions (both checked in the statement itself). */

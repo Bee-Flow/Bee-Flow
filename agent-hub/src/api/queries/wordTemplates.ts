@@ -15,6 +15,8 @@ export interface WordTemplate {
     id: string;
     name: string;
     fileName?: string;
+    /** Where its .docx is stored (`users/<id>/templates/…`, or `local:` on a server without object storage). */
+    storageKey?: string;
     description?: string;
     instructions?: string;
     knowledgeBaseIds?: string[];

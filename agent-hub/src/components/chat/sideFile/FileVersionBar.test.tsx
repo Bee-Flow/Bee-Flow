@@ -32,11 +32,18 @@ describe('FileVersionBar on a file line', () => {
         expect(onStep).toHaveBeenCalledWith(1);
     });
 
-    it('labels version 1 "Original" and downloads it under its own name', () => {
+    it('says every version the same way, the newest and the upload too, and downloads the upload as the original under its own name', () => {
         bar(LINE, 1);
-        expect(screen.getByTestId('file-panel-version')).toHaveTextContent(/^Original$/);
+        expect(screen.getByTestId('file-panel-version')).toHaveTextContent(/^Version 1 of 3$/);
         expect(screen.getByRole('link', { name: 'Download the original' })).toHaveAttribute('download', 'Letter.docx');
         expect(screen.getByRole('button', { name: 'Previous version' })).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('at an end dims the arrow, never its focus ring', () => {
+        bar(LINE, 1);
+        const end = screen.getByRole('button', { name: 'Previous version' });
+        expect(end.className).not.toMatch(/aria-disabled:opacity/);
+        expect(end.className).toMatch(/aria-disabled:\[&>svg\]:opacity-40/);
     });
 
     it('a rebuilt file shows its source one step back', async () => {
@@ -45,6 +52,27 @@ describe('FileVersionBar on a file line', () => {
         expect(screen.getByTestId('file-panel-version')).toHaveTextContent('Version 1');
         await userEvent.click(screen.getByRole('button', { name: 'Previous version' }));
         expect(onStep).toHaveBeenCalledWith(0);
+    });
+
+    it('the newest version says how many there are, as any other', () => {
+        bar(LINE, 3);
+        expect(screen.getByTestId('file-panel-version')).toHaveTextContent(/^Version 3 of 3$/);
+    });
+
+    it('a file with one version has no version control at all', () => {
+        render(<FileVersionBar name="Logo.png" versions={[1]} shown={1} onStep={vi.fn()} downloadUrl="/d" onClose={vi.fn()} />);
+        expect(screen.queryByTestId('file-panel-version')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Next version' })).toBeNull();
+    });
+
+    it('the name carries the coloured glyph of its type, a picture\'s too, or the kind the page gives', () => {
+        const { unmount } = render(<FileVersionBar name="Logo.png" versions={[1]} shown={1} onStep={vi.fn()} downloadUrl="/d" onClose={vi.fn()} />);
+        const mark = screen.getByTestId('file-panel-bar').querySelector('[data-file-kind]') as HTMLElement;
+        expect(mark.dataset.fileKind).toBe('image');
+        expect(mark.className).not.toContain('text-[var(--text-secondary)]');
+        unmount();
+        render(<FileVersionBar name="Offerte" kind="pdf" versions={[]} shown={null} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
+        expect(screen.getByTestId('file-panel-bar').querySelector('[data-file-kind]')).toHaveAttribute('data-file-kind', 'pdf');
     });
 
     it('without steps it shows numbers, as before', () => {
@@ -67,8 +95,10 @@ describe('the banner of an older version on a file line', () => {
     it('the original upload can be restored', () => {
         render(<SideFileView {...view(LINE, 1)} />);
         expect(screen.getByTestId('file-panel-older')).toHaveTextContent('You are looking at the original.');
-        expect(screen.getByRole('button', { name: 'Restore this version' })).toBeInTheDocument();
-        expect(screen.getByTestId('file-panel-version')).toHaveTextContent('Original');
+        const restore = screen.getByRole('button', { name: 'Restore this version' });
+        expect(restore.className).not.toContain('bg-[var(--text-primary)]');
+        expect(screen.getByTestId('file-panel-older').className).not.toContain('--warning');
+        expect(screen.getByTestId('file-panel-version')).toHaveTextContent('Version 1 of 3');
     });
 
     it('the source of a rebuilt file is looked at only: named, and no restore', () => {
