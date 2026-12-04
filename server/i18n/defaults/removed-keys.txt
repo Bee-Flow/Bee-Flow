@@ -4025,3 +4025,13 @@ documents_editor.sheet.error_no_model
 documents_editor.sheet.error_privacy
 documents_editor.sheet.error_scan_unavailable
 documents_editor.sheet.error_too_many
+
+# Admin dashboard (2026-12): the organisation's Agents page left the dashboard
+# (agents are built in Studio); with it the designer's organisation mode.
+admin_nav.agents
+admin_nav.agents_desc
+agent_designer.tools_checking
+agent_designer.tools_intro_admin
+agent_designer.tools_none_admin
+agent_designer.tools_own_account
+agent_designer.tools_own_account_hint

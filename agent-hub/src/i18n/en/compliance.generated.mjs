@@ -877,7 +877,7 @@ export default {
     "compliance.checks.aia_art50.fix": "Add a line like \"You are chatting with an AI assistant\" to the system prompt or welcome banner of each published agent.",
     "compliance.checks.aia_art13.title": "Transparency: agent described",
     "compliance.checks.aia_art13.desc": "Art. 13 (high-risk AI systems; Annex III from 2 Dec 2027): the instructions for use must let deployers understand the system's provider, intended purpose, capabilities and limitations. For other agents a clear description is good practice; telling people they are talking to an AI is Art. 50(1).",
-    "compliance.checks.aia_art13.fix": "Fill in a meaningful description (30+ characters) for each agent under Admin → Agents.",
+    "compliance.checks.aia_art13.fix": "Fill in a meaningful description (30+ characters) for each agent under Studio → Agents.",
     "compliance.checks.gdpr_art5_1_e.title": "Storage limitation enforced",
     "compliance.checks.gdpr_art5_1_e.desc": "Art. 5(1)(e) — personal data may only be kept as long as needed. A retention window plus an active cleanup job proves data is not kept forever.",
     "compliance.checks.gdpr_art5_1_e.fix": "Set a default retention window in Compliance → Settings; the retention job then enforces it automatically.",

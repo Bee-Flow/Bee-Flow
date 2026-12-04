@@ -40,7 +40,7 @@ webpage creation, meeting notes, notebooks), the
 advanced Privacy Shield modes, guardrail DLP, the compliance hub (GDPR + AI
 Act) — **the remaining beta features also require Enterprise** (the automation
 builder + scheduled agent runs are the exception: they are GA features free in
-Community). Enterprise also unlocks the paid **admin-dashboard surfaces** (Agents,
+Community). Enterprise also unlocks the paid **admin-dashboard surfaces** (System agents,
 Monitoring, Compliance, Support, Appearance/branding, Product Website) — see
 [Admin dashboard by tier](#admin-dashboard-by-tier) below. **Full** layers
 white-label branding and sub-licence issuance on top for resellers.
@@ -97,7 +97,7 @@ may move at any time.
 | **Admin dashboard** (full breakdown in [Admin dashboard by tier](#admin-dashboard-by-tier)) |
 | AI Config / Security / Integrations / Server licence / Languages tabs | ✅ | ✅ | ✅ |
 | User & group management (Security tab) | ✅ | ✅ | ✅ |
-| Agents / Monitoring / Compliance / Support / Appearance / Product Website tabs | — | ✅ | ✅ |
+| System agents / Monitoring / Compliance / Support / Appearance / Product Website tabs | — | ✅ | ✅ |
 | Beta features | — | ✅ | ✅ |
 | Theme picker (per user/org) | ✅ | ✅ | ✅ |
 
@@ -125,7 +125,7 @@ of the dashboard — not shown locked.
 | Modules | ✅ | ✅ |
 | Server licence | ✅ | ✅ |
 | Languages | ✅ | ✅ |
-| Agents | — | ✅ |
+| System agents (the server's built-in agents; an organisation's agents are built in Studio) | — | ✅ |
 | Monitoring (Usage & Monitoring) | — | ✅ |
 | Compliance | — | ✅ |
 | Support (Bee Flow inbox) | — | ✅ |
@@ -218,7 +218,7 @@ Counters reset on the first day of each calendar month at 00:00 UTC.
 | Need | Suggested tier |
 |------|----------------|
 | Free self-hosted core — chat, KB, agents, skills, **all built-in integrations**, the **no-code automation builder + scheduled agent runs (Cowork)** (personal use), and the Nextcloud connector (incl. signing in from the NC App Store app) | Community |
-| Team that wants **collaboration** on top of the free builder (sharing automations across a team, **Projects** team workspaces), the MCP Server Marketplace, the rest of Studio (voice, webpage creation, notebooks, meeting notes), the advanced Privacy Shield modes (tokenize PII, web-search guard), the paid admin tabs (Agents, Monitoring, Compliance, Support, Appearance, Product Website), the remaining beta features, or compliance (SSO, GDPR/AI-Act) | Enterprise |
+| Team that wants **collaboration** on top of the free builder (sharing automations across a team, **Projects** team workspaces), the MCP Server Marketplace, the rest of Studio (voice, webpage creation, notebooks, meeting notes), the advanced Privacy Shield modes (tokenize PII, web-search guard), the paid admin tabs (System agents, Monitoring, Compliance, Support, Appearance, Product Website), the remaining beta features, or compliance (SSO, GDPR/AI-Act) | Enterprise |
 | Reseller / private-label deployment | Full |
 
 Custom plans (e.g. capped seats, specific feature sets) are available —

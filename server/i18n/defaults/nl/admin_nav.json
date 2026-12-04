@@ -66,7 +66,6 @@
     "admin_nav.people_desc": "Leden, uitnodigingen, groepen en rollen van de organisatie.",
     "admin_nav.projects_desc": "Hoe de AI meedoet in teamchats, en samen tegelijk bewerken.",
     "admin_nav.learning_center_desc": "Cursussen en verplichte trainingen voor de leden van de organisatie.",
-    "admin_nav.agents_desc": "De chatagents van de organisatie: wat ze weten, welke tools ze gebruiken en wie ze mag gebruiken.",
     "admin_nav.system_agents_desc": "De ingebouwde agents die deze server voor zijn eigen taken gebruikt.",
     "admin_nav.knowledge_bases_desc": "De ingebouwde kennisbanken die de organisatie kan aanzetten.",
     "admin_nav.org_models_desc": "De eigen modelniveaus van de organisatie, naast de niveaus van de hele server.",
@@ -115,7 +114,6 @@
   "sameAsEnglish": [
     "admin_nav.group_platform",
     "admin_nav.group_website",
-    "admin_nav.agents",
     "admin_nav.privacy_shield",
     "admin_nav.nextcloud",
     "admin_nav.microsoft_365",
