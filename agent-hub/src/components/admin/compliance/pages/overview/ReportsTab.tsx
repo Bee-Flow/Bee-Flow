@@ -1,6 +1,14 @@
 import { FileDown, FileArchive, ShieldCheck, Scale } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { BUTTON_VARIANT_CLASSES } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+
+/** A download link in the shape of the kit's small secondary Button (the kit has no link button). */
+const DOWNLOAD_LINK = cx(
+    'inline-flex h-[var(--ui-height-control-sm)] shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--ui-radius-md)] px-3 font-medium transition-colors [text-decoration:none]!',
+    TEXT_SM, FOCUS_RING, BUTTON_VARIANT_CLASSES.secondary,
+);
 
 interface ReportItem {
     id: string;
@@ -104,7 +112,7 @@ export default function ReportsTab({ api = '/api/compliance', dl, exportsEnabled
 
     if (!exportsEnabled) {
         return (
-            <p className={`text-xs text-[var(--text-tertiary)] ${className}`} data-testid={`${testId}-disabled`}>
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD, className)} data-testid={`${testId}-disabled`}>
                 {t('compliance.ovw_reports_disabled', 'Downloads are switched off in this workspace.')}
             </p>
         );
@@ -113,7 +121,7 @@ export default function ReportsTab({ api = '/api/compliance', dl, exportsEnabled
     const groups = REPORT_GROUPS.filter((g: ReportGroup) => !g.iso || isoEnabled !== false);
 
     return (
-        <div className={`flex flex-col gap-3 ${className}`} data-testid={testId}>
+        <div className={cx('flex flex-col gap-4', className)} data-testid={testId}>
             {groups.map((group: ReportGroup) => {
                 const Icon = group.icon;
                 const links = group.items
@@ -123,35 +131,35 @@ export default function ReportsTab({ api = '/api/compliance', dl, exportsEnabled
                 return (
                     <section
                         key={group.id}
-                        className="flex flex-col rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3.5 [box-shadow:var(--shadow-sm)]"
+                        className="flex flex-col rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4"
                         data-testid={`${testId}-group-${group.id}`}
                         aria-label={t(group.titleKey, group.titleEn)}
                     >
                         <header className="flex items-center gap-2">
-                            <Icon size={14} className="[color:var(--kind-compliance)]" aria-hidden />
-                            <h3 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{t(group.titleKey, group.titleEn)}</h3>
+                            <Icon className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden />
+                            <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t(group.titleKey, group.titleEn)}</h3>
                         </header>
-                        <ul className="m-0 mt-1 list-none p-0">
+                        <ul className="m-0 mt-2 list-none p-0">
                             {links.map(({ item, href }) => (
                                 <li
                                     key={item.id}
-                                    className="flex flex-wrap items-center gap-3 border-t border-[var(--border-default)] py-2.5 first:border-t-0"
+                                    className="flex flex-wrap items-center gap-3 border-t border-[var(--ui-border)] py-3 first:border-t-0"
                                     data-testid={`${testId}-row`}
                                     data-report={item.id}
                                 >
                                     <div className="min-w-0 flex-1">
-                                        <div className="text-xs font-medium text-[var(--text-primary)]">{t(item.labelKey, item.labelEn)}</div>
-                                        <div className="mt-0.5 text-[11px] text-[var(--text-tertiary)]">{t(item.descKey, item.descEn)}</div>
+                                        <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{t(item.labelKey, item.labelEn)}</div>
+                                        <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{t(item.descKey, item.descEn)}</div>
                                     </div>
                                     <a
                                         href={href}
                                         download
-                                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-secondary)]"
+                                        className={DOWNLOAD_LINK}
                                         data-testid={`${testId}-dl-${item.id}`}
                                     >
                                         {item.kind === 'zip'
-                                            ? <FileArchive size={13} aria-hidden />
-                                            : <FileDown size={13} aria-hidden />}
+                                            ? <FileArchive className="size-4" aria-hidden />
+                                            : <FileDown className="size-4" aria-hidden />}
                                         {t('compliance.ovw_download', 'Download')}
                                     </a>
                                 </li>
@@ -160,7 +168,7 @@ export default function ReportsTab({ api = '/api/compliance', dl, exportsEnabled
                     </section>
                 );
             })}
-            <p className="text-[11px] leading-relaxed text-[var(--text-tertiary)]" data-testid={`${testId}-note`}>
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-note`}>
                 {t('compliance.ovw_reports_note', 'PDF and JSON only — a CSV of personal data is not an export this product offers.')}
             </p>
         </div>

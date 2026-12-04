@@ -11,6 +11,7 @@
 
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { HEADLINE_FALLBACK, TONES, headlineKeyOfScore, toneOfScore } from '@/components/shared/statusTone';
 import { visibleSections } from '../../ComplianceRail';
 import { openChecksFor, type CheckLike } from '../../data/openChecks';
@@ -87,12 +88,12 @@ export default function OtherFrameworksCard({
     const title = t('compliance.ovw_other_frameworks', 'Other frameworks');
     return (
         <section
-            className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-2.5 shadow-[var(--shadow-sm)]"
+            className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4"
             data-testid={testId}
             aria-label={title}
         >
-            <h3 className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-tertiary)]">{title}</h3>
-            <ul className="m-0 mt-1 grid list-none grid-cols-3 gap-x-4 p-0 @max-[880px]/cpage:grid-cols-2 @max-[600px]/cpage:grid-cols-1">
+            <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{title}</h3>
+            <ul className="m-0 mt-2 grid list-none grid-cols-3 gap-x-4 p-0 @max-[880px]/cpage:grid-cols-2 @max-[600px]/cpage:grid-cols-1">
                 {rows.map((row) => {
                     const headline = t(row.headlineKey, HEADLINE_FALLBACK[row.headlineKey as keyof typeof HEADLINE_FALLBACK]);
                     return (
@@ -100,23 +101,23 @@ export default function OtherFrameworksCard({
                             <button
                                 type="button"
                                 onClick={() => navigate?.(row.id)}
-                                className="group flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md px-1 text-left hover:bg-[var(--bg-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                                className={cx('group -mx-1.5 flex h-10 w-[calc(100%+12px)] min-w-0 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-1.5 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
                                 data-testid={`${testId}-row-${row.id}`}
                                 data-tone={row.tone}
                             >
                                 <ScoreRing score={row.score} size={28} tone={row.tone} label={row.label} testId={`${testId}-ring-${row.id}`} />
                                 {/* The name and the open count never truncate; the headline gives way. */}
-                                <span className="flex min-w-0 flex-1 items-baseline whitespace-nowrap text-[12px]">
-                                    <span className="shrink-0 font-semibold text-[var(--text-primary)]">{row.label}</span>
-                                    <span className="shrink-0 text-[var(--text-tertiary)]">{'\u00a0·\u00a0'}</span>
-                                    <span className={`min-w-0 truncate font-medium ${INK_CLASS[row.tone]}`} title={headline} data-testid={`${testId}-headline-${row.id}`}>{headline}</span>
+                                <span className={cx('flex min-w-0 flex-1 items-baseline whitespace-nowrap', TEXT_MD)}>
+                                    <span className="shrink-0 font-medium text-[var(--ui-text)]">{row.label}</span>
+                                    <span className="shrink-0 text-[var(--ui-text-subtle)]">{'\u00a0·\u00a0'}</span>
+                                    <span className={cx('min-w-0 truncate font-medium', TEXT_SM, INK_CLASS[row.tone])} title={headline} data-testid={`${testId}-headline-${row.id}`}>{headline}</span>
                                     {isNum(row.open) && row.open > 0 ? (
-                                        <span className="shrink-0 text-[var(--text-tertiary)]" data-testid={`${testId}-open-${row.id}`}>
+                                        <span className={cx('shrink-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-open-${row.id}`}>
                                             {'\u00a0·\u00a0'}{t('compliance.rail_meta_open', '{n} open', { n: row.open })}
                                         </span>
                                     ) : null}
                                 </span>
-                                <ChevronRight size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)]" />
+                                <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--ui-text-subtle)] group-hover:text-[var(--ui-text)]" />
                             </button>
                         </li>
                     );
