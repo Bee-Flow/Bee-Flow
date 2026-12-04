@@ -67,7 +67,7 @@ export default {
     "documents_overview.filed": "Saved.",
     "documents_overview.folder_made": "The folder \"{name}\" is made.",
     "documents_overview.version_added": "Version {version} of \"{name}\" is in Documents.",
-    "documents_overview.version_same": "\"{name}\" already is this file: nothing changed.",
+    "documents_overview.version_same_as": "\"{name}\" already is exactly this file, version {version}: no new version was added.",
     "documents_overview.same_name.title": "A new version of \"{name}\" or a separate file?",
     "documents_overview.same_name.text": "A file with this name is already here. A new version keeps the earlier ones, so you can go back to them.",
     "documents_overview.same_name.version": "New version",

@@ -57,7 +57,7 @@
     "documents_overview.filed": "Opgeslagen.",
     "documents_overview.folder_made": "Map \"{name}\" gemaakt.",
     "documents_overview.version_added": "Versie {version} van \"{name}\" staat in Documenten.",
-    "documents_overview.version_same": "\"{name}\" is al precies dit bestand: er is niets veranderd.",
+    "documents_overview.version_same_as": "\"{name}\" is al precies dit bestand, versie {version}: er is geen nieuwe versie bijgekomen.",
     "documents_overview.same_name.title": "Nieuwe versie van \"{name}\" of los bestand?",
     "documents_overview.same_name.text": "Hier staat al een bestand met deze naam. Een nieuwe versie bewaart de eerdere, zodat je ernaar terug kunt.",
     "documents_overview.same_name.version": "Nieuwe versie",

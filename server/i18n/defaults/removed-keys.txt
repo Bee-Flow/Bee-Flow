@@ -3942,3 +3942,4 @@ documents_templates.view
 documents_templates.who.only_you
 documents_templates.fields
 documents_templates.fields_one
+documents_overview.version_same

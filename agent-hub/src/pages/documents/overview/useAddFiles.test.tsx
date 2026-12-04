@@ -16,4 +16,22 @@ describe('useAddFiles', () => {
         await act(async () => { await result.current.add([]); });
         expect(result.current.done).toBe(1);
     });
+
+    it('a new version with the very bytes it already has says which version it is, and stays until it is closed', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ document: { id: 'logo', name: 'logo.png' }, file: { version: 3, added: false } }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+        const toasts: Array<{ message: string; duration: number }> = [];
+        const listen = (e: Event) => toasts.push((e as CustomEvent).detail.item);
+        window.addEventListener('beeflow:toast', listen);
+        try {
+            const { result } = renderHook(() => useAddFiles({ sameName: () => ({ id: 'logo', name: 'logo.png' }) }), { wrapper: queryWrapper() });
+            let adding: Promise<number> | undefined;
+            act(() => { adding = result.current.add([new File(['png'], 'logo.png')]); });
+            await vi.waitFor(() => expect(result.current.question).not.toBeNull());
+            const question = result.current.question as { props: { onAnswer: (a: string) => void } };
+            await act(async () => { question.props.onAnswer('version'); await adding; });
+            expect(toasts.map((t) => [t.message, t.duration])).toEqual([['"logo.png" already is exactly this file, version 3: no new version was added.', 0]]);
+        } finally {
+            window.removeEventListener('beeflow:toast', listen);
+        }
+    });
 });

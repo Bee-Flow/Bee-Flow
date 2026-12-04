@@ -39,9 +39,9 @@ export function useAddFiles({ folderId, onAdded, sameName }: AddFilesOptions = {
         if (answer === 'skip') return 'none';
         if (answer === 'version' && twin) {
             const made = await addLibraryFileVersion(twin.id, file);
-            toast.success(made.file.added
-                ? t('documents_overview.version_added', 'Version {version} of "{name}" is in Documents.', { version: made.file.version, name: twin.name })
-                : t('documents_overview.version_same', '"{name}" already is this file: nothing changed.', { name: twin.name }));
+            // The same bytes again add nothing: said so until the person closes it, with the version it already is.
+            if (made.file.added) toast.success(t('documents_overview.version_added', 'Version {version} of "{name}" is in Documents.', { version: made.file.version, name: twin.name }));
+            else toast.info(t('documents_overview.version_same_as', '"{name}" already is exactly this file, version {version}: no new version was added.', { version: made.file.version, name: twin.name }), 0);
             return 'version';
         }
         const doc = await addLibraryFile(file, folderId ? { folderId } : {});
