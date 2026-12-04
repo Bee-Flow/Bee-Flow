@@ -71,12 +71,12 @@ beforeEach(() => {
 });
 
 describe('TasksTab: board and list', () => {
-    it('opens on the board, with a Board / List / Planning switch and the board columns as a button beside it', async () => {
+    it('opens on the board, with a List / Board / Planning switch and the board columns as a button beside it', async () => {
         const user = userEvent.setup();
         renderTab();
         expect(await screen.findByTestId('board-task-1')).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Board' })).toHaveAttribute('aria-checked', 'true');
-        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['Board', 'List', 'Planning']);
+        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['List', 'Board', 'Planning']);
         expect(screen.getByRole('button', { name: 'Board columns…' })).toBeInTheDocument();
         // Without advanced planning there is nothing for a View menu.
         expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
@@ -453,5 +453,14 @@ describe('TasksTab: other ways in and out', () => {
         expect(client.delete).not.toHaveBeenCalled();
         act(() => undo.last().onExpire());
         await waitFor(() => expect(client.delete).toHaveBeenCalledWith('/api/projects/p1/tasks/2'));
+    });
+});
+
+describe('TasksTab: layout', () => {
+    it('keeps its toolbar and board in the page column of the other tabs, not the whole width', async () => {
+        renderTab();
+        expect(await screen.findByTestId('board-task-1')).toBeInTheDocument();
+        expect(screen.getByTestId('tasks-toolbar-row').className).toContain('max-w-[var(--ui-page-width,none)]');
+        expect(screen.getByTestId('tasks-body').className).toContain('max-w-[var(--ui-page-width,none)]');
     });
 });

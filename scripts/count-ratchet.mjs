@@ -266,6 +266,15 @@
  *                     what a multi-replica installation with Redis allows
  *                     (N x max becomes max), so it is a behaviour change to
  *                     announce, not a refactor.
+ *   bespoke-filter-search  agent-hub non-test files outside src/ui/ that draw a
+ *                     list's search box or filter chip by hand instead of the
+ *                     kit's (ui/fields SearchField, ui/FilterChip, ui/FilterTabs):
+ *                     each `type="search"` written there, and each `aria-pressed`
+ *                     toggle with `rounded-full` within its 400 characters (a pill
+ *                     drawn by hand). A member saw four filter looks and three
+ *                     search boxes; this count keeps them from coming back. Some
+ *                     hits are a pill that is not a list filter (a reaction, a
+ *                     format toggle): the count only has to go down.
  *
  * Usage:
  *   node scripts/count-ratchet.mjs <metric> <package>            gate
@@ -805,7 +814,25 @@ function countMulterWithoutGuard(text) {
     return (blankNonCode(text).match(MULTER_CALL) || []).length;
 }
 
+const SEARCH_INPUT = /\btype=(?:"search"|'search'|\{\s*['"]search['"]\s*\})/g;
+const PRESSED = /\baria-pressed\b/g;
+
+/** Hand-made list search fields and pill toggles (see bespoke-filter-search). */
+function countBespokeFilterSearch(text) {
+    let n = (text.match(SEARCH_INPUT) || []).length;
+    for (const m of text.matchAll(PRESSED)) {
+        if (text.slice(Math.max(0, m.index - 400), m.index + 400).includes('rounded-full')) n++;
+    }
+    return n;
+}
+
 const METRICS = {
+    'bespoke-filter-search': {
+        include: (rel) => !TEST_FILE.test(rel) && !rel.startsWith('ui/') && /\.[jt]sx$/.test(rel),
+        measure: (text) => countBespokeFilterSearch(text),
+        what: 'hand-drawn search boxes and filter pills outside src/ui',
+        advice: 'use SearchField (ui/fields), FilterChip (ui/FilterChip) or FilterTabs (ui/FilterTabs) instead',
+    },
     'inline-style': {
         measure: countMatches(/\bstyle=\{\s*\{/g),
         what: 'inline style objects',

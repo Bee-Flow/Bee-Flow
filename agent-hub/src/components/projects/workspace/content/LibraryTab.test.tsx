@@ -39,12 +39,12 @@ describe('LibraryTab', () => {
 
     it('shows one part at a time when asked', async () => {
         const { user, onOpenTab, show } = renderLibrary();
-        await user.click(screen.getByRole('radio', { name: 'Reference for Bee' }));
+        await user.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Reference for Bee' }));
         expect(onOpenTab).toHaveBeenLastCalledWith('knowledge');
         show('reference');
         expect(screen.queryByTestId('project-library-documents')).toBeNull();
         expect(screen.getByTestId('project-reference-section')).toBeInTheDocument();
-        await user.click(screen.getByRole('radio', { name: 'Documents' }));
+        await user.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Documents' }));
         expect(onOpenTab).toHaveBeenLastCalledWith('documents');
         show('documents');
         expect(screen.getByTestId('project-library-documents')).toBeInTheDocument();
@@ -84,9 +84,9 @@ describe('LibraryTab', () => {
         const library = await screen.findByTestId('project-library-tab');
         expect(navigate).toHaveBeenLastCalledWith('library', null);
         // The Library's own switch, not the type chips' "All".
-        const show = () => screen.getByRole('radiogroup', { name: 'Show' });
-        expect(within(show()).getByRole('radio', { name: 'All' })).toBeChecked();
-        await user.click(within(library).getByRole('radio', { name: 'Documents' }));
+        const show = () => screen.getByRole('group', { name: 'Show' });
+        expect(within(show()).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(within(show()).getByRole('button', { name: 'Documents' }));
         await user.click(within(library).getByRole('radio', { name: 'List' }));
         await user.click(await screen.findByRole('button', { name: doc.name }));
         await user.click((await screen.findAllByRole('button', { name: `More actions for ${doc.name}` }))[0] as HTMLElement);
@@ -95,7 +95,7 @@ describe('LibraryTab', () => {
 
         await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Library' }));
         expect(navigate).toHaveBeenLastCalledWith('documents', null);
-        await user.click(within(await screen.findByRole('radiogroup', { name: 'Show' })).getByRole('radio', { name: 'All' }));
+        await user.click(within(await screen.findByRole('group', { name: 'Show' })).getByRole('button', { name: 'All' }));
         expect(navigate).toHaveBeenLastCalledWith('library', null);
         await user.click(await screen.findByRole('button', { name: file.name }));
         expect(navigate).toHaveBeenLastCalledWith('knowledge', file.id);

@@ -5,7 +5,7 @@
 
 import { useEffect, useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { SegmentedControl } from '@/ui/SegmentedControl';
+import { FilterTabs } from '@/ui/FilterTabs';
 import { cx, TEXT_MD } from '@/ui/cx';
 import DocumentsTab from './DocumentsTab';
 import ReferenceSection from './ReferenceSection';
@@ -40,7 +40,7 @@ export default function LibraryTab(props: LibraryTabProps) {
         <div className="flex flex-col gap-6" data-testid="project-library-tab">
             {/* The tab names the Library: its row starts where every other tab's toolbar does; each part says what it is for. */}
             <div className="flex flex-wrap items-center gap-3">
-                <SegmentedControl label={t('project_work.library.show', 'Show')} value={show} onChange={(next) => onOpenTab(LIBRARY_ROUTES[next])}
+                <FilterTabs label={t('project_work.library.show', 'Show')} value={show} onChange={(next) => onOpenTab(LIBRARY_ROUTES[next])}
                     options={[
                         { id: 'all', label: t('project_work.library.show_all', 'All') },
                         { id: 'documents', label: t('project_work.library.documents_title', 'Documents') },

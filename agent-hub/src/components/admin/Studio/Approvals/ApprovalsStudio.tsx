@@ -1,4 +1,6 @@
-import { Building2, RefreshCw, Search, UserRound } from 'lucide-react';
+import { Building2, RefreshCw, UserRound } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
+import { FilterTabs } from '@/ui/FilterTabs';
 import { IconButton } from '@/ui/IconButton';
 import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
@@ -113,39 +115,10 @@ function ApprovalsStudioInner({ user = null, initialApprovalId = null }: Approva
     // Search first, filters under it, as on the chat start screen: one thing to type in, then the quick choices.
     const toolbar = (
         <div className="flex w-full flex-col gap-3">
-            <div className="relative">
-                <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] pointer-events-none" />
-                <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={t('approvals.search', 'Search by question or automation…')}
-                    aria-label={t('approvals.search', 'Search by question or automation…')}
-                    data-testid="approvals-search"
-                    className="w-full pl-10 pr-4 py-2.5 text-[13px] rounded-full border border-transparent bg-[var(--bg-secondary)] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus-visible:border-[var(--border-default)] transition"
-                />
-            </div>
-            <div className="flex items-center gap-1 flex-wrap">
-                {STATUS_TABS.map(tab => {
-                    const n = facets?.status?.[tab.key] || 0;
-                    const active = statusTab === tab.key;
-                    return (
-                        <button
-                            key={tab.key}
-                            type="button"
-                            onClick={() => setStatusTab(tab.key)}
-                            aria-pressed={active}
-                            className={`px-3 py-1 rounded-full text-[12px] transition ${active
-                                // Not the inverted pill: glass themes make the page background token
-                                // transparent, so the active chip read white on white.
-                                ? 'bg-[var(--bg-card)] text-[var(--text-primary)] font-medium shadow-sm ring-1 ring-[var(--border-default)]'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'}`}
-                        >
-                            {t(`approvals.status_${tab.key}`, tab.label)}{n ? ` · ${n}` : ''}
-                        </button>
-                    );
-                })}
-            </div>
+            <SearchField value={search} onChange={setSearch} label={t('approvals.search', 'Search by question or automation…')}
+                data-testid="approvals-search" wrapperClassName="w-full max-w-[420px]" />
+            <FilterTabs label={t('approvals.title', 'Approvals')} value={statusTab} onChange={setStatusTab}
+                options={STATUS_TABS.map((tab) => ({ id: tab.key, label: t(`approvals.status_${tab.key}`, tab.label), count: facets?.status?.[tab.key] || 0 }))} />
         </div>
     );
 

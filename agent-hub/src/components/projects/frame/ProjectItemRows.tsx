@@ -7,10 +7,10 @@
 import { FileText, FolderOutput, Mic, NotebookPen, Pin, Presentation, Sheet, SquareArrowOutUpRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type React from 'react';
-import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import { ListRow } from '@/ui/ListRow';
 import { Menu, type MenuItem } from '@/ui/Menu';
+import { listDate } from '@/utils/displayDates';
 import type { ItemPin } from './useItemPin';
 
 export interface RowItem {
@@ -59,13 +59,12 @@ export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, p
     /** The row's menu where the kind has its own (documents: pages/documents/library/documentMenu); else Open, pin and Move out. */
     menuOf?: (item: RowItem) => MenuItem[];
 }) {
-    const { t } = useTranslation();
-    const rel = useRelativeTime();
+    const { t, locale } = useTranslation();
     const menuFor = useRowMenuItems();
     return (
         <div className="-mx-3 flex flex-col" data-testid={testId} role="list">
             {items.map((item) => {
-                const meta = [kindLabel(item), ...item.details, item.at ? rel(item.at) : ''].filter(Boolean).join(' · ');
+                const meta = [kindLabel(item), ...item.details, item.at ? listDate(item.at, locale) : ''].filter(Boolean).join(' · ');
                 const pinned = pin?.isPinned(item.kind, item.id) === true;
                 const menuItems = menuOf ? menuOf(item) : menuFor(item, onOpen, onMoveOut, pin);
                 return (

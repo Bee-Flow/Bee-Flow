@@ -174,16 +174,16 @@ function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, counts }: 
     const { t } = useTranslation();
     // A chip that would show nothing is left out (GUI review 2026-11-30: "Shared with me 0"), unless it is the one chosen.
     const all: Array<{ id: Exclude<Filter, 'all'>; label: string }> = [
-        { id: 'mine', label: `${t('project_frame.list.owned', 'Owned by me')} ${counts.mine}` },
-        { id: 'shared', label: `${t('project_home.list.filter_shared', 'Shared with me')} ${counts.shared}` },
-        { id: 'archived', label: `${t('project_home.list.filter_archived', 'Archived')} ${counts.archived}` },
+        { id: 'mine', label: t('project_frame.list.owned', 'Owned by me') },
+        { id: 'shared', label: t('project_home.list.filter_shared', 'Shared with me') },
+        { id: 'archived', label: t('project_home.list.filter_archived', 'Archived') },
     ];
     const chips = all.filter((c) => counts[c.id] > 0 || filter === c.id);
     return (
         <>
             <SearchField value={query} onChange={setQuery} label={t('project_frame.list.filter', 'Filter projects…')} wrapperClassName="w-64 max-w-full" data-testid="projects-search" />
-            <div className="flex flex-wrap gap-1" role="group" aria-label={t('project_home.list.filter', 'Show')} data-testid="projects-filter">
-                {chips.map((c) => <FilterChip key={c.id} label={c.label} selected={filter === c.id} onChange={(on) => setFilter(on ? c.id : 'all')} />)}
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t('project_home.list.filter', 'Show')} data-testid="projects-filter">
+                {chips.map((c) => <FilterChip key={c.id} label={c.label} count={counts[c.id]} selected={filter === c.id} onChange={(on) => setFilter(on ? c.id : 'all')} />)}
             </div>
             <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t('project_home.list.sort', 'Sort')} wrapperClassName="ml-auto">
                 <option value="recent">{t('project_home.list.sort_recent', 'Recent')}</option>
@@ -263,8 +263,9 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
     const counts = useFilterCounts(list, archivedList, user?.id);
 
     const header = (
+        // One primary per page: on My tasks that is "New task", in its toolbar.
         <PageHeader title={t('project_home.list.title', 'Projects')}
-            primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
+            primary={place === 'tasks' ? undefined : <Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
     );
     return (
         <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">

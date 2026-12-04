@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import type { ProjectTask, TaskStatus } from '@/api/queries/projectTasks';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { TaskCheckbox } from '@/ui/TaskCheckbox';
 import type { useChatPeople } from '../chat/chatPeople';
 import { Assignees } from './TaskRow';
 import { LabelChip, TaskListTitle, TypeChip } from './TaskFields';
@@ -56,8 +57,8 @@ function Row({ task, canEdit, people, selected, onOpen, onStatus, t, locale }: {
         <tr data-testid={`project-task-${task.id}`} aria-selected={selected || undefined}
             className={cx('border-t border-[var(--ui-border)] hover:bg-[var(--ui-bg-subtle)]', selected && 'bg-[var(--ui-bg-subtle)]')}>
             <td className="w-10 px-3 py-2 align-top">
-                <input type="checkbox" checked={done} disabled={!canEdit} onChange={() => onStatus(done ? 'todo' : 'done')}
-                    aria-label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title })} className={cx('size-4 accent-[var(--ui-primary)]', FOCUS_RING)} />
+                <TaskCheckbox checked={done} disabled={!canEdit} onChange={() => onStatus(done ? 'todo' : 'done')}
+                    label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title })} />
             </td>
             <td className="px-3 py-2">
                 <TaskListTitle title={title} done={done} onOpen={onOpen}>

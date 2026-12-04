@@ -17,6 +17,7 @@ import { AnchoredMenu, ICON_BUTTON_CLASS, MENU_PANEL_CLASS, MenuItem, MenuLabel,
 import { checklistProgress, priorityTone, statusLabel } from './taskText';
 import { storyPoints, visibleLabels, workItemType } from './taskPlanning';
 import ItemViewers from '../ItemViewers';
+import { TaskCheckbox } from '@/ui/TaskCheckbox';
 import { useAdvancedPlanning } from './advancedPlanning';
 
 type People = ReturnType<typeof useChatPeople>;
@@ -81,6 +82,25 @@ function CardChips({ task }: { task: ProjectTask }) {
     );
 }
 
+/** The round tick, as in the list and Planning; then the title, the open button, so opening, dragging and the menu stay separate keyboard stops. */
+function CardTitle({ task, canEdit, columns, onMove, onOpen }: { task: ProjectTask; canEdit: boolean; columns: BoardColumn[]; onMove: (columnId: string) => void; onOpen: () => void }) {
+    const { t } = useTranslation();
+    const done = task.status === 'done';
+    const title = task.title || t('project_tasks.untitled', 'Untitled task');
+    // Ticking moves the card to the first Done column; unticking to the first To do column.
+    const tickTo = columns.find(c => (done ? c.status === 'todo' : c.status === 'done'));
+    return (
+        <div className="flex items-start gap-2 text-[13px] leading-snug">
+            <TaskCheckbox checked={done} disabled={!canEdit || !tickTo} onChange={() => tickTo && onMove(tickTo.id)}
+                label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title })} />
+            <button type="button" data-card-title onClick={onOpen}
+                className={`block min-w-0 flex-1 text-left bg-transparent p-0 border-0 cursor-[inherit] rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${canEdit ? 'pr-14' : ''}`}>
+                <span className={`block wrap-anywhere font-medium ${done ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>{title}</span>
+            </button>
+        </div>
+    );
+}
+
 // Presses on these never start a pointer drag: they are controls of their own.
 const NO_DRAG = 'details, select, input, textarea, a, button:not([data-card-title]), [data-drag-handle], [role="menu"]';
 
@@ -93,7 +113,6 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
     const { t } = useTranslation();
     const { setNodeRef: setDragNode, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({ id: task.id, disabled: !canEdit });
     const { setNodeRef: setDropNode, isOver } = useDroppable({ id: `card:${task.id}` });
-    const done = task.status === 'done';
     const advanced = useAdvancedPlanning();
     const facts = !!(task.dueDate || checklistProgress(task.checklist) || task.links.length || (advanced && storyPoints(task)) || task.assigneeIds.length || task.source);
     const startDrag = (e: React.MouseEvent | React.TouchEvent, kind: 'onMouseDown' | 'onTouchStart') => {
@@ -106,13 +125,7 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
             <div ref={setDragNode} onMouseDown={e => startDrag(e, 'onMouseDown')} onTouchStart={e => startDrag(e, 'onTouchStart')}
                 data-testid={`board-task-${task.id}`}
                 className={`group/card relative rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 space-y-2 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:border-[var(--ui-border-strong)] transition-colors ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40' : ''}`}>
-                {/* The title is the open button, so opening, dragging and the menu stay separate keyboard stops. */}
-                <button type="button" data-card-title onClick={onOpen}
-                    className={`block w-full text-left bg-transparent p-0 border-0 cursor-[inherit] rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${canEdit ? 'pr-14' : ''}`}>
-                    <span className={`block wrap-anywhere text-[13px] leading-snug font-medium ${done ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>
-                        {task.title || t('project_tasks.untitled', 'Untitled task')}
-                    </span>
-                </button>
+                <CardTitle task={task} canEdit={canEdit} columns={columns} onMove={onMove} onOpen={onOpen} />
                 {badge}
                 <CardChips task={task} />
                 <ItemViewers type="task" id={task.id} />
