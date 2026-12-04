@@ -1,8 +1,9 @@
 /**
- * How a PDF of the conversation is changed beyond its properties, stated as the way to do it: office_edit changes a
- * PDF's properties only, and every other change (its look, text, pictures, where things stand) is a rebuild. A PDF
- * this chat made from a designed document is changed in that document and rendered again, which is its next version;
- * another PDF is rebuilt with create_document from it. Used by the files list (./chatFilesPrompt.mts) and the
+ * How a PDF of the conversation is changed beyond its properties, stated as the way to do it. A PDF this chat made
+ * from a designed document is changed in that document and rendered again, which is its next version. Another PDF:
+ * some of its pages are made again as a designed document and office_edit replace_pages puts them in, as the PDF's
+ * next version with its other pages untouched (core/documents/pdfPages.mts); a new look for all of it is a rebuild
+ * with create_document from it. Used by the files list (./chatFilesPrompt.mts) and the
  * selection block (usecases/ai/directChat/fileSelection.mts); the office_edit description points to the files list.
  *
  *   pdfChangePath(name, documentId?)   one sentence for one PDF
@@ -16,7 +17,9 @@ const WHEN = 'Do it when asked, without asking for confirmation first.';
 export function pdfChangePath(name: string, documentId?: string | null): string {
     const what = `To change "${name}" (its look, text, pictures, where things stand)`;
     if (documentId) return `${what}: it was made from document ${documentId} in this chat; document_read it, document_edit, then document_download "pdf": that is its next version. ${WHEN}`;
-    return `${what}: rebuild it with create_document {basedOn: "${name}"}, then document_download "pdf". ${WHEN}`;
+    const pages = `To change some pages of "${name}" (what they say, how they look): make only those pages as a designed document (create_document useHouseStyle:false, document_write), `
+        + `then office_edit replace_pages {pages:[n], source:{documentId}}: the next version of "${name}", its other pages untouched, no separate PDF.`;
+    return `${pages} A new look for all of it: create_document {basedOn: "${name}"}, then document_download "pdf". ${WHEN}`;
 }
 
 /** The designed document a PDF of the conversation was made from (its newest version that says so), or null. */
