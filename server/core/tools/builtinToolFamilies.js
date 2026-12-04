@@ -291,8 +291,11 @@ async function executeChatFileTool(toolName, toolArgs, context) {
     const { VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
     if (toolName === VIEW_IMAGE_TOOL_NAME) return executeViewImageTool(toolArgs, context);
     const { executeReadFile } = require('../documents/chatFileRead.mts');
+    const { libraryVersionsOf } = require('../documents/libraryFileSource.mts');
+    // This turn's new versions of Documents files are read too: a file changed a moment ago reads as it is now.
+    const files = [...(context?.chatFiles || []), ...libraryVersionsOf(context?.officeFiles?.versions)];
     // A file from Documents opens for the person who asked (an agent's lent identity decides no access).
-    return await executeReadFile(toolArgs, context?.chatFiles || [], { userId: context?.askerUserId ?? context?.userId ?? null });
+    return await executeReadFile(toolArgs, files, { userId: context?.askerUserId ?? context?.userId ?? null });
 }
 
 // ─── view_file_pages / extract_file_images (pages and pictures of a file of this conversation) ────

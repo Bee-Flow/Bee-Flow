@@ -163,8 +163,10 @@ async function setSharing(type, id, userId, input) {
             if (rows.length !== ids.length) throw new HttpError(400, 'recipient_unknown', 'A recipient does not belong to this organisation.');
         }
         if (reencrypt) await require('./documentSharingCrypto').transition(client, type, row, audience, files);
+        // A new, empty file the person shared is theirs: leaving its first chat no longer removes it (libraryFileList keepBlank).
+        const keep = type === 'document' ? ", visibility = 'private', copy_of = CASE WHEN copy_of LIKE 'blank:%' THEN NULL ELSE copy_of END" : '';
         await client.query(`UPDATE ${tableFor(type)} SET sharing_audience = $2, shared_groups = $3::jsonb,
-            shared_user_ids = $4::jsonb, sharing_access = $5${type === 'document' ? ", visibility = 'private'" : ''} WHERE id = $1`,
+            shared_user_ids = $4::jsonb, sharing_access = $5${keep} WHERE id = $1`,
         [id, audience, JSON.stringify(groups), JSON.stringify(users), access]);
         return { audience, sharedGroups: groups, sharedUserIds: users, access, organizationId: row.organization_id || null };
     });

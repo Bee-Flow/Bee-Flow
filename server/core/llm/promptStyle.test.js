@@ -48,3 +48,10 @@ test('the reply-language rule covers the lines between tool calls and the names 
     assert.ok(s.includes('between tool calls'), 'a line between tool calls is in the user\'s language too');
     assert.ok(s.includes('Documenten, not Documents'));
 });
+
+test('an answer states the result, never a slip the model made and put right within the turn', () => {
+    const { buildResponseLanguageRule } = require('./promptStyle');
+    const s = buildResponseLanguageRule();
+    assert.match(s, /not how you got there/);
+    assert.match(s, /put right/);
+});

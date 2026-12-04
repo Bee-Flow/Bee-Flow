@@ -43,6 +43,26 @@ export function fileUrlOf(fileKey: string, storage: { buildProxyUrl(key: string)
     return library ? libraryFileUrl(library.documentId, library.version) : storage.buildProxyUrl(fileKey);
 }
 
+/**
+ * A version of a Documents file stands for that file: its newest version among `files`, whatever name that one goes by
+ * now (a new file takes its name from its first change, so its old name must still find what was written). Any other
+ * file is itself.
+ */
+export function newestLibraryVersion<T extends { storageKey?: string | null; version?: number | null }>(files: readonly T[], file: T): T {
+    const documentId = typeof file.storageKey === 'string' ? parseLibraryFileKey(file.storageKey)?.documentId : undefined;
+    if (!documentId) return file;
+    let newest = file;
+    for (const f of files) {
+        if ((f.version ?? 1) > (newest.version ?? 1) && typeof f.storageKey === 'string' && parseLibraryFileKey(f.storageKey)?.documentId === documentId) newest = f;
+    }
+    return newest;
+}
+
+/** This turn's versions of Documents files (the chat's own stored copies are read through their cards instead). */
+export function libraryVersionsOf<T extends { storageKey?: string | null }>(versions: readonly T[] | null | undefined): T[] {
+    return (versions ?? []).filter((v) => typeof v.storageKey === 'string' && isLibraryFileKey(v.storageKey));
+}
+
 const NOT_AVAILABLE = 'This file is not available to you.';
 
 /** The bytes of a library file version for this reader, or the sentence that says why not (never throws). */

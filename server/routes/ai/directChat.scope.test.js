@@ -48,6 +48,8 @@ const fx = {
     gatesEndedStream: false,
     gateArgs: null,
     counted: [],
+    /** Whether a side-effecting tool ran before the crash (the interrupted turn then has rows to save). */
+    workDone: true,
 };
 
 const noop = () => {};
@@ -152,7 +154,11 @@ const MOCKS = {
     './directChat/finalizeTurn': { finalizeDirectChatTurn: async () => ({}) },
 
     // ── Lazily required inside the handler ───────────────────────────
-    '../../../usecases/ai/directChat/interruptedTurn': { buildInterruptedTurnMessages: ({ errorNote }) => [{ role: 'assistant', content: errorNote }] },
+    '../../../usecases/ai/directChat/interruptedTurn': {
+        buildInterruptedTurnMessages: ({ visibleLine, errorNote }) => (fx.workDone ? [{ role: 'assistant', content: visibleLine, modelNote: errorNote }] : null),
+        interruptedLine: async () => 'De wijziging staat klaar als versie 2; daarna viel de verbinding weg.',
+        endWithCalmLine: require('../../usecases/ai/directChat/interruptedTurn').endWithCalmLine,
+    },
     '../../../stores/conversationLockStore': {
         releaseTurn: async (lock) => {
             if (fx.releaseError) throw fx.releaseError;
@@ -235,6 +241,7 @@ function reset() {
     fx.gatesEndedStream = false;
     fx.gateArgs = null;
     fx.counted.length = 0;
+    fx.workDone = true;
 }
 
 // ═══ 1. A crash still closes the stream ══════════════════════════
@@ -250,7 +257,7 @@ test('a turn that dies before the tool loop still ends the response', async () =
     assert.ok(err, 'the client was never told the turn failed');
 });
 
-test('a turn that dies mid-stream persists what already happened AND ends the response', async () => {
+test('a turn that dies mid-stream persists what already happened AND ends the response on one calm line', async () => {
     reset();
     fx.streamError = new Error('provider hung up');
     const res = await runTurn();
@@ -260,8 +267,22 @@ test('a turn that dies mid-stream persists what already happened AND ends the re
     assert.strictEqual(fx.persisted.length, 1, 'the interrupted turn was not saved — the next turn re-runs the side effects');
     assert.strictEqual(fx.ended, 1, 'the SSE stream was left open');
     assert.ok(res.writableEnded);
-    assert.ok(fx.events.some(e => e.event === 'error'), 'the client was never told the turn failed');
+    // The work landed: the person reads one calm line and the turn ends, no error box.
+    assert.ok(!fx.events.some(e => e.event === 'error'), 'a turn whose work landed was reported as failed');
+    assert.ok(fx.events.some(e => e.event === 'content' && /versie 2; daarna viel de verbinding weg/.test(e.data.text)));
+    assert.ok(fx.events.some(e => e.event === 'done'));
     assert.ok(fx.orgProblems.some(p => p.kind === 'chat.provider_error'), 'a provider failure must reach org health');
+});
+
+test('a turn that dies mid-stream before any work landed tells the client it failed', async () => {
+    reset();
+    fx.workDone = false;
+    fx.streamError = new Error('provider hung up');
+    const res = await runTurn();
+    assert.strictEqual(fx.persisted.length, 0);
+    assert.ok(res.writableEnded);
+    assert.ok(fx.events.some(e => e.event === 'error'), 'the client was never told the turn failed');
+    assert.ok(!fx.events.some(e => e.event === 'done'));
 });
 
 // ═══ 2. The shared-thread lock ═══════════════════════════════════

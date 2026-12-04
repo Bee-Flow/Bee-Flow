@@ -12,7 +12,7 @@ import { envInt } from '../../utils/envNumber.mts';
 import { pagesOf, parsePageRange, BLOCK_CHARS, type FilePage } from './pageMarks.mts';
 import { rankPages } from './passageRanking.mts';
 import { findFile, latestFiles, MIDDLE_LEFT_OUT, VIEW_IMAGE_TOOL_NAME, type ChatFile } from './chatFiles.mts';
-import { isLibraryFileKey, readLibraryText } from './libraryFileSource.mts';
+import { isLibraryFileKey, newestLibraryVersion, readLibraryText } from './libraryFileSource.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -138,7 +138,9 @@ const isBlank = (v: unknown) => v === undefined || v === null || v === '';
 function fileToRead(list: ChatFile[], rawName: unknown): ChatFile | ReadFileResult {
     if (list.length === 0) return { error: 'No files were attached earlier in this conversation.' };
     const name = typeof rawName === 'string' ? rawName : '';
-    const file = name ? findFile(list, name) : null;
+    const named = name ? findFile(list, name) : null;
+    // A Documents file is one file: its old name finds its newest version too.
+    const file = named ? newestLibraryVersion(list, named) : null;
     if (!file) return { error: `There is no file called "${name}" in this conversation.`, files: latestFiles(list).map(f => f.name) };
     if (file.kind === 'image') return { error: `"${file.name}" is an image: call ${VIEW_IMAGE_TOOL_NAME} to look at it.` };
     if (file.state === 'unavailable') return { error: `The content of "${file.name}" could not be kept, so it cannot be read again. Say so to the person.` };

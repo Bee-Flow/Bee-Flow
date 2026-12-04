@@ -130,8 +130,46 @@ async function drawPdfPage(page, canvasMod, { scale, region = null, background =
         ctx.fillStyle = background;
         ctx.fillRect(0, 0, width, height);
     }
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    await withOwnCanvasClasses(canvasMod, () => page.render({ canvasContext: ctx, viewport }).promise);
     return { canvas, ctx, width, height };
+}
+
+/** The canvas classes pdf.js draws with from the thread's globals (`new Path2D()` and so on). */
+const CANVAS_CLASSES = /** @type {const} */ (['Path2D', 'DOMMatrix', 'ImageData']);
+/** Draws in progress on this thread, and the classes that sat on it before the first. */
+const ownClasses = { depth: 0, /** @type {Map<string, { had: boolean, value: unknown }>} */ before: new Map() };
+
+/**
+ * pdf.js draws with the Path2D, DOMMatrix and ImageData it finds on the thread's globals, and only puts its own there
+ * when none is. The text reader (pdf-parse) brings another canvas build and puts ITS classes there, and a canvas
+ * refuses a path of another build ("parameter 1 is not of type 'Path2D'"): in a worker that had read a PDF's text,
+ * every page with a clip failed to draw. While a page draws, the classes are those of the canvas it draws on; after
+ * the last draw, what was there before is put back, so the text reader keeps its own.
+ * @template T
+ * @param {Record<string, unknown>} canvasMod
+ * @param {() => Promise<T>} draw
+ * @returns {Promise<T>}
+ */
+async function withOwnCanvasClasses(canvasMod, draw) {
+    const holder = /** @type {Record<string, unknown>} */ (globalThis);
+    if (ownClasses.depth++ === 0) {
+        for (const name of CANVAS_CLASSES) {
+            if (!canvasMod[name]) continue;
+            ownClasses.before.set(name, { had: Object.hasOwn(holder, name), value: holder[name] });
+            holder[name] = canvasMod[name];
+        }
+    }
+    try {
+        return await draw();
+    } finally {
+        if (--ownClasses.depth === 0) {
+            for (const [name, was] of ownClasses.before) {
+                if (was.had) holder[name] = was.value;
+                else delete holder[name];
+            }
+            ownClasses.before.clear();
+        }
+    }
 }
 
 /**

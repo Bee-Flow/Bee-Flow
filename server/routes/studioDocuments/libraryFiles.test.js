@@ -25,6 +25,8 @@ let messages = [];
 const chats = new Map();
 
 const droppedChats = [];
+/** The chats made, with the title each was given. */
+const createdChats = [];
 
 function server() {
     const { makeLibraryFilesRouter } = require('./libraryFiles.mts');
@@ -33,7 +35,7 @@ function server() {
         files: kit.files,
         readMessages: async (id, userId) => (userId !== 'ann' && userId !== 'cas' ? null : id === 'c1' ? messages : chats.get(id) ?? null),
         appendRow: async (id, userId, row) => { appended.push({ id, userId, row }); },
-        createConversation: async () => 'new-chat',
+        createConversation: async (userId, projectId, title) => { createdChats.push({ userId, projectId, title }); return 'new-chat'; },
         conversationTitle: async () => 'Jaarrekening netjes maken',
         mayAddToProject: async (userId, projectId) => projectId === 'p1' && userId === 'ann',
         storage: kit.storage,
@@ -214,6 +216,7 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, a picture
     assert.deepEqual(officeOf.library, { documentId: id }, 'the chat reads its versions from Documents');
     assert.match(officeOf.storageKey, new RegExp(`^users/ann/library/${id}/v1-`));
     assert.match(appended.at(-1).row.content, /next version in Documents/);
+    assert.equal(createdChats.at(-1).title, 'Plan.docx', 'the new chat is called after its file until it is named');
     const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
     const picture = await call('POST', `/${png.body.document.id}/file/chat`, { body: {} });
     assert.equal(picture.status, 200, 'a picture goes into the chat as a file of it');
@@ -253,7 +256,7 @@ test('a file with macros is refused with its own sentence, whatever type it decl
     assert.equal((await upload(DOCX, DOCX_MIME, undefined, 'Brief.docx')).status, 201, 'a plain Word file is kept');
 });
 
-test('New: an empty Word file and the chat it opens in, out of the list until its first change; left untouched, it goes', async () => {
+test('New: an empty Word file and the chat it opens in, in the list at once; left untouched, it goes', async () => {
     await kit.pg.query('CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT)');
     assert.equal((await call('POST', '/files/new', { body: { kind: 'pdf', name: 'x', sheetName: 'Blad1' } })).status, 400, 'a PDF is made from a document, not started empty');
     const made = await call('POST', '/files/new', { body: { kind: 'word', name: 'Naamloos document', sheetName: 'Blad1' } });
@@ -264,12 +267,21 @@ test('New: an empty Word file and the chat it opens in, out of the list until it
     assert.match(appended.at(-1).row.content, /new and empty.*saveAs/, 'Bee names the new file with its first change');
     const id = made.body.document.id;
     const listed = (await kit.store.listDocumentsPage('ann', { includeFiles: true })).documents.map((d) => d.id);
-    assert.ok(!listed.includes(id), 'not in Documents before anything was changed in it');
+    assert.ok(listed.includes(id), 'in Documents at once, as the chat says');
     assert.equal((await call('POST', '/files/new', { user: 'ann', body: { kind: 'word', name: 'Plan', sheetName: 'Blad1', projectId: 'p2' } })).status, 403);
     assert.deepEqual((await call('POST', '/files/new/abandon', { user: 'ben', body: { documentId: id } })).body, { removed: false });
     assert.deepEqual((await call('POST', '/files/new/abandon', { body: { documentId: id } })).body, { removed: true });
     assert.deepEqual(droppedChats, [['new-chat', 'ann']]);
     assert.equal(await kit.files.getFile(id, 'ann'), null, 'the empty file is gone');
+});
+
+test('New: an empty file opened again from Documents (Bewerken) is the person\'s, and leaving its first chat keeps it', async () => {
+    await kit.pg.query('CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT)');
+    const made = await call('POST', '/files/new', { body: { kind: 'word', name: 'Naamloos document 7', sheetName: 'Blad1' } });
+    const id = made.body.document.id;
+    assert.equal((await call('POST', `/${id}/file/chat`, { body: {} })).status, 200);
+    assert.deepEqual((await call('POST', '/files/new/abandon', { body: { documentId: id } })).body, { removed: false });
+    assert.ok(await kit.files.getFile(id, 'ann'), 'the file stays');
 });
 
 async function uploadVersion(id, bytes, type, fileName, user = 'ann') {

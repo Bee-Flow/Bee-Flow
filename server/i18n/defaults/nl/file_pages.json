@@ -1,12 +1,12 @@
 {
   "translations": {
-    "file_pages.unreadable": "De pagina's van dit bestand konden niet worden gelezen of getekend.",
-    "file_pages.not_drawn": "De pagina's van dit bestand konden niet worden getekend.",
-    "file_pages.too_long": "Het tekenen van de pagina's van dit bestand duurde te lang.",
-    "file_pages.too_large": "Het tekenen van de pagina's van dit bestand vraagt meer geheugen dan één bestand mag gebruiken.",
-    "file_pages.no_renderer": "Pagina's van Word-, Excel- en PowerPoint-bestanden kunnen op deze server niet worden getekend.",
-    "file_pages.converter_failed": "De omzetter kon de pagina's van dit bestand niet tekenen.",
-    "file_pages.not_ready": "De pagina's van dit bestand waren niet op tijd getekend.",
+    "file_pages.unreadable": "Bee kon de pagina's van dit bestand niet bekijken.",
+    "file_pages.not_drawn": "Bee kon de pagina's van dit bestand niet in beeld krijgen.",
+    "file_pages.too_long": "Het in beeld brengen van de pagina's van dit bestand duurde te lang.",
+    "file_pages.too_large": "De pagina's van dit bestand zijn te groot om in beeld te brengen.",
+    "file_pages.no_renderer": "Pagina's van Word-, Excel- en PowerPoint-bestanden kunnen op deze server niet in beeld worden gebracht.",
+    "file_pages.converter_failed": "De omzetter kon de pagina's van dit bestand niet in beeld brengen.",
+    "file_pages.not_ready": "De pagina's van dit bestand waren niet op tijd klaar om te bekijken.",
     "file_pages.not_shown": "De pagina's van dit bestand konden niet worden getoond."
   },
   "sameAsEnglish": []

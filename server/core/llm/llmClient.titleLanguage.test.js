@@ -17,3 +17,11 @@ test('the default and an admin-edited title prompt both ask for the user\'s lang
         assert.match(String(msgs[0].content), /same language as the user's messages/);
     }
 });
+
+test('a title is written with the capitals of its language: sentence case outside English', () => {
+    for (const systemPrompt of [undefined, 'You name chats. Maximum 3 words.']) {
+        const msgs = llmClient._buildTitleMessages('Maak de titelslide pakkender', systemPrompt);
+        assert.match(String(msgs?.[0].content), /sentence case/);
+        assert.match(String(msgs?.[0].content), /Titelslide aanpassen/);
+    }
+});

@@ -56,6 +56,21 @@ export function withFormatExtension(title: string, format: string): string {
     return lower.endsWith(`.${ext}`) || (format === 'jpeg' && lower.endsWith('.jpeg')) ? title : `${title}.${ext}`;
 }
 
+/**
+ * A name as a person writes it: one written as a slug ("memo-nieuwe-vakantieregel", "kwartaal_cijfers") gets spaces
+ * for its dashes and underscores and a capital first letter; a name with a space in it is kept as it is.
+ */
+export function readableFileName(name: string): string {
+    const trimmed = name.trim();
+    const dot = trimmed.lastIndexOf('.');
+    const ext = dot > 0 && trimmed.length - dot <= 6 ? trimmed.slice(dot) : '';
+    const base = ext ? trimmed.slice(0, dot) : trimmed;
+    if (/\s/.test(base) || !/[-_]/.test(base)) return trimmed;
+    const words = base.split(/[-_]+/).filter(Boolean).join(' ');
+    if (!words) return trimmed;
+    return `${words.charAt(0).toLocaleUpperCase()}${words.slice(1)}${ext}`;
+}
+
 /** The name a file is stored under: what was given, trimmed and cut, else `fallback`. */
 export function fileTitle(raw: unknown, fallback: string): string {
     const text = typeof raw === 'string' ? raw : '';

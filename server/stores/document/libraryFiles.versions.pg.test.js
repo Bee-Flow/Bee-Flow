@@ -134,7 +134,7 @@ test('a name search over sealed files says when it could not open every name (th
     }
 });
 
-test('a new empty file stays out of the list until its first change; untouched: its chat has no message of its person', async () => {
+test('a new empty file is in the list at once; untouched: its chat has no message of its person', async () => {
     await kit.pg.query('CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT)');
     const blank = await kit.addFile({ title: 'Naamloos document.docx' });
     const talked = await kit.addFile({ title: 'Naamloos document 2.docx' });
@@ -142,11 +142,11 @@ test('a new empty file stays out of the list until its first change; untouched: 
     await kit.files.holdBlank(talked.id, 'ann', 'c-talked');
     await kit.pg.query("INSERT INTO conversation_messages VALUES ('m-user', 'c-talked', 'user')");
     const listed = async () => (await kit.store.listDocumentsPage('ann', { includeFiles: true })).documents.map((d) => d.id);
-    assert.ok(!(await listed()).includes(blank.id), 'an empty file nobody changed is in no list');
+    assert.ok((await listed()).includes(blank.id), 'a new empty file is in Documents at once, as the chat says');
     assert.deepEqual(await kit.files.untouchedBlanks('ann'), [{ documentId: blank.id, conversationId: 'c-blank' }], 'the chat of the other one has a message');
     assert.deepEqual(await kit.files.untouchedBlanks('ben'), []);
     await kit.files.addVersion(talked.id, 'ann', edit(V2));
-    assert.ok((await listed()).includes(talked.id), 'its first change puts it in the list');
+    assert.ok((await listed()).includes(talked.id), 'and stays there after its first change');
     assert.equal(await kit.files.archiveBlank(talked.id, 'ann'), false, 'a changed file is no longer an empty one');
     assert.equal(await kit.files.archiveBlank(blank.id, 'ben'), false, 'never somebody else\'s');
     assert.equal(await kit.files.archiveBlank(blank.id, 'ann'), true);
@@ -168,4 +168,23 @@ test('the first change of a new empty file names it after what Bee called it; a 
     await kit.files.holdBlank(same.id, 'ann', 'c-same');
     await kit.files.addVersion(same.id, 'ann', edit(V2, 'c-same', { meta: { by: 'edit', conversationId: 'c-same', name: 'Naamloos rekenblad.docx' } }));
     assert.equal((await kit.store.getDocument(same.id, 'ann')).name, 'Naamloos rekenblad.docx', 'no name given: it stays as it was');
+});
+
+test('a new empty file the person moved, shared or opened in another chat is theirs: leaving its chat no longer removes it', async () => {
+    await kit.pg.query('CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT)');
+    const blankOf = async (title, chat) => { const d = await kit.addFile({ title }); await kit.files.holdBlank(d.id, 'ann', chat); return d; };
+    const left = await blankOf('Leeg 1.docx', 'c-left');
+    const moved = await blankOf('Leeg 2.docx', 'c-moved');
+    const shared = await blankOf('Leeg 3.docx', 'c-shared');
+    const opened = await blankOf('Leeg 4.docx', 'c-opened');
+    const folder = await kit.store.createFolder('ann', 'Memo\'s');
+    await kit.store.fileDocument(moved.id, 'ann', { folderId: folder.id });
+    await require('../lib/documentSharing').setSharing('document', shared.id, 'ann', { audience: 'organisation', access: 'view' });
+    await kit.files.keepBlank(opened.id, 'ann');
+    const untouched = (await kit.files.untouchedBlanks('ann')).map((b) => b.documentId);
+    assert.ok(untouched.includes(left.id), 'one nobody touched still goes');
+    for (const kept of [moved, shared, opened]) {
+        assert.ok(!untouched.includes(kept.id), kept.title);
+        assert.equal(await kit.files.archiveBlank(kept.id, 'ann'), false, kept.title);
+    }
 });

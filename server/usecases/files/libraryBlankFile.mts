@@ -3,12 +3,13 @@
  *
  *   createBlankFile   an empty file of that kind in Documents (./blankOfficeFile.mts), filed in the folder
  *                     or the project it was started from, and the regular chat it opens in ("Ask Bee" on a library
- *                     file, ./libraryFileChat.mts): what Bee changes there is the file's next version. The file stays out
- *                     of the list until its first change (stores/document/libraryFileList.mts holdBlank).
+ *                     file, ./libraryFileChat.mts): what Bee changes there is the file's next version. The file is in
+ *                     the list at once, as the chat says (stores/document/libraryFileList.mts holdBlank).
  *   abandonBlankFile  its person left the chat without a word: the untouched file goes, and the empty chat with it.
  *
- * Nothing is left behind: an empty file nobody changed is in no list, and one whose chat got no message of its person
- * goes when they leave that chat, or else at their next new file. A file whose chat holds a message of its person is
+ * Nothing is left behind: an empty file its person did nothing with (no change, new name, move, share or other chat)
+ * whose chat got no message of theirs goes when
+ * they leave that chat, or else at their next new file. A file whose chat holds a message of its person is
  * never removed here (they may be waiting for Bee), and a changed one is an ordinary file.
  */
 import { createRequire } from 'node:module';

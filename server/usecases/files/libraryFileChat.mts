@@ -44,9 +44,11 @@ export interface LibraryChatDeps extends Pick<RestoreDeps, 'readMessages' | 'app
         /** The library file this person saved from this conversation's file line, or null. */
         findByOrigin(userId: string, ref: { conversationId: string; line: string }): Promise<string | null>;
         addVersion(documentId: string, actor: string, input: NewVersionInput): Promise<{ status: string }>;
+        /** A new, empty file the person acted on is theirs: leaving its first chat no longer removes it. */
+        keepBlank(documentId: string, ownerId: string): Promise<void>;
     };
-    /** A new regular chat of this person (in a project when given): its id. */
-    createConversation(userId: string, projectId: string | null): Promise<string>;
+    /** A new regular chat of this person (in a project when given), called `title` until a model names it: its id. */
+    createConversation(userId: string, projectId: string | null, title: string): Promise<string>;
     /** The conversation's title as its owner reads it, or null. */
     conversationTitle(conversationId: string, userId: string): Promise<string | null>;
     /** Whether the person may add to this project (editor or owner). */
@@ -87,7 +89,7 @@ function libraryCard(view: FileView): Record<string, unknown> {
 /** A new, empty file ("New" → Word): its first change names it (stores/document/libraryFileWrites.mts firstName). */
 function newFileNote(view: FileView): string {
     const fresh = view.canEdit && view.versions.length === 1 && view.versions[0]?.by === 'blank';
-    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language, with saveAs.' : '';
+    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language and with spaces as a person writes it ("Memo nieuwe vakantieregel"), with saveAs. Documents and this chat then call it that.' : '';
 }
 
 /** Put the file's card into a conversation; a new regular chat when none is named. */
@@ -105,10 +107,13 @@ export async function askAboutLibraryFile(
         const read = await deps.readMessages(conversationId, input.userId);
         if (!read) throw new HttpError(404, 'conversation_not_found', 'Conversation not found');
         messages = read;
-    } else {
-        conversationId = await deps.createConversation(input.userId, view.document.projectId ?? null);
     }
+    // Opened in a chat again (Bewerken from Documents): a new, empty file is the person's from now on. Its own first
+    // chat is opened before it is marked as new (libraryBlankFile.createBlankFile), so this never undoes that mark.
+    await deps.files.keepBlank(view.document.id, input.userId);
     const card = libraryCard(view);
+    // A new chat is called after its file (not "New Chat") until its first answer names it (finalizeAftercare.scheduleTitle).
+    conversationId ??= await deps.createConversation(input.userId, view.document.projectId ?? null, String(card.name));
     const officeOf = card.officeOf as { name: string; version: number };
     const how = PICTURES.has(format) ? 'It is a picture: look at it with view_image.'
         : view.canEdit ? 'Change it with office_edit: each change becomes its next version in Documents, for everyone who can open it.'

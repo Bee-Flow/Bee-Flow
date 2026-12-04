@@ -93,17 +93,14 @@ router.get('/direct/conversations/:id', requireAuth, async (req, res) => {
     if (!conv) return res.status(404).json({ error: 'Conversation not found' });
     // ── Attached knowledge bases: CHECKED AGAIN, ON EVERY READ ──────
     //
-    // Being stored is not a permission. A base can be unpublished, pulled
-    // out of a group, switched off for chat or deleted after it was
-    // attached — and on a shared thread the READER is not necessarily the
-    // owner who attached it. So the same check the turn runs
-    // (kbVisibility + usage_contexts) runs here, and the client is handed
-    // only what survives it.
+    // Being stored is not a permission. A base can be unpublished, pulled out of a group, switched off for chat or
+    // deleted after it was attached — and on a shared thread the READER is not necessarily the owner who attached it.
+    // So the same check the turn runs (kbVisibility + usage_contexts) runs here, and the client is handed only what
+    // survives it.
     //
-    // The raw column is stripped rather than shipped alongside: leaving
-    // both on the payload would put an unfiltered list one property away
-    // from the honest one, and something would eventually read the wrong
-    // one. `knowledgeBaseIds` is the whole answer.
+    // The raw column is stripped rather than shipped alongside: leaving both on the payload would put an unfiltered
+    // list one property away from the honest one, and something would eventually read the wrong one.
+    // `knowledgeBaseIds` is the whole answer.
     //
     // A project member reading a colleague's SHARED thread gets the
     // transcript and what they may do with it, not the owner's own state
@@ -119,6 +116,8 @@ router.get('/direct/conversations/:id', requireAuth, async (req, res) => {
         delete payload.knowledge_base_ids;
     }
     payload.knowledgeBaseIds = await usableKbIdsForRequest(req, conv.knowledgeBaseIds);
+    // An answer that lost its ending shows its calm line, never the note kept for the model.
+    payload.messages = await require('../../../usecases/ai/directChat/interruptedTurn').shownMessagesFor(req, userId, payload.messages);
     res.json(payload);
 });
 

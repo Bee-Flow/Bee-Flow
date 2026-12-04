@@ -112,17 +112,27 @@ export function makeFileList(deps: LibraryFileDeps) {
     }
 
     /**
-     * A new, empty file made with its chat ("New" → Word, Excel, PowerPoint): out of the list until its first change
-     * (libraryFileWrites finishWrite shows it), `copy_of = 'blank:<conversation>'` naming the chat it was made with.
+     * A new, empty file made with its chat ("New" → Word, Excel, PowerPoint): in the list at once, as the chat says it
+     * is, with `copy_of = 'blank:<conversation>'` naming the chat it was made with until its first change or a new name
+     * (libraryFileWrites finishWrite clears it). While it holds that mark, leaving the chat without a word removes it.
      */
     async function holdBlank(documentId: string, ownerId: string, conversationId: string): Promise<void> {
-        await markCopy(documentId, ownerId, `${BLANK}${conversationId}`, { hidden: true });
+        await markCopy(documentId, ownerId, `${BLANK}${conversationId}`);
+    }
+
+    /**
+     * The person did something with their new, empty file (opened it in another chat, moved it, shared it): it is theirs
+     * from now on, and leaving its first chat no longer removes it. A change or a new name does the same
+     * (libraryFileWrites finishWrite).
+     */
+    async function keepBlank(documentId: string, ownerId: string): Promise<void> {
+        await deps.rawGetAll(`UPDATE studio_documents SET copy_of = NULL WHERE id = $1 AND user_id = $2 AND copy_of LIKE '${BLANK}%' RETURNING id`, [documentId, ownerId]);
     }
 
     /** The owner's empty files nobody changed whose chat has no message of theirs: left, so they go. */
     async function untouchedBlanks(ownerId: string): Promise<Array<{ documentId: string; conversationId: string }>> {
         const rows = await deps.rawGetAll(`SELECT d.id, d.copy_of FROM studio_documents d
-            WHERE d.user_id = $1 AND d.doc_type = 'file' AND d.hidden_from_list = true AND d.copy_of LIKE '${BLANK}%'
+            WHERE d.user_id = $1 AND d.doc_type = 'file' AND d.copy_of LIKE '${BLANK}%'
               AND NOT EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = substr(d.copy_of, ${BLANK.length + 1}) AND m.role = 'user')
             ORDER BY d.created_at`, [ownerId]);
         return rows.map((r) => ({ documentId: String(r.id), conversationId: String(r.copy_of).slice(BLANK.length) }));
@@ -131,9 +141,9 @@ export function makeFileList(deps: LibraryFileDeps) {
     /** Archive the owner's empty file nobody changed (its delete for good follows); false for anything else. */
     async function archiveBlank(documentId: string, ownerId: string): Promise<boolean> {
         const done = await deps.rawGetAll(`UPDATE studio_documents SET archived = true
-            WHERE id = $1 AND user_id = $2 AND doc_type = 'file' AND hidden_from_list = true AND copy_of LIKE '${BLANK}%' RETURNING id`, [documentId, ownerId]);
+            WHERE id = $1 AND user_id = $2 AND doc_type = 'file' AND copy_of LIKE '${BLANK}%' RETURNING id`, [documentId, ownerId]);
         return done.length > 0;
     }
 
-    return { decorateList, sealedTitleMatches, markCopy, holdBlank, untouchedBlanks, archiveBlank };
+    return { decorateList, sealedTitleMatches, markCopy, holdBlank, keepBlank, untouchedBlanks, archiveBlank };
 }

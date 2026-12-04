@@ -54,3 +54,38 @@ test('no second attempt once something was streamed, when the person left, for a
     await assert.rejects(() => withBusyRetry(async () => { other += 1; throw new Error('bad request'); }, setup(0).deps), /bad request/);
     assert.equal(other, 1);
 });
+
+const lostError = Object.assign(new Error('Connection error.'), { name: 'APIConnectionError' });
+
+test('a connection that dropped before anything streamed is tried once more, after a short wait', async () => {
+    const waits = [];
+    let calls = 0;
+    const attempt = async () => { calls += 1; if (calls === 1) throw lostError; return 'answer'; };
+    assert.equal(await withBusyRetry(attempt, { busyInfo: () => null, wait: async (ms) => { waits.push(ms); }, streamed: () => false }), 'answer');
+    assert.equal(calls, 2);
+    assert.equal(waits.length, 1);
+});
+
+test('a connection that drops again, or after text streamed, or with connection retries off, ends the round', async () => {
+    let calls = 0;
+    const always = async () => { calls += 1; throw lostError; };
+    const base = { busyInfo: () => null, wait: async () => {}, streamed: () => false };
+    await assert.rejects(() => withBusyRetry(always, base), /Connection error/);
+    assert.equal(calls, 2, 'one retry only');
+    calls = 0;
+    await assert.rejects(() => withBusyRetry(always, { ...base, streamed: () => true }));
+    assert.equal(calls, 1);
+    calls = 0;
+    await assert.rejects(() => withBusyRetry(always, { ...base, connectionRetries: 0 }));
+    assert.equal(calls, 1);
+});
+
+test('what counts as a dropped connection', () => {
+    const { isConnectionLost } = require('./busyRetry.mts');
+    assert.equal(isConnectionLost(lostError), true);
+    assert.equal(isConnectionLost(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })), true);
+    assert.equal(isConnectionLost(new Error('Connection error.')), true);
+    assert.equal(isConnectionLost(Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' })), false);
+    assert.equal(isConnectionLost(new Error('bad request')), false);
+    assert.equal(isConnectionLost(null), false);
+});
