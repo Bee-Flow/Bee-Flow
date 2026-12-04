@@ -30,6 +30,7 @@ import ProjectComplianceHint from './ProjectComplianceHint';
 import ProjectComposer from './ProjectComposer';
 import { ProjectPins } from './ProjectDiscovery';
 import SinceLastVisit from './SinceLastVisit';
+import { isMyTask } from './tasks/taskFilters';
 import { canEditProject, normalizeWorkspaceTab, type OpenThreadTarget, type StartChat, type WorkspaceIntent, type WorkspaceTabId, type WorkspaceTabProps } from './types';
 
 type OpenTab = (tab: WorkspaceTabId, sub?: string | null, intent?: WorkspaceIntent | null) => void;
@@ -134,7 +135,7 @@ function Recent({ projectId, canEdit, onOpen, onAllActivity }: { projectId: stri
 function MyOpenTasks({ projectId, me, readOnly, onOpenTab }: { projectId: string; me: string | null | undefined; readOnly: boolean; onOpenTab: OpenTab }) {
     const { t } = useTranslation();
     const query = useProjectTasksQuery(projectId);
-    const mine = me ? (query.data?.tasks || []).filter((x) => x.status !== 'done' && x.assigneeIds.includes(me))
+    const mine = me ? (query.data?.tasks || []).filter((x) => x.status !== 'done' && isMyTask(x, me))
         .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999')) : [];
     const title = mine.length > 0
         ? t('project_frame.overview.my_tasks_count', 'My open tasks ({count})', { count: mine.length })

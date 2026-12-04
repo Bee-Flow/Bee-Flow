@@ -248,6 +248,14 @@ describe('ProjectsHome — My tasks', () => {
         undoable.mockRestore();
     });
 
+    it('also lists a task I made and gave to nobody, but not one a colleague made for nobody', async () => {
+        api.routes['GET /api/projects/c/tasks'] = { tasks: [{ ...task('t5', ME), assigneeIds: [] }, { ...task('t6', ME), assigneeIds: [], createdBy: 'other' }] };
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 3' }));
+        expect(await screen.findByTestId('my-task-t5')).toBeInTheDocument();
+        expect(screen.queryByTestId('my-task-t6')).toBeNull();
+    });
+
     it('changes a status from the row, with the same choice as the task panel', async () => {
         const { user } = renderHome();
         await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
