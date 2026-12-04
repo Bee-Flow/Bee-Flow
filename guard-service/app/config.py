@@ -202,6 +202,25 @@ class Settings(BaseSettings):
     # than coverage.
     pii_regions: str = "*"
 
+    # ── Pass gate ──────────────────────────────────────────────────────
+    # A scan costs (label groups x chunks) forward passes. Some cannot
+    # contribute, and the gate leaves those out (services/pii/pass_gate.py):
+    #
+    #   strict  only what the shape filter already guarantees: a group that
+    #           asks for phone numbers alone is not run on a chunk with fewer
+    #           than seven digits, since every span it could return there is
+    #           dropped afterwards anyway. Same entities as `off`.
+    #   wide    also: a group that asks only for identifier numbers (national
+    #           id, passport, driving licence, ...) is not run on a chunk with
+    #           no digit at all. Measured 38% fewer passes on running prose
+    #           (strict: 12%). A trade: such a number written out in words is found
+    #           under `strict` and not under `wide`. Dates of birth and
+    #           licence plates are never gated.
+    #   off     every pass runs. KILL SWITCH: a restart, no rebuild.
+    #
+    # Blank means the default; anything else unknown stops the pod at startup.
+    pii_gate: str = "strict"
+
     # Treat a PARTIAL label-group failure as degraded. With seven groups over
     # disjoint category sets, one dead group means a whole slice of categories
     # is missing while the response otherwise looks clean. Set false to accept
