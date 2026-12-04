@@ -281,9 +281,9 @@ describe('GitHubSyncPanel: details and disconnect', () => {
         expect(screen.getByText('skill/zyxwvuts')).toBeInTheDocument();
         expect(screen.getByText('conflict')).toBeInTheDocument();
         expect(screen.getByText(new Date('2026-03-04T10:00:00Z').toLocaleString())).toBeInTheDocument();
-        expect(screen.getByText('synced')).toHaveClass('text-[var(--success-ink)]');
-        expect(screen.getByText('pending')).toHaveClass('text-[var(--warning-ink)]');
-        expect(screen.getByText('error')).toHaveClass('text-[var(--error-ink)]');
+        expect(screen.getByText('synced')).toHaveClass('text-[var(--ui-success)]');
+        expect(screen.getByText('pending')).toHaveClass('text-[var(--ui-warning)]');
+        expect(screen.getByText('error')).toHaveClass('text-[var(--ui-danger)]');
         await user.click(screen.getByRole('button', { name: /Hide sync details/ }));
         expect(screen.queryByText('agent/abcdefgh')).toBeNull();
     });
