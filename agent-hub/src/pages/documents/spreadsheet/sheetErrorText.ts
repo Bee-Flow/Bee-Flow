@@ -16,11 +16,6 @@ const BY_CODE: Record<string, [string, string]> = {
     sheet_write_too_large: ['doc_sheet.error.too_many_cells', 'Too many cells were changed at once. Change a smaller part at a time.'],
     sheet_cell_out_of_range: ['doc_sheet.error.out_of_range', 'A spreadsheet has columns A to Z and at most 2,000 rows. Some cells fall outside that.'],
     sheet_cell_too_long: ['doc_sheet.error.cell_too_long', 'A cell holds too much text. Shorten it and try again.'],
-    privacy_review_required: ['documents_editor.sheet.error_privacy', 'This sheet holds personal data that your organisation wants checked before Bee reads it. Nothing was sent.'],
-    privacy_scan_unavailable: ['documents_editor.sheet.error_scan_unavailable', 'The check for personal data could not run, so nothing was sent. Try again later or ask your administrator.'],
-    sheet_assistant_too_many: ['documents_editor.sheet.error_too_many', 'That would change too many cells at once. Ask for a smaller part of the sheet.'],
-    ai_not_configured: ['documents_editor.sheet.error_no_model', 'No AI model is set up yet. Ask your administrator.'],
-    usage_limit: ['doc_sheet.error.usage_limit', 'Your usage limit has been reached. Try again later or ask your administrator.'],
 };
 
 function codeOf(e: unknown): string | undefined {

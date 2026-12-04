@@ -716,11 +716,6 @@
       "count": 1
     }
   },
-  "src/api/templatesApi.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/api/transcriptionConfigApi.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -9541,14 +9536,6 @@
       "count": 1
     }
   },
-  "src/pages/TemplatesPage.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
   "src/pages/WebpagesPage.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -9834,11 +9821,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "max-statements": {
-      "count": 1
-    }
-  },
-  "src/pages/documents/spreadsheet/useSheetAssistant.ts": {
     "max-statements": {
       "count": 1
     }
@@ -10513,32 +10495,6 @@
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 2
-    }
-  },
-  "src/pages/templates/TemplateCard.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/pages/templates/templateActions.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
-  "src/pages/templates/templatePolling.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/pages/templates/useTemplateAutoGenerate.ts": {
-    "max-depth": {
-      "count": 1
     }
   },
   "src/pages/useFormResultActions.ts": {

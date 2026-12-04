@@ -238,7 +238,6 @@ const NL_TRANSLATIONS = Object.freeze({
     'documents.workspace.sections': 'Onderdelen',
     'documents.workspace.look': 'Uiterlijk',
     'documents.workspace.design': 'Vormgeving',
-    'documents.workspace.ai_assistant': 'AI-assistent',
     'documents.workspace.customer_preview': 'Klantvoorbeeld',
     'documents.workspace.close': 'Sluiten',
 
@@ -339,15 +338,6 @@ const NL_TRANSLATIONS = Object.freeze({
     'documents.workspace.discard_recovered_changes': 'Herstelde wijzigingen weggooien',
 
     // ── Designed documents: the AI assistant ─────────────────────────
-    'documents.workspace.what_would_you_like_to_change': 'Wat wil je aanpassen?',
-    'documents.workspace.make_this_more_professional_with_a': 'Maak dit professioneler, met een duidelijk voorblad en compacte tabellen…',
-    'documents.workspace.assistant_mode': 'Assistentmodus',
-    'documents.workspace.look_only': 'Alleen uiterlijk',
-    'documents.workspace.design_only': 'Alleen vormgeving',
-    'documents.workspace.slides_and_outline': 'Dia’s en opzet',
-    'documents.workspace.content_and_template': 'Inhoud en sjabloon',
-    'documents.workspace.suggest_applicable_sections': 'Toepasselijke onderdelen voorstellen',
-    'documents.workspace.prepare_a_proposal': 'Voorstel maken',
     'documents.workspace.review_proposal': 'Voorstel controleren',
     'documents.workspace.proposed_document': 'Voorgesteld document',
     'documents.workspace.apply_reviewed_changes': 'Gecontroleerde wijzigingen toepassen',

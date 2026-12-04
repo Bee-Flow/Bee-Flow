@@ -26,7 +26,7 @@ import DocumentFindBar from './DocumentFindBar';
 import DocumentShortcuts from './DocumentShortcuts';
 import DocumentSidePanels from './DocumentSidePanels';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
-import { focusChatComposer } from './editorBarParts';
+import { editInChatAction, withSave } from './editInChat';
 import EditorNotices, { readOnlyReasonOf } from './EditorNotices';
 import EditorStatusBar from './EditorStatusBar';
 import { isUntitled } from './pageTitle';
@@ -127,7 +127,7 @@ function Body({ e, isPanel, currentUser }: { e: DesignedEditorState; isPanel: bo
                     onPreviewDraft={isDeck ? e.deck.previewDraft : undefined}
                     onInsert={(key: string) => { e.setMode('editing'); canvasRef.current?.insert(key); }}
                     onSection={(id: string) => canvasRef.current?.section(id)} onBeforeAction={s.flushEditor}
-                    onRefresh={e.guarded(s.reload)} onFillSynced={view.onSynced} onFillSpot={view.setSpot} onClose={() => { e.leaving.attempt(() => e.setTab(null), 'switch')(); }} wide={!isPanel && filled} placement={placement} fillOnly={e.fillOnly} />
+                    onRefresh={e.guarded(s.reload)} onFillSynced={view.onSynced} onFillSpot={view.setSpot} wide={!isPanel && filled} placement={placement} fillOnly={e.fillOnly} />
             )}
             <DocumentSidePanels
                 placement={placement} side={e.side} onClose={() => e.setSide(null)} doc={s.doc} canEdit={!s.readOnly} currentUser={currentUser} people={frame.people}
@@ -176,10 +176,6 @@ function UnsavedLeaveDialog({ e }: { e: DesignedEditorState }) {
     );
 }
 
-/** Ask Bee: the document's own panel, or beside a chat that chat. */
-const askBee = (e: DesignedEditorState, isPanel: boolean) => (isPanel ? focusChatComposer
-    : () => { e.leaving.attempt(() => e.setTab(e.tab === 'assistant' ? null : 'assistant'), 'switch')(); });
-
 /** A presentation's outline beside its slides, shown or not. */
 const slidesSwitch = (e: DesignedEditorState) => (e.s.isDeck && !e.s.readOnly
     ? { editing: e.editing, onEditing: (on: boolean) => e.setMode(on ? 'editing' : 'viewing') } : undefined);
@@ -197,7 +193,7 @@ function Header({ e, isPanel, onBack, onOpenInStudio, currentUser }: { e: Design
                 downloading={s.downloading} onLeave={leaving.attempt(() => onBack?.())} onRename={s.rename} nameKey={s.nameKey} onToggleHouseStyle={s.toggleHouseStyle}
                 onOpenInStudio={onOpenInStudio ? leaving.attempt(() => onOpenInStudio(s.doc.id)) : undefined}
                 onPrint={s.print} onDownload={s.download} onBeforeExport={s.saveAll} currentUserId={currentUser?.id ?? null}
-                onAskBee={askBee(e, isPanel)} askBeeOpen={e.tab === 'assistant'}
+                onEdit={withSave(s.saveAll, editInChatAction(s.doc, isPanel))}
                 fillOnly={e.fillOnly} onEditTemplate={editTemplate}
             />
             {/* While a template is filled in, "Fill in & preview" is the steps of the panel itself: no tab row repeating it. */}

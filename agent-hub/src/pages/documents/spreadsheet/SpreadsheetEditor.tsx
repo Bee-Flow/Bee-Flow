@@ -1,15 +1,16 @@
 // A SPREADSHEET: 26 columns of cells that hold text, numbers or formulas
 // ("=SUM(A1:A5)"), shown as their results. Saved cell by cell as it is typed
-// (useSheet); a viewer reads and copies, nothing more.
+// (useSheet); a viewer reads and copies, nothing more. The AI works on it from the
+// regular chat: Edit opens one with the sheet beside it, and beside a chat the tab
+// and selection go along with every message (sheetPlace); what the chat writes
+// lands here as one undo step (useSheet).
 
 import React, { useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { People, StudioDocument } from '../documentQueries';
-import { focusChatComposer } from '../editor/editorBarParts';
 import SaveStatusChip from '../editor/SaveStatusChip';
 import SheetBar from './SheetBar';
 import FormulaBar from './FormulaBar';
-import SheetAssistantPanel from './SheetAssistantPanel';
 import SheetChartCreator from './SheetChartCreator';
 import useSheetCharts from './useSheetCharts';
 import { chartsOnTab, type SheetChartConfig } from './sheetCharts';
@@ -21,12 +22,11 @@ import SheetEditorNotices from './SheetEditorNotices';
 import { SheetLoadError, SheetSkeleton } from './SheetStates';
 import { sheetErrorText } from './sheetErrorText';
 import { selectionFor } from './sheetModel';
-import useAssistantTier from './useAssistantTier';
+import { useSheetPlace } from './sheetPlace';
 import useGridState from './useGridState';
-import useSheetAsk from './useSheetAsk';
-import useSheetAssistant from './useSheetAssistant';
 import useSheet from './useSheet';
 import useSheetActions from './useSheetActions';
+import { editInChatAction, withSave } from '../editor/editInChat';
 import { logger } from '@/utils/logger';
 
 export interface SpreadsheetEditorProps {
@@ -40,12 +40,8 @@ export interface SpreadsheetEditorProps {
     onOpenInStudio?: (id: string) => void;
 }
 
-const OPEN_KEY = 'sheetAssistantOpen';
 const FORMULA_BAR_KEY = 'sheetFormulaBarVisible';
 
-function storedOpen(): boolean {
-    try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; }
-}
 /** On, until the reader switches it off. */
 function storedFormulaBar(): boolean {
     try { return localStorage.getItem(FORMULA_BAR_KEY) !== '0'; } catch { return true; }
@@ -60,22 +56,13 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
     });
     const gridRef = useRef<HTMLElement | null>(null);
     const charts = useSheetCharts(initial);
-    const assistant = useSheetAssistant(initial.id, sheet, charts);
-    const [assistantOpen, setAssistantOpen] = useState(storedOpen);
     const [chartCreatorOpen, setChartCreatorOpen] = useState(false);
-    const showAssistant = (open: boolean) => {
-        setAssistantOpen(open);
-        try { localStorage.setItem(OPEN_KEY, open ? '1' : '0'); } catch (err) { logger.debug('the choice just does not outlive the page', err); }
-    };
-    const toggleAssistant = () => showAssistant(!assistantOpen);
     const [formulaBarVisible, setFormulaBarVisible] = useState(storedFormulaBar);
     const showFormulaBar = (open: boolean) => {
         setFormulaBarVisible(open);
         try { localStorage.setItem(FORMULA_BAR_KEY, open ? '1' : '0'); } catch (err) { logger.debug('the choice just does not outlive the page', err); }
     };
     const toggleFormulaBar = () => showFormulaBar(!formulaBarVisible);
-    const tier = useAssistantTier();
-    const ask = useSheetAsk({ assistant, grid, usedRows: sheet.usedRows, tier, focusGrid: () => gridRef.current?.focus(), onOpenPanel: () => showAssistant(true) });
     const selection = selectionFor(grid.range, grid.kind, sheet.usedRows, grid.columns);
     const page = useSheetActions({ initial, sheet, onBack, onRenamed });
     // Focus leaving the bar and the grid sends what is queued.
@@ -84,6 +71,7 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
     };
     const ready = !sheet.loading && !sheet.loadError;
     const isPanel = variant === 'panel';
+    useSheetPlace(initial.id, isPanel && ready, { tab: sheet.activeTab, selection, selectionKind: grid.kind });
     // Beside the chat the back button closes the panel.
     const backLabel = isPanel ? t('documents.close', 'Close') : t('documents.back', 'Back to Documents');
 
@@ -95,7 +83,7 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                     : <SaveStatusChip state={sheet.status} lastSavedAt={sheet.savedAt} onRetry={sheet.retry} />}
                 onLeave={() => { if (onBack) page.leave().catch(() => undefined); }}
                 onRename={(next) => { page.rename(next).catch(() => undefined); }}
-                askBee={{ onClick: isPanel ? focusChatComposer : toggleAssistant, pressed: assistantOpen, disabled: !ready }}
+                onEdit={withSave(sheet.flush, editInChatAction(initial, isPanel))}
                 downloading={page.downloading} onDownload={(format) => { page.download(format).catch(() => undefined); }}
                 onOpenInStudio={isPanel && onOpenInStudio ? () => { page.openIn(() => onOpenInStudio(initial.id)).catch(() => undefined); } : undefined} />
             <SheetTools sheet={sheet} grid={grid} ready={ready} formulaBar={formulaBarVisible} onFormulaBar={toggleFormulaBar}
@@ -127,7 +115,7 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                 <div className="@container/bee relative flex-1 min-h-0 flex">
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col" onBlur={onBlur}>
                         {formulaBarVisible && <FormulaBar grid={grid} readOnly={sheet.readOnly} locale={sheet.locale} onDone={() => gridRef.current?.focus()} />}
-                        <SheetGrid grid={grid} cells={sheet.cells} computed={sheet.computed} readOnly={sheet.readOnly} flashed={assistant.flashed} ask={ask} containerRef={gridRef} onToggleFormulaBar={toggleFormulaBar} charts={chartsOnTab(charts.charts, sheet.activeTab)} onRemoveChart={(chartId) => { charts.removeChart(chartId).catch(() => undefined); }} />
+                        <SheetGrid grid={grid} cells={sheet.cells} computed={sheet.computed} readOnly={sheet.readOnly} flashed={sheet.flashed} containerRef={gridRef} onToggleFormulaBar={toggleFormulaBar} charts={chartsOnTab(charts.charts, sheet.activeTab)} onRemoveChart={(chartId) => { charts.removeChart(chartId).catch(() => undefined); }} />
                         <SheetStatusBar range={grid.range} kind={grid.kind} computed={sheet.computed} usedRows={sheet.usedRows} usedCols={grid.usedCols} />
                         <SheetTabs
                             tabs={sheet.tabs}
@@ -140,7 +128,6 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                             onDelete={async (tabId) => { await page.tabs.remove(tabId); await charts.reload(); }}
                         />
                     </div>
-                    {assistantOpen && <SheetAssistantPanel assistant={assistant} selection={selection} selectionKind={grid.kind} tier={tier} readOnly={sheet.readOnly} onClose={toggleAssistant} />}
                 </div>
             )}
         </div>

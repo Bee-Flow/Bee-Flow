@@ -58,17 +58,5 @@ export default function useSheetCharts(initial: StudioDocument) {
         await saveCharts((stored) => stored.filter((c) => c.id !== id));
     }, [saveCharts]);
 
-    const applyCharts = useCallback(async (incoming: SheetChartConfig[]) => {
-        if (!incoming.length) return;
-        await saveCharts((stored) => {
-            const byId = new Map<string, SheetChartConfig>();
-            for (const c of stored) byId.set(c.id, c);
-            for (const c of incoming) byId.set(c.id, c);
-            return [...byId.values()];
-        });
-    }, [saveCharts]);
-
-    return { charts, error, addChart, removeChart, applyCharts, reload };
+    return { charts, error, addChart, removeChart, reload };
 }
-
-export type SheetChartsState = ReturnType<typeof useSheetCharts>;

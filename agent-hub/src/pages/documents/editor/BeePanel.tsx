@@ -1,9 +1,7 @@
-// The panel "Ask Bee" opens, at the right of every kind of document: the same
-// frame and head around a page's chat, a notebook's chat, a spreadsheet's
-// assistant and a designed document's proposals.
+// The head of a notebook's "Ask Bee" chat, and the ways to start one. (Other
+// documents have no chat of their own: their Edit opens the regular chat.)
 
 import { Sparkles, SquarePen, X } from 'lucide-react';
-import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { IconButton } from '@/ui/IconButton';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
@@ -30,22 +28,6 @@ export function BeePanelHead({ onClose, onNewChat, newChatHint, disabled }: BeeP
             )}
             <IconButton icon={X} label={t('documents_editor.bee.close', 'Close Ask Bee')} onClick={onClose} data-testid="bee-close" />
         </div>
-    );
-}
-
-/** The column beside a document: over it where the editor is too narrow to share. Needs a `@container/bee relative` parent. */
-export const BEE_PANEL = 'absolute inset-y-0 right-0 z-30 flex h-full w-[360px] max-w-full shrink-0 flex-col border-l border-[var(--ui-border)] bg-[var(--ui-bg-surface)] shadow-2xl @[720px]/bee:static @[720px]/bee:z-auto @[720px]/bee:shadow-none';
-
-export function BeePanel({ children, testId = 'bee-panel', ...head }: BeePanelHeadProps & { children: ReactNode; testId?: string }) {
-    const { t } = useTranslation();
-    return (
-        <aside
-            className={BEE_PANEL}
-            aria-label={t('documents_editor.bee.title', 'Ask Bee')} data-testid={testId}
-        >
-            <BeePanelHead {...head} />
-            {children}
-        </aside>
     );
 }
 
