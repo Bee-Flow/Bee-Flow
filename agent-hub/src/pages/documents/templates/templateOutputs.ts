@@ -135,13 +135,16 @@ const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '
 /**
  * A template's page with its gaps shown the way the server prints a template's PDF (core/documents/templatePlaceholders
  * placeholderText): every {{field}} as its [label], or its path made readable where it has none; the tags of a
- * repeated row or a condition are left out, so the row shows once.
+ * repeated row or a condition are left out, so the row shows once. A gap already drawn as its bracketed path
+ * ("[customer.name]") reads the same way.
  */
 export function showGaps(html: string, labels: ReadonlyMap<string, string>): string {
-    return html.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_, token: string) => {
+    const gaps = html.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_, token: string) => {
         if (/^[#/^]/.test(token)) return '';
         return `[${escapeHtml(labels.get(token) || readablePath(token))}]`;
     });
+    // A page drawn with its gaps already bracketed by their path ("[customer.name]", "[title]"): the same words.
+    return gaps.replace(/\[([a-z][A-Za-z0-9_.]*)\]/g, (_, path: string) => `[${escapeHtml(labels.get(path) || readablePath(path))}]`);
 }
 
 /** A plain sheet of A4 for a built-in page: no house style yet (it gets the reader's once a document is made). */

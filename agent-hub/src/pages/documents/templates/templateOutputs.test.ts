@@ -89,6 +89,7 @@ describe('the templates of the tab', () => {
         expect(readablePath('customer.name')).toBe('Customer name');
         expect(readablePath('client_vat-number')).toBe('Client vat number');
         expect(showGaps('<p>No gaps</p>', new Map())).toBe('<p>No gaps</p>');
+        expect(showGaps('<h1>[title]</h1><p>[customer.name] [Klaar]</p>', labels)).toBe('<h1>[Title]</h1><p>[Customer name] [Klaar]</p>');
     });
 
     it('counts the fields a built-in or Word template asks for', () => {
