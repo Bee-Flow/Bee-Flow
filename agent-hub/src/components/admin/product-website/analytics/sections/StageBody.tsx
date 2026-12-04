@@ -3,6 +3,8 @@ import PageStage from '../heatmap/PageStage';
 import { fmt } from '../ui';
 import { ErrorNote } from '../AsyncCard';
 import type { StageBodyProps, ScrollLegendProps } from './HeatmapSection.types';
+import { META } from '../text';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 export function StageBody({
     detail, backdrop, loading, mode, points, scrollReach,
@@ -21,10 +23,8 @@ export function StageBody({
     return (
         <>
             {backdrop.status === 'error' && (
-                <div className="mb-2.5">
-                    <ErrorNote message={t('cms_site.analytics.heatmap.backdrop_error', '{error} The numbers beside this are still accurate.', { error: backdrop.error })}
-                        onRetry={backdrop.reload} compact />
-                </div>
+                <ErrorNote message={t('cms_site.analytics.heatmap.backdrop_error', '{error} The numbers beside this are still accurate.', { error: backdrop.error })}
+                    onRetry={backdrop.reload} compact />
             )}
 
             <div className="relative">
@@ -37,7 +37,7 @@ export function StageBody({
                 />
 
                 {(busy || noData) && (
-                    <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--bg-primary)_80%,transparent)] backdrop-blur-[1px] text-xs text-[var(--text-secondary)] text-center p-5">
+                    <div className={cx('absolute inset-0 flex items-center justify-center rounded-[var(--ui-radius-lg)] bg-[color-mix(in_srgb,var(--ui-bg-surface)_80%,transparent)] p-5 text-center text-[var(--ui-text-muted)] backdrop-blur-[1px]', TEXT_SM)}>
                         {busy ? t('cms_site.analytics.heatmap.loading', 'Loading the page…') : (
                             mode === 'click'
                                 ? t('cms_site.analytics.heatmap.no_clicks_page', 'No clicks recorded on this page yet.')
@@ -55,11 +55,11 @@ export function StageBody({
 function ClickLegend() {
     const { t } = useTranslation();
     return (
-        <div className="flex items-center gap-2 mt-2.5 text-[11px] text-[var(--text-tertiary)]">
+        <div className={cx(META, 'flex flex-wrap items-center gap-2')}>
             <span>{t('cms_site.analytics.heatmap.legend_fewer', 'fewer clicks')}</span>
             <span className="inline-block w-[120px] h-[8px] rounded [background:linear-gradient(90deg,#14b8a6,#10b981,#f59e0b,#f97316,#ef4444)]" />
             <span>{t('cms_site.analytics.heatmap.legend_more', 'more')}</span>
-            <span className="ml-2.5">{t('cms_site.analytics.heatmap.legend_hover', 'Hover the page to highlight a block.')}</span>
+            <span className="ml-2">{t('cms_site.analytics.heatmap.legend_hover', 'Hover the page to highlight a block.')}</span>
         </div>
     );
 }
@@ -67,7 +67,7 @@ function ClickLegend() {
 function ScrollLegend({ reach }: ScrollLegendProps) {
     const { t } = useTranslation();
     return (
-        <div className="mt-2.5 text-[11px] text-[var(--text-tertiary)]">
+        <div className={META}>
             {reach.totalSessions
                 ? t('cms_site.analytics.heatmap.scroll_legend_n', 'Darker means fewer visitors got that far — out of {n} recorded sessions.', { n: fmt(reach.totalSessions) })
                 : t('cms_site.analytics.heatmap.scroll_legend', 'Darker means fewer visitors got that far.')}

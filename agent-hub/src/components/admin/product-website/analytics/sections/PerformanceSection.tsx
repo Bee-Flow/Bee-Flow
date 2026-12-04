@@ -19,7 +19,11 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import TrendChart from '../charts/TrendChart';
 import { rich } from '../rich';
-import { fmt, pillClass } from '../ui';
+import { fmt } from '../ui';
+import { HINT, META } from '../text';
+import { ALERT_WARNING } from '@/components/mcpLibrary/ui';
+import { FilterChip } from '@/ui/FilterChip';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Card, ErrorNote, Skeleton } from '../AsyncCard';
 import { ACCENT, ShareBar, tint } from '../BarList';
 import { useAnalyticsQuery } from '../useAnalyticsQuery';
@@ -62,7 +66,7 @@ const METRICS: Metric[] = [
 ];
 
 function band(value: number | null, [good, meh]: [number, number]): Band {
-    if (value == null) return { color: 'var(--text-tertiary)', labelKey: 'cms_site.analytics.performance.band_unmeasured', label: 'Not measured', rank: -1 };
+    if (value == null) return { color: 'var(--ui-text-subtle)', labelKey: 'cms_site.analytics.performance.band_unmeasured', label: 'Not measured', rank: -1 };
     if (value <= good) return { color: GOOD, labelKey: 'cms_site.analytics.performance.band_good', label: 'Good', rank: 0 };
     if (value <= meh) return { color: MEH, labelKey: 'cms_site.analytics.performance.band_meh', label: 'Needs work', rank: 1 };
     return { color: POOR, labelKey: 'cms_site.analytics.performance.band_poor', label: 'Poor', rank: 2 };
@@ -128,12 +132,12 @@ export default function PerformanceSection({ scope, onDrill }: PerformanceSectio
     }, [payload, win]);
 
     if (vitals.loading) {
-        return <div className="flex flex-col gap-3.5"><Skeleton height={180} /><Skeleton height={220} /></div>;
+        return <div className="flex flex-col gap-4"><Skeleton height={180} /><Skeleton height={220} /></div>;
     }
     if (vitals.error) return <ErrorNote message={vitals.error} onRetry={vitals.reload} />;
 
     return (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
             {!measured && <NotMeasured />}
 
             {measured && (
@@ -141,7 +145,7 @@ export default function PerformanceSection({ scope, onDrill }: PerformanceSectio
                     percentile={percentile} onPercentile={setPercentile} />
             )}
 
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
                 {graded.map(g => <VitalMeter key={g.id} metric={g} />)}
             </div>
 
@@ -158,7 +162,7 @@ export default function PerformanceSection({ scope, onDrill }: PerformanceSectio
                         height={180}
                         emptyText={t('cms_site.analytics.performance.trend_empty', 'Not enough samples to draw a trend yet.')}
                     />
-                    <p className="text-[11px] text-[var(--text-tertiary)] mt-2.5 mx-0 mb-0">
+                    <p className={HINT}>
                         {t('cms_site.analytics.performance.gaps', 'Gaps are periods with no samples — not periods where the site was instant.')}
                     </p>
                 </Card>
@@ -166,8 +170,8 @@ export default function PerformanceSection({ scope, onDrill }: PerformanceSectio
 
             {measured && <PerPage payload={payload} onDrill={onDrill} />}
 
-            <div className="text-[11px] text-[var(--text-tertiary)] flex gap-[7px] items-start">
-                <Gauge className="mt-px h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+            <div className={cx('flex items-start gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <Gauge className="mt-px size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                 <span>
                     {t('cms_site.analytics.performance.footnote', 'Web vitals ride along with the standard tracker — no extra script, and nothing about the visitor beyond browser timings. They are reported when someone leaves the page or after ten seconds on it, so they lag the pageview slightly.')}{' '}
                     {percentile === 'p75'
@@ -193,33 +197,33 @@ function Verdict({ graded, worst, sampleCount, percentile, onPercentile }: Verdi
     const allGood = worst.length === 0;
     return (
         <Card title={t('cms_site.analytics.performance.verdict', 'Verdict')} icon={Wrench} action={
-            <div className="flex gap-[5px] items-center">
-                <span className="text-[10px] text-[var(--text-tertiary)]">{t('cms_site.analytics.performance.samples', '{n} samples', { n: fmt(sampleCount) })}</span>
+            <div className="flex items-center gap-1">
+                <span className={cx(META, 'mr-1')}>{t('cms_site.analytics.performance.samples', '{n} samples', { n: fmt(sampleCount) })}</span>
                 {['p50', 'p75', 'p95'].map(p => (
-                    <button key={p} onClick={() => onPercentile(p)} aria-pressed={percentile === p} className={pillClass(percentile === p)}>{p}</button>
+                    <FilterChip key={p} label={p} selected={percentile === p} onChange={() => onPercentile(p)} />
                 ))}
             </div>
         }>
             {allGood ? (
-                <p className="text-[13px] text-[var(--text-secondary)] m-0">
+                <p className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>
                     {rich(t('cms_site.analytics.performance.all_good', "All five Core Web Vitals are in Google's {good} band for this period. Nothing to fix."), {
-                        good: <strong className="text-[var(--success-ink)]">{t('cms_site.analytics.performance.all_good_word', 'good')}</strong>,
+                        good: <strong className="text-[var(--ui-success)]">{t('cms_site.analytics.performance.all_good_word', 'good')}</strong>,
                     })}
                 </p>
             ) : (
-                <div className="flex flex-col gap-2.5">
-                    <p className="text-[13px] text-[var(--text-secondary)] m-0">
+                <div className="flex flex-col gap-3">
+                    <p className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>
                         {t('cms_site.analytics.performance.fix_order', 'Fix in this order — worst band first, then furthest past its threshold.')}
                     </p>
                     {worst.map((g, i) => (
-                        <div key={g.id} className="flex gap-2.5 items-baseline">
-                            <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md text-[10px] font-semibold" style={{ background: tint(g.band.color, 14), color: inkOf(g.band.color) }}>{i + 1}</span>
-                            <span className="text-xs">
-                                <strong className="text-[var(--text-primary)]">{g.name}</strong>{' '}
+                        <div key={g.id} className="flex items-baseline gap-2.5">
+                            <span className={cx('inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--ui-radius-sm)] font-semibold', TEXT_XS)} style={{ background: tint(g.band.color, 14), color: inkOf(g.band.color) }}>{i + 1}</span>
+                            <span className={TEXT_MD}>
+                                <strong className="font-medium text-[var(--ui-text)]">{g.name}</strong>{' '}
                                 <span className="font-semibold" style={{ color: inkOf(g.band.color) }}>
                                     {formatValue(g.value, g.unit)}
                                 </span>
-                                <span className="text-[var(--text-tertiary)]">
+                                <span className="text-[var(--ui-text-muted)]">
                                     {' '}{t('cms_site.analytics.performance.target', '— target {target}. Usually {fix}.', { target: formatValue(g.bands[0], g.unit), fix: t(g.fixKey, g.fix) })}
                                 </span>
                             </span>
@@ -246,17 +250,17 @@ function VitalMeter({ metric }: { metric: GradedMetric }) {
     const share = (v: number) => (v / span) * 100;
 
     return (
-        <div className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-xl py-3.5 px-4">
+        <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4">
             <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[13px] font-semibold text-[var(--text-primary)]">{metric.label}</span>
+                <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{metric.label}</span>
                 <span
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${measured ? '' : 'border border-[var(--border-default)] text-[var(--text-tertiary)]'}`}
+                    className={cx('whitespace-nowrap rounded-[var(--ui-radius-sm)] px-1.5 py-0.5 font-medium', TEXT_XS, !measured && 'border border-[var(--ui-border)] text-[var(--ui-text-muted)]')}
                     style={measured ? { background: tint(b.color, 12), color: inkOf(b.color) } : undefined}
                 >{t(b.labelKey, b.label)}</span>
             </div>
-            <div className="text-[11px] text-[var(--text-tertiary)] mb-2">{metric.name}</div>
+            <div className={cx(META, 'mb-2')}>{metric.name}</div>
 
-            <div className={measured ? 'text-2xl font-semibold leading-snug tabular-nums' : 'text-[13px] font-semibold leading-snug text-[var(--text-tertiary)]'} style={measured ? { color: inkOf(b.color) } : undefined}>
+            <div className={measured ? 'text-[length:var(--ui-text-2xl)] font-semibold leading-[var(--ui-leading-2xl)] tabular-nums' : cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)} style={measured ? { color: inkOf(b.color) } : undefined}>
                 {measured ? formatValue(value, unit) : t('cms_site.analytics.performance.no_samples', 'No samples yet')}
             </div>
 
@@ -271,7 +275,7 @@ function VitalMeter({ metric }: { metric: GradedMetric }) {
                     <div className="absolute -top-[3px] h-[11px] w-[3px] -translate-x-1/2 rounded-sm" style={{ left: `${pos}%`, background: inkOf(b.color) }} />
                 )}
             </div>
-            <div className="text-[10px] text-[var(--text-tertiary)] mt-1.5">
+            <div className={cx(META, 'mt-2')}>
                 {t('cms_site.analytics.performance.thresholds', 'good ≤ {good} · poor > {poor}', { good: formatValue(bands[0], unit), poor: formatValue(bands[1], unit) })}
             </div>
         </div>
@@ -287,7 +291,7 @@ function PerPage({ payload, onDrill }: { payload: PerformancePayload | null; onD
 
     return (
         <Card title={t('cms_site.analytics.performance.slowest', 'Slowest pages')} icon={Gauge} action={
-            <span className="text-[10px] text-[var(--text-tertiary)]">{t('cms_site.analytics.performance.slowest_hint', 'LCP p75 · click to filter')}</span>
+            <span className={META}>{t('cms_site.analytics.performance.slowest_hint', 'LCP p75 · click to filter')}</span>
         }>
             <div className="flex flex-col gap-2">
                 {[...pages]
@@ -297,13 +301,13 @@ function PerPage({ payload, onDrill }: { payload: PerformancePayload | null; onD
                         const v = Number(p.p75) || 0;
                         const b = band(v, [2500, 4000]);
                         return (
-                            <button key={p.name || i} onClick={() => p.name && onDrill?.('path', p.name)}
-                                className={`block w-full text-left p-0 bg-transparent border-0 ${p.name ? 'cursor-pointer' : 'cursor-default'}`}>
-                                <div className="flex justify-between gap-2.5 mb-[3px]">
-                                    <span className="text-xs text-[var(--text-primary)] overflow-hidden text-ellipsis whitespace-nowrap">{p.name || t('cms_site.analytics.common.unknown', 'Unknown')}</span>
-                                    <span className="shrink-0 text-xs font-semibold tabular-nums" style={{ color: inkOf(b.color) }}>
+                            <button type="button" key={p.name || i} onClick={() => p.name && onDrill?.('path', p.name)}
+                                className={cx('block w-full rounded-[var(--ui-radius-sm)] bg-transparent p-0 text-left', FOCUS_RING, p.name ? 'cursor-pointer hover:bg-[var(--ui-bg-hover)]' : 'cursor-default')}>
+                                <div className="mb-1 flex justify-between gap-3">
+                                    <span className={cx('truncate text-[var(--ui-text)]', TEXT_MD)}>{p.name || t('cms_site.analytics.common.unknown', 'Unknown')}</span>
+                                    <span className={cx('shrink-0 font-medium tabular-nums', TEXT_MD)} style={{ color: inkOf(b.color) }}>
                                         {formatValue(v, 'ms')}
-                                        <span className="text-[var(--text-tertiary)] font-medium">
+                                        <span className="font-normal text-[var(--ui-text-muted)]">
                                             {' '}· {fmt(p.count || 0)}
                                         </span>
                                     </span>
@@ -325,8 +329,8 @@ function PerPage({ payload, onDrill }: { payload: PerformancePayload | null; onD
 function NotMeasured() {
     const { t } = useTranslation();
     return (
-        <div className="flex gap-[9px] items-start py-3 px-[15px] rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-xs text-[var(--warning-ink)]">
-            <Gauge className="w-[14px] h-[14px] mt-[1px] shrink-0" />
+        <div className={ALERT_WARNING}>
+            <Gauge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
                 <strong>{t('cms_site.analytics.performance.unmeasured_title', 'No web-vitals samples in this period.')}</strong>{' '}
                 {t('cms_site.analytics.performance.unmeasured_body', 'The tracker reports them when a visitor leaves the page or after ten seconds on it, so they arrive a little after the pageviews do — a quiet period can legitimately have none. If this stays empty on a site with steady traffic, the published site is probably still serving an older tracker: republish it.')}
