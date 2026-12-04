@@ -150,7 +150,7 @@ export default function PolicyDrawer({
 
     const footer = draft && (confirming ? (
         <div className="flex flex-col gap-2" role="group" aria-label={t('compliance.policies_publish', 'Publish')} data-testid="policy-drawer-confirm">
-            <p className="m-0 text-xs text-[var(--text-primary)]" data-testid="policy-drawer-confirm-text">{publishQuestion(t, { published, acks, nextVersion })}</p>
+            <p className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]" data-testid="policy-drawer-confirm-text">{publishQuestion(t, { published, acks, nextVersion })}</p>
             <DrawerFooter
                 primary={(
                     <ActionButton variant="primary" icon={UploadCloud} disabled={busy} autoFocus onClick={publish} data-testid="policy-drawer-confirm-go">
@@ -166,7 +166,7 @@ export default function PolicyDrawer({
     ) : (
         <>
             {unchanged && (
-                <p className="m-0 text-[11px] text-[var(--text-tertiary)]" data-testid="policy-drawer-unchanged">
+                <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]" data-testid="policy-drawer-unchanged">
                     {t('compliance.pol_publish_nothing', 'Nothing changed since the published version')}
                 </p>
             )}
@@ -200,8 +200,8 @@ export default function PolicyDrawer({
             footer={footer}
             header={(
                 <div className="flex flex-col gap-1 min-w-0">
-                    <DrawerId testId="policy-drawer-slug" className="text-[var(--text-tertiary)]">{doc.slug}</DrawerId>
-                    <span className="text-sm font-bold text-[var(--text-primary)] truncate">{doc.title}</span>
+                    <DrawerId testId="policy-drawer-slug" className="text-[var(--ui-text-subtle)]">{doc.slug}</DrawerId>
+                    <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] truncate">{doc.title}</span>
                     <PolicyStatusPill status={status} version={version} className="self-start" testId="policy-drawer-status" />
                 </div>
             )}
@@ -213,7 +213,7 @@ export default function PolicyDrawer({
             )}
 
             {!failed && !draft && (
-                <div className="text-xs text-[var(--text-tertiary)]" data-testid="policy-drawer-loading">
+                <div className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-subtle)]" data-testid="policy-drawer-loading">
                     {t('compliance.policies_loading', 'Opening the document…')}
                 </div>
             )}
@@ -240,7 +240,7 @@ export default function PolicyDrawer({
                             spellCheck={false}
                             onChange={e => set({ body: e.target.value })}
                             aria-label={t('compliance.policies_body_label', 'Document text')}
-                            className={`${INPUT_CLASS} font-mono text-[12px] leading-relaxed resize-y`}
+                            className={`${INPUT_CLASS} font-mono leading-relaxed resize-y`}
                             data-testid="policy-drawer-body"
                         />
                     </DrawerSection>
