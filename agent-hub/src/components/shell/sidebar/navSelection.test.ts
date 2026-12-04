@@ -57,8 +57,8 @@ describe('which sidebar place is selected', () => {
     });
     it('a page opened after the Agents page selects that page, not Agents', () => {
         expect(selectedPlace({ currentPage: 'documents', showMarketplace: true })).toBe('documents');
-        // Meetings is behind More: no place is lit, and Agents, open underneath, is not either.
-        expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBeNull();
+        // Meetings is a place of its own, drawn above the Agents page, which is not lit underneath.
+        expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBe('meetings');
         expect(selectedPlace({ currentPage: 'agents', showMarketplace: true })).toBe('agents');
     });
     it('Agents opened from Projects selects Agents: the projects stay underneath it, and it is what is on screen', () => {

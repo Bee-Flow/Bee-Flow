@@ -106,6 +106,7 @@ function sidebarNav(p: ResolvedSidebarProps, s: SidebarState): NavRowItem[] {
             onOpenAgents: p.onOpenMarketplace,
             coworkWaiting: s.workCounts.waiting,
             showProjects: s.showProjects,
+            showMeetings: s.showMeetings,
         }),
         ...buildKeptRows(kept, lit.pinned, p.onNavigate),
     ];

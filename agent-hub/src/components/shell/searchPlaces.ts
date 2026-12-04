@@ -1,7 +1,7 @@
 // The places of the menu, for the search: typing "settings" finds Settings, "wachtwoord" finds Account (the
 // search found chats that mentioned settings and not the page itself). One list for the start of the
 // overlay ("Go to") and for the matches above the results.
-import { Bell, Bot, CheckSquare, CodeXml, FileText, FolderOpen, Handshake, LayoutGrid, LifeBuoy, Lightbulb, Link2, type LucideIcon, Palette, PenLine, Settings, Shield, UserRound } from 'lucide-react';
+import { Bell, Bot, CheckSquare, CodeXml, FileText, FolderOpen, Handshake, LayoutGrid, LifeBuoy, Lightbulb, Link2, type LucideIcon, Mic, Palette, PenLine, Settings, Shield, UserRound } from 'lucide-react';
 import { morePlaces, type MoreAccess, type MoreId } from '@/authedApp/morePlaces';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -36,7 +36,7 @@ interface Def {
     Icon: LucideIcon;
     page: string;
     words: readonly string[];
-    needs?: 'projects' | 'admin';
+    needs?: 'projects' | 'admin' | 'meetings';
 }
 
 const PLACES: readonly Def[] = [
@@ -46,6 +46,8 @@ const PLACES: readonly Def[] = [
     { id: 'documents', key: 'shell.places.documents', label: 'Documents', Icon: FileText, page: 'documents', words: ['document', 'template', 'sjabloon', 'notebook', 'spreadsheet', 'presentation', 'presentatie'] },
     { id: 'projects', key: 'shell.places.projects', label: 'Projects', Icon: FolderOpen, page: 'projects', words: ['project', 'team'], needs: 'projects' },
     { id: 'tasks', key: 'my_work.title', label: 'Tasks', Icon: CheckSquare, page: 'tasks', words: ['task', 'tasks', 'taak', 'todo', 'to-do', 'my work', 'mijn werk', 'deadline'], needs: 'projects' },
+    // A place of the menu itself (not behind More), for whoever has the right and not the person's own Simple Mode.
+    { id: 'meetings', key: 'shell.places.meetings', label: 'Meetings', Icon: Mic, page: 'meetings', words: ['meeting', 'vergadering', 'notes', 'notulen', 'transcript', 'opname', 'record'], needs: 'meetings' },
 ];
 
 const AFTER_MORE: readonly Def[] = [
@@ -62,7 +64,6 @@ const AFTER_MORE: readonly Def[] = [
 
 /** Words people look for a place behind More by, in English and Dutch, next to its label. */
 const MORE_WORDS: Readonly<Record<MoreId, readonly string[]>> = {
-    meetings: ['meeting', 'vergadering', 'notes', 'notulen', 'transcript', 'opname', 'record'],
     apps: ['apps', 'applications', 'toepassingen', 'tools'],
     forms: ['form', 'formulier', 'fill in', 'invullen'],
     webpages: ['webpage', 'webpagina', 'page', 'pagina', 'website'],
@@ -78,7 +79,7 @@ const START_IDS: readonly string[] = ['new-chat', 'documents', 'projects', 'meet
 /** The places this person has, named in their language. What is behind More comes from its own list (morePlaces). */
 export function searchPlaces(t: Translate, access: PlaceAccess = {}): SearchPlace[] {
     const { more, studioPage, admin = false, projects = true } = access;
-    const has = { admin, projects };
+    const has = { admin, projects, meetings: !!more?.meetings && !more.simpleMode };
     const named = (defs: readonly Def[]): SearchPlace[] => defs.filter((d) => !d.needs || has[d.needs]).map(({ id, key, label, where, Icon, page, words }) => ({
         id, label: t(key, label), where: where && t('sidebar.settings', 'Settings'), Icon, page, words,
     }));

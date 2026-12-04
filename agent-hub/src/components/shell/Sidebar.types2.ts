@@ -67,6 +67,7 @@ export function useSidebarState(p: ResolvedSidebarProps) {
         more,
         pathname,
         showProjects,
+        showMeetings: access.more.meetings && !simpleMode,
         // The person's own Simple Mode (until it is removed) hides Projects
         // (and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).

@@ -64,7 +64,7 @@ export default function EditorBar({ name, onRename, isPanel, onLeave, home, stat
     const { t } = useTranslation();
     const place = useDocumentPlace();
     const origin = place === 'project' ? t('documents_editor.bar.library', 'Library') : t('doc_redesign.bar.documents', 'Documents');
-    const back = isPanel ? t('doc_redesign.bar.close', 'Close') : origin;
+    // Beside a chat the crumb still says where the document lives (as in a notebook); it closes the panel.
     const askLabel = t('doc_redesign.bar.ask_bee', 'Ask Bee');
     const editLabel = t('documents_overview.edit', 'Edit');
     const shareLabel = t('doc_redesign.bar.share', 'Share');
@@ -72,7 +72,7 @@ export default function EditorBar({ name, onRename, isPanel, onLeave, home, stat
         <PageHeader
             title={name || t('documents.untitled', 'Untitled document')}
             onRename={onRename}
-            crumbs={[{ label: back, onClick: onLeave }]}
+            crumbs={[{ label: origin, onClick: onLeave }]}
             home={(
                 <div className="flex min-w-0 items-center gap-2" data-testid="editor-bar-home">
                     <span className="max-sm:hidden">{home}</span>

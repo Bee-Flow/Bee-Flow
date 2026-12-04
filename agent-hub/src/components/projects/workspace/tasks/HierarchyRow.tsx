@@ -13,6 +13,7 @@ import { Avatar } from '../workspaceUi';
 import { ProgressBar } from './sprintUi';
 import { StatusGlyph, TypeChip } from './TaskFields';
 import { rollup, storyPoints, workItemType, type WorkNode } from './taskPlanning';
+import { usePointerMenu, type PointerMenu } from '@/ui/usePointerMenu';
 import { AnchoredMenu, MENU_ITEM_CLASS, MENU_PANEL_CLASS } from './tasksMenu';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -54,14 +55,17 @@ function RowMeta({ node, t }: { node: WorkNode; t: T }) {
 }
 
 /** The "…" menu: every hover action again, reachable by keyboard and touch. */
-function RowMenu({ task, canAddChild, onOpen, onAddChild, onNewSibling, t }: {
+function RowMenu({ task, canAddChild, onOpen, onAddChild, onNewSibling, t, pointer }: {
     task: ProjectTask; canAddChild: boolean; onOpen: () => void; onAddChild: () => void; onNewSibling?: () => void; t: T;
+    /** Right-click on the row: the same menu, opened at the pointer. */
+    pointer: PointerMenu;
 }) {
     const anchorRef = useRef<HTMLButtonElement>(null);
     const [open, setOpen] = useState(false);
     // Stable, so AnchoredMenu's focus effect does not re-run (and refocus the first item) on every render.
-    const close = useCallback(() => setOpen(false), []);
-    const pick = (fn: () => void) => () => { setOpen(false); fn(); };
+    const { close: closePointer } = pointer;
+    const close = useCallback(() => { setOpen(false); closePointer(); }, [closePointer]);
+    const pick = (fn: () => void) => () => { close(); fn(); };
     const label = t('project_tasks.row_actions', 'More actions for {title}', { title: task.title || t('project_tasks.untitled', 'Untitled task') });
     return (
         <>
@@ -69,7 +73,8 @@ function RowMenu({ task, canAddChild, onOpen, onAddChild, onNewSibling, t }: {
                 aria-label={label} title={label} data-testid={`hierarchy-menu-${task.id}`} className={`${ICON_BUTTON} ${REVEAL} w-7 h-7`}>
                 <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
-            <AnchoredMenu open={open} onClose={close} anchorRef={anchorRef} align="right" minWidth={208} role="menu" aria-label={label}
+            {pointer.anchor}
+            <AnchoredMenu open={open || !!pointer.at} onClose={close} anchorRef={pointer.at ? pointer.anchorRef : anchorRef} align={pointer.at ? 'left' : 'right'} minWidth={208} role="menu" aria-label={label}
                 className={MENU_PANEL_CLASS}>
                 <button type="button" role="menuitem" className={MENU_ITEM_CLASS} onClick={pick(onOpen)}>
                     <ExternalLink className="w-3.5 h-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />{t('project_tasks.open_item', 'Open')}
@@ -106,9 +111,10 @@ export function HierarchyRow(props: RowProps) {
     const canAddChild = canEdit && type !== 'task';
     const done = task.status === 'done';
     const title = task.title || t('project_tasks.untitled', 'Untitled task');
+    const pointer = usePointerMenu(canEdit);
     return (
         <li className="list-none">
-            <div className={`group relative flex items-center gap-2 min-h-10 py-2 pr-2 ${at(INDENT, depth)} hover:bg-[var(--item-hover-bg)] focus-within:bg-[var(--item-hover-bg)] transition-colors cursor-pointer`} data-testid={`hierarchy-row-${task.id}`}>
+            <div onContextMenu={pointer.onContextMenu} className={`group relative flex items-center gap-2 min-h-10 py-2 pr-2 ${at(INDENT, depth)} hover:bg-[var(--item-hover-bg)] focus-within:bg-[var(--item-hover-bg)] transition-colors cursor-pointer`} data-testid={`hierarchy-row-${task.id}`}>
                 {hasChildren ? (
                     <button type="button" onClick={() => onToggle(task.id)} aria-expanded={!isCollapsed}
                         aria-label={isCollapsed ? t('project_tasks.expand_item', 'Expand {title}', { title }) : t('project_tasks.collapse_item', 'Collapse {title}', { title })}
@@ -138,7 +144,7 @@ export function HierarchyRow(props: RowProps) {
                             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                     )}
-                    <RowMenu task={task} canAddChild={canAddChild} onOpen={() => onOpen(task)} onAddChild={() => onAddChild(task)} onNewSibling={newSibling(task)} t={t} />
+                    <RowMenu task={task} canAddChild={canAddChild} onOpen={() => onOpen(task)} onAddChild={() => onAddChild(task)} onNewSibling={newSibling(task)} t={t} pointer={pointer} />
                 </span>}
             </div>
             {hasChildren && !isCollapsed && (

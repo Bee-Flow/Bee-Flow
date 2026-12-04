@@ -2,7 +2,7 @@
  * The sidebar's nav rows as data, each a descriptor NavRow / FlyoutRow render: the places, what this person keeps
  * of More among them, and the way into Studio.
  */
-import { Bot, CheckSquare, FileText, FolderOpen, Handshake } from 'lucide-react';
+import { Bot, CheckSquare, FileText, FolderOpen, Handshake, Mic } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
 import type { MoreId, MorePlace } from '@/authedApp/morePlaces';
@@ -81,6 +81,8 @@ export interface PlacesOptions {
     coworkWaiting: number;
     /** Projects' gate (licence and the person's feature flag). */
     showProjects: boolean;
+    /** Meetings' gate (licence and right) and not the person's own Simple Mode. */
+    showMeetings: boolean;
 }
 
 /**
@@ -100,6 +102,7 @@ export function buildPlaces(o: PlacesOptions): NavRowItem[] {
         ...(o.showProjects ? [place('projects', t('shell.places.projects', 'Projects'), FolderOpen, go(onNavigate, 'projects'))] : []),
         // My tasks live in the projects, so they share its licence; they are their own place so you find your work in one click.
         ...(o.showProjects ? [place('tasks', t('my_work.title', 'Tasks'), CheckSquare, go(onNavigate, 'tasks'))] : []),
+        ...(o.showMeetings ? [place('meetings', t('shell.places.meetings', 'Meetings'), Mic, go(onNavigate, 'meetings'))] : []),
     ];
 }
 

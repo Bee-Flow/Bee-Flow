@@ -23,7 +23,7 @@ describe('HelpSupportSection', () => {
         const user = userEvent.setup();
         renderWithClient(<HelpSupportSection />);
         await user.click(await screen.findByRole('button', { name: /Learning Center/ }));
-        expect(window.location.pathname).toBe('/app/settings/learning');
+        expect(window.location.pathname).toBe('/app/learn');
     });
 
     it('hides the Learning Center where it cannot open', async () => {

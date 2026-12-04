@@ -5,6 +5,7 @@ import type { WebpageRow } from '../api/webpageEditorTypes';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import useSideFileState from './useSideFileState';
 import { onDocumentHandoff } from '@/components/chat/documentHandoff';
+import useDocumentInAddress from './useDocumentInAddress';
 
 // Side-panel state for the chat workspace: the notebook pane, the Gamma
 // preview, the webpage side panel and the document side panel (all mutually
@@ -110,7 +111,7 @@ const useSidePanelState = () => {
 
     const clearWebpageSelection = useCallback(() => setAttachedWebpageSelection(null), []);
 
-    useSideOpenEvents(openWebpageInSidePanel, openDocumentInSidePanel);
+    useSideOpenEvents(openWebpageInSidePanel, openDocumentInSidePanel, sidePanelDocumentId);
 
     return {
         notebookContent, setNotebookContent,
@@ -137,7 +138,9 @@ const useSidePanelState = () => {
 export default useSidePanelState;
 
 /** A chat message or another page asks for a webpage or a document beside the chat. */
-function useSideOpenEvents(openWebpage: (id: string) => void, openDocument: (id: string) => void): void {
+function useSideOpenEvents(openWebpage: (id: string) => void, openDocument: (id: string) => void, documentId: string | null): void {
+    // The open document is in the address too: a reload or a pasted link opens it again.
+    useDocumentInAddress(documentId, openDocument);
     // WebpageLinkCard in a chat message dispatches this event so we can host
     // the webpage in the side slot without losing chat context. Listener
     // calls preventDefault() to claim it — the card falls back to navigation

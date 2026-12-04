@@ -40,6 +40,13 @@ const type = async (value: string) => {
 describe('SearchOverlay', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); window.localStorage.clear(); });
 
+    it('has the focus in the field as soon as it opens, so the first letter typed is kept', async () => {
+        renderOverlay();
+        expect(document.activeElement).toBe(screen.getByTestId('search-input'));
+        await userEvent.keyboard('offerte');
+        expect((screen.getByTestId('search-input') as HTMLInputElement).value).toBe('offerte');
+    });
+
     it('asks nothing until the query is two characters long', async () => {
         renderOverlay();
         await type('a');

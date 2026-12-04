@@ -97,17 +97,17 @@ describe('Sidebar — menus close like menus', () => {
     });
 });
 
-// Agents, Cowork, Documents, Projects, the same for everyone; everything else is under More.
-const PLACES = ['agents', 'cowork', 'documents', 'projects', 'tasks'];
+// Agents, Cowork, Documents, Projects, Tasks and Meetings; everything else is under More.
+const PLACES = ['agents', 'cowork', 'documents', 'projects', 'tasks', 'meetings'];
 
 describe('Sidebar — one shell: New chat, Search, the places', () => {
     const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
 
-    it('has the four places and More as its only rows, even for someone with every right; nothing of it scrolls', () => {
+    it('has the places and More as its only rows, even for someone with every right; nothing of it scrolls', () => {
         renderSidebar({ chatHistoryMode: 'all-chats', allAgentConversations: [] });
         const lists = screen.getByTestId('sidebar-lists');
         expect(navRows()).toEqual([...PLACES, 'more'].map(k => `nav-${k}`));
-        for (const gone of ['approvals', 'forms', 'meetings']) expect(screen.queryByTestId(`nav-${gone}`), gone).toBeNull();
+        for (const gone of ['approvals', 'forms']) expect(screen.queryByTestId(`nav-${gone}`), gone).toBeNull();
         for (const key of [...PLACES, 'more']) expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
         expect(lists.contains(screen.getByTestId('sidebar-recent-chats'))).toBe(true);
     });
@@ -123,7 +123,7 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(navRows()).toEqual([...PLACES, 'more'].map(k => `nav-${k}`));
     });
 
-    it.each(['toolbox', 'apps', 'appRun', 'forms', 'formView', 'webpages', 'meetings'])('lights More, and only More, on %s, and keeps New chat and the chats', (currentPage) => {
+    it.each(['toolbox', 'apps', 'appRun', 'forms', 'formView', 'webpages'])('lights More, and only More, on %s, and keeps New chat and the chats', (currentPage) => {
         renderSidebar({ currentPage });
         const lit = [...screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]:not([data-testid^="workspace-switch-"])')].map(el => el.getAttribute('data-testid'));
         expect(lit).toEqual(['nav-more']);
@@ -132,7 +132,13 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
     });
 
-    it.each([['/app/settings/learning', true], ['/app/settings/help_support', false], ['/app/settings/memory', false]])('on %s lights More or the account, never both', (path, more) => {
+    it('lights Meetings, and only Meetings, on the meetings page', () => {
+        renderSidebar({ currentPage: 'meetings' });
+        const lit = [...screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]:not([data-testid^="workspace-switch-"])')].map(el => el.getAttribute('data-testid'));
+        expect(lit).toEqual(['nav-meetings']);
+    });
+
+    it.each([['/app/learn', true], ['/app/settings/help_support', false], ['/app/settings/memory', false]])('on %s lights More or the account, never both', (path, more) => {
         window.history.replaceState(null, '', path);
         renderSidebar({ showSettings: true, currentPage: 'settings' });
         expect(screen.getByTestId('nav-more').getAttribute('aria-current')).toBe(more ? 'page' : null);
@@ -250,7 +256,6 @@ describe('Sidebar — the shut menu', () => {
     it('reaches every place, with the Cowork count, and opens More beside it', async () => {
         const onNavigate = vi.fn();
         fetchMock.answers['/api/automation/approvals/facets'] = { facets: { status: { pending: 2 } } };
-        storeMock.data.sidebar_more_pins = '["meetings"]';
         renderSidebar({ isOpen: false, onNavigate });
         const rail = within(screen.getByTestId('shell-rail-places'));
         await waitFor(() => expect(rail.getByTestId('nav-cowork')).toHaveTextContent('2'));
@@ -259,7 +264,7 @@ describe('Sidebar — the shut menu', () => {
         expect(rail.getByTestId('nav-meetings')).toBeTruthy();
         await userEvent.click(rail.getByTestId('nav-more'));
         await userEvent.click(screen.getByTestId('more-learning'));
-        expect(onNavigate).toHaveBeenCalledWith('settings/learning');
+        expect(onNavigate).toHaveBeenCalledWith('learn');
     });
 
     it('in Studio shows no places: the switch is the way out', () => {
@@ -302,10 +307,10 @@ describe('Sidebar — More', () => {
         expect(screen.queryByTestId('more-panel')).toBeNull();
         const more = await openMore();
         expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-expanded', 'true');
-        expect(lines()).toEqual(['more-meetings', 'more-learning', 'more-all']);
-        expect(more.getByTestId('more-meetings')).toHaveAttribute('href', '/app/meetings');
-        await userEvent.click(more.getByTestId('more-meetings'));
-        expect(onNavigate).toHaveBeenCalledWith('meetings');
+        expect(lines()).toEqual(['more-learning', 'more-settings', 'more-all']);
+        expect(more.getByTestId('more-learning')).toHaveAttribute('href', '/app/learn');
+        await userEvent.click(more.getByTestId('more-learning'));
+        expect(onNavigate).toHaveBeenCalledWith('learn');
         expect(screen.queryByTestId('more-panel')).toBeNull();
     });
 
@@ -350,7 +355,7 @@ describe('Sidebar — More', () => {
         expect(screen.queryByTestId('more-panel')).toBeNull();
         expect(screen.getByTestId('nav-more')).toHaveFocus();
         const again = await openMore();
-        again.getByTestId('more-meetings').focus();
+        again.getByTestId('more-learning').focus();
         await user.tab({ shift: true });
         expect(screen.queryByTestId('more-panel')).toBeNull();
         expect(screen.getByTestId('nav-more')).toHaveFocus();
@@ -379,20 +384,23 @@ describe('Sidebar — More', () => {
         const view = renderSidebar();
         const more = await openMore();
         expect(more.queryByTestId('more-pin-help')).toBeNull();
-        await userEvent.click(more.getByTestId('more-pin-meetings'));
+        await userEvent.click(more.getByTestId('more-pin-learning'));
         const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
-        expect(rows).toEqual([...PLACES, 'meetings', 'more'].map(k => `nav-${k}`));
-        view.rerenderWith({ currentPage: 'meetings' });
-        expect(screen.getByTestId('nav-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(rows).toEqual([...PLACES, 'learning', 'more'].map(k => `nav-${k}`));
+        view.unmount();
+        window.history.replaceState(null, '', '/app/learn');
+        renderSidebar({ showSettings: true, currentPage: 'settings' });
+        expect(screen.getByTestId('nav-learning')).toHaveAttribute('aria-current', 'page');
         expect(screen.getByTestId('nav-more')).not.toHaveAttribute('aria-current');
+        window.history.replaceState(null, '', '/');
     });
 
     it('draws no row for a place that is kept but not theirs any more, and keeps the pin', () => {
-        storeMock.data.sidebar_more_pins = '["meetings"]';
-        licenseMock.hasFeature = (f) => f !== 'meeting_notes' && f !== 'webpages';
-        renderSidebar({ currentPage: 'meetings' });
-        expect(screen.queryByTestId('nav-meetings')).toBeNull();
-        expect(storeMock.data.sidebar_more_pins).toBe('["meetings"]');
+        storeMock.data.sidebar_more_pins = '["learning"]';
+        entMock.can = (id: string) => id !== 'learning_center';
+        renderSidebar();
+        expect(screen.queryByTestId('nav-learning')).toBeNull();
+        expect(storeMock.data.sidebar_more_pins).toBe('["learning"]');
     });
 
     it('Approvals light More, or their own row once kept, and never Cowork', () => {
@@ -415,8 +423,11 @@ describe('Sidebar — More', () => {
 
     it('on a phone opens its page: there is no room beside the menu', async () => {
         const onNavigate = vi.fn();
+        // On a phone the pages for a computer (Webpages, the Learning Center) are left out: something published keeps More.
+        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
+        storeMock.data.sidebar_has_apps = '1';
         renderSidebar({ isMobile: true, onNavigate });
-        await userEvent.click(screen.getByTestId('nav-more'));
+        await userEvent.click(await screen.findByTestId('nav-more'));
         expect(screen.queryByTestId('more-panel')).toBeNull();
         expect(onNavigate).toHaveBeenCalledWith('toolbox');
     });
@@ -424,13 +435,11 @@ describe('Sidebar — More', () => {
     it('does not offer Meetings without the meeting notes licence, nor in Simple Mode', async () => {
         licenseMock.hasFeature = (f) => f !== 'meeting_notes' && f !== 'webpages';
         const { unmount } = renderSidebar();
-        await openMore();
-        expect(lines()).not.toContain('more-meetings');
+        expect(screen.queryByTestId('nav-meetings')).toBeNull();
         unmount();
         licenseMock.hasFeature = (f) => f !== 'webpages';
         renderSidebar({ user: { ...ADMIN, simpleMode: true } });
-        await openMore();
-        expect(lines()).not.toContain('more-meetings');
+        expect(screen.queryByTestId('nav-meetings')).toBeNull();
     });
 
     const MEMBER_PERMS = ['use_meeting_notes', 'use_datatables'];

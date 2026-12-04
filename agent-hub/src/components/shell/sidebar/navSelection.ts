@@ -11,7 +11,7 @@
  */
 import { isMyTasksPath } from '@/utils/projectRoutes';
 
-export type Place = 'projects' | 'tasks' | 'documents' | 'cowork' | 'agents';
+export type Place = 'projects' | 'tasks' | 'documents' | 'meetings' | 'cowork' | 'agents';
 
 export interface NavSelectionInput {
     currentPage: string;
@@ -41,14 +41,16 @@ function chatIsOpen(p: NavSelectionInput): boolean {
     return !!(p.currentConversation?.id || p.currentDirectConversation?.id);
 }
 
+/** Meetings is a place, so it is selected by its page like Documents (and drawn above the Agents page). */
 const PAGE_PLACES: Readonly<Record<string, Place>> = {
     projects: 'projects',
     documents: 'documents',
+    meetings: 'meetings',
     cowork: 'cowork',
 };
 
 /** The pages of More: drawn above the Agents page too, so it must not stay lit under one. */
-const ABOVE_OVERLAYS: ReadonlySet<string> = new Set(['toolbox', 'meetings', 'apps', 'forms', 'formView', 'webpages']);
+const ABOVE_OVERLAYS: ReadonlySet<string> = new Set(['toolbox', 'apps', 'forms', 'formView', 'webpages']);
 
 /** The one selected place, or null (the home of a new chat, Settings, Studio, a place behind More, Approvals). */
 export function selectedPlace(p: NavSelectionInput): Place | null {

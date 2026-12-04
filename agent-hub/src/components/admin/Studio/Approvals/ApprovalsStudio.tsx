@@ -24,7 +24,7 @@ import useAdjustOnChange from '@/hooks/useAdjustOnChange';
  *
  * Scopes: 'mine' (owner ∨ assignee ∨ my groups' — every member) and 'org'
  * (org admins; the server 403s anyone else, so the toggle only renders for
- * admin-variant roles). Deep links land here as /app/studio/approvals/<id>.
+ * admin-variant roles). Deep links land here as /app/approvals/<id> (the old /app/studio/approvals/<id> forwards).
  */
 /** The viewer, as far as this screen reads them. */
 interface ApprovalsUser {
@@ -73,13 +73,13 @@ function ApprovalsStudioInner({ user = null, initialApprovalId = null }: Approva
     const openApproval = useCallback((id: React.SetStateAction<string|null>) => {
         setOpenId(id);
         try {
-            window.history.pushState({}, '', `/app/studio/approvals/${id}`);
+            window.history.pushState({}, '', `/app/approvals/${id}`);
         } catch (err) { logger.debug('history not writable (tests) — the panel still opens', err); }
     }, []);
     const closeApproval = useCallback(() => {
         setOpenId(null);
         try {
-            window.history.pushState({}, '', '/app/studio/approvals');
+            window.history.pushState({}, '', '/app/approvals');
         } catch (err) { logger.debug('ignore', err); }
         reload();
     }, [reload]);

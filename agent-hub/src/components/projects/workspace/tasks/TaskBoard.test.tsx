@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -38,6 +38,22 @@ describe('board drop destinations', () => {
 });
 
 describe('board cards and lanes', () => {
+    it('opens the same actions menu on a right-click of the card, and leaves a reader the browser menu', async () => {
+        const user = userEvent.setup();
+        const task = make('a');
+        const onOpen = vi.fn();
+        const view = render(<TaskBoard tasks={[task]} columns={COLUMNS} canEdit people={people} onOpen={onOpen} onMove={vi.fn()} onDelete={vi.fn()} />);
+        fireEvent.contextMenu(screen.getByTestId('board-task-a'), { clientX: 30, clientY: 40 });
+        const menu = screen.getByRole('menu', { name: 'Task actions' });
+        expect(within(menu).getByRole('menuitem', { name: 'In progress' })).toBeInTheDocument();
+        await user.click(within(menu).getByRole('menuitem', { name: 'Open' }));
+        expect(onOpen).toHaveBeenCalledWith(task);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        view.unmount();
+        render(<TaskBoard tasks={[task]} columns={COLUMNS} canEdit={false} people={people} onOpen={onOpen} onMove={vi.fn()} />);
+        expect(fireEvent.contextMenu(screen.getByTestId('board-task-a'))).toBe(true);
+    });
+
     it('moves, opens and deletes a card from its actions menu', async () => {
         const user = userEvent.setup();
         const task = make('a');

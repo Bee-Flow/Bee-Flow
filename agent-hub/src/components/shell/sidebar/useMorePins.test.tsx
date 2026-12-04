@@ -27,17 +27,17 @@ describe('useMorePins', () => {
     });
 
     it('shows what the server holds, also in a browser that never saw it', async () => {
-        stored = ['learning', 'meetings'];
+        stored = ['learning', 'apps'];
         const { result } = open();
-        await waitFor(() => expect(result.current.pins).toEqual(['learning', 'meetings']));
+        await waitFor(() => expect(result.current.pins).toEqual(['learning', 'apps']));
     });
 
     it('keeps and takes out at once, and stores it for this person', async () => {
         const { result } = open();
-        act(() => result.current.toggle('meetings'));
-        await waitFor(() => expect(result.current.pins).toEqual(['meetings']));
-        await waitFor(() => expect(saved()).toEqual([{ menuPins: ['meetings'] }]));
-        act(() => result.current.toggle('meetings'));
+        act(() => result.current.toggle('apps'));
+        await waitFor(() => expect(result.current.pins).toEqual(['apps']));
+        await waitFor(() => expect(saved()).toEqual([{ menuPins: ['apps'] }]));
+        act(() => result.current.toggle('apps'));
         await waitFor(() => expect(result.current.pins).toEqual([]));
         await waitFor(() => expect(saved()).toHaveLength(2));
         expect(saved()[1]).toEqual({ menuPins: [] });
@@ -53,7 +53,9 @@ describe('useMorePins', () => {
     });
 
     it('reads a stored list defensively: places that can be kept, each once', () => {
-        expect(menuPinsOf(['meetings', 'help', 'admin', 'meetings', 3])).toEqual(['meetings']);
-        expect(menuPinsOf('meetings')).toEqual([]);
+        expect(menuPinsOf(['apps', 'help', 'admin', 'apps', 3])).toEqual(['apps']);
+        // Meetings is a place of the menu itself now: an old pin of it is simply dropped.
+        expect(menuPinsOf(['meetings', 'forms'])).toEqual(['forms']);
+        expect(menuPinsOf('apps')).toEqual([]);
     });
 });
