@@ -194,9 +194,8 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
     const { versions, onVersionsOpen } = useFileVersions(item, ctx.me);
     const files = item.row.docType === 'file' ? ctx.files : undefined;
     const fold = same.length ? {
-        // Quiet, as in the narrow list: the count; the names unfold under it, the words are its name and tooltip.
-        label: `+${same.length}`,
-        ariaLabel: t('documents_overview.row.same_name_of', '{count} more with the name {name}', { count: same.length, name: item.name }),
+        // Quiet words in the line under the name, not a pill: a bare "+7" read as if an upload had been merged.
+        label: t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length }),
         content: <SameNameList items={same} ctx={ctx} />,
     } : null;
     const name = item.name || t('documents_overview.row.locked', 'Locked file');

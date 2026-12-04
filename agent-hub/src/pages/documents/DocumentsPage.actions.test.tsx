@@ -567,7 +567,7 @@ describe('real files in Documents', () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Offerte.docx', { updatedAt: at(1) }), row('t2', { name: 'Offerte.docx', docType: 'page', updatedAt: at(2) })], total: 2, people: {} });
         renderPage();
         const head = await screen.findByTestId('library-row-f1');
-        await userEvent.click(within(head).getByRole('button', { name: '1 more with the name Offerte.docx' }));
+        await userEvent.click(within(head).getByRole('button', { name: '+1 with the same name' }));
         expect(within(head).getByTestId('same-name-rows')).toHaveTextContent('Offerte.docxBee Flow text · Made by you');
     });
 

@@ -42999,7 +42999,6 @@ const EN_DEFAULTS = {
     "documents_overview.row.locked": "Locked file",
     "documents_overview.row.more": "More actions for {name}",
     "documents_overview.row.same_name": "+{count} with the same name",
-    "documents_overview.row.same_name_of": "{count} more with the name {name}",
     "documents_overview.save": "Save to Documents",
     "documents_overview.save_to_project": "Save to the project",
     "documents_overview.saved": "\"{name}\" is in Documents.",

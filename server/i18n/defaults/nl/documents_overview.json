@@ -101,7 +101,6 @@
     "documents_overview.row.locked": "Vergrendeld bestand",
     "documents_overview.row.more": "Meer acties voor {name}",
     "documents_overview.row.same_name": "+{count} met dezelfde naam",
-    "documents_overview.row.same_name_of": "Nog {count} met de naam {name}",
     "documents_overview.save": "Bewaar in Documenten",
     "documents_overview.save_to_project": "Bewaar in het project",
     "documents_overview.saved": "‘{name}’ staat in Documenten.",

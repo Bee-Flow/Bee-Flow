@@ -50,7 +50,8 @@ function Line({ item, same, ctx, testId, words, open, menu }: LineProps) {
                         <span className="min-w-0 truncate">{words.filter(Boolean).join(' · ')}</span>
                         {same.length > 0 && (
                             <button type="button" aria-expanded={folded} onClick={() => setFolded((was) => !was)}
-                                aria-label={t('documents_overview.row.same_name_of', '{count} more with the name {name}', { count: same.length, name: item.name })}
+                                aria-label={t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length })}
+                                title={t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length })}
                                 className={cx('relative z-10 shrink-0 rounded-sm underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING)}>
                                 +{same.length}
                             </button>
