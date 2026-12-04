@@ -3,7 +3,6 @@
  * duplicate_slide / add_slide on an existing presentation (./slideCopy.mts): a new slide part with the
  * source's XML and relationship ids, a relationship and a p:sldId in presentation.xml at the asked
  * position, an Override for the part; the source slide, the layouts and the master stay as they were.
- * Before, both operations were refused, so "put a new slide after slide 2" could not be done at all.
  *
  * Run: node --test core/documents/ooxml/pptx/slideCopy.test.js
  */
