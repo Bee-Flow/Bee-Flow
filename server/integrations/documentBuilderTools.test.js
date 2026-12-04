@@ -102,6 +102,7 @@ const CTX = { userId: 'u1', documentScope: OPEN_SCOPE };
 test('the tool surface is exactly the document tools', () => {
     const names = DOCUMENT_TOOLS.map(t => t.function.name).sort();
     assert.deepStrictEqual(names, ['create_document', 'document_add_to_project', 'document_download', 'document_edit', 'document_read', 'document_templates_list', 'document_write',
+        'sheet_create_pivot', 'sheet_evaluate', 'sheet_fill_formula', 'sheet_find', 'sheet_query', 'sheet_replace',
         'template_fill_finish', 'template_fill_review', 'template_fill_set_values', 'template_fill_start', 'template_fill_status']);
     for (const name of names) assert.ok(isDocumentTool(name), `${name} dispatches here`);
     assert.ok(!isDocumentTool('create_webpage'), 'webpage tools are somebody else\'s');
@@ -119,6 +120,14 @@ test('document_download: scope first, unknown ids, and xlsx for spreadsheets onl
     assert.match((await executeDocumentTool('document_download', { documentId: 'other' }, { userId: 'u1' })).error, /not been shared/);
     assert.match((await executeDocumentTool('document_download', { documentId, format: 'xlsx' }, { userId: 'u1', documentScope: closed })).error, /for spreadsheets/);
     assert.strictEqual((await executeDocumentTool('document_download', { documentId: 'doc_999' }, CTX)).error, 'Document not found.');
+});
+
+test('the sheet_ tools reach only documents in the chat\'s scope', async () => {
+    const closed = { has: () => false };
+    for (const name of ['sheet_find', 'sheet_replace', 'sheet_query', 'sheet_evaluate', 'sheet_fill_formula', 'sheet_create_pivot']) {
+        assert.match((await executeDocumentTool(name, { documentId: 'other', value: 'x' }, { userId: 'u1', documentScope: closed })).error, /not been shared/, name);
+    }
+    assert.match((await executeDocumentTool('sheet_find', { documentId: 'doc_999', value: 'x' }, CTX)).error, /not found/);
 });
 
 test('no tool offers a script slot — a document does not run', () => {

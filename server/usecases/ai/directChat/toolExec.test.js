@@ -70,7 +70,7 @@ const restore = installResolveStub({
     // requires documentStore, which fires initDB() at require time. A DB-free
     // test that pulls that in hangs on pool retries instead of failing.
     '../../../integrations/documentBuilderTools': {
-        isDocumentTool: (name) => documentTools.on && /^(create_document|document_(read|write|edit)|template_fill_set_values)$/.test(name),
+        isDocumentTool: (name) => documentTools.on && /^(create_document|document_(read|write|edit)|template_fill_set_values|sheet_(find|replace|query))$/.test(name),
         executeDocumentTool: async (_n, args, dctx) => { documentTools.lastCtx = dctx; documentTools.lastArgs = args; return documentTools.result || { documentId: 'd1', name: 'Plan', url: '/app/studio/documents/d1' }; },
     },
     '../../../integrations/webpageDbTools': {
@@ -694,6 +694,30 @@ test('proposed page changes send document_suggestions (ids and a count), not a r
         const second = mkCtx();
         await executeDirectChatToolCall(mkToolCall('document_write', { documentId: 'd1' }), second.ctx);
         assert.strictEqual(second.events.filter(([t]) => t === 'document_suggestions').length, 0, 'no batch, no event');
+    } finally {
+        documentTools.on = false;
+        documentTools.result = null;
+    }
+});
+
+test('a sheet write hands its undo step to the open sheet with the reload, and neither the card nor the model gets it', async () => {
+    documentTools.on = true;
+    const changes = { A2: { before: 'Sem', after: 'Gerard' } };
+    documentTools.result = { documentId: 'd1', name: 'Leden', replaced: 1, _sheetEdit: { tab: 't1', changes } };
+    try {
+        const { ctx, events } = mkCtx();
+        const out = await executeDirectChatToolCall(mkToolCall('sheet_replace', { documentId: 'd1', confirm: true }), ctx);
+        const updates = events.filter(([t]) => t === 'document_update');
+        assert.deepStrictEqual(updates.map(([, d]) => d.sheet), [{ tab: 't1', changes }]);
+        const end = events.find(([t]) => t === 'tool_end')[1];
+        assert.strictEqual(end.result._sheetEdit, undefined);
+        assert.doesNotMatch(out.content, /Gerard/);
+        for (const [tool, result] of [['sheet_find', { documentId: 'd1', count: 3 }], ['sheet_query', { documentId: 'd1', rows: [] }], ['sheet_replace', { documentId: 'd1', dryRun: true, matched: 4 }]]) {
+            documentTools.result = result;
+            const read = mkCtx();
+            await executeDirectChatToolCall(mkToolCall(tool, { documentId: 'd1' }), read.ctx);
+            assert.strictEqual(read.events.filter(([t]) => t === 'document_update').length, 0, `${tool} changed nothing`);
+        }
     } finally {
         documentTools.on = false;
         documentTools.result = null;

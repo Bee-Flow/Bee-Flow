@@ -1,11 +1,8 @@
-// Words for the inline "Ask AI": what the selection is called, and the one
-// sentence of a long reply that fits in a toast.
+// What the selection is called, in words (the status bar).
 
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { cellName, columnName } from './sheetEngine';
 import type { Range, SelectionKind } from './sheetModel';
-
-const MAX_TOAST_CHARS = 160;
 
 /** "C2", "C2:C40", "column C", "columns B–D", "row 3", "rows 3–5". */
 export function selectionLabel(t: TranslateFn, r: Range, kind: SelectionKind): string {
@@ -21,17 +18,4 @@ export function selectionLabel(t: TranslateFn, r: Range, kind: SelectionKind): s
     }
     const from = cellName(r.c1, r.r1);
     return kind === 'cell' ? from : `${from}:${cellName(r.c2, r.r2)}`;
-}
-
-/** The first sentence of a reply as plain text (markdown marks dropped), cut to fit a toast. */
-export function firstSentence(reply: string): string {
-    const plain = reply
-        .replace(/```[\s\S]*?```/g, ' ')
-        .replace(/^\s*(?:#{1,6}|[-*>]|\d+[.)])\s+/gm, '')
-        .replace(/[*_`]/g, '')
-        .trim();
-    const line = plain.split(/\n+/)[0] ?? '';
-    const end = /[.!?](?=\s|$)/.exec(line);
-    const sentence = (end ? line.slice(0, end.index + 1) : line).trim();
-    return sentence.length > MAX_TOAST_CHARS ? `${sentence.slice(0, MAX_TOAST_CHARS - 1).trimEnd()}…` : sentence;
 }

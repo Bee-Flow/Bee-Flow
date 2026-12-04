@@ -73,7 +73,14 @@ test('a csv is one tab; rows and columns past the sheet are cut and reported', a
     const out = await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer: Buffer.from(rows.join('\n')), fileName: 'big.csv', mimeType: 'text/csv' });
     assert.deepStrictEqual(out.tabs, [{ name: 'Sheet1', rows: 2000, cols: 26 }]);
     assert.deepStrictEqual(out.truncated, [{ tab: 'Sheet1', droppedRows: 5, droppedCols: 2 }]);
-    assert.strictEqual(f.s.updates.length, 0, 'one default tab needs no settings save');
+    // What was cut is kept with the document, per table, so every later read of the tab can say so.
+    assert.deepStrictEqual(f.s.updates[0][2].settings.sheet.importCut, { t1: { droppedRows: 5, droppedCols: 2 } });
+});
+
+test('one default tab that fits needs no settings save', async () => {
+    const f = fakes();
+    await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer: Buffer.from('a,b\n1,2'), fileName: 'small.csv', mimeType: 'text/csv' });
+    assert.strictEqual(f.s.updates.length, 0);
 });
 
 test('more than 20 sheets: the rest is skipped and named', async () => {

@@ -14,7 +14,6 @@ module.exports = {
     "doc_sheet.error.read_only": "You can read this spreadsheet, but only its editors can change it.",
     "doc_sheet.error.tab_not_found": "This tab no longer exists. Reload the spreadsheet to see the tabs it has now.",
     "doc_sheet.error.too_many_cells": "Too many cells were changed at once. Change a smaller part at a time.",
-    "doc_sheet.error.usage_limit": "Your usage limit has been reached. Try again later or ask your administrator.",
     "doc_sheet.limit.paste_columns": "A spreadsheet has columns A to Z; {count} columns were not pasted.",
     "doc_sheet.limit.paste_rows": "A spreadsheet has at most 2,000 rows; {count} rows were not pasted.",
     "doc_sheet.limit.rows": "A spreadsheet has at most 2,000 rows.",

@@ -9,18 +9,83 @@
  * nothing to work on and says so.
  *
  * Reads and writes run as the document's owner, after the caller's own access
- * was checked through documentStore.getDocument (a project viewer reads only).
+ * was checked through documentStore.getDocument (a project viewer, and a
+ * reader it is shared with to view, read only).
+ *
+ * A write answers `_sheetEdit`: every changed cell with what it held before.
+ * The chat sends it to the open sheet (usecases/ai/directChat/toolExecSteps.js),
+ * which makes it one undo step; the model never reads it.
  */
 
 'use strict';
 
 const { sheetTabsOf, newTabId, settingsWithTabs, sheetLocaleOf } = require('../stores/lib/sheetDocument');
+const { canEditAs } = require('../stores/lib/projectRole');
+const { envInt } = require('../utils/envNumber.mts');
 
 /** Cells per document_write call; the store takes 500 at a time, so a call is written in chunks. */
 const MAX_CELLS_PER_CALL = 5000;
 const CHUNK = 500;
 /** Tabs a spreadsheet may have when the chat adds one (the same ceiling as an imported workbook). */
 const MAX_TABS = 20;
+/** Filled cells one document_read with a `range` returns at most (whole rows); 0 = unlimited. */
+const READ_MAX_CELLS = envInt('SHEET_CHAT_READ_MAX_CELLS', 2500, { min: 0 });
+
+/**
+ * Whether the caller may only read this spreadsheet: a viewer of its project,
+ * or a reader it is shared with to view.
+ * @param {{ projectRole?: string | null, sharingRole?: string }} doc
+ */
+function sheetReadOnly(doc) {
+    return doc.sharingRole === 'viewer' || (!!doc.projectRole && !canEditAs(doc.projectRole));
+}
+
+const READ_ONLY_TEXT = 'This spreadsheet is read-only for the user (they may read it, not change it).';
+
+/**
+ * Said on every read of a tab whose workbook did not fit at import
+ * (core/documents/sheetImport.js keeps what was cut per table), so the model
+ * never answers about "all rows" of a tab that holds only part of them.
+ * @param {{ settings?: any }} doc
+ * @param {{ datatableId: string }} tab
+ */
+function importCutNote(doc, tab) {
+    const cut = doc.settings?.sheet?.importCut?.[tab.datatableId];
+    if (!cut || (!cut.droppedRows && !cut.droppedCols)) return '';
+    /** @type {string[]} */
+    const parts = [];
+    if (cut.droppedRows) parts.push(`${cut.droppedRows} row(s) past row 2000`);
+    if (cut.droppedCols) parts.push(`${cut.droppedCols} column(s) past column Z`);
+    return `This tab was cut when it was imported: ${parts.join(' and ')} did not fit and are NOT in it; tell the user when that matters for the answer. `;
+}
+
+/**
+ * Write cells to one tab, in chunks the store takes, and say what changed:
+ * per changed cell what it held before and holds now (`current`: the tab's
+ * cells as just read, when the caller has them).
+ * @param {{ userId: string }} doc
+ * @param {{ id: string, datatableId: string }} tab
+ * @param {Record<string, string>} writes  "" clears a cell
+ * @param {{ readSheet: Function, writeCells: Function }} sheetCells
+ * @param {Record<string, string> | null} [current]
+ */
+async function writeTabCells(doc, tab, writes, sheetCells, current = null) {
+    const before = current || (await sheetCells.readSheet(doc.userId, tab.datatableId)).cells;
+    const names = Object.keys(writes);
+    let saved = 0;
+    for (let i = 0; i < names.length; i += CHUNK) {
+        const part = Object.fromEntries(names.slice(i, i + CHUNK).map((k) => [k, writes[k]]));
+        const done = await sheetCells.writeCells(doc.userId, tab.datatableId, part);
+        saved += Object.keys(done.cells).length;
+    }
+    /** @type {Record<string, { before: string, after: string }>} */
+    const changes = {};
+    for (const name of names) {
+        const was = before[name] ?? '';
+        if (was !== writes[name]) changes[name] = { before: was, after: writes[name] };
+    }
+    return { saved, sheetEdit: { tab: tab.id, changes } };
+}
 
 const SHEET_HOW = 'To change cells, call document_write({ documentId, cells: { "A1": "Rent", "B1": "1200", "B3": "=SUM(B1:B2)" } }) — '
     + 'columns A–Z, rows from 1; a value or a formula starting with "="; "" clears a cell; pass `tab` (id or name) for another tab than the first, '
@@ -101,7 +166,7 @@ async function addTab(doc, name, deps) {
 
 /**
  * @param {SheetDocument} doc  the spreadsheet, as getDocument returned it to the caller
- * @param {{ cells?: any, evaluate?: EvaluateSheet }} [deps]
+ * @param {{ cells?: any, evaluate?: EvaluateSheet, readMaxCells?: number }} [deps]
  * @param {{ tab?: unknown, mode?: unknown, range?: unknown }} [args]  the document_read arguments
  */
 async function readSheetDocument(doc, deps = {}, args = {}) {
@@ -112,15 +177,16 @@ async function readSheetDocument(doc, deps = {}, args = {}) {
     if ('error' in picked) return { error: picked.error };
     const read = await sheetCells.readSheet(doc.userId, picked.tab.datatableId);
     const shown = evaluate(read.cells, await workbookFor(doc, picked, read.cells, sheetCells));
-    const part = partOf(read.cells, args?.range);
+    const part = partOf(read.cells, args?.range, deps.readMaxCells ?? READ_MAX_CELLS);
     if ('error' in part) return { error: part.error };
-    const { cells, note } = part;
+    const { cells } = part;
+    const note = part.note + importCutNote(doc, picked.tab);
     /** @type {Record<string, string>} */
     const computed = {};
     for (const [name, raw] of Object.entries(cells)) {
         if (String(raw).startsWith('=')) computed[name] = shown[name]?.display ?? '';
     }
-    const readOnly = doc.projectRole === 'viewer';
+    const readOnly = sheetReadOnly(doc);
     return {
         documentId: doc.id, name: doc.name, docType: 'spreadsheet', rows: read.rows,
         tab: { id: picked.tab.id, name: picked.tab.name },
@@ -128,7 +194,7 @@ async function readSheetDocument(doc, deps = {}, args = {}) {
         cells, computed, charts: chartsOfTab(doc, picked.tab),
         ...(readOnly ? { readOnly: true } : {}),
         message: `Read the spreadsheet "${doc.name}": \`cells\` is what was typed in each cell, \`computed\` what each formula shows. ${note}`
-            + (readOnly ? 'You may read it but not change it (the user is a viewer of its project).' : SHEET_HOW),
+            + (readOnly ? 'You may read it but not change it (the user is a viewer).' : SHEET_HOW),
     };
 }
 
@@ -147,13 +213,15 @@ const LARGE_TAB_CELLS = 1500;
 const LARGE_TAB_ROWS = 30;
 
 /**
- * The cells a read returns: the `range` asked for, the first rows of a large
- * tab, or every cell.
+ * The cells a read returns: the `range` asked for (its first rows when it
+ * holds more than `maxCells` filled cells; 0 = no cap), the first rows of a
+ * large tab, or every cell.
  * @param {Record<string, string>} all
  * @param {unknown} range
+ * @param {number} maxCells
  * @returns {{ cells: Record<string, string>, note: string } | { error: string }}
  */
-function partOf(all, range) {
+function partOf(all, range, maxCells) {
     const { parseRange } = require('../core/documents/sheetAssist/sheetRefs');
     const inRows = (/** @type {{ c0: number, r0: number, c1: number, r1: number }} */ r) => Object.fromEntries(Object.entries(all).filter(([name]) => {
         const m = /^([A-Z])(\d+)$/.exec(name);
@@ -164,7 +232,7 @@ function partOf(all, range) {
     if (typeof range === 'string' && range.trim()) {
         const r = parseRange(range);
         if (!r) return { error: `"${range}" is not a range of this sheet: write it like "A1:F30" (columns A–Z).` };
-        return { cells: inRows(r), note: `Only ${range.trim().toUpperCase()} is included. ` };
+        return cappedRange(inRows(r), range.trim().toUpperCase(), maxCells);
     }
     const filled = Object.values(all).filter((v) => v !== '').length;
     if (filled <= LARGE_TAB_CELLS) return { cells: all, note: '' };
@@ -172,6 +240,43 @@ function partOf(all, range) {
         cells: inRows({ c0: 0, c1: 25, r0: 0, r1: LARGE_TAB_ROWS - 1 }),
         note: `This tab has ${filled} filled cells, so only rows 1–${LARGE_TAB_ROWS} are included: read other rows with \`range\` ("A31:Z80"), `
             + 'or better, let formulas (COUNTIFS, SUMIFS, AVERAGEIFS over the whole column) do the counting instead of reading every row. ',
+    };
+}
+
+/**
+ * A range read, cut after the last whole row that fits in `maxCells` filled cells.
+ * @param {Record<string, string>} cells  the range's cells
+ * @param {string} label  the range as asked
+ * @param {number} maxCells  0 = no cap
+ * @returns {{ cells: Record<string, string>, note: string }}
+ */
+function cappedRange(cells, label, maxCells) {
+    const filled = Object.entries(cells).filter(([, v]) => v !== '');
+    if (!maxCells || filled.length <= maxCells) return { cells, note: `Only ${label} is included. ` };
+    /** @type {Map<number, string[]>} */
+    const byRow = new Map();
+    for (const [name] of filled) {
+        const row = Number(name.slice(1));
+        byRow.set(row, [...(byRow.get(row) || []), name]);
+    }
+    /** @type {Record<string, string>} */
+    const out = {};
+    let count = 0;
+    let first = 0;
+    let last = 0;
+    for (const row of [...byRow.keys()].sort((a, b) => a - b)) {
+        const names = /** @type {string[]} */ (byRow.get(row));
+        if (count + names.length > maxCells && count > 0) break;
+        for (const n of names) out[n] = cells[n];
+        count += names.length;
+        first = first || row;
+        last = row;
+    }
+    return {
+        cells: out,
+        note: `${label} holds ${filled.length} filled cells, more than one read returns (${maxCells}), so only rows ${first}–${last} of ${label} are included. `
+            + `Read on from row ${last + 1}, or better: find or count with sheet_find, read matching rows page by page with sheet_query, `
+            + 'change many cells at once with sheet_replace or sheet_fill_formula, and compute totals with sheet_evaluate. ',
     };
 }
 
@@ -210,6 +315,7 @@ async function readOutline(doc, sheetCells, evaluate) {
 async function writeSheetDocument(doc, args, deps = {}) {
     const sheetCells = deps.cells || require('../core/documents/sheetCells');
     const hasCells = !!args && !!args.cells && typeof args.cells === 'object' && !Array.isArray(args.cells);
+    if (sheetReadOnly(doc)) return { error: READ_ONLY_TEXT };
     if (!hasCells && !Array.isArray(args?.charts) && !Array.isArray(args?.removeCharts)) {
         return { error: `This document is a spreadsheet: it has no bodyHtml or css. ${SHEET_HOW}` };
     }
@@ -235,18 +341,16 @@ async function writeSheetDocument(doc, args, deps = {}) {
     // Without strictNullChecks the check above does not narrow `newCharts` afterwards; the return guarantees no error shape is left.
     const planned = /** @type {Exclude<typeof newCharts, { error: string }>} */ (newCharts);
     try {
-        let saved = 0;
-        for (let i = 0; i < names.length; i += CHUNK) {
-            const part = Object.fromEntries(names.slice(i, i + CHUNK).map((k) => [k, cells[k]]));
-            const done = await sheetCells.writeCells(doc.userId, picked.tab.datatableId, part);
-            saved += Object.keys(done.cells).length;
-        }
+        const { saved, sheetEdit } = names.length
+            ? await writeTabCells(doc, picked.tab, cells, sheetCells, created ? {} : null)
+            : { saved: 0, sheetEdit: null };
         const addResult = planned ? await spec.addCharts(doc, planned.charts, deps, planned) : null;
         if (addResult && 'error' in addResult) return { error: `Saved ${saved} cell(s), but the charts were not added: ${addResult.error}` };
         // Same: the return above leaves only the success shape (or null).
         const charted = /** @type {Exclude<typeof addResult, { error: string }>} */ (addResult);
         return {
             documentId: doc.id, saved, tab: { id: picked.tab.id, name: picked.tab.name },
+            ...(sheetEdit && Object.keys(sheetEdit.changes).length ? { _sheetEdit: sheetEdit } : {}),
             ...(created ? { createdTab: true, tabs: picked.tabs.map((t) => ({ id: t.id, name: t.name })) } : {}),
             ...(charted ? { charts: charted.saved, chartIds: (planned?.charts ?? []).map((c) => c.id), chartsUpdated: charted.updated, chartsRemoved: charted.removed } : {}),
             message: `Saved ${saved} cell(s)${charted ? ` and ${charted.saved} chart(s) (${charted.updated} updated, ${charted.removed} removed)` : ''} in ${created ? 'the new ' : ''}tab "${picked.tab.name}" of "${doc.name}".`
@@ -269,4 +373,7 @@ const SHEET_EDIT_REFUSAL = { error: `document_edit changes text in a page or a d
  * @typedef {typeof import('../shared/expr/sheet.mjs').evaluateSheet} EvaluateSheet
  */
 
-module.exports = { MAX_CELLS_PER_CALL, MAX_TABS, readSheetDocument, writeSheetDocument, SHEET_EDIT_REFUSAL };
+module.exports = {
+    MAX_CELLS_PER_CALL, MAX_TABS, READ_ONLY_TEXT, readSheetDocument, writeSheetDocument, SHEET_EDIT_REFUSAL,
+    pickTab, workbookFor, writeTabCells, sheetReadOnly, importCutNote,
+};

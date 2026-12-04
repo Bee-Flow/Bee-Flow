@@ -48,7 +48,6 @@ test('the Visibility filter tells some people from the whole organisation', asyn
 test('the per-document bodies take only their own keys', async () => {
     const post = (path, body) => api.call('POST', `/api/studio-documents/d1${path}`, { body });
     h.assertRefused(assert, await post('/insert-section', { sourceId: 's1', expectedVersion: 'v1' }), 'body', /"expectedVersion"/);
-    h.assertRefused(assert, await post('/ai-proposal', { message: 'Make it blue', mode: 'desing' }), 'body.mode', /design, content or applicability/);
     h.assertRefused(assert, await post('/duplicate', { kind: 'copy' }), 'body.kind');
     h.assertRefused(assert, await post('/versions/v1/restore', { versionId: 'v2' }), 'body', /"versionId"/);
     h.assertRefused(assert, await post('/versions', { name: 'x'.repeat(81) }), 'body.name', /80 characters/);

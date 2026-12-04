@@ -6,7 +6,8 @@
 //
 // Around the text: who is here, the outline of its headings, find, words,
 // comments (in a project), the version history, print and PDF. Viewers read;
-// nothing here interrupts typing.
+// nothing here interrupts typing. The AI works on it from the regular chat:
+// Edit saves and opens one with the page beside it.
 
 import { useCallback, useEffect, useRef, useState , useLayoutEffect } from 'react';
 import RichTextEditorJs from '../../editor/react/RichTextEditor';
@@ -23,9 +24,7 @@ import EditorNotices, { readOnlyReasonOf } from './editor/EditorNotices';
 import EditorStatusBar from './editor/EditorStatusBar';
 import PageToolbar from './editor/PageToolbar';
 import usePageDocument from './editor/usePageDocument';
-import { focusChatComposer } from './editor/editorBarParts';
-import DocumentBeePanel from './editor/DocumentBeePanel';
-import useBeeOpen from './editor/useBeeOpen';
+import { editInChatAction, withSave } from './editor/editInChat';
 import { useSaveUnsent } from './editor/usePageRecovery';
 
 export interface PageEditorProps {
@@ -130,8 +129,8 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
     const [outline, setOutline] = useState<OutlineItem[]>([]);
     const [conflictOpen, setConflictOpen] = useState(false);
     const sug = usePageSuggestions(initial.id, side, setSide);
-    const bee = useBeeOpen();
     const [canComment, isPanel] = [!!initial.projectId, variant === 'panel'];
+    const edit = editInChatAction(initial, isPanel);
 
     const { flush } = p.autosave;
     const save = useCallback(async () => {
@@ -156,7 +155,7 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
                 side={side} onSide={setSide} canComment={canComment} openSuggestions={sug.open} downloading={p.downloading}
                 onLeave={leave} onRename={p.rename} onFind={() => editorRef.current?.openFind?.()} onPrint={p.print} onDownload={p.download}
                 onOpenInStudio={onOpenInStudio ? () => { leave().then(() => onOpenInStudio(initial.id)); } : undefined}
-                onAskBee={isPanel ? focusChatComposer : bee.toggle} askBeeOpen={!isPanel && bee.open}
+                onEdit={edit && (() => { withSave(save, edit)?.(); })}
             />
             <PageNotices p={p} onOpenConflict={() => setConflictOpen(true)} onOpenHistory={() => setSide('history')} />
             <div className="@container/bee relative flex-1 min-h-0 flex">
@@ -182,9 +181,6 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
                     </div>
                 </div>
                 <PageSidePanels p={p} editorRef={editorRef} sug={sug} outline={outline} side={side} onClose={() => setSide(null)} isPanel={isPanel} people={people} currentUser={currentUser} />
-                {!isPanel && bee.open && (
-                    <DocumentBeePanel documentId={initial.id} projectId={initial.projectId} readOnly={p.readOnly} flush={save} onClose={bee.close} />
-                )}
             </div>
             {/* The editor's toolbar already counts the words: the status line does not repeat it. */}
             <EditorStatusBar words={null} extra={p.live ? <span>{t('documents.page.live_hint', 'Everyone in the project sees changes as they are typed.')}</span> : null} />

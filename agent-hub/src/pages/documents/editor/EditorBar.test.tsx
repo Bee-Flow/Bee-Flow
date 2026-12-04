@@ -11,9 +11,10 @@ import PageToolbar, { type PageToolbarProps } from './PageToolbar';
 
 /**
  * One editor bar for every kind of document (FRONTEND-REDESIGN 5.5): the same
- * five controls in the same order (back, Ask Bee, Share, Download, More) for a
+ * five controls in the same order (back, Edit, Share, Download, More) for a
  * page, a template being filled in and a spreadsheet; the home chip and the
- * save state sit between the name and the controls.
+ * save state sit between the name and the controls. Edit opens the regular chat
+ * with the document beside it; beside a chat there is no AI button at all.
  */
 
 afterEach(() => vi.restoreAllMocks());
@@ -24,7 +25,7 @@ const save = { state: 'saved', lastSavedAt: null, onRetry: vi.fn(), onResolve: v
 function pageProps(over: Partial<PageToolbarProps> = {}): PageToolbarProps {
     return {
         doc: doc({ docType: 'page' }), isPanel: false, readOnly: false, live: null, save, side: null, onSide: vi.fn(), canComment: false, downloading: false,
-        onLeave: vi.fn(), onRename: vi.fn(), onFind: vi.fn(), onPrint: vi.fn(), onDownload: vi.fn(), currentUserId: 'me', onAskBee: vi.fn(), ...over,
+        onLeave: vi.fn(), onRename: vi.fn(), onFind: vi.fn(), onPrint: vi.fn(), onDownload: vi.fn(), currentUserId: 'me', onEdit: vi.fn(), ...over,
     };
 }
 
@@ -34,7 +35,7 @@ function designedProps(over: Partial<DesignedToolbarProps> = {}): DesignedToolba
         presence: { peers: [], people: {}, sectionLabel: () => null } as unknown as DesignedToolbarProps['presence'],
         side: null, onSide: vi.fn(), canComment: true, findOpen: false, onFind: vi.fn(), onShortcuts: vi.fn(),
         downloading: false, onLeave: vi.fn(), onRename: vi.fn(), onToggleHouseStyle: vi.fn(), onPrint: vi.fn(), onDownload: vi.fn(),
-        currentUserId: 'me', onAskBee: vi.fn(), fillOnly: true, onEditTemplate: vi.fn(), ...over,
+        currentUserId: 'me', onEdit: vi.fn(), fillOnly: true, onEditTemplate: vi.fn(), ...over,
     };
 }
 
@@ -50,7 +51,7 @@ function controls(): string[] {
 }
 
 /** Back, the name (edited where it stands), and the five controls' other four. */
-const FIVE = ['Documents', 'Offerte De Vries BV', 'Ask Bee', 'Share', 'Download', 'More'];
+const FIVE = ['Documents', 'Offerte De Vries BV', 'Edit', 'Share', 'Download', 'More'];
 
 describe('the editor bar', () => {
     it('has the same five controls in the same order for a page, a template being filled in and a spreadsheet', () => {
@@ -63,8 +64,21 @@ describe('the editor bar', () => {
         expect(controls()).toEqual(FIVE);
         fill.unmount();
         render(<SheetBar initial={doc({ docType: 'spreadsheet' })} name="Offerte De Vries BV" isPanel={false} readOnly={false} ready currentUserId="me"
-            status={null} onLeave={vi.fn()} onRename={vi.fn()} askBee={{ onClick: vi.fn() }} downloading={false} onDownload={vi.fn()} />, { wrapper });
+            status={null} onLeave={vi.fn()} onRename={vi.fn()} onEdit={vi.fn()} downloading={false} onDownload={vi.fn()} />, { wrapper });
         expect(controls()).toEqual(FIVE);
+    });
+
+    it('Edit opens the chat with the document beside it; beside a chat there is no AI button', async () => {
+        const p = pageProps();
+        const { unmount } = render(<PageToolbar {...p} />, { wrapper: queryWrapper() });
+        const edit = screen.getByTestId('editor-edit');
+        expect(edit).toHaveAttribute('title', 'Let Bee change something or ask a question about it.');
+        await userEvent.click(edit);
+        expect(p.onEdit).toHaveBeenCalled();
+        unmount();
+        render(<PageToolbar {...pageProps({ isPanel: true, onEdit: undefined })} />, { wrapper: queryWrapper() });
+        expect(screen.queryByTestId('editor-edit')).toBeNull();
+        expect(screen.queryByTestId('editor-ask-bee')).toBeNull();
     });
 
     it('shows the name as the title and where the document lives as the home chip', () => {

@@ -1,13 +1,14 @@
 // The row of a designed document's own tools: parameters, sections, design
 // (or a deck's look) and filling in values with a preview. Bee is behind
-// "Ask Bee" in the bar, as in every document.
+// "Edit" in the bar (the regular chat with the document beside it), as in
+// every document.
 // A document made from a template is filled in by its person: the row then
 // offers the form alone, and the template's own tools behind "Edit template".
 
 import { PencilRuler } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 
-export type WorkspaceTab = 'parameters' | 'sections' | 'design' | 'preview' | 'assistant';
+export type WorkspaceTab = 'parameters' | 'sections' | 'design' | 'preview';
 
 export interface WorkspaceTabsProps {
     isDeck: boolean;

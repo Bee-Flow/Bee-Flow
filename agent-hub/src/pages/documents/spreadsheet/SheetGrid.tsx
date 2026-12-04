@@ -3,10 +3,9 @@
 // aria-activedescendant. Keys in gridKeys.ts, mouse and clipboard in
 // useGridPointer.ts, state in useGridState.ts.
 
-import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useId, useMemo, useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { handleGridKey } from './gridKeys';
-import SheetAskLayer from './SheetAskLayer';
 import SheetChartOverlay from './SheetChartOverlay';
 import SheetRows, { headClass } from './SheetRows';
 import { columnName, type Computed } from './sheetEngine';
@@ -14,17 +13,14 @@ import type { SheetChartConfig } from './sheetCharts';
 import { referencedNames } from './sheetModel';
 import useGridPointer from './useGridPointer';
 import type { GridState } from './useGridState';
-import type { SheetAsk } from './useSheetAsk';
 
 export interface SheetGridProps {
     grid: GridState;
     cells: Record<string, string>;
     computed: Computed;
     readOnly: boolean;
-    /** Cells to light up briefly (the assistant's changes). */
+    /** Cells to light up briefly (what the chat beside the sheet just changed). */
     flashed?: Set<string>;
-    /** The inline "Ask AI" (button, prompt, result) floating over the selection. */
-    ask: SheetAsk;
     /** Toggles the formula bar visibility (Ctrl+Shift+F). */
     onToggleFormulaBar?: () => void;
     /** The grid element, for whoever hands focus back to it. */
@@ -40,12 +36,11 @@ function headLevel(grid: GridState, c: number): 0 | 1 | 2 {
     return grid.kind === 'columns' ? 2 : 1;
 }
 
-export default function SheetGrid({ grid, cells, computed, readOnly, flashed, ask, onToggleFormulaBar, containerRef, charts, onRemoveChart }: SheetGridProps) {
+export default function SheetGrid({ grid, cells, computed, readOnly, flashed, onToggleFormulaBar, containerRef, charts, onRemoveChart }: SheetGridProps) {
     const { t } = useTranslation();
     const idPrefix = useId();
     const own = useRef<HTMLElement | null>(null);
     const content = useRef<HTMLDivElement>(null);
-    const [focused, setFocused] = useState(false);
     const { actions, editing, rows, columns } = grid;
 
     const setRef = useCallback((el: HTMLElement | null) => {
@@ -59,11 +54,7 @@ export default function SheetGrid({ grid, cells, computed, readOnly, flashed, as
     const pointer = useGridPointer(grid, own, `${idPrefix}-${grid.activeName}`);
 
     return (
-        <div
-            className="flex-1 min-h-0 overflow-auto custom-scrollbar bg-[var(--bg-primary)]" data-testid="sheet-scroll"
-            onFocus={() => setFocused(true)}
-            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}
-        >
+        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar bg-[var(--bg-primary)]" data-testid="sheet-scroll">
             <div ref={content} className="relative w-max">
                 <table
                     ref={setRef} tabIndex={0} role="grid"
@@ -71,7 +62,7 @@ export default function SheetGrid({ grid, cells, computed, readOnly, flashed, as
                     aria-rowcount={rows + 1} aria-colcount={columns + 1} aria-multiselectable="true" aria-readonly={readOnly}
                     aria-activedescendant={`${idPrefix}-${grid.activeName}`}
                     className="border-separate border-spacing-0 table-fixed outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-primary)]"
-                    onKeyDown={(e) => handleGridKey(e, actions, !!editing, ask.open, onToggleFormulaBar)}
+                    onKeyDown={(e) => handleGridKey(e, actions, !!editing, onToggleFormulaBar)}
                     {...pointer}
                 >
                     <thead role="rowgroup">
@@ -90,7 +81,6 @@ export default function SheetGrid({ grid, cells, computed, readOnly, flashed, as
                     </thead>
                     <SheetRows grid={grid} cells={cells} computed={computed} letters={letters} idPrefix={idPrefix} referenced={referenced} flashed={flashed} />
                 </table>
-                <SheetAskLayer grid={grid} ask={ask} content={content} focused={focused} readOnly={readOnly} />
                 {charts && charts.length > 0 && (
                     <SheetChartOverlay contentRef={content} charts={charts} computed={computed} readOnly={readOnly} onRemove={onRemoveChart} />
                 )}

@@ -18,6 +18,27 @@ const ME = 'update-nl-glossary-2026-11';
 const placeholders = (s) => [...String(s).matchAll(/\{([a-z_]+)\}/gi)].map((m) => m[1]).sort();
 const entries = Object.entries(NL_REWORDED);
 
+/**
+ * English keys retired AFTER this migration shipped (the editor Ask Bee panels, 2026-12). The migration has run on
+ * every existing install, so its Dutch rows for these keys stay (stored and never read); editing the applied data
+ * would only make fresh installs differ from old ones.
+ */
+const RETIRED_SINCE = new Set([
+    'documents.workspace.ai_assistant',
+    'documents.workspace.assistant_mode',
+    'spreadsheet.ask.busy',
+    'spreadsheet.ask.button',
+    'spreadsheet.ask.input_label',
+    'spreadsheet.ask.placeholder',
+    'spreadsheet.ask.placeholder_read_only',
+    'spreadsheet.ask.result',
+    'spreadsheet.assistant.close',
+    'spreadsheet.assistant.failed',
+    'spreadsheet.assistant.input_label',
+    'spreadsheet.assistant.open',
+    'spreadsheet.assistant.title',
+]);
+
 test('the pinned hash matches the data file, so a data change re-runs the migration', () => {
     assert.strictEqual(DATA_SHA256, dataHash(), `data/glossary-2026-11-nl.json changed: set DATA_SHA256 in ${ME}.js to ${dataHash()}`);
 });
@@ -25,6 +46,7 @@ test('the pinned hash matches the data file, so a data change re-runs the migrat
 test('every key exists in English, keeps its placeholders and is really reworded', () => {
     assert.ok(entries.length > 300);
     for (const [k, { was, now }] of entries) {
+        if (RETIRED_SINCE.has(k)) continue;
         assert.ok(k in GUI_DEFAULTS, k);
         assert.ok(now.trim(), `${k}: empty`);
         assert.ok(!was.includes(now), `${k}: not reworded`);

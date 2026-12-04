@@ -75,7 +75,8 @@ export const notebookHandlers: SseHandlerMap = {
     document_update(_ctx, data) {
         try {
             window.dispatchEvent(new CustomEvent('beeflow:document-updated', {
-                detail: { documentId: data.documentId, name: data.name, url: data.url },
+                // A spreadsheet write carries its changed cells (before and after): the open sheet takes them as one undo step.
+                detail: { documentId: data.documentId, name: data.name, url: data.url, ...(data.sheet ? { sheet: data.sheet } : {}) },
             }));
         } catch (err) { logger.debug('DOM event dispatch failed, editor refreshes on next load', err); }
     },

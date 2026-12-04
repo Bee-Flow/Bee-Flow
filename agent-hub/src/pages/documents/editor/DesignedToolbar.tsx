@@ -1,6 +1,6 @@
 // The bar of a designed document (a letter, a quote, a presentation, a
 // template being filled in): the one editor bar (EditorBar) with its five
-// controls. Ask Bee opens the document's own assistant; Download holds the
+// controls. Edit opens the regular chat with the document beside it; Download holds the
 // PDF (and PowerPoint for a presentation), Print and the template file; the
 // three-dot menu holds the rest: rename, editing or reading, house style,
 // outline, find, comments, history, shortcuts, edit template, filing, and
@@ -52,9 +52,8 @@ export interface DesignedToolbarProps {
     onDownload: (format: 'pdf' | 'pptx') => void;
     /** The reader: the owner shares the document from here. */
     currentUserId?: string | null;
-    /** Ask Bee: the document's assistant, open or not. */
-    onAskBee?: () => void;
-    askBeeOpen?: boolean;
+    /** Edit: the regular chat with this document beside it (absent beside a chat). */
+    onEdit?: () => void;
     /** A template being filled in: no Viewing/Editing switch; "Edit template" opens the template's tools. */
     fillOnly?: boolean;
     onEditTemplate?: () => void;
@@ -144,7 +143,7 @@ export default function DesignedToolbar(props: DesignedToolbarProps) {
         <div className="shrink-0" data-testid="document-toolbar" data-drawer-anchor="">
             <EditorBar key={props.nameKey ?? 0} name={doc.name} onRename={readOnly ? undefined : props.onRename} isPanel={isPanel} onLeave={props.onLeave} status={status}
                 {...share.bar}
-                askBee={{ onClick: () => props.onAskBee?.(), pressed: props.askBeeOpen, disabled: !props.onAskBee }}
+                onEdit={props.onEdit}
                 downloads={downloads} more={more} />
             {share.dialog}
             {rename.dialog}

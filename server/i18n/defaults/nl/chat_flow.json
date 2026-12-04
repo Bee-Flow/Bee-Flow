@@ -20,7 +20,14 @@
         "chat_flow.tool_document_download": "Het document klaargezet om te downloaden",
         "chat_flow.tool_document_edit": "Het document aangepast",
         "chat_flow.tool_document_read": "Het document gelezen",
-        "chat_flow.tool_document_write": "Het document geschreven"
+        "chat_flow.tool_document_write": "Het document geschreven",
+        "chat_flow.tool_sheet_find": "In de spreadsheet gezocht",
+        "chat_flow.tool_sheet_replace": "Waarden in de spreadsheet vervangen",
+        "chat_flow.tool_sheet_replace_dry_run": "Nagekeken wat er in de spreadsheet vervangen wordt",
+        "chat_flow.tool_sheet_query": "Rijen van de spreadsheet gelezen",
+        "chat_flow.tool_sheet_evaluate": "In de spreadsheet gerekend",
+        "chat_flow.tool_sheet_fill_formula": "Een formule in de spreadsheet ingevuld",
+        "chat_flow.tool_sheet_create_pivot": "Een overzichtstabel in de spreadsheet gemaakt"
     },
     "sameAsEnglish": []
 }

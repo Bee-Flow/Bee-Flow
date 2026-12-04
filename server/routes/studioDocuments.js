@@ -153,12 +153,6 @@ const bodies = {
     folder: bodyOf({ name: docText('A folder needs a name.', 200), parentId: anId('parentId').nullish() }, 'A folder'),
     reviewUpdate: bodyOf({ sectionId: docText('sectionId is the id of a section.', 200).nullish() }, 'Reviewing an update'),
     previewChanges: bodyOf({ deck: valuesMap('deck').nullish(), design: valuesMap('design').nullish() }, 'Previewing a design'),
-    aiProposal: bodyOf({
-        message: docText('Describe the requested change', 12_000),
-        mode: choice(['design', 'content', 'applicability'], 'mode is design, content or applicability.').optional(),
-        values: valuesMap('values').nullish(),
-        history: z.array(z.object({ role: docText('role is user or assistant.', 20), content: z.unknown().optional() }).passthrough(), { error: typeError({ invalid: 'history is the list of earlier turns.' }) }).optional(),
-    }, 'A change request'),
     check: bodyOf({ values: valuesMap('values').nullish(), sectionOverrides: valuesMap('sectionOverrides').nullish() }, 'Validating a document'),
     duplicate: bodyOf({
         name: docText('name is text of at most 200 characters.', 200).optional(),
@@ -506,20 +500,6 @@ router.post('/:id/sections/:sectionId/save',requireAuth,validate({ body: bodyOf(
         });
         res.status(201).json({document});
     }catch(e){sendStoreError(res,e,'Could not save reusable section');}
-});
-router.post('/:id/ai-proposal', requireAuth, require('express-rate-limit').rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false}), validate({ body: bodies.aiProposal }), async (req,res) => {
-    try {
-        const doc = await documentStore.getDocument(req.params.id,req.session.user.id);
-        if (!doc) return res.status(404).json({error:'Document not found'});
-        const limit = await require('../core/entitlements/limits').checkSubscriptionLimits(orgIdOf(req),'chat',req.session.user.id);
-        if (limit) return res.status(402).json({error:limit});
-        if (!String(req.body?.message || '').trim()) return res.status(400).json({error:'Describe the requested change'});
-        const proposal = await require('../core/documents/documentAssistant').propose(doc,{
-            message:String(req.body.message).slice(0,12000),values:req.body.values,history:Array.isArray(req.body.history)?req.body.history.slice(-8).map(m=>({role:m.role==='assistant'?'assistant':'user',content:String(m.content || '').slice(0,4000)})):[],mode:['design','content','applicability'].includes(req.body.mode) ? req.body.mode : 'design',
-            userId:req.session.user.id,orgId:orgIdOf(req) });
-        const proposed = {...doc,...proposal.patch};
-        res.json({...proposal,html:await previewHtmlFor(req,proposed)});
-    } catch(e) { sendStoreError(res,e,'Could not prepare document changes'); }
 });
 router.post('/:id/validate', requireAuth, validate({ body: bodies.check }), async (req,res) => {
     try {

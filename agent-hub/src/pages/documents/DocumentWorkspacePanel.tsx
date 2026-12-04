@@ -5,13 +5,11 @@ import useTranslation from '../../hooks/useTranslation';
 import Modal from '../../components/shared/Modal';
 import DeckLookFields from './DeckLookFields';
 import type { StudioDocument } from './documentQueries';
-import type { AnyValue, ParameterDef, Condition, Contract, DocSettings, DraftState, WorkspaceResult, Proposal, LibraryEntry, UpdateEntry, HistoryEntry } from './DocumentWorkspacePanel.types';
+import type { AnyValue, ParameterDef, Condition, Contract, DocSettings, DraftState, WorkspaceResult, Proposal, LibraryEntry, UpdateEntry } from './DocumentWorkspacePanel.types';
 import type { MegaItem } from '../../components/admin/product-website/blockEditors/HeaderEditor.types';
 import type { FeatureOption } from '../../shared/featureCatalog';
 import { logger } from '../../utils/logger';
 import { contractSavable, keyProblems, ruleIncomplete, type KeyProblem } from './editor/contractCheck';
-import { BeePanelHead } from './editor/BeePanel';
-import DesignedAsk from './editor/DesignedAsk';
 import DocumentFillPanel from '@/components/documents/fill/DocumentFillPanel';
 import { adoptFillState } from './editor/fillState';
 import type { PanelPlacement } from './editor/ui';
@@ -183,8 +181,6 @@ interface DocumentWorkspacePanelProps {
     onFillSynced?: (out: { versionId?: string | null }) => void;
     /** The passage of the document the person is filling in: the preview next to the form shows it. */
     onFillSpot?: (text: string) => void;
-    /** Closes the panel ("Ask Bee" has its own close button). */
-    onClose?: () => void;
     /** More room for the form, where the screen has it. */
     wide?: boolean;
     /** Beside the document (default), over it (beside a chat), or over it on a small screen only. */
@@ -193,7 +189,7 @@ interface DocumentWorkspacePanelProps {
     fillOnly?: boolean;
 }
 
-const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,tab,onSave,onInsert,onSection,onRefresh,onBeforeAction,onPreviewDraft,onFillSynced,onFillSpot,onClose,wide=false,placement='beside',fillOnly=false}: DocumentWorkspacePanelProps,ref) {
+const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,tab,onSave,onInsert,onSection,onRefresh,onBeforeAction,onPreviewDraft,onFillSynced,onFillSpot,wide=false,placement='beside',fillOnly=false}: DocumentWorkspacePanelProps,ref) {
     const { t } = useTranslation();
     const isDeck = doc.docType === 'presentation';
     const currentSettings=()=>({...doc.settings,contract:doc.contract || doc.settings?.contract || {parameters:[],sections:[],instructions:''}});
@@ -201,7 +197,6 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
     const openedVersion=useRef(doc.versionId);
     const [settings,setSettings]=useState<DocSettings>(()=>recovered?.settings || currentSettings());
     const [busy,setBusy]=useState(false); const [error,setError]=useState('');
-    const [history,setHistory]=useState<HistoryEntry[]>([]);
     const [result,setResult]=useState<WorkspaceResult | null>(null); const [proposal,setProposal]=useState<Proposal | null>(null);
     const [library,setLibrary]=useState<LibraryEntry[]>([]); const [updates,setUpdates]=useState<UpdateEntry[]>([]); const [kind,setKind]=useState(recovered?.kind || doc.kind || 'document'); const [visibility,setVisibility]=useState(recovered?.visibility || doc.visibility || 'private');
     const contract=settings.contract; const parameters=contract.parameters || []; const sections=contract.sections || [];
@@ -251,17 +246,6 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
     useImperativeHandle(ref,()=>({flush:save}));
     // Before the server works from the stored document (a copy, the library, a check, an update): the settings AND the typed text.
     const saveAll=async()=>{await save();await onBeforeAction();};
-    /** What Bee proposes for the question; answers whether a proposal came back (else the panel says why). */
-    const askBee=async(message: string,mode: string): Promise<boolean>=>{
-        let answered=false;
-        await action(async()=>{
-            await save();await onBeforeAction();
-            const next=await documentRequest(`/${doc.id}/ai-proposal`,{message,mode,values:settings.sampleValues,history});
-            setProposal(next);setHistory(h=>[...h,{role:'user',content:message},{role:'assistant',content:next.explanation}]);
-            answered=true;
-        });
-        return answered;
-    };
     const copyAsTemplate=<button className={button} onClick={()=>action(async()=>{if(!readOnly)await saveAll();const r=await documentRequest(`/${doc.id}/duplicate`,{kind:'template'});setResult({message:t('documents.workspace.template_saved', 'Template saved')+': '+r.document.name});})}>{t('documents.workspace.save_a_copy_as_template', 'Save a copy as template')}</button>;
     useEffect(()=>{
         if (JSON.stringify({settings,kind,visibility})!==savedState.current) {
@@ -286,12 +270,9 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
     // switch on or off there is nothing left on this tab to save or to validate by hand.
     // Filling in (fillOnly: the person did not open the template's tools) is the form alone too: the sections follow their rules.
     const formOnly=tab==='preview' && doc.kind==='document' && (sections.length===0 || fillOnly);
-    const frame=placement==='over'?'absolute inset-y-0 right-0 z-20 w-full max-w-80 shadow-xl':`w-full ${wide?'sm:w-80 lg:w-[26rem]':tab==='assistant'?'sm:w-[360px]':'sm:w-80'} shrink-0${placement==='over-narrow'?' max-sm:absolute max-sm:inset-0 max-sm:z-20':''}`;
-    const bee=tab==='assistant';
-    return <aside aria-label={bee?t('documents_editor.bee.title', 'Ask Bee'):undefined} className={`${frame} min-h-0 overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 space-y-4 text-[var(--text-primary)]`}>
-        {bee
-            ? <div className="sticky -top-4 z-10 -mx-4 -mt-4 bg-[var(--ui-bg-surface)]"><BeePanelHead onClose={()=>onClose?.()}/></div>
-            : <h2 className="font-semibold">{({parameters:t('documents.workspace.parameters', 'Parameters'),sections:t('documents.workspace.sections', 'Sections'),design:isDeck?t('documents.workspace.look', 'Look'):t('documents.workspace.design', 'Design'),preview:t('doc_editor.tab_fill_in', 'Fill in & preview')})[tab]}</h2>}
+    const frame=placement==='over'?'absolute inset-y-0 right-0 z-20 w-full max-w-80 shadow-xl':`w-full ${wide?'sm:w-80 lg:w-[26rem]':'sm:w-80'} shrink-0${placement==='over-narrow'?' max-sm:absolute max-sm:inset-0 max-sm:z-20':''}`;
+    return <aside className={`${frame} min-h-0 overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 space-y-4 text-[var(--text-primary)]`}>
+        <h2 className="font-semibold">{({parameters:t('documents.workspace.parameters', 'Parameters'),sections:t('documents.workspace.sections', 'Sections'),design:isDeck?t('documents.workspace.look', 'Look'):t('documents.workspace.design', 'Design'),preview:t('doc_editor.tab_fill_in', 'Fill in & preview')})[tab]}</h2>
         {error && <p role="alert" className="text-sm bg-red-500/10 p-2 rounded">{error}</p>}
         {recovered && <div className="text-xs bg-[var(--warning)]/10 p-3 rounded space-y-2"><p>{t('documents.workspace.unsaved_settings_recovered_review', 'Unsaved settings recovered. Review them before saving.')}</p>
             <button className={button} onClick={()=>action(async()=>{const r=await documentRequest('',{name:t('doc_editor.recovered_name', '{name} (recovered)', {name:doc.name}),kind:'document',docType:doc.docType,bodyHtml:recovered.bodyHtml || doc.bodyHtml,css:recovered.css || doc.css,settings});setResult({message:t('documents.workspace.recovered_copy_saved', 'Recovered copy saved')+': '+r.document.name});})}>{t('documents.workspace.save_recovered_copy', 'Save recovered copy')}</button>
@@ -334,8 +315,7 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
             {!formOnly && sections.map(s=>field(s.title,<select key={s.id} className={input} value={settings.sectionOverrides?.[s.id] || 'automatic'} onChange={e=>setSettings(x=>({...x,sectionOverrides:{...x.sectionOverrides,[s.id]:e.target.value}}))}><option value="automatic">{t('documents.workspace.automatic_rules', 'Automatic (rules)')}</option><option value="include">{t('documents.workspace.include', 'Include')}</option><option value="exclude">{t('documents.workspace.exclude', 'Exclude')}</option></select>))}
             {!formOnly && <button className={button} onClick={()=>action(async()=>{await saveAll();setResult(await documentRequest(`/${doc.id}/validate`,{values:settings.sampleValues,sectionOverrides:settings.sectionOverrides}));})}>{t('documents.workspace.validate_preview', 'Validate & preview')}</button>}
         </>}
-        {tab==='assistant' && <DesignedAsk isDeck={isDeck} busy={busy} history={history.map(h=>({role:h.role || '',content:h.content || ''}))} onAsk={askBee}/>}
-        {tab!=='assistant' && !formOnly && <button className={button+' w-full font-semibold'} onClick={()=>action(save)}>{busy?<Loader2 size={15} className="animate-spin mx-auto"/>:t('documents.workspace.save_changes', 'Save changes')}</button>}
+        {!formOnly && <button className={button+' w-full font-semibold'} onClick={()=>action(save)}>{busy?<Loader2 size={15} className="animate-spin mx-auto"/>:t('documents.workspace.save_changes', 'Save changes')}</button>}
         </fieldset>
         {/* Copying is open to everyone who may read the document, so a reader keeps this one action. */}
         {readOnly && tab==='parameters' && <fieldset disabled={busy}>{copyAsTemplate}</fieldset>}

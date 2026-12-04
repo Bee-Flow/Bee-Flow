@@ -21,6 +21,7 @@ const documentStore = require('../../stores/documentStore');
 const notebookStore = require('../../stores/notebookStore');
 const { htmlToText } = require('../../stores/lib/documentText');
 const { normaliseSidePanelDocument } = require('./aiDocumentScope');
+const { sheetTabsOf } = require('../../stores/lib/sheetDocument');
 const log = require('../../telemetry/log');
 
 const MAX_CONTENT_CHARS = 20_000;
@@ -72,10 +73,26 @@ async function buildDirectNote(rawPanel, userId, deps) {
     if (panel.kind === 'notebook') return notebookContent(panel, userId, deps);
     const doc = await readableDocument(panel, userId, deps);
     if (!doc) return '';
-    const sheetHint = doc.docType === 'spreadsheet'
-        ? ' It has tabs: read one with document_read({ documentId, tab }) and change cells with document_write({ documentId, cells, tab }).'
-        : '';
+    const sheetHint = doc.docType === 'spreadsheet' ? sheetNote(doc, panel) : '';
     return `\n\n[DOCUMENT OPEN] The user has "${oneLine(doc.name)}" (documentId: ${doc.id}, type: ${doc.docType || 'document'}) open next to the chat. Read it with document_read when the request is about it.${sheetHint}`;
+}
+
+const KIND_TEXT = { cell: 'one cell', range: 'a block of cells', rows: 'whole rows', columns: 'whole columns' };
+
+/**
+ * What a spreadsheet beside the chat adds: the tab on screen and the selection
+ * (ids and a range only, checked against the sheet), and how to work on it.
+ * @param {{ settings?: any }} doc
+ * @param {import('./aiDocumentScope').SidePanelDocument} panel
+ */
+function sheetNote(doc, panel) {
+    const tab = panel.tab ? sheetTabsOf(doc).find((t) => t.id === panel.tab) : null;
+    const where = tab ? ` The user is looking at tab "${oneLine(tab.name, 'Sheet1')}" (tab id ${tab.id})` : '';
+    const selected = tab && panel.selection
+        ? ` and has selected ${panel.selection}${panel.selectionKind ? ` (${KIND_TEXT[panel.selectionKind]})` : ''}: a request about "this", "these" or "the selection" means those cells.`
+        : (where ? '.' : '');
+    return `${where}${selected} It has tabs: read one with document_read({ documentId, tab, range }) and change cells with document_write({ documentId, cells, tab }). `
+        + 'For many rows use the sheet_ tools, which work on the whole tab on the server: sheet_find, sheet_replace, sheet_query, sheet_evaluate, sheet_fill_formula, sheet_create_pivot.';
 }
 
 /** Agent chat: the document's text, read-only, capped. */

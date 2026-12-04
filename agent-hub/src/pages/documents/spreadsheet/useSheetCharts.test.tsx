@@ -41,16 +41,6 @@ describe('useSheetCharts', () => {
         expect(savedCharts(1).map((c) => c.id)).toEqual(['b']);
     });
 
-    it('the assistant\'s charts replace one with the same id and add the rest', async () => {
-        api.getDocument.mockResolvedValue(doc([chart('a'), chart('b')]));
-        echoSaves();
-        const { result } = renderHook(() => useSheetCharts(doc([chart('a'), chart('b')])));
-        await act(() => result.current.applyCharts([chart('a', { type: 'line' }), chart('c')]));
-        expect(savedCharts().map((c) => [c.id, c.type])).toEqual([['a', 'line'], ['b', 'bar'], ['c', 'bar']]);
-        await act(() => result.current.applyCharts([]));
-        expect(api.updateDocument).toHaveBeenCalledTimes(1);
-    });
-
     it('an Add goes on top of the STORED list: a chart the editor never saw survives', async () => {
         api.getDocument.mockResolvedValue(doc([chart('a'), chart('from-chat')]));
         echoSaves();
