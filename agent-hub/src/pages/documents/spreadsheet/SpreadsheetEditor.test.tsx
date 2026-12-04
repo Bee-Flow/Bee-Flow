@@ -215,6 +215,83 @@ describe('SpreadsheetEditor formulas', () => {
     });
 });
 
+describe('SpreadsheetEditor number formats', () => {
+    it('shows a number through its format, in red when negative; the formula bar keeps the raw value', async () => {
+        sheetApi.getSheet.mockResolvedValue({
+            columns: 26, rows: 2, readOnly: false, locale: 'nl',
+            cells: { A1: '1450', A2: '-12.5', B1: '=A1/8761' },
+            formats: [
+                { range: 'A1:A2', format: { type: 'currency', currency: 'EUR', decimals: 2, negativeRed: true } },
+                { range: 'B1', format: { type: 'percent', decimals: 2 } },
+            ],
+        });
+        const { user, cell } = await open();
+        expect(cell('B1')).toHaveTextContent('16,55%');
+        expect(cell('A1').textContent?.replace(/\s/g, ' ')).toContain('1.450,00');
+        expect(cell('A2').querySelector('div')).toHaveClass('text-[var(--error)]');
+        expect(cell('A1').querySelector('div')).not.toHaveClass('text-[var(--error)]');
+        await user.click(cell('B1'));
+        expect(screen.getByRole('textbox', { name: 'Formula bar' })).toHaveValue('=A1/8761');
+    });
+
+    // Set by hand from the tool row: shown at once, saved with the document per tab (as the chat's), one undo step.
+    const STORED = { ...DOC, versionId: 'v2', settings: { sheet: { tabs: [{ id: 't1', name: 'Sheet1' }], charts: [{ id: 'c1' }] } } };
+    type Patch = { settings: { sheet: { formats: Record<string, unknown>; charts?: unknown } }; expectedVersionId: string };
+    const onTab = (cells: Record<string, string>) => sheetApi.getSheet.mockResolvedValue({ columns: 26, rows: 0, cells, readOnly: false, tabs: [{ id: 't1', name: 'Sheet1' }], activeTab: 't1' });
+    const saved = (call: number) => (docApi.updateDocument.mock.calls[call]?.[1] as Patch | undefined)?.settings.sheet;
+    async function choose(user: ReturnType<typeof userEvent.setup>, name: RegExp | string) {
+        await user.click(screen.getByRole('button', { name: 'Number format of the selected cells' }));
+        await user.click(screen.getByRole('menuitemradio', { name }));
+    }
+
+    it('the tool row shows the selected cells as euros at once, saves them on the latest version, and Undo takes it back', async () => {
+        onTab({ B1: '1234.5', B2: '-2', C1: '7' });
+        docApi.getDocument.mockResolvedValue(STORED);
+        const { user, cell } = await open();
+        await user.click(cell('B1'));
+        await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
+        await choose(user, /^Euro/);
+        expect(cell('B1')).toHaveTextContent('€1,234.50');
+        expect(cell('C1')).toHaveTextContent('7');
+        await waitFor(() => expect(docApi.updateDocument).toHaveBeenCalledTimes(1));
+        expect((docApi.updateDocument.mock.calls[0][1] as Patch).expectedVersionId).toBe('v2');
+        expect(saved(0)?.charts).toEqual([{ id: 'c1' }]);
+        expect(saved(0)?.formats).toEqual({ t1: [{ range: 'B1:B2', format: { type: 'currency', currency: 'EUR' } }] });
+
+        await user.click(screen.getByRole('button', { name: 'Undo (Ctrl+Z)' }));
+        expect(cell('B1')).toHaveTextContent('1234.5');
+        expect(cell('B1')).not.toHaveTextContent('€');
+        await waitFor(() => expect(docApi.updateDocument).toHaveBeenCalledTimes(2));
+        expect(saved(1)?.formats).toEqual({ t1: [] });
+        await user.keyboard('{Control>}y{/Control}');
+        expect(cell('B1')).toHaveTextContent('€1,234.50');
+    });
+
+    it('the active cell\'s format is the chosen one; "No format" shows the plain number again', async () => {
+        onTab({ A1: '0.25' });
+        docApi.getDocument.mockResolvedValue(STORED);
+        const { user, cell } = await open();
+        await user.click(cell('A1'));
+        await choose(user, /^Percentage/);
+        expect(cell('A1')).toHaveTextContent('25%');
+        await user.click(screen.getByRole('button', { name: 'Number format of the selected cells' }));
+        expect(screen.getByRole('menuitemradio', { name: /^Percentage/ })).toHaveAttribute('aria-checked', 'true');
+        await user.click(screen.getByRole('menuitemradio', { name: 'No format' }));
+        expect(cell('A1')).toHaveTextContent('0.25');
+    });
+
+    it('a number format that cannot be saved goes back and says so', async () => {
+        onTab({ A1: '1234.5' });
+        docApi.getDocument.mockResolvedValue(STORED);
+        docApi.updateDocument.mockRejectedValue(new Error('conflict'));
+        const { user, cell } = await open();
+        await user.click(cell('A1'));
+        await choose(user, /^Thousands separator/);
+        expect(await screen.findByText('The number format could not be saved. Try again.')).toBeInTheDocument();
+        expect(cell('A1')).toHaveTextContent('1234.5');
+    });
+});
+
 describe('SpreadsheetEditor formula bar', () => {
     it('is there by default, and stays hidden once it was hidden', async () => {
         const { user } = await open();

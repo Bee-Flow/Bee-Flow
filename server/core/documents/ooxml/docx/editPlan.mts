@@ -29,7 +29,17 @@ import { freshRelationshipId, type NewRelationship } from '../rels.mts';
 import { replacementSplices, type ParagraphText, type Replacement } from '../runText.mts';
 import type { Span, Splice, XmlElement } from '../xmlSpans.mts';
 
-export interface Applied { i: number; op: string; summary: string; refs?: string[] }
+export interface Applied {
+    i: number;
+    op: string;
+    summary: string;
+    refs?: string[];
+    /**
+     * PowerPoint text operations: the paragraphs whose text they change, "s2/7!p3" (paragraph 3 of s2/7). Read by the
+     * selection guard only (integrations/officeEditGuards.mts), never shown to the model.
+     */
+    paragraphs?: string[];
+}
 export interface NotChanged { i: number; where: string; text: string; reason: string }
 export interface EditError { i?: number; message: string }
 

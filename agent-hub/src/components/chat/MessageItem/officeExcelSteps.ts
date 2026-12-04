@@ -19,6 +19,7 @@ const KIND_OF_OP: Readonly<Record<string, keyof typeof EXCEL_EDIT_KINDS>> = {
     set_cells: 'cells',
     append_rows: 'rows',
     append_column: 'rows',
+    insert_rows: 'rows',
     add_sheet: 'sheets',
     rename_sheet: 'sheets',
     add_conditional_format: 'highlight',

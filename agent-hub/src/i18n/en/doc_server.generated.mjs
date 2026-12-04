@@ -9,4 +9,6 @@ export default {
     "doc_server.untitled_spreadsheet": "Untitled spreadsheet",
     "doc_server.sheet_tab_name": "Sheet{n}",
     "doc_server.copy_name": "{name} — copy",
+    "doc_server.deck_slide_count_one": "{count} slide",
+    "doc_server.deck_slide_count": "{count} slides",
 };

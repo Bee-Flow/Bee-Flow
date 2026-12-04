@@ -18,8 +18,10 @@ import { coworkPlanKey, useCoworkPlanActions, useCoworkPlanQuery } from '@/api/q
 import { apiJson } from '@/api/typedRequest';
 import type { OrbStep, PlanJob, PlanState, PlanningTestStep } from '@/api/coworkPlan.types';
 import type { CoworkItem } from '@/api/cowork.types';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { errorMessage, errorStatus } from '@/utils/caughtError';
 import { followedTask, keepFollowed, type FollowedTask } from './coworkHomeDraft';
+import { stopRefusal } from './stopping';
 
 export interface TaskSetup extends FollowedTask {
     status: 'running' | 'ready' | 'failed' | 'stopped';
@@ -111,8 +113,12 @@ function useSettled(setup: TaskSetup | null, onReady: (task: FollowedTask) => vo
     }, [id, status, waiting, setup]);
 }
 
+/** Why a Stop did not stop the making, said while that making goes on. */
+const stopErrorOf = (error: Error | null, setup: TaskSetup | null, t: TranslateFn): string | null => (error && setup?.status === 'running' ? stopRefusal(error, t) : null);
+
 export default function useTaskSetup(onReady: (task: FollowedTask) => void, { keep = true }: { keep?: boolean } = {}) {
     const client = useQueryClient();
+    const { t } = useTranslation();
     const [task, setTask] = useState<FollowedTask | null>(() => (keep ? followedTask() : null));
     const [begun, setBegun] = useState<Begun | null>(null);
     const [refused, setRefused] = useState<string | null>(null);
@@ -120,14 +126,16 @@ export default function useTaskSetup(onReady: (task: FollowedTask) => void, { ke
     const { stop } = useCoworkPlanActions(task?.id ?? '');
     const { remove } = useCoworkItemActions(task?.id ?? '');
     const current = useRef('');
+    const forgetStop = stop.reset;
 
     const follow = useCallback((next: FollowedTask | null) => {
         current.current = next?.id ?? '';
+        forgetStop();
         if (keep) keepFollowed(next);
         setTask(next);
         setBegun(null);
         setRefused(null);
-    }, [keep]);
+    }, [keep, forgetStop]);
 
     const begin = useCallback(async (next: TaskToSetUp) => {
         const followed = { id: next.id, title: next.title, sentence: next.sentence ?? '' };
@@ -164,6 +172,8 @@ export default function useTaskSetup(onReady: (task: FollowedTask) => void, { ke
         setup,
         begin,
         stop: () => stop.mutate(),
+        /** Why the last Stop did not stop the making, while it goes on; null when it did, or none was pressed. */
+        stopError: stopErrorOf(stop.error, setup, t),
         /** Make the steps once more, after it failed or was stopped. */
         again: () => { if (task) void begin({ ...task, setup: undefined }); },
         /** No longer follow it here: the making goes on, and the list shows it. */

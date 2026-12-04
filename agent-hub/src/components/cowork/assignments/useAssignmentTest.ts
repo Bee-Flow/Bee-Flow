@@ -23,8 +23,10 @@ import { useCoworkRunResult } from '@/api/queries/coworkReads';
 import { apiJson } from '@/api/typedRequest';
 import type { CoworkPayload, CoworkRun, CoworkTriggerPayload } from '@/api/cowork.types';
 import type { PlanState, PlanningTestStep } from '@/api/coworkPlan.types';
+import { useTranslation } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import { isClockPayload } from '../coworkConfirmModel';
+import { stopRefusal } from '../stopping';
 import { startMaking } from '../useTaskSetup';
 
 export type TestPhase =
@@ -114,6 +116,32 @@ function useTurnOn(state: TestPhase, pending: { current: CoworkTriggerPayload | 
     return { turnOn, turningOn, turnOnError };
 }
 
+/**
+ * Stop, while the test goes on: a Stop the server refuses is said (a sentence beside the test) and the test stays shown
+ * as it is, since it did not stop; a Stop that works lets the plan or the run say that it stopped.
+ */
+function useStopTest(id: string | null) {
+    const { t } = useTranslation();
+    const client = useQueryClient();
+    const [stopping, setStopping] = useState(false);
+    const [stopError, setStopError] = useState<string | null>(null);
+    const stop = useCallback(async () => {
+        if (!id) return;
+        setStopping(true);
+        setStopError(null);
+        try {
+            await stopCowork(id);
+        } catch (err) {
+            setStopError(stopRefusal(err, t));
+        } finally {
+            setStopping(false);
+            void client.invalidateQueries({ queryKey: ['cowork'] });
+        }
+    }, [id, client, t]);
+    const clearStopError = useCallback(() => setStopError(null), []);
+    return { stop, stopping, stopError, clearStopError };
+}
+
 /** What is on its way to the server, or was refused by it, before the plan or the run can say where it stands. */
 type Step = { at: 'idle' | 'creating' | 'starting' | 'following' | 'untestable' } | { at: 'refused'; message: string };
 
@@ -126,9 +154,11 @@ export default function useAssignmentTest(options: AssignmentTestOptions) {
     const following = step.at === 'following' ? created : null;
     const plan = useCoworkPlanQuery(following?.way === 'steps' ? following.id : null);
     const result = useCoworkRunResult(following?.way === 'once' ? following.id : null);
+    const { stop, stopping, stopError, clearStopError } = useStopTest(created?.id ?? null);
 
     /** Make and try its steps, or run it once: also a second time, on the same assignment. */
     const test = useCallback(async ({ id, way }: Created) => {
+        clearStopError();
         setStep({ at: 'starting' });
         try {
             if (way === 'steps') await startMaking(client, id);
@@ -142,7 +172,7 @@ export default function useAssignmentTest(options: AssignmentTestOptions) {
         } finally {
             void client.invalidateQueries({ queryKey: ['cowork', 'list'] });
         }
-    }, [client, fallback]);
+    }, [client, fallback, clearStopError]);
 
     /** Create and test. `steps`: the organisation has fixed steps and this assignment gets them. */
     const start = useCallback(async (payload: Payload, steps: boolean) => {
@@ -171,12 +201,9 @@ export default function useAssignmentTest(options: AssignmentTestOptions) {
         state, start, turnOn, turningOn, turnOnError: state.phase === 'creating' ? null : turnOnError,
         /** The same assignment once more, after a test that failed or was stopped; nothing to repeat before it exists. */
         again: created ? () => { void test(created); } : null,
-        stop: () => {
-            if (!created) return;
-            void stopCowork(created.id).catch(() => null).then(() => client.invalidateQueries({ queryKey: ['cowork'] }));
-        },
+        stop, stopping, stopError,
         /** Back to the description or the review: what is shown of this test is over. */
-        reset: () => setStep({ at: 'idle' }),
+        reset: () => { clearStopError(); setStep({ at: 'idle' }); },
     };
 }
 

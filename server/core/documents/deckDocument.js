@@ -88,7 +88,8 @@ function deckFromDocument(doc, values = null, { sectionOverrides = {} } = {}) {
  * @typedef {{ document: import('../../stores/documentStore').DocumentView, values?: any|null, format?: 'pptx'|'pdf'|'html',
  *   orgId?: string|null, marking?: any|null, resolveImage?: ((ref: unknown) => Promise<string|null>) | null,
  *   draft?: { bodyHtml?: unknown, settings?: Record<string, unknown> } | null,
- *   sectionOverrides?: Record<string, any>, assertFilled?: boolean, placeholders?: boolean }} RenderDeckArgs
+ *   sectionOverrides?: Record<string, any>, assertFilled?: boolean, placeholders?: boolean,
+ *   countWords?: { one?: string, other?: string } | null }} RenderDeckArgs
  */
 
 /**
@@ -101,12 +102,13 @@ function deckFromDocument(doc, values = null, { sectionOverrides = {} } = {}) {
  *   `draft` unsaved settings to preview with (the editor's look tab), merged over the stored ones;
  *   `sectionOverrides` per-section overrides for this render; `assertFilled` refuses to render
  *   with unfilled required placeholders (default true); `placeholders` prints a value nobody gave as
- *   its label in brackets instead (a template's download, core/documents/templatePlaceholders.mts)
+ *   its label in brackets instead (a template's download, core/documents/templatePlaceholders.mts);
+ *   `countWords` the viewer's slide count in the reader's words (format html; deckSlideCountWords)
  * @returns {Promise<any>} presentationRenderer's result plus `fill` and `deck`
  */
 async function renderDeckDocument({
     document: doc, values = null, sectionOverrides = {}, format = 'pptx', orgId = null, marking = null,
-    resolveImage = null, draft = null, assertFilled = true, placeholders = false,
+    resolveImage = null, draft = null, assertFilled = true, placeholders = false, countWords = null,
 } = /** @type {RenderDeckArgs} */ ({})) {
     const source = draft && typeof draft === 'object'
         ? { ...doc, ...(typeof draft.bodyHtml === 'string' ? { bodyHtml: draft.bodyHtml } : {}), settings: { ...(doc.settings || {}), ...(draft.settings || {}) } }
@@ -126,6 +128,7 @@ async function renderDeckDocument({
         theme: deckOverridesOf(source),
         marking,
         resolveImage,
+        countWords,
     });
     return { ...out, fill, deck };
 }
@@ -172,6 +175,21 @@ async function keepDeckInLibrary({ userId, deck, title = '', theme = null, house
 }
 
 /**
+ * The words of the count under the slides in the viewer, in the reader's language ("{count}" left in).
+ * @param {string} userId  the reader
+ */
+async function deckSlideCountWords(userId) {
+    const locale = await require('./serverNames.mts').readerLocale(userId);
+    const { translate } = require('../../i18n/translate');
+    const keep = { count: '{count}' };
+    try {
+        return { one: await translate(locale, 'doc_server.deck_slide_count_one', keep), other: await translate(locale, 'doc_server.deck_slide_count', keep) };
+    } catch {
+        return null;
+    }
+}
+
+/**
  * What the viewer shows for a presentation without slides yet, in the reader's language.
  * @param {string} userId  the reader
  */
@@ -186,4 +204,4 @@ async function emptyDeckHtml(userId) {
  *   deck: ReturnType<typeof import('./deckModel').normalizeDeck>, theme?: object | null, houseStyle?: boolean, copyOf?: string }} KeepDeckArgs
  */
 
-module.exports = { DECK_DOC_TYPE, isDeckDocument, deckOverridesOf, deckFromDocument, renderDeckDocument, keepDeckInLibrary, deckDocumentUrl, emptyDeckHtml };
+module.exports = { DECK_DOC_TYPE, isDeckDocument, deckOverridesOf, deckFromDocument, renderDeckDocument, keepDeckInLibrary, deckDocumentUrl, emptyDeckHtml, deckSlideCountWords };

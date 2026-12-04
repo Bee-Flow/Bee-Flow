@@ -61,14 +61,17 @@ export function olderVersionText(step: VersionStep | null | undefined, version: 
     return t('chat_file_viewer.older_banner', 'You are looking at version {version}.', { version });
 }
 
-/** "Version 2 of 3" for every numbered version; "Original: Offer.pdf" for a rebuilt file's source; nothing for one version. */
+/** "Version 2 of 3" for every numbered version of a whole line, "Version 6" when the line starts later; "Original: Offer.pdf" for a rebuilt file's source; nothing for one version. */
 function versionLabel(versions: number[], shown: number | null, step: VersionStep | undefined, t: T): string | null {
     if (shown === null || versions.length < 2) return null;
     if (step?.origin === 'source') return t('chat_file_versions.original_of', 'Original: {name}', { name: step.name });
     // The source of a rebuilt file is version 0: it is not one of the file's own versions.
     const own = versions.filter((v) => v > 0);
-    return own.length > 1
-        ? t('chat_file_viewer.version_of', 'Version {version} of {count}', { version: shown, count: own[own.length - 1] })
+    // "of N" only where all N versions are here: a reader's copy of a Documents file goes on from that file's number
+    // (4, 5, 6), and "6 of 6" beside a list of three disagreed with the card's "3 versions".
+    const whole = own.length > 1 && own[own.length - 1] === own.length;
+    return whole
+        ? t('chat_file_viewer.version_of', 'Version {version} of {count}', { version: shown, count: own.length })
         : t('chat_file_viewer.version', 'Version {version}', { version: shown });
 }
 

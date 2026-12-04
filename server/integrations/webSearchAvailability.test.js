@@ -32,3 +32,12 @@ test('bing and node-search need their own key; disabled is never available', asy
     assert.equal((await webSearchProviderStatus(deps({ config: { search_provider: 'node-search' }, secrets: { serper_api_key: 'k' } }))).available, true);
     assert.equal((await webSearchProviderStatus(deps({ config: { search_provider: 'disabled', agent_search_url: 'http://s' }, secrets: { serper_api_key: 'k' } }))).available, false);
 });
+
+test('the server\'s own search route (the self-host default) answers web searches only with a Serper key', async () => {
+    const own = { SEARCH_SERVICE_URL: 'http://localhost:3001/api/search' };
+    assert.equal((await webSearchProviderStatus(deps({ env: own }))).available, false, 'nothing to search the web with');
+    assert.equal((await webSearchProviderStatus(deps({ env: own, secrets: { serper_api_key: 'k' } }))).available, true);
+    assert.equal((await webSearchProviderStatus(deps({ env: { ...own, SERPER_API_KEY: 'k' } }))).available, true, 'the key from the environment counts too');
+    assert.equal((await webSearchProviderStatus(deps({ config: { agent_search_url: 'https://bee.example/api/search/' } }))).available, false);
+    assert.equal((await webSearchProviderStatus(deps({ env: { SEARCH_SERVICE_URL: 'https://search.example' } }))).available, true, 'a search service of its own');
+});

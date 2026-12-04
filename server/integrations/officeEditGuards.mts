@@ -12,7 +12,10 @@
  *                                              before anything is stored, naming what falls outside,
  *                                              unless the call says outsideSelection: true AND the
  *                                              person's message asks for more (./selectionReach.mts;
- *                                              then the result's first field says so)
+ *                                              then the result's first field says so); a clicked bullet
+ *                                              (one paragraph of a slide's text box) holds that paragraph
+ *                                              alone: a text operation that changes another paragraph of
+ *                                              that box is outside
  *   checkPictureOps(...)                       replace_picture only on a picture the person selected or
  *                                              when their message asks for a picture to be replaced
  *   lookHint(...)                              after a visual change of a deck or document: look once
@@ -38,6 +41,8 @@ export interface TurnSelection {
     roles?: Record<string, string>;
     /** Per selected header cell the column under it ("Q3!F1" → "Q3!F1:F41"), which the selection holds too. */
     columns?: Record<string, string>;
+    /** Per slide text box the paragraphs (from 1) of the line the person clicked: the selection is those paragraphs alone. */
+    paragraphs?: Record<string, number[]>;
 }
 
 /** Operations whose place in the file the call does not name. */
@@ -45,7 +50,7 @@ const UNKNOWN_REACH: ReadonlySet<string> = new Set(['replace_text']);
 /** Excel operations that take a `sheet`. */
 const SHEET_OPS: ReadonlySet<string> = new Set([
     'set_cells', 'format_range', 'set_column_width', 'set_row_height', 'autofit_columns', 'freeze_panes',
-    'add_conditional_format', 'insert_picture', 'append_rows', 'append_column',
+    'add_conditional_format', 'insert_picture', 'append_rows', 'append_column', 'insert_rows', 'delete_rows',
 ]);
 /** Selection items that are text quotes or dragged areas: no place an edit can be checked against. */
 const UNCHECKED_ROLES: ReadonlySet<string> = new Set(['quote', 'area']);
@@ -179,6 +184,37 @@ function checkableItems(selection: TurnSelection): string[] {
     return [...items, ...columns];
 }
 
+/** The selection's chips, a clicked bullet as "paragraph 2 of s1/3". */
+function selectionChips(selection: TurnSelection): string {
+    return chips(selection.items.map((item) => {
+        const picked = selection.paragraphs?.[item];
+        return picked?.length ? `paragraph${picked.length > 1 ? 's' : ''} ${picked.join(', ')} of ${item}` : item;
+    }));
+}
+
+/** "s1/3!p2" → { shape: "s1/3", n: 2 }, or null. */
+function paragraphRefOf(ref: string): { shape: string; n: number } | null {
+    const bang = ref.lastIndexOf('!p');
+    const n = bang > 0 ? Number(ref.slice(bang + 2)) : Number.NaN;
+    return Number.isInteger(n) && n > 0 ? { shape: ref.slice(0, bang), n } : null;
+}
+
+/**
+ * Per operation the paragraphs of a clicked bullet's box it changes besides the clicked ones ("#1 replace_text s1/3
+ * paragraph 1"). Only boxes the person picked a paragraph in are held to it; a whole box selected holds all of its text.
+ */
+function paragraphsOutside(applied: readonly Applied[], picked: Readonly<Record<string, number[]>>): string[] {
+    const out: string[] = [];
+    for (const a of applied) {
+        const outside = (a.paragraphs ?? []).map(paragraphRefOf).filter((p): p is { shape: string; n: number } => {
+            const own = p ? picked[p.shape] : undefined;
+            return !!p && !!own?.length && !own.includes(p.n);
+        });
+        if (outside.length) out.push(`#${a.i} ${a.op} ${chips(outside.map((p) => `${p.shape} paragraph ${p.n}`))}`);
+    }
+    return out;
+}
+
 function chips(items: readonly string[]): string {
     const shown = items.slice(0, CHIPS_SHOWN).join(', ');
     return items.length > CHIPS_SHOWN ? `${shown} and ${items.length - CHIPS_SHOWN} more` : shown;
@@ -225,9 +261,10 @@ export function checkSelection(
     const family = formatFamily(input.file.format || input.file.name);
     const items = withOwnSlides(checkableItems(selection), family, input.message);
     if (!items.length) return { ok: true };
-    const outside = outsideOf(input, items, sameName(selection.name, input.file.name));
+    const own = sameName(selection.name, input.file.name);
+    const outside = [...outsideOf(input, items, own), ...(own && family === 'pptx' ? paragraphsOutside(input.outcome.applied, selection.paragraphs ?? {}) : [])];
     if (!outside.length) return { ok: true };
-    const where = `${chips(selection.items)} in ${selection.name}`;
+    const where = `${selectionChips(selection)} in ${selection.name}`;
     const beyond = asksBeyondSelection(input.message, selection, family);
     if (!input.outsideSelection || !beyond) {
         const next = beyond ? 'Change only the selection, or, as the message asks for more, repeat with outsideSelection:true.' : 'The person\'s message names nothing outside it: change only the selection.';

@@ -15,7 +15,7 @@ import { ENTER, TINT } from '../coworkMotion';
 import { cadenceLine, nextRunLine } from '../coworkSchedule';
 import { midSentence, momentInSentence } from '../coworkFormat';
 import { whenLine } from '../coworkOverviewModel';
-import { DAY_TOKENS, REPEATS, nextRunOf, type Repeat, type StartChoiceKind, type TaskDraft } from './coworkTaskSettingsModel';
+import { DAY_TOKENS, REPEATS, nextRunOf, otherZone, type Repeat, type StartChoiceKind, type TaskDraft } from './coworkTaskSettingsModel';
 import { CHOICE_OFF, CHOICE_ON, SaveBar } from './taskRows';
 import { BTN_LINK, BTN_PRIMARY, BTN_QUIET, FIELD, LABEL, META, ROW_ACTIONS } from './taskUi';
 import { useSettingRow, type SettingRowForm } from './useTaskSettingsSave';
@@ -83,6 +83,7 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
 
 function Schedule({ draft, set, id, t }: { draft: TaskDraft; set: Set; id: string; t: TranslateFn }) {
     const dated = draft.repeat === '' || ['biweekly', 'monthly', 'quarterly', 'yearly'].includes(draft.repeat);
+    const zone = draft.repeat === 'hourly' ? null : otherZone(draft);
     const toggle = (day: string) => set({ days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day] });
     return (
         <>
@@ -103,6 +104,7 @@ function Schedule({ draft, set, id, t }: { draft: TaskDraft; set: Set; id: strin
                     </Field>
                 )}
             </div>
+            {zone && <p className={META} data-testid="cowork-task-when-zone">{t('cowork_task.when.zone', 'Times are in {zone}, the time zone of this assignment.', { zone })}</p>}
             {draft.repeat === 'weekly' && (
                 <div className="flex flex-col gap-1.5">
                     <span className={LABEL} id={`${id}-days`}>{t('cowork_task.when.days', 'On these days')}</span>
@@ -188,7 +190,9 @@ function shortWhen(draft: TaskDraft, t: TranslateFn, locale: string): string {
     if (draft.kind !== 'schedule') return kindWords(draft.kind, t);
     if (draft.repeat === '') {
         const at = nextRunOf(draft);
-        return t('cowork_task.when.once_at', 'Once, {when}', { when: at ? momentInSentence(at, t, locale) : '' });
+        // On another zone than the browser's, the moment is said on the task's own clock, with that zone named.
+        const elsewhere = at && otherZone(draft) ? nextRunLine({ nextRunAt: at.toISOString(), timezone: draft.zone }, t, locale) : null;
+        return t('cowork_task.when.once_at', 'Once, {when}', { when: elsewhere ?? (at ? momentInSentence(at, t, locale) : '') });
     }
     return cadenceLine({ repeatInterval: draft.repeat, daysOfWeek: draft.repeat === 'weekly' ? draft.days : null, nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timeOfDay: draft.repeat === 'hourly' ? null : draft.time }, t);
 }
@@ -226,8 +230,8 @@ export default function TaskSetWhen({ form, onOpenTask, t }: { form: SettingRowF
     const { draft, set, submit, address, bar } = useSettingRow('when', form);
     const { locale } = useTranslation();
     const id = `cowork-task-when-${form.itemId}`;
-    // Saved in this browser's time zone (coworkTaskSettingsModel whenChange), so that is the zone it is named in.
-    const next = draft.kind === 'schedule' ? nextRunLine({ nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timezone: null }, t, locale) : null;
+    // On the task's own clock (coworkTaskSettingsModel), so that zone is named when it is not the browser's.
+    const next = draft.kind === 'schedule' ? nextRunLine({ nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timezone: draft.zone }, t, locale) : null;
     if (address) return <HookAddressCard address={address} onDone={form.onDone} t={t} />;
     return (
         <form className="flex flex-col gap-3" onSubmit={(e) => { void submit(e); }}>

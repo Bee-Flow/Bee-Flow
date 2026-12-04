@@ -21,7 +21,7 @@ test('a chat with only a workbook reads the Excel operations and recipe, in abou
     const defs = JSON.stringify(officeToolDefinitions(['Budget.xlsx']));
     t.diagnostic(`office tool definitions for an .xlsx-only chat: ${defs.length} chars`);
     assert.ok(defs.length < 5600, `${defs.length} chars`);
-    for (const words of ['add_conditional_format {range, kind: dataBar|colorScale|cellIs', 'freeze_panes {sheet, rows, columns?}', 'insert_picture {sheet, anchor: \\"E2\\"', 'Never retype data the file holds', 'One number format per column', 'with a selection from the person, skip inspecting']) {
+    for (const words of ['add_conditional_format {range, kind: dataBar|colorScale|cellIs', 'insert_rows {sheet, before: row | after: row', 'delete_rows {sheet, from, count?}', 'A row above/below X: insert_rows', 'Also freeze_panes', 'insert_picture {sheet, anchor: \\"E2\\"', 'Never retype data the file holds', 'One number format per column', 'with a selection, skip it']) {
         assert.ok(defs.includes(words), words);
     }
     assert.ok(!defs.includes('format_text') && !defs.includes('set_paragraph_text'));

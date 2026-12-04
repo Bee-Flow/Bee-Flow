@@ -4,7 +4,7 @@
  * routes/studioDocuments.js under /api/studio-documents.
  *
  *   POST  /sheets             { name?, folderId? }  → 201 { document }   start one
- *   GET   /:id/sheet          → { columns, rows, cells: { A1: raw }, refTabs: { Tab: cells }, readOnly, locale }
+ *   GET   /:id/sheet          → { columns, rows, cells: { A1: raw }, refTabs: { Tab: cells }, readOnly, locale, formats? }
  *   PATCH /:id/sheet          { cells: { B3: '12', C3: '=SUM(B1:B3)', D4: '' } } → { ok, cells }
  *   GET   /:id/sheet.csv      the computed values, as a CSV download
  *   GET   /:id/sheet.xlsx     every tab as one Excel workbook, formulas kept (core/documents/sheetExport)
@@ -189,7 +189,12 @@ function makeSheetRouter(deps = {}) {
         const sheet = await cells().readSheet(doc.userId, tab.datatableId);
         // The tabs its formulas point at, so the editor computes `Klanten!A1` instead of #REF!.
         const refTabs = await require('../../core/documents/sheetWorkbook').readReferencedTabs(doc, tabs, tab.id, sheet.cells, cells());
-        res.json({ ...sheet, refTabs, tabs, activeTab: tab.id, readOnly: (doc.projectRole === 'viewer' || doc.sharingRole === 'viewer'), locale: sheetLocaleOf(doc) });
+        // How the tab's numbers show (16,55%, € 1.234,50), only when it has formats: a sheet without them answers as before.
+        const formats = require('../../shared/expr/sheetFormat.mjs').cleanTabFormats(doc.settings?.sheet?.formats?.[tab.id]);
+        res.json({
+            ...sheet, refTabs, tabs, activeTab: tab.id, readOnly: (doc.projectRole === 'viewer' || doc.sharingRole === 'viewer'), locale: sheetLocaleOf(doc),
+            ...(formats.length ? { formats } : {}),
+        });
     }));
 
     router.patch('/:id/sheet', requireAuth, validate({ body: WriteBody }), handle(async (req, res) => {

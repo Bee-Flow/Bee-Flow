@@ -25,6 +25,8 @@ export interface DescribedSelection {
     columns?: Record<string, string>;
     /** A Word paragraph found from selected text: the index of that text in the input's quotes (its chip's words). */
     quoteOf?: Record<string, number>;
+    /** A slide text box with a clicked line: the paragraphs (from 1) that hold it (PowerPoint). */
+    paragraphs?: Record<string, number[]>;
 }
 
 export type RunSelectionJob = (request: { handler: string; buffer: Buffer; args?: unknown }) => Promise<{ result: unknown }>;
@@ -50,7 +52,14 @@ export async function selectionJob(handler: string, bytes: Buffer, refs: readonl
     const r = (result && typeof result === 'object' ? result : {}) as Partial<DescribedSelection>;
     const roles = r.roles && typeof r.roles === 'object' ? r.roles : {};
     const columns = r.columns && typeof r.columns === 'object' ? { columns: r.columns } : {};
-    return { text: typeof r.text === 'string' ? r.text : '', known: strings(r.known), unknown: strings(r.unknown), roles, ...columns };
+    const paragraphs = r.paragraphs && typeof r.paragraphs === 'object' ? { paragraphs: r.paragraphs } : {};
+    return { text: typeof r.text === 'string' ? r.text : '', known: strings(r.known), unknown: strings(r.unknown), roles, ...columns, ...paragraphs };
+}
+
+/** `jobs` with more arguments for the job ('pptx.selection' takes the clicked lines as `quotes`). */
+export function withJobArgs(jobs: SelectionJobs, extra: Record<string, unknown>): SelectionJobs {
+    if (!Object.keys(extra).length) return jobs;
+    return { runJob: (request) => jobs.runJob({ ...request, args: { ...extra, ...(request.args && typeof request.args === 'object' ? request.args : {}) } }) };
 }
 
 /** The selected cells of a workbook, described by 'xlsx.selection'. */

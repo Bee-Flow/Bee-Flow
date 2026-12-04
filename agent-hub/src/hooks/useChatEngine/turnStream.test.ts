@@ -28,6 +28,17 @@ describe('applyTurnEvent', () => {
         expect(h.dispatch).toHaveBeenLastCalledWith('done', { conversationId: 'c9' }, expect.objectContaining({ assistantMsgId: 'a1', userMsgId: 'u1', flusher: turn.flusher }));
     });
 
+    it('tells the caller at `done`, so the busy state ends before the stream (title) does', () => {
+        const turn = newTurn();
+        const onDone = vi.fn();
+        const h = handlers({ onDone });
+        applyTurnEvent(turn, 'content', { text: 'x' }, h);
+        expect(onDone).not.toHaveBeenCalled();
+        applyTurnEvent(turn, 'done', { conversationId: 'c9' }, h);
+        expect(onDone).toHaveBeenCalledTimes(1);
+        expect(turn.conversationId).toBe('c9');
+    });
+
     it('does not count a non-work event as work', () => {
         const turn = newTurn();
         applyTurnEvent(turn, 'thinking', {}, handlers());

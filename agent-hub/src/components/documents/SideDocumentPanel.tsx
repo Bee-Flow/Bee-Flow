@@ -5,6 +5,7 @@ import { useSessionUser } from '../../pages/documents/documentQueries';
 import { notebookIdOf } from '../../pages/documents/notebookRef';
 import { lazy } from '../../utils/lazyWithReload';
 import { projectRoutePath } from '../../utils/projectRoutes';
+import { forgetDocumentsReturn } from '../chat/documentsReturn';
 
 const NotebookDetail = lazy(() => import('../../pages/documents/notebook/detail/NotebookDetail'));
 
@@ -55,9 +56,10 @@ function SideNotebookPanel({ notebookId, onClose, onNavigate, user }: { notebook
                 variant="panel"
                 onBack={close}
                 onListChanged={() => {}}
-                onOpenProject={(projectId) => { close(); openProject(projectId); }}
+                onOpenProject={(projectId) => { forgetDocumentsReturn(); close(); openProject(projectId); }}
                 onOpenInStudio={() => {
                     // As for a document: one editor on it at a time.
+                    forgetDocumentsReturn();
                     close();
                     onNavigate?.(`studio/documents/notebook/${notebookId}`);
                 }}
@@ -78,6 +80,7 @@ export default function SideDocumentPanel({ documentId, onClose, onNavigate, use
             onOpenInStudio={(id: string) => {
                 // Hand the document over to the full screen and close the slot,
                 // so the same document is not open twice with two autosavers.
+                forgetDocumentsReturn();
                 onClose?.();
                 onNavigate?.(`studio/documents/${id}`);
             }}

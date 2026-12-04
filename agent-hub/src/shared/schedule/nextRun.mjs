@@ -15,7 +15,8 @@
 //     dayOfMonth: number | null   // monthly mode; defaults to today's day
 //   }
 
-function getTzParts(date, tz) {
+// The wall clock of `tz` at `date`: its year, month, day, hour, minute and weekday token ('mon'...).
+export function getTzParts(date, tz) {
     const fmt = new Intl.DateTimeFormat('en-US', {
         timeZone: tz,
         year: 'numeric', month: '2-digit', day: '2-digit',
@@ -39,7 +40,7 @@ function getTzParts(date, tz) {
 // Convert a wall-clock moment (year/month/day/hour/minute) IN the given tz to
 // a real UTC Date. Two-step trick: construct as-if-UTC, read what that UTC
 // instant looks like in the target tz, and shift by the resulting offset.
-function wallClockToUtc(year, month, day, hour, minute, tz) {
+export function wallClockToUtc(year, month, day, hour, minute, tz) {
     const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0);
     const inTz = getTzParts(new Date(utcGuess), tz);
     const inTzAsUtc = Date.UTC(inTz.year, inTz.month - 1, inTz.day, inTz.hour, inTz.minute, 0);

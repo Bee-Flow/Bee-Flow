@@ -146,7 +146,7 @@ function columnsKind(count, asCards) {
  */
 function foldColumn(slide, c) {
     if (c.title) slide.bullets.push({ text: c.title, level: 0 });
-    for (const b of c.bullets) slide.bullets.push({ text: b.text, level: 1 });
+    for (const b of c.bullets) slide.bullets.push({ ...b, level: 1 });
     const body = joinBody(c.body);
     if (body) slide.body = slide.body ? `${slide.body}\n\n${body}` : body;
 }

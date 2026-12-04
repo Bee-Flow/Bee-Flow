@@ -1,8 +1,9 @@
 /**
  * The names the document routes give what a person did not name themselves (a
  * new spreadsheet, a new tab, a copy), in that person's own language: their
- * preferred locale from their account, the English default when it has none or
- * the lookup fails. The words live in the `doc_server` i18n namespace
+ * preferred locale from their account, else the organisation's default
+ * language (what the app itself shows a person who never chose one), else the
+ * English default; also English when the lookup fails. The words live in the `doc_server` i18n namespace
  * (i18n/defaults/en/doc_server.js, nl/doc_server.json).
  *
  *   await serverName(userId, 'doc_server.copy_name', { name: doc.name })  → "Plan — kopie"
@@ -20,13 +21,19 @@ export interface NameDeps {
     getUser?: (userId: string) => Promise<{ preferredLocale?: string | null } | null | undefined>;
     /** i18n/translate.translate. */
     translate?: Translate;
+    /** The default language set for the organisation (configStore 'org_default_locale'), or null. */
+    orgDefaultLocale?: () => Promise<string | null | undefined>;
 }
 
-/** The language a user reads in: their account's preferred locale, else 'en'. */
+/** The language a user reads in: their account's preferred locale, else the organisation's default, else 'en'. */
 export async function readerLocale(userId: string, deps: NameDeps = {}): Promise<string> {
     const getUser = deps.getUser || ((id: string) => nodeRequire('../../stores/userStore').getUser(id));
+    const orgDefault = deps.orgDefaultLocale || (() => nodeRequire('../../stores/configStore').getConfig('org_default_locale'));
     try {
-        return (await getUser(userId))?.preferredLocale || 'en';
+        const own = (await getUser(userId))?.preferredLocale;
+        if (own) return own;
+        const fallback = await orgDefault();
+        return typeof fallback === 'string' && fallback ? fallback : 'en';
     } catch {
         return 'en';
     }

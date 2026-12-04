@@ -64,3 +64,18 @@ describe('stored items', () => {
         ]);
     });
 });
+
+describe('one bullet of a slide text box', () => {
+    // Replay: one bullet clicked on slide 2 read "Slide 2 · Text" (the whole box), and the edit hit the first bullet.
+    const bullet: SelectedItem = { ref: 's2/3', slide: 2, role: 'body', quote: 'De imitatiespel-test wordt een maatstaf' };
+
+    it('its chip names the words of that bullet, and the turn sends the shape with them', () => {
+        expect(selectionChips([bullet], t)[0]?.label).toBe('Slide 2 · “De imitatiespel-test…”');
+        expect(selectionPayload({ name: 'AI.pptx', version: 3, items: [bullet] })).toEqual({ name: 'AI.pptx', version: 3, items: [{ ref: 's2/3', quote: 'De imitatiespel-test wordt een maatstaf' }] });
+    });
+
+    it('a box clicked without a line stays the box; a Word paragraph kept by a stored message is still sent by its ref', () => {
+        expect(selectionChips([{ ref: 's2/3', slide: 2, role: 'body' }], t)[0]?.label).toBe('Slide 2 · Text');
+        expect(selectionPayload({ name: 'B.docx', version: 1, items: [{ ref: 'p:1A', slide: 0, role: 'paragraph', quote: 'Wij vragen u' }] })?.items).toEqual(['p:1A']);
+    });
+});

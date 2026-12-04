@@ -92,6 +92,7 @@ const SHEET_HOW = 'To change cells, call document_write({ documentId, cells: { "
     + 'and `charts: [{ type, dataRange: "B2:C10", categoriesRange: "A2:A10", anchor: "E2", title, size: { cols: 6, rows: 14 }, format: "number"|"currency"|"percent" }]` to put CHARTS IN THE SHEET '
     + '(type: bar, hbar, line, area, pie, doughnut, scatter, stacked, or kpi = one value tile with `label`, `compareRange`; every data column is a series; scatter needs categoriesRange as numeric x; '
     + 'ALL ranges must be on the tab you write to: put summary tables on that tab, e.g. a "Dashboard" tab; an item with an existing chart\'s `id` moves/resizes/changes it; `removeCharts: [ids]` deletes; document_read lists the tab\'s charts), '
+    + 'and `numberFormats: [{ range: "C2:C40", type: "percent"|"currency"|"decimal"|"integer"|"date"|"none", decimals, currency: "EUR", negativeRed: true }]` to change how numbers SHOW (the values stay; a ratio 0.1655 with percent and 2 decimals shows 16.55%), '
     + 'and `createTab: true` with a new `tab` name to add that tab (for a summary or pivot table: COUNTIF/SUMIF/AVERAGEIF over another tab, e.g. =COUNTIF(Klanten!$L$2:$L$201,A2)). '
     + 'Formulas: + - * / ^ & (text), comparisons, ranges like A1:B9, and SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF(S), SUMIF(S), AVERAGEIF(S), IF, IFERROR, AND, OR, NOT, ROUND, ABS, VLOOKUP, CONCAT, LEN, LEFT, RIGHT, MID, UPPER, LOWER, TRIM, YEAR, MONTH, DAY, DATE, TODAY. A date typed as 2026-03-01 counts as a date in comparisons.';
 
@@ -192,10 +193,22 @@ async function readSheetDocument(doc, deps = {}, args = {}) {
         tab: { id: picked.tab.id, name: picked.tab.name },
         tabs: picked.tabs.map((t) => ({ id: t.id, name: t.name })),
         cells, computed, charts: chartsOfTab(doc, picked.tab),
+        ...numberFormatsOf(doc, picked.tab),
         ...(readOnly ? { readOnly: true } : {}),
         message: `Read the spreadsheet "${doc.name}": \`cells\` is what was typed in each cell, \`computed\` what each formula shows. ${note}`
             + (readOnly ? 'You may read it but not change it (the user is a viewer).' : SHEET_HOW),
     };
+}
+
+/**
+ * The number formats on a tab, as stored (shared/expr/sheetFormat.mjs), only when it has some.
+ * @param {SheetDocument} doc
+ * @param {{ id: string }} tab
+ * @returns {{ numberFormats?: import('../shared/expr/sheetFormat.mjs').SheetFormatEntry[] }}
+ */
+function numberFormatsOf(doc, tab) {
+    const list = require('../shared/expr/sheetFormat.mjs').cleanTabFormats(/** @type {any} */ (doc.settings?.sheet)?.formats?.[tab.id]);
+    return list.length ? { numberFormats: list } : {};
 }
 
 /**
@@ -308,7 +321,7 @@ async function readOutline(doc, sheetCells, evaluate) {
 
 /**
  * @param {SheetDocument} doc
- * @param {{ cells?: Record<string, unknown>, charts?: unknown, removeCharts?: unknown, tab?: unknown, createTab?: unknown }} args
+ * @param {{ cells?: Record<string, unknown>, charts?: unknown, removeCharts?: unknown, numberFormats?: unknown, tab?: unknown, createTab?: unknown }} args
  *   the document_write arguments
  * @param {{ cells?: any, documents?: any, actorUserId?: string }} [deps]
  */
@@ -316,7 +329,7 @@ async function writeSheetDocument(doc, args, deps = {}) {
     const sheetCells = deps.cells || require('../core/documents/sheetCells');
     const hasCells = !!args && !!args.cells && typeof args.cells === 'object' && !Array.isArray(args.cells);
     if (sheetReadOnly(doc)) return { error: READ_ONLY_TEXT };
-    if (!hasCells && !Array.isArray(args?.charts) && !Array.isArray(args?.removeCharts)) {
+    if (!hasCells && !Array.isArray(args?.charts) && !Array.isArray(args?.removeCharts) && args?.numberFormats === undefined) {
         return { error: `This document is a spreadsheet: it has no bodyHtml or css. ${SHEET_HOW}` };
     }
     /** @type {Record<string, string>} */
@@ -340,6 +353,9 @@ async function writeSheetDocument(doc, args, deps = {}) {
     if (newCharts && 'error' in newCharts) return { error: newCharts.error };
     // Without strictNullChecks the check above does not narrow `newCharts` afterwards; the return guarantees no error shape is left.
     const planned = /** @type {Exclude<typeof newCharts, { error: string }>} */ (newCharts);
+    const formatWrite = require('../core/documents/sheetFormatWrite.mts');
+    const formatChanges = args.numberFormats === undefined ? null : formatWrite.formatChangesFrom(args.numberFormats);
+    if (formatChanges && 'error' in formatChanges) return { error: formatChanges.error };
     try {
         const { saved, sheetEdit } = names.length
             ? await writeTabCells(doc, picked.tab, cells, sheetCells, created ? {} : null)
@@ -348,12 +364,17 @@ async function writeSheetDocument(doc, args, deps = {}) {
         if (addResult && 'error' in addResult) return { error: `Saved ${saved} cell(s), but the charts were not added: ${addResult.error}` };
         // Same: the return above leaves only the success shape (or null).
         const charted = /** @type {Exclude<typeof addResult, { error: string }>} */ (addResult);
+        const formatted = formatChanges ? await formatWrite.saveFormats(doc, picked.tab.id, formatChanges, deps) : null;
+        if (formatted && 'error' in formatted) return { error: `Saved ${saved} cell(s), but the number formats were not set: ${formatted.error}` };
+        // The open sheet takes the cells as one undo step; `formats` tells it to read the formats again.
+        const edit = sheetEdit && Object.keys(sheetEdit.changes).length ? { ...sheetEdit, ...(formatted ? { formats: true } : {}) } : null;
         return {
             documentId: doc.id, saved, tab: { id: picked.tab.id, name: picked.tab.name },
-            ...(sheetEdit && Object.keys(sheetEdit.changes).length ? { _sheetEdit: sheetEdit } : {}),
+            ...(edit ? { _sheetEdit: edit } : {}),
+            ...(formatted ? { numberFormats: formatted.saved } : {}),
             ...(created ? { createdTab: true, tabs: picked.tabs.map((t) => ({ id: t.id, name: t.name })) } : {}),
             ...(charted ? { charts: charted.saved, chartIds: (planned?.charts ?? []).map((c) => c.id), chartsUpdated: charted.updated, chartsRemoved: charted.removed } : {}),
-            message: `Saved ${saved} cell(s)${charted ? ` and ${charted.saved} chart(s) (${charted.updated} updated, ${charted.removed} removed)` : ''} in ${created ? 'the new ' : ''}tab "${picked.tab.name}" of "${doc.name}".`
+            message: `Saved ${saved} cell(s)${charted ? ` and ${charted.saved} chart(s) (${charted.updated} updated, ${charted.removed} removed)` : ''}${formatted ? `, set ${formatted.saved} number format(s)` : ''} in ${created ? 'the new ' : ''}tab "${picked.tab.name}" of "${doc.name}".`
                 + (charted ? ' The charts show in the sheet next to the user; they follow the cells when values change.' : ''),
         };
     } catch (e) {

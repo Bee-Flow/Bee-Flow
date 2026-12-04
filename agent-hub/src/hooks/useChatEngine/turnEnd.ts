@@ -221,11 +221,13 @@ export function finishAbnormally(turn: ChatTurn, deps: TurnEndDeps): void {
  * stream gets.
  */
 export function finishStreamEnd(turn: ChatTurn, deps: TurnEndDeps, memory: MemoryWatchInput): void {
+    if (turn.closed) return; // closed at `done` already: a newer turn may own the busy state by now
     turn.flusher.flushNow();
     if (!turn.sawDone) {
         console.warn('[useChatEngine] stream ended without a terminal `done` event — treating as interrupted');
         finishAbnormally(turn, deps);
     } else {
+        turn.closed = true;
         finishCompleted(turn, deps, turnMemoryWatch(turn, memory));
     }
 }
@@ -236,7 +238,7 @@ export function finishWithError(e: unknown, turn: ChatTurn, deps: TurnEndDeps): 
     // Commit buffered tokens before the interrupt/error branch reads
     // m.content, so the prior content prepended to the notice is complete.
     turn.flusher.flushNow();
-    if (err.name === 'AbortError') return;
+    if (err.name === 'AbortError' || turn.closed) return;
     if (err instanceof HttpTurnError) {
         finishHttpError(err, turn, deps);
     } else if (turn.sawDone) {

@@ -10,11 +10,12 @@
 // The parent owns persistence and the live preview; this component only
 // reports text and where the caret is.
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import useTranslation from '../../hooks/useTranslation';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import scopedStorage from '../../utils/scopedStorage';
 import DeckSlidesForm from './editor/DeckSlidesForm';
+import { outlinePlace, type DeckSelection } from './editor/deckSelection';
 
 type OutlineMode = 'slides' | 'text';
 const MODE_ID = 'deckOutlineMode';
@@ -28,6 +29,8 @@ export interface DeckOutlineEditorProps {
     /** The title was written in its own field. */
     onTitle?: (title: string) => void;
     disabled?: boolean;
+    /** Text selected in the outline (null: no longer), beside the chat (deckSelection.ts). */
+    onSelectText?: (selection: DeckSelection | null) => void;
 }
 
 function useGrammarRows(): Array<[string, string]> {
@@ -48,11 +51,32 @@ function useGrammarRows(): Array<[string, string]> {
     ];
 }
 
+/** What is selected in the outline text: its slide and line, or the cover title; null for nothing (or the lines before it). */
+function outlineSelection(el: HTMLTextAreaElement): DeckSelection | null {
+    const words = el.value.slice(el.selectionStart || 0, el.selectionEnd || 0).trim();
+    if (!words) return null;
+    const { slide, line } = outlinePlace(el.value, el.selectionStart || 0);
+    if (slide > 0) return { slide, field: 'outline', text: words, line };
+    return line.startsWith('# ') ? { slide: 0, field: 'cover', text: words, line: line.slice(2) } : null;
+}
+
+interface OutlineTextProps {
+    text: string; disabled: boolean; onText: (text: string) => void; onCaret: (text: string, caret: number) => void;
+    onSelectText?: (selection: DeckSelection | null) => void;
+}
+
 /** The outline as text, with the grammar it is written in. */
-function OutlineText({ text, disabled, onText, onCaret }: { text: string; disabled: boolean; onText: (text: string) => void; onCaret: (text: string, caret: number) => void }) {
+function OutlineText({ text, disabled, onText, onCaret, onSelectText }: OutlineTextProps) {
     const { t } = useTranslation();
     const rows = useGrammarRows();
     const caret = (el: HTMLTextAreaElement) => onCaret(el.value, el.selectionStart || 0);
+    const held = useRef(false);
+    const select = (el: HTMLTextAreaElement) => {
+        if (!onSelectText) return;
+        const selection = outlineSelection(el);
+        if (selection || held.current) onSelectText(selection);
+        held.current = !!selection;
+    };
     return (
         <>
             <details className="shrink-0 px-3 py-2 text-xs border-b border-[var(--border-subtle)] text-[var(--text-tertiary)]">
@@ -74,14 +98,21 @@ function OutlineText({ text, disabled, onText, onCaret }: { text: string; disabl
                 aria-label={t('documents.deck.outline_label', 'Slide outline')}
                 placeholder={`# ${t('documents.deck.placeholder_title', 'Title')}\n\n## ${t('documents.deck.placeholder_slide', 'First slide')}\n- ${t('documents.deck.placeholder_point', 'a point')}\n`}
                 onChange={(e) => { onText(e.target.value); caret(e.target); }}
-                onSelect={(e) => caret(e.currentTarget)}
+                onSelect={(e) => { caret(e.currentTarget); select(e.currentTarget); }}
+                onKeyDown={(e) => {
+                    if (e.key !== 'Escape' || !held.current || !onSelectText) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    held.current = false;
+                    onSelectText(null);
+                }}
                 data-testid="deck-outline"
             />
         </>
     );
 }
 
-export default function DeckOutlineEditor({ value, epoch = 0, onChange, onCaret, onTitle, disabled = false }: DeckOutlineEditorProps) {
+export default function DeckOutlineEditor({ value, epoch = 0, onChange, onCaret, onTitle, disabled = false, onSelectText }: DeckOutlineEditorProps) {
     const { t } = useTranslation();
     const [mode, setMode] = useState<OutlineMode>(() => (scopedStorage.getItem(MODE_ID) === 'text' ? 'text' : 'slides'));
     const show = (next: OutlineMode) => { setMode(next); scopedStorage.setItem(MODE_ID, next); };
@@ -102,8 +133,8 @@ export default function DeckOutlineEditor({ value, epoch = 0, onChange, onCaret,
                     options={[{ id: 'slides', label: t('documents_editor.deck.mode_slides', 'Slides') }, { id: 'text', label: t('documents_editor.deck.mode_text', 'Text') }]} />
             </div>
             {mode === 'slides'
-                ? <DeckSlidesForm text={text} disabled={disabled} onText={write} onCaret={(all, caret) => onCaret?.(all, caret)} onTitle={onTitle} onShowText={() => show('text')} />
-                : <OutlineText text={text} disabled={disabled} onText={write} onCaret={(all, caret) => onCaret?.(all, caret)} />}
+                ? <DeckSlidesForm text={text} disabled={disabled} onText={write} onCaret={(all, caret) => onCaret?.(all, caret)} onTitle={onTitle} onShowText={() => show('text')} onSelectText={onSelectText} />
+                : <OutlineText text={text} disabled={disabled} onText={write} onCaret={(all, caret) => onCaret?.(all, caret)} onSelectText={onSelectText} />}
         </div>
     );
 }

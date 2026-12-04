@@ -29,7 +29,7 @@ test('replay: the selection is the first thing of the person\'s message, not a l
     assert.equal(putSelectionFirst(messages, BLOCK), true);
     const last = /** @type {string} */ (messages[4].content);
     assert.ok(last.startsWith('## Selected in the file panel\n'), last);
-    assert.ok(last.endsWith(`s1/2 title "Geschiedenis van AI"\n\n${PERSON_HEADING}\nmaak dit korter`), last);
+    assert.ok(last.endsWith(`s1/2 title "Geschiedenis van AI"\nReply in Dutch, the language of the person's message below; this block is in English only for you.\n\n${PERSON_HEADING}\nmaak dit korter`), last);
     assert.deepEqual(messages.slice(0, 4), turn().slice(0, 4), 'the prompt and the earlier exchange stay as they were');
     const system = new ClaudeProvider().extractSystem(messages);
     assert.ok(!JSON.stringify(system).includes('Selected in the file panel'), 'the system prompt the model reads holds no selection');
@@ -48,4 +48,18 @@ test('a message with attachments gets the block as its first part; no block, no 
     assert.equal(putSelectionFirst(plain, '  '), false);
     assert.deepEqual(plain, turn());
     assert.equal(putSelectionFirst([{ role: 'system', content: 'x' }], BLOCK), false);
+});
+
+test('replay: a Dutch request under the English selection block is answered in Dutch (the block says whose language counts)', () => {
+    // A pptx edit with one bullet selected was answered in English: the user message the model read was mostly the block.
+    const messages = turn();
+    putSelectionFirst(messages, BLOCK);
+    const last = /** @type {string} */ (messages[4].content);
+    assert.ok(last.includes('Reply in Dutch, the language of the person\'s message below; this block is in English only for you.'), last);
+    const english = [{ role: 'user', content: 'make this shorter please, and keep the tone' }];
+    putSelectionFirst(english, BLOCK);
+    assert.ok(/** @type {string} */ (english[0].content).includes('Reply in the language of the person\'s message below; this block is in English only for you.'));
+    const parts = [{ role: 'user', content: [{ type: 'text', text: 'maak dit korter en zet het in de titel' }] }];
+    putSelectionFirst(parts, BLOCK);
+    assert.ok(/** @type {any[]} */ (parts[0].content)[0].text.includes('Reply in Dutch'), 'the language is read from the text parts too');
 });

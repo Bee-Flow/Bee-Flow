@@ -76,9 +76,11 @@ export function defaultPdfDeliveryDeps(): PdfDeliveryDeps {
         fingerprint: (doc) => (nodeRequire('../core/documents/chatFileVersion.mts') as typeof import('../core/documents/chatFileVersion.mts')).documentFingerprint(doc),
         fileName: (raw, fallback) => (nodeRequire('../core/documents/renderFilledDocument.js') as { documentFileName(r: unknown, f: string, e: string): string }).documentFileName(raw, fallback, 'pdf'),
         storage: nodeRequire('../stores/storageStore.js') as PdfDeliveryStorage,
+        writeVersion: async (input) => (await import('../core/documents/fileVersionWriter.mts')).writeFileVersion(input, nodeRequire('../stores/storageStore.js') as OfficeStorage),
         limits: () => ({
             maxRenders: envInt('DOCUMENT_REVIEW_MAX_RENDERS', 3, { min: 0 }),
             maxFactChars: envInt('DOCUMENT_FACTS_CHECK_MAX_CHARS', 200_000, { min: 1 }),
+            maxVersions: (nodeRequire('../core/documents/ooxml/limits.mts') as typeof import('../core/documents/ooxml/limits.mts')).officeEditLimits().maxVersions,
         }),
         stamp: () => `${Date.now()}_${(nodeRequire('node:crypto') as typeof import('node:crypto')).randomBytes(3).toString('hex')}`,
     };

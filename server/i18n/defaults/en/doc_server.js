@@ -6,4 +6,7 @@ module.exports = {
     "doc_server.untitled_spreadsheet": "Untitled spreadsheet",
     "doc_server.sheet_tab_name": "Sheet{n}",
     "doc_server.copy_name": "{name} — copy",
+    // The count under a presentation's slides in its viewer.
+    "doc_server.deck_slide_count_one": "{count} slide",
+    "doc_server.deck_slide_count": "{count} slides",
 };

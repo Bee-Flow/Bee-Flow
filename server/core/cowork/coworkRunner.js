@@ -15,7 +15,7 @@
 
 const coworkStore = require('../../stores/coworkStore');
 const { executeTask, failRun } = require('../aiTaskRunner');
-const { claimAttempt } = require('./runClaim.mts');
+const { claimAttempt, closeHeldRow } = require('./runClaim.mts');
 const log = require('../../telemetry/log');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
 const { runMaxMs } = require('./runDeadline.mts');
@@ -133,7 +133,7 @@ function taskOfRun(schedule, ownerPolicy) {
  * @param {StartDeps} deps
  */
 async function startCowork(schedule, { manual, due, trigger, claimed }, deps) {
-    const { ownerPolicy, refusal, quiet, code } = await startRefusal(schedule, deps);
+    const { ownerPolicy, refusal, quiet, code } = await startRefusal(schedule, deps).catch((/** @type {unknown} */ err) => closeOnThrow(schedule, runIdOf(trigger), err));
     const silent = quiet && due && !trigger && isRepeating(schedule);
     if (silent) return coworkStore.advanceSchedule(schedule.id, schedule.nextRunAt, schedule.repeatInterval, schedule.daysOfWeek);
     if (refusal) return refuseTask(schedule, refusal, { manual, due, runId: runIdOf(trigger) ?? claimed, quiet, code });
@@ -142,6 +142,22 @@ async function startCowork(schedule, { manual, due, trigger, claimed }, deps) {
         return lease.held();
     });
     await announceEnd(schedule, held);
+}
+
+/**
+ * The start broke off before its run (the policy could not be read, the item's budget pause failed): the row an event
+ * or a mail claimed for it closes with the error, rather than reading "Running" until the reaper. A row Run now claimed
+ * is given back by runNow itself. The error goes on to the caller.
+ * @param {Parameters<typeof executeTask>[0]} schedule
+ * @param {string | null} runId
+ * @param {unknown} err
+ * @returns {Promise<never>}
+ */
+async function closeOnThrow(schedule, runId, err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    log.error(`[CoworkRunner] The start of ${schedule.id} broke off:`, error.message);
+    await closeHeldRow(coworkStore, schedule, runId, error).catch((/** @type {unknown} */ e) => bestEffort('core/cowork/coworkRunner:closeOnThrow', e));
+    throw error;
 }
 
 /**

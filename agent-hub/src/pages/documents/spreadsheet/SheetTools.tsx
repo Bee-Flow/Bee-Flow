@@ -1,6 +1,8 @@
 // The sheet's own tools, a row under the editor bar: undo and redo, the sum of
-// the numbers beside the selection, a chart, and the formula bar on or off.
+// the numbers beside the selection, the number format of the selection, a
+// chart, and the formula bar on or off.
 
+import type { ReactNode } from 'react';
 import { BarChart3, Redo2, Sigma, SquareFunction, Undo2 } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { IconButton } from '@/ui/IconButton';
@@ -20,9 +22,11 @@ export interface SheetToolsProps {
     onUsed: () => void;
     /** Nothing in the sheet yet: the row says how to start. */
     empty: boolean;
+    /** The number format of the selected cells (./SheetNumberFormatMenu.tsx). */
+    formatMenu?: ReactNode;
 }
 
-export default function SheetTools({ sheet, grid, ready, formulaBar, onFormulaBar, chartOpen, onChart, onUsed, empty }: SheetToolsProps) {
+export default function SheetTools({ sheet, grid, ready, formulaBar, onFormulaBar, chartOpen, onChart, onUsed, empty, formatMenu }: SheetToolsProps) {
     const { t } = useTranslation();
     const use = (tool: () => void) => () => { tool(); onUsed(); };
     const formulaLabel = formulaBar ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar');
@@ -35,6 +39,7 @@ export default function SheetTools({ sheet, grid, ready, formulaBar, onFormulaBa
                     <IconButton size="sm" icon={Redo2} label={t('documents_editor.sheet.redo', 'Redo (Ctrl+Y)')} disabled={!ready || !sheet.canRedo} onClick={use(grid.actions.redo)} />
                     <span className="mx-1 h-5 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
                     <IconButton size="sm" icon={Sigma} label={t('documents_editor.sheet.sum', 'Add up the numbers next to the selected cell')} disabled={!ready} onClick={use(grid.actions.autoSum)} />
+                    {formatMenu}
                 </>
             )}
             <IconButton size="sm" icon={SquareFunction} label={formulaLabel} pressed={formulaBar} disabled={!ready} onClick={onFormulaBar} />

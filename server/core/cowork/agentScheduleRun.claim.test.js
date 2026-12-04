@@ -113,11 +113,29 @@ test('when the feature service does not answer, the claim is given back so the n
     assert.ok(!names(store).includes('markError'));
 });
 
-test('a feature that is switched off still closes the run as an error, and gives nothing back', async () => {
+test('a feature that is switched off fails the run as a policy refusal, so its clock moves on, and gives nothing back', async () => {
+    const seen = {};
+    const failed = [];
     const store = fakeStore('run-9');
-    await executeAgentRun(task, { store, due: true }, deps({ chat: answers(), organizationId: 'org-1', orgHasBetaFeature: async () => false }));
-    assert.ok(names(store).includes('markError'));
+    await executeAgentRun(task, { store, due: true }, deps({ chat: answers(seen), failed, organizationId: 'org-1', orgHasBetaFeature: async () => false }));
+    assert.strictEqual(seen.calls, undefined, 'nothing ran');
+    // failRun (./failRun.mts) closes the row and, for a run of the clock (not manual), moves the item to its next moment:
+    // closing only the row left it due, and the next tick claimed it again.
+    assert.strictEqual(failed.length, 1);
+    assert.strictEqual(failed[0].err.runCode, 'policy');
+    assert.strictEqual(failed[0].manual, false);
+    assert.strictEqual(failed[0].close.runId, 'run-9');
     assert.ok(!names(store).includes('releaseRun'));
+});
+
+test('a switched-off feature on a run a mail started fails that run without touching the clock', async () => {
+    const failed = [];
+    const store = fakeStore();
+    const trigger = { runId: 'run-mail', payload: {} };
+    await executeAgentRun(task, { store, trigger }, deps({ chat: answers(), failed, organizationId: 'org-1', orgHasBetaFeature: async () => false }));
+    assert.strictEqual(failed[0].err.runCode, 'policy');
+    assert.strictEqual(failed[0].manual, true, 'an event run never moves the clock');
+    assert.strictEqual(failed[0].close.runId, 'run-mail');
 });
 
 /** A run's lease that ends with `why` from the moment `when` says so. */
