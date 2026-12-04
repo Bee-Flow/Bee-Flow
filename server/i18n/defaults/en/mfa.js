@@ -35,6 +35,7 @@ module.exports = {
     'mfa.invalid_code': 'Invalid code. Please try again.',
     'mfa.enable': 'Enable',
     'mfa.disable': 'Disable',
+    'mfa.turn_off': 'Turn off two-step verification',
     'mfa.regenerate': 'Regenerate',
     'mfa.regenerate_codes': 'Regenerate recovery codes',
     'mfa.enabled_title': 'Two-factor authentication is on',

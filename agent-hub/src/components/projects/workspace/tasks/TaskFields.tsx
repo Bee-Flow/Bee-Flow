@@ -1,7 +1,8 @@
 // The extra fields of a task (labels, a checklist) and the small chips and glyphs every
 // tasks view shares: status, type, priority and label, so a task looks the same everywhere.
 
-import { BookOpen, Check, CircleDot, Layers3, Plus, Signal, SignalHigh, User, X } from 'lucide-react';
+import { TaskCheckMark } from '@/ui/TaskCheckbox';
+import { BookOpen, CircleDot, Layers3, Plus, Signal, SignalHigh, User, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { cx, FOCUS_RING } from '@/ui/cx';
 import type { ChecklistItem, TaskPriority, TaskStatus } from '@/api/queries/projectTasks';
@@ -32,17 +33,10 @@ const PRIORITY_INK: Partial<Record<TaskPriority, string>> = {
     urgent: 'text-[var(--error-ink)]',
     high: 'text-[var(--warning-ink)]',
 };
-/** The ring, in-progress dot or success tick a task shows for its status (the list's tick button draws the same). */
+/** The ring, in-progress dot or tick a task shows for its status: the ring and the tick are the TaskCheckbox's own. */
 function StatusMark({ status }: { status: TaskStatus }) {
-    if (status === 'done') {
-        return (
-            <span className="grid place-items-center w-4 h-4 rounded-full bg-[var(--success-ink)] text-[var(--bg-card)]">
-                <Check className="w-2.5 h-2.5" strokeWidth={3.5} aria-hidden="true" />
-            </span>
-        );
-    }
     if (status === 'doing') return <CircleDot className="w-4 h-4 text-[var(--info-ink)]" strokeWidth={2.25} aria-hidden="true" />;
-    return <span className="w-4 h-4 rounded-full border-[1.5px] border-[var(--border-default)]" aria-hidden="true" />;
+    return <TaskCheckMark done={status === 'done'} />;
 }
 
 /** A read-only status glyph, named for screen readers and in its tooltip; `decorative` when the row already says it. */

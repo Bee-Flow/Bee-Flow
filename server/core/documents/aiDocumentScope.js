@@ -17,7 +17,18 @@
  *       does not count: a prompt injection could make the model echo one, and
  *       a document the model never made would slip into scope,
  *   (c) its id, or a Bee Flow document link, appears in a USER message of this
- *       conversation (an explicit reference).
+ *       conversation (an explicit reference),
+ *   (d) a file of this conversation was built from it: the PDF's stored card
+ *       names the document it is a render of (`officeOf.built.documentId`,
+ *       added through `shareSourceDocuments`). The person brought that file
+ *       into the chat, and changing it means changing that document and
+ *       rendering it again (core/documents/pdfChangePath.mts), so asking them
+ *       to point at the document as well would be asking twice. Only stored
+ *       cards count: one is written by document_download (the document was in
+ *       scope then) or when the file is opened from Documents (the document
+ *       was read as this person, usecases/files/libraryFileChat.mts). It is
+ *       shared, not made by the chat: a page among them still gets
+ *       suggestions.
  * Anything else is refused by the tools, with an answer that does not say
  * whether the document exists.
  *
@@ -247,4 +258,20 @@ function recordMadeDocument(scope, toolName, result, args) {
     return { document: made };
 }
 
-module.exports = { createDocumentScope, createdDocumentOf, recordMadeDocument, normaliseSidePanelDocument, NOT_SHARED };
+/**
+ * Rule (d): the documents the files of the conversation were built from join
+ * the turn's scope. `files` are the conversation's own files as the server
+ * collected them from its stored rows (core/documents/chatFiles.mts), never a
+ * list from the request.
+ * @param {{ add?(id: unknown): void } | null | undefined} scope
+ * @param {ReadonlyArray<{ built?: { documentId?: unknown } | null } | null | undefined> | null | undefined} files
+ */
+function shareSourceDocuments(scope, files) {
+    if (!scope || typeof scope.add !== 'function') return;
+    for (const file of Array.isArray(files) ? files : []) {
+        const id = file && file.built ? file.built.documentId : null;
+        if (typeof id === 'string') scope.add(id);
+    }
+}
+
+module.exports = { createDocumentScope, createdDocumentOf, recordMadeDocument, normaliseSidePanelDocument, shareSourceDocuments, NOT_SHARED };

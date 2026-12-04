@@ -20,7 +20,7 @@ import { useCoworkTrust } from '@/api/coworkIndependence';
 import { useCoworkProposalActions, useCoworkProposals } from '@/api/coworkProposals';
 import { useTranslation } from '@/hooks/useTranslation';
 
-const APPROVALS_LINK = '/app/studio/approvals';
+const APPROVALS_LINK = '/app/approvals';
 
 /** After a message went out: "always allow this recipient?", when the task earned it; otherwise it just settles. */
 function TrustQuestion({ need, solo, onOpenTask, onDone, onHold }: NeedKindProps) {

@@ -7,6 +7,7 @@ const t = (_key: string, fallback?: string) => fallback ?? _key;
 describe('pageTitle', () => {
     it('names each place, so the tabs and a screen reader tell the pages apart', () => {
         expect(pageTitle({ currentPage: 'projects' }, t)).toBe('Projects - Bee Flow');
+        expect(pageTitle({ currentPage: 'projects', pathname: '/app/tasks/board' }, t)).toBe('Tasks - Bee Flow');
         expect(pageTitle({ currentPage: 'documents' }, t)).toBe('Documents - Bee Flow');
         expect(pageTitle({ currentPage: 'agents', showSettings: true }, t)).toBe('Settings - Bee Flow');
         expect(pageTitle({ currentPage: 'agents', showMarketplace: true }, t)).toBe('Agents - Bee Flow');

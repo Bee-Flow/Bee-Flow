@@ -182,6 +182,13 @@ it('has one way back, the breadcrumb, a chip that says who reads along, and a li
     expect(onBack).toHaveBeenCalled();
 });
 
+it('names no team in the header when you are the only member of the project', async () => {
+    server.on('GET', '/api/projects/p1/members', { ...MEMBERS, ownerId: 'u-me', members: [], people: { 'u-me': MEMBERS.people['u-me'] } });
+    renderChat();
+    await screen.findByText('Message 1');
+    expect(within(screen.getByTestId('team-chat-header')).queryByTestId('home-chip')).not.toBeInTheDocument();
+});
+
 it('shows every message as a row from the left with its author and the time, my own included', async () => {
     server.on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
         messages: [message(1), message(2, { authorUserId: 'u-me', content: 'My own words' })], hasMore: false,

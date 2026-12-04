@@ -55,5 +55,6 @@ export default {
     "project_flow.tasks.done_toast": "\"{title}\" is done",
     "project_flow.tasks.gone": "This task no longer exists, or you cannot see it.",
     "project_flow.tasks.new_hint": "You can add who, when and the details after that.",
+    "project_flow.tasks.new_hint_rest": "Press Enter to make it. A description, steps and links can be added after that.",
     "project_flow.tasks.show_all": "Show all tasks",
 };

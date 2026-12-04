@@ -14,7 +14,7 @@ import { toast } from '@/components/shared/Toast';
 import useConfirm from '@/components/shared/useConfirm';
 import { useTranslation } from '@/hooks/useTranslation';
 import { EmptyState } from '@/ui/EmptyState';
-import { FilterChip } from '@/ui/FilterChip';
+import { FilterTabs } from '@/ui/FilterTabs';
 import { Menu } from '@/ui/Menu';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { projectErrorText } from '../projectErrorText';
@@ -109,11 +109,7 @@ function Filters({ filter, onChange }: { filter: ChatFilter; onChange: (next: Ch
         ['private', t('project_chat.private', 'Private')],
         ['archived', t('project_chat.archived', 'Archived')],
     ];
-    return (
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('project_chat.filter_label', 'Show')}>
-            {options.map(([id, label]) => <FilterChip key={id} label={label} selected={filter === id} onChange={() => onChange(filter === id && id !== 'all' ? 'all' : id)} />)}
-        </div>
-    );
+    return <FilterTabs label={t('project_chat.filter_label', 'Show')} value={filter} onChange={(id) => onChange(filter === id && id !== 'all' ? 'all' : id)} options={options.map(([id, label]) => ({ id, label }))} />;
 }
 
 /** "New chat": the two kinds, and moving one of my own chats here. */

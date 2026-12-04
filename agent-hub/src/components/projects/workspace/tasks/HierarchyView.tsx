@@ -15,7 +15,7 @@ import { HierarchyRow } from './HierarchyRow';
 import { buildWorkTree, storyPoints, workItemType, type WorkNode, type WorkRollup } from './taskPlanning';
 import { logger } from '@/utils/logger';
 
-const GROUP_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)] m-0';
+const GROUP_LABEL = 'text-[12px] font-semibold text-[var(--text-secondary)] m-0';
 
 function collapsedKey(projectId: string) { return `projectTaskHierarchy:${projectId}`; }
 

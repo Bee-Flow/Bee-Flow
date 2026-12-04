@@ -6,10 +6,10 @@ import { useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { FileKindMark, MiddleName } from '@/components/files/fileParts';
 import { rowTarget } from '@/components/files/rowKeys';
-import { isRepeatClick, openRowMenu } from '@/components/files/rowGestures';
+import { isRepeatClick } from '@/components/files/rowGestures';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import type { MenuItem } from '@/ui/Menu';
+import { useRowContextMenu, type MenuItem } from '@/ui/Menu';
 import { useFileMenu, useRowMenu } from './rowMenu';
 import { chatRowWords, RowMenu, useChatRowMenu } from './ChatRow';
 import type { ChatItem, PictureItem } from './chatItems';
@@ -39,9 +39,10 @@ function Line({ item, same, ctx, testId, words, open, menu }: LineProps) {
     const { t } = useTranslation();
     const [folded, setFolded] = useState(false);
     const current = ctx.currentId === item.id;
+    const pointerMenu = useRowContextMenu(menu);
     return (
         <li data-testid={testId} aria-current={current ? 'true' : undefined} data-row-id={item.id}>
-            <div onContextMenu={openRowMenu} className={cx('group relative flex h-14 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2',
+            <div onContextMenu={pointerMenu.onContextMenu} className={cx('group relative flex h-14 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2',
                 current ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]')}>
                 <FileKindMark kind={kindOfFamily(item.family)} inked />
                 <div className="min-w-0 flex-1">
@@ -60,6 +61,7 @@ function Line({ item, same, ctx, testId, words, open, menu }: LineProps) {
                 </div>
                 {menu.length > 0 ? <RowMenu name={item.name} items={menu} /> : <span className={MENU_SLOT} aria-hidden="true" />}
             </div>
+            {pointerMenu.menu}
             {folded && <div className="mb-1 ml-[2.4rem] mr-1"><SameNameList items={same} ctx={ctx} /></div>}
         </li>
     );

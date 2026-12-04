@@ -107,7 +107,7 @@ export const OPEN_PATH = {
     app: (id: string) => `/app/apps/${id}`,
     automation: (id: string) => `/app/automations/${id}`,
     webpage: (id: string) => `/app/apps/webpages/${id}`,
-    approval: (id: string) => `/app/studio/approvals/${id}`,
+    approval: (id: string) => `/app/approvals/${id}`,
 };
 
 /**

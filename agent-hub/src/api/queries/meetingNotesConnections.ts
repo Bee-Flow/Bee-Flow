@@ -96,9 +96,10 @@ export function useGoogleMeetConnectedQuery(enabled: boolean) {
  * counts too: the Upcoming pane is where its reconnect banner shows.
  * `loading` is true until the first answer.
  */
-export function useMeetingSourcesQuery() {
+export function useMeetingSourcesQuery(enabled = true) {
     const query = useQuery<{ talk: boolean; gmeet: boolean; teams: boolean }>({
         queryKey: ['meetingNotes', 'sources'] as const,
+        enabled,
         queryFn: async () => {
             const [talk, gmeet, teams] = await Promise.all([
                 readTalkSettings().then(d => d.nextcloudConnected === true).catch(() => false),

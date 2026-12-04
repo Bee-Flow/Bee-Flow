@@ -76,16 +76,22 @@ function createNotificationStore(pool, { tag = 'NotificationStore', wantsBell = 
 
     /**
      * Create a notification.
-     * @param {{ userId: string, taskId?: string, category?: string, title: string, message?: string, link?: string | null, event?: string }} data
+     * @param {{ userId: string, taskId?: string, category?: string, title: string, message?: string, link?: string | null, event?: string,
+     *   words?: import('../i18n/bellWords.mts').BellWords }} data
      *   link — optional in-app path the client navigates to when the notification is
      *          opened (e.g. `/app/settings/help_support?thread=<id>`).
      *   event — optional: what happened, as Settings → Notifications names it
      *          (`cowork_done`, `approval_requested`, …). When the person switched
      *          that event off in the bell, nothing is created and null comes back.
+     *   words — optional: catalogue ids for the title and the message. They are written in the language of
+     *          `userId`; `title` and `message` stay the English sentences for an id without words.
      * @returns {Promise<{ id: string, userId: string, taskId?: string, category: string, title: string, message: string, link: string | null, read: boolean, created_at: string } | null>}
      */
-    async function createNotification({ userId, taskId, category = 'info', title, message = '', link = null, event = undefined }) {
+    async function createNotification({ userId, taskId, category = 'info', title: englishTitle, message: englishMessage = '', link = null, event = undefined, words = undefined }) {
         if (event && !(await wantsBell(userId, event))) return null;
+        const { title, message } = words
+            ? await require('../i18n/bellWords.mts').bellTexts(userId, words, { title: englishTitle, message: englishMessage })
+            : { title: englishTitle, message: englishMessage };
         await initDB();
         const id = crypto.randomUUID();
         // 'cowork' is its own category rather than reusing 'ai_task': the client

@@ -113,7 +113,7 @@ export function useDocumentMenu() {
                 : { id: 'move', label: t('project_frame.move.to', 'Move to project…'), icon: FolderInput, disabled },
             { id: 'projectFolder', label: t('documents_library.menu.project_folder', 'Put in a project folder…'), icon: FolderTree, disabled },
             { id: 'file', label: t('documents_overview.menu.move_folder', 'Move to a folder…'), icon: FolderTree, disabled },
-            { id: 'exportFile', label: t('doc_template_file.export_button', 'Template file'), icon: FileDown, disabled },
+            { id: 'exportFile', label: t('doc_template_file.export_button', 'Template file'), title: t('doc_template_file.export_hint', 'Download as a .bftemplate file: the layout, styling and fields, to import elsewhere'), icon: FileDown, disabled },
             { id: 'archive', label: t('documents.library.archive_confirm', 'Archive'), icon: Archive, disabled },
         ];
         return all.flatMap((item) => {

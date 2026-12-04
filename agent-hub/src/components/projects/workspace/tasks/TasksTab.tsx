@@ -18,6 +18,7 @@ import {
 import { toast } from '@/components/shared/Toast';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
+import { cx, PAGE_COLUMN } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { Menu } from '@/ui/Menu';
 import { logger } from '@/utils/logger';
@@ -188,15 +189,15 @@ export default function TasksTab(props: WorkspaceTabProps) {
     return (
         <AdvancedPlanning.Provider value={advanced}>
             <div className="flex h-full min-h-0 flex-col" data-testid="project-tasks-tab">
-                {/* The toolbar keeps the whole width and the height the other tabs give theirs; a task opens under it. */}
-                <div className="flex-none px-4 pb-1 pt-6 sm:px-8 md:pt-8">
+                {/* The toolbar and the board keep the page column of the other tabs (the header's), not the whole width; a task opens beside it. */}
+                <div className={cx('flex-none pb-1 pt-6 md:pt-8', PAGE_COLUMN)} data-testid="tasks-toolbar-row">
                     <TasksToolbar view={view} onView={changeView} advanced={advanced} showFilters={all.length > 0} filters={filters} onFilters={setFilters}
                         people={people} me={me} labels={labels} trailing={newTask}
                         onConfigureBoard={canEdit && board.data ? () => { changeView('board'); setConfigure(true); } : undefined} />
                 </div>
                 <div className="relative flex min-h-0 flex-1">
                     <div className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto">
-                        <div className="min-w-0 space-y-4 px-4 py-3 sm:px-8">
+                        <div className={cx('min-w-0 space-y-4 py-3', PAGE_COLUMN)} data-testid="tasks-body">
                             <LoadProblems tasksFailed={query.isError} boardFailed={view === 'board' && board.isError} onRetryTasks={() => query.refetch()} onRetryBoard={() => board.refetch()} />
                             {drawer.missing && <TaskGone onBack={drawer.close} />}
                             {loading && !query.isError && <TasksSkeleton />}

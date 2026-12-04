@@ -46,7 +46,7 @@ describe('AgentMarketplace', () => {
     it('without agents explains what an agent is, hides the filters and offers New agent only to a builder', async () => {
         const onEditAgent = vi.fn();
         const { unmount } = renderStore({ agents: [], onEditAgent });
-        expect(screen.getByTestId('marketplace-no-agents')).toHaveTextContent('An agent is a ready-made helper');
+        expect(screen.getByTestId('marketplace-no-agents')).toHaveTextContent('There are no agents here yet.');
         expect(screen.queryByTestId('marketplace-category-popular')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'New agent' }));
         expect(onEditAgent).toHaveBeenCalledOnce();

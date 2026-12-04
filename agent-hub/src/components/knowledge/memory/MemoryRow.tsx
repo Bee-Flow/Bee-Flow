@@ -2,7 +2,7 @@ import { Pencil, Trash2, ExternalLink, Folder, Bot, ShieldAlert } from 'lucide-r
 import React from 'react';
 
 import { useTranslation } from '@/hooks/useTranslation';
-import { formatRelativeTime } from '@/utils/dateFormatters';
+import useRelativeTime from '@/hooks/useRelativeTime';
 import IconButton from '../../shared/IconButton';
 import MemoryEditor, { type MemoryDraft } from './MemoryEditor';
 import {
@@ -35,12 +35,13 @@ export default function MemoryRow({
     actions, onToggleSelect, onEdit, onDelete, onSaveEdit, onCancelEdit,
 }: MemoryRowProps) {
     const { t } = useTranslation();
+    const relativeTime = useRelativeTime();
     const TypeIcon = isMemoryType(memory.type) ? TYPE_ICONS[memory.type] : TYPE_ICONS.fact;
     const href = sourceChatHref(memory);
     const name = preview(memory.content);
     const lastUsed = memory.last_used_at
         ? t('knowledge.memory_last_used', 'Last used {when}', {
-            when: formatRelativeTime(memory.last_used_at, { nowLabel: t('knowledge.memory_just_now', 'just now') }),
+            when: relativeTime(memory.last_used_at),
         })
         : t('knowledge.memory_never_used', 'Never used');
 
@@ -101,7 +102,7 @@ export default function MemoryRow({
                                 <span>{lastUsed}</span>
                                 {memory.created_at && (
                                     <span>{t('knowledge.memory_added', 'Added {when}', {
-                                        when: formatRelativeTime(memory.created_at, { nowLabel: t('knowledge.memory_just_now', 'just now') }),
+                                        when: relativeTime(memory.created_at),
                                     })}</span>
                                 )}
                                 {showCreator && memory.created_by_name && (

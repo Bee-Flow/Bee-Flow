@@ -81,6 +81,15 @@ describe('the editor bar', () => {
         expect(screen.queryByTestId('editor-ask-bee')).toBeNull();
     });
 
+    it('beside a chat the crumb says where the document lives, like a notebook, and still closes the panel', async () => {
+        const p = pageProps({ isPanel: true, onEdit: undefined });
+        render(<PageToolbar {...p} />, { wrapper: queryWrapper() });
+        const crumb = screen.getByRole('button', { name: 'Documents' });
+        expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+        await userEvent.click(crumb);
+        expect(p.onLeave).toHaveBeenCalled();
+    });
+
     it('shows the name as the title and where the document lives as the home chip', () => {
         render(<DesignedToolbar {...designedProps()} />, { wrapper: queryWrapper() });
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Offerte De Vries BV');

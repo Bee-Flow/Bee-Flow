@@ -3,7 +3,7 @@
 // the list is grouped by project or by when it is due; every row and card says which project it belongs to. Ticking
 // one completes it; the title opens it beside the list, and "Open project" goes to the project itself.
 
-import { CalendarRange, CheckSquare, KanbanSquare, List } from 'lucide-react';
+import { CheckSquare } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Project } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
@@ -11,6 +11,7 @@ import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChip } from '@/ui/FilterChip';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { ViewSwitch } from '@/ui/ViewSwitch';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { SearchField, Select } from '@/ui/fields';
 import { logger } from '@/utils/logger';
@@ -72,12 +73,7 @@ function Toolbar({ filters, set, grouping, setGrouping, view, setView, projects,
                             { id: 'due', label: t('project_frame.my_tasks.by_due', 'Due date') },
                         ]} />
                 )}
-                <SegmentedControl label={t('project_frame.my_tasks.view', 'View')} value={view} onChange={setView} iconOnly
-                    options={[
-                        { id: 'list', label: t('project_frame.my_tasks.view_list', 'List'), icon: List },
-                        { id: 'board', label: t('project_frame.my_tasks.view_board', 'Board'), icon: KanbanSquare },
-                        { id: 'planning', label: t('project_tasks.planning', 'Planning'), icon: CalendarRange },
-                    ]} />
+                <ViewSwitch value={view} onChange={setView} />
                 {trailing}
             </span>
         </div>
