@@ -4,7 +4,7 @@
 
 import * as shared from '@shared/expr/sheetFormat.mjs';
 
-export type SheetFormatType = 'decimal' | 'integer' | 'percent' | 'currency' | 'date';
+type SheetFormatType = 'decimal' | 'integer' | 'percent' | 'currency' | 'date';
 export interface SheetFormat {
     type: SheetFormatType;
     decimals?: number;

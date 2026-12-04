@@ -293,7 +293,7 @@ test('T16: the file reads back in another spreadsheet library with its formats, 
     assert.strictEqual(cf.rules[0].style.fill.bgColor.argb, 'FFFFC7CE');
 });
 
-test('T16: kept in Documents, the workbook imports with its formulas, dates and both tabs', async () => {
+test('T16: kept in Documents, the workbook imports with its formulas and dates; the chart-only sheet is reported, not an empty tab', async () => {
     const { makeSheetImport } = require('../core/documents/sheetImport');
     const built = await buildSpreadsheetFile(TIMESHEET);
     const tables = new Map();
@@ -309,7 +309,8 @@ test('T16: kept in Documents, the workbook imports with its formulas, dates and 
             async updateDocument(id) { return { id }; },
         },
     }).importWorkbook({ userId: 'u1', buffer: built.buffer, fileName: built.filename });
-    assert.deepStrictEqual(out.tabs.map((t) => t.name), ['Uren', 'Grafiek']);
+    assert.deepStrictEqual(out.tabs.map((t) => t.name), ['Uren']);
+    assert.deepStrictEqual(out.emptySheets, ['Grafiek']);
     const cells = tables.get('t1').cells;
     assert.strictEqual(cells.F2, '=SUM(B2:E2)');
     assert.strictEqual(cells.G2, '45');
