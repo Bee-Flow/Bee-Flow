@@ -1,0 +1,9 @@
+{
+  "translations": {
+    "time.just_now": "zojuist",
+    "time.minutes_ago": "{count} min geleden",
+    "time.hours_ago": "{count} uur geleden",
+    "time.days_ago": "{count} dgn geleden"
+  },
+  "sameAsEnglish": []
+}
