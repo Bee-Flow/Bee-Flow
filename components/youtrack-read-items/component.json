@@ -5,13 +5,13 @@
   "inputs": {
     "youtrackUrl": {
       "type": "string",
-      "default": "https://youtrack.beeflow.nl",
-      "description": "The base URL of your YouTrack instance."
+      "default": "",
+      "description": "The base URL of your YouTrack instance (https://youtrack.example.com). Set it as a fixed parameter of the tool."
     },
     "apiToken": {
       "type": "string",
-      "default": "perm-Z29vZ2xlLTEwMDE3MTM0OTc5MzQ4NjMyMzc5Mi5na2ls.NDYtMA==.EpfHPrHHr5aCI3dcHnjGbZYmaQ3n7o",
-      "description": "Your YouTrack API authentication token.",
+      "default": "",
+      "description": "Your YouTrack permanent token (perm-...). Set it as a fixed parameter of the tool.",
       "secure": true
     },
     "query": {

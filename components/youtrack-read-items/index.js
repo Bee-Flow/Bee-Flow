@@ -5,6 +5,8 @@ async function main() {
   try {
     const inputs = JSON.parse(fs.readFileSync(0, 'utf-8'));
     const { youtrackUrl, apiToken, query, fields, max } = inputs;
+    if (!youtrackUrl) throw new Error('YouTrack URL is required (inputs.youtrackUrl)');
+    if (!apiToken) throw new Error('YouTrack API token is required (inputs.apiToken)');
 
     const apiUrl = `${youtrackUrl}/api/issues?query=${encodeURIComponent(query)}&fields=${encodeURIComponent(fields)}&max=${max}`;
 
