@@ -47,7 +47,7 @@ export default function SaveBar({
                     {t('appearance.save_bar_reload', 'Reload')}
                 </Button>
                 <Button variant="primary" icon={Save} busy={saving} onClick={onSave} disabled={saving || !dirty}>
-                    {saving ? 'Saving…' : 'Save as server default'}
+                    {saving ? t('appearance.save_bar_saving', 'Saving…') : t('appearance.save_bar_save_as_server_default', 'Save as server default')}
                 </Button>
             </div>
         </div>

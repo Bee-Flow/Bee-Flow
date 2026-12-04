@@ -42,6 +42,7 @@ export default {
     "appearance.save_bar_re_fetch_the_saved_theme_from_the": "Re-fetch the saved theme from the server",
     "appearance.save_bar_reload": "Reload",
     "appearance.save_bar_saving": "Saving…",
+    "appearance.save_bar_save_as_server_default": "Save as server default",
     "appearance.save_bar_unsaved_changes": "Unsaved changes",
     "appearance.save_bar_all_changes_saved": "All changes saved",
     "appearance.look_preview_live_theme_preview": "Live theme preview",

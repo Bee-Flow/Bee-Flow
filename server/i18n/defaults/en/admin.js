@@ -48,7 +48,7 @@ module.exports = {
     'admin.server_license.confirm_deactivate': 'Remove the server-wide licence? Every organisation will revert to its own per-organisation licence (or Community fallback) on the next request.',
     'admin.server_license.warn_title': 'Before you apply a server-wide licence',
     'admin.server_license.warn_override': 'It overrides every per-organisation licence while active.',
-    'admin.server_license.warn_per_org_hidden': 'Per-organisation activation is disabled in Org Settings while a server-wide licence is active.',
+    'admin.server_license.warn_per_org_hidden': 'Per-organisation activation is disabled under Admin → Organisation → Licence & usage while a server-wide licence is active.',
     'admin.server_license.warn_rollback': 'Deactivating reverts every organisation to its own licence (or Community).',
     'admin.server_license.warn_tier_min': 'A community-tier server licence is rejected — it has no effect.',
 
@@ -388,7 +388,7 @@ module.exports = {
     "admin.shield_tab_detection": "What we look for",
     "admin.shield_tab_processing": "What happens",
     "admin.shield_tab_outbound": "Leaving your org",
-    "admin.shield_no_orgs": "No organisations found. Create one under Whole server > Organisations first.",
+    "admin.shield_no_orgs": "No organisations found. Create one under Admin → Organisations first.",
     "admin.shield_disabled_note": "Protection is off for this organisation. Messages go to the AI unchanged, and the other tabs stay inactive until you turn it on.",
     "admin.shield_pii_master_desc_short": "Before a message goes to the AI, Bee Flow reads it and looks for personal details — names, email addresses, phone numbers, home addresses, bank details, ID numbers, health information and more. Anything found is hidden from the AI. This happens on your own server; nothing is sent elsewhere to check it.",
     "admin.shield_pii_confidence_too_high_custom": "At this setting almost nothing is hidden. Short messages usually score between 60% and 85%, so names, company names and addresses will get through.",

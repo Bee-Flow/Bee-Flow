@@ -44,7 +44,7 @@ export default {
     "admin_security.sso_nc_url": "Nextcloud URL",
     "admin_security.sso_none": "None",
     "admin_security.sso_providers_title": "SSO Providers",
-    "admin_security.sso_setup_title": "📋 Setup Instructions",
+    "admin_security.sso_setup_title": "Setup Instructions",
     "admin_security.sso_single_app": "Single-tenant app",
     "admin_security.sso_single_app_desc": "paste your Directory (tenant) ID from Azure Portal → App Overview (e.g.",
     "admin_security.sso_single_app_desc2": "). Required if \"Supported account types\" is set to \"Single tenant\".",

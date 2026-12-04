@@ -246,7 +246,7 @@ export default {
     "knowledge.kbingest_max_pages": "Max pages:",
     "knowledge.kbingest_execute_ingest_output_data": "Execute & Ingest Output Data",
     "knowledge.kbingest_import_workflow_definition": "Import Workflow Definition",
-    "knowledge.kbingest_no_n8n_workflows_enabled_for_kb": "No n8n workflows enabled for KB ingestion. Enable them in your Organisation settings.",
+    "knowledge.kbingest_no_n8n_workflows_enabled_for_kb": "No n8n workflows enabled for KB ingestion. Enable them in Admin → Integrations → Integration status.",
     "knowledge.kbingest_file": "📎 File",
     "knowledge.kbingest_drive": "Drive",
     "knowledge.knowledge_strict_knowledge_mode": "Strict Knowledge Mode",

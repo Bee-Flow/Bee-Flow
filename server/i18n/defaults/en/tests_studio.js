@@ -4,7 +4,7 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
     "tests_studio.active_run_banner": "Run in progress",
-    "tests_studio.agent_claude_key_required": "Agent mode requires the Anthropic Claude API key. Set it under Admin → AI Config.",
+    "tests_studio.agent_claude_key_required": "Agent mode requires the Anthropic Claude API key. Set it under Admin → AI configuration → Providers.",
     "tests_studio.agent_live_actions": "Agent actions",
     "tests_studio.agent_live_browser": "Live browser",
     "tests_studio.agent_live_console": "Console",

@@ -423,7 +423,7 @@ module.exports = {
     'chat.picker.n_files_selected': '1 file selected',
     'chat.picker.n_files_selected_plural': '{count} files selected',
     'chat.picker.sign_in_google': 'Sign in with Google',
-    'chat.picker.sso_missing': 'Google SSO is not configured. Ask your admin to set it up in Security settings.',
+    'chat.picker.sso_missing': 'Google SSO is not configured. Ask your admin to set it up in Admin → Sign-in & SSO.',
     // Chat — voice mode
     'chat.voice.assistant': "Bee:",
     'chat.voice.beta': 'Beta',

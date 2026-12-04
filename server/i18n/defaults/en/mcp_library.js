@@ -11,7 +11,7 @@ module.exports = {
     'mcp_library.access.everyone_short': "Everyone",
     'mcp_library.access.groups': "Specific groups",
     'mcp_library.access.groups_desc': "Only members of the groups you pick.",
-    'mcp_library.access.groups_none': "Your organisation has no groups yet. Create them under Users & groups.",
+    'mcp_library.access.groups_none': "Your organisation has no groups yet. Create them in Admin → People → Groups.",
     'mcp_library.access.label': "Who can use it",
     'mcp_library.access.n_groups': "{count} group",
     'mcp_library.access.n_groups_plural': "{count} groups",

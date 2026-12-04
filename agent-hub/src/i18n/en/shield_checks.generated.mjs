@@ -19,7 +19,7 @@ export default {
     "shield_checks.leaving_title": "Before it leaves your organisation",
     "shield_checks.leaving_sub": "only for an AI outside your organisation · the only step where people decide",
     "shield_checks.dlp_desc": "Just before a message goes to an outside AI, it is checked once more for personal data and handled the way you choose.",
-    "shield_checks.eu_desc_lead": "Chats only go to AI models hosted in the EU (set up under AI Config → Chat Models). Covers",
+    "shield_checks.eu_desc_lead": "Chats only go to AI models hosted in the EU (set up under Admin → AI configuration → Models). Covers",
     "shield_checks.eu_desc_bold": "models only",
     "shield_checks.eu_desc_tail": "— connected apps such as Gmail follow the tool columns.",
     "shield_checks.search_upload_desc": "So nothing from an attached document ends up in a search box.",

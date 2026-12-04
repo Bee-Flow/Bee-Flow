@@ -2570,7 +2570,7 @@ module.exports = {
     "automations.cache_into_row.reuse_an_answer_for": "Reuse an answer for",
     "automations.cache_into_row.answers_land_as_ordinary_rows_everyone": "Answers land as ordinary rows: everyone with access to that table can read and export them. Old rows are removed by the retention window set on the table itself.",
     "automations.data_extraction_fields.pick_a_value_from_an_earlier": "Pick a value from an earlier step",
-    "automations.data_extraction_fields.admin_ai_config_data_extraction_model": "Admin → AI config → Data extraction model (config key: data_extraction_model)",
+    "automations.data_extraction_fields.admin_ai_config_data_extraction_model": "Admin → AI configuration → Models → Data extraction model (config key: data_extraction_model)",
     "automations.data_extraction_fields.move_up": "Move up",
     "automations.data_extraction_fields.move_down": "Move down",
     "automations.data_extraction_fields.remove_field": "Remove field",
