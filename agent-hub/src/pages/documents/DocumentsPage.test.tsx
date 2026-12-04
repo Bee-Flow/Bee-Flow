@@ -759,8 +759,9 @@ describe('the Documents overview', () => {
             await u.click(fold);
             const same = within(head).getByTestId('same-name-rows');
             expect(same).toHaveTextContent('Offerte 2027');
+            // A folded row opens as a row of its own does: on the right, not in its editor.
             await u.click(within(same).getByRole('button', { name: /Offerte 2027/ }));
-            expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor old');
+            expect(await screen.findByRole('button', { name: 'Edit: Offerte 2027' })).toBeInTheDocument();
         });
 
         it('shows each old kind on the right, and opens it in its own editor from its menu', async () => {

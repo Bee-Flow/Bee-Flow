@@ -55,6 +55,13 @@ export interface RowContext {
     currentId?: string | null;
 }
 
+/** A row folded under a name opens as it would as a row of its own: a file or a Bee Flow kind on the right, a chat's file in its panel. */
+function openFolded(item: OverviewItem, ctx: RowContext): void {
+    if (item.source === 'library') openLibraryItem(item, ctx);
+    else if (item.source !== 'text' && ctx.chat) ctx.chat.onOpenFile(item, null);
+    else ctx.onOpen(item);
+}
+
 /** The other rows of the same name: each its own document, opened on its own, saying what it is and where it came from. */
 export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }) {
     const { t, locale } = useTranslation();
@@ -70,7 +77,7 @@ export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowCo
         <ul className="m-0 flex list-none flex-col border-l border-[var(--ui-border)] p-0 pl-3" data-testid="same-name-rows">
             {items.map((item) => (
                 <li key={item.id}>
-                    <button type="button" onClick={() => ctx.onOpen(item)}
+                    <button type="button" onClick={() => openFolded(item, ctx)}
                         className={cx('flex min-h-9 w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-sm)] px-2 text-left hover:bg-[var(--ui-bg-subtle)] pointer-coarse:min-h-[var(--ui-height-control-touch)]', TEXT_XS, FOCUS_RING)}>
                         <span className="min-w-0 shrink truncate font-medium text-[var(--ui-text)]">{item.name}</span>
                         <span className="min-w-0 truncate text-[var(--ui-text-muted)]">{lineOf(item)}</span>
