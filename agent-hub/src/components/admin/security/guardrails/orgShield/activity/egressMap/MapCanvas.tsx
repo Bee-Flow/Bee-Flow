@@ -11,6 +11,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING_INSET, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 import type { EgressMapFilters } from './egressMapContract';
 import { MapControls } from './MapControls';
 import { MapKindPills } from './MapKindPills';
@@ -50,10 +52,10 @@ export function MapCanvas(props: Props) {
     return (
         <div
             ref={wrapRef}
-            className="@container relative rounded-[10px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-secondary)] h-[clamp(280px,42vw,400px)]"
+            className="@container relative rounded-[var(--ui-radius-md)] overflow-hidden border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] h-[clamp(280px,42vw,400px)]"
         >
             {geo && model ? <MapView {...props} geo={geo} model={model} /> : (
-                <div className="absolute inset-0 grid place-items-center text-[11px] text-[var(--text-tertiary)]">
+                <div className={cx('absolute inset-0 grid place-items-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {props.t('admin.shield_map_loading', 'Drawing the map…')}
                 </div>
             )}
@@ -209,19 +211,12 @@ function ClusterPicker({ hosts, selected, onHover, onSelect, onClose, t }: {
     t: TranslateFn;
 }) {
     return (
-        <div className="absolute left-2.5 bottom-2.5 z-20 w-[260px] max-w-[calc(100%-20px)] rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] shadow-[var(--shadow-md)] p-2">
-            <div className="flex items-center gap-2 pb-1">
-                <span className="text-[11px] font-semibold text-[var(--text-primary)]">
+        <div className="absolute left-2.5 bottom-2.5 z-20 w-[280px] max-w-[calc(100%-20px)] rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] p-2">
+            <div className="flex items-center gap-2 pb-1 pl-1.5">
+                <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_SM)}>
                     {t('egress_map.cluster_pick', '{n} destinations at this spot', { n: hosts.length })}
                 </span>
-                <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label={t('egress_map.cluster_close', 'Close')}
-                    className="ml-auto p-0.5 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-                >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
+                <IconButton icon={X} size="sm" label={t('egress_map.cluster_close', 'Close')} onClick={onClose} className="ml-auto" />
             </div>
             {hosts.map(host => (
                 <button
@@ -231,7 +226,8 @@ function ClusterPicker({ hosts, selected, onHover, onSelect, onClose, t }: {
                     onClick={() => { onSelect(host); onClose(); }}
                     onMouseEnter={() => onHover(host)}
                     onMouseLeave={() => onHover(null)}
-                    className="block w-full text-left truncate font-mono text-[11px] px-1.5 py-1 rounded text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] aria-pressed:bg-[color-mix(in_srgb,var(--info)_12%,transparent)]"
+                    title={host}
+                    className={cx('block w-full text-left truncate font-mono px-1.5 py-1.5 rounded-[var(--ui-radius-sm)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] aria-pressed:bg-[var(--ui-bg-selected)]', TEXT_XS, FOCUS_RING_INSET)}
                 >
                     {host}
                 </button>
@@ -250,11 +246,11 @@ function ZoomHint({ flash, t }: { flash: boolean; t: TranslateFn }) {
     return (
         <div aria-live="polite" className="pointer-events-none absolute right-2.5 bottom-2.5 z-10">
             {flash ? (
-                <span className="block rounded-[7px] bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)] text-[11px] font-medium px-[9px] py-1 shadow-[var(--shadow-md)]">
+                <span className={cx('block rounded-[var(--ui-radius-sm)] bg-[var(--ui-text)] text-[rgb(from_var(--ui-bg-surface)_r_g_b_/_1)] font-medium px-2 py-1 shadow-[var(--ui-shadow-float)]', TEXT_XS)}>
                     {t('egress_map.zoom_hint', 'Hold {key} and scroll to zoom', { key: ZOOM_KEY })}
                 </span>
             ) : (
-                <span aria-hidden="true" className="hidden @3xl:block rounded-[7px] bg-[color-mix(in_srgb,var(--bg-card)_92%,transparent)] text-[11px] text-[var(--text-tertiary)] px-[9px] py-1">
+                <span aria-hidden="true" className={cx('hidden @3xl:block rounded-[var(--ui-radius-sm)] bg-[color-mix(in_srgb,var(--ui-bg-surface)_92%,transparent)] text-[var(--ui-text-muted)] px-2 py-1', TEXT_XS)}>
                     {t('egress_map.hint', 'Drag to move · {key} + scroll or +/− to zoom', { key: ZOOM_KEY })}
                 </span>
             )}

@@ -1,8 +1,8 @@
-import { Search, RefreshCw, Award, ScrollText, Users as UsersIcon, Activity } from 'lucide-react';
+import { RefreshCw, Award, ScrollText, Users as UsersIcon, Activity } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useCan } from '../../components/licensing/Gate';
-import Tabs from '../../components/shared/Tabs';
+
 import { useTranslation } from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import { API_BASE } from '../../utils/helpers';
@@ -10,8 +10,16 @@ import type { SettingsUser } from './shell/settingsShellTypes';
 import AcademyContentEditor from './learning/admin/AcademyContentEditor';
 import RequiredTrainingPanel from './learning/admin/RequiredTrainingPanel';
 import { useOrgAcademyOverviewQuery } from '../../api/queries/orgReports';
-import { CHIP_WARNING, INPUT } from '@/components/shared/adminUi';
-import { buttonClass } from '@/components/shared/buttonClasses';
+import { CHIP_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { SearchField, Select } from '@/ui/fields';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
+
+/** A card: a border on the surface, no shadow. */
+const CARD = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]';
+/** The id prefix of the page's tabs and their panels. */
+const TABS_ID = 'org-academy';
 
 /** GET /ai/learning/org-overview (server/learning/orgOverview.js). */
 interface AcademyMember {
@@ -76,7 +84,7 @@ interface StatCardProps {
 const TableSkeleton = () => (
     <div className="animate-pulse space-y-2 p-5">
         {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-12 rounded-lg bg-[var(--bg-tertiary)]" />
+            <div key={i} className="h-12 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]" />
         ))}
     </div>
 );
@@ -95,26 +103,26 @@ function relativeTime(iso: string | null, t: TranslateFn) {
 
 /** One total: an ink tile, so the four read as one row rather than four colours. */
 const StatCard = ({ icon: Icon, label, value }: StatCardProps) => (
-    <div className="rounded-xl border p-4 flex items-center gap-3 border-[var(--border-default)] bg-[var(--bg-card)]">
-        <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 bg-[var(--bg-tertiary)]">
-            <Icon className="w-[18px] h-[18px] text-[var(--text-secondary)]" aria-hidden="true" />
+    <div className={cx(CARD, 'flex items-center gap-3 p-4')}>
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]">
+            <Icon className="size-[18px] text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
         </div>
         <div className="min-w-0">
-            <div className="text-lg font-bold leading-tight text-[var(--text-primary)]">{value}</div>
-            <div className="text-[11px] truncate text-[var(--text-muted)]">{label}</div>
+            <div className="text-[22px] font-semibold leading-7 tabular-nums text-[var(--ui-text)]">{value}</div>
+            <div className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{label}</div>
         </div>
     </div>
 );
 
 const MemberAvatar = ({ m }: { m: AcademyMember }) => {
     if (m.avatarType === 'emoji' && m.avatar) {
-        return <div className="w-9 h-9 rounded-full bg-[var(--bg-tertiary)] flex items-center justify-center text-lg shrink-0">{m.avatar}</div>;
+        return <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-subtle)] text-lg">{m.avatar}</div>;
     }
     if (m.avatar && (m.avatarType === 'image' || m.avatarType === 'url' || m.avatar.startsWith('http') || m.avatar.startsWith('/'))) {
         return <img src={m.avatar.startsWith('/') ? `${API_BASE}${m.avatar}` : m.avatar} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />;
     }
     return (
-        <div className="w-9 h-9 rounded-full bg-[var(--bg-tertiary)] flex items-center justify-center text-[var(--text-primary)] text-sm font-bold shrink-0">
+        <div className={cx('flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-subtle)] font-semibold text-[var(--ui-text)]', TEXT_MD)}>
             {(m.displayName || '?')[0].toUpperCase()}
         </div>
     );
@@ -151,16 +159,15 @@ function OrgAcademyOverview() {
             {/* The page title sits above the tabs (OrgAcademyPanel); this tab
                 keeps only its own Refresh. */}
             <div className="mb-4 flex justify-end">
-                <button onClick={load} disabled={loading}
-                    className={buttonClass('secondary', 'md')}
+                <Button variant="secondary" onClick={load} disabled={loading}
                     title={t('org.academy.refresh', 'Refresh')}>
-                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={cx('size-4', loading && 'animate-spin')} strokeWidth={1.75} aria-hidden="true" />
                     {t('org.academy.refresh', 'Refresh')}
-                </button>
+                </Button>
             </div>
 
             {error && (
-                <div className="rounded-xl border p-6 text-sm text-center mb-4 border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-muted)]">
+                <div className={cx(CARD, 'mb-4 p-6 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {error}
                 </div>
             )}
@@ -168,7 +175,7 @@ function OrgAcademyOverview() {
             {!error && (
                 <>
                     {/* Totals */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                    <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <StatCard icon={UsersIcon}
                             label={t('org.academy.members', 'Members')} value={totals.members ?? '—'} />
                         <StatCard icon={Award}
@@ -181,35 +188,34 @@ function OrgAcademyOverview() {
 
                     {/* Filters */}
                     <div className="flex items-center gap-2 mb-3 flex-wrap">
-                        <div className="relative flex-1 min-w-[200px]">
-                            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                            <input value={query} onChange={(e) => setQuery(e.target.value)}
-                                placeholder={t('org.academy.search', 'Search members…')}
-                                className={`${INPUT} pl-9`} />
-                        </div>
-                        <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)}
-                            className={`${INPUT} w-auto`}>
+                        <SearchField value={query} onChange={setQuery}
+                            label={t('org.academy.search', 'Search members…')}
+                            placeholder={t('org.academy.search', 'Search members…')}
+                            wrapperClassName="min-w-[200px] flex-1" />
+                        <Select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)}
+                            aria-label={t('org.academy.all_courses', 'All courses')}
+                            wrapperClassName="w-auto">
                             <option value="">{t('org.academy.all_courses', 'All courses')}</option>
                             {courses.map((c: AcademyCourse) => (
                                 <option key={c.id} value={c.id}>{t('org.academy.completed_prefix', 'Completed:')} {c.title}</option>
                             ))}
-                        </select>
+                        </Select>
                     </div>
 
                     {/* Member table */}
-                    <div className="rounded-xl border overflow-hidden border-[var(--border-default)] bg-[var(--bg-card)]">
+                    <div className={cx(CARD, 'overflow-hidden')}>
                         {loading && !data ? (
                             <TableSkeleton />
                         ) : members.length === 0 ? (
-                            <div className="p-8 text-sm text-center text-[var(--text-muted)]">
+                            <div className={cx('p-8 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {query || courseFilter
                                     ? t('org.academy.no_matches', 'No members match the current filters.')
                                     : t('org.academy.empty', 'No learning activity in your organisation yet.')}
                             </div>
                         ) : (
-                            <div className="divide-y divide-[var(--border-subtle)]">
+                            <div className="divide-y divide-[var(--ui-border)]">
                                 {/* Header row */}
-                                <div className="px-5 py-2 hidden md:flex items-center gap-4 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                                <div className={cx('hidden items-center gap-4 px-5 py-2 font-medium text-[var(--ui-text-muted)] md:flex', TEXT_XS)}>
                                     <span className="w-9" />
                                     <span className="flex-1">{t('org.academy.col_member', 'Member')}</span>
                                     <span className="w-36">{t('org.academy.col_courses', 'Courses')}</span>
@@ -218,33 +224,36 @@ function OrgAcademyOverview() {
                                     <span className="w-24 text-right">{t('org.academy.col_activity', 'Last activity')}</span>
                                 </div>
                                 {members.map((m: AcademyMember) => (
-                                    <div key={m.userId} className="px-5 py-3 flex items-center gap-4 flex-wrap md:flex-nowrap hover:bg-[var(--item-hover-bg)] transition-colors">
+                                    <div key={m.userId} className="flex flex-wrap items-center gap-4 px-5 py-3 transition-colors hover:bg-[var(--ui-bg-hover)] md:flex-nowrap">
                                         <MemberAvatar m={m} />
-                                        <div className="flex-1 min-w-0">
-                                            <div className="text-sm font-medium truncate text-[var(--text-primary)]">{m.displayName}</div>
-                                            {m.email && <div className="text-[11px] truncate text-[var(--text-muted)]">{m.email}</div>}
+                                        <div className="min-w-0 flex-1">
+                                            <div className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{m.displayName}</div>
+                                            {m.email && <div className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{m.email}</div>}
                                         </div>
                                         {/* Course completion dots */}
-                                        <div className="w-36 flex items-center gap-1.5 flex-shrink-0" aria-label={t('org.academy.col_courses', 'Courses')}>
-                                            {courses.map((c: AcademyCourse) => {
-                                                const done = (m.coursesDone || []).includes(c.id);
-                                                return (
-                                                    <span key={c.id} title={`${c.title}${done ? ' ✓' : ''}`}
-                                                        className={`w-2.5 h-2.5 rounded-full inline-block ${done ? 'bg-[var(--success)]' : 'bg-transparent border-[1.5px] border-[var(--border-default)]'}`} />
-                                                );
-                                            })}
-                                            <span className="text-[11px] ml-1 text-[var(--text-muted)]">
+                                        <div className="flex w-36 shrink-0 items-center gap-2" aria-label={t('org.academy.col_courses', 'Courses')}>
+                                            {/* Many courses wrap onto a second row rather than squeezing the dots. */}
+                                            <span className="flex min-w-0 flex-1 flex-wrap gap-1">
+                                                {courses.map((c: AcademyCourse) => {
+                                                    const done = (m.coursesDone || []).includes(c.id);
+                                                    return (
+                                                        <span key={c.id} title={`${c.title}${done ? ' ✓' : ''}`}
+                                                            className={cx('inline-block size-2.5 shrink-0 rounded-full', done ? 'bg-[var(--ui-success)]' : 'border-[1.5px] border-[var(--ui-border-strong)] bg-transparent')} />
+                                                    );
+                                                })}
+                                            </span>
+                                            <span className={cx('shrink-0 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>
                                                 {(m.coursesDone || []).length}/{courses.length}
                                             </span>
                                         </div>
                                         {/* Badges */}
-                                        <div className="w-16 text-center text-sm flex-shrink-0 text-[var(--text-secondary)]">
+                                        <div className={cx('w-16 shrink-0 text-center text-[var(--ui-text)]', TEXT_MD)}>
                                             {(m.badges || []).length > 0 ? `🏅 ${m.badges.length}` : '—'}
                                         </div>
                                         {/* Certificates */}
                                         <div className="w-44 flex items-center gap-1 flex-wrap flex-shrink-0">
                                             {(m.certificates || []).length === 0 ? (
-                                                <span className="text-sm text-[var(--text-muted)]">—</span>
+                                                <span className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>—</span>
                                             ) : m.certificates.map((cert: AcademyCertificate) => (
                                                 <span key={cert.certificateId}
                                                     title={cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString() : ''}
@@ -254,7 +263,7 @@ function OrgAcademyOverview() {
                                             ))}
                                         </div>
                                         {/* Last activity */}
-                                        <div className="w-24 text-right text-[12px] flex-shrink-0 text-[var(--text-muted)]">
+                                        <div className={cx('w-24 shrink-0 text-right text-[var(--ui-text-muted)]', TEXT_XS)}>
                                             {relativeTime(m.lastActivity, t)}
                                         </div>
                                     </div>
@@ -292,13 +301,16 @@ export default function OrgAcademyPanel(_props: OrgAcademyPanelProps) {
             <Tabs
                 value={tab}
                 onChange={setTab}
-                ariaLabel={t('admin_nav.learning_center', 'Learning Center')}
-                className="mb-4"
+                label={t('admin_nav.learning_center', 'Learning Center')}
+                idPrefix={TABS_ID}
+                className="mb-6"
                 items={items}
             />
-            {tab === 'overview' && <OrgAcademyOverview />}
-            {tab === 'required' && <RequiredTrainingPanel />}
-            {tab === 'content' && canAuthor && <AcademyContentEditor />}
+            <div role="tabpanel" id={tabPanelId(TABS_ID, tab)} aria-labelledby={tabId(TABS_ID, tab)}>
+                {tab === 'overview' && <OrgAcademyOverview />}
+                {tab === 'required' && <RequiredTrainingPanel />}
+                {tab === 'content' && canAuthor && <AcademyContentEditor />}
+            </div>
         </div>
     );
 }

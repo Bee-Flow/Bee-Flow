@@ -1,6 +1,7 @@
 import React from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_XS } from '@/ui/cx';
 import { SWITCH_COLS } from './OwnDataRow';
 
 /**
@@ -12,7 +13,7 @@ import { SWITCH_COLS } from './OwnDataRow';
 function OwnDataTable({
     caption, children, t,
 }: { caption: string; children: React.ReactNode; t: TranslateFn }) {
-    const th = 'px-3 py-2 text-[10px] font-bold uppercase tracking-[0.05em] text-[var(--text-tertiary)]';
+    const th = cx('px-3 py-2 font-medium text-[var(--ui-text-subtle)]', TEXT_XS);
     return (
         // `relative`: the scroller is the containing block of the sr-only
         // (absolutely positioned) labels and checkboxes inside, which would
@@ -21,7 +22,7 @@ function OwnDataTable({
             <table className="w-full border-collapse">
                 <caption className="sr-only">{caption}</caption>
                 <thead>
-                    <tr className="bg-[var(--bg-secondary)] border-b border-[var(--border-default)]">
+                    <tr className="bg-[var(--ui-bg-subtle)] border-b border-[var(--ui-border)]">
                         <th scope="col" className={`${th} text-left`}>{t('shield_data.col_type', 'Type')}</th>
                         <th scope="col" className={`${th} text-left`}>{t('shield_data.col_method', 'How we find it')}</th>
                         {/* On a narrow pane the test result sits under "How we

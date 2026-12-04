@@ -40,7 +40,7 @@ function OverviewBody({ data, subscription, isCustomerView, showTokens, compare 
                 {adoption?.areas && <AreasList areas={adoption.areas} currency={currency} showCalls={showCalls} onOpenAdoption={() => onOpenTab('adoption', 'areas')} />}
                 {!isCustomerView && <TopModels models={models} currency={currency} onOpenSpend={() => onOpenTab('spend', 'models')} />}
             </section>
-            <p className="m-0 text-xs text-[var(--text-muted)]">
+            <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                 {t('usage.ov_footnote', 'Costs are estimates at list price. Documents and Datatables are not metered yet; their AI use is not in these figures.')}
             </p>
         </div>

@@ -22,7 +22,7 @@ export function SegmentBar({ segments, height = 8 }: SegmentBarProps) {
             role="img"
             aria-label={ariaLabel}
             ref={el => paint(el, { height: `${height}px` })}
-            className="flex w-full gap-[2px] overflow-hidden rounded-full bg-[var(--bg-tertiary)]"
+            className="flex w-full gap-[2px] overflow-hidden rounded-full bg-[var(--ui-bg-subtle)]"
         >
             {shown.map(s => (
                 <span

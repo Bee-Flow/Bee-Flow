@@ -1,9 +1,11 @@
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_XS } from '@/ui/cx';
 import { isLargeInput } from '@/utils/terminationsModel';
 import type { ByAgentRow, TerminationRow } from '@/pages/settings/OrgTerminationsPanel.types';
+import { BADGE_WARN, CARD, HEADING, TABLE } from '../kitClasses';
 
-const TH = 'pb-2.5 text-[11px] font-semibold uppercase tracking-[.06em] whitespace-nowrap text-[var(--text-muted)]';
-const TD = 'border-t border-[var(--border-subtle)] py-3 text-[13px] text-[var(--text-primary)]';
+const TH = cx('whitespace-nowrap px-2 py-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS);
+const TD = 'border-t border-[var(--ui-border)] px-2 py-3 text-[var(--ui-text)]';
 
 export interface TerminationsByAgentProps {
     byAgent: ByAgentRow[];
@@ -16,10 +18,10 @@ export function TerminationsByAgent({ byAgent, rows, showTokens }: TerminationsB
     const largeBy = new Map<string, number>();
     for (const r of rows) if (isLargeInput(r, showTokens)) largeBy.set(r.agent_id ?? '', (largeBy.get(r.agent_id ?? '') || 0) + 1);
     return (
-        <section aria-label={t('org.terminations_by_agent', 'By agent')} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 pb-2 pt-5">
-            <h3 className="m-0 mb-3 text-[15px] font-semibold text-[var(--text-primary)]">{t('org.terminations_by_agent_title', 'Terminations by agent')}</h3>
+        <section aria-label={t('org.terminations_by_agent', 'By agent')} className={cx(CARD, 'px-4 pb-2 pt-5')}>
+            <h3 className={cx(HEADING, 'mb-3 px-2')}>{t('org.terminations_by_agent_title', 'Terminations by agent')}</h3>
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] border-collapse">
+                <table className={cx(TABLE, 'min-w-[640px]')}>
                     <thead>
                         <tr>
                             <th className={`${TH} text-left`}>{t('org.terminations_col_agent', 'Agent')}</th>
@@ -44,7 +46,7 @@ export function TerminationsByAgent({ byAgent, rows, showTokens }: TerminationsB
                                     <td className={`${TD} text-right`}>{a.aborted || 0}</td>
                                     <td className={`${TD} text-right`}>
                                         {large > 0
-                                            ? <span className="inline-flex items-center rounded-md bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] px-[7px] py-[3px] text-xs font-semibold text-[var(--warning)]">{large}</span>
+                                            ? <span className={BADGE_WARN}>{large}</span>
                                             : 0}
                                     </td>
                                 </tr>

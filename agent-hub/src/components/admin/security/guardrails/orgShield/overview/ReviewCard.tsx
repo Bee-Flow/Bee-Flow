@@ -7,6 +7,8 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { reviewCopy, reviewHeading, settingName } from './overviewCopy';
 import type { GoTo, PostureRow, Tone } from './types';
 import { QUIET_BTN } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * "3 things to review": the posture rows worth a second look, most urgent
@@ -27,16 +29,15 @@ const ICONS: Record<string, LucideIcon> = {
 
 // Written out per tone: Tailwind only generates classes it can see.
 const TILE: Record<Tone, string> = {
-    error: 'bg-[color-mix(in_srgb,var(--warning)_16%,transparent)] text-[var(--warning-ink)]',
-    warn: 'bg-[color-mix(in_srgb,var(--warning)_16%,transparent)] text-[var(--warning-ink)]',
-    note: 'bg-[color-mix(in_srgb,var(--warning)_16%,transparent)] text-[var(--warning-ink)]',
-    suggest: 'bg-[var(--bg-secondary)] text-[var(--text-secondary)]',
-    ok: 'bg-[var(--bg-secondary)] text-[var(--text-secondary)]',
+    error: 'bg-[var(--ui-warning-soft)] text-[var(--warning-ink)]',
+    warn: 'bg-[var(--ui-warning-soft)] text-[var(--warning-ink)]',
+    note: 'bg-[var(--ui-warning-soft)] text-[var(--warning-ink)]',
+    suggest: 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
+    ok: 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
 };
 
 /** The quiet action of the kit: a text button in ink, not a blue link. */
 const LINK = `${QUIET_BTN} whitespace-nowrap`;
-const DARK_BUTTON = 'inline-flex items-center gap-[5px] px-[11px] py-1.5 rounded-lg bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)] text-xs font-semibold whitespace-nowrap hover:opacity-90';
 
 interface ActionProps {
     row: PostureRow;
@@ -51,10 +52,11 @@ function ItemActions({ row, t, onGoTo, showActivity, onDiagnoseGuard }: ActionPr
     if (row.id === 'guard') {
         // Nothing on this screen fixes an absent scanner, so no "Change →".
         return onDiagnoseGuard ? (
-            <button type="button" onClick={onDiagnoseGuard} className={DARK_BUTTON}>
+            // Secondary: the save bar holds this view's one primary button.
+            <Button variant="secondary" size="sm" onClick={onDiagnoseGuard}>
                 {t('admin.shield_posture_diagnose', 'Diagnose')}
-                <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-            </button>
+                <ArrowUpRight className="size-4" aria-hidden="true" />
+            </Button>
         ) : null;
     }
     if (row.id === 'toolcalls') {
@@ -65,10 +67,10 @@ function ItemActions({ row, t, onGoTo, showActivity, onDiagnoseGuard }: ActionPr
                         {t('shield_overview.see_calls', 'See calls')}
                     </button>
                 )}
-                <button type="button" onClick={() => onGoTo('detection')} className={DARK_BUTTON}>
+                <Button variant="secondary" size="sm" onClick={() => onGoTo('detection')}>
                     {t('shield_overview.hold_back', 'Hold kinds back')}
-                    <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                </button>
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
             </div>
         );
     }
@@ -93,13 +95,13 @@ function ReviewItem(props: ActionProps) {
     if (!copy) return null;
     const Icon = ICONS[row.id] || TriangleAlert;
     return (
-        <li className="grid grid-cols-[28px_minmax(0,1fr)] @min-[560px]/pane:grid-cols-[28px_minmax(0,1fr)_auto] gap-x-3 gap-y-2 items-start px-[18px] py-3.5 border-t border-[var(--border-subtle)]">
-            <span aria-hidden="true" className={`w-6 h-6 rounded-[7px] grid place-items-center ${TILE[row.tone]}`}>
-                <Icon className="w-[13px] h-[13px]" aria-hidden="true" />
+        <li className="grid grid-cols-[28px_minmax(0,1fr)] @min-[560px]/pane:grid-cols-[28px_minmax(0,1fr)_auto] gap-x-3 gap-y-2 items-start px-4 py-4 border-t border-[var(--ui-border)]">
+            <span aria-hidden="true" className={cx('size-7 rounded-[var(--ui-radius-sm)] grid place-items-center', TILE[row.tone])}>
+                <Icon className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-                <p className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{copy.title}</p>
-                <p className="m-0 text-xs leading-[18px] text-[var(--text-secondary)] text-pretty">{copy.body}</p>
+                <p className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{copy.title}</p>
+                <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)] text-pretty', TEXT_SM)}>{copy.body}</p>
             </div>
             {/* On a narrow pane the actions go under the text, so the finding keeps its width. */}
             <div className="col-start-2 @min-[560px]/pane:col-start-auto flex justify-start @min-[560px]/pane:justify-end empty:hidden">
@@ -124,14 +126,14 @@ export default function ReviewCard({ items, hasEvidence, showActivity, t, onGoTo
     return (
         <section
             aria-labelledby="org-shield-review-title"
-            className="rounded-xl bg-[var(--bg-card)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] shadow-[var(--shadow-sm)] overflow-hidden"
+            className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[color-mix(in_srgb,var(--ui-warning)_45%,transparent)] overflow-hidden"
         >
-            <div className="flex items-center gap-2 flex-wrap px-[18px] py-3 bg-[color-mix(in_srgb,var(--warning)_8%,transparent)]">
-                <TriangleAlert className="w-[15px] h-[15px] text-[var(--warning-ink)]" aria-hidden="true" />
-                <h3 id="org-shield-review-title" className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+            <div className="flex items-center gap-2 flex-wrap px-4 py-3 bg-[var(--ui-warning-soft)]">
+                <TriangleAlert className="size-4 text-[var(--warning-ink)]" aria-hidden="true" />
+                <h3 id="org-shield-review-title" className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                     {heading.title}
                 </h3>
-                <span className="text-xs text-[var(--text-secondary)]">{heading.basis}</span>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{heading.basis}</span>
             </div>
             <ul className="m-0 p-0 list-none">
                 {items.map(row => (

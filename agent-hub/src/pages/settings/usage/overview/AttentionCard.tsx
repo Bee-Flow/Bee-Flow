@@ -12,11 +12,11 @@ export function AttentionCard({ rows, onOpenTab }: AttentionCardProps) {
     const { t } = useTranslation();
     if (rows.length === 0) return null;
     return (
-        <section aria-label={t('usage.ov_attention', 'Needs attention')} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-1.5">
+        <section aria-label={t('usage.ov_attention', 'Needs attention')} className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-5 py-1.5">
             <ul className="m-0 list-none p-0">
                 {rows.map(r => (
-                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--border-subtle)] py-1 last:border-b-0">
-                        <span className="flex min-w-0 flex-[1_1_420px] items-center gap-2.5 text-[13px] text-[var(--text-primary)]">
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--ui-border)] py-1 last:border-b-0">
+                        <span className="flex min-w-0 flex-[1_1_420px] items-center gap-2.5 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]">
                             <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${r.tone === 'warn' ? 'bg-[var(--warning)]' : 'bg-[var(--text-tertiary)]'}`} />
                             {r.text}
                         </span>

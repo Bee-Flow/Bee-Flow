@@ -21,6 +21,7 @@ import { Info } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { listRows } from './destinationGroups';
 import { DestinationList } from './DestinationList';
 import type { EgressMapFilters } from './egressMapContract';
@@ -95,7 +96,7 @@ export default function EgressMapCard({
                 if (selected) onSelect(selected);
             }}
         >
-            <div className="px-[18px] pb-3.5 flex flex-col gap-2">
+            <div className="px-4 pb-4 flex flex-col gap-2">
                 <MapCanvas
                     atlas={atlas}
                     dests={dests}
@@ -109,7 +110,7 @@ export default function EgressMapCard({
                     t={t}
                 />
                 {!origin && !!where && where.placed.length > 0 && (
-                    <p className="text-[11px] leading-4 m-0 text-[var(--text-secondary)]">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('egress_map.no_origin',
                             'Your server\'s location is not set, so the map shows where data went without drawing lines from your server. An administrator can set BEEFLOW_SERVER_LOCATION to add them.')}
                     </p>
@@ -140,8 +141,8 @@ export default function EgressMapCard({
  */
 function MapFootnote({ attribution, t }: { attribution: Props['attribution'] | null; t: TranslateFn }) {
     return (
-        <p className="flex gap-[7px] items-start m-0 px-[18px] py-2.5 border-t border-[var(--border-subtle)] text-[11px] leading-4 text-[var(--text-tertiary)]">
-            <Info className="w-3 h-3 shrink-0 mt-0.5" aria-hidden="true" />
+        <p className={cx('flex gap-2 items-start m-0 px-4 py-3 border-t border-[var(--ui-border)] text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <Info className="size-3.5 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
                 {t('egress_map.footnote',
                     'The location comes from the actual connection: the IP address the data went to, not who runs the service. A global network such as Cloudflare is shown at its edge, where your data entered it.')}
@@ -154,7 +155,7 @@ function MapFootnote({ attribution, t }: { attribution: Props['attribution'] | n
                             href={attribution.url || undefined}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="underline hover:text-[var(--text-secondary)]"
+                            className="underline hover:text-[var(--ui-text)]"
                         >
                             {attribution.text}
                         </a>

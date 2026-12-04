@@ -1,4 +1,6 @@
 import ChoiceCards from '@/components/shared/ChoiceCards';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Checkbox } from '@/ui/fields';
 import ToggleCard from '../../parts/ToggleCard';
 import type { ChecksFields, TranslateFn } from './checksTypes';
 
@@ -35,18 +37,17 @@ export function LastCheckRow({ f, readOnly, t }: { f: ChecksFields; readOnly: bo
                         ]}
                     />
                     <label className="flex items-start gap-2.5 cursor-pointer">
-                        <input
-                            type="checkbox"
+                        <Checkbox
                             checked={f.dlpAlwaysReview}
                             onChange={e => f.setDlpAlwaysReview(e.target.checked)}
                             disabled={readOnly}
-                            className="mt-0.5 w-3.5 h-3.5 rounded shrink-0 accent-[var(--text-primary)]"
+                            className="mt-0.5"
                         />
                         <span>
-                            <span className="block text-[13px] font-medium text-[var(--text-primary)]">
+                            <span className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>
                                 {t('admin.shield_dlp_always_review', 'Always show this check, even when nothing is found')}
                             </span>
-                            <span className="block text-xs leading-[17px] text-[var(--text-secondary)]">
+                            <span className={cx('block text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {t('admin.shield_dlp_always_review_desc', 'Detection is never perfect. With this on, the person also gets a chance to mark something themselves on messages the check found nothing in.')}
                             </span>
                         </span>

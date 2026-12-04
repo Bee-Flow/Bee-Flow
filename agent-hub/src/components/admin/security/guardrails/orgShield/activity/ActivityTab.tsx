@@ -23,7 +23,7 @@
 // window. The rules live in activityView.ts, shieldTotals.ts and
 // shieldFindings.ts, which are pure and tested; this file holds the state.
 
-import { Lock } from 'lucide-react';
+import { Activity, Lock } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { OUTCOME_WORDS, REGION_WORDS, surfaceLabel, useCategoryLabels, wordFor } from './activityLabels';
@@ -42,6 +42,9 @@ import { defaultRange } from '@/pages/settings/usage/RangeControl';
 import { deriveRangeParams } from '@/utils/usageHelpers';
 import LicenceLock from '../parts/LicenceLock';
 import type { Region } from '../shieldPalette';
+import { Banner } from '@/ui/Banner';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 
 type Filters = Record<string, unknown>;
 
@@ -59,16 +62,12 @@ interface Props {
 
 function Locked({ upgradeUrl, t }: Pick<Props, 'upgradeUrl' | 't'>) {
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] p-6 text-center">
-            <Lock className="mx-auto mb-2 h-6 w-6 text-[var(--text-muted)]" aria-hidden="true" />
-            <p className="mb-1 text-sm font-medium text-[var(--text-primary)]">
-                {t('admin.shield_activity_locked_title', 'See what actually happened')}
-            </p>
-            <p className="mb-2 text-xs text-[var(--text-secondary)]">
-                {t('admin.shield_activity_locked_body', 'Activity reporting is part of the Enterprise plan.')}
-            </p>
-            <div className="inline-block"><LicenceLock upgradeUrl={upgradeUrl} t={t}>{''}</LicenceLock></div>
-        </div>
+        <EmptyState
+            icon={Lock}
+            title={t('admin.shield_activity_locked_title', 'See what actually happened')}
+            message={t('admin.shield_activity_locked_body', 'Activity reporting is part of the Enterprise plan.')}
+            action={<div className="inline-block"><LicenceLock upgradeUrl={upgradeUrl} t={t}>{''}</LicenceLock></div>}
+        />
     );
 }
 
@@ -76,22 +75,16 @@ function Notes({ shieldEnabled, error, loading, empty, t }: { shieldEnabled: boo
     return (
         <>
             {!shieldEnabled && (
-                <p className="m-0 rounded-lg bg-[var(--bg-tertiary)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-                    {t('admin.shield_activity_off_note', 'The shield is off right now — nothing new is being checked. You are looking at past activity.')}
-                </p>
+                <Banner tone="warning" message={t('admin.shield_activity_off_note', 'The shield is off right now — nothing new is being checked. You are looking at past activity.')} />
             )}
             {!!error && (
-                <p role="alert" className="m-0 rounded-lg bg-[color-mix(in_srgb,var(--error)_8%,transparent)] px-3 py-2 text-xs text-[var(--error-ink)]">
-                    {t('admin.shield_activity_error', 'Could not load activity. Reload the page to try again.')}
-                </p>
+                <Banner tone="danger" message={t('admin.shield_activity_error', 'Could not load activity. Reload the page to try again.')} />
             )}
             {loading && !error && (
-                <p className="m-0 py-6 text-center text-xs text-[var(--text-tertiary)]">{t('admin.shield_loading', 'Loading settings...')}</p>
+                <p className={cx('m-0 py-6 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin.shield_loading', 'Loading settings...')}</p>
             )}
             {empty && !error && !loading && (
-                <p className="m-0 rounded-xl bg-[var(--bg-tertiary)] py-8 text-center text-xs text-[var(--text-secondary)]">
-                    {t('admin.shield_activity_empty', 'Nothing to show yet. Activity appears here once people start using the assistant.')}
-                </p>
+                <EmptyState icon={Activity} message={t('admin.shield_activity_empty', 'Nothing to show yet. Activity appears here once people start using the assistant.')} />
             )}
         </>
     );
@@ -166,7 +159,7 @@ export default function ActivityTab({ t, shieldEnabled, licensed, upgradeUrl, on
 
     const ready = !data.loading && !view.empty && !data.error;
     return (
-        <div className="flex min-h-0 flex-col gap-3.5 text-[13px] text-[var(--text-primary)]">
+        <div className={cx('flex min-h-0 flex-col gap-4 text-[var(--ui-text)]', TEXT_MD)}>
             <ActivityHeader
                 period={formatPeriod(view.window.start, view.window.end, locale)}
                 preset={range.preset}

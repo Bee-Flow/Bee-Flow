@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { MS_PER_MINUTE } from '@/constants/units';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_XS } from '@/ui/cx';
+
+const PILL = cx('inline-flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-[var(--ui-radius-sm)] whitespace-nowrap', TEXT_XS);
 
 export interface GuardStatus { configured?: boolean; reachable?: boolean }
 
@@ -38,9 +41,9 @@ export function DetectionStatusPill({ guard, checkedAt = null, t }: {
                 // than something that just happened, and an assertive
                 // announcement on every pane switch would be noise.
                 role="status"
-                className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap bg-[color-mix(in_srgb,var(--error)_12%,transparent)] text-[var(--error-ink)] border border-[color-mix(in_srgb,var(--error)_45%,transparent)]"
+                className={cx(PILL, 'bg-[var(--ui-danger-soft)] text-[var(--error-ink)] border border-[var(--ui-danger)]')}
             >
-                <PlugZap className="w-[11px] h-[11px]" aria-hidden="true" />
+                <PlugZap className="size-3" aria-hidden="true" />
                 {guard.configured === false
                     ? t('admin.shield_guard_not_installed', 'Detection service not installed')
                     : t('admin.shield_guard_unreachable', 'Detection service not responding')}
@@ -65,8 +68,8 @@ function RunningPill({ checkedAt, t }: { checkedAt: number | null; t: TranslateF
 
     const when = checkedAt != null ? relative(checkedAt) : '';
     return (
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success-ink)]">
-            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--success)]" />
+        <span className={cx(PILL, 'border border-transparent bg-[var(--ui-success-soft)] text-[var(--success-ink)]')}>
+            <span aria-hidden="true" className="size-1.5 rounded-full shrink-0 bg-[var(--ui-success)]" />
             {when
                 ? t('shield_shell.guard_running_checked', 'Detection running · checked {when}', { when })
                 : t('shield_shell.guard_running', 'Detection running')}

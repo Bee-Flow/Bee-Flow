@@ -10,6 +10,7 @@
 import { ChevronDown } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { ENTRY_WORDS, OUTCOME_SHORT_WORDS, REGION_WORDS, actionLabel, wordFor } from '../activityLabels';
 import { shortLocation } from '../egressMap/locationCopy';
 import type { MapDestination } from '../egressMap/mapModel';
@@ -25,7 +26,7 @@ import { outcomeDot } from './outcomeDot';
  * settings nav) "Started in" folds under the person's name instead of taking
  * a column, so "What we found" keeps room for its chips.
  */
-export const LOG_GRID = 'grid gap-3 grid-cols-[48px_minmax(0,160px)_minmax(0,1fr)_150px_170px_16px] @min-[1100px]/pane:grid-cols-[52px_150px_170px_minmax(0,1fr)_170px_190px_16px]';
+export const LOG_GRID = 'grid gap-3 grid-cols-[48px_minmax(0,160px)_minmax(0,1fr)_150px_170px_24px] @min-[1100px]/pane:grid-cols-[52px_150px_170px_minmax(0,1fr)_170px_190px_24px]';
 
 /** A cell that only has its own column on a wide pane. */
 export const WIDE_ONLY = '@max-[1099px]/pane:hidden';
@@ -54,8 +55,8 @@ function WentTo({ row, t }: { row: StreamRow; t: TranslateFn }) {
     if (row.source === 'egress') {
         return (
             <span className="min-w-0">
-                <span className="block truncate font-mono text-[11px] text-[var(--text-primary)]">{row.dest || '—'}</span>
-                <span className={`block truncate text-[11px] ${row.region ? REGION_TEXT[row.region] : ''}`} title={row.region ? wordFor(REGION_WORDS, row.region, t) : undefined}>
+                <span className={cx('block truncate font-mono text-[var(--ui-text)]', TEXT_XS)} title={row.dest || undefined}>{row.dest || '—'}</span>
+                <span className={cx('block truncate', TEXT_XS, row.region ? REGION_TEXT[row.region] : '')} title={row.region ? wordFor(REGION_WORDS, row.region, t) : undefined}>
                     {shortLocation(row as unknown as MapDestination, t)}
                 </span>
             </span>
@@ -63,13 +64,13 @@ function WentTo({ row, t }: { row: StreamRow; t: TranslateFn }) {
     }
     return (
         <span className="min-w-0">
-            <span className="block truncate font-mono text-[11px] text-[var(--text-primary)]">{row.model || '—'}</span>
-            <span className="block truncate text-[11px] text-[var(--text-tertiary)]">{wordFor(ENTRY_WORDS, row.entry, t)}</span>
+            <span className={cx('block truncate font-mono text-[var(--ui-text)]', TEXT_XS)} title={row.model || undefined}>{row.model || '—'}</span>
+            <span className={cx('block truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{wordFor(ENTRY_WORDS, row.entry, t)}</span>
         </span>
     );
 }
 
-const CHIP = 'max-w-full truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]';
+const CHIP = cx('max-w-full truncate rounded-full border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-2 py-0.5 font-medium text-[var(--ui-text)]', TEXT_XS);
 
 /**
  * The kinds found, each a filter toggle. A health category (GDPR Art. 9) is
@@ -77,7 +78,7 @@ const CHIP = 'max-w-full truncate rounded-full border border-[var(--border-subtl
  * should one reach a row anyway (a person's own rows) it stays plain text.
  */
 function Found({ row, onPickKind, catLabel, t }: Pick<Props, 'row' | 'onPickKind' | 'catLabel' | 't'>) {
-    if (row.kinds.length === 0) return <span className="text-[11px] text-[var(--text-tertiary)]">{t('shield_activity.nothing', 'nothing')}</span>;
+    if (row.kinds.length === 0) return <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>{t('shield_activity.nothing', 'nothing')}</span>;
     return (
         <>
             {row.kinds.map(k => (isSpecialCategory(k) ? (
@@ -88,7 +89,7 @@ function Found({ row, onPickKind, catLabel, t }: Pick<Props, 'row' | 'onPickKind
                     type="button"
                     onClick={(e) => { e.stopPropagation(); onPickKind(k); }}
                     title={catLabel(k)}
-                    className={`${CHIP} hover:border-[var(--border-default)]`}
+                    className={cx(CHIP, 'hover:border-[var(--ui-border-strong)]', FOCUS_RING)}
                 >
                     {catLabel(k)}
                 </button>
@@ -99,12 +100,12 @@ function Found({ row, onPickKind, catLabel, t }: Pick<Props, 'row' | 'onPickKind
 
 function Detail({ row, locale, t }: Pick<Props, 'row' | 'locale' | 't'>) {
     return (
-        <div className="border-b border-[var(--border-default)] bg-[var(--bg-secondary)] px-[18px] pb-4 pt-1 @min-[640px]/pane:pl-[82px]">
-            <dl className="m-0 grid grid-cols-1 gap-x-8 gap-y-1.5 text-xs @min-[700px]/pane:grid-cols-2 @min-[1100px]/pane:grid-cols-3">
+        <div className="border-b border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-4 pb-4 pt-1 @min-[640px]/pane:pl-[80px]">
+            <dl className={cx('m-0 grid grid-cols-1 gap-x-8 gap-y-1.5 @min-[700px]/pane:grid-cols-2 @min-[1100px]/pane:grid-cols-3', TEXT_SM)}>
                 {detailPairs(row, t, locale).map(([k, v]) => (
-                    <div key={k} className="flex justify-between gap-2.5 border-b border-[var(--border-subtle)] pb-[5px]">
-                        <dt className="text-[var(--text-tertiary)]">{k}</dt>
-                        <dd className="m-0 min-w-0 break-words text-right font-medium text-[var(--text-primary)]">{v || '—'}</dd>
+                    <div key={k} className="flex justify-between gap-3 border-b border-[var(--ui-border)] pb-1">
+                        <dt className="text-[var(--ui-text-muted)]">{k}</dt>
+                        <dd className="m-0 min-w-0 break-words text-right font-medium text-[var(--ui-text)]">{v || '—'}</dd>
                     </div>
                 ))}
             </dl>
@@ -117,21 +118,21 @@ export function LogRow({ row, open, onToggle, onPickKind, catLabel, locale, t }:
         <li>
             <div
                 onClick={onToggle}
-                className={`${LOG_GRID} cursor-pointer items-center border-b border-[var(--border-subtle)] px-[18px] py-2 text-xs ${open ? 'bg-[var(--bg-secondary)]' : 'hover:bg-[color-mix(in_srgb,var(--text-primary)_3%,transparent)]'}`}
+                className={cx(LOG_GRID, 'cursor-pointer items-center border-b border-[var(--ui-border)] px-4 py-2', TEXT_MD, open ? 'bg-[var(--ui-bg-subtle)]' : 'hover:bg-[var(--ui-bg-hover)]')}
             >
-                <span className="tabular-nums text-[var(--text-tertiary)]">{row.time}</span>
+                <span className={cx('tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>{row.time}</span>
                 <span className="flex min-w-0 items-center gap-2">
-                    <span aria-hidden="true" className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-[var(--bg-tertiary)] text-[9px] font-bold text-[var(--text-primary)]">
+                    <span aria-hidden="true" className={cx('grid size-6 shrink-0 place-items-center rounded-full bg-[var(--ui-bg-subtle)] font-semibold text-[var(--ui-text)]', TEXT_XS)}>
                         {initials(row.personLabel)}
                     </span>
                     <span className="min-w-0">
-                        <span className="block truncate text-[var(--text-primary)]">{row.personLabel || '—'}</span>
-                        <span className="block truncate text-[11px] text-[var(--text-secondary)] @min-[1100px]/pane:hidden">{row.place}</span>
+                        <span className="block truncate text-[var(--ui-text)]" title={row.personLabel || undefined}>{row.personLabel || '—'}</span>
+                        <span className={cx('block truncate text-[var(--ui-text-muted)] @min-[1100px]/pane:hidden', TEXT_XS)}>{row.place}</span>
                     </span>
                 </span>
-                <span className={`truncate text-[var(--text-secondary)] ${WIDE_ONLY}`}>{row.place}</span>
-                <span className="flex min-w-0 flex-wrap gap-[5px]"><Found row={row} onPickKind={onPickKind} catLabel={catLabel} t={t} /></span>
-                <span className="flex min-w-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                <span className={cx('truncate text-[var(--ui-text-muted)]', WIDE_ONLY)} title={row.place || undefined}>{row.place}</span>
+                <span className="flex min-w-0 flex-wrap gap-1"><Found row={row} onPickKind={onPickKind} catLabel={catLabel} t={t} /></span>
+                <span className="flex min-w-0 items-center gap-1.5 font-medium text-[var(--ui-text)]">
                     <span aria-hidden="true" className={outcomeDot(row.outcome)} />
                     <span className="truncate">{happened(row, t)}</span>
                 </span>
@@ -141,9 +142,9 @@ export function LogRow({ row, open, onToggle, onPickKind, catLabel, locale, t }:
                     onClick={(e) => { e.stopPropagation(); onToggle(); }}
                     aria-expanded={open}
                     aria-label={t('admin.shield_activity_row_expand', 'Show the evidence for this row')}
-                    className="grid place-items-center text-[var(--text-tertiary)]"
+                    className={cx('grid size-6 place-items-center rounded-[var(--ui-radius-sm)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING)}
                 >
-                    <ChevronDown className={`h-[13px] w-[13px] transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    <ChevronDown className={cx('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
                 </button>
             </div>
             {open && <Detail row={row} locale={locale} t={t} />}

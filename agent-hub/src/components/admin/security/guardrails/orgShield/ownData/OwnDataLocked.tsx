@@ -1,7 +1,8 @@
 import { Lock } from 'lucide-react';
 
-import EmptyState from '@/components/shared/EmptyState';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 import LicenceLock from '../parts/LicenceLock';
 import OwnDataIntro from './OwnDataIntro';
 import type { CustomDataType, ShieldLists } from './ownDataModel';
@@ -34,23 +35,22 @@ function OwnDataLocked({
     const removable = (type: CustomDataType) => !readOnly && (type.legacy || type.origin === 'migrated');
     return (
         <Card className="flex flex-col min-h-0 overflow-hidden">
-            <div className="flex flex-col gap-2.5 px-[22px] pt-5 pb-4">
+            <div className="flex flex-col gap-3 px-6 pt-5 pb-4">
                 <OwnDataIntro t={t}>
                     <LicenceLock upgradeUrl={upgradeUrl} t={t}>
                         {t('shield_data.locked_banner', 'Your own data is part of Enterprise. With Enterprise you can add your own kinds of data, test them and tune them.')}
                     </LicenceLock>
                 </OwnDataIntro>
-                {note && <p role="status" className="m-0 text-xs font-medium text-[var(--success-ink)]">{note}</p>}
+                {note && <p role="status" className={cx('m-0 font-medium text-[var(--success-ink)]', TEXT_SM)}>{note}</p>}
             </div>
             {types.length === 0 ? (
                 <EmptyState
-                    className="!h-auto !py-8"
-                    icon={<Lock className="w-7 h-7" />}
-                    title={t('shield_data.locked_empty', 'Add your own kinds of data with Enterprise')}
+                    icon={Lock}
+                    message={t('shield_data.locked_empty', 'Add your own kinds of data with Enterprise')}
                 />
             ) : (
                 <>
-                    <p className="px-[22px] pb-3 m-0 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    <p className={cx('px-6 pb-3 m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('shield_data.locked_migrated', 'These words and patterns were added earlier. They are still hidden. You can see them here; changing them needs Enterprise.')}
                     </p>
                     <OwnDataTable caption={t('shield_data.table_caption', 'Your own kinds of data, how each is found, and where it is hidden.')} t={t}>

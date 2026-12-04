@@ -49,27 +49,27 @@ function ModelRows({ model: m, total, open, onToggle, byUser, byAgent, cols, cur
     const name = unknown ? t('usage.ov_unknown_model', 'unknown') : shortModel(m.model);
     return (
         <Fragment>
-            <tr className={open ? 'bg-[var(--bg-secondary)]' : ''}>
+            <tr className={open ? 'bg-[var(--ui-bg-subtle)]' : ''}>
                 <td className={TD}>
                     <button type="button" className={ROW_BTN} aria-expanded={open} onClick={onToggle} title={m.model}>
                         <Chevron open={open} />
-                        <span className={`truncate ${open ? 'font-semibold' : 'font-medium'} ${unknown ? 'text-[var(--text-muted)]' : ''}`}>{name}</span>
+                        <span className={`truncate ${open ? 'font-semibold' : 'font-medium'} ${unknown ? 'text-[var(--ui-text-muted)]' : ''}`}>{name}</span>
                     </button>
                 </td>
                 <td className={TD}><TierCell model={m} tierForModel={tierForModel} modelTiers={modelTiers} /></td>
                 <td className={TD_R}>{fInt(m.calls)}</td>
                 {showTokens && <td className={TD_R}>{tokensCell(m, t)}</td>}
                 <td className={TD_R}>{fMoney(Number(m.input_cost) || 0, currency)} · {fMoney(Number(m.output_cost) || 0, currency)}</td>
-                <td className={`${TD_R} font-semibold ${unknown ? '!text-[var(--text-muted)]' : ''}`}>{fMoney(cost, currency)}</td>
+                <td className={`${TD_R} font-semibold ${unknown ? '!text-[var(--ui-text-muted)]' : ''}`}>{fMoney(cost, currency)}</td>
                 <td className={TD}>
                     <span className="inline-flex items-center gap-2">
                         <span className="w-[90px]"><ShareBar parts={inOutParts(Number(m.input_cost) || 0, Number(m.output_cost) || 0, pct)} /></span>
-                        <span className="text-xs text-[var(--text-muted)]">{pct}%</span>
+                        <span className="text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] tabular-nums text-[var(--ui-text-muted)]">{pct}%</span>
                     </span>
                 </td>
             </tr>
             {open && (
-                <tr className="bg-[var(--bg-secondary)]">
+                <tr className="bg-[var(--ui-bg-subtle)]">
                     <td colSpan={cols} className="px-3 pb-5 pl-9 pt-0">
                         <ModelDrilldown model={m} byUser={byUser} byAgent={byAgent} currency={currency} onFilter={() => setFilterModel(m.model)} />
                     </td>
@@ -90,7 +90,7 @@ export function ModelsTable(props: Props) {
     const cols = showTokens ? 7 : 6;
     const sum = (f: (m: ModelRow) => number) => models.reduce((s, m) => s + f(m), 0);
     if (models.length === 0) {
-        return <section className={`${CARD} p-5 text-[13px] text-[var(--text-muted)]`}>{t('usage.no_model_data')}</section>;
+        return <section className={`${CARD} p-5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]`}>{t('usage.no_model_data')}</section>;
     }
     return (
         <section aria-label={t('usage.spend_cost_by_model', 'Cost by model')} className={`${CARD} px-3 pb-1 pt-2`}>

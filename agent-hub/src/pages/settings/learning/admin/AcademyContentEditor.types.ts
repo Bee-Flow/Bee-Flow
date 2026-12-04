@@ -1,4 +1,5 @@
 import type { TranslateParams } from '@/hooks/useTranslation';
+import type { LucideIcon } from 'lucide-react';
 import type React from 'react';
 
 export type TFn = (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
@@ -60,7 +61,7 @@ export interface IconBtnProps {
     title: string;
     disabled?: boolean;
     onClick: React.MouseEventHandler<HTMLButtonElement>;
-    children?: React.ReactNode;
+    icon: LucideIcon;
 }
 
 export interface EmojiRowProps {

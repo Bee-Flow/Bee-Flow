@@ -4,6 +4,7 @@ import OrgFeedbackPanel from '@/pages/settings/OrgFeedbackPanel';
 import OrgTerminationsPanel from '@/pages/settings/OrgTerminationsPanel';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RangeParams } from '@/utils/usageHelpers';
+import { IconButton } from '@/ui/IconButton';
 import { SubTabs } from '../shell';
 import { ApprovalCard, TerminationsCard } from './QualityHero';
 import { QualityRevealBanner } from './QualityRevealBanner';
@@ -47,16 +48,14 @@ export default function QualityTab({ rangeParams, showTokens, initialSubTab, tot
                 aria-label={t('org.quality_views', 'Quality views')}
                 description={description}
                 actions={(
-                    <button
-                        type="button"
+                    <IconButton
+                        icon={RefreshCw}
+                        size="sm"
                         onClick={refresh}
                         disabled={refreshing}
-                        aria-label={t('org.quality_refresh', 'Refresh')}
-                        title={t('org.quality_refresh', 'Refresh')}
-                        className="ml-auto inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:cursor-default disabled:opacity-60"
-                    >
-                        <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    </button>
+                        label={t('org.quality_refresh', 'Refresh')}
+                        className={`ml-auto ${refreshing ? '[&>svg]:animate-spin' : ''}`}
+                    />
                 )}
                 options={[
                     { id: 'feedback', label: t('usage.quality_sub_feedback', 'Feedback') },

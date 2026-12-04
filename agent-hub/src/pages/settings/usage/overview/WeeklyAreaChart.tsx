@@ -44,13 +44,13 @@ export function WeeklyAreaChart({ areas, currency, onTableView }: WeeklyAreaChar
     });
     if (cols.length === 0) return null;
     return (
-        <section aria-label={title} className="flex flex-col gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 pb-3 pt-5">
+        <section aria-label={title} className="flex flex-col gap-4 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-6 pb-3 pt-5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
                 <div className="flex flex-col gap-0.5">
-                    <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">{title}</h3>
-                    <p className="m-0 text-xs text-[var(--text-muted)]">{t('usage.ov_weekly_sub', 'Completed ISO weeks; the current week is shown lighter')}</p>
+                    <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{title}</h3>
+                    <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('usage.ov_weekly_sub', 'Completed ISO weeks; the current week is shown lighter')}</p>
                 </div>
-                <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-[var(--text-secondary)]">
+                <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-text-muted)]">
                     {series.map(item => (
                         <li key={item.key} className="inline-flex items-center gap-1.5">
                             <Swatch color={item.color} className="h-2 w-2 rounded-sm" />

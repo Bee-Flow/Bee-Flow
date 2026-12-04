@@ -1,10 +1,11 @@
 import { Lock } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import Button from '@/components/shared/Button';
 import Disclosure from '@/components/shared/Disclosure';
-import Toggle from '@/components/shared/Toggle';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
+import ToggleCard from '../../parts/ToggleCard';
 import { LIMITS } from '../ownDataModel';
 import { checkPattern, inferPattern } from '../patternCheck';
 import { LinkButton, Note } from '../ui';
@@ -65,20 +66,20 @@ function WordsInputs({ state, dispatch, t }: StepProps) {
                 t={t}
             />
             <PasteList onAdd={addMany} t={t} />
-            <div className="grid gap-2 grid-cols-1 @min-[640px]/pane:grid-cols-2">
-                <Toggle
+            <div className="grid gap-x-6 grid-cols-1 @min-[640px]/pane:grid-cols-2">
+                <ToggleCard
+                    className="px-0 py-2 border-t-0"
                     checked={words.wholeWord !== false}
                     onChange={on => dispatch({ type: 'patch_block', block: 'words', patch: { wholeWord: on } })}
-                    label={t('shield_data.whole_words', 'Only whole words')}
+                    title={t('shield_data.whole_words', 'Only whole words')}
                     description={t('shield_data.whole_words_desc', '“Falcon” does not match “Falconry”.')}
-                    size="sm"
                 />
-                <Toggle
+                <ToggleCard
+                    className="px-0 py-2 border-t-0"
                     checked={!!words.caseSensitive}
                     onChange={on => dispatch({ type: 'patch_block', block: 'words', patch: { caseSensitive: on } })}
-                    label={t('shield_data.exact_case', 'Exact upper and lower case')}
+                    title={t('shield_data.exact_case', 'Exact upper and lower case')}
                     description={t('shield_data.exact_case_desc', '“Falcon” does not match “falcon”.')}
-                    size="sm"
                 />
             </div>
         </div>
@@ -92,11 +93,11 @@ function PatternCheckLine({ source, examples, caseSensitive, t }: { source: stri
         const text = check.reason === 'too_long'
             ? t('shield_data.pattern_too_long', 'Keep the pattern under 300 characters.')
             : t('shield_data.pattern_invalid', 'This pattern does not work: {message}', { message: check.message || '' });
-        return <p role="alert" className="text-[11px] mt-1 mb-0 text-[var(--error-ink)]">{text}</p>;
+        return <p role="alert" className={cx('mt-1 mb-0 text-[var(--error-ink)]', TEXT_SM)}>{text}</p>;
     }
     if (check.total === 0) return null;
     return (
-        <p role="status" className={`text-[11px] mt-1 mb-0 ${check.misses.length ? 'text-[var(--warning-ink)]' : 'text-[var(--success-ink)]'}`}>
+        <p role="status" className={cx('mt-1 mb-0', TEXT_SM, check.misses.length ? 'text-[var(--warning-ink)]' : 'text-[var(--success-ink)]')}>
             {t('shield_data.pattern_matches', 'Matches {m} of {n} examples', { m: check.matched, n: check.total })}
             {check.misses.length > 0 && ` · ${t('shield_data.pattern_misses', 'Not matched: {list}', { list: check.misses.join(', ') })}`}
         </p>
@@ -124,7 +125,7 @@ function PatternAdvanced({ state, dispatch, t }: StepProps) {
                 maxLength={LIMITS.pattern}
                 onChange={e => setSource(e.target.value)}
                 placeholder={inferred || 'KL-\\d{5}'}
-                className={`${inputClass} font-mono text-xs`}
+                className={cx(inputClass, 'font-mono')}
             />
             {inferred && (
                 <p className={helpClass}>
