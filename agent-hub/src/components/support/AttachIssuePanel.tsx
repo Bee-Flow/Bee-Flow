@@ -1,9 +1,11 @@
-import { AlertTriangle, Search, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import { SetStateAction, Dispatch, useCallback, useState } from 'react';
 import StateChip from './IssueStateChip';
 import { useTranslation } from '../../hooks/useTranslation';
-import { FIELD_INPUT } from '@/components/shared/SettingsList';
-import { ALERT_ERROR, PRIMARY_BTN, QUIET_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { ALERT_ERROR } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { Checkbox, FIELD, SearchField, TextField } from '@/ui/fields';
+import { TEXT_SM, cx } from '@/ui/cx';
 import { errorMessage } from '../../utils/caughtError';
 import { errorBody, RefusedError } from '../../api/mutate';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
@@ -138,12 +140,12 @@ export default function AttachIssuePanel({ threadId, ticketRef, onAttached }: At
     };
 
     return (
-        <div className="mt-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] p-2.5">
+        <div className="mt-2 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-3">
             <IssueSearchBar query={query} setQuery={setQuery} search={search} searching={searching} />
 
             {error && (
                 <div className={`${ALERT_ERROR} mt-2`}>
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>{error}</span>
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{error}</span>
                 </div>
             )}
 
@@ -158,38 +160,38 @@ export default function AttachIssuePanel({ threadId, ticketRef, onAttached }: At
             <IssuePanelActions setCreating={setCreating} setBlocked={setBlocked} creating={creating} picked={picked} attach={attach} attaching={attaching} />
 
             {creating && (
-                <div className="mt-2 flex flex-col gap-2 border-t border-[var(--border-default)] pt-2">
-                    <input
+                <div className="mt-3 flex flex-col gap-2 border-t border-[var(--ui-border)] pt-3">
+                    <TextField
                         value={summary}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSummary(e.target.value)}
                         placeholder={t('support.attach_issue_issue_title_describe_the_problem_not', 'Issue title — describe the problem, not the customer')}
-                        className={`${FIELD_INPUT} text-xs`}
+                        className="w-full"
                     />
                     <textarea
                         value={description}
                         onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setDescription(e.target.value)}
                         rows={4}
                         placeholder={t('support.attach_issue_what_goes_wrong_in_your_own_words_don', 'What goes wrong, in your own words. Don\'t quote the customer — the ticket reference and a staff-only link are added for you.')}
-                        className={`${FIELD_INPUT} resize-y text-xs`}
+                        className={cx(FIELD, 'h-auto w-full resize-y py-2')}
                     />
-                    <div className="flex items-start gap-1.5 text-xs text-[var(--text-tertiary)]">
-                        <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <div className={cx('flex items-start gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                         <span>
-                            {t('support.attach_issue_the_customer_s_name_address_and', 'The customer\'s name, address and organisation never reach YouTrack. The issue carries ticket')} <strong className="text-[var(--text-secondary)]">{ticketRef || '—'}</strong> {t('support.attach_issue_and_a_link_only_bee_flow_staff_can', 'and a link only Bee Flow staff can open.')}
+                            {t('support.attach_issue_the_customer_s_name_address_and', 'The customer\'s name, address and organisation never reach YouTrack. The issue carries ticket')} <strong className="font-medium text-[var(--ui-text)]">{ticketRef || '—'}</strong> {t('support.attach_issue_and_a_link_only_bee_flow_staff_can', 'and a link only Bee Flow staff can open.')}
                         </span>
                     </div>
 
                     {blocked && (
                         <div className={ALERT_ERROR}>
-                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                             <span><strong>{blocked.error}</strong> {blocked.detail}</span>
                         </div>
                     )}
 
                     <div className="flex justify-end">
-                        <button type="button" onClick={create} disabled={submitting || !summary.trim()} className={PRIMARY_BTN}>
+                        <Button variant="primary" size="sm" onClick={create} disabled={submitting || !summary.trim()}>
                             {submitting ? t('support.attach_issue_creating', 'Creating…') : t('support.attach_issue_create_and_attach', 'Create and attach')}
-                        </button>
+                        </Button>
                     </div>
                 </div>
             )}
@@ -201,17 +203,17 @@ export default function AttachIssuePanel({ threadId, ticketRef, onAttached }: At
 function IssueResultRow({ r, checked, onToggle }: { r: IssueSearchResult; checked: boolean; onToggle: () => void }) {
     const { t } = useTranslation();
     return (
-        <label className={`flex items-start gap-2 rounded-md px-1.5 py-1 text-xs ${r.linkedHere ? 'opacity-50' : 'cursor-pointer hover:bg-[var(--bg-tertiary)]'}`}>
-            <input type="checkbox" className="mt-0.5 accent-[var(--accent-primary)]" disabled={r.linkedHere} checked={checked} onChange={onToggle} />
-            <span className="shrink-0 font-medium text-[var(--text-primary)]">{r.id}</span>
-            <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">{r.summary}</span>
+        <label className={cx('flex items-center gap-2 rounded-[var(--ui-radius-md)] px-2 py-1.5', TEXT_SM, r.linkedHere ? 'opacity-50' : 'cursor-pointer hover:bg-[var(--ui-bg-hover)]')}>
+            <Checkbox disabled={r.linkedHere} checked={checked} onChange={onToggle} />
+            <span className="shrink-0 font-medium text-[var(--ui-text)]">{r.id}</span>
+            <span className="min-w-0 flex-1 truncate text-[var(--ui-text-muted)]" title={r.summary}>{r.summary}</span>
             <StateChip state={r.state} resolved={r.resolved} />
-            {r.linkedHere && <span className="shrink-0 text-[var(--text-tertiary)]">{t('support.attach_issue_attached', 'attached')}</span>}
+            {r.linkedHere && <span className="shrink-0 text-[var(--ui-text-subtle)]">{t('support.attach_issue_attached', 'attached')}</span>}
             {/* The count is the duplicate-stopper: seeing that four
                 tickets already report this is what makes an agent
                 attach instead of file. */}
             {!r.linkedHere && r.linkedTicketCount > 0 && (
-                <span className="shrink-0 text-[var(--text-tertiary)]" title={t('support.attach_issue_other_tickets_already_report_this', 'Other tickets already report this')}>
+                <span className="shrink-0 text-[var(--ui-text-subtle)]" title={t('support.attach_issue_other_tickets_already_report_this', 'Other tickets already report this')}>
                     {r.linkedTicketCount === 1 ? t('support.attach_issue_ticket_one', '{count} ticket', { count: 1 }) : t('support.attach_issue_ticket_other', '{count} tickets', { count: r.linkedTicketCount })}
                 </span>
             )}
@@ -222,32 +224,32 @@ function IssueResultRow({ r, checked, onToggle }: { r: IssueSearchResult; checke
 function IssuePanelActions({ setCreating, setBlocked, creating, picked, attach, attaching }: { setCreating: Dispatch<SetStateAction<boolean>>; setBlocked: Dispatch<SetStateAction<EgressRefusal | null>>; creating: boolean; picked: Set<string>; attach: () => Promise<void>; attaching: boolean; }) {
     const { t } = useTranslation();
     return <div className="mt-2 flex items-center justify-between gap-2">
-        <button type="button" onClick={() => { setCreating((c: boolean) => !c); setBlocked(null); }} className={QUIET_BTN}>
+        <Button variant="ghost" size="sm" onClick={() => { setCreating((c: boolean) => !c); setBlocked(null); }}>
             {creating ? t('support.attach_issue_back_to_search', 'Back to search') : t('support.attach_issue_nothing_matches_create', 'Nothing matches — create a new issue')}
-        </button>
+        </Button>
         {picked.size > 0 && (
-            <button type="button" onClick={attach} disabled={attaching} className={PRIMARY_BTN}>
+            <Button variant="primary" size="sm" onClick={attach} disabled={attaching}>
                 {attaching
                     ? t('support.attach_issue_attaching', 'Attaching…')
                     : picked.size === 1 ? t('support.attach_issue_attach_one', 'Attach {count} issue', { count: 1 }) : t('support.attach_issue_attach_other', 'Attach {count} issues', { count: picked.size })}
-            </button>
+            </Button>
         )}
     </div>;
 }
 
 function IssueSearchBar({ query, setQuery, search, searching }: { query: string; setQuery: Dispatch<SetStateAction<string>>; search: () => Promise<void>; searching: boolean; }) {
     const { t } = useTranslation();
-    return <div className="flex items-center gap-1.5">
-        <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
-        <input
+    return <div className="flex items-center gap-2">
+        <SearchField
             autoFocus
             value={query}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
+            onChange={setQuery}
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && search()}
-            placeholder={t('support.attach_issue_search_issues_or_paste_an_issue_number', 'Search issues, or paste an issue number like BFSF-441')}
-            className={`${FIELD_INPUT} flex-1 text-xs`} />
-        <button type="button" onClick={search} disabled={searching} className={SECONDARY_BTN}>
+            label={t('support.attach_issue_search_issues_or_paste_an_issue_number', 'Search issues, or paste an issue number like BFSF-441')}
+            wrapperClassName="flex-1"
+        />
+        <Button variant="secondary" onClick={search} disabled={searching}>
             {searching ? t('support.attach_issue_searching', 'Searching…') : t('support.attach_issue_search', 'Search')}
-        </button>
+        </Button>
     </div>;
 }

@@ -12,7 +12,10 @@ import { useTranslation, type TranslateFn } from '../../hooks/useTranslation';
 import { errorMessage } from '../../utils/caughtError';
 import { ApiError, RefusedError, errorBody } from '../../api/mutate';
 import { FIELD_INPUT } from '@/components/shared/SettingsList';
-import { PRIMARY_BTN, QUIET_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { TextField } from '@/ui/fields';
+import { TEXT_MD, TEXT_SM, TEXT_XS, cx } from '@/ui/cx';
 import { apiRequest } from '@/api/typedRequest';
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -39,11 +42,11 @@ function statusLabel(status: string, t: TranslateFn): string {
 
 /** Who wrote a message: requester, AI, system or staff, each on its own surface. */
 const AUTHOR_SURFACE: Record<string, string> = {
-    requester: 'bg-[var(--bg-tertiary)]',
-    ai: 'bg-[color-mix(in_srgb,var(--info)_8%,transparent)]',
-    system: 'bg-[var(--bg-secondary)]',
+    requester: 'bg-[var(--ui-bg-subtle)]',
+    ai: 'bg-[var(--ui-info-soft)]',
+    system: 'bg-[var(--ui-bg-subtle)]',
 };
-const STAFF_SURFACE = 'bg-[color-mix(in_srgb,var(--success)_8%,transparent)]';
+const STAFF_SURFACE = 'bg-[var(--ui-success-soft)]';
 
 export function formatRelative(iso?: string | null): string {
     if (!iso) return '';
@@ -90,12 +93,12 @@ export function NewThreadForm({ onCreated, onCancel }: { onCreated?: (threadId: 
 
     return (
         <div className="p-4 space-y-3">
-            <input
+            <TextField
                 value={subject}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubject(e.target.value)}
                 placeholder={t('support.support_drawer_what_s_this_about', 'What\'s this about?')}
                 maxLength={200}
-                className={FIELD_INPUT}
+                className="w-full"
             />
             <textarea
                 rows={6}
@@ -109,13 +112,13 @@ export function NewThreadForm({ onCreated, onCancel }: { onCreated?: (threadId: 
                 maxLength={10000}
                 className={`${FIELD_INPUT} max-h-[360px] resize-y`}
             />
-            <div className="text-right text-[11px] text-[var(--text-tertiary)]">{message.length} / 10000</div>
-            {err && <div className="text-xs text-[var(--error-ink)]">{err}</div>}
+            <div className={cx('text-right tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)}>{message.length} / 10000</div>
+            {err && <div role="alert" className={cx('text-[var(--ui-danger)]', TEXT_SM)}>{err}</div>}
             <div className="flex justify-end gap-2">
-                <button type="button" onClick={onCancel} className={SECONDARY_BTN}>{t('support.support_drawer_cancel', 'Cancel')}</button>
-                <button type="button" onClick={submit} disabled={submitting} className={PRIMARY_BTN}>
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" /> {submitting ? t('support.drawer_sending', 'Sending…') : t('support.drawer_send_to_bee_flow', 'Send to Bee Flow')}
-                </button>
+                <Button variant="secondary" onClick={onCancel}>{t('support.support_drawer_cancel', 'Cancel')}</Button>
+                <Button variant="primary" icon={Send} onClick={submit} disabled={submitting}>
+                    {submitting ? t('support.drawer_sending', 'Sending…') : t('support.drawer_send_to_bee_flow', 'Send to Bee Flow')}
+                </Button>
             </div>
         </div>
     );
@@ -185,36 +188,37 @@ export function ThreadDetail({ threadId, onBack, onChanged }: { threadId: string
         }
     };
 
-    if (!thread) return <div className="p-4 text-sm text-[var(--text-tertiary)]">{t('support.support_drawer_loading', 'Loading…')}</div>;
+    if (!thread) return <div className={cx('p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('support.support_drawer_loading', 'Loading…')}</div>;
 
     return (
         <div className="flex flex-col h-full">
-            <div className="flex items-center gap-2 border-b border-[var(--border-default)] px-3 py-2">
-                <button type="button" onClick={onBack} className={QUIET_BTN} aria-label={t('support.drawer_back', 'Back')}><ArrowLeft className="h-4 w-4" aria-hidden="true" /></button>
+            <div className="flex items-center gap-2 border-b border-[var(--ui-border)] px-3 py-2">
+                <IconButton icon={ArrowLeft} size="sm" label={t('support.drawer_back', 'Back')} onClick={onBack} />
                 <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-[var(--text-primary)]">{thread.subject}</div>
-                    <div className="text-xs text-[var(--text-tertiary)]">{statusLabel(thread.status, t)}</div>
+                    <div className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)} title={thread.subject}>{thread.subject}</div>
+                    <div className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>{statusLabel(thread.status, t)}</div>
                 </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
                 {messages.map((m: SupportMessage) => {
                     const isMe = m.author_kind === 'requester';
                     const isAI = m.author_kind === 'ai';
                     const isSystem = m.author_kind === 'system';
+                    const Icon = isAI ? Bot : isSystem ? AlertTriangle : User;
                     return (
-                        <div key={m.id} className={`rounded-lg border border-[var(--border-default)] p-2.5 text-sm text-[var(--text-primary)] ${AUTHOR_SURFACE[m.author_kind] || STAFF_SURFACE}`}>
-                            <div className="mb-1 flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]">
-                                {isAI ? <Bot className="h-3 w-3" aria-hidden="true" /> : isSystem ? <AlertTriangle className="h-3 w-3" aria-hidden="true" /> : <User className="h-3 w-3" aria-hidden="true" />}
-                                <span>{m.author_display || (isMe ? t('support.drawer_you', 'You') : m.author_kind)}</span>
+                        <div key={m.id} className={cx('rounded-[var(--ui-radius-lg)] px-4 py-3 text-[var(--ui-text)]', AUTHOR_SURFACE[m.author_kind] || STAFF_SURFACE)}>
+                            <div className={cx('mb-1.5 flex items-center gap-1.5 text-[var(--ui-text-subtle)]', TEXT_XS)}>
+                                <Icon className="size-4" aria-hidden="true" strokeWidth={1.75} />
+                                <span className="font-medium text-[var(--ui-text-muted)]">{m.author_display || (isMe ? t('support.drawer_you', 'You') : m.author_kind)}</span>
                                 <span className="ml-auto">{formatRelative(m.created_at)}</span>
                             </div>
-                            <div className="whitespace-pre-wrap">{m.body}</div>
+                            <div className="whitespace-pre-wrap text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]">{m.body}</div>
                         </div>
                     );
                 })}
             </div>
             {thread.status !== 'resolved' && thread.status !== 'closed' && (
-                <div className="border-t border-[var(--border-default)] p-2">
+                <div className="border-t border-[var(--ui-border)] p-3">
                     <textarea
                         rows={4}
                         value={reply}
@@ -226,11 +230,11 @@ export function ThreadDetail({ threadId, onBack, onChanged }: { threadId: string
                         maxLength={10000}
                         className={`${FIELD_INPUT} max-h-[240px] resize-y`}
                     />
-                    {reply.length > 0 && <div className="mt-0.5 text-right text-[11px] text-[var(--text-tertiary)]">{reply.length} / 10000</div>}
-                    <div className="mt-1.5 flex justify-end">
-                        <button type="button" onClick={send} disabled={sending || !reply.trim()} className={PRIMARY_BTN}>
-                            <Send className="h-3 w-3" aria-hidden="true" /> {sending ? t('support.drawer_sending', 'Sending…') : t('support.drawer_send', 'Send')}
-                        </button>
+                    {reply.length > 0 && <div className={cx('mt-0.5 text-right tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)}>{reply.length} / 10000</div>}
+                    <div className="mt-2 flex justify-end">
+                        <Button variant="primary" icon={Send} onClick={send} disabled={sending || !reply.trim()}>
+                            {sending ? t('support.drawer_sending', 'Sending…') : t('support.drawer_send', 'Send')}
+                        </Button>
                     </div>
                 </div>
             )}
