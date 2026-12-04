@@ -31,6 +31,13 @@ beforeEach(() => {
  * two panels in one column, or a panel that cannot be closed.
  */
 
+/** Fire beeflow:open-document-side and say whether a listener claimed it (called preventDefault). */
+function claimed(detail: Record<string, unknown>): boolean {
+    let prevented = false;
+    act(() => { prevented = !window.dispatchEvent(new CustomEvent('beeflow:open-document-side', { detail, cancelable: true })); });
+    return prevented;
+}
+
 describe('useSidePanelState — the document panel joins the shared slot', () => {
     it('starts closed', () => {
         const { result } = renderHook(() => useSidePanelState());
@@ -91,27 +98,14 @@ describe('useSidePanelState — the document panel joins the shared slot', () =>
 
     it('claims beeflow:open-document-side so the link card knows not to navigate', () => {
         const { result } = renderHook(() => useSidePanelState());
-        let defaultPrevented;
-        act(() => {
-            const evt = new CustomEvent('beeflow:open-document-side', {
-                detail: { id: 'd9' },
-                cancelable: true,
-            });
-            // dispatchEvent returns false once a listener calls preventDefault.
-            defaultPrevented = !window.dispatchEvent(evt);
-        });
-        expect(defaultPrevented).toBe(true);
+        // dispatchEvent returns false once a listener calls preventDefault.
+        expect(claimed({ id: 'd9' })).toBe(true);
         expect(result.current.sidePanelDocumentId).toBe('d9');
     });
 
     it('does not claim an event with no id', () => {
         const { result } = renderHook(() => useSidePanelState());
-        let defaultPrevented;
-        act(() => {
-            const evt = new CustomEvent('beeflow:open-document-side', { detail: {}, cancelable: true });
-            defaultPrevented = !window.dispatchEvent(evt);
-        });
-        expect(defaultPrevented).toBe(false);
+        expect(claimed({})).toBe(false);
         expect(result.current.sidePanelDocumentId).toBeNull();
     });
 
@@ -121,15 +115,7 @@ describe('useSidePanelState — the document panel joins the shared slot', () =>
         // link — worse than the full-screen view the fallback reaches.
         viewportIsMobile = true;
         const { result } = renderHook(() => useSidePanelState());
-        let defaultPrevented;
-        act(() => {
-            const evt = new CustomEvent('beeflow:open-document-side', {
-                detail: { id: 'd9' },
-                cancelable: true,
-            });
-            defaultPrevented = !window.dispatchEvent(evt);
-        });
-        expect(defaultPrevented).toBe(false);
+        expect(claimed({ id: 'd9' })).toBe(false);
         expect(result.current.sidePanelDocumentId).toBeNull();
     });
 

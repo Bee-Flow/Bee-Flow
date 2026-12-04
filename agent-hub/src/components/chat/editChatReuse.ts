@@ -3,7 +3,7 @@
 // Bee Flow documents).
 
 /** How long a chat Edit opened stays the one Edit opens again, counted from its newest message. */
-export const EDIT_CHAT_REUSE_MS = 8 * 60 * 60 * 1000;
+const EDIT_CHAT_REUSE_MS = 8 * 60 * 60 * 1000;
 
 /** Whether the newest of these chat rows (by their `timestamp`) is within EDIT_CHAT_REUSE_MS of `now`. */
 export function usedRecently(rows: readonly unknown[], now: number): boolean {
