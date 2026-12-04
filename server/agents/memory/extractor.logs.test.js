@@ -140,3 +140,59 @@ test('the prompt carries today\'s date and the sensitivity flag reaches the writ
     assert.match(user, /Today's date: \d{4}-\d{2}-\d{2}/);
     assert.equal(fx.creates.length, 0, 'art9 without consent is not stored');
 });
+
+// ── A message the Privacy Shield tokenised ──────────────────────────────────
+// The extractor gets the text the chat model got (`[person_1]`) plus a
+// `restore` function: the model call sees tokens, and what is stored
+// afterwards carries the values again, put back here.
+
+const { restoreTokens } = require('../../utils/piiTokenRestore');
+
+const TOKENS = { '[person_1]': 'Lieke Hoekstra', '[organization_2]': 'Drukkerij Letterhuis' };
+const restore = (text) => restoreTokens(text, TOKENS);
+const TOKENISED = 'My contact at [organization_2] is [person_1], and I meet them on Tuesday mornings';
+
+/** What createMemory was called with, by name. */
+const stored = () => fx.creates.map(([, , type, content, , , subject, attribute, value, evidence]) => ({ type, content, subject, attribute, value, evidence }));
+
+test('the model reads tokens, the stored memory carries the values', async () => {
+    fx.creates = []; fx.prompts = []; fx.existingValue = 'none';
+    fx.reply = [{
+        type: 'person', subject: '[person_1]', attribute: 'role', value: 'contact at [organization_2]',
+        content: '[person_1] is the contact of the user at [organization_2]',
+        evidence_quote: 'My contact at [organization_2] is [person_1]', confidence: 0.9,
+    }];
+    await extractFromConversation('u1', null, [{ role: 'user', content: TOKENISED }], 'c1', null, 'org-1', { restore });
+
+    const sent = JSON.stringify(fx.prompts);
+    assert.ok(sent.includes('[person_1]') && sent.includes('[organization_2]'), 'the model call carries the tokens');
+    assert.ok(!sent.includes('Lieke') && !sent.includes('Letterhuis'), 'and none of the values');
+    assert.match(sent, /square brackets/, 'the model is told to copy tokens as they are');
+
+    assert.deepStrictEqual(stored(), [{
+        type: 'person',
+        content: 'Lieke Hoekstra is the contact of the user at Drukkerij Letterhuis',
+        subject: 'Lieke Hoekstra',
+        attribute: 'role',
+        value: 'contact at Drukkerij Letterhuis',
+        evidence: 'My contact at Drukkerij Letterhuis is Lieke Hoekstra',
+    }]);
+});
+
+test('a memory with a token nobody can put back is not stored', async () => {
+    fx.creates = []; fx.prompts = [];
+    fx.reply = [
+        { type: 'person', subject: '[person_9]', attribute: 'role', value: 'planner', content: '[person_9] plans the meetings', evidence_quote: 'I meet them on Tuesday mornings', confidence: 0.9 },
+        { type: 'preference', subject: 'user', attribute: 'meeting_time', value: 'Tuesday mornings', content: 'The user meets [organization_2] on Tuesday mornings', evidence_quote: 'I meet them on Tuesday mornings', confidence: 0.9 },
+    ];
+    await extractFromConversation('u1', null, [{ role: 'user', content: TOKENISED }], 'c1', null, 'org-1', { restore });
+    assert.deepStrictEqual(stored().map((m) => m.content), ['The user meets Drukkerij Letterhuis on Tuesday mornings']);
+});
+
+test('without tokens nothing changes: no note for the model, text stored as written', async () => {
+    fx.creates = []; fx.prompts = [];
+    fx.reply = [{ type: 'preference', subject: 'user', attribute: 'meeting_time', value: 'Tuesday mornings', content: 'The user meets the printer on Tuesday mornings', evidence_quote: 'I meet the printer on Tuesday mornings', confidence: 0.9 }];
+    await extractFromConversation('u1', null, [{ role: 'user', content: 'I meet the printer on Tuesday mornings [see the plan]' }], 'c1', null, 'org-1');
+    assert.doesNotMatch(JSON.stringify(fx.prompts), /square brackets/);
+    assert.deepStrictEqual(stored().map((m) => m.content), ['The user meets the printer on Tuesday mornings']);
+});
