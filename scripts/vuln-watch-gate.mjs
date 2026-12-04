@@ -18,7 +18,8 @@
  *
  * ACCEPTING: an advisory that cannot be fixed yet goes in
  * .github/security/vuln-watch-accepted.json as { id, reason, expires } with
- * optional `package` and `path` (a path prefix) to narrow it. The `accepted`
+ * optional `package` and `path` (a path prefix) to narrow it; { package }
+ * without an id accepts every advisory of that package. The `accepted`
  * entries of .github/security/audit-baseline.json count too, so an advisory
  * reviewed for the npm audit ratchet is not reviewed twice.
  *
@@ -112,16 +113,24 @@ export function acceptedErrors(list, where) {
     return list.flatMap((a, i) => {
         const at = `${where} accepted[${i}]`;
         const errs = [];
-        if (typeof a?.id !== 'string' || !a.id) errs.push(`${at}: needs an \`id\``);
+        const hasId = typeof a?.id === 'string' && a.id !== '';
+        const hasPackage = typeof a?.package === 'string' && a.package !== '';
+        if (!hasId && !hasPackage) errs.push(`${at}: needs an \`id\` or a \`package\``);
         if (typeof a?.reason !== 'string' || !a.reason.trim()) errs.push(`${at}: needs a \`reason\``);
         if (typeof a?.expires !== 'string' || !DATE.test(a.expires) || Number.isNaN(Date.parse(a.expires))) errs.push(`${at}: needs an \`expires\` date as YYYY-MM-DD`); // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored fixed-width digit pattern, linear
         return errs;
     });
 }
 
+/**
+ * `{ id }` covers that advisory; `{ package }` without an id (an
+ * audit-baseline.json form) covers every advisory of that package. npm
+ * audit's `{ package, range }` names a range this scan cannot compare, so it
+ * covers nothing here.
+ */
 function acceptedFor(accepted, f) {
     return accepted.find((a) =>
-        (a.id === f.id || (f.aliases || []).includes(a.id)) &&
+        (a.id ? a.id === f.id || (f.aliases || []).includes(a.id) : !a.range && a.package === f.package) &&
         (!a.package || a.package === f.package) &&
         (!a.path || f.file === a.path || f.file.startsWith(a.path.replace(/\/?$/, '/'))));
 }
