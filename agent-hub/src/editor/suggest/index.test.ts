@@ -234,3 +234,15 @@ describe('anchorsForFragment + a live resolver', () => {
         expect(texts(r.doc)).toEqual(['Dup REWRITTEN.', 'Dup text.']);
     });
 });
+
+describe('hunkWords on a table', () => {
+    const table = (price: string) => doc(`| Item | Price |\n| --- | --- |\n| Design | ${price} |\n| Build | 1.200 |`);
+
+    it('reads a row as its cells and the table as one row per line', () => {
+        const { hunks } = hunksFrom(table('600'), table('700'));
+        const w = hunkWords(hunks[0]);
+        expect(w.beforeText).toBe('Item | Price\nDesign | 600\nBuild | 1.200');
+        expect(w.words.filter((x) => x.op !== 'equal')).toEqual([{ op: 'delete', text: '600' }, { op: 'insert', text: '700' }]);
+    });
+});
+
