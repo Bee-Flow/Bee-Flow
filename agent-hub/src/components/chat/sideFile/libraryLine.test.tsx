@@ -1,13 +1,17 @@
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryWrapper, withQueryClient } from '@/test/queryWrapper';
 import { fileVersionsOf } from './fileVersions';
 import { LibraryLineContext, libraryDocumentOf, useLibraryLine } from './libraryLine';
 import PanelVersionLabel from '../sources/PanelVersionLabel';
 
-const { getLibraryFile } = vi.hoisted(() => ({ getLibraryFile: vi.fn() }));
-vi.mock('@/api/libraryFilesApi', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/libraryFilesApi')>()), getLibraryFile }));
+/** What GET /api/studio-documents/lib-1/file answers, one call at a time. */
+const getLibraryFile = vi.fn();
+const answer = async (url: string) => {
+    if (!String(url).includes('/api/studio-documents/lib-1/file')) return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify(await getLibraryFile()), { headers: { 'Content-Type': 'application/json' } });
+};
 
 /**
  * A file of Documents in the chat (Edit put it there at version 3, Bee made version 4): the panel beside the chat has
@@ -25,7 +29,9 @@ const view = (versions: unknown[], canEdit = true) => ({ document: { id: 'lib-1'
 
 beforeEach(() => {
     getLibraryFile.mockReset().mockResolvedValue(view([v(1, 'upload', { createdBy: 'u1' }), v(2, 'edit'), v(3, 'restore', { from: 1 }), v(4, 'edit')]));
+    vi.stubGlobal('fetch', vi.fn(answer));
 });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('a file of Documents beside the chat', () => {
     it('is known by its library file', () => {

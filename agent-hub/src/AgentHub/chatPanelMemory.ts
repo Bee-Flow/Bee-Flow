@@ -3,6 +3,7 @@
 // chat's panel is that chat's own. On a phone a file is not reopened: the panel would cover the place to type.
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { SideFileState, SideFileTarget } from './useSideFileState';
+import { logger } from '../utils/logger';
 
 const KEY = 'beeflow:chat-panels';
 /** Chats remembered at most; the oldest go first. */
@@ -27,8 +28,9 @@ function write(kept: Kept): void {
         const ids = Object.keys(kept);
         for (const id of ids.slice(0, Math.max(0, ids.length - MAX_CHATS))) delete kept[id];
         window.sessionStorage.setItem(KEY, JSON.stringify(kept));
-    } catch {
+    } catch (err) {
         // A full or blocked storage only means the panel is not reopened.
+        logger.debug('chat panel not kept', err);
     }
 }
 

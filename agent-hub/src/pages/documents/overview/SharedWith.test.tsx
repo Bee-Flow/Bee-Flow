@@ -1,20 +1,22 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import SharedWith, { sharedByReader } from './SharedWith';
 
-const { request } = vi.hoisted(() => ({ request: vi.fn() }));
-vi.mock('../documentsApi', () => ({ documentRequest: request }));
+const request = vi.fn();
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 /** "Shared with colleagues" names the colleagues on hover and opens Share on a click. */
 const row = { id: 'd1', docType: 'file', userId: 'me', projectId: null, audience: 'restricted' as const };
 
 beforeEach(() => {
-    request.mockReset().mockImplementation(async (path: string) => (path.endsWith('/principals')
+    request.mockReset().mockImplementation(async (url: string) => json(String(url).endsWith('/principals')
         ? { users: [{ id: 'bob', name: 'Beheerder Testkantoor' }], groups: [{ id: 'fin', name: 'Financiën' }] }
         : { sharing: { audience: 'restricted', sharedUserIds: ['bob'], sharedGroups: ['fin'], organizationId: 'o1' } }));
+    vi.stubGlobal('fetch', request);
 });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('SharedWith', () => {
     it('asks nothing until reached, then names the people and groups it is shared with', async () => {
