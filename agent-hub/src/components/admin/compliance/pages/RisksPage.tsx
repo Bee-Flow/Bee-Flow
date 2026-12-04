@@ -1,15 +1,18 @@
-import React, { useEffect, useEffectEvent, useMemo, useRef, useState , useLayoutEffect } from 'react';
-import { Plus, Search, Sprout } from 'lucide-react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useLayoutEffect } from 'react';
+import { Plus, ShieldAlert, Sprout } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import FilterPills, { type PillTone } from '@/components/shared/FilterPills';
-import EmptyState from '@/components/shared/EmptyState';
 import Modal from '@/components/shared/Modal';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { SearchField } from '@/ui/fields';
+import { cx } from '@/ui/cx';
 import { API, fetchJson, jsonInit } from '@/api/complianceApi';
 import RisksTable, { CATEGORIES, SCALE, scoreOf, isReviewOverdue, ownerName, RiskRecord } from './risks/RisksTable';
 import RiskDrawer, { type RiskTreatment } from './risks/RiskDrawer';
 import useDrawerMode from '../shared/useDrawerMode';
 import type { RiskRow, RiskPatch, Member } from './risks/riskDraft';
+import { Field, TextInput, TextArea, Select, ReadFailed, PAGE_FRAME } from './audits/auditForms';
 
 /**
  * RisksPage — the ISO 27001 6.1.2 / 6.1.3 risk register on the table pattern.
@@ -191,34 +194,26 @@ export default function RisksPage(props: RisksPageProps) {
     const inline = drawerMode === 'inline';
 
     return (
-        <div className="relative h-full min-h-0 flex flex-col gap-3 p-3.5" data-testid="risk-page" data-drawer-mode={drawer ? drawerMode : undefined}>
+        <div className={cx('relative h-full min-h-0', PAGE_FRAME)} data-testid="risk-page" data-drawer-mode={drawer ? drawerMode : undefined}>
             <div className="flex flex-wrap items-center gap-2">
                 <FilterPills value={filter} onChange={setFilter} options={pillOptions} ariaLabel={t('compliance.risk_col_status', 'Status')} testId="risk-filter" />
-                <label className="ml-auto inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-xs text-[var(--text-secondary)] min-w-[160px]">
-                    <Search size={12} aria-hidden="true" />
-                    <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('compliance.risk_search', 'Search risk…')} aria-label={t('compliance.risk_search', 'Search risk…')}
-                        className="bg-transparent outline-none flex-1 min-w-0 text-[var(--text-primary)]" data-testid="risk-search" />
-                </label>
+                <SearchField value={query} onChange={setQuery} label={t('compliance.risk_search', 'Search risk…')} wrapperClassName="ml-auto w-[220px]" data-testid="risk-search" />
                 {ownHeader && (
                     <>
-                        <button type="button" onClick={seed} disabled={!!state.busyId} title={t('compliance.risk_seed_hint', 'Adds common AI-workspace risk scenarios that are not in your register yet — never duplicates and never overwrites entries you already edited.')}
-                            className="h-8 px-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 disabled:opacity-50" data-testid="risk-seed">
-                            <Sprout size={13} aria-hidden="true" /> {t('compliance.risk_seed_button', 'Seed suggested risks')}
-                        </button>
-                        <button type="button" onClick={() => setShowCreate(true)} style={PRIMARY_ACTION_STYLE}
-                            className="h-8 px-3 rounded-[10px] text-[12px] font-semibold inline-flex items-center gap-1.5" data-testid="risk-add">
-                            <Plus size={13} aria-hidden="true" /> {t('compliance.risk_add', 'Add risk')}
-                        </button>
+                        <Button variant="secondary" icon={Sprout} onClick={seed} disabled={!!state.busyId} title={t('compliance.risk_seed_hint', 'Adds common AI-workspace risk scenarios that are not in your register yet — never duplicates and never overwrites entries you already edited.')} data-testid="risk-seed">
+                            {t('compliance.risk_seed_button', 'Seed suggested risks')}
+                        </Button>
+                        <Button variant="primary" icon={Plus} onClick={() => setShowCreate(true)} data-testid="risk-add">
+                            {t('compliance.risk_add', 'Add risk')}
+                        </Button>
                     </>
                 )}
             </div>
 
-            <div ref={frameRef} className="flex-1 min-h-0 flex gap-3 items-start">
+            <div ref={frameRef} className="flex-1 min-h-0 flex gap-4 items-start">
                 <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
                     {failed ? (
-                        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]" data-testid="risk-failed">
-                            {t('compliance.risk_read_failed', 'The risk register could not be read.')}
-                        </div>
+                        <ReadFailed testId="risk-failed">{t('compliance.risk_read_failed', 'The risk register could not be read.')}</ReadFailed>
                     ) : (
                         <RisksTable
                             rows={visible}
@@ -230,8 +225,9 @@ export default function RisksPage(props: RisksPageProps) {
                             isMobile={isMobile}
                             empty={(
                                 <EmptyState
+                                    icon={ShieldAlert}
                                     title={t('compliance.risk_empty_title', 'No risks in the register yet')}
-                                    description={t('compliance.risk_empty', 'No risks in the register yet. Seed the suggested scenarios or add your first risk — clause 6.1.2 expects a maintained register.')}
+                                    message={t('compliance.risk_empty', 'No risks in the register yet. Seed the suggested scenarios or add your first risk — clause 6.1.2 expects a maintained register.')}
                                 />
                             )}
                         />
@@ -249,43 +245,37 @@ export default function RisksPage(props: RisksPageProps) {
                 description={t('compliance.risk_create_hint', 'Score likelihood × impact on 1–5; the treatment decision comes after, in the drawer.')}
                 footer={(
                     <div className="flex items-center justify-end gap-2">
-                        <button type="button" onClick={() => setShowCreate(false)} className="h-8 px-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] font-medium text-[var(--text-secondary)]">{t('common.cancel', 'Cancel')}</button>
-                        <button type="button" disabled={!!state.busyId || !draft.title.trim()} onClick={submitCreate} style={PRIMARY_ACTION_STYLE}
-                            className="h-8 px-3 rounded-[10px] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed" data-testid="risk-create-submit">
-                            <Plus size={13} aria-hidden="true" /> {t('compliance.risk_create', 'Add to register')}
-                        </button>
+                        <Button variant="secondary" onClick={() => setShowCreate(false)}>{t('common.cancel', 'Cancel')}</Button>
+                        <Button variant="primary" icon={Plus} disabled={!!state.busyId || !draft.title.trim()} onClick={submitCreate} data-testid="risk-create-submit">
+                            {t('compliance.risk_create', 'Add to register')}
+                        </Button>
                     </div>
                 )}
             >
-                <div className="flex flex-col gap-3" data-testid="risk-create">
+                <div className="flex flex-col gap-4" data-testid="risk-create">
                     <Field label={t('compliance.risk_f_title', 'Title')}>
-                        <input autoFocus value={draft.title} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} className={INPUT} data-testid="risk-create-title" />
+                        <TextInput autoFocus value={draft.title} onChange={v => setDraft(d => ({ ...d, title: v }))} data-testid="risk-create-title" />
                     </Field>
                     <Field label={t('compliance.risk_f_desc', 'Description')}>
-                        <textarea rows={3} value={draft.description} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} placeholder={t('compliance.risk_f_desc_ph', 'What could go wrong, and what would the consequence be?')} className={`${INPUT} resize-y`} data-testid="risk-create-description" />
+                        <TextArea rows={3} value={draft.description} onChange={v => setDraft(d => ({ ...d, description: v }))} placeholder={t('compliance.risk_f_desc_ph', 'What could go wrong, and what would the consequence be?')} data-testid="risk-create-description" />
                     </Field>
                     <div className="grid grid-cols-3 gap-3">
                         <Field label={t('compliance.risk_f_category', 'Category')}>
-                            <select value={draft.category} onChange={e => setDraft(d => ({ ...d, category: e.target.value }))} className={INPUT} data-testid="risk-create-category">
-                                {CATEGORIES.map(c => <option key={c} value={c}>{t(`compliance.risk_cat_${c}`, c)}</option>)}
-                            </select>
+                            <Select value={draft.category} onChange={v => setDraft(d => ({ ...d, category: v }))} data-testid="risk-create-category"
+                                options={CATEGORIES.map(c => ({ value: c, label: t(`compliance.risk_cat_${c}`, c) }))} />
                         </Field>
                         <Field label={t('compliance.risk_f_likelihood', 'Likelihood (1–5)')}>
-                            <select value={draft.likelihood} onChange={e => setDraft(d => ({ ...d, likelihood: e.target.value }))} className={INPUT} data-testid="risk-create-likelihood">
-                                {SCALE.map(n => <option key={n} value={n}>{n}</option>)}
-                            </select>
+                            <Select value={String(draft.likelihood)} onChange={v => setDraft(d => ({ ...d, likelihood: v }))} data-testid="risk-create-likelihood"
+                                options={SCALE.map(n => ({ value: n, label: n }))} />
                         </Field>
                         <Field label={t('compliance.risk_f_impact', 'Impact (1–5)')}>
-                            <select value={draft.impact} onChange={e => setDraft(d => ({ ...d, impact: e.target.value }))} className={INPUT} data-testid="risk-create-impact">
-                                {SCALE.map(n => <option key={n} value={n}>{n}</option>)}
-                            </select>
+                            <Select value={String(draft.impact)} onChange={v => setDraft(d => ({ ...d, impact: v }))} data-testid="risk-create-impact"
+                                options={SCALE.map(n => ({ value: n, label: n }))} />
                         </Field>
                     </div>
                     <Field label={t('compliance.risk_f_owner', 'Owner')}>
-                        <select value={draft.owner_user_id} onChange={e => setDraft(d => ({ ...d, owner_user_id: e.target.value }))} className={INPUT} data-testid="risk-create-owner">
-                            <option value="">{t('compliance.risk_owner_none', 'No owner')}</option>
-                            {(Array.isArray(orgUsers) ? orgUsers : []).map(u => <option key={u.id} value={u.id}>{u.displayName}</option>)}
-                        </select>
+                        <Select value={draft.owner_user_id} onChange={v => setDraft(d => ({ ...d, owner_user_id: v }))} data-testid="risk-create-owner"
+                            options={[{ value: '', label: t('compliance.risk_owner_none', 'No owner') }, ...(Array.isArray(orgUsers) ? orgUsers : []).map(u => ({ value: u.id, label: u.displayName }))]} />
                     </Field>
                 </div>
             </Modal>
@@ -305,20 +295,3 @@ function createFields(draft: Readonly<CreateDraft>) {
     };
 }
 
-;
-
-const INPUT = 'w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]';
-
-interface FieldProps {
-    label: string;
-    children?: React.ReactNode;
-}
-
-function Field({ label, children }: FieldProps) {
-    return (
-        <label className="flex flex-col gap-1">
-            <span className="text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">{label}</span>
-            {children}
-        </label>
-    );
-}
