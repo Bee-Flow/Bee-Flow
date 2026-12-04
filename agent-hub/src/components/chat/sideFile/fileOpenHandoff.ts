@@ -30,3 +30,16 @@ export function takeFileOpen(conversationId: string | null): ParkedFileOpen | nu
     parkedOpen = null;
     return open;
 }
+
+/** The chats "Edit" in Documents made for a file, not yet spoken in (AgentHub/untouchedFileChats). */
+const madeForFile = new Set<string>();
+
+/** This chat was made for a file just now: left without a word, it goes. */
+export function markMadeForFile(conversationId: string): void {
+    madeForFile.add(conversationId);
+}
+
+/** Whether this chat was made for a file and is still waiting; taken once (it is not asked again). */
+export function takeMadeForFile(conversationId: string | null): boolean {
+    return !!conversationId && madeForFile.delete(conversationId);
+}

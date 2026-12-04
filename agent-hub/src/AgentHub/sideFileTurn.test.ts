@@ -169,6 +169,26 @@ describe('a file another page asked to show beside its chat', () => {
         }
     });
 
+    it('a new, empty file whose chat is left for another page (Documents) without a word goes too', async () => {
+        const fetched = vi.fn(async () => new Response(JSON.stringify({ removed: true }), { headers: { 'Content-Type': 'application/json' } }));
+        vi.stubGlobal('fetch', fetched);
+        try {
+            parkFileOpen({ conversationId: 'c6', name: 'Naamloos rekenblad.xlsx', version: null, fresh: { documentId: 'd6' } });
+            const gone = vi.fn();
+            const { rerender } = renderHook(({ onScreen }) => {
+                const sideFile = useSideFileState(() => undefined);
+                useSideFileInChat({ directChatMode: true, chat: { id: 'c6' }, messages: [card('Naamloos rekenblad.xlsx', 1)], sideFile, others: [], onScreen, onChatGone: gone });
+            }, { wrapper: queryWrapper(), initialProps: { onScreen: true } });
+            rerender({ onScreen: false });
+            await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(1));
+            // The chat list no longer shows the chat that went with it.
+            await vi.waitFor(() => expect(gone).toHaveBeenCalledTimes(1));
+            expect(JSON.parse(String((fetched.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ documentId: 'd6' });
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('after New → Excel the cursor lands in the new chat\'s box, also when the chat draws its box a moment later', async () => {
         parkFileOpen({ conversationId: 'c5', name: 'Naamloos rekenblad.xlsx', version: null, fresh: { documentId: 'd5' } });
         renderHook(() => {

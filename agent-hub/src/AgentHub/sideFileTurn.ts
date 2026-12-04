@@ -102,8 +102,12 @@ export function useFollowFileVersions(
  * The file panel in the direct chat on screen: it follows new versions and closes when another chat opens; coming
  * back to a chat shows what it had open beside it (a file, or `document`: the Bee Flow document panel).
  */
-export function useSideFileInChat({ directChatMode, chat, messages, sideFile, others, document }: {
+export function useSideFileInChat({ directChatMode, chat, messages, sideFile, others, document, onScreen = true, onChatGone }: {
     directChatMode: boolean;
+    /** A chat went with its untouched new file: the chat list is read again. */
+    onChatGone?: () => void;
+    /** The chat is what the page shows: a new, empty file left for another page (Documents) counts as left too. */
+    onScreen?: boolean;
     chat: { id?: string | null } | null | undefined;
     messages: readonly unknown[];
     sideFile: SideFileState;
@@ -116,7 +120,7 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
     const sideTaken = () => others.some(Boolean) || !!handedFileOpen(chatId);
     useChatPanelMemory({ chatId, messages, sideFile, document, sideTaken });
     useFollowFileVersions(chatId, messages, sideFile, others.some(Boolean));
-    const onFresh = useLeaveUntouched(chatId, messages);
+    const onFresh = useLeaveUntouched(onScreen ? chatId : null, messages, onChatGone);
     useHandedFileOpen(chatId, messages.length > 0, sideFile, onFresh);
 }
 
@@ -151,10 +155,11 @@ interface Fresh { chatId: string; documentId: string }
  * A new, empty file's chat left without a message of its person: the untouched file goes, with that chat
  * (usecases/files/libraryBlankFile.mts on the server, which also catches a tab closed meanwhile at the next new file).
  */
-function useLeaveUntouched(chatId: string | null, messages: readonly unknown[]): (fresh: Fresh) => void {
+function useLeaveUntouched(chatId: string | null, messages: readonly unknown[], onGone?: () => void): (fresh: Fresh) => void {
     const fresh = useRef<(Fresh & { spoke: boolean }) | null>(null);
     const spoke = messages.some((m) => (m as { role?: unknown })?.role === 'user');
     const abandon = useAbandonNewFileMutation().mutate;
+    const gone = useEffectEvent(() => onGone?.());
     useEffect(() => {
         if (spoke && fresh.current?.chatId === chatId) fresh.current.spoke = true;
     }, [chatId, spoke]);
@@ -163,7 +168,7 @@ function useLeaveUntouched(chatId: string | null, messages: readonly unknown[]):
         if (!left || left.chatId === chatId) return;
         fresh.current = null;
         // A failed call leaves it to the server, which removes it at the next new file.
-        if (!left.spoke) abandon(left.documentId);
+        if (!left.spoke) abandon(left.documentId, { onSuccess: () => gone() });
     }, [chatId, abandon]);
     return useCallback((next: Fresh) => { fresh.current = { ...next, spoke: false }; }, []);
 }

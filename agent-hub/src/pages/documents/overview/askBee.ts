@@ -5,7 +5,7 @@
 // agent's chat goes into a new regular chat as an attachment instead.
 import { askBeeAboutFile, chatFileBytes } from '@/api/libraryFilesApi';
 import { askBeeWithFiles } from '@/components/chat/composerHandoff';
-import { parkFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
+import { markMadeForFile, parkFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { navigate } from '@/router/history';
 import { apiRequest } from '@/api/typedRequest';
 import scopedStorage from '@/utils/scopedStorage';
@@ -66,15 +66,19 @@ function rememberEditChat(documentId: string, chat: EditChat): void {
 /**
  * A library file: the server puts it in a regular chat, which then opens with the file on the right. `version`: the
  * file's current version, when known; the chat Edit opened for it before is opened again while nothing was said there.
+ * Left without a word, that chat goes (AgentHub/untouchedFileChats).
  */
 export async function askBeeAboutLibraryFile(documentId: string, fallbackName: string, version: number | null = null): Promise<void> {
     const again = await untouchedEditChat(documentId, version);
     if (again) {
+        // Still nobody said anything in it: left again without a word, it goes.
+        markMadeForFile(again.conversationId);
         await askBeeInChat({ id: again.conversationId, kind: 'direct' }, again.name || fallbackName, null);
         return;
     }
     const { conversationId, name } = await askBeeAboutFile(documentId);
     rememberEditChat(documentId, { conversationId, version, name: name || fallbackName });
+    markMadeForFile(conversationId);
     await askBeeInChat({ id: conversationId, kind: 'direct' }, name || fallbackName, null);
 }
 
