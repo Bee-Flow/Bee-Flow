@@ -564,6 +564,7 @@
     "cowork_task.talk.change_first": "Er is een wijziging klaar die op je ja wacht. Keur die eerst goed of verwerp haar.",
     "cowork_task.talk.change_ready": "Ik heb je wijziging uitgewerkt en getest. Bekijk haar en keur haar goed: tot die tijd verandert er niets.",
     "cowork_task.talk.clock_saved": "Opgeslagen. Vanaf nu draait de opdracht {when}.",
+    "cowork_task.talk.clock_saved_live": "Opgeslagen. Vanaf nu draait de opdracht {when}. De uitvoering die nu bezig is, maakt eerst haar werk af.",
     "cowork_task.talk.fix_this": "Los dit op: {what}",
     "cowork_task.talk.interrupted": "Mijn antwoord werd afgebroken. Stuur het nog een keer.",
     "cowork_task.talk.label": "Gesprek met Bee",

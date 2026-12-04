@@ -569,6 +569,7 @@ module.exports = {
     "cowork_task.talk.change_first": "A change is ready and waits for your yes. Approve or discard it first.",
     "cowork_task.talk.change_ready": "I worked your change out and tested it. Look at it and approve it: nothing changes before that.",
     "cowork_task.talk.clock_saved": "Saved. From now on it runs {when}.",
+    "cowork_task.talk.clock_saved_live": "Saved. From now on it runs {when}. The run that is going on now finishes first.",
     "cowork_task.talk.fix_this": "Fix this: {what}",
     "cowork_task.talk.interrupted": "My answer was cut off. Send it again.",
     "cowork_task.talk.label": "Conversation with Bee",
