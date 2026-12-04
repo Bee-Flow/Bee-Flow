@@ -425,6 +425,7 @@ export default {
     "cowork_task.when.table": "Table",
     "cowork_task.when.webhook": "When another system calls it (webhook)",
     "cowork_task.when.webhook_hint": "Any system that calls its address starts the assignment. The address is made when you save, and shown once.",
+    "cowork_task.when.zone": "Times are in {zone}, the time zone of this assignment.",
     "cowork_task.drafts.check": "Check: {figures} (not in the mail)",
     "cowork_task.drafts.copied": "“{title}” is set up. You find it among your assignments.",
     "cowork_task.drafts.copy": "Copy for another label",

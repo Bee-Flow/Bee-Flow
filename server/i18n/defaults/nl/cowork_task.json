@@ -418,6 +418,7 @@
     "cowork_task.when.table": "Tabel",
     "cowork_task.when.webhook": "Als een ander systeem haar aanroept (webhook)",
     "cowork_task.when.webhook_hint": "Elk systeem dat haar adres aanroept, start de taak. Het adres wordt gemaakt als je opslaat, en één keer getoond.",
+    "cowork_task.when.zone": "Tijden zijn in {zone}, de tijdzone van deze opdracht.",
     "cowork_task.drafts.check": "Controleren: {figures} (niet in de mail)",
     "cowork_task.drafts.copied": "“{title}” is ingesteld. Je vindt het bij je taken.",
     "cowork_task.drafts.copy": "Kopiëren voor een ander label",
