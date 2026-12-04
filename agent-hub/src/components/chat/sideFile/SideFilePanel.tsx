@@ -61,11 +61,14 @@ function previewOf(query: ReturnType<typeof useFilePreview>, shown: FileVersion 
 }
 
 /** The grid's state, from its first window: a workbook has no picture to wait for. */
-function gridPreviewOf(query: ReturnType<typeof useFileGridWindows>[number] | undefined): PreviewView {
+/** A grid has no picture; one shared "ready" view, so it reads the same on every render (the held picture compares it). */
+const GRID_READY: PreviewView = { status: 'ready', blob: new Blob() };
+
+export function gridPreviewOf(query: ReturnType<typeof useFileGridWindows>[number] | undefined): PreviewView {
     if (query?.isError) return { status: 'failed' };
     const data = query?.data;
     if (!data) return { status: 'loading' };
-    return data.kind === 'ready' ? { status: 'ready', blob: new Blob() } : { status: 'unavailable' };
+    return data.kind === 'ready' ? GRID_READY : { status: 'unavailable' };
 }
 
 /** Which versions the file has in this chat, and which one is on screen. */
