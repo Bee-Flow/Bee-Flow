@@ -67,3 +67,17 @@ async function claimRow(store: ClaimStore, task: { id: string }, { manual, due }
     }
     return { runId: runIdOf(claimed) };
 }
+
+export interface HeldRowStore {
+    markError: (id: string, err: string | Error, close: { runId: string; outcome?: { kind: string } }) => Promise<unknown>;
+}
+
+/**
+ * Close the row a start claimed before its run (an event, a mail, a follow-up) when that run does not happen: left
+ * open, it reads "Running" until the reaper closes it. `code` is the outcome the row closes with.
+ */
+export async function closeHeldRow(store: HeldRowStore, task: { id: string }, runId: string | null | undefined, reason: string | Error, code: string | null = null): Promise<void> {
+    if (!runId) return;
+    log.info(`[AITaskRunner] ${task.id}: the row its start claimed closes without a run`);
+    await store.markError(task.id, reason, { runId, ...(code ? { outcome: { kind: code } } : {}) });
+}

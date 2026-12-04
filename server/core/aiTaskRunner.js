@@ -36,7 +36,7 @@ const { failRun } = require('./cowork/failRun.mts');
 /** The same failure path; a plan run's store is the Cowork store, which has what it needs. */
 const failPlanRun = /** @type {import('./cowork/planRun.mts').PlanRunDeps['failRun']} */ (/** @type {unknown} */ (failRun));
 const { startRunDeadline } = require('./cowork/runDeadline.mts');
-const { claimAttempt } = require('./cowork/runClaim.mts');
+const { claimAttempt, closeHeldRow } = require('./cowork/runClaim.mts');
 const { executePlanRun } = require('./cowork/planRun.mts');
 const { withinRunApps } = require('./cowork/runApps.mts');
 const { fallback, bestEffort } = require('../utils/bestEffort');
@@ -205,7 +205,16 @@ async function followsPlan(task, trigger, store) {
 }
 
 async function executeTask(task, { manual = false, store = require('../stores/coworkStore'), trigger = null, due = false, maxMs = undefined, claimed = /** @type {string | null} */ (null), lease = NO_LEASE } = {}) {
-    if (await followsPlan(task, trigger, store)) {
+    const event = /** @type {{ plan?: boolean, runId?: string | null } | null} */ (trigger);
+    const plan = await followsPlan(task, trigger, store);
+    if (event && !plan && (event.plan === true || !task.agentId)) {
+        // A start the item cannot carry out any more (its plan was taken off after the claim; a plain prompt does not
+        // read an event): the row it claimed closes now, not when the reaper finds it.
+        return event.plan === true
+            ? closeHeldRow(store, task, event.runId, 'Its plan was taken off before this run started.', 'plan_refused')
+            : closeHeldRow(store, task, event.runId, 'This task has no agent or plan to act on what started this run.');
+    }
+    if (plan) {
         // An item with an approved plan runs as that plan (./cowork/planRun.mts):
         // the plan is what its owner approved. A run a new mail started is no plan run.
         return executePlanRun(task, { manual, store, due, trigger, claimed, lease }, { failRun: failPlanRun, advance: advanceAfterTaskRun, NOTIFICATION });
