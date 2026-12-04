@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { focusPageHeading } from '@/ui/SkipLink';
 import RailTooltip from './RailTooltip';
 import type { NavItem, NavRowItem } from './sidebarNav';
 import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
@@ -47,7 +48,8 @@ const NavRow = ({
     renderFlyoutRow,
 }: NavRowProps) => {
         const { key, label, icon: Icon, onClick: onClickOrNull, active, kbd, badge, flyout: flyoutDef } = item;
-        const onClick = onClickOrNull ?? undefined;
+        // Chosen with the keyboard (a click without a pointer): the focus goes on to the page's heading.
+        const onClick = onClickOrNull ? (e: MouseEvent) => { onClickOrNull(); if (e.detail === 0) focusPageHeading(); } : undefined;
         if (!isOpen) {
             return (
                 <button
