@@ -1,5 +1,5 @@
-// The row recipe of SectionNav, which takes the admin rail's
-// (components/admin/dashboard/AdminRail): the current row lifted as a raised
+// The row recipe of SectionNav, which took the admin dashboard's former rail
+// (the dashboard's menu is now in the sidebar): the current row lifted as a raised
 // card (--bg-card + shadow), the others on the hover tint, 13px labels. A list
 // whose rows carry their own actions next to the row button (the locales in
 // Languages) cannot be a SectionNav, so it builds its rows from these.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ADMIN_RAIL_ORDER, ADMIN_TAB_GROUPS, ADMIN_TABS, adminRailBlockOf, adminScopeOf, adminSectionScope, buildAdminRailSections, canOpenAdminTab, fixedOrgViewOf, groupAdminTabs, isAdminSectionVisible, isAdminSectionVisibleTo, resolveAdminTab, shownAdminScope } from './adminTabs';
 import type { AdminAccess, AdminTab } from './adminTabs';
+import { ADMIN_FULL_SCREEN_PAGES, adminOpensFullScreen } from '@/authedApp/appRoutes';
 
 const access = (over: Partial<AdminAccess> = {}): AdminAccess => ({
     isCloud: true, isSelfHosted: false, tier: 'enterprise', serverOverride: false, isSuperAdmin: true, hasPermission: () => true, ...over,
@@ -265,5 +266,15 @@ describe('buildAdminRailSections', () => {
         const [org] = buildAdminRailSections([tab('security'), tab('agents')], false);
         expect(org.groups.map(g => g.id)).toEqual(['ai', 'security']);
         expect(buildAdminRailSections([], true)).toEqual([]);
+    });
+});
+
+describe('the tabs that open full screen', () => {
+    // AuthedApp routes these addresses outside the hub by the address alone (it never loads this registry).
+    it('are exactly the addresses AuthedApp keeps outside the hub', () => {
+        expect(ADMIN_TABS.filter(t => t.escapesChrome).map(t => t.id)).toEqual([...ADMIN_FULL_SCREEN_PAGES]);
+        expect(adminOpensFullScreen({ seg1: 'product-website' })).toBe(true);
+        expect(adminOpensFullScreen({ seg1: 'people' })).toBe(false);
+        expect(adminOpensFullScreen(null)).toBe(false);
     });
 });

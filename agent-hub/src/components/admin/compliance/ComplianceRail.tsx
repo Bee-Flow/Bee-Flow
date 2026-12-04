@@ -12,7 +12,7 @@
  * component is an `h-full flex flex-col` whose list is the only scrolling part,
  * or the footer scrolls away (the MeetingNotesPage rail has the same constraint).
  *
- * Row recipe = the admin dashboard rail (AdminRail): rounded-lg, px-2.5,
+ * Row recipe (taken from the admin dashboard's former rail): rounded-lg, px-2.5,
  * 13px, a secondary-ink icon; active is a raised card (`bg-card` + `shadow-sm`),
  * never an accent bar; hover is `--item-hover-bg`. Every row carries `title`
  * (the label, plus the hint on a second line when there is one),

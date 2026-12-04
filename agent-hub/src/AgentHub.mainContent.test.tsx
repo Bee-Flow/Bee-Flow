@@ -11,7 +11,7 @@
  * Every lazy page is stubbed to a probe that records its props; the hub, its
  * sidebar and the precedence between them are the real thing.
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,6 +39,16 @@ vi.mock('./pages/forms/FormsHomePage', () => ({ default: (p: any) => { seen.form
 vi.mock('./pages/PublicFormPage', () => ({ default: (p: any) => { seen.formView = p; return <div data-testid="slot-form-view" />; } }));
 vi.mock('./components/skills/SkillsPanel', () => ({ default: (p: any) => { seen.skills = p; return <div data-testid="slot-skills" />; } }));
 vi.mock('./components/agents/AgentMarketplace', () => ({ default: (p: any) => { seen.marketplace = p; return <div data-testid="slot-marketplace" />; } }));
+// The dashboard as the hub hosts it: the page, and its menu put in the sidebar's slot.
+vi.mock('./pages/AdminDashboard', async () => {
+    const { AdminMenuPortal } = await import('./components/shell/sidebar/AdminMenuSlot');
+    return {
+        default: (p: any) => {
+            seen.admin = p;
+            return <><AdminMenuPortal>{() => <nav aria-label="Admin Dashboard" />}</AdminMenuPortal><div data-testid="slot-admin" /></>;
+        },
+    };
+});
 
 const Hub = AgentHub as unknown as React.ComponentType<Record<string, unknown>>;
 
@@ -90,6 +100,23 @@ describe('AgentHub main content — which slot wins', () => {
         expect(await screen.findByTestId('slot-cowork', {}, ARRIVES)).toBeInTheDocument();
         expect(seen.cowork.initialCoworkId).toBe('cw1');
         expect(screen.queryByTestId('slot-skills')).toBeNull();
+    });
+
+    it('the admin dashboard renders in the main column, its menu in the sidebar\'s panel', async () => {
+        const cb = renderHub({ currentPage: 'admin', adminPath: { seg1: 'people', seg2: 'groups' }, showSkillsPanel: true });
+        expect(await screen.findByTestId('slot-admin', {}, ARRIVES)).toBeInTheDocument();
+        expect(screen.getByRole('main')).toContainElement(screen.getByTestId('slot-admin'));
+        expect(seen.admin.adminPath).toEqual({ seg1: 'people', seg2: 'groups' });
+        expect(within(screen.getByTestId('admin-rail')).getByRole('navigation', { name: 'Admin Dashboard' })).toBeInTheDocument();
+        expect(screen.queryByTestId('slot-skills')).toBeNull();
+        seen.admin.onBack();
+        expect(cb.onNavigate).toHaveBeenCalledWith('agents');
+    });
+
+    it('Settings outranks the admin dashboard', async () => {
+        renderHub({ currentPage: 'admin', showSettings: true });
+        expect(await screen.findByTestId('slot-settings', {}, ARRIVES)).toBeInTheDocument();
+        expect(screen.queryByTestId('slot-admin')).toBeNull();
     });
 
     it('the Skills panel shows when no page is on screen', async () => {

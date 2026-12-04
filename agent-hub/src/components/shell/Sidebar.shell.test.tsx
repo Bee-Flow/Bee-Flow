@@ -150,7 +150,8 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(sides).toHaveAttribute('data-layout', 'header');
         expect(within(sides).getByRole('button', { name: 'Studio' })).not.toHaveAttribute('aria-current');
         expect(within(sides).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-current', 'page');
-        expect(within(sides).getAllByRole('button').map(b => b.textContent)).toEqual(['Chat', 'Studio']);
+        // Changed on purpose (shell integration): a platform admin also has the Admin half (Sidebar.admin.test.tsx).
+        expect(within(sides).getAllByRole('button').map(b => b.textContent)).toEqual(['Chat', 'Studio', 'Admin']);
         // For a screen reader the menu still has its heading.
         expect(screen.getByTestId('sidebar-panel-title')).toHaveTextContent('Chat');
         expect(screen.getByTestId('sidebar-panel-title')).toHaveClass('sr-only');

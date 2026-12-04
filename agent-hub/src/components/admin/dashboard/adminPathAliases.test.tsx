@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -18,6 +18,7 @@ import { NAV_SURFACE_GATES } from '@/components/onboarding/surfaceGates';
 import EntitlementsContext, { type EntitlementsValue } from '@/components/licensing/EntitlementsContext';
 import LicenseContext from '@/components/licensing/LicenseContext';
 import AdminDashboard from '@/pages/AdminDashboard';
+import { withAdminMenuSlot } from '@/test/adminMenuSlotKit';
 import { withQueryClient } from '@/test/queryWrapper';
 import { ADMIN_PATH_ALIASES, ORG_SECTION_ALIASES, orgSectionAlias, resolveAdminPath, type ResolvedAdminPath } from './adminPathAliases';
 import { ADMIN_TABS, type AdminTab } from './adminTabs';
@@ -224,7 +225,7 @@ describe('a tab that exists but is not the viewer\'s', () => {
         render(withQueryClient(
             <EntitlementsContext.Provider value={entitlements}>
                 <LicenseContext.Provider value={license}>
-                    <AdminDashboard user={securityAdmin as never} onBack={vi.fn()} onNavigate={vi.fn()} adminPath={adminPath} />
+                    {withAdminMenuSlot(<AdminDashboard user={securityAdmin as never} onBack={vi.fn()} onNavigate={vi.fn()} adminPath={adminPath} />)}
                 </LicenseContext.Provider>
             </EntitlementsContext.Provider>,
         ));
@@ -234,7 +235,7 @@ describe('a tab that exists but is not the viewer\'s', () => {
         renderAt({ seg1: 'modules' });
         expect(screen.getByTestId('admin-access-denied-section')).toBeInTheDocument();
         expect(screen.queryByTestId('admin-tab-people')).not.toBeInTheDocument();
-        expect(screen.getByTestId('admin-rail')).toBeInTheDocument();
+        expect(within(screen.getByTestId('admin-rail')).getByTestId('admin-menu')).toBeInTheDocument();
     });
 
     it('an old address of a refused tab is refused too', () => {
