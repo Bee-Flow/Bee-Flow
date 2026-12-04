@@ -36,6 +36,7 @@ import type { TaskSetup } from './useTaskSetup';
 import CoworkModelPicker from './CoworkModelPicker';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkItem, CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
+import { Summary } from '@/ui/Summary';
 
 export interface CoworkHomeComposerProps {
     guided?: boolean;
@@ -82,7 +83,7 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
     const action = useExistingTaskAction(items, text, cowork.draft ? undefined : onAskTask);
     const submit = action.editing ? action.submit : () => go();
     return <BriefEditor review={!!cowork.draft} t={t}>
-        <form className={`${CARD} overflow-hidden flex flex-col focus-within:ring-2 focus-within:ring-[var(--focus-ring)]`} data-tour="cowork-composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <form className={`${CARD} overflow-hidden flex flex-col`} data-tour="cowork-composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <label htmlFor="cowork-brief" className="px-4 pt-4 sm:px-5 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.brief_label', 'Assignment instructions')}</label>
             <textarea
                 id="cowork-brief"
@@ -98,7 +99,7 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
             />
             <div className="grid grid-cols-[1fr_auto] items-start gap-2 border-t border-[var(--border-subtle)] px-4 py-2">
                 <details className="min-w-0" open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>
-                    <summary className="w-fit cursor-pointer py-2 text-[13px] text-[var(--text-secondary)]">{t('cowork_overview.advanced', 'Advanced')}</summary>
+                    <Summary className="py-2 text-[13px] text-[var(--text-secondary)]">{t('cowork_overview.advanced', 'Advanced')}</Summary>
                     {!atLimit && <CoworkStepPicker types={stepTypes} t={t} onPick={(label) => {
                         edit([text.trimEnd(), t('cowork_home.use_step', 'Use the {step} step.', { step: label })].filter(Boolean).join('\n'));
                         box.current?.focus();

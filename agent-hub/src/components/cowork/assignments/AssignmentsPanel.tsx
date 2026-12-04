@@ -31,6 +31,7 @@ import { APPROVALS_PATH, useWork } from '../workCounts';
 import { navigate } from '@/router/history';
 import ExampleChips from './ExampleChips';
 import { MUTED, PANEL, SECTION_HEAD } from './assignmentUi';
+import { Summary } from '@/ui/Summary';
 
 export type LibraryFilter = AssignmentFilter | 'shared';
 const NEEDS_SHOWN = 3;
@@ -140,7 +141,7 @@ function Examples({ onPick }: { onPick: (sentence: string) => void }) {
     const some = (list.data?.items.length ?? 0) > 0;
     return (
         <details key={some ? 'folded' : 'open'} open={!some} className="flex flex-col gap-2" data-testid="cowork-examples">
-            <summary className="cursor-pointer"><h2 id="cowork-examples-heading" className={`${SECTION_HEAD} inline`}>{t('assignments.examples.heading', 'Start from an example')}</h2></summary>
+            <Summary><h2 id="cowork-examples-heading" className={`${SECTION_HEAD} inline`}>{t('assignments.examples.heading', 'Start from an example')}</h2></Summary>
             <div className="mt-2"><ExampleChips onPick={onPick} /></div>
         </details>
     );

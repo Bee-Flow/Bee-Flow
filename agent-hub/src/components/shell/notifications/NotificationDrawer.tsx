@@ -61,7 +61,7 @@ export interface NotificationDrawerProps {
 }
 
 function Heading({ id, children }: { id: string; children: string }) {
-    return <h3 id={id} className="m-0 mb-1 px-3 text-[length:var(--ui-text-xs)] font-semibold uppercase tracking-wide text-[var(--ui-text-muted)]">{children}</h3>;
+    return <h3 id={id} className="m-0 mb-1 px-3 text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-muted)]">{children}</h3>;
 }
 
 function Waiting({ waiting, otherApprovals, onOpen, onApprovals }: { waiting: readonly NeedCardData[]; otherApprovals: number; onOpen: NotificationDrawerProps['onOpenAssignment']; onApprovals: () => void }) {
