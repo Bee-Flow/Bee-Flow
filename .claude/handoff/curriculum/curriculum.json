@@ -1213,7 +1213,7 @@
         {
           "id": "projects-shared-workspace",
           "title": "Run it as a project, not as four private chats",
-          "desc": "The Projects group in the sidebar and the eight tabs behind it: three roles, a shared memory pool, and what sharing a conversation does to its encryption.",
+          "desc": "Projects as a place: three roles and who may invite, team chats versus private chats, instructions and memory for Bee, and archiving versus deleting.",
           "icon": "🗂️",
           "estMinutes": 10,
           "areas": [
@@ -1223,7 +1223,7 @@
           "gate": {
             "feature": "projects"
           },
-          "learningGoal": "After this lesson you can create a project, invite a colleague as Editor or Viewer, share a conversation into it knowing exactly what that changes, and tell the project's memory pool apart from your own.",
+          "learningGoal": "After this lesson you can create a project, give it instructions for Bee, share it with a colleague as Editor or Viewer, tell a team chat from a private chat and what making it a team chat does to its encryption, and find the project's memory.",
           "stepOutline": [
             {
               "kind": "slide",
@@ -1887,16 +1887,16 @@
         },
         {
           "id": "templates-document-assembly",
-          "title": "Your house-style Word document, filled by AI",
-          "desc": "Upload a .docx with {{parameters}} to Templates, feed it meeting notes and knowledge, and let Bee Flow generate the finished document.",
+          "title": "Documents and Word templates: your files, filled by Bee",
+          "desc": "Find and change your files on the Documents page, keep versions and connected folders straight, and turn a house-style .docx with {{fields}} into a Word template Bee fills.",
           "icon": "📄",
-          "estMinutes": 9,
+          "estMinutes": 11,
           "areas": [
             "search-research",
             "knowledge"
           ],
           "gate": {},
-          "learningGoal": "After this lesson the learner can upload a .docx to Templates, read the parameters Bee Flow detected, give the fill context from meeting notes and knowledge bases, generate the finished document, and tell this apart from a notebook's AI fill.",
+          "learningGoal": "After this lesson the learner can open a file on the Documents page and let Bee change it as a new version, tell what a connected folder does with a change, upload a .docx as a Word template with {{fields}}, give it instructions and knowledge, and fill it with the form or in a chat.",
           "stepOutline": [
             {
               "kind": "slide",
