@@ -470,8 +470,11 @@ function outsideScope(toolName, args, scope) {
  * @param {boolean} [css]  the slot is the stylesheet
  */
 function findReplaceFor(args, documentId, label, css = false) {
+    // A body edit that closes another element than its snippet did would
+    // re-nest everything after it (core/documents/tagBalance.mts).
+    const refusal = css ? null : require('../core/documents/tagBalance.mts').nestingRefusal(String(args.find_text || ''), String(args.replace_text ?? ''));
     /** @param {string} text */
-    return (text) => applyFindReplace(text, {
+    return (text) => refusal ? { error: refusal } : applyFindReplace(text, {
         css,
         findText: args.find_text,
         replaceText: args.replace_text ?? '',

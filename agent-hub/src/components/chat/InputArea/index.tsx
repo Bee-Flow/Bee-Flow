@@ -12,6 +12,7 @@ import ComposerFooter from './ComposerFooter';
 import { DropOverlay, ThreadBanner } from './ComposerOverlays';
 import ComposerPills from './ComposerPills';
 import { buildComposerTools } from './composerTools';
+import { webSearchUnavailableOf } from './webSearchReason';
 import useComposerMentions, { useToolMentions, type ComposerMentions } from './useComposerMentions';
 import ExternalFilePickers from './ExternalFilePickers';
 import AddMeetingPicker from './AddMeetingPicker';
@@ -187,7 +188,7 @@ const InputArea = ({
     // useIntegrationStatus rather than fetching it a second time.
     const {
         orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey, hasImageGen, hasBrowser,
-        disableSearchOnUpload: orgDisableSearchOnUpload, searchProvider: searchProviderConfig,
+        disableSearchOnUpload: orgDisableSearchOnUpload, searchProvider: searchProviderConfig, webSearchAvailable,
     } = useComposerOrgSettings();
     // Which apps exist, which are on, and how to flip one — shared with the
     // Cowork composer so both render the same picker off the same list.
@@ -403,7 +404,7 @@ const InputArea = ({
         showKBPicker, setShowKBPicker,
         canPickSkills: canShowPills && canPickSkills, activeSkillCount, skillsOpen, setSkillsOpen,
         canPickApps, appsOpen, setAppsOpen, useProject: canShowPills && !incognito ? useProject : null,
-        canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
+        canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable: webSearchUnavailableOf(webSearchUnavailable, webSearchAvailable, t), setWebSearchEnabled,
         canBrowseWeb, browseWebEnabled, setBrowseWebEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,

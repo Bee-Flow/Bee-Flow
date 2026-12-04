@@ -31,7 +31,7 @@
  *     __beeflowDocScroll {y}              restore a scroll position after a reload
  *   frame → parent
  *     __beeflowDocReady                   the bridge is up
- *     __beeflowDocDirty {html, requestId?} the body after an edit (or a flush)
+ *     __beeflowDocDirty {html, requestId?, untouched?} the body after an edit (or a flush); untouched: nobody typed yet
  *     __beeflowDocCaret {sectionId}       the caret moved into another section (or none)
  *     __beeflowDocOutline {items}         [{index, level, text, sectionId}] h1–h3 and headingless sections
  *     __beeflowDocStats {words, pages, text}  counts, and the plain text (for comment anchors)
@@ -73,12 +73,22 @@ function bridgeWire(B) {
     var fit = B.fit;
     var setEditing = B.setEditing;
     var keyOf = B.keyOf;
+    // Whether the person has typed here. Until then the body is what the
+    // server sent, only serialised again by the browser (quotes, a closing tag
+    // it added): a report of it says `untouched`, and the editor saves nothing.
+    var touched = false;
+    /** @param {Record<string, unknown>} [extra] */
+    function reportBody(extra) {
+        var m = /** @type {Record<string, unknown>} */ ({ __beeflowDocDirty: true, html: bodyContent() });
+        if (!touched) m.untouched = true;
+        post(Object.assign(m, extra || {}));
+    }
 
     window.addEventListener('message', function (e) {
         if (e.source !== parent) return;
         var d = e && e.data;
         if (!d || typeof d !== 'object') return;
-        if (d.__beeflowDocFlush) { post({ __beeflowDocDirty: true, html: bodyContent(), requestId: d.requestId }); return; }
+        if (d.__beeflowDocFlush) { reportBody({ requestId: d.requestId }); return; }
         if (d.__beeflowDocInsert && typeof d.key === 'string' && /^[A-Za-z0-9_.-]+$/.test(d.key)) {
             setEditing(true); document.body.focus();
             if (Array.isArray(d.fields) && d.fields.length <= 100 && d.fields.every(function (/** @type {string} */ key) { return typeof key === 'string' && /^[A-Za-z0-9_.-]+$/.test(key); })) {
@@ -88,7 +98,8 @@ function bridgeWire(B) {
                 document.execCommand('insertHTML', false, '<table><thead><tr>' + fields.map(function (/** @type {string} */ key) { return '<th>' + key + '</th>'; }).join('') + '</tr></thead><tbody>' + start + '<tr>' + fields.map(function (/** @type {string} */ key) { return '<td>{{' + key + '}}</td>'; }).join('') + '</tr>' + end + '</tbody></table>');
             } else document.execCommand('insertText', false, '{{' + d.key + '}}');
             protectTokens();
-            post({ __beeflowDocDirty: true, html: bodyContent() });
+            touched = true;
+            reportBody();
             return;
         }
         if (d.__beeflowDocSection && typeof d.id === 'string') { var target = sectionEl(d.id); if (target) target.scrollIntoView({ behavior: 'smooth' }); return; }
@@ -125,12 +136,13 @@ function bridgeWire(B) {
     });
 
     document.addEventListener('input', function () {
-        post({ __beeflowDocDirty: true, html: bodyContent() });
+        touched = true;
+        reportBody();
         reportLater();
     }, true);
     // execCommand edits (paste, formatting) do not always raise 'input' in
     // every engine; a blur is the other moment the text is known to have settled.
-    document.addEventListener('blur', function () { if (B.isEditing()) post({ __beeflowDocDirty: true, html: bodyContent() }); }, true);
+    document.addEventListener('blur', function () { if (B.isEditing()) reportBody(); }, true);
     document.addEventListener('selectionchange', function () { later('caret', 150, function () { reportCaret(); reportSelection(); }); });
     document.addEventListener('keydown', function (e) {
         var key = keyOf(e);

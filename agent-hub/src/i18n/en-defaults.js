@@ -40314,6 +40314,7 @@ const EN_DEFAULTS = {
     "chat_state.model_single": "Bee picks the best model for each question. Your administrator has not set up other levels.",
     "chat_state.web_search_chip": "Web search on",
     "chat_state.web_search_chip_hint": "Search terms from this chat go to the internet. Click to turn it off.",
+    "chat_state.web_search_not_set_up": "Web search is not set up on this server",
     "chat_state.skills_chip_one": "1 skill on",
     "chat_state.skills_chip_many": "{count} skills on",
     "chat_state.skills_chip_hint": "Skills on: {names}. Change them under +.",

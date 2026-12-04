@@ -337,6 +337,16 @@ test('an edit whose snippet no longer matches REFUSES rather than clobbering a h
     assert.match(after.bodyHtml, /1\.250,00/, "the user's correction survived");
 });
 
+test('an edit that would leave an element open (</h1> became </p>) is refused and changes nothing', async () => {
+    const documentId = await seed();
+    const out = await executeDocumentTool('document_edit', {
+        documentId, slot: 'body', find_text: 'Factuur</h1>', replace_text: 'Factuur 2026</p>',
+    }, CTX);
+    assert.match(String(out.error), /nests/);
+    const after = await executeDocumentTool('document_read', { documentId }, CTX);
+    assert.strictEqual(after.bodyHtml, '<h1>Factuur</h1>\n<p>Bedrag: 1.140,00</p>');
+});
+
 test('document_edit is an AI version with the summary it was given', async () => {
     const documentId = await seed();
     store.calls = [];

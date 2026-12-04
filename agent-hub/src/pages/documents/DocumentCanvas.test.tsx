@@ -57,6 +57,17 @@ describe('DocumentCanvas', () => {
         expect(onDirty.mock.invocationCallOrder[0]).toBeLessThan(done.mock.invocationCallOrder[0]);
     });
 
+    it('a flush of a body nobody typed in resolves without reporting it as a change', async () => {
+        const { ref, onDirty, post } = await mount();
+        fromFrame({ __beeflowDocReady: true });
+        const pending = ref.current!.flush();
+        const request = post.mock.calls.map(([m]) => m as { __beeflowDocFlush?: boolean; requestId?: string }).find((m) => m.__beeflowDocFlush)!;
+        fromFrame({ __beeflowDocDirty: true, html: '<p>Same, serialised again</p>', requestId: request.requestId, untouched: true });
+        await pending;
+        fromFrame({ __beeflowDocDirty: true, html: '<p>Same</p>', untouched: true });
+        expect(onDirty).not.toHaveBeenCalled();
+    });
+
     it('reports what the frame says, and ignores a window that is not the frame', async () => {
         const onOutline = vi.fn();
         const onKey = vi.fn();

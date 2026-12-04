@@ -129,7 +129,9 @@ function useCanvasHandle(ref: React.ForwardedRef<CanvasHandle>, frame: Frame, re
 /** What each message from the frame does. */
 function dispatch(m: FrameMessage, props: DocumentCanvasProps, replies: ReturnType<typeof useReplies>, scrollY: React.MutableRefObject<number>) {
     if (m.kind === 'dirty') {
-        props.onDirty(m.html);
+        // A body nobody typed in is the server's own: saving it would only race
+        // the edit that is being shown (the assistant's), as a false conflict.
+        if (!m.untouched) props.onDirty(m.html);
         if (m.requestId) { replies.flushes.current.get(m.requestId)?.(); replies.flushes.current.delete(m.requestId); }
         return;
     }
