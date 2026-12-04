@@ -78,12 +78,13 @@ describe('the Organisation tab for a platform admin', () => {
     });
 
     // Changed on purpose (admin redesign): the folded pages of the contract's menu, the sections as their tabs.
+    // Changed on purpose: the organisation's Agents page left the dashboard (agents are built in Studio).
     it('puts the sections on the menu\'s pages, links each page to its first tab, and draws no menu of its own', async () => {
         const user = userEvent.setup();
         const { onNavigate } = renderOrgTab({ section: 'info', search: '?org=org-a', plan: entitlements(['learning_center'], ['meeting_notes']) });
         await screen.findByDisplayValue('Org A');
         expect(groupPages('Workspace')).toEqual(['Organisation', 'People', 'Projects', 'Learning Center', 'Usage & monitoring']);
-        expect(groupPages('AI & agents')).toEqual(['Agents', 'Knowledge bases', 'Chat & models', 'Meetings', 'Cowork']);
+        expect(groupPages('AI & agents')).toEqual(['Knowledge bases', 'Chat & models', 'Meetings', 'Cowork']);
         expect(groupPages('Security & access')).toEqual(['Access', 'Security', 'Privacy Shield']);
         // Org A has GitHub (the kit's availability): the page follows the organisation, not the viewer's own link.
         expect(groupPages('Connections')).toEqual(['Integrations', 'MCP', 'Nextcloud', 'Microsoft 365', 'GitHub sync']);

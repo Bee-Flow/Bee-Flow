@@ -265,7 +265,7 @@ module.exports = {
     titleKey: 'compliance.checks.aia_art50.title',
     descriptionKey: 'compliance.checks.aia_art50.desc',
     remediationKey: 'compliance.checks.aia_art50.fix',
-    remediationLink: 'admin/agents',
+    remediationLink: 'studio/agents',
     autoFixId: 'aia_art50_inject_disclosure',
 
     /**

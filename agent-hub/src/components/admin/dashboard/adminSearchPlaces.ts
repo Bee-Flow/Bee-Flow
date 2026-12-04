@@ -21,7 +21,6 @@ const PAGE_WORDS: Readonly<Record<string, readonly string[]>> = {
     access: ['access', 'toegang', 'permissions', 'rechten', 'grants', 'features', 'functies'],
     'security/guardrails': ['privacy', 'pii', 'guardrails', 'masking', 'maskeren', 'privacyschild'],
     compliance: ['gdpr', 'avg', 'audit', 'naleving'],
-    'agents/chat': ['agents', 'assistent', 'assistants'],
     'ai-config': ['providers', 'aanbieders', 'models', 'modellen', 'api key', 'sleutel', 'retrieval', 'zoeken'],
     roles: ['roles', 'rollen', 'permissions', 'rechten'],
     organisations: ['organisations', 'organisaties', 'tenants'],

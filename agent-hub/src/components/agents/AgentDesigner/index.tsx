@@ -14,7 +14,6 @@ import { BehaviorSection as BehaviorSectionJs } from "./sections/BehaviorSection
 import { IdentitySection as IdentitySectionJs } from "./sections/IdentitySection";
 import { ShareSection } from "./sections/ShareSection";
 import { ToolsSection as ToolsSectionJs } from "./sections/ToolsSection";
-import { useDesignerIntegrationAccess, type DesignerIntegrationAccess } from "./useDesignerIntegrationAccess";
 import type { DesignerSectionProps } from "./sections/sectionProps";
 import { useTranslation } from '@/hooks/useTranslation';
 import { API_BASE, authFetch } from "@/utils/helpers";
@@ -54,12 +53,8 @@ export interface AgentDesignerProps {
   initialAgentId?: string | null;
   user?: DesignerUser | null;
   onClose?: (() => void) | null;
-  /** The admin dashboard's chosen organisation: the list and the categories are asked for it only. */
-  orgId?: string | null;
-  /** The list spans organisations: show each agent's organisation. */
-  showOrgNames?: boolean;
   /**
-   * Inside a page whose frame already names it (the admin dashboard): the agent
+   * Inside a page whose frame already names it (the admin dashboard's System agents): the agent
    * list draws no title of its own, and the open agent's header keeps only its
    * actions (publish, save), not a second heading.
    */
@@ -72,8 +67,6 @@ const AgentDesigner = ({
   initialAgentId = null,
   user = null,
   onClose = null,
-  orgId = null,
-  showOrgNames = false,
   embedded,
 }: AgentDesignerProps) => {
   const { t } = useTranslation();
@@ -82,7 +75,7 @@ const AgentDesigner = ({
   const { selectedAgent, isCreating } = state;
 
   // API operations
-  const api = useAgentApi(state, { systemMode, initialAgentId, orgId });
+  const api = useAgentApi(state, { systemMode, initialAgentId });
 
   // Chat (its hooks keep running for the sections that read the state it fills)
   useAgentChat(state);
@@ -93,9 +86,6 @@ const AgentDesigner = ({
   useDesignerEffects(state);
 
   const isReadonly = isReadonlyFor(selectedAgent, user, isCreating);
-  // In the admin dashboard the Integrations section follows the agent's organisation, not the admin's own access.
-  const agentOrgId = typeof selectedAgent?.organization_id === 'string' ? selectedAgent.organization_id : null;
-  const integrationAccess = useDesignerIntegrationAccess({ systemMode, agentOrgId });
 
   const sharedProps = {
     ...state,
@@ -105,7 +95,6 @@ const AgentDesigner = ({
     checkCapability,
     toggleCapability,
     isReadonly,
-    adminOrgId: systemMode ? null : orgId,
   };
   return (
     <div className="h-full flex flex-col bg-[var(--ui-bg-surface)]">
@@ -123,7 +112,6 @@ const AgentDesigner = ({
           selectedAgentId={selectedAgent?.id}
           loading={state.loading}
           systemMode={systemMode}
-          showOrgNames={showOrgNames}
           showTitle={!embedded}
           canManage={buildsAgents(hasPermission)}
           user={user}
@@ -136,7 +124,7 @@ const AgentDesigner = ({
         {/* 2. Main Workspace (Split View) */}
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
           {selectedAgent || isCreating ? (
-            <AgentWorkspace state={state} api={api} systemMode={systemMode} isReadonly={isReadonly} sharedProps={sharedProps} integrationAccess={integrationAccess} actionsOnly={embedded} />
+            <AgentWorkspace state={state} api={api} systemMode={systemMode} isReadonly={isReadonly} sharedProps={sharedProps} actionsOnly={embedded} />
           ) : (
             <DesignerEmptyState systemMode={systemMode} onCreate={api.createNewAgent} />
           )}
@@ -204,13 +192,12 @@ function OpenAgentLabel({ avatar, name, isCreating }: { avatar: string; name: st
 }
 
 /** The open agent: its header (publish, save) and the section it is on. */
-function AgentWorkspace({ state, api, systemMode, isReadonly, sharedProps, integrationAccess, actionsOnly = false }: {
+function AgentWorkspace({ state, api, systemMode, isReadonly, sharedProps, actionsOnly = false }: {
   state: DesignerState;
   api: DesignerApi;
   systemMode: boolean;
   isReadonly: boolean;
   sharedProps: SharedProps;
-  integrationAccess: DesignerIntegrationAccess;
   /** The page frame names the page: the header holds only the actions. */
   actionsOnly?: boolean;
 }) {
@@ -240,7 +227,7 @@ function AgentWorkspace({ state, api, systemMode, isReadonly, sharedProps, integ
 
         {/* Config Content (Sidebar + Main) */}
         <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
-          <DesignerSectionNav integrationStatus={state.integrationStatus} access={integrationAccess} activeSection={activeSection} setActiveSection={setActiveSection} />
+          <DesignerSectionNav integrationStatus={state.integrationStatus} activeSection={activeSection} setActiveSection={setActiveSection} />
 
           {/* Section Content */}
           <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
@@ -258,7 +245,7 @@ function AgentWorkspace({ state, api, systemMode, isReadonly, sharedProps, integ
                 />
               )}
               {activeSection === "identity" && <IdentitySection {...sharedProps} />}
-              {activeSection === "tools" && <ToolsSection {...sharedProps} access={integrationAccess} />}
+              {activeSection === "tools" && <ToolsSection {...sharedProps} />}
               {activeSection === "behavior" && <BehaviorSection {...sharedProps} />}
               {activeSection === "share" && <ShareSection {...sharedProps} />}
             </div>

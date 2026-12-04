@@ -1,17 +1,9 @@
 // The one rule for "which catalogue integrations may this agent (or skill) be
 // given", used by the Agent Studio builder, the skill editor and the legacy
-// Agent Designer. Two modes:
-//
-//   user   the person editing gets what they can use themselves: the org's
-//          allow-list, then the login or the personal key each app runs on
-//          (the raw GET /ai/user-settings payload).
-//   admin  the admin dashboard builds the agent for the people of ONE
-//          organisation: what that organisation may use (its grant, and the
-//          app set up on this server) from its integration availability
-//          (api/queries/orgIntegrationAvailability). The admin's own logins
-//          and keys say nothing about that, so they are never read.
+// Agent Designer: the person editing gets what they can use themselves: the
+// org's allow-list, then the login or the personal key each app runs on (the
+// raw GET /ai/user-settings payload).
 
-import { integrationAvailable, type AvailabilityRead } from '@/utils/integrationAvailability';
 import { MICROSOFT_APP_IDS } from '@/utils/integrationFamilies';
 
 // `agent-search` (Web Search) is a built-in platform capability with no
@@ -65,26 +57,14 @@ const PERSONAL_CREDENTIAL: Readonly<Record<string, (s: IntegrationAvailabilitySt
 interface CatalogItem { id: string; group?: string }
 
 /**
- * How to decide. `user` (the default) reads the status argument; `unloaded`
- * says what a status that has not loaded yet means: `all` (the builder and the
- * skill editor: no gate to apply yet) or `none` (the legacy designer).
- * `admin` reads the chosen organisation's availability and ignores the status.
+ * How to decide: the status argument is read; `unloaded` says what a status
+ * that has not loaded yet means: `all` (the builder and the skill editor: no
+ * gate to apply yet) or `none` (the legacy designer).
  */
-export type AvailabilityMode =
-    | { mode: 'user'; unloaded?: 'all' | 'none' }
-    | { mode: 'admin'; availability: AvailabilityRead | null | undefined; platformAdmin: boolean };
+export interface AvailabilityMode { mode: 'user'; unloaded?: 'all' | 'none' }
 
-/**
- * Apps in PERSONAL_CREDENTIAL whose flag is the ORGANISATION's set-up, not a
- * key of the person: n8n runs on the organisation's own instance (n8n_url_org_*).
- */
-const ORG_CONFIGURED = new Set(['n8n']);
-
-/** Whether `item` needs each person's own login or key (Google, Microsoft, Nextcloud, a personal API key). */
-export function needsPersonalConnection(item: CatalogItem): boolean {
-    if (ORG_CONFIGURED.has(item.id)) return false;
-    return item.group === 'google' || item.group === 'microsoft' || item.group === 'nextcloud' || item.id in PERSONAL_CREDENTIAL;
-}
+/** The legacy designer has always read a status that has not loaded as "nothing yet". */
+export const DESIGNER_AVAILABILITY: Readonly<AvailabilityMode> = { mode: 'user', unloaded: 'none' };
 
 function microsoftAvailable(item: CatalogItem, status: IntegrationAvailabilityStatus): boolean {
     // Microsoft apps borrow the Microsoft login just like Google's. Outlook
@@ -113,23 +93,15 @@ function userAvailable(item: CatalogItem, status: IntegrationAvailabilityStatus)
     return personal ? personal(status) : true;
 }
 
-function adminAvailable(item: CatalogItem, how: Extract<AvailabilityMode, { mode: 'admin' }>): boolean {
-    if (ALWAYS_AVAILABLE.has(item.id)) return true;
-    return integrationAvailable(how.availability, item.id, { platformAdmin: how.platformAdmin }).available;
-}
-
 /**
- * The catalogue items the agent may be given. In user mode a null/undefined
- * status means "not loaded yet" (see AvailabilityMode `unloaded`); in admin
- * mode an unknown answer follows utils/integrationAvailability's fail policy
- * (open for a platform admin, closed for an organisation admin).
+ * The catalogue items the agent may be given. A null/undefined status means
+ * "not loaded yet" (see AvailabilityMode `unloaded`).
  */
 export function filterAvailableIntegrations<T extends CatalogItem>(
     catalog: T[],
     integrationStatus?: IntegrationAvailabilityStatus | null,
     how: AvailabilityMode = { mode: 'user' },
 ): T[] {
-    if (how.mode === 'admin') return catalog.filter(item => adminAvailable(item, how));
     if (!integrationStatus) return how.unloaded === 'none' ? [] : catalog;
     const status = integrationStatus;
     return catalog.filter(item => userAvailable(item, status));

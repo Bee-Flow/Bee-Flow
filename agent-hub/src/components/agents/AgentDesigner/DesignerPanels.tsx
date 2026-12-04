@@ -1,8 +1,7 @@
 // The Agent Designer's section navigation, its Knowledge section and the
 // empty state.
 import { INTEGRATION_CATALOG } from './integrations';
-import { filterAvailableIntegrations, type IntegrationAvailabilityStatus } from './integrationAvailability';
-import { USER_ACCESS, type DesignerIntegrationAccess } from './useDesignerIntegrationAccess';
+import { DESIGNER_AVAILABILITY, filterAvailableIntegrations, type IntegrationAvailabilityStatus } from './integrationAvailability';
 import { Bot } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import SectionHeader from '@/components/shared/SectionHeader';
@@ -17,20 +16,17 @@ const KnowledgePanel = KnowledgePanelJs;
 /** The integration flags of GET /ai/user-settings the designer keeps (the whole payload). */
 export type IntegrationStatus = IntegrationAvailabilityStatus & { [key: string]: unknown };
 
-/** The designer's sections, in nav order; `tools` only when there is something to decide (always in admin mode). */
+/** The designer's sections, in nav order; `tools` only when there is something to decide. */
 type DesignerSectionId = 'identity' | 'knowledge' | 'tools' | 'behavior' | 'share';
 
 /** The section list on the left. */
-export function DesignerSectionNav({ integrationStatus, access, activeSection, setActiveSection }: {
+export function DesignerSectionNav({ integrationStatus, activeSection, setActiveSection }: {
     integrationStatus: IntegrationStatus | null | undefined;
-    /** How the Integrations section decides (useDesignerIntegrationAccess); the person's own access when absent. */
-    access?: DesignerIntegrationAccess;
     activeSection: string | null;
     setActiveSection: (id: string) => void;
 }) {
     const { t } = useTranslation();
-    const how = access ?? USER_ACCESS;
-    const hasIntegrations = how.adminMode || filterAvailableIntegrations(INTEGRATION_CATALOG, integrationStatus, how.how).length > 0;
+    const hasIntegrations = filterAvailableIntegrations(INTEGRATION_CATALOG, integrationStatus, DESIGNER_AVAILABILITY).length > 0;
     const items: { id: DesignerSectionId; label: string }[] = [
         { id: 'identity', label: t('agent_designer.nav_identity', 'Identity') },
         { id: 'knowledge', label: t('agent_designer.nav_knowledge', 'Knowledge') },

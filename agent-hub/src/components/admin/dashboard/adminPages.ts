@@ -110,7 +110,7 @@ const PAGE_DESCRIPTIONS: Readonly<Record<string, { key: string; fallback: string
 /** The organisation side in menu order (by page id); a page not listed follows these in rail order. */
 const ORG_PAGE_ORDER: readonly string[] = [
     'organisation', 'people', 'organisation/projects', 'organisation/academy', 'monitoring',
-    'agents/chat', 'organisation/knowledge-bases', 'chat-models', 'organisation/meeting-notes', 'organisation/cowork',
+    'organisation/knowledge-bases', 'chat-models', 'organisation/meeting-notes', 'organisation/cowork',
     'access', 'org-security', 'security/guardrails', 'compliance',
     'org-integrations', 'org-mcp', 'organisation/nextcloud-sync', 'organisation/azure', 'organisation/github-sync',
 ];

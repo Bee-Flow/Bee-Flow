@@ -13,10 +13,10 @@ import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 import AvatarPicker from './AvatarPicker';
 
-type CategoryProps = Pick<DesignerSectionProps, 'categoryId' | 'setCategoryId' | 'agentCategories' | 'setAgentCategories' | 'adminOrgId'>;
+type CategoryProps = Pick<DesignerSectionProps, 'categoryId' | 'setCategoryId' | 'agentCategories' | 'setAgentCategories'>;
 
 /** The category select with a + to create one inline; without any categories, only the + as a quiet button. */
-function CategoryControl({ categoryId, setCategoryId, agentCategories, setAgentCategories, adminOrgId }: CategoryProps) {
+function CategoryControl({ categoryId, setCategoryId, agentCategories, setAgentCategories }: CategoryProps) {
   const { t } = useTranslation();
   const [showNewCategory, setShowNewCategory] = useLocalState(false);
   const [newCategoryName, setNewCategoryName] = useLocalState('');
@@ -24,9 +24,7 @@ function CategoryControl({ categoryId, setCategoryId, agentCategories, setAgentC
   const handleCreateCategory = async () => {
     if (!newCategoryName.trim()) return;
     try {
-      // In the admin dashboard with one organisation chosen, the category is created in it (the list shows only its categories).
       const res = await apiRequest('POST /agents/categories', {
-        query: adminOrgId ? { orgId: adminOrgId } : undefined,
         body: { name: newCategoryName.trim() },
       }).catch((err: unknown) => {
           if (err instanceof ApiError) return null;

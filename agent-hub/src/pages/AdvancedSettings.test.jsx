@@ -130,7 +130,7 @@ vi.mock('../components/admin/compliance', () => ({
             <button onClick={() => p.onNavigate('admin/compliance/frameworks?tab=calendar')}>go-calendar</button>
             <button onClick={() => p.onNavigate('admin/compliance/training', { replace: true })}>go-redirect</button>
             <button onClick={() => p.onNavigate('admin/security/guardrails')}>go-guardrails</button>
-            <button onClick={() => p.onNavigate('admin/agents')}>go-agents</button>
+            <button onClick={() => p.onNavigate('admin/monitoring/activity')}>go-agents</button>
         </div>
     ),
 }));
@@ -502,7 +502,7 @@ describe('AdvancedSettings — Compliance Center', () => {
         const onNavigate = vi.fn();
         await mount({ user: DPO, path: '/app/settings/organisation/compliance', onNavigate });
         await click(screen.getByText('go-agents'));
-        expect(onNavigate).toHaveBeenCalledWith('admin/agents');
+        expect(onNavigate).toHaveBeenCalledWith('admin/monitoring/activity');
     });
 });
 

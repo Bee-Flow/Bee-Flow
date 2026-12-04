@@ -44,6 +44,7 @@ import {
     SETTINGS_ORG_ADMIN_TARGETS,
     settingsOrgAdminTarget,
     orgSettingsAdminTarget,
+    orgSettingsStudioTarget,
     orgLicensePage,
     isOrgLicensePath,
 } from './settingsRoutes';
@@ -310,10 +311,14 @@ describe('the organisation pages moved to the admin dashboard (desktop)', () => 
         }
     });
 
-    // Changed on purpose (wave 2): Agents and Knowledge bases are dashboard rows too now.
+    // Changed on purpose (wave 2): Knowledge bases is a dashboard row too now. Changed again: Agents left the
+    // dashboard for Studio → Agents.
     it('maps every old /app/org-settings tab onto its dashboard row', () => {
         expect(orgSettingsAdminTarget('organisation')).toBe('admin/organisation/info');
-        expect(orgSettingsAdminTarget('agents')).toBe('admin/agents');
+        // The dashboard has no Agents page any more: that tab is Studio's (orgSettingsStudioTarget).
+        expect(orgSettingsAdminTarget('agents')).toBeNull();
+        expect(orgSettingsStudioTarget('agents')).toBe('studio/agents');
+        for (const seg of ['organisation', 'users', '', undefined]) expect(orgSettingsStudioTarget(seg)).toBeNull();
         expect(orgSettingsAdminTarget('knowledge-bases')).toBe('admin/organisation/knowledge-bases');
         expect(orgSettingsAdminTarget('github-sync')).toBe('admin/organisation/github-sync');
         expect(orgSettingsAdminTarget('nextcloud-sync')).toBe('admin/organisation/nextcloud-sync');

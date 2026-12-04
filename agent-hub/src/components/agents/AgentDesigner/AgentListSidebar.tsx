@@ -6,7 +6,7 @@ import { isImageAvatar, resolveAvatarSrc, pickAgentAvatar } from '@/utils/agentA
 import Spinner from '@/components/shared/Spinner';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
-import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { ROW_ACTIONS, ROW_TARGET } from '../rowTarget';
 
 export interface DesignerAgent {
@@ -15,8 +15,6 @@ export interface DesignerAgent {
     owner_id?: string;
     is_published?: boolean;
     avatar?: string | null;
-    /** The agent's organisation (GET /agents/all); null for an agent without one. */
-    organizationName?: string | null;
     [key: string]: unknown;
 }
 
@@ -27,8 +25,6 @@ export interface AgentListSidebarProps {
     selectedAgentId?: string;
     loading: boolean;
     systemMode: boolean;
-    /** The list spans organisations (all organisations in the admin dashboard): each row names its organisation. */
-    showOrgNames?: boolean;
     /** Name the list above it ("Agents"); off where the page frame already does. Default true. */
     showTitle?: boolean;
     canManage: boolean;
@@ -119,21 +115,18 @@ function AgentAvatar({ agent }: { agent: DesignerAgent }) {
 
 /**
  * One agent, drawn as ui/ListRow draws a row: the name is the real button and
- * stretches over the row, the organisation (when the list spans several) is
- * the meta line, and duplicate / delete appear on hover or focus.
+ * stretches over the row, and duplicate / delete appear on hover or focus.
  */
 function AgentRow({ agent, p }: { agent: DesignerAgent; p: AgentListSidebarProps }) {
     const { t } = useTranslation();
     const sel = p.selectedAgentId === agent.id;
     // An agent editor may not copy or delete someone else's unpublished agent.
     const locked = Boolean(p.user?.orgRole === 'agent_editor' && agent.owner_id !== p.user?.id && !agent.is_published);
-    const showOrgName = !!p.showOrgNames;
     return (
         <div
             data-agent-row={agent.id}
             className={cx(
-                'group relative flex items-center gap-3 rounded-[var(--ui-radius-md)] px-2 transition-colors',
-                showOrgName ? 'min-h-[var(--ui-height-row-2)]' : 'min-h-[var(--ui-height-row)]',
+                'group relative flex min-h-[var(--ui-height-row)] items-center gap-3 rounded-[var(--ui-radius-md)] px-2 transition-colors',
                 sel ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]',
             )}
         >
@@ -142,11 +135,6 @@ function AgentRow({ agent, p }: { agent: DesignerAgent; p: AgentListSidebarProps
                 <button type="button" onClick={() => p.onSelect(agent)} aria-current={sel ? 'true' : undefined} className={ROW_TARGET}>
                     {agent.name}
                 </button>
-                {showOrgName && (
-                    <span className={cx('truncate text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid="agent-row-org">
-                        {agent.organizationName || t('admin.sec_people_no_org', 'No organisation')}
-                    </span>
-                )}
             </div>
             {!p.systemMode && p.canManage && (
                 <div className={ROW_ACTIONS}>

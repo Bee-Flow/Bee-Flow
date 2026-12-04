@@ -18,8 +18,7 @@ const DRAFT = { draft: '1' } as const;
  * All API operations for the AgentDesigner: fetch, save, delete, duplicate, publish.
  * Accepts the state object from useAgentState.
  */
-export default function useAgentApi(state: ApiState, { systemMode, initialAgentId, orgId }: ApiOptions) {
-    const orgQuery = orgId ? { orgId } : undefined;
+export default function useAgentApi(state: ApiState, { systemMode, initialAgentId }: ApiOptions) {
     const {
         setAgents, setLoading, setComponents, setAvailableModels,
         setAvailableCollections, setModelTiers, setIntegrationStatus,
@@ -51,7 +50,7 @@ export default function useAgentApi(state: ApiState, { systemMode, initialAgentI
         try {
             const res = systemMode
                 ? await apiFetch('GET /agents/system')
-                : await apiFetch('GET /agents/all', { query: orgQuery });
+                : await apiFetch('GET /agents/all');
             const data = await res.json();
             // A refusal (a 404 for an organisation that is gone, a 403) is an error body, not a list.
             if (!res.ok || !Array.isArray(data)) { setAgents([]); return; }
@@ -145,7 +144,7 @@ export default function useAgentApi(state: ApiState, { systemMode, initialAgentI
         fetchIntegrationStatus();
         (async () => {
             try {
-                const res = await apiRequest('GET /agents/categories', { query: systemMode ? undefined : orgQuery }).catch((err: unknown) => {
+                const res = await apiRequest('GET /agents/categories').catch((err: unknown) => {
                     if (err instanceof RefusedError) return null;
                     throw err;
                 });
@@ -298,8 +297,6 @@ export default function useAgentApi(state: ApiState, { systemMode, initialAgentI
                 config,
             };
             body.categoryId = categoryId || null;
-            // A new agent belongs to the organisation the list is narrowed to, or it would vanish from it.
-            if (!selectedAgent && orgId && !systemMode) body.organizationId = orgId;
             if (selectedAgent) {
                 // The raw body: the designer sends workspaceEnabled as 1/0, wider than the route's schema type.
                 await apiRequest('PUT /agents/{id}', {

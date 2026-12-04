@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_ROUTES, matchAppRoute } from '@/authedApp/appRoutes';
 import {
     ORG_SETTINGS_ADMIN_TARGETS, ORG_USERS_TAB_TO_SECURITY, SETTINGS_ORG_ADMIN_TARGETS, USAGE_REPORT_TO_MONITORING, settingsOrgAdminTarget,
 } from '@/authedApp/settingsRoutes';
@@ -116,7 +117,7 @@ describe('the alias table', () => {
 
     // Changed on purpose (wave 2): the AI configuration and Users moves are real aliases now.
     it('keeps the segments after the matched key, the most specific key first', () => {
-        expect(resolveAdminPath({ seg1: 'chat', seg2: 'x' })).toEqual({ seg1: 'agents', seg2: 'chat', seg3: 'x' });
+        expect(resolveAdminPath({ seg1: 'system', seg2: 'x' })).toEqual({ seg1: 'agents', seg2: 'system', seg3: 'x' });
         expect(resolveAdminPath({ seg1: 'ai-config', seg2: 'webSearchInference' })).toEqual({ seg1: 'ai-config', seg2: 'retrieval', seg3: '' });
         expect(resolveAdminPath({ seg1: 'security', seg2: 'users', seg3: 'roles' })).toEqual({ seg1: 'roles', seg2: '', seg3: '' });
         expect(resolveAdminPath({ seg1: 'security', seg2: 'users', seg3: 'groups' })).toEqual({ seg1: 'people', seg2: 'groups', seg3: '' });
@@ -157,11 +158,34 @@ describe('the alias table', () => {
         ['organisation/ai-context', 'organisation/conversations'],
         ['organisation/meeting-templates', 'organisation/meeting-notes'],
         ['organisation/mcp/server', 'mcp-servers'],
-        ['chat', 'agents/chat'],
         ['system', 'agents/system'],
     ])('admin/%s opens admin/%s', (from, to) => {
         expect(resolveAdminPath(segmentsOf(`admin/${from}`))).toEqual(segmentsOf(`admin/${to}`));
         expect(landingProblem(`admin/${to}`)).toBeNull();
+    });
+});
+
+// The organisation's Agents page left the dashboard (its agents are built in Studio): its old addresses
+// forward to Studio → Agents in the route table, with replace, and for anyone (no admin gate on the way).
+describe('the addresses of the Agents page that left the dashboard', () => {
+    it.each([
+        '/app/admin/agents', '/app/admin/agents/', '/app/admin/agents/chat', '/app/admin/agents/chat/x',
+        '/app/admin/chat', '/app/admin/chat/x', '/admin/agents', '/admin/agents/chat', '/admin/chat',
+    ])('%s opens Studio → Agents', (address) => {
+        const route = matchAppRoute(address, '?org=acme');
+        expect(route).toMatchObject({ page: 'studio', redirect: '/app/studio/agents' });
+        expect(APP_ROUTES.find(r => r.page === route.page && r.redirect === route.redirect)?.access).toBeUndefined();
+    });
+
+    it('opens no dashboard page of its own any more: no alias leads there and no row is named so', () => {
+        expect(Object.hasOwn(ADMIN_PATH_ALIASES, 'chat')).toBe(false);
+        expect(tabById('agents')?.railRows?.map(row => row.section)).toEqual(['system']);
+    });
+
+    it.each(['/app/admin/agents/system', '/app/admin/system', '/admin/agents/system', '/app/admin/agents/system/x'])('%s stays the dashboard\'s System agents', (address) => {
+        expect(matchAppRoute(address)).toMatchObject({ page: 'admin', redirect: null });
+        expect(resolveAdminPath(segmentsOf(address)).seg1).toBe('agents');
+        expect(resolveAdminPath(segmentsOf(address)).seg2).toBe('system');
     });
 });
 
@@ -239,7 +263,7 @@ describe('a tab that exists but is not the viewer\'s', () => {
     });
 
     it('an old address of a refused tab is refused too', () => {
-        renderAt({ seg1: 'chat' });
+        renderAt({ seg1: 'system' });
         expect(screen.getByTestId('admin-access-denied-section')).toBeInTheDocument();
     });
 
