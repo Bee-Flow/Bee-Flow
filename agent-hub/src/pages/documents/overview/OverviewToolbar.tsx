@@ -94,12 +94,14 @@ export function TypeChips({ f, families = FAMILIES }: { f: Pick<OverviewFilters,
     const choose = (id: Family | 'all') => f.setFamily(id === 'all' ? null : id);
     return (
         <div role="group" aria-label={t('documents_overview.types', 'Type')} data-testid="overview-type-chips"
-            className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">
+            className="-m-1 flex min-w-0 scroll-pe-8 items-center gap-2 overflow-x-auto p-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">
             {ids.map((id) => {
                 const on = current === id;
                 return (
                     <button key={id} type="button" aria-pressed={on} data-testid={`overview-type-${id}`}
-                        onClick={() => choose(id)} className={chipClass(on)}>
+                        onClick={() => choose(id)} className={chipClass(on)}
+                        // Reached with Tab, the chip comes fully into sight, its end clear of the fade (scroll-pe-8).
+                        onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
                         {id !== 'all' && <FileKindMark kind={kindOfFamily(id)} small inked />}
                         {familyLabel(id, t)}
                     </button>
