@@ -4,7 +4,8 @@ import { decisionOf, liveCheckOf } from './soaThemes';
 import { useTranslation } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
 import type { DataTableContext } from '@/components/shared/DataTable';
-import { TONES } from '@/components/shared/statusTone';
+import type { Tone } from '@/components/shared/statusTone';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import ArticleRef from '../../shared/ArticleRef';
 import StatusPill from '../../shared/StatusPill';
 import type { OrgUser } from '../accessAuditLabels';
@@ -83,33 +84,41 @@ export function DecisionPill({ decision, testId }: DecisionPillProps) {
     );
 }
 
+/** A check tone's text ink as a class (statusTone's `ink` tokens). */
+export const INK: Readonly<Record<Tone, string>> = Object.freeze({
+    success: 'text-[var(--success-ink)]',
+    warning: 'text-[var(--warning-ink)]',
+    error: 'text-[var(--error-ink)]',
+    neutral: 'text-[var(--text-tertiary)]',
+});
+
 /** The live-check cell: glyph in tone + the check's short title (+ "· needs attention" when open). */
 function LiveCheckCell({ live }: { live?: LiveCheck | null }) {
     const { t } = useTranslation();
     if (!live || live.kind === 'none') {
         const words = t('compliance.soa_no_live_check_title', 'No live check covers this control');
         return (
-            <span className="text-[11px] text-[var(--text-tertiary)]" title={words} data-live="none">
+            <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)} title={words} data-live="none">
                 <span aria-hidden="true">—</span><span className="sr-only">{words}</span>
             </span>
         );
     }
     if (live.kind === 'pending') {
         return (
-            <span className="flex w-full min-w-0 items-center gap-1.5 text-[11px] text-[var(--text-tertiary)]">
-                <CircleDashed size={13} aria-hidden="true" className="shrink-0" />
+            <span className={cx('flex w-full min-w-0 items-center gap-1.5 text-[var(--ui-text-subtle)]', TEXT_SM)}>
+                <CircleDashed aria-hidden="true" className="size-3.5 shrink-0" />
                 <span className="truncate">{t('compliance.soa_not_checked', 'not yet checked')}</span>
             </span>
         );
     }
     const { check, status } = live as { check: LiveCheckCheck; status: string };
     const open = status === 'warn' || status === 'fail';
-    const tone = status === 'pass' ? 'success' : status === 'warn' ? 'warning' : status === 'fail' ? 'error' : 'neutral';
+    const tone: Tone = status === 'pass' ? 'success' : status === 'warn' ? 'warning' : status === 'fail' ? 'error' : 'neutral';
     const Glyph = status === 'pass' ? CircleCheck : status === 'warn' ? TriangleAlert : status === 'fail' ? CircleX : CircleDashed;
     const title = check.titleKey ? t(check.titleKey, check.check_id) : (check.title || check.check_id);
     return (
-        <span className="flex w-full min-w-0 items-center gap-1.5 text-[11px]" style={{ color: TONES[tone].ink }} data-status={status} title={title}>
-            <Glyph size={13} aria-hidden="true" className="shrink-0" />
+        <span className={cx('flex w-full min-w-0 items-center gap-1.5', TEXT_SM, INK[tone])} data-status={status} title={title}>
+            <Glyph aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="truncate min-w-0">{title}</span>
             {open && <span className="shrink-0">{t('compliance.soa_check_attention', '· needs attention')}</span>}
         </span>
@@ -154,20 +163,20 @@ export default function SoaTable({
                 selected={selected}
                 onClick={() => onSelect?.(c)}
                 testId={`${testId}-row-${c.ref}`}
-                className={excluded ? 'text-[var(--text-tertiary)]' : ''}
+                className={excluded ? 'text-[var(--ui-text-subtle)]' : ''}
             >
                 <TableCell column={ctx.columns[0]}><ArticleRef>{c.ref}</ArticleRef></TableCell>
                 <TableCell column={ctx.columns[1]} className="min-w-0">
-                    <div className={`truncate font-medium ${excluded ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>
+                    <div className={cx('truncate font-medium', excluded ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text)]')}>
                         {c.titleKey ? t(c.titleKey, c.ref) : c.ref}
                     </div>
                     {secondLine && (
-                        <div className="truncate text-[11px] text-[var(--text-secondary)]" title={secondLine}>{secondLine}</div>
+                        <div className={cx('truncate text-[var(--ui-text-muted)]', TEXT_SM)} title={secondLine}>{secondLine}</div>
                     )}
                 </TableCell>
                 <TableCell column={ctx.columns[2]} className="min-w-0"><LiveCheckCell live={live} /></TableCell>
                 <TableCell column={ctx.columns[3]}><DecisionPill decision={decision} /></TableCell>
-                <TableCell column={ctx.columns[4]} className="truncate text-[11px]">{owner || '—'}</TableCell>
+                <TableCell column={ctx.columns[4]} className={cx('truncate', TEXT_SM)}>{owner || '—'}</TableCell>
             </TableRow>
         );
     };
@@ -179,14 +188,14 @@ export default function SoaTable({
             <button
                 type="button"
                 onClick={() => onSelect?.(c)}
-                className="w-full min-w-0 text-left flex flex-col gap-1"
+                className={cx('w-full min-w-0 text-left flex flex-col gap-1 rounded-[var(--ui-radius-md)]', FOCUS_RING)}
                 data-testid={`${testId}-card-${c.ref}`}
             >
                 <div className="flex items-center justify-between gap-2">
                     <ArticleRef>{c.ref}</ArticleRef>
                     <DecisionPill decision={decision} />
                 </div>
-                <div className="text-xs font-medium text-[var(--text-primary)] truncate">{c.titleKey ? t(c.titleKey, c.ref) : c.ref}</div>
+                <div className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)}>{c.titleKey ? t(c.titleKey, c.ref) : c.ref}</div>
                 {live && live.kind !== 'none' && <LiveCheckCell live={live} />}
             </button>
         );
