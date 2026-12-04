@@ -35,6 +35,7 @@ vi.mock('@/utils/imageResize', async (importOriginal) => {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authFetch } from '@/utils/helpers';
 import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
+import toast from '@/components/shared/Toast';
 import { EditorChromeContext } from '../editor/EditorChromeContext';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
@@ -866,6 +867,127 @@ describe('BuilderChatPane', () => {
         await waitFor(() => expect(streamCalls().length).toBe(2));
         expect(JSON.parse(streamCalls()[0][1].body).images).toHaveLength(1);
         expect(JSON.parse(streamCalls()[1][1].body).images).toBeUndefined();
+    });
+
+    // ── A turn that is refused or cancelled before it starts ─────────
+    it('does not start a turn when the pre-turn save failed, and keeps the message and the pictures', async () => {
+        const user = userEvent.setup();
+        mockAuthFetchStreams(sseResponse([sse('done', { appId: 'app-1', finalized: true })]));
+        const toastError = vi.spyOn(toast, 'error').mockImplementation(() => undefined);
+        const flush = vi.fn().mockResolvedValue({ ok: false, error: 'This app was changed somewhere else.' });
+        const chrome = renderPane({ chrome: { flush, commitTurn: vi.fn(), markSaved: vi.fn() } });
+
+        const textarea = screen.getByLabelText('Message the AI builder');
+        pasteImages(textarea, [imageFile('mock.png')]);
+        await waitFor(() => expect(thumbs()).toHaveLength(1));
+        await user.type(textarea, 'Add a ping button');
+        fireEvent.keyDown(textarea, { key: 'Enter' });
+
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('This app was changed somewhere else.')));
+        // Nothing was sent, nothing locked, and the composer is open with what the user wrote.
+        expect(streamCalls()).toHaveLength(0);
+        expect(ctxRef.current.streamLock).toBe(false);
+        await waitFor(() => expect(textarea).toBeEnabled());
+        expect(textarea).toHaveValue('Add a ping button');
+        expect(thumbs()).toHaveLength(1);
+        expect(chrome.commitTurn).not.toHaveBeenCalled();
+        toastError.mockRestore();
+    });
+
+    it('Stop while the pre-turn save is pending cancels the start', async () => {
+        const user = userEvent.setup();
+        mockAuthFetchStreams(sseResponse([sse('done', { appId: 'app-1', finalized: true })]));
+        let finishFlush;
+        const flush = vi.fn(() => new Promise((r) => { finishFlush = r; }));
+        renderPane({ chrome: { flush, commitTurn: vi.fn(), markSaved: vi.fn() } });
+
+        const textarea = screen.getByLabelText('Message the AI builder');
+        await user.type(textarea, 'Add a ping button');
+        fireEvent.keyDown(textarea, { key: 'Enter' });
+        await waitFor(() => expect(flush).toHaveBeenCalledTimes(1));
+
+        await user.click(screen.getByLabelText('Stop'));
+        await waitFor(() => expect(textarea).toBeEnabled());
+        await act(async () => { finishFlush(); });
+
+        // The save finishing afterwards must not start the turn that was called off.
+        expect(streamCalls()).toHaveLength(0);
+        expect(ctxRef.current.streamLock).toBe(false);
+        expect(textarea).toHaveValue('Add a ping button');
+    });
+
+    it('Try again after a failed plan approval approves the same edited plan, and the plan card comes back', async () => {
+        const user = userEvent.setup();
+        mockAuthFetchStreams(
+            sseResponse([
+                sse('builder_session', { sessionId: 'bs-pr', appId: 'app-1' }),
+                sse('plan', { planId: 'pl-1', plan: { title: 'Tracker', tables: [], roles: [], datasets: [], screens: [] } }),
+                sse('done', { appId: 'app-1', awaitingPlan: true }),
+            ]),
+            sseResponse([sse('error', { message: 'raw provider text', code: 'transient_upstream' })]),
+            sseResponse([sse('done', { appId: 'app-1', finalized: true })]),
+        );
+        renderPane({ chrome: { flush: vi.fn().mockResolvedValue(), commitTurn: vi.fn(), markSaved: vi.fn() } });
+
+        await sendMessage('Build a CRM');
+        const title = await screen.findByDisplayValue('Tracker');
+        await user.clear(title);
+        await user.type(title, 'My CRM');
+        await user.click(screen.getByText('Build it'));
+
+        // The approval failed before anything was built: the card is back, edits included.
+        await user.click(await screen.findByText('Try again'));
+        await waitFor(() => expect(streamCalls().length).toBe(3));
+        const retry = JSON.parse(streamCalls()[2][1].body);
+        expect(retry.message).toBeUndefined();
+        expect(retry.plan).toEqual(expect.objectContaining({ planId: 'pl-1', action: 'approve' }));
+        expect(retry.plan.plan.title).toBe('My CRM');
+    });
+
+    it('brings the plan card back after an approval that failed before building anything', async () => {
+        const user = userEvent.setup();
+        mockAuthFetchStreams(
+            sseResponse([
+                sse('plan', { planId: 'pl-1', plan: { title: 'Tracker', tables: [], roles: [], datasets: [], screens: [] } }),
+                sse('done', { appId: 'app-1', awaitingPlan: true }),
+            ]),
+            sseResponse([sse('error', { message: 'x', code: 'internal' })]),
+        );
+        renderPane({ chrome: { flush: vi.fn().mockResolvedValue(), commitTurn: vi.fn(), markSaved: vi.fn() } });
+
+        await sendMessage('Build a CRM');
+        await user.click(await screen.findByText('Build it'));
+        await waitFor(() => expect(streamCalls().length).toBe(2));
+        await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
+        expect(await screen.findByDisplayValue('Tracker')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Build it' })).toBeInTheDocument();
+    });
+
+    it('a refusal before the stream opens keeps its meaning: a 429 shows the friendly copy and Try again', async () => {
+        const user = userEvent.setup();
+        mockAuthFetchStreams(
+            { ok: false, status: 429, statusText: 'Too Many Requests', json: async () => ({ error: 'Slow down' }) },
+            sseResponse([sse('done', { appId: 'app-1', finalized: true })]),
+        );
+        renderPane({ chrome: { flush: vi.fn().mockResolvedValue(), commitTurn: vi.fn(), markSaved: vi.fn() } });
+
+        await sendMessage('Build a thing');
+        await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
+
+        expect(screen.getByRole('alert')).toHaveTextContent(/too quickly/i);
+        await user.click(screen.getByText('Try again'));
+        await waitFor(() => expect(streamCalls().length).toBe(2));
+    });
+
+    it('a 402 before the stream opens is the plan-limit copy, not raw server text', async () => {
+        mockAuthFetchStreams({ ok: false, status: 402, json: async () => ({ error: 'limit hit', code: 'subscription_limit' }) });
+        renderPane({ chrome: { flush: vi.fn().mockResolvedValue(), commitTurn: vi.fn(), markSaved: vi.fn() } });
+
+        await sendMessage('Build a thing');
+        await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
+
+        expect(screen.getByRole('alert')).toHaveTextContent(/upgrade your plan/i);
+        expect(screen.queryByText('Try again')).not.toBeInTheDocument();
     });
 });
 

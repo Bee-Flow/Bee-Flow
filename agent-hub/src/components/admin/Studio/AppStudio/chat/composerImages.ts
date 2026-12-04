@@ -33,7 +33,7 @@ interface ImageTransfer {
 const IMAGE_MIME_ALLOWLIST = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 export const IMAGE_ACCEPT_ATTR = IMAGE_MIME_ALLOWLIST.join(',');
 export const MAX_IMAGES_PER_TURN = 4;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // All images of one turn together, decoded. The server refuses a turn above
 // this with a 400 — after the composer has already cleared them — so it is
 // checked while staging. composerImages.test.ts pins it to the server's value.

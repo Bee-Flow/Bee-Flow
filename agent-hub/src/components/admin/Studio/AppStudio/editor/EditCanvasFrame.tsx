@@ -12,7 +12,7 @@ import type { UserMenuViewer } from '../runtime/shell/UserMenu';
  * the chat pane and the inspector the expanded rail would leave the screen being built a
  * strip, while the Preview (no inspector) has the room. The viewer's own choice is not touched.
  */
-const SIDEBAR_ROOM_PX = 960;
+const SIDEBAR_ROOM_PX = 880;
 
 /** Whether the element is narrower than `limit`, followed as it resizes. */
 function useNarrowerThan(ref: RefObject<HTMLElement | null>, limit: number) {

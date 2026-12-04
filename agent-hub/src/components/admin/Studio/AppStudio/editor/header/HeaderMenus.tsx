@@ -64,10 +64,12 @@ interface ViewAsMenuProps {
     previewRole: string | null;
     previewRoleName: string | null;
     setPreviewRole: (roleKey: string | null) => void;
+    /** The Preview adds the device switch to the row, so the capsule folds away a stage earlier. */
+    previewing?: boolean;
 }
 
 /** View as role — a capsule that opens a menu. */
-export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole }: ViewAsMenuProps) {
+export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole, previewing = false }: ViewAsMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement>(null);
@@ -83,7 +85,7 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
                 aria-expanded={open}
                 title={t('app_studio.header.view_as_title', 'Preview which screens and components a role sees')}
                 data-testid="view-as-capsule"
-                className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border px-3 text-xs hover:bg-[var(--bg-tertiary)] @max-4xl/edhead:hidden"
+                className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border px-3 text-xs hover:bg-[var(--bg-tertiary)] ${previewing ? '@max-[1040px]/edhead:hidden' : '@max-4xl/edhead:hidden'}`}
                 style={{
                     borderColor: previewRole ? 'var(--accent-primary)' : 'var(--border-default)',
                     background: 'var(--bg-card)',

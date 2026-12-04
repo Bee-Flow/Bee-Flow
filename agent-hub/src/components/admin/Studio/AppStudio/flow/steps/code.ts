@@ -20,6 +20,7 @@ const entry: StepKindModule = {
         server: true,
     },
     newStep: () => ({ kind: 'code', code: STARTER, inputs: {}, resultVar: 'result' }),
+    phrase: { texts: { code: 'runs a custom script' } },
 };
 
 export default entry;

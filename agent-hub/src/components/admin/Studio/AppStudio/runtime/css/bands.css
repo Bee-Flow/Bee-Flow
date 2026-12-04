@@ -1,0 +1,123 @@
+/*
+ * App Studio runtime: the bold bands. `background: 'primary' | 'contrast'` (schema 3) on a section
+ * or a node box (styleResolver/box.ts stamps .app-band), and the page_header look 'spotlight'.
+ *
+ * A band captures two colours from the context it sits in:
+ *   --app-band-fill  its ground (the inline background of the band is this variable);
+ *   --app-band-on    the colour that reads on that ground.
+ * 'primary' is the app primary with its WCAG contrast colour (themeVars.ts bestContrast, black or
+ * white), so it reads for any primary the author picks. 'contrast' inverts the theme in force: the
+ * ground is the theme's text colour and the ink its card colour, near-black with light ink in a
+ * light theme, near-white with dark ink in a dark one, and #fff/#000 in high contrast.
+ *
+ * Everything inside then needs colours that read on the band, not on the page. The runtime paints
+ * with a closed set of variables (text, surfaces, borders, primary, accent), so the band's
+ * CHILDREN get each of them rewritten in terms of fill and ink: headings and text take the ink,
+ * a card becomes a slightly lifted surface of the band colour, a primary button turns into an ink
+ * button with the band colour as its label. The rewrite sits on the children and not on the band
+ * itself because the band reads the very variables it would rewrite (--app-primary, --text-primary):
+ * on one element that is a cycle, which CSS answers by dropping both declarations.
+ *
+ * Colours that are not variables of the theme (the fixed status hexes of success, warning, danger)
+ * keep their own colour on a band.
+ */
+
+.app-band--primary {
+    --app-band-fill: var(--app-primary);
+    --app-band-on: var(--app-primary-contrast);
+    /* On a primary ground the brand colour IS the ground: brand accents take the ink. */
+    --app-band-brand: var(--app-band-on);
+}
+
+.app-band--contrast {
+    --app-band-fill: var(--text-primary);
+    --app-band-on: var(--bg-card);
+    /* The primary pulled towards the ink: lighter on the dark band, deeper on the light one, so a
+       primary text, icon or fill keeps reading against the band in both directions. */
+    --app-band-brand: color-mix(in oklab, var(--app-primary) 68%, var(--app-band-on));
+}
+
+.app-band {
+    color: var(--app-band-on);
+}
+
+.app-band > * {
+    --text-primary: var(--app-band-on);
+    --text-secondary: color-mix(in oklab, var(--app-band-on) 84%, var(--app-band-fill));
+    --text-muted: color-mix(in oklab, var(--app-band-on) 72%, var(--app-band-fill));
+    --text-tertiary: color-mix(in oklab, var(--app-band-on) 72%, var(--app-band-fill));
+    --bg-primary: color-mix(in oklab, var(--app-band-on) 7%, var(--app-band-fill));
+    --bg-secondary: color-mix(in oklab, var(--app-band-on) 9%, var(--app-band-fill));
+    --bg-tertiary: color-mix(in oklab, var(--app-band-on) 14%, var(--app-band-fill));
+    --bg-card: color-mix(in oklab, var(--app-band-on) 9%, var(--app-band-fill));
+    --app-canvas: var(--app-band-fill);
+    --border-subtle: color-mix(in oklab, var(--app-band-on) 16%, transparent);
+    --border-default: color-mix(in oklab, var(--app-band-on) 28%, transparent);
+    --border-color: color-mix(in oklab, var(--app-band-on) 28%, transparent);
+    --app-hairline: color-mix(in oklab, var(--app-band-on) 20%, transparent);
+    --app-primary: var(--app-band-brand);
+    --app-primary-contrast: var(--app-band-fill);
+    --app-primary-soft: color-mix(in oklab, var(--app-band-on) 16%, transparent);
+    /* The call to action of a band is an ink button: the one fill that always stands out on it. */
+    --app-accent: var(--app-band-on);
+    --app-accent-contrast: var(--app-band-fill);
+    --app-accent-soft: color-mix(in oklab, var(--app-band-on) 16%, transparent);
+}
+
+/* High contrast: the borders inside a band are the full ink, as they are the full text colour there. */
+html[data-theme="high-contrast"] .app-band > * {
+    --border-subtle: var(--app-band-on);
+    --border-default: var(--app-band-on);
+    --border-color: var(--app-band-on);
+    --app-hairline: var(--app-band-on);
+}
+
+/*
+ * page_header look 'spotlight': a primary band with depth. The gradient runs from the primary to a
+ * deeper shade of it (away from white, so a light ink keeps its contrast and a dark ink stays far
+ * above AA on all but the palest primaries), with a soft glow of the ink in the far corner, away
+ * from the title.
+ */
+.app-pageheader--spotlight {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--app-radius, 8px);
+    padding: calc(12 * 4px * var(--app-space, 1)) calc(9 * 4px * var(--app-space, 1));
+    background: linear-gradient(135deg, var(--app-band-fill) 0%, color-mix(in oklab, var(--app-band-fill) 82%, black) 100%);
+}
+
+.app-pageheader--spotlight::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    right: -12%;
+    bottom: -55%;
+    width: 55%;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--app-band-on) 16%, transparent), transparent);
+    pointer-events: none;
+}
+
+.app-pageheader__display {
+    font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.app-pageheader__lede {
+    font-size: 1.125rem;
+    line-height: 1.55;
+    max-width: 42rem;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 639px) {
+    .app-pageheader--spotlight {
+        padding: calc(8 * 4px * var(--app-space, 1)) calc(5 * 4px * var(--app-space, 1));
+    }
+}

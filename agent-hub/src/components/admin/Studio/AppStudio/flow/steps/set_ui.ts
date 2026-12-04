@@ -16,6 +16,15 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_ui_steps.catalog.set_ui_blurb',
     },
     newStep: () => ({ kind: 'set_ui', nodeId: '', state: 'activeTab', value: { kind: 'static', value: '' } }),
+    phrase: {
+        texts: {
+            set_ui: 'changes what is shown on the screen',
+            set_ui_activeTab: 'switches to another tab',
+            set_ui_open: 'opens or closes a dialog',
+            set_ui_selection: 'selects rows in a table',
+        },
+        pick: (step) => (step.state === 'activeTab' || step.state === 'open' || step.state === 'selection' ? [`set_ui_${step.state}`] : null),
+    },
 };
 
 export default entry;

@@ -149,6 +149,55 @@ test('both toolsets carry the design doctrine', () => {
     assert.match(buildSystemPrompt({ toolset: 'full', catalogText: 'CATALOG' }), /panel\/gradient/, 'full: section background rhythm prescribed');
 });
 
+/**
+ * The App Studio builder made generic apps while the same model made good pages in Webpages:
+ * the extension knobs reached it only as a name and a short gloss. The full prompt names the
+ * visual vocabulary with its values, so the model knows what exists without a lookup. Every name
+ * and value it states is checked here against the spec that defines it.
+ */
+test('the full prompt names the visual vocabulary with real values; the core prompt keeps its no-CSS claim', () => {
+    const full = buildSystemPrompt({ toolset: 'full', catalogText: 'CATALOG' });
+    const groups = (name) => require(`./componentSpecs/styleKnobGroups/${name}.js`).knobs;
+    const { FONT_ROLE_FAMILIES } = require('./appFontRoles');
+    const { DESIGN_TOKEN_LIMITS } = require('./designTokens.mts');
+    assert.match(full, /AIM HIGHER THAN THE DEFAULTS/);
+    const vocab = full.split('\n').find((l) => l.startsWith('- VISUAL VOCABULARY'));
+    assert.ok(vocab, 'the vocabulary bullet');
+    const listed = (knob, values) => assert.ok(vocab.includes(`${knob} ${values.join('|')}`), `${knob} ${values.join('|')}`);
+    listed('shadow', groups('box').shadow.values);
+    listed('borderSides', groups('box').borderSides.values);
+    listed('textSize', groups('text').textSize.values.filter((v) => v !== 'auto'));
+    listed('font', groups('text').font.values);
+    listed('lineHeight', groups('text').lineHeight.values.filter((v) => v !== 'auto'));
+    listed('tracking', groups('text').tracking.values.filter((v) => v !== 'auto'));
+    listed('hover', groups('hover').hover.values.filter((v) => v !== 'none'));
+    listed('backgroundFit', groups('backdrop').backgroundFit.values);
+    listed('backgroundOverlay', groups('backdrop').backgroundOverlay.values.filter((v) => v !== 'none'));
+    listed('sticky', groups('placement').sticky.values.filter((v) => v !== 'none'));
+    assert.ok(vocab.includes(`borderWidth ${groups('box').borderWidth.min}–${groups('box').borderWidth.max}`));
+    assert.ok(vocab.includes(`opacity ${groups('box').opacity.min}–${groups('box').opacity.max}`));
+    assert.ok(vocab.includes(`marginTop/marginBottom 0–${groups('box').marginTop.max}`));
+    assert.ok(vocab.includes(`rowSpan 1–${groups('placement').rowSpan.max}`));
+    assert.ok(vocab.includes(`columns 1–${groups('grid_columns').columns.max}`));
+    assert.ok(vocab.includes(`radiusPx 0–${DESIGN_TOKEN_LIMITS.MAX_RADIUS_PX}`));
+    assert.ok(vocab.includes(`≤${DESIGN_TOKEN_LIMITS.MAX_TOKENS} named`));
+    for (const font of ['fraunces', 'clash-display', 'clash-grotesk', 'plex-mono', 'fira-code']) assert.ok(FONT_ROLE_FAMILIES[font] && vocab.includes(font), font);
+    for (const key of ['transform uppercase', 'transform', 'backgroundImage asset:<id>', 'background primary|contrast', 'spanMd/spanSm', 'alignSelf', 'customCss', 'dark {primary, accent, canvas}', 'app_update_component {id, cssClass}', 'app_inspect_catalog {extensions:[…]}']) {
+        assert.ok(vocab.includes(key), key);
+    }
+    // The three layers and the design review of a screenshot.
+    assert.match(full, /The LOOK has three layers/);
+    assert.match(full, /judge the shot as a designer: one clear focal point, a visible type scale/);
+    assert.match(full, /make one bolder move/);
+    assert.match(full, /All of it comes out of the same 8/);
+    assert.match(full, /STRUCTURE FIRST: a redesign changes the structure before the paint/);
+    assert.ok(!full.includes('STRUCTURE, NOT CSS'));
+    // The small band has neither the stylesheet nor the extension knobs: its prompt says so, as before.
+    const core = buildSystemPrompt({ toolset: 'core', catalogMode: 'filtered' });
+    assert.ok(core.includes('There is no HTML, CSS or JavaScript here'));
+    for (const word of ['VISUAL VOCABULARY', 'AIM HIGHER', 'customCss', 'cssClass', 'design_css', 'three layers']) assert.ok(!core.includes(word), word);
+});
+
 test('the screenshot loop is taught only where app_screenshot exists', () => {
     const core = buildSystemPrompt({ toolset: 'core', catalogText: 'CATALOG' });
     const full = buildSystemPrompt({ toolset: 'full', catalogText: 'CATALOG' });

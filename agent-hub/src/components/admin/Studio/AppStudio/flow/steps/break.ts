@@ -16,6 +16,7 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_flow_control.catalog.break_blurb',
     },
     newStep: () => ({ kind: 'break' }),
+    phrase: { texts: { break: 'stops repeating' } },
 };
 
 export default entry;

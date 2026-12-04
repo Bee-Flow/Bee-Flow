@@ -6,6 +6,7 @@ import './css/layout.css';
 import './css/look.css';
 import './css/motion.css';
 import './css/themeScope.css';
+import './css/bands.css';
 import './app-tokens.css';
 import { appDesignProps } from './appDesign';
 import AppSection from './AppSection';

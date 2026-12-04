@@ -58,7 +58,8 @@ test('a decorative ::before / ::after placed inside its cell is not a cell place
     ].join('\n');
     const out = [];
     checkLayoutHygiene(app([text('cmp_a')], { customCss: css }), (f) => out.push(f));
-    assert.deepEqual(out.map((f) => f.message.slice(0, 32)), ['The stylesheet rule ".u-band" set']);
+    assert.deepEqual(out.map((f) => f.message.slice(0, 31)), ['The stylesheet rule ".u-band" s']);
+    assert.match(out[0].message, /sets display/);
 });
 
 test('an empty card or container is warned; an empty form or a filled card is not', () => {

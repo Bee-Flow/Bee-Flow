@@ -22,11 +22,17 @@ interface ViewSegmentsProps {
     logicCount: number;
 }
 
-const segmentLabel = (text: string) => <span className="@max-6xl/edhead:sr-only">{text}</span>;
+// The Preview adds the device switch to the row, so its labels fold a stage
+// earlier: at the plain @6xl threshold the labelled row plus the switch no
+// longer fit and the ⋯ button dropped to a row of its own.
+const segmentLabel = (text: string, previewing: boolean) => (
+    <span className={previewing ? '@max-[1360px]/edhead:sr-only' : '@max-6xl/edhead:sr-only'}>{text}</span>
+);
 
 /** The five segments — centered. Below @6xl the words go sr-only, so the names survive. */
 export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount }: ViewSegmentsProps) {
     const { t } = useTranslation();
+    const previewing = view === 'preview';
     return (
         <div className="flex flex-1 justify-center">
             <SegmentedControl<HeaderView>
@@ -35,11 +41,11 @@ export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, l
                 value={view}
                 onChange={(next) => onSelect(next)}
                 options={[
-                    { value: 'edit', label: segmentLabel(t('app_studio.header.view_edit', 'Edit')), icon: <Pencil className="h-3 w-3" aria-hidden="true" />, disabled: isManaged || (streamLock && !editing) },
-                    { value: 'preview', label: segmentLabel(t('app_studio.header.view_preview', 'Preview')), icon: <Eye className="h-3 w-3" aria-hidden="true" /> },
-                    { value: 'data', label: segmentLabel(t('app_studio.header.view_data', 'Data')), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
-                    { value: 'logic', label: segmentLabel(t('app_studio.header.view_logic', 'Logic')), icon: <Workflow className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock },
-                    { value: 'roles', label: segmentLabel(t('app_studio.header.view_roles', 'Roles')), icon: <Shield className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
+                    { value: 'edit', label: segmentLabel(t('app_studio.header.view_edit', 'Edit'), previewing), icon: <Pencil className="h-3 w-3" aria-hidden="true" />, disabled: isManaged || (streamLock && !editing) },
+                    { value: 'preview', label: segmentLabel(t('app_studio.header.view_preview', 'Preview'), previewing), icon: <Eye className="h-3 w-3" aria-hidden="true" /> },
+                    { value: 'data', label: segmentLabel(t('app_studio.header.view_data', 'Data'), previewing), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
+                    { value: 'logic', label: segmentLabel(t('app_studio.header.view_logic', 'Logic'), previewing), icon: <Workflow className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock },
+                    { value: 'roles', label: segmentLabel(t('app_studio.header.view_roles', 'Roles'), previewing), icon: <Shield className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
                 ]}
             />
         </div>

@@ -1,8 +1,8 @@
 /**
  * App Studio runtime: the "box" knob group (server/appStudio/componentSpecs/styleKnobGroups/box.js).
  *
- * Margins, shadow, opacity, a border per side and a fill, painted on the node's grid cell by
- * applyBoxKnobs (../styleResolver/box.ts). It runs after the base box, so backgroundColor wins
+ * Margins, shadow, opacity, a border per side and a fill, painted on the node's grid cell (and,
+ * minus opacity, on a section) by applyBoxKnobs (../styleResolver/box.ts). It runs after the base box, so backgroundColor wins
  * over `background` and a border of this group replaces the `border` knob. No CSS of its own:
  * the shadow values are the semantic --app-shadow tokens, which app-tokens.css already turns
  * into rings in high contrast.
@@ -41,6 +41,9 @@ const box: StyleKnobHandler = {
         },
     },
     node: applyBoxKnobs,
+    // A section lists the knobs of this group that make sense on a band (sectionStyle.mjs; not
+    // opacity), and they translate exactly as on a node's cell.
+    section: applyBoxKnobs,
 };
 
 export default box;

@@ -133,6 +133,25 @@ test('after reading app data that asks for a change, the write the model makes w
     assert.match(ctx.messages[1].content, /waits for the user's confirmation/, 'the next call is refused too');
 });
 
+test('a round stops running tool calls once the client is gone, and still answers each unrun call', async () => {
+    const w = wrap();
+    const clientAbort = new AbortController();
+    const turn = { toolCallCount: 0, mutatingToolCalls: 0, builtThisTurn: false, reviewQuestions: null, heldChange: null, proposedPlan: null, clientGone: false };
+    // The user presses Stop while the first call is being answered.
+    const ctx = {
+        send: (type) => { if (type === 'tool_call') clientAbort.abort(); },
+        sendError() {}, draftWrap: w, messages: [], workMode: null, approvedPlanForTurn: null, writeCheckpoint: async () => {}, clientAbort,
+    };
+    const ls = { toolRefusalStreak: new Map(), escalateNextRound: false, repeatedStop: null, pendingVisionImages: [] };
+    const same = [{ key: 'admin', label: 'Admin' }, { key: 'member', label: 'Member' }];
+    const call = (id) => ({ id, function: { name: 'app_set_roles', arguments: JSON.stringify({ roles: same }) } });
+    await runRoundTools(turn, [call('t1'), call('t2'), call('t3')], ctx, ls);
+    assert.strictEqual(turn.toolCallCount, 1, 'only the call in flight ran');
+    assert.strictEqual(turn.clientGone, true);
+    assert.deepStrictEqual(ctx.messages.map((m) => m.tool_call_id), ['t1', 't2', 't3'], 'every call has its tool message');
+    assert.match(ctx.messages[2].content, /Not run/);
+});
+
 test('the held change runs on the card\'s "apply" answer, once, and is dropped otherwise', async () => {
     const w = wrap();
     const out = holdCall('app_set_roles', { roles: [{ key: 'admin' }, { key: 'member' }, { key: 'guest' }] }, w);

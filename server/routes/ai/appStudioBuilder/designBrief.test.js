@@ -84,6 +84,23 @@ test('the operator knobs: defaults, 0 = no time limit, nonsense falls back', () 
     assert.deepEqual(designBriefSettings({ STUDIO_APP_DESIGN_BRIEF_TIMEOUT_MS: 'soon', STUDIO_APP_DESIGN_BRIEF_TEMPERATURE: '9' }), { enabled: true, timeoutMs: 20000, temperature: 1 });
 });
 
+test('the request says what moves exist beyond presets, stylesheet included but never for layout, and asks for boldness that reads', () => {
+    const [system] = designBriefMessages('Track repairs.', 'presets to consider first: ember');
+    const text = system.content;
+    assert.ok(!text.includes('There is no free CSS'));
+    for (const move of ['shadows (sm, md, lg)', 'text sizes up to 4xl', 'one-sided accent bars', 'a background picture with a dim or light overlay', 'a hover reaction', 'named colour tokens', 'a small app stylesheet for finishing touches', 'never for layout']) {
+        assert.ok(text.includes(move), move);
+    }
+    assert.match(text, /HEADING FONTS \(a typeface for headings only, beside FONT\): [a-z-, ]*fraunces/);
+    assert.ok(!/HEADING FONTS[^\n]*(plex-mono|fira-code)/.test(text), 'no monospace heading font');
+    assert.match(text, /bold where it helps the reader .* never with decoration that hurts legibility/);
+    // The seed's accents no longer tell the builder to stay quiet.
+    for (let i = 0; i < 60; i++) {
+        const { accent } = designSeed(`app_${i}`);
+        assert.ok(!/nothing louder|keep the rest bare/.test(accent), accent);
+    }
+});
+
 test('the request names every preset and asks for the fixed form; the answer is capped', () => {
     const [system, user] = designBriefMessages(`Track repairs. ${'x'.repeat(5000)}`, 'presets to consider first: ember');
     for (const p of ALL_APP_DESIGN_PRESETS) assert.ok(system.content.includes(`${p.id} (`), p.id);

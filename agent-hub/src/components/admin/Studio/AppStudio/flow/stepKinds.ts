@@ -14,6 +14,7 @@ import {
 } from './stepCatalog';
 import type { ActionStep, StepMeta } from './stepCatalog';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import type { StepPhrase } from './phraseArgs';
 
 export type { ActionStep };
 
@@ -28,6 +29,8 @@ export interface StepKindModule {
     newStep: (opts: NewStepOptions) => ActionStep;
     /** What a field of this kind says and offers where the defaults of the settings panel do not fit. */
     fields?: Record<string, StepFieldDress>;
+    /** The verb phrase that completes "When clicked, it …" (see stepPhrases.ts); without one the kind's label is used. */
+    phrase?: StepPhrase;
 }
 
 /** A [translation key, English text] pair. */

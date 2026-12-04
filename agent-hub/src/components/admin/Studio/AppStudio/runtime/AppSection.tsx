@@ -10,6 +10,7 @@ import {
     sectionWidthClass,
 } from './sectionModel';
 import { sectionThemeScope } from './themeScope';
+import BackgroundImageLayer from './assets/BackgroundImageLayer';
 import './css/sections.css';
 import type { ReactNode } from 'react';
 import type { AppSection as AppSectionModel } from '../inspector/appDefinition';
@@ -27,7 +28,9 @@ import type { SectionModel } from './sectionModel';
  *   - title: a header row inside the grid; with collapsible the viewer folds the section;
  *   - maxWidth: a class that caps and centres it;
  *   - theme (schema 3): the override's theme variables on the section, and with an appearance the
- *     attribute and the ground of that appearance (themeScope.ts).
+ *     attribute and the ground of that appearance (themeScope.ts);
+ *   - style.backgroundImage (schema 3, the "backdrop" knob group): the picture as the first child
+ *     of the grid, positioned under the content (styleKnobs/backdrop.css), as on a node's cell.
  *
  * A section without those keys renders exactly the element it always did.
  */
@@ -52,10 +55,12 @@ export default function AppSection({ section, theme = null, children }: { sectio
         + (folded ? ' app-section--collapsed' : '')
         + (hidden ? ' app-section--hidden-edit' : '')
         + scoped.className;
+    const backdrop = section.style as { backgroundImage?: unknown; backgroundFit?: unknown; backgroundOverlay?: unknown } | undefined;
     const sectionStyle = scoped.className || Object.keys(scoped.style).length ? { ...scoped.style, ...style } : style;
 
     return (
         <section data-section-id={section.id} className={classes} style={sectionStyle} data-app-appearance={scoped.appearance}>
+            {backdrop?.backgroundImage ? <BackgroundImageLayer image={backdrop.backgroundImage} fit={backdrop.backgroundFit} overlay={backdrop.backgroundOverlay} /> : null}
             {title ? (
                 <header className="app-section-header">
                     {/* The disclosure pattern: the heading holds the button, never the reverse. */}

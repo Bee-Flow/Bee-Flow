@@ -1,4 +1,5 @@
 import { Hourglass } from 'lucide-react';
+import { plainText } from '../phraseArgs';
 import type { StepKindModule } from '../stepKinds';
 
 /**
@@ -19,6 +20,20 @@ const entry: StepKindModule = {
         blurbKey: `${NS}.blurb`,
     },
     newStep: () => ({ kind: 'wait', seconds: 1 }),
+    phrase: {
+        texts: {
+            wait: 'waits a moment',
+            wait_seconds: 'waits {count} seconds',
+            wait_one_second: 'waits 1 second',
+            wait_until: 'waits until a set moment',
+        },
+        pick: (step) => {
+            if (step.until !== undefined && step.until !== null) return ['wait_until'];
+            const seconds = Number(plainText(step.seconds, 9));
+            if (!Number.isFinite(seconds) || seconds < 1) return null;
+            return seconds === 1 ? ['wait_one_second'] : ['wait_seconds', { count: Math.round(seconds) }];
+        },
+    },
     fields: {
         seconds: { hint: [`${NS}.hint_seconds`, 'In the browser at most 30. When the action runs on the server, longer waits put the run on hold.'] },
         until: {

@@ -97,7 +97,7 @@ export function describeAction(
 }
 
 /** The title of the modal node with this id, anywhere in the app. */
-function findModal(definition: AppDefinition | null | undefined, modalId: string | undefined): string | null {
+export function findModal(definition: AppDefinition | null | undefined, modalId: string | undefined): string | null {
     if (!modalId) return null;
     let found: string | null = null;
     const walk = (nodes: AppNode[] | undefined): void => {

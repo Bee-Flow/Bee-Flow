@@ -16,6 +16,24 @@ export function resolveRadius(value?: string | null): string | undefined {
     return RADIUS_VALUES[value] || 'var(--app-radius)';
 }
 
+/**
+ * background 'primary' / 'contrast' (schema 3): the bold bands. The fill and the variables
+ * the band's content reads are one rule set in css/bands.css (the band captures the colours of
+ * the context it sits in, its children get colours that read on it), so the resolver only names
+ * the band. The inline fill is that captured colour, so a later inline fill (the box group's
+ * backgroundColor) still wins, as it does over every other background value.
+ */
+const BAND_CLASSES: Readonly<Record<string, string>> = Object.freeze({
+    primary: ' app-band app-band--primary',
+    contrast: ' app-band app-band--contrast',
+});
+export const BAND_FILL = 'var(--app-band-fill)';
+
+/** The band class of a background value ('' for every value that is not a band). */
+export function bandClass(value?: string | null): string {
+    return value && Object.hasOwn(BAND_CLASSES, value) ? BAND_CLASSES[value] : '';
+}
+
 export function resolveBackground(value?: string | null): string | null {
     if (value === 'surface') return 'var(--bg-card)';
     if (value === 'tint') return 'var(--app-primary-soft)';
@@ -24,6 +42,7 @@ export function resolveBackground(value?: string | null): string | null {
     // fill; its edge + elevation are added by the consumers below.
     if (value === 'panel') return 'var(--bg-card)';
     if (value === 'gradient') return SOFT_PRIMARY_GRADIENT;
+    if (bandClass(value)) return BAND_FILL;
     return null; // 'none' / absent / unknown (an older def paints nothing)
 }
 
@@ -61,7 +80,7 @@ export function resolveBorder(value?: string | null): string | null {
 function applyBackground(value: string | null | undefined, style: InlineStyle): string | null {
     const background = resolveBackground(value);
     if (background) style.background = background;
-    if (value === 'panel' || value === 'gradient') {
+    if (value === 'panel' || value === 'gradient' || bandClass(value)) {
         if (value === 'panel') style.boxShadow = 'var(--app-shadow-1, none)';
         if (style.borderRadius === undefined) style.borderRadius = 'var(--app-radius)';
     }
@@ -87,7 +106,16 @@ export function applyNodeBox(s: StyleKnobs, style: InlineStyle): string {
     const border = resolveBorder(s.border);
     if (border) style.border = border;
 
-    return background === 'var(--bg-card)' ? ' app-surface' : '';
+    return (background === 'var(--bg-card)' ? ' app-surface' : '') + bandOf(s);
+}
+
+/**
+ * The band class of a style, unless the box group's backgroundColor paints over the band:
+ * then the content keeps the theme colours that belong to that fill.
+ */
+function bandOf(s: StyleKnobs): string {
+    const fill = (s as { backgroundColor?: unknown }).backgroundColor;
+    return fill === undefined || fill === null ? bandClass(s.background) : '';
 }
 
 /**
@@ -106,7 +134,7 @@ export function applySectionBox(s: StyleKnobs, style: InlineStyle): string {
         style.background = background;
         style.borderRadius = 'var(--app-radius)';
     }
-    if (s.background !== 'panel') return '';
+    if (s.background !== 'panel') return bandOf(s);
     style.boxShadow = 'var(--app-shadow-1, none)';
     return ' app-surface';
 }
