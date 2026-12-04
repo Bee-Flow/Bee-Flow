@@ -1,10 +1,12 @@
-import { Loader2, ShieldCheck, X } from 'lucide-react';
+import { ShieldCheck, X } from 'lucide-react';
 import { normalizePermissions } from './permissionCopy';
 import type { ModulePermission } from './permissionCopy';
 import PermissionList from './PermissionList';
 import { useTranslation } from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
-import Button from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 
 interface PermissionConsentDialogProps {
     module?: { id?: string; name?: string } | null;
@@ -41,14 +43,12 @@ export default function PermissionConsentDialog({ module, permissions, mode = 'i
             zIndex={60}
             title={
                 <span className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[var(--text-secondary)]" aria-hidden="true" />
+                    <ShieldCheck className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     {title}
                 </span>
             }
             headerActions={
-                <button onClick={onCancel} disabled={busy} className="p-1 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('modules.cancel')}>
-                    <X className="w-4 h-4 text-[var(--text-muted)]" />
-                </button>
+                <IconButton icon={X} size="sm" label={t('modules.cancel')} onClick={onCancel} disabled={busy} />
             }
             footer={
                 <>
@@ -56,18 +56,20 @@ export default function PermissionConsentDialog({ module, permissions, mode = 'i
                         {t('modules.cancel')}
                     </Button>
                     <Button
+                        variant="primary"
+                        icon={ShieldCheck}
+                        busy={busy}
                         onClick={() => onAccept(perms.map((p: ModulePermission) => p.id))}
-                        disabled={busy || perms.length === 0}
+                        disabled={perms.length === 0}
                         data-testid="consent-accept"
                     >
-                        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                         {t('modules.consent_accept')}
                     </Button>
                 </>
             }
         >
             <div className="space-y-3">
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                     {t('modules.consent_body')}
                 </p>
                 <div className="max-h-72 overflow-y-auto pr-1">

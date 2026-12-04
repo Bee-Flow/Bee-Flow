@@ -67,7 +67,7 @@ describe('PermissionConsentDialog', () => {
         render(
             <PermissionConsentDialog module={MODULE} permissions={['db']} onAccept={onAccept} onCancel={onCancel} />,
         );
-        await user.click(screen.getByText('Cancel'));
+        await user.click(screen.getByText('Cancel', { selector: 'button' }));
         expect(onCancel).toHaveBeenCalled();
         expect(onAccept).not.toHaveBeenCalled();
     });
