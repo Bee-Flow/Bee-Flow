@@ -150,9 +150,9 @@ export default function LookEditor({ navSlot = null, titled }: LookEditorProps) 
 
     return (
         <div className="flex h-full">
-            {wide && navSlot && createPortal(<LookSectionNav sections={navSections} activeId={activeSectionId} onJump={jumpTo} orientation="vertical" />, navSlot)}
+            {wide && navSlot && createPortal(<LookSectionNav sections={navSections} activeId={activeSectionId} onJump={jumpTo} orientation="vertical" inset />, navSlot)}
             {wide && !navSlot && (
-                <div className="w-44 shrink-0 overflow-y-auto border-r border-[var(--ui-border)] py-2">
+                <div className="w-44 shrink-0 overflow-y-auto border-r border-[var(--ui-border)] py-2 pr-2">
                     <LookSectionNav sections={navSections} activeId={activeSectionId} onJump={jumpTo} orientation="vertical" />
                 </div>
             )}

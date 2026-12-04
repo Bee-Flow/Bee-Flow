@@ -22,12 +22,13 @@ export default function LookPreviewToolbar({ activeId, onChange, onReload, surfa
     const openLabel = t('appearance.look_preview_toolbar_open_preview_in_new_tab', 'Open preview in new tab');
     return (
         <div className="flex items-center gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-2">
-            <div className="min-w-0 overflow-x-auto">
+            <div className="min-w-0">
                 <SegmentedControl
                     label={t('appearance.look_preview_toolbar_preview_surface', 'Preview surface')}
                     options={PREVIEW_SURFACES.map(({ id, label, icon }) => ({ id, label, icon }))}
                     value={activeId}
                     onChange={onChange}
+                    iconOnly
                 />
             </div>
 

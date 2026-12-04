@@ -16,9 +16,11 @@ interface Props {
     activeId: string;
     onJump: (id: string) => void;
     orientation?: 'vertical' | 'horizontal';
+    /** Vertical only: indent the rows as sub-rows of "Look" in the Appearance sidebar. */
+    inset?: boolean;
 }
 
-export default function LookSectionNav({ sections, activeId, onJump, orientation = 'vertical' }: Props) {
+export default function LookSectionNav({ sections, activeId, onJump, orientation = 'vertical', inset = false }: Props) {
     const { t } = useTranslation();
     const isVertical = orientation === 'vertical';
     return (
@@ -37,7 +39,7 @@ export default function LookSectionNav({ sections, activeId, onJump, orientation
                                 aria-current={active ? 'true' : undefined}
                                 className={cx(
                                     'block w-full rounded-[var(--ui-radius-md)] text-left transition-colors',
-                                    isVertical ? cx('py-1.5 pl-9 pr-3', TEXT_MD) : cx('px-2.5 py-1', TEXT_SM),
+                                    isVertical ? cx('py-1.5 pr-3', inset ? 'pl-9' : 'pl-3', TEXT_MD) : cx('px-2.5 py-1', TEXT_SM),
                                     active ? cx(ROW_ACTIVE, 'font-medium text-[var(--ui-text)]') : cx(ROW_IDLE, 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'),
                                     FOCUS_RING,
                                 )}
