@@ -4,20 +4,20 @@ title: Organisation settings
 
 # Organisation settings
 
-The organisation's settings are rows of the admin dashboard, in the block of your organisation (URL `/app/admin/organisation/<row>`; people, access and compliance have their own rows). They used to sit under Settings; the old addresses forward here.
+The organisation's settings are pages and tabs on the **Organisation** side of Admin (URL `/app/admin/organisation/<tab>`; people, access and compliance have their own pages). They used to sit under Settings; the old addresses forward here.
 
-| Group | Rows |
-|-------|------|
-| **Workspace** | Organisation info, Licence & usage, People, Projects, Learning Center, Usage & monitoring |
-| **AI & agents** | Agents, Knowledge bases, Models, Conversations, Memory, Meeting notes |
-| **Security & access** | Preferred sign-in method, Access, Privacy Shield, Encryption, MCP client access, Compliance |
-| **Connections** | Integration status, MCP servers, Nextcloud, Microsoft 365, GitHub sync, Automations |
+| Heading | Pages (tabs) |
+|---------|--------------|
+| **Workspace** | Organisation (Organisation info, Licence & usage), People, Projects, Learning Center, Usage & monitoring |
+| **AI & agents** | Knowledge bases, Chat & models (Models, Conversations, Memory), Meetings, Cowork |
+| **Security & access** | Access, Security (Preferred sign-in method, Encryption), Privacy Shield, Compliance |
+| **Connections** | Integrations (Integration status, Folders from OneDrive and Nextcloud, Automations), MCP (MCP servers, MCP client access), Nextcloud, Microsoft 365, GitHub sync |
 
-A row only shows when it applies to the organisation: Nextcloud for an organisation bound to a Nextcloud, Microsoft 365 when Microsoft is set up on the server, Meeting notes, Projects and Automations when the organisation has them. The sections below describe them.
+A page or tab only shows when it applies to the organisation: Nextcloud for an organisation bound to a Nextcloud, Microsoft 365 when Microsoft is set up on the server, Meetings, Projects and Automations when the organisation has them. The organisation's agents are built in **Studio → Agents**, not in Admin. The sections below describe them.
 
 ## Overview
 
-Path: **Admin dashboard → Workspace → Organisation info**. The org's basic info: name, logo, primary contact email, default language, default timezone.
+Path: **Admin → Organisation → Organisation info**. The org's basic info: name, logo, primary contact email, default language, default timezone.
 
 ![Organisation settings overview](../img/screenshots/admin/organisation-settings/)
 
@@ -60,7 +60,7 @@ Org-wide rules for what users can do in Studio:
 
 ## Licence & usage
 
-Path: **Admin dashboard → Workspace → Licence & usage**, on Bee Flow Cloud. On a self-hosted server this row is not there: the licence is the whole server's, under **Admin dashboard → Whole server → Licence & features → Server licence**.
+Path: **Admin → Organisation → Licence & usage**, on Bee Flow Cloud. On a self-hosted server this tab is not there: the licence is the whole server's, under **Admin → Licence & features → Server licence**.
 
 | Field | Notes |
 |-------|-------|
@@ -72,12 +72,12 @@ Path: **Admin dashboard → Workspace → Licence & usage**, on Bee Flow Cloud. 
 | Refresh now | Manual re-check button. |
 
 How much AI your organisation uses, where it goes and who uses it is under
-**Admin dashboard → Workspace → Usage & monitoring**; the Adoption row there is described in
+**Admin → Usage & monitoring**; the Adoption tab there is described in
 [Usage & adoption](usage-and-adoption.md).
 
 ## Privacy
 
-Path: **Admin dashboard → Security & access → Privacy Shield**. Org-level Privacy Shield settings (the same JSONB record described in [Privacy Shield](../features/privacy-shield.md)).
+Path: **Admin → Privacy Shield**. Org-level Privacy Shield settings (the same JSONB record described in [Privacy Shield](../features/privacy-shield.md)).
 
 | Field | Notes |
 |-------|-------|
@@ -90,11 +90,11 @@ Path: **Admin dashboard → Security & access → Privacy Shield**. Org-level Pr
 
 ## Preferred sign-in method
 
-Path: **Admin dashboard → Security & access → Preferred sign-in method**. How you would like the members of the organisation to sign in: a username and password, Google or Microsoft, out of the methods this server offers (a method it does not offer says why). It is a preference, not a lock: nothing reads it when someone signs in, the other sign-in methods of the server keep working, and you can change it at any time. An organisation bound to a Nextcloud signs in through its Nextcloud and has no choice to make here.
+Path: **Admin → Security → Preferred sign-in method**. How you would like the members of the organisation to sign in: a username and password, Google or Microsoft, out of the methods this server offers (a method it does not offer says why). It is a preference, not a lock: nothing reads it when someone signs in, the other sign-in methods of the server keep working, and you can change it at any time. An organisation bound to a Nextcloud signs in through its Nextcloud and has no choice to make here.
 
 The same page holds who may join through single sign-on: the **Allowed domains** (self-hosted), the e-mail domains that link a newcomer to this organisation, and **Let people from your domains in straight away**, which lets someone from those domains join at once in the default groups instead of waiting as pending.
 
-The sign-in providers themselves (the Google, Microsoft and Nextcloud apps) are set up once for the whole server, under **Admin dashboard → Whole server → Sign-in & SSO**.
+The sign-in providers themselves (the Google, Microsoft and Nextcloud apps) are set up once for the whole server, under **Admin → Sign-in & SSO**.
 
 ## SSO (Enterprise+)
 
@@ -118,16 +118,16 @@ See [Audit & compliance](audit-and-compliance.md) for the data model.
 ## Voice (Enterprise+)
 
 Voice chat has no provider picker of its own. Speech-to-text and text-to-speech run on
-Voxtral with the Mistral API key from **Admin dashboard → Whole server → AI configuration → Providers**; an ElevenLabs key entered
+Voxtral with the Mistral API key from **Admin → AI configuration → Providers**; an ElevenLabs key entered
 there is the text-to-speech fallback. See [Voice](../features/voice.md#provider-routing).
 
 ## Integrations (other than NC)
 
-**Admin dashboard → Security & access → Access → Grants** grants each integration your subscription includes to the whole organisation or to a group (grant-only: a user has an integration when All members or any of their groups has it). **Admin dashboard → Connections → Integration status** configures the integrations themselves; for an organisation bound to Nextcloud it holds the [Nextcloud integrations panel](nc-integrations.md), which works differently (org-wide switches with per-group exceptions).
+**Admin → Access → Who gets it** grants each integration your subscription includes to the whole organisation or to a group (grant-only: a user has an integration when All members or any of their groups has it). **Admin → Integrations → Integration status** configures the integrations themselves; for an organisation bound to Nextcloud it holds the [Nextcloud integrations panel](nc-integrations.md), which works differently (org-wide switches with per-group exceptions).
 
 ## Memory
 
-Path: **Admin dashboard → AI & agents → Memory**.
+Path: **Admin → Chat & models → Memory**.
 
 | Field | Notes |
 |-------|-------|
@@ -141,7 +141,7 @@ How long memories are kept is not set here: retention lives in the compliance se
 
 ## Images to AI in automations
 
-**Admin dashboard → Connections → Automations**, the switch **Images to AI in automations**, next to reusing answers between runs. One switch, **off by default**, that only an admin of the organisation can change.
+**Admin → Integrations → Automations**, the switch **Images to AI in automations**, next to reusing answers between runs. One switch, **off by default**, that only an admin of the organisation can change.
 
 | Setting | What it does |
 |---------|--------------|

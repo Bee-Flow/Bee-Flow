@@ -33,7 +33,7 @@ than expected never empties a list: the previous copy stays, and the error shows
 page. A download with less than 70% of the entries the stored copy holds is refused too, unless
 a platform admin forces it with **Refresh now**. A list that is still empty is retried every hour,
 so an organisation that switches the integration on has its lists within the hour. A platform
-admin sees each list's last refresh, number of entries and last error under Admin dashboard →
+admin sees each list's last refresh, number of entries and last error under Admin →
 Platform services → **Sanctions lists**, with **Refresh now** (which requests a refresh; when
 another server replica is refreshing already, that one finishes it).
 

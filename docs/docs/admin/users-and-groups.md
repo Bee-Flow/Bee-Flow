@@ -4,11 +4,11 @@ title: "Users & groups"
 
 # Users & groups
 
-People are managed under **Admin dashboard → Workspace → People**, with the tabs **Users**, **Invitations**, **Groups** and **Organisation roles**. An organisation admin sees their own organisation; a platform admin sees the organisation chosen at the top of the dashboard (with none chosen, every organisation's users). Adding, editing and deleting needs the Manage Users permission or the organisation admin role.
+People are managed under **Admin → People**, with the tabs **Users**, **Invitations**, **Groups** and **Organisation roles**. An organisation admin sees their own organisation; a platform admin sees the organisation chosen at the top of Admin (with none chosen, every organisation's users). Adding, editing and deleting needs the Manage Users permission or the organisation admin role.
 
-The server-wide lists are rows of their own in the whole-server block, for a platform admin: **Organisations**, **Roles & permissions** and **Nextcloud instances**. The organisation's own details are **Admin dashboard → Workspace → Organisation info**.
+The server-wide lists are pages of their own on the **Server** side of Admin, for a platform admin: **Organisations**, **Roles & permissions** and **Nextcloud instances**. The organisation's own details are **Admin → Organisation → Organisation info**.
 
-What a user or group may *use* (features, beta features, integrations) is not set on these screens: that is **Admin dashboard → Security & access → Access → Grants**, see [Beta features](beta-features.md). The Nextcloud integrations have their own panel, see [Nextcloud integrations](nc-integrations.md).
+What a user or group may *use* (features, beta features, integrations) is not set on these screens: that is **Admin → Access → Who gets it**, see [Beta features](beta-features.md). The Nextcloud integrations have their own panel, see [Nextcloud integrations](nc-integrations.md).
 
 ## User management panel
 
@@ -29,14 +29,14 @@ Deleting or demoting the last org admin of an organisation that still has other 
 
 ### For a platform admin
 
-The whole-server rows, and what the Groups tab adds for a platform admin:
+The Server pages, and what the Groups tab adds for a platform admin:
 
-| Row or tab | What it offers |
+| Page or tab | What it offers |
 |-----|----------------|
 | **Organisations** | Add, edit and delete organisations; remove an organisation's Nextcloud association. |
 | **Nextcloud instances** | Every organisation connected to a Nextcloud instance: its Nextcloud URL, instance ID and when it was connected, with **Health** (the connector health page) and **Remove Nextcloud association**. Removing it revokes that connector's tenant key so it can no longer authenticate; the organisation itself is kept. |
 | **Groups** (tab of People) | Add, edit and delete groups (name, organisation or none for a global group, description, permissions, assigned roles, allowed agent types, and on a self-hosted server an AI budget per member per month). |
-| **Roles & permissions** | Role templates with their permissions (add, edit, delete), and the list of permissions roles and groups can carry (read-only). |
+| **Roles & permissions** | Role templates with their permissions (add, edit, delete) on the **Server roles** tab, and the list of permissions roles and groups can carry (read-only) on the **Permissions** tab. |
 
 ## Organisation admins: the tabs of People
 
@@ -47,7 +47,7 @@ The whole-server rows, and what the Groups tab adds for a platform admin:
 | **Groups** | Create and delete groups, add and remove members, and per group: description, a role all members inherit, allowed tiers, [image limits](#image-limits) per member and, on a self-hosted server, an AI budget per member. |
 | **Organisation roles** | What each organisation role may do (Organisation Admin, Data Protection Officer, ISMS Internal Auditor, Agent Admin, Agent Editor, Member). Open a role to see its permissions; an org admin can switch the ones the organisation decides (such as Notebooks, the Studio sections, Approvals and Forms) on or off for that role. The rest of what a role is stays fixed by the install. |
 
-Who joins through single sign-on is set on **Admin dashboard → Security & access → Preferred sign-in method**: **Let people from your domains in straight away** adds matching users at once, in the default groups; off, they are added as pending and wait for approval on the Users tab.
+Who joins through single sign-on is set on **Admin → Security → Preferred sign-in method**: **Let people from your domains in straight away** adds matching users at once, in the default groups; off, they are added as pending and wait for approval on the Users tab.
 
 Which users match: a Microsoft account by the organisation's verified tenant. Any account, also an existing one without an organisation, by a domain on a self-hosted server's allowed-domain list. A Google account, only when it is created, by the domain of the organisation's contact e-mail once an organisation admin signs in with a verified address on that domain (or a platform admin set the contact e-mail); an existing account is not added by the contact e-mail domain on a later sign-in: invite it. A domain that two organisations use adds nobody, and a public mail domain (such as gmail.com) never matches. The contact e-mail cannot be set to a domain another organisation already uses.
 
@@ -64,12 +64,12 @@ Pending invitations are listed with who invited them and when they expire, each 
 
 Groups are how access is handed out:
 
-- capabilities granted to a group in **Admin dashboard → Security & access → Access → Grants** (a user gets everything granted to All members plus everything granted to any of their groups);
+- capabilities granted to a group in **Admin → Access → Who gets it** (a user gets everything granted to All members plus everything granted to any of their groups);
 - per-group exceptions for the [Nextcloud integrations](nc-integrations.md);
 - agents shared with a group;
 - the permissions, roles, allowed agent types, budgets and image limits set on the group itself.
 
-A group comes from one of three places: made in Bee Flow, mirrored from Nextcloud by the [Nextcloud sync](#nextcloud-sync), or synced from Microsoft Entra ID (**Admin dashboard → Connections → Microsoft 365**). Synced groups are marked **Managed** on the Groups tab and are changed by syncing, not by hand.
+A group comes from one of three places: made in Bee Flow, mirrored from Nextcloud by the [Nextcloud sync](#nextcloud-sync), or synced from Microsoft Entra ID (**Admin → Microsoft 365**). Synced groups are marked **Managed** on the Groups tab and are changed by syncing, not by hand.
 
 ## Image limits
 
@@ -98,7 +98,7 @@ The image limits are separate from the per-minute guard on image requests (`IMAG
 
 ## Nextcloud sync
 
-Path: **Admin dashboard → Connections → Nextcloud**, for organisations bound to a Nextcloud instance (and for super-admins). It decides which Nextcloud users get a Bee Flow account.
+Path: **Admin → Nextcloud**, for organisations bound to a Nextcloud instance (and for super-admins). It decides which Nextcloud users get a Bee Flow account.
 
 | Mode | Behaviour |
 |------|-----------|
@@ -119,7 +119,7 @@ User and group changes arrive as events from Nextcloud through the connector (se
 
 ## Signup settings
 
-On Bee Flow Cloud, a super-admin controls who can sign up under **Admin dashboard → Whole server → Subscriptions → Access**:
+On Bee Flow Cloud, a super-admin controls who can sign up under **Admin → Subscriptions → Sign-ups**:
 
 | Setting | Effect |
 |---------|--------|
@@ -136,7 +136,7 @@ The `ALLOW_SIGNUPS=false` environment variable overrides these toggles and hides
 
 ## Waitlist
 
-If waitlist mode is on, new registrations appear in the **Waitlist queue** under Admin dashboard → Whole server → Subscriptions → Access, with their signup date. **Approve** lets them in, **Reject** turns them away.
+If waitlist mode is on, new registrations appear in the **Waitlist queue** under Admin → Subscriptions → Sign-ups, with their signup date. **Approve** lets them in, **Reject** turns them away.
 
 ## Seat limits
 
@@ -148,6 +148,6 @@ A user record holds the username, display name, first and last name, email, an o
 
 ## Right to erasure (GDPR)
 
-**Delete** on a user (Admin dashboard → Workspace → People) is the erasure: after the confirmation it removes the account and the user's data in one go, and it cannot be undone. Datatables the user had shared pass to the org admin of the organisation whose account is oldest, rather than being deleted, because they are the organisation's records. If a step fails, the account stays and the delete can simply be repeated.
+**Delete** on a user (Admin → People) is the erasure: after the confirmation it removes the account and the user's data in one go, and it cannot be undone. Datatables the user had shared pass to the org admin of the organisation whose account is oldest, rather than being deleted, because they are the organisation's records. If a step fails, the account stays and the delete can simply be repeated.
 
 An account mirrored from Nextcloud whose Nextcloud user is deleted is only deactivated by the sync; erase it here.

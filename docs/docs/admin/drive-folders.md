@@ -4,7 +4,7 @@ title: Folders from OneDrive and Nextcloud
 
 # Folders from OneDrive and Nextcloud
 
-Path: **Admin dashboard → Connections → Folders from OneDrive and Nextcloud** (Dutch: *Mappen uit
+Path: **Admin → Integrations → Folders from OneDrive and Nextcloud** (Dutch: *Mappen uit
 OneDrive en Nextcloud*). Organisation admins set it for their own organisation.
 
 People see folders from OneDrive and Nextcloud in Bee Flow, live: every listing and every opened
@@ -25,7 +25,7 @@ locations you add, and their own folders if you allow it.
   there (see below). Lowering it to *Read only* takes effect at once, for every folder.
 
 The switch needs the provider itself first: a Nextcloud bound to the organisation (Admin
-dashboard → Connections → Nextcloud), or Microsoft 365 set up for OneDrive. The card says so and
+→ Nextcloud), or Microsoft 365 set up for OneDrive. The card says so and
 keeps its switch off until it is.
 
 ## Adding a shared location

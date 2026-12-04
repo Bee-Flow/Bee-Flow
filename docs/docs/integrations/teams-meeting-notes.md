@@ -19,13 +19,13 @@ and who turns speech into text**, and marks the source your organisation uses.
 1. **Teams records the meeting.** Someone presses record in Teams, or Bee Flow sets the meeting to
    record automatically when that setting is on. When transcription is allowed in Teams, Teams
    makes a transcript along with the recording. No bot joins the call.
-2. **The text is made in one of two ways**, set under **Where the text comes from** (Admin
-   dashboard, AI & agents, Meeting notes, Microsoft Teams; members have the same setting under
+2. **The text is made in one of two ways**, set under **Where the text comes from** (Admin,
+   Meetings, Microsoft Teams; members have the same setting under
    Settings, Preferences, and the organisation's choice wins):
 
    | | Bee Flow transcribes the recording (default) | The Teams transcript |
    |---|---|---|
-   | Who makes the text | Bee Flow, with the transcription service chosen under Admin dashboard, Platform services, Transcription | Microsoft Teams, during the meeting |
+   | Who makes the text | Bee Flow, with the transcription service chosen under Admin, Platform services, Transcription | Microsoft Teams, during the meeting |
    | Transcription cost in Bee Flow | Yes | None |
    | Speakers | Bee Flow's own speaker recognition, anchored on the calendar attendees | The names Teams knows |
    | Audio in the note | Yes | No |
@@ -75,7 +75,7 @@ under **What a member needs**, and **Who is ready** says per member what is stil
 | Needed | Detail |
 |---|---|
 | A plan with Meeting Notes | The licence must include the `meeting_notes` feature (see [Licensing](../licensing/tiers.md)), and the Meeting Notes module must be switched on. |
-| Meeting Notes access | Every member has it, unless the organisation admin limited Meeting Notes to certain groups under Admin dashboard, Access. Then the member must be in one of those groups. |
+| Meeting Notes access | Every member has it, unless the organisation admin limited Meeting Notes to certain groups under Admin, Access. Then the member must be in one of those groups. |
 | No admin role | Any member with that access can use it. Only setting it up needs an organisation admin. |
 
 **In Microsoft 365**
@@ -121,8 +121,8 @@ the approval link for Microsoft under option A, the switch and the test under op
 
 | Role | Where | Does |
 |---|---|---|
-| Bee Flow platform administrator | Admin, Security, SSO, Microsoft | Enters the app registration (client ID, secret, tenant), tests it, and for option B links the organisation to its Microsoft tenant |
-| Organisation admin in Bee Flow | Admin dashboard, Connections, Microsoft 365, under **Teams meeting notes setup**; the settings under Admin dashboard, AI & agents, Meeting notes | Reads what a member needs, makes the approval (admin consent) link, tests, sees which members are ready, switches option B on, and sets automatic import for everyone |
+| Bee Flow platform administrator | Admin, Sign-in & SSO, Microsoft; the link to the tenant under Admin, Microsoft 365 (**Directory sync binding**) | Enters the app registration (client ID, secret, tenant), tests it, and for option B links the organisation to its Microsoft tenant |
+| Organisation admin in Bee Flow | Admin, Microsoft 365, under **Teams meeting notes setup**; the settings under Admin, Meetings | Reads what a member needs, makes the approval (admin consent) link, tests, sees which members are ready, switches option B on, and sets automatic import for everyone |
 | Microsoft Entra administrator | Microsoft Entra admin center | Adds the permissions to the app registration and grants admin consent |
 | Microsoft Teams administrator | Teams admin center or Teams PowerShell | Allows recording and transcription, the transcript API switches and, for option B, the application access policy |
 | Each organiser | Settings, Connections; Settings, Preferences; Meeting Notes, Upcoming | Connects Microsoft 365 (option A), tests the connection, picks which meetings to import |
@@ -133,8 +133,8 @@ Meeting Notes.
 
 ## What to ask your administrators
 
-For an organisation admin who has no rights in Microsoft Entra or Teams. Run the tests in Admin dashboard,
-Connections, Microsoft 365 first: every check that fails names who can fix it. Then send each
+For an organisation admin who has no rights in Microsoft Entra or Teams. Run the tests in Admin, Microsoft 365
+first: every check that fails names who can fix it. Then send each
 administrator the part below that the tests point to.
 
 You need two values. The **Application (client) ID** of the Bee Flow app registration: the platform
@@ -193,10 +193,10 @@ Administrator.
    - Sign-in: `https://your-host/auth/callback/microsoft`
    - Connecting Microsoft 365, and the admin consent link: `https://your-host/api/integrations/microsoft/callback`
 
-   The setup guide in Admin dashboard, Connections, Microsoft 365 shows both addresses as your
+   The setup guide in Admin, Microsoft 365 shows both addresses as your
    server builds them.
 3. Under **Certificates & secrets**, create a client secret. Copy its **Value**, not the Secret ID.
-4. In Bee Flow, a platform administrator opens **Admin, Security, SSO, Microsoft** and fills in the
+4. In Bee Flow, a platform administrator opens **Admin, Sign-in & SSO, Microsoft** and fills in the
    **Application (client) ID**, the client secret value and the **Directory (tenant) ID**. Leave
    the tenant empty (or `common`) for a multi-tenant app, or use `organizations`. `consumers` does
    not work for Teams: recordings need work or school accounts. Bee Flow keeps these values in its
@@ -244,7 +244,7 @@ Two ways:
 
 - In the Entra admin center, under **API permissions** of the app registration (or **Enterprise
   apps**, **Permissions**), select **Grant admin consent**.
-- In Bee Flow, an organisation admin opens **Admin dashboard, Connections, Microsoft 365** and, in
+- In Bee Flow, an organisation admin opens **Admin, Microsoft 365** and, in
   the card **Members connect their own account**, makes the **approval link for Microsoft** (the
   admin consent link). They open it themselves when they hold one of the roles above,
   or copy it and send it to someone who does. The link uses Microsoft's
@@ -306,9 +306,9 @@ Both API switches can also be set with
    are away and uses only the stored connection.
 2. Under **Settings, Preferences**, in the Microsoft Teams Meeting Notes section, **Test my
    connection** runs the member checks below. The section shows once Microsoft 365 is connected.
-   Organisation admins have the same test in Admin dashboard, Connections, Microsoft 365.
+   Organisation admins have the same test in Admin, Microsoft 365.
 3. Automatic import is off by default. Members switch it on under Settings, Preferences;
-   organisation admins can set it for everyone under Admin dashboard, AI & agents, Meeting notes,
+   organisation admins can set it for everyone under Admin, Meetings,
    in the Microsoft Teams settings.
    With it off, only the meetings a member imports by hand or marks for recording in the Upcoming
    tab are imported.
@@ -370,8 +370,7 @@ An app token is issued for one Microsoft tenant, so Bee Flow must know which ten
 organisation. It takes this only from sources that a platform administrator set up and that
 Microsoft verified; an organisation admin cannot type a tenant in:
 
-- the **Directory sync binding** under Admin, Security, SSO, Microsoft (organisation ID and tenant
-  ID), or
+- the **Directory sync binding** under Admin, Microsoft 365 (organisation ID and tenant ID), or
 - on a server with exactly one organisation: the configured Directory (tenant) ID, when it is a
   tenant ID rather than `common` or `organizations`.
 
@@ -381,7 +380,7 @@ one, option B is not available.
 
 ### 4. Switch it on
 
-In **Admin dashboard, Connections, Microsoft 365**, under Teams meeting notes setup, the card
+In **Admin, Microsoft 365**, under Teams meeting notes setup, the card
 **Organisation-wide import: nobody has to connect** shows whether option B can be switched on and,
 when it cannot, why and who fixes it. There the organisation admin switches it on and chooses who it covers: all
 members with Meeting Notes, or selected members (ticked in a list of the organisation's members).
@@ -443,10 +442,10 @@ registrations) from the platform test.
 
 | Test | Where | Who |
 |---|---|---|
-| App registration | Admin, Security, SSO, Microsoft, test button | Platform administrator |
-| Member connection | Settings, Preferences, **Test my connection** (also in Admin dashboard, Connections, Microsoft 365) | Every member with Meeting Notes |
-| Organisation checks and who is ready | Admin dashboard, Connections, Microsoft 365, Teams meeting notes setup, **Who is ready** | Organisation admin |
-| Organisation-wide import | Admin dashboard, Connections, Microsoft 365, the organisation-wide import card, **Test organisation-wide import** | Organisation admin |
+| App registration | Admin, Sign-in & SSO, Microsoft, test button | Platform administrator |
+| Member connection | Settings, Preferences, **Test my connection** (also in Admin, Microsoft 365) | Every member with Meeting Notes |
+| Organisation checks and who is ready | Admin, Microsoft 365, Teams meeting notes setup, **Who is ready** | Organisation admin |
+| Organisation-wide import | Admin, Microsoft 365, the organisation-wide import card, **Test organisation-wide import** | Organisation admin |
 
 Each check shows a status (passed, failed, needs attention, skipped, could not be tested), a
 sentence, what to do and who can do it. A check whose prerequisite did not pass is **skipped**;
@@ -473,7 +472,7 @@ organisation-wide import. Otherwise it names the first thing to fix:
 
 | Ready column | What to do |
 |---|---|
-| Needs Meeting Notes access | Give the member access under Admin dashboard, Access |
+| Needs Meeting Notes access | Give the member access under Admin, Access |
 | Has not connected Microsoft 365 | The member connects under Settings, Connections, or the organisation covers them with option B |
 | Must reconnect Microsoft 365 | The connection expired: the member reconnects |
 | Must connect Microsoft 365 again | The connection was revoked: the member connects again |
@@ -516,7 +515,7 @@ usual one.
 | `entra_error_no_code` | A Microsoft error without a code | Platform administrator | Check the server log |
 | `entra_unreachable` | Bee Flow could not reach Microsoft's sign-in service | Platform administrator | Let the server reach `login.microsoftonline.com` over HTTPS |
 | `manual_check` | Redirect URIs cannot be read from Microsoft | Platform administrator | Check that both listed addresses are registered |
-| `app_not_configured` | No app registration in Bee Flow (or none for this tenant) | Platform administrator | Fill in Admin, Security, SSO, Microsoft |
+| `app_not_configured` | No app registration in Bee Flow (or none for this tenant) | Platform administrator | Fill in Admin, Sign-in & SSO, Microsoft |
 
 ### Member connection and permissions
 
@@ -530,7 +529,7 @@ usual one.
 | `no_stored_connection` | Only connected through sign-in; automatic import needs a stored connection | The member | Connect Microsoft 365 under Settings, Connections |
 | `stored_connection_missing_scopes` | The stored connection lacks permissions (named in the result) | The member | Reconnect and accept |
 | `stored_connection_expired` | The stored connection has expired | The member | Reconnect |
-| `auto_import_off` | Automatic import is off | The member, or the organisation admin when it is off for everyone | Switch it on in Settings, Preferences (or Admin dashboard, Connections, Microsoft 365) |
+| `auto_import_off` | Automatic import is off | The member, or the organisation admin when it is off for everyone | Switch it on in Settings, Preferences (or Admin, Microsoft 365) |
 | `auto_import_skipped` | The last automatic import run skipped the account; the result names the reason (see below) | Depends on the reason | See the skip reasons below |
 
 ### Calendar and meetings

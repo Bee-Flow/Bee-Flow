@@ -4,13 +4,13 @@ title: Limits & Self-host
 
 # Limits & Self-host
 
-The runtime caps and self-hosting routing decisions of the whole server. Each is set where it belongs in **Admin dashboard → Whole server → AI configuration**:
+The runtime caps and self-hosting routing decisions of the whole server. Each is set where it belongs in **Admin → AI configuration**:
 
 - How many tool-call rounds a chat turn may consume: **Direct chat**.
 - In-process (local) or remote (search-service) knowledge-base storage: **Search & retrieval**.
 - The in-process CPU cross-encoder reranker: **Search & retrieval**.
 
-The **Setup status** row of AI configuration is read-only: it shows what the server runs with now (embedding model, web-search provider, KB provider, CPU reranker, the tool-round cap) and links each line to the row that sets it.
+The **Setup status** tab of AI configuration is read-only: it shows what the server runs with now (embedding model, web-search provider, KB provider, CPU reranker, the tool-round cap) and links each line to the tab that sets it.
 
 ## Tool calls per chat turn
 
@@ -70,7 +70,7 @@ Disabling this toggle skips step 2 entirely; useful when you have a faster exter
 
 ## Setup status
 
-**Admin dashboard → Whole server → AI configuration → Setup status** rolls up these indicators:
+**Admin → AI configuration → Setup status** rolls up these indicators:
 
 | Row | Source | Click target |
 |---|---|---|

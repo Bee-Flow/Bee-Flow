@@ -112,9 +112,9 @@ Three ways:
 
 ## How org admins control access
 
-In **Admin dashboard → Security & access → Access → Grants** and **Admin dashboard → Connections → Integration status** an org admin can:
+In **Admin → Access → Who gets it** and **Admin → Integrations → Integration status** an org admin can:
 
-- Grant an integration to the whole organisation or to a group (**Admin dashboard → Security & access → Access → Grants**)
+- Grant an integration to the whole organisation or to a group (**Admin → Access → Who gets it**)
 - For the Nextcloud integrations: switch each one on or off org-wide and disable it for specific Nextcloud groups (**Integration settings**)
 
 Users can only narrow their own Nextcloud access, never re-enable what the organisation switched off.

@@ -22,8 +22,8 @@ The **Adoption** report answers four questions about your organisation:
 - what your organisation built in Studio, who built it, and how much it is used;
 - how adoption differs per group and per person.
 
-Path: **Admin dashboard → Workspace → Usage & monitoring → Adoption**. It is a report tab next to Overview,
-Feedback and Terminations.
+Path: **Admin → Usage & monitoring → Adoption**. It is a report tab next to Overview,
+Spend, Feedback, Activity and Terminations.
 
 ## Who can see it
 
