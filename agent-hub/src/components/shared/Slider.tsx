@@ -1,4 +1,5 @@
-import React from 'react';
+import type React from 'react';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { RANGE_INPUT } from './adminUi';
 
 /**
@@ -38,14 +39,14 @@ function formatValue(value: number, step: number, suffix: string, valueFormatter
 function SliderHeader({ id, label, hint }: Pick<SliderProps, 'id' | 'label' | 'hint'>) {
     if (label == null && hint == null) return null;
     return (
-        <div className="flex items-baseline justify-between gap-3 mb-2">
+        <div className="mb-2 flex items-baseline justify-between gap-3">
             {label != null && (
-                <label htmlFor={id} className="text-sm font-medium text-[var(--text-primary)]">
+                <label htmlFor={id} className={cx(TEXT_MD, 'font-medium text-[var(--ui-text)]')}>
                     {label}
                 </label>
             )}
             {hint != null && (
-                <span className="text-[11px] text-[var(--text-tertiary)]">{hint}</span>
+                <span className={cx(TEXT_SM, 'text-[var(--ui-text-muted)]')}>{hint}</span>
             )}
         </div>
     );
@@ -89,7 +90,7 @@ export default function Slider({
                 />
                 {showValue && (
                     <span
-                        className="text-xs font-mono tabular-nums px-2 py-1 rounded-md min-w-[3.5rem] text-center bg-[var(--bg-tertiary)] text-[var(--text-secondary)]"
+                        className={cx(TEXT_XS, 'min-w-[3.5rem] rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-2 py-1 text-center font-mono tabular-nums text-[var(--ui-text-muted)]')}
                     >
                         {display}
                     </span>

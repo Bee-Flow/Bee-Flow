@@ -1,10 +1,13 @@
-import React, { useId } from 'react';
+import type React from 'react';
+import { useId } from 'react';
 import { AlertCircle } from 'lucide-react';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * FormField — label + caption + control + optional error/hint wrapper.
  * Replaces the "tiny `<h3>` label + caption + child" pattern repeated across
- * admin settings panels.
+ * admin settings panels. Type on the kit's scale: label 14 medium, caption,
+ * hint and error 13.
  */
 
 export interface FormFieldProps {
@@ -37,11 +40,11 @@ export default function FormField({
     return (
         <div className={className}>
             {(label != null || trailing != null) && (
-                <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                <div className="mb-1.5 flex items-baseline justify-between gap-3">
                     {label != null ? (
                         <label
                             htmlFor={labelId}
-                            className="text-sm font-medium text-[var(--text-primary)]"
+                            className={cx(TEXT_MD, 'font-medium text-[var(--ui-text)]')}
                         >
                             {label}
                         </label>
@@ -50,16 +53,16 @@ export default function FormField({
                 </div>
             )}
             {description != null && (
-                <p className="text-xs text-[var(--text-muted)] mb-2">{description}</p>
+                <p className={cx(TEXT_SM, 'mb-2 text-[var(--ui-text-muted)]')}>{description}</p>
             )}
             {children}
             {error != null ? (
-                <p className="text-xs mt-1.5 inline-flex items-center gap-1.5" style={{ color: 'var(--danger, #ef4444)' }}>
-                    <AlertCircle className="w-3 h-3 shrink-0" />
+                <p className={cx(TEXT_SM, 'mt-1.5 inline-flex items-center gap-1.5 text-[var(--ui-danger)]')}>
+                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                     {error}
                 </p>
             ) : hint != null ? (
-                <p className="text-xs mt-1.5 text-[var(--text-muted)]">{hint}</p>
+                <p className={cx(TEXT_SM, 'mt-1.5 text-[var(--ui-text-muted)]')}>{hint}</p>
             ) : null}
         </div>
     );
