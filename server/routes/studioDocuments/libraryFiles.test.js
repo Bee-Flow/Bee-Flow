@@ -275,6 +275,15 @@ test('New: an empty Word file and the chat it opens in, in the list at once; lef
     assert.equal(await kit.files.getFile(id, 'ann'), null, 'the empty file is gone');
 });
 
+test('New: an empty file opened again from Documents (Bewerken) is the person\'s, and leaving its first chat keeps it', async () => {
+    await kit.pg.query('CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT)');
+    const made = await call('POST', '/files/new', { body: { kind: 'word', name: 'Naamloos document 7', sheetName: 'Blad1' } });
+    const id = made.body.document.id;
+    assert.equal((await call('POST', `/${id}/file/chat`, { body: {} })).status, 200);
+    assert.deepEqual((await call('POST', '/files/new/abandon', { body: { documentId: id } })).body, { removed: false });
+    assert.ok(await kit.files.getFile(id, 'ann'), 'the file stays');
+});
+
 async function uploadVersion(id, bytes, type, fileName, user = 'ann') {
     const form = new FormData();
     form.append('file', new Blob([bytes], { type }), fileName);

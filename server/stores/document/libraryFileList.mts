@@ -120,6 +120,15 @@ export function makeFileList(deps: LibraryFileDeps) {
         await markCopy(documentId, ownerId, `${BLANK}${conversationId}`);
     }
 
+    /**
+     * The person did something with their new, empty file (opened it in another chat, moved it, shared it): it is theirs
+     * from now on, and leaving its first chat no longer removes it. A change or a new name does the same
+     * (libraryFileWrites finishWrite).
+     */
+    async function keepBlank(documentId: string, ownerId: string): Promise<void> {
+        await deps.rawGetAll(`UPDATE studio_documents SET copy_of = NULL WHERE id = $1 AND user_id = $2 AND copy_of LIKE '${BLANK}%' RETURNING id`, [documentId, ownerId]);
+    }
+
     /** The owner's empty files nobody changed whose chat has no message of theirs: left, so they go. */
     async function untouchedBlanks(ownerId: string): Promise<Array<{ documentId: string; conversationId: string }>> {
         const rows = await deps.rawGetAll(`SELECT d.id, d.copy_of FROM studio_documents d
@@ -136,5 +145,5 @@ export function makeFileList(deps: LibraryFileDeps) {
         return done.length > 0;
     }
 
-    return { decorateList, sealedTitleMatches, markCopy, holdBlank, untouchedBlanks, archiveBlank };
+    return { decorateList, sealedTitleMatches, markCopy, holdBlank, keepBlank, untouchedBlanks, archiveBlank };
 }

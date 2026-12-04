@@ -7,7 +7,8 @@
  *                     the list at once, as the chat says (stores/document/libraryFileList.mts holdBlank).
  *   abandonBlankFile  its person left the chat without a word: the untouched file goes, and the empty chat with it.
  *
- * Nothing is left behind: an empty file nobody changed or renamed whose chat got no message of its person goes when
+ * Nothing is left behind: an empty file its person did nothing with (no change, new name, move, share or other chat)
+ * whose chat got no message of theirs goes when
  * they leave that chat, or else at their next new file. A file whose chat holds a message of its person is
  * never removed here (they may be waiting for Bee), and a changed one is an ordinary file.
  */

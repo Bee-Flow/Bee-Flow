@@ -626,7 +626,7 @@ async function fileDocument(documentId, context, filing) {
         if (FILING_KEYS.every(k => JSON.stringify(current[k]) === JSON.stringify(next[k]))) return current;
         if (locked.asMember) throw failure('Only the owner of this document can change its type, sharing, folder or categories', 403, 'document_owner_only');
         if (next.folderId) await assertFolder(next.folderId, current.userId);
-        const { rows } = await client.query('UPDATE studio_documents SET folder_id = $2, categories = $3 WHERE id = $1 RETURNING *',
+        const { rows } = await client.query(`UPDATE studio_documents SET folder_id = $2, categories = $3, copy_of = CASE WHEN copy_of LIKE 'blank:%' THEN NULL ELSE copy_of END WHERE id = $1 RETURNING *`,
             [documentId, next.folderId, JSON.stringify(next.categories)]);
         return mapRow(rows[0]);
     });
