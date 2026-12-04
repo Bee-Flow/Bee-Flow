@@ -27,7 +27,7 @@ const DATA = require(path.join(__dirname, 'data', 'learn-content-2026-10-nl.json
  * knows nothing about the data file; pinning the data's hash here makes every data change a change to this
  * file. The test fails until it is updated.
  */
-const DATA_SHA256 = 'd86c53a1e2c088e288c6c0055af7bcb7951645eefbbc04b0ca4fea7ca76dab9e';
+const DATA_SHA256 = '568ae88134e135b0554f36a4af39ccb8cd2157122d4b3d27b6c213373eadfef3';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

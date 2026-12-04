@@ -253,7 +253,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.project-created.owned.label",
                 "labelFallback": "A project you own exists",
                 "hintKey": "learn.check.project-created.owned.hint",
-                "hintFallback": "Open Projects in the sidebar, click New project, give it a name and click Create project — the project you create is yours. The instructions you type in Project settings are stored inside the project, where this check cannot look.",
+                "hintFallback": "Open Projects in the sidebar, click New project, give it a name and click Create project — the project you create is yours. The instructions you type are stored inside the project, where this check cannot look.",
                 "endpoint": "/api/projects",
                 "expect": {
                     "kind": "rows"
@@ -324,7 +324,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.notebook-with-source.exists.label",
                 "labelFallback": "A notebook of your own exists",
                 "hintKey": "learn.check.notebook-with-source.exists.hint",
-                "hintFallback": "Click New notebook on the Notebooks page and give it a name.",
+                "hintFallback": "On the Documents page click New, choose Notebook under Start empty and give it a name.",
                 "endpoint": "/api/notebooks",
                 "expect": {
                     "kind": "rows",
@@ -356,7 +356,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.template-uploaded.exists.label",
                 "labelFallback": "A Word template of your own is in the list",
                 "hintKey": "learn.check.template-uploaded.exists.hint",
-                "hintFallback": "Upload a .docx from the Templates page — the list only ever shows templates you uploaded yourself. The parameter chips are detected inside the file, which this check cannot read.",
+                "hintFallback": "Upload a .docx from Documents → Templates → New template → A Word file — the list only ever shows templates you uploaded yourself. The fields are found inside the file, which this check cannot read.",
                 "endpoint": "/api/templates",
                 "expect": {
                     "kind": "rows",

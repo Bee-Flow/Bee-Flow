@@ -1,105 +1,152 @@
 {
   "id": "templates-document-assembly",
   "icon": "📄",
-  "estMinutes": 9,
-  "title": "Your house-style Word document, filled by AI",
-  "desc": "Upload a .docx with {{parameters}} to Templates, feed it meeting notes and knowledge, and let Bee Flow generate the finished document.",
+  "estMinutes": 11,
+  "title": "Documents and Word templates: your files, filled by Bee",
+  "desc": "Find and change your files on the Documents page, keep versions and connected folders straight, and turn a house-style .docx with {{fields}} into a Word template Bee fills.",
   "gate": {},
-  "learningGoal": "After this lesson the learner can upload a .docx to Templates, read the parameters Bee Flow detected, give the fill context from meeting notes and knowledge bases, generate the finished document, and tell this apart from a notebook's AI fill.",
+  "learningGoal": "After this lesson the learner can open a file on the Documents page and let Bee change it as a new version, tell what a connected folder does with a change, upload a .docx as a Word template with {{fields}}, give it instructions and knowledge, and fill it with the form or in a chat.",
   "steps": [
     {
       "type": "slide",
       "id": "why",
       "icon": "🧭",
       "title": "The letter is always the same, the facts never are",
-      "bodyMd": "Van Dijk Groep sends the same quote letter every week. The letterhead, the payment clause and the numbering never change. The customer, the delivery date and the price change every single time — and every week someone copies last week's letter and edits it, which is how last week's customer name ends up in this week's quote.\n\n**Templates** in the left sidebar is built for exactly that document. The page is headed **\"Word Templates\"** and says what it wants: *\"Upload .docx templates with {{parameters}} for AI to fill\"*.\n\nThis is document assembly, not research. The chapters before this one found and checked the facts. This one gets them into the document your customer actually receives."
+      "bodyMd": "Van Dijk Groep sends the same quote letter every week. The letterhead, the payment clause and the numbering never change. The customer, the delivery date and the price change every single time — and every week someone copies last week's letter and edits it, which is how last week's customer name ends up in this week's quote.\n\n**Documents** in the left sidebar is where those files live, and its second tab, **Templates**, is built for exactly that letter: upload the .docx once with named blanks in it, and every quote after that is filled in rather than copied.\n\nThis is document assembly, not research. The chapters before this one found and checked the facts. This one gets them into the files your customer actually receives — starting with how Documents handles a file at all."
+    },
+    {
+      "type": "slide",
+      "id": "documents",
+      "icon": "🗄️",
+      "title": "A file opens on the right, and Bee changes it as a new version",
+      "bodyMd": "On the left of **Documents** you pick a place: **All**, **Mine**, **Shared with me**, **In projects**, then your folders, categories, connected **Locations** and the **Archive**. **New** offers **Upload a file** (Word, Excel, PowerPoint, PDF or a picture, kept exactly as the file you had), **From a template**, **New folder**, or **Start empty** as Word, Excel, PowerPoint, PDF or Notebook.\n\nClick a file and it opens **on the right**; it does not download. **Edit** there — *\"Let Bee change something or ask a question about it\"* — opens a regular chat with the file beside it. Ask for a change and it becomes the **next version** in Documents. A file you may only read says **Read only**, and a change becomes your own copy.\n\nEarlier versions stay: *Version 2 of 3*, with **Restore this version**. Upload a file whose name already exists and Bee Flow asks *\"A new version of … or a separate file?\"*"
+    },
+    {
+      "type": "slide",
+      "id": "locations",
+      "icon": "🔗",
+      "title": "Connected folders: the file stays where it lives",
+      "bodyMd": "Some files should not move into Bee Flow at all: the project folder in OneDrive or Nextcloud that the whole office already works in. Under **Locations**, **Connect a folder** asks *\"Where is the folder?\"* — your own drive, a folder shared with you, or a shared location — and then which access:\n\n- **Read only** — you open and search the files here, and a change Bee makes stays as a version in Bee Flow. The line reads *\"Read only: changes stay in Bee Flow\"*.\n- **Read and write** — *\"Bee saves the changes you ask for back to the file\"* in OneDrive or Nextcloud. A file someone changed in the drive in the meantime is never overwritten.\n\n**Disconnect** in the folder's menu only removes the link: *nothing changes in* the drive itself. The option only appears once an administrator has switched on folders from OneDrive or Nextcloud."
+    },
+    {
+      "type": "quiz",
+      "id": "q-versions",
+      "icon": "❓",
+      "question": "Bart opens last month's price list on the Documents page, clicks Edit and asks Bee to raise every price by 3%. What happens to the file?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "The changed list becomes the next version of the same file in Documents; the old prices stay as an earlier version he can restore.",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Bee writes the new prices into a separate file next to the old one, so the list now appears twice.",
+          "correct": false,
+          "feedback": "Only a file you may not change ends up as your own copy. Bart's own file gets a new version instead, and the version history keeps the old one."
+        },
+        {
+          "id": "c",
+          "label": "The old prices are overwritten for good; to go back he would have to retype them.",
+          "correct": false,
+          "feedback": "Nothing is lost: each change is a version, and Restore this version brings back an earlier one."
+        },
+        {
+          "id": "d",
+          "label": "Nothing, until he downloads the file, edits it in Excel and uploads it again.",
+          "correct": false,
+          "feedback": "That detour is what Edit replaces. The chat it opens has the file beside it, and a change Bee makes lands in Documents directly."
+        }
+      ],
+      "explanation": "In Documents a change is a version, not a copy: Edit opens a chat with the file, a change becomes the next version, and Version … of … with Restore this version takes you back. Only a read-only file becomes your own copy, and in a read-and-write connected folder the change goes back to the drive."
     },
     {
       "type": "slide",
       "id": "anatomy",
       "icon": "🧱",
-      "title": "Two halves: your layout, and the blanks",
-      "bodyMd": "A template is one ordinary Word file, plus named blanks.\n\n- **The .docx brings the layout** — letterhead, fonts, tables, the small print your lawyer wrote. Bee Flow never redesigns it.\n- **The blanks bring the facts.** A blank is written `{{klantnaam}}`, or with a hint for the assistant: `{{klantnaam: naam zoals die op de offerte moet staan}}`. The first colon splits the name from the description, and the description shows up on the parameter chip.\n\nUse the same name twice in the letter and it is still one parameter — it is listed once, and you answer it once.\n\nNames are yours to choose. Short, obvious, in the language you think in: `klantnaam`, `leverdatum`, `bedrag_excl_btw`."
+      "title": "Two halves: your layout, and the fields",
+      "bodyMd": "A Word template is one ordinary .docx, plus named fields typed into it.\n\n- **The .docx brings the layout** — letterhead, fonts, tables, the small print your lawyer wrote. Bee Flow fills the fields *\"and leaves the rest of the file as it is\"*.\n- **A field** is two curly brackets around a name: `{{klantnaam}}`. After a colon you can say what belongs there, `{{klantnaam: naam zoals die op de offerte moet staan}}`, and the form shows that part as the explanation.\n- **Repeating rows** sit between `{{#regels}}` and `{{/regels}}`, with the fields of one row in between — in a table, both tags in the same row.\n- **Text only when it applies** sits between `{{#korting}}` and `{{/korting}}`; with `^` instead of `#` it shows when it does not apply.\n\nOne tip from the help itself: type each tag in one go and do not change its formatting halfway, or Word cuts it into pieces and it is not found."
     },
     {
       "type": "slide",
       "id": "upload",
       "icon": "⬆️",
       "title": "Getting the file in",
-      "bodyMd": "Click **\"Upload Template\"**, or drag the file straight onto the list. Two limits, both hard:\n\n- **.docx only.** Pick a PDF or an old .doc and you get **\"Please select a .docx file\"** before it even leaves your browser; anything that slips past is refused with *\"Only .docx files are supported\"*.\n- **20 MB** per file.\n\nNext to the button sits a small tick box: **\"Skip AI detection\"**. Leave it alone for now — the next card is about what it switches off.\n\nAlready uploaded something? The list shows each template's name, its file name, when it arrived, and a row of parameter chips (the first eight, then **\"+N more\"**). **\"Search templates...\"** filters by name or file name."
+      "bodyMd": "On the **Templates** tab, click **New template**. It asks *\"What should the template make?\"*: **A PDF**, **A Word file** or **A PowerPoint**. Pick **A Word file** — *\"Upload a .docx in which you typed fields such as {{client}}. Your own layout stays exactly as it is.\"* — and **Choose a .docx**. **How do I write fields?** opens the help from the previous card.\n\nTwo limits, both hard: **.docx only** (anything else reads *\"Choose a Word file (.docx).\"*), and **20 MB** per file.\n\nUnder the button sits a tick box, ticked by default: **Let Bee look for fields in the text as well**. Leave it alone for now — the next card is about what it does.\n\nThe list then shows the template as *Word file · 7 to fill in*. Word templates are a newer part of Templates: if **Word** is missing from the chips above the list, your organisation has not switched them on yet."
     },
     {
       "type": "quiz",
       "id": "q-skip",
       "icon": "❓",
-      "question": "Bart uploads Van Dijk Groep's standard quote letter. It is a finished letter for a real customer, with no {{...}} anywhere in it. He leaves \"Skip AI detection\" unticked. What happens?",
+      "question": "Bart uploads Van Dijk Groep's standard quote letter. It is a finished letter for a real customer, with no {{...}} anywhere in it. He leaves \"Let Bee look for fields in the text as well\" ticked. What happens?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Bee Flow reads the text, works out which parts are variable, and writes {{parameters}} into the file for him — the banner reads \"AI is processing your template...\" and it can take up to a minute.",
+          "label": "Bee reads the text, works out which parts vary — the customer, dates, amounts — and writes {{fields}} into the template for him.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "The upload is refused, because a template without {{parameters}} is not a template.",
+          "label": "The upload is refused, because a template without {{fields}} is not a template.",
           "correct": false,
-          "feedback": "Nothing refuses a file for having no blanks — a finished document is exactly the case automatic detection exists for. \"No parameters detected in this template\" appears only after detection has run and come back empty."
+          "feedback": "Nothing refuses a file for having no fields — a finished document is exactly the case that tick box exists for. A template that really has none says \"No fields found yet\" when you open Edit."
         },
         {
           "id": "c",
-          "label": "The file is stored as it is, and the Parameters panel stays empty until Bart edits the .docx in Word himself.",
+          "label": "The file is stored as it is, and it has nothing to fill until Bart types the fields in Word himself.",
           "correct": false,
-          "feedback": "That is what ticking \"Skip AI detection\" gets you: your .docx is left exactly as it is and only the {{...}} already in it are counted. Bee Flow still writes a description and builds a knowledge base from the text — the tick box only switches off the rewriting."
+          "feedback": "That is what unticking the box gets you: the .docx is left exactly as it is and only the {{...}} already in it count. Ticked, Bee writes the fields in for him."
         },
         {
           "id": "d",
-          "label": "Bee Flow strips the customer's name out and leaves the rest of the letter untouched.",
+          "label": "Bee strips the customer's name out and leaves the rest of the letter untouched.",
           "correct": false,
-          "feedback": "Too narrow. Detection turns the variable parts into named parameters — dates, amounts, references, not only names — and alongside it Bee Flow writes a description and starting instructions for the template."
+          "feedback": "Too narrow. Bee turns the variable parts into named fields — dates, amounts, references, not only names — and alongside it writes a description and starting instructions for the template."
         }
       ],
-      "explanation": "Uploading kicks off background work on the document's text: a description and custom instructions, a knowledge base built from the document itself, and — unless you ticked \"Skip AI detection\" — the parameterisation that writes the {{...}} into the file. The banner names all three while it runs."
+      "explanation": "Uploading starts background work on the document's text: a description and custom instructions, a knowledge base built from the document itself, and — unless you untick \"Let Bee look for fields in the text as well\" — the fields written into the file. Read them under Edit before the first fill."
     },
     {
       "type": "slide",
       "id": "fill-view",
       "icon": "🛠️",
-      "title": "\"Fill with AI\" opens a small workbench",
-      "bodyMd": "Hover a template in the list and its buttons appear: **\"Fill with AI\"**, download, rename, delete. Open the first one.\n\nThe header line under the template name is the status: **\"Detecting parameters...\"** while the AI is still reading, otherwise something like **\"7 parameters · Offerte-sjabloon.docx\"**.\n\nDown the left is everything the fill knows: **Parameters** (one chip per blank), **Meeting Notes Context**, and the **Description** Bee Flow wrote when you uploaded.\n\nTop right are two tabs — **Chat** and **Settings & Knowledge** — and the button this whole page exists for: **\"Generate Document\"**."
+      "title": "A template opens on the right, like any file",
+      "bodyMd": "Click a Word template in the list and it opens **on the right**, its own pages as they will print, with the button this tab exists for: **Make a document**.\n\nIts **⋯** menu holds three more:\n\n- **Edit the template itself** — the name, the **Fields in this file**, the **Custom Instructions** and the knowledge bases for this template.\n- **Download the Word file** — the original .docx, to change the layout in Word.\n- **Delete** — *\"The template and its Word file are removed. Files you filled in with it stay where they are.\"*\n\nThe chips above the list — **All**, **PDF**, **Word**, **PowerPoint**, **Text blocks** — narrow it down once you have more than a handful."
     },
     {
       "type": "sim",
       "id": "match-context",
       "icon": "🧩",
       "title": "Four facts, four places to put them",
-      "instruction": "Bart's quote letter needs four things. Match each one to the place in the fill view that should carry it.",
+      "instruction": "Bart's quote letter needs four things. Match each one to the place that should carry it.",
       "sim": {
         "kind": "match",
         "pairs": [
           {
             "id": "p1",
-            "left": "The delivery date and price the customer agreed in last Tuesday's call",
-            "right": "Meeting Notes Context",
-            "note": "Tick the note in the left column; what you tick travels with the messages you send after that."
+            "left": "The customer, date and price, which Bart has in front of him and wants to type in himself",
+            "right": "The form behind Make a document",
+            "note": "Make a document opens Fill in “…”: one input per field, Add a row for repeating rows, then Make the Word file."
           },
           {
             "id": "p2",
             "left": "Van Dijk Groep's standard warranty wording, which lives in an internal document",
-            "right": "A knowledge base on Settings & Knowledge",
-            "note": "Attach the base once and it stays attached to this template for every future fill."
+            "right": "A knowledge base in Edit the template itself",
+            "note": "Attach the base once and it stays attached to this template for every fill Bee does in a chat."
           },
           {
             "id": "p3",
             "left": "Write to customers in formal Dutch, never in English, and use metric units",
             "right": "Custom Instructions",
-            "note": "A standing rule about how this template is filled, not a fact about one quote."
+            "note": "A standing rule about how Bee fills this template, not a fact about one quote."
           },
           {
             "id": "p4",
-            "left": "The reference number of this one quote, which exists nowhere yet",
-            "right": "A message in the Chat tab",
-            "note": "One-off facts belong in the conversation — they are true for this document only."
+            "left": "Bart wants Bee to ask him for what is missing and work out the rest from the conversation",
+            "right": "Fill in a template, in a chat",
+            "note": "In a chat, + → Fill in a template starts a conversation in which Bee collects the values and fills the .docx."
           }
         ]
       }
@@ -109,76 +156,76 @@
       "id": "context",
       "icon": "📚",
       "title": "Setting a template up once",
-      "bodyMd": "The **Settings & Knowledge** tab is where a template stops being a file and starts being yours.\n\n**Custom Instructions** — *\"Add extra context or rules for the AI when filling this template.\"* The box even suggests the shape: *\"Always use formal Dutch language\"*, *\"Company address is ...\"*, *\"Use metric units\"*. It saves the moment you click out of the box; you will see **\"Saving...\"** flash underneath.\n\nUnderneath it is the same knowledge panel an agent has: attach the bases this document should draw on. Note that the upload already built one base from the template's own text, so the letter's fixed wording is searchable before you add anything.\n\nBack on the left, **Meeting Notes Context** searches your notes (**\"Search meeting notes…\"**) and counts what you picked: **\"2 selected\"**."
+      "bodyMd": "**Edit the template itself** is where a template stops being a file and starts being yours.\n\n- **Fields in this file** lists what the form will ask for. Missing one? *\"No fields found yet. Add them in Word and upload the file again as a new template.\"*\n- **Custom Instructions** — *\"Add extra context or rules for Bee when filling this template.\"* Formal Dutch, the company address, metric units.\n- Underneath it is the same knowledge panel an agent has: attach the bases this document should draw on. The upload already built one base from the template's own text, so the letter's fixed wording is searchable before you add anything.\n\nClick **Save**. The instructions and knowledge bases are what Bee uses when it fills the template **in a chat**; the form fills exactly what you type."
     },
     {
       "type": "slide",
       "id": "generate",
       "icon": "⚙️",
-      "title": "From conversation to .docx",
-      "bodyMd": "The **Chat** tab opens on **\"Fill this template with AI\"** and three ready-made openers: **\"Fill all parameters from context\"**, **\"What parameters need to be filled?\"**, **\"Help me fill this template\"**.\n\nAnswer the assistant's questions, or just point it at the meeting note you ticked. When it comes back with a block of parameter values, Bee Flow does not wait to be asked — it builds the document, downloads it, and leaves a **\"Document generated!\"** line with a download link in the chat.\n\n**\"Generate Document\"** is the manual version of the same thing. It takes the newest set of values in the conversation and writes them into your .docx, saved as your file name with **`_filled`** on the end. If there is no set of values yet, it asks the assistant for one instead of producing a file."
+      "title": "Two ways to a filled .docx",
+      "bodyMd": "**The form.** **Make a document** opens *Fill in “Offerte-sjabloon”* — *\"Makes a Word file. Its own layout stays exactly as it is.\"* — with an input per field and **Add a row** for repeating rows. **Make the Word file** gives *\"Your Word file is ready\"*, saved as the template's name with **`_filled`** on the end, and three buttons: **Download**, **Ask Bee** (a regular chat with this file, where Bee can change it further) and **Fill in another**.\n\n**The chat.** In any chat, **+** → **Fill in a template** and pick it. That sends *\"Fill in the template “Offerte-sjabloon” with me.\"* Bee asks for what it cannot find, follows the template's Custom Instructions and knowledge bases, and puts the filled .docx in the chat as a file — version 1, which you can change in place by just asking.\n\nForm when you have the values; chat when Bee should gather them."
     },
     {
       "type": "quiz",
       "id": "q-generate",
       "icon": "❓",
-      "question": "Bart opens \"Fill with AI\", ticks two meeting notes in the left column, and clicks \"Generate Document\" straight away. The button does nothing. Why?",
+      "question": "Bart fills the quote through the form and gets \"Your Word file is ready\". For this one customer he wants the closing paragraph a little warmer. What is the quickest right move?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "The button stays disabled until the conversation has at least one message — ticking notes is not asking, so there is nothing to build a document from.",
+          "label": "Click Ask Bee on the result: it opens a regular chat with this file, where Bee can change the paragraph.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Meeting notes cannot be used as context for a template; they only work inside a notebook.",
+          "label": "Change the closing paragraph in the template with Edit the template itself.",
           "correct": false,
-          "feedback": "They can — Meeting Notes Context is a panel of the fill view itself, and what you tick is sent along with your messages. The problem is that Bart never sent a message."
+          "feedback": "That edits the template, not this quote — and Edit does not change the Word text at all. A change for one customer belongs in the file he just made."
         },
         {
           "id": "c",
-          "label": "The template has no parameters, so there is nothing to fill.",
+          "label": "Click Fill in another and type the warmer wording into one of the fields.",
           "correct": false,
-          "feedback": "Then the left column would say \"No parameters detected in this template\" and the header would show 0 parameters. That is a real failure, but it looks different from this one."
+          "feedback": "The closing paragraph is fixed text, not a field, so there is nowhere in the form to type it. Fill in another starts a new quote."
         },
         {
           "id": "d",
-          "label": "The document is generated, but the browser blocked the download.",
+          "label": "Download the file, rewrite the paragraph in Word and upload it as a new template.",
           "correct": false,
-          "feedback": "Nothing was generated. The button reports its own work — while it runs it reads \"Generating...\", and a finished document leaves a download link in the chat that you can click again."
+          "feedback": "That turns a one-off quote into a second template. Ask Bee changes the file itself, without touching the template."
         }
       ],
-      "explanation": "The fill is a conversation, not a form. Context you tick or attach is only the material; the values come out of an exchange with the assistant, and the button needs that exchange to exist."
+      "explanation": "The template is the shape every quote shares; the filled file is this quote. One-off changes go to the file — Ask Bee on the result, or just ask in the chat where Bee filled it. Changes for every future quote go to the .docx you upload."
     },
     {
       "type": "sim",
       "id": "order-fill",
       "icon": "🔢",
       "title": "The order that produces a letter you can send",
-      "instruction": "Put Bart's five moves in the order that gets a correct quote out the other end.",
+      "instruction": "Put Bart's five moves in the order that gets a correct quote out of a chat.",
       "sim": {
         "kind": "order",
         "items": [
           {
             "id": "up",
-            "label": "Upload Offerte-sjabloon.docx from the Templates page"
+            "label": "Templates → New template → A Word file, and choose Offerte-sjabloon.docx"
           },
           {
             "id": "wait",
-            "label": "Wait for \"Detecting parameters...\" to finish, then read the Parameters chips"
+            "label": "Open Edit the template itself and read Fields in this file"
           },
           {
             "id": "ctx",
-            "label": "Tick last Tuesday's meeting note under Meeting Notes Context"
+            "label": "In the same dialog, add the Custom Instructions and the warranty knowledge base, and Save"
           },
           {
             "id": "ask",
-            "label": "Ask in the Chat tab: \"Fill all parameters from context\""
+            "label": "In a chat: + → Fill in a template, pick it, and answer Bee's questions"
           },
           {
             "id": "gen",
-            "label": "Click Generate Document and open the _filled file"
+            "label": "Open the filled .docx in the chat and check it before it goes out"
           }
         ],
         "solution": [
@@ -188,7 +235,7 @@
           "ask",
           "gen"
         ],
-        "feedback": "Context first, then ask. A note you tick after the assistant has already produced its values was not in front of it when it answered — you would have to ask again. And reading the chips before you start is what tells you a blank is missing, while it is still cheap to fix."
+        "feedback": "Set up first, then ask. Instructions and knowledge you add after Bee has filled the file were not in front of it when it did — you would have to ask again. And reading the fields before you start is what tells you one is missing, while it is still cheap to fix in Word."
       }
     },
     {
@@ -196,7 +243,7 @@
       "id": "failures",
       "icon": "🚨",
       "title": "What goes wrong, and what it looks like",
-      "bodyMd": "- **\"No parameters detected in this template\"** — detection ran and found nothing to vary. Usually the file is a scan, an almost-empty page, or you ticked \"Skip AI detection\" on a document with no `{{...}}` in it. Fix it in Word: type the blanks yourself and upload again.\n- **The status stops saying \"Detecting parameters...\"** after a minute or so whether or not it found anything. The page stops watching, it does not cancel the work — go back to the list and open the template again to see where it landed.\n- **Wrong file type** — **\"Please select a .docx file\"**.\n- **Deleting** asks once, **\"Delete this template?\"**, and means it.\n\nYour templates are yours alone: the list only ever returns what you uploaded, and someone else's template id simply reads as *Template not found*. A colleague who needs the same letter uploads it too."
+      "bodyMd": "- **No fields found** — Edit says *\"No fields found yet\"*, and the form *\"This template has no fields yet, so the file comes out as it is.\"* Usually the file is a scan, an almost-empty page, or the box was unticked on a document with no `{{...}}` in it. Fix it in Word: type the fields yourself and upload it again as a new template.\n- **A field you typed is not found** — Word cut the tag into pieces because its formatting changed halfway. Retype the whole tag in one go.\n- **Wrong file type** — *\"Choose a Word file (.docx).\"*\n- **Deleting** asks once, *\"Delete “Offerte-sjabloon”?\"*, and means it; the files you filled with it stay.\n\nYour Word templates are yours alone: the list only ever shows what you uploaded, and someone else's template simply does not exist for you. A colleague who needs the same letter uploads it too."
     },
     {
       "type": "quiz",
@@ -218,7 +265,7 @@
         },
         {
           "id": "c",
-          "label": "A notebook document cannot be filled — she has to upload the memo on the Templates page first.",
+          "label": "A notebook document cannot be filled — she has to upload the memo as a Word template first.",
           "correct": false,
           "feedback": "AI fill genuinely works on the notebook document itself. Uploading the memo would not help either, because the file still has no blanks in it."
         },
@@ -235,17 +282,17 @@
       "type": "slide",
       "id": "which-one",
       "icon": "🔀",
-      "title": "Notebook AI fill, or the Templates page?",
-      "bodyMd": "Both fill `{{parameters}}`. They are for different documents.\n\n**AI fill, inside a notebook** — the document you are writing right now, in the notebook editor, filled from that notebook's sources. Use it for a one-off: a briefing where you type the skeleton with `{{afwijkingen}}` and `{{risico}}` in it and let the sources do the rest. It leaves by **Export**, as Word or PDF.\n\n**Templates** — a document you will send a hundred times, whose layout must survive untouched. Upload the .docx once; each fill takes its facts from the chat, the meeting notes you tick and the bases you attached. It leaves as a filled .docx.\n\nRule of thumb: if the layout matters to someone outside the company, it belongs in Templates."
+      "title": "Notebook AI fill, or a Word template?",
+      "bodyMd": "Both fill `{{...}}` blanks. They are for different documents.\n\n**AI fill, inside a notebook** — the document you are writing right now, in the notebook editor, filled from that notebook's sources. Use it for a one-off: a briefing where you type the skeleton with `{{afwijkingen}}` and `{{risico}}` in it and let the sources do the rest. It leaves through the **Download** menu, as Word or PDF.\n\n**A Word template** — a document you will send a hundred times, whose layout must survive untouched. Upload the .docx once; each fill takes its values from the form, or from a chat with Bee that follows the template's instructions and knowledge bases. It leaves as a filled .docx.\n\nRule of thumb: if the layout matters to someone outside the company, it belongs in a Word template."
     },
     {
       "type": "exercise",
       "id": "ex-params",
       "icon": "🎯",
       "exerciseId": "ex-templates-document-assembly-params",
-      "title": "Your turn: name the blanks",
-      "instruction": "Take one document your team sends repeatedly — a quote, an assignment confirmation, a site report. List five to seven parameters for it in {{...}} form, write at least one of them in the {{name: description}} style so the assistant knows what you mean, and say after each one where its value will come from: a meeting note, a knowledge base, a custom instruction, or the chat.",
-      "placeholder": "e.g. {{klantnaam: naam zoals die op de offerte moet staan}} — from the meeting note of 12 March; {{leverdatum}} — from the same note; {{garantietermijn}} — from the Voorwaarden knowledge base…",
+      "title": "Your turn: name the fields",
+      "instruction": "Take one document your team sends repeatedly — a quote, an assignment confirmation, a site report. List five to seven fields for it in {{...}} form, write at least one of them in the {{name: explanation}} style so the person or Bee filling it knows what you mean, and say after each one where its value will come from: typed in the form, a knowledge base, the template's Custom Instructions, or the chat with Bee.",
+      "placeholder": "e.g. {{klantnaam: naam zoals die op de offerte moet staan}} — typed in the form; {{leverdatum}} — from the chat with Bee; {{garantietermijn}} — from the Voorwaarden knowledge base…",
       "passScore": 70,
       "maxAttempts": 4
     },
@@ -255,10 +302,10 @@
       "icon": "🏗️",
       "checkId": "template-uploaded",
       "title": "Upload one template — we will check it",
-      "instruction": "Open Templates in the left sidebar and click \"Upload Template\". Pick a .docx of your own under 20 MB — a quote, a confirmation, any letter you resend. Let \"Detecting parameters...\" finish, then open it with \"Fill with AI\" and read the Parameters chips. We look for one template of your own in the list; the chips you read are your own proof.",
+      "instruction": "Open Documents, switch to the Templates tab and click New template → A Word file. Choose a .docx of your own under 20 MB — a quote, a confirmation, any letter you resend. Then open it, choose Edit the template itself in its ⋯ menu, and read Fields in this file. We look for one Word template of your own; the fields you read are your own proof.",
       "launch": {
-        "navigateTo": "agents",
-        "label": "Open the workspace"
+        "navigateTo": "documents",
+        "label": "Open Documents"
       }
     },
     {
@@ -266,35 +313,35 @@
       "id": "done",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Turn a finished document into a template.** Upload the .docx, let detection write the `{{parameters}}`, or tick \"Skip AI detection\" and mark the blanks yourself in Word. Only .docx, up to 20 MB.\n- **Set it up once, use it weekly.** Custom Instructions for the standing rules, a knowledge base for the fixed wording, Meeting Notes Context for what was agreed. Then ask, and let \"Generate Document\" write the filled file.\n- **Read the failures.** \"No parameters detected in this template\" is an empty template; \"No {{parameters}} found in the document to fill.\" is a notebook document with no blanks in it.\n\nThat closes the course: you can find the facts, ground them in your own documents, write them up, and now hand them over in the shape your customer expects."
+      "bodyMd": "- **Work on a file without losing the old one.** Open it on the right, click Edit, ask Bee for the change: it becomes the next version, and Restore this version takes you back. A read-and-write connected folder saves it back to the drive.\n- **Turn a finished document into a Word template.** New template → A Word file; let Bee look for fields, or type `{{fields}}` in Word yourself. Only .docx, up to 20 MB.\n- **Set it up once, use it weekly.** Custom Instructions for the standing rules, a knowledge base for the fixed wording; then fill it through the form, or in a chat with + → Fill in a template.\n- **Read the failures.** \"No fields found yet\" is an empty template; \"No {{parameters}} found in the document to fill.\" is a notebook document with no blanks in it.\n\nThat closes the course: you can find the facts, ground them in your own documents, write them up, and now hand them over in the shape your customer expects."
     }
   ],
   "rubrics": {
     "ex-templates-document-assembly-params": {
-      "title": "A parameter list for a real document",
-      "task": "The learner names five to seven {{parameters}} for a document their team sends repeatedly, uses the {{name: description}} form at least once, and states the source of each value: a meeting note, a knowledge base, a custom instruction, or the chat.",
+      "title": "A field list for a real document",
+      "task": "The learner names five to seven {{fields}} for a document their team sends repeatedly, uses the {{name: explanation}} form at least once, and states the source of each value: typed in the form, a knowledge base, the template's Custom Instructions, or the chat with Bee.",
       "criteria": [
-        "Five to seven parameters, each written in {{...}} form with a short, specific name rather than a whole sentence",
-        "At least one parameter uses the {{name: description}} form, and the description genuinely explains what should go there",
-        "Every parameter names where its value comes from, and the choices are sensible: standing rules as custom instructions, agreed facts from a meeting note, fixed wording from a knowledge base, one-off facts from the chat",
-        "The parameters are the parts that actually vary between sends, not fixed wording that belongs in the .docx layout"
+        "Five to seven fields, each written in {{...}} form with a short, specific name rather than a whole sentence",
+        "At least one field uses the {{name: explanation}} form, and the explanation genuinely says what should go there",
+        "Every field names where its value comes from, and the choices are sensible: standing rules as custom instructions, fixed wording from a knowledge base, values the sender has at hand typed in the form, facts to gather from the chat with Bee",
+        "The fields are the parts that actually vary between sends, not fixed wording that belongs in the .docx layout"
       ],
       "passScore": 70,
-      "guidance": "Do not pass a list of bare topics with no {{...}} syntax, a list where every value is said to come from the chat with no thought behind it, or one that parameterises the letterhead and other fixed text. A learner who names four strong parameters with correct sources is closer to a pass than one who lists seven vague ones."
+      "guidance": "Do not pass a list of bare topics with no {{...}} syntax, a list where every value is said to come from the chat with no thought behind it, or one that turns the letterhead and other fixed text into fields. A learner who names four strong fields with correct sources is closer to a pass than one who lists seven vague ones. Repeating rows ({{#name}}…{{/name}}) are a plus, never required."
     }
   },
   "practiceTopic": {
-    "title": "Templates: document assembly from .docx",
-    "summary": "Uploading .docx templates with {{parameters}}, giving the fill context, and generating the finished document.",
+    "title": "Documents and Word templates",
+    "summary": "Opening and changing files on the Documents page with versions and connected folders, uploading .docx templates with {{fields}}, setting them up, and filling them with the form or in a chat.",
     "facts": [
-      "The Templates page is headed \"Word Templates\" and hints \"Upload .docx templates with {{parameters}} for AI to fill\"; only .docx is accepted, up to 20 MB per file.",
-      "A blank is written {{name}} or {{name: description}} — the first colon splits the name from the description, and the same name used twice is still one parameter.",
-      "\"Skip AI detection\" beside the Upload Template button turns off automatic parameterisation, so only the {{...}} already in the file count.",
-      "Inside \"Fill with AI\" the tabs are Chat and Settings & Knowledge, and \"Generate Document\" stays disabled until the conversation has at least one message.",
-      "The left column of the fill view holds Parameters, Meeting Notes Context (search box \"Search meeting notes…\") and Description; the header reads \"Detecting parameters...\" while the AI is still reading.",
-      "A template with nothing to vary shows \"No parameters detected in this template\"; a notebook document with no blanks shows \"No {{parameters}} found in the document to fill.\"",
-      "Custom Instructions on the Settings & Knowledge tab saves when you click out of the box, and applies to every future fill of that template.",
-      "Templates are private to the person who uploaded them: the list returns only your own, and another person's template id reads as not found."
+      "On the Documents page a file opens on the right instead of downloading; Edit opens a regular chat with the file beside it, and a change Bee makes becomes the next version, with Restore this version for earlier ones. A read-only file becomes your own copy.",
+      "Uploading a file whose name already exists asks whether it is a new version or a separate file; a new version keeps the earlier ones.",
+      "Locations → Connect a folder links a OneDrive or Nextcloud folder as Read only (changes stay as versions in Bee Flow) or Read and write (Bee saves changes back to the file); Disconnect changes nothing in the drive.",
+      "Templates is the second tab of Documents. New template → A Word file → Choose a .docx; only .docx, up to 20 MB, and the tick box Let Bee look for fields in the text as well (on by default) lets Bee write fields into a finished letter.",
+      "A field is {{name}} or {{name: explanation}}; {{#rows}}…{{/rows}} repeats rows, {{#x}}…{{/x}} shows text only when ticked and {{^x}}…{{/x}} when not.",
+      "A Word template's ⋯ menu holds Edit the template itself (name, Fields in this file, Custom Instructions, knowledge bases), Download the Word file and Delete.",
+      "Make a document opens a form that fills the fields exactly as typed (Make the Word file → _filled.docx, with Download, Ask Bee and Fill in another); + → Fill in a template in a chat lets Bee gather the values using the template's instructions and knowledge bases.",
+      "Word templates are private to the person who uploaded them, and appear only where the organisation has switched them on; a notebook document with no blanks shows \"No {{parameters}} found in the document to fill.\" on AI fill."
     ]
   },
   "actionChecks": [
@@ -302,7 +349,7 @@
       "checkId": "template-uploaded",
       "existing": false,
       "label": "Upload a Word template",
-      "hint": "Sidebar → Templates → \"Upload Template\", pick a .docx, then open it with \"Fill with AI\".",
+      "hint": "Documents → Templates → New template → A Word file, choose a .docx, then open it and read Fields in this file under Edit the template itself.",
       "endpoints": [
         {
           "method": "GET",
@@ -314,7 +361,7 @@
         {
           "id": "exists",
           "label": "A Word template of your own is in the list",
-          "hint": "Upload a .docx from the Templates page — the list only ever shows templates you uploaded yourself. The parameter chips are detected inside the file, which this check cannot read.",
+          "hint": "Upload a .docx from Documents → Templates → New template → A Word file — the list only ever shows templates you uploaded yourself. The fields are found inside the file, which this check cannot read.",
           "rule": "GET /api/templates → templates[] has at least one row (the route is scoped to the calling user)",
           "endpoint": "/api/templates",
           "expect": {
