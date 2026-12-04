@@ -234,7 +234,7 @@ async function deliverBlobByEmail({ to, tier, expiresAt, organizationId, blob })
         `Expires: ${expiry}`,
         organizationId ? `Organization: ${organizationId}` : null,
         ``,
-        `Paste the block below into Settings → Organisation → License → "Enter license key".`,
+        `Paste the block below into Admin → Licence & features → Server licence.`,
         ``,
         blob,
         ``,
@@ -245,7 +245,7 @@ async function deliverBlobByEmail({ to, tier, expiresAt, organizationId, blob })
     const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#111;line-height:1.55;max-width:560px;margin:24px auto;padding:0 16px">
         <h2 style="margin:0 0 12px">Your Bee Flow ${tierLabel} license</h2>
         <p>Expires: <strong>${expiry}</strong>${organizationId ? `<br/>Organization: <code>${organizationId}</code>` : ''}</p>
-        <p>Paste the block below into <em>Settings → Organisation → License → "Enter license key"</em>.</p>
+        <p>Paste the block below into <em>Admin → Licence &amp; features → Server licence</em>.</p>
         <pre style="background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;padding:12px;word-break:break-all;white-space:pre-wrap;font-size:12px">${blob}</pre>
         <p style="font-size:12px;color:#666">Keep this email — the same key can be re-imported on a new install if needed.</p>
     </body></html>`;

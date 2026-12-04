@@ -114,7 +114,7 @@ async function transcribeWithVoxtral({ filePath, fileName, language, contextTerm
     const apiKey = await configStore.getSecret('mistral_api_key');
     if (!apiKey) {
         try { fs.unlinkSync(filePath); } catch (_) { ignoreGone('routes/transcriptions/uploadPipeline:unlinkUpload', _); }
-        throw new HttpError(503, 'engine_not_configured', 'Mistral API key not configured. Go to Admin → AI Config → API Keys.');
+        throw new HttpError(503, 'engine_not_configured', 'Mistral API key not configured. Go to Admin → AI configuration → Providers.');
     }
 
     const { createVoxtralClient } = require('../../core/meetingNotes/voxtralClient');

@@ -333,7 +333,7 @@ router.post('/tools/search', validate({ body: SearchBody }), async (req, res) =>
     // Web modes: Serper.dev snippets
     const serperKey = await resolveSerperKey(req);
     if (!serperKey) {
-        throw new HttpError(503, 'serper_not_configured', 'serper_api_key not configured (set via Admin → AI Config or SERPER_API_KEY env)');
+        throw new HttpError(503, 'serper_not_configured', 'serper_api_key not configured (set via Admin → AI configuration → Search & retrieval or SERPER_API_KEY env)');
     }
     const results = await serperSearch(query, maxResults, serperKey);
     // NOTE: this is the "web_fast" wire shape — snippets only, no full-page

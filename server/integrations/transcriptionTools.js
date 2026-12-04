@@ -156,7 +156,7 @@ async function handleVoxtralTranscription(args, context) {
     const apiKey = await configStore.getSecret('mistral_api_key');
     if (!apiKey) {
         return {
-            error: 'Mistral API key not configured. Add it in Admin → AI Config → API Keys.',
+            error: 'Mistral API key not configured. Add it in Admin → AI configuration → Providers.',
         };
     }
 

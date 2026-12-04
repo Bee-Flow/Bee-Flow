@@ -130,7 +130,7 @@ Principles:
 
 - Least privilege: you get the access your role needs, and nothing more.
 - Need to know: confidential information is shared with the people who need it for their work, not with everyone who might be curious.
-- Access is granted through roles and groups, not through one-off personal grants. In Bee Flow, access follows the role model in Users & Groups. Exceptions are documented with a reason and an expiry date.
+- Access is granted through roles and groups, not through one-off personal grants. In Bee Flow, access follows the role model in Admin → People. Exceptions are documented with a reason and an expiry date.
 - Every account belongs to one named person or one named service. Shared accounts are not allowed.
 
 Joiners, movers, leavers:

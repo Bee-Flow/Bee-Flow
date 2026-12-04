@@ -20,7 +20,7 @@ const log = require('../telemetry/log');
 async function executeBingSearchTool(toolName, args) {
     const bingKey = await configStore.getSecret('bing_search_key');
     if (!bingKey) {
-        return { error: 'Bing Search API key not configured. An admin can set it in Admin → AI Config → Agent Search.' };
+        return { error: 'Bing Search API key not configured. An admin can set it in Admin → AI configuration → Search & retrieval.' };
     }
 
     if (toolName !== 'agent_search') {
