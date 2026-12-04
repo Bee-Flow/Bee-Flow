@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { askBeeWithFiles, takeComposerHandoff, useComposerHandoff } from './composerHandoff';
+import { askBeeWithFiles, takeComposerHandoff, takeImageWanted, useComposerHandoff, useImageWanted } from './composerHandoff';
 
 /**
  * Files handed to the composer of a new regular chat ("Ask Bee" on a filled-in template): the app goes to a new
@@ -50,5 +50,23 @@ describe('handing files to a new chat', () => {
         renderHook(() => useComposerHandoff(true, accept));
         act(() => askBeeWithFiles([docx()]));
         expect(accept).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Image on for the chat a picture is opened in', () => {
+    it('the handoff asks for Image on once, and a plain handoff does not', () => {
+        askBeeWithFiles([docx()], '', { image: true });
+        expect(takeImageWanted()).toBe(true);
+        expect(takeImageWanted()).toBe(false);
+        askBeeWithFiles([docx()]);
+        expect(takeImageWanted()).toBe(false);
+    });
+
+    it('the chat turns Image on for itself when the handoff arrives', () => {
+        const turnOn = vi.fn();
+        renderHook(() => useImageWanted(turnOn));
+        expect(turnOn).not.toHaveBeenCalled();
+        act(() => askBeeWithFiles([docx()], '', { image: true }));
+        expect(turnOn).toHaveBeenCalledTimes(1);
     });
 });

@@ -2,7 +2,8 @@
 // document stands beside it, where the person says what should change and Bee makes it. Kept here until the chat's
 // side panel takes it (on mount, or at once when it is already on screen). A document of a project starts its chat
 // in that project: the hub takes the project as the new chat's context (onDocumentHandoffProject).
-import { openNewDirectChat } from '@/AgentHub/hubUrl';
+import { HUB_HOME_PATH, openNewDirectChat } from '@/AgentHub/hubUrl';
+import { rememberDocumentsReturn } from './documentsReturn';
 
 let pending: string | null = null;
 let pendingProject: string | null = null;
@@ -12,6 +13,7 @@ const HANDOFF_EVENT = 'beeflow:document-handoff';
 export function editDocumentInChat(documentId: string, projectId: string | null = null): void {
     pending = documentId;
     pendingProject = projectId;
+    rememberDocumentsReturn(HUB_HOME_PATH);
     openNewDirectChat();
     window.dispatchEvent(new Event(HANDOFF_EVENT));
 }

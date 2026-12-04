@@ -6,6 +6,7 @@
 import { askBeeAboutFile, chatFileBytes } from '@/api/libraryFilesApi';
 import { askBeeWithFiles } from '@/components/chat/composerHandoff';
 import { markMadeForFile, parkFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
+import { rememberDocumentsReturn } from '@/components/chat/documentsReturn';
 import { navigate } from '@/router/history';
 import { apiRequest } from '@/api/typedRequest';
 import scopedStorage from '@/utils/scopedStorage';
@@ -73,23 +74,27 @@ export async function askBeeAboutLibraryFile(documentId: string, fallbackName: s
     if (again) {
         // Still nobody said anything in it: left again without a word, it goes.
         markMadeForFile(again.conversationId);
+        rememberDocumentsReturn(conversationPath({ id: again.conversationId, kind: 'direct' }));
         await askBeeInChat({ id: again.conversationId, kind: 'direct' }, again.name || fallbackName, null);
         return;
     }
     const { conversationId, name } = await askBeeAboutFile(documentId);
     rememberEditChat(documentId, { conversationId, version, name: name || fallbackName });
     markMadeForFile(conversationId);
+    rememberDocumentsReturn(conversationPath({ id: conversationId, kind: 'direct' }));
     await askBeeInChat({ id: conversationId, kind: 'direct' }, name || fallbackName, null);
 }
 
 /**
- * A picture from a chat: its regular chat opens, where the picture already is (the chat's file panel shows files,
- * not pictures); a picture from an agent's chat is attached to a new regular chat.
+ * A picture from a chat: attached to a new regular chat, like a file the person picked there, with Image on for that
+ * chat (the stored switch is left alone), so an edit request is ready to send. Only a picture that is not a stored
+ * file falls back to the chat it was made in.
  */
 export async function askBeeAboutChatPicture(conversation: ChatRef, name: string, stored: string | null): Promise<void> {
-    if (conversation.kind === 'agent') {
-        if (stored) askBeeWithFiles([await chatFileBytes(stored, name)]);
+    if (stored) {
+        askBeeWithFiles([await chatFileBytes(stored, name)], '', { image: true });
         return;
     }
+    if (conversation.kind === 'agent') return;
     navigate(conversationPath(conversation), { state: { page: 'agents' } });
 }
