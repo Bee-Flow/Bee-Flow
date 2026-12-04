@@ -426,6 +426,8 @@ tests and organisation-wide import do.
 | `SERVICES_API_KEY` | (none) | Shared secret for calls to the bundled sidecars (guard-service, classify-service). The guard-service and classify-service require it: they enforce it on every request except `/health` and refuse to start without one (`./selfhost.sh` generates it). Set `SERVICES_ALLOW_OPEN=1` on them only to run open on a trusted network. Note it has **no** `GUARD_` prefix on that side. |
 | `PII_SERVICE_URL` | (none — opt-in) | Guard-service base URL, e.g. `http://guard-service:8100`. Unset means PII detection is disabled entirely. |
 | `PII_SERVICE_API_KEY` | falls back to `SERVICES_API_KEY` | Sent as `X-API-Key` to the guard; must match the guard's own `SERVICES_API_KEY`. |
+| `PII_MEMORY_SCAN_CACHE_SECONDS` | `28800` (8 hours) | How long the server keeps the guard's answer for one remembered note (and for each fixed part of the memory block), so a chat turn only asks the guard about notes it has not seen. Kept per piece: a hash and the found positions, never the text or the value. Dropped earlier when the guard reports another engine. `0` = keep nothing. |
+| `PII_MEMORY_SCAN_CACHE_MAX` | `5000` | How many of those answers one server process keeps (least recently used goes first). `0` = no limit. |
 | `GUARD_SERVICE_URL` | (none — opt-in) | Sidecar health probe for `/api/guard/health`; returns `not-configured` when unset. |
 | `GUARD_MAX_BODY_BYTES` | `33554432` (32 MiB) | On the guard-service: the largest request body it reads, checked before the JSON is parsed (a `413` above it). Sized above `GUARD_PII_HARD_MAX_CHARS` with room for JSON escaping. `0` = no bound. |
 

@@ -20,6 +20,7 @@ const { selectedPiiCategories } = require('../privacy/customTypes/plan');
 const log = require('../../telemetry/log');
 const { isCustomTypeId } = require('../privacy/customTypes/ids');
 const { displayNameFor } = require('../privacy/customTypes/registry');
+const { scanMemoryBlock } = require('./memoryBlockScan.mts');
 
 /** @type {Record<string, string>} */
 const CATEGORY_LABELS = {
@@ -84,7 +85,8 @@ async function scrubMemoryContext(text, orgShield = null, { knownEntities = [] }
             : (DEFAULT_PII_CONFIDENCE_THRESHOLD || 0.70);
         enabledForKnown = enabledCategories;
 
-        const result = await detectPii(text, enabledCategories, threshold);
+        // Note by note, each answer remembered: see memoryBlockScan.mts.
+        const result = await scanMemoryBlock(text, enabledCategories, threshold, detectPii);
         const entities = withKnownEntities(text, result?.hasPii ? result.entities : [], knownEntities, enabledCategories);
         if (!entities.length) return { scrubbed: text, replacedCategories: [] };
         return labelEntities(text, entities);
@@ -234,7 +236,7 @@ async function tokenizeMemoryContext(text, orgShield = null, { conversationId = 
         const threshold = typeof orgShield?.piiDetectionConfidenceThreshold === 'number'
             ? Math.min(orgShield.piiDetectionConfidenceThreshold, 0.70)
             : (d.DEFAULT_PII_CONFIDENCE_THRESHOLD || 0.70);
-        const result = await d.detectPii(text, enabledCategories, threshold);
+        const result = await scanMemoryBlock(text, enabledCategories, threshold, d.detectPii);
         const merged = withKnownEntities(text, result?.hasPii ? result.entities : [], knownEntities, enabledCategories);
         entities = d.filterAllowed ? d.filterAllowed(merged, orgShield) : merged;
         if (!entities.length) return { text, tokenMap: {}, replacedCategories: [], mode: 'none' };
