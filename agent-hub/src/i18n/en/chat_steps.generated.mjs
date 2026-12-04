@@ -41,6 +41,7 @@ export default {
     "chat_steps.doing.word": "Making a Word document",
     "chat_steps.failed_line": "This step did not work",
     "chat_steps.nothing_found": "Nothing found",
+    "chat_steps.retrying": "trying another way",
     "chat_steps.technical": "Technical details",
     "chat_steps.title": "Steps taken",
 };

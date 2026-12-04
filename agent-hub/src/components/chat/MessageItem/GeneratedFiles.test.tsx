@@ -37,7 +37,8 @@ describe('GeneratedFiles', () => {
             },
         ] })} />);
         expect(screen.getByTitle('Plan.pdf')).toBeTruthy();
-        expect(screen.getByText('Checked against Plan.pdf (version 1): 1 changed')).toBeTruthy();
+        expect(screen.getByText('Compared with Plan.pdf (version 1): 1 changed')).toBeTruthy();
+        expect(screen.queryByTestId('pdf-check-warn')).toBeNull();
     });
 
     it('a Word document from create_word_document gets its own icon and a Download link', () => {

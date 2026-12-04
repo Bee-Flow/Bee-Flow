@@ -18,7 +18,8 @@ export function pdfChangePath(name: string, documentId?: string | null): string 
     const what = `To change "${name}" (its look, text, pictures, where things stand)`;
     if (documentId) return `${what}: it was made from document ${documentId} in this chat; document_read it, document_edit, then document_download "pdf": that is its next version. ${WHEN}`;
     const pages = `To change some pages of "${name}" (what they say, how they look): make only those pages as a designed document (create_document useHouseStyle:false, document_write), `
-        + `then office_edit replace_pages {pages:[n], source:{documentId}}: the next version of "${name}", its other pages untouched, no separate PDF.`;
+        + `then office_edit replace_pages {pages:[n], source:{documentId}}: the next version of "${name}", its other pages untouched, no separate PDF (no document_download of that document). `
+        + 'Those pages look as they did (their logos via extract_file_images, colours, fonts, layout); only what was asked changes.';
     return `${pages} A new look for all of it: create_document {basedOn: "${name}"}, then document_download "pdf". ${WHEN}`;
 }
 

@@ -42,7 +42,7 @@ test('replay: the files list, the selection block and office_edit state the way 
     const { kit, files } = await pdfChat();
     const list = filesManifest(files);
     assert.ok(list.includes(`To change "${MADE}" (its look, text, pictures, where things stand): it was made from document doc-1 in this chat; document_read it, document_edit, then document_download "pdf": that is its next version. Do it when asked, without asking for confirmation first.`), list);
-    assert.ok(list.includes('To change some pages of "Offerte-groepenkast.pdf" (what they say, how they look): make only those pages as a designed document (create_document useHouseStyle:false, document_write), then office_edit replace_pages {pages:[n], source:{documentId}}: the next version of "Offerte-groepenkast.pdf", its other pages untouched, no separate PDF.'), list);
+    assert.ok(list.includes('To change some pages of "Offerte-groepenkast.pdf" (what they say, how they look): make only those pages as a designed document (create_document useHouseStyle:false, document_write), then office_edit replace_pages {pages:[n], source:{documentId}}: the next version of "Offerte-groepenkast.pdf", its other pages untouched, no separate PDF (no document_download of that document). Those pages look as they did (their logos via extract_file_images, colours, fonts, layout); only what was asked changes.'), list);
     assert.ok(list.includes('A new look for all of it: create_document {basedOn: "Offerte-groepenkast.pdf"}, then document_download "pdf".'), list);
     assert.deepEqual(asks(list), []);
 

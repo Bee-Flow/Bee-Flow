@@ -1,9 +1,11 @@
 // The fact check on a PDF card (server core/documents/factsCheck.mts cardCheck): a quiet line when every amount,
 // name and condition of the original is in the new PDF; when not, one clear line that opens to the list. A newer server
 // also lists labels the new PDF renamed and texts it added, with the totals in `counts` (its lists stop at 20); the line
-// then says those counts. The values are the person's own; they come with the card and are never sent anywhere from here.
+// then says those counts. Differences alone (a value changed, a label renamed, a text added: what an edit makes) read as
+// a calm summary; only something of the original that is missing, or a placeholder left, is a warning. The values are
+// the person's own; they come with the card and are never sent anywhere from here.
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, FileDiff } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
@@ -75,6 +77,26 @@ function okLine(check: PdfCheck, name: string, t: TranslateFn): string {
     return t('chat_pdf_card.check_ok_text', 'Everything matches {name}', { name });
 }
 
+/** Something of the original is not in the new PDF, or a placeholder was left: a warning, not a summary of changes. */
+function lost(check: PdfCheck): boolean {
+    return list(check.missing).length > 0 || list(check.placeholders).length > 0 || (Number(check.counts?.missing) || 0) > 0;
+}
+
+/** The box's line: a calm summary of the differences, or a warning when something of the original is lost. */
+function boxTitle(check: PdfCheck, name: string, warn: boolean, points: number, t: TranslateFn): string {
+    const counted = countsText(check, t);
+    if (!warn) {
+        if (counted) return t('chat_pdf_card.changes_counts', 'Compared with {name}: {counts}', { name, counts: counted });
+        return points === 1
+            ? t('chat_pdf_card.changes_one', 'Compared with {name}: 1 difference', { name })
+            : t('chat_pdf_card.changes', 'Compared with {name}: {count} differences', { name, count: points });
+    }
+    if (counted) return t('chat_pdf_card.check_counts', 'Checked against {name}: {counts}', { name, counts: counted });
+    return points === 1
+        ? t('chat_pdf_card.check_warn_one', 'Checked against {name}: 1 thing to look at', { name })
+        : t('chat_pdf_card.check_warn', 'Checked against {name}: {count} things to look at', { name, count: points });
+}
+
 export default function PdfCheckLine({ check }: { check?: PdfCheck | null }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
@@ -93,15 +115,18 @@ export default function PdfCheckLine({ check }: { check?: PdfCheck | null }) {
             </div>
         );
     }
-    const counted = countsText(check, t);
-    const title = counted ? t('chat_pdf_card.check_counts', 'Checked against {name}: {counts}', { name, counts: counted }) : points.length === 1
-        ? t('chat_pdf_card.check_warn_one', 'Checked against {name}: 1 thing to look at', { name })
-        : t('chat_pdf_card.check_warn', 'Checked against {name}: {count} things to look at', { name, count: points.length });
+    const warn = lost(check);
+    const title = boxTitle(check, name, warn, points.length, t);
+    const box = warn
+        ? 'border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]'
+        : 'border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]';
     return (
-        <div className="mx-3 mb-2.5 rounded-lg border border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-xs text-[var(--text-primary)]" data-testid="pdf-check-warn">
+        <div className={`mx-3 mb-2.5 rounded-lg border ${box} text-xs text-[var(--text-primary)]`} data-testid={warn ? 'pdf-check-warn' : 'pdf-check-changes'}>
             <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-                className="flex w-full items-center gap-1.5 px-2.5 py-2 text-left font-medium">
-                <AlertTriangle size={13} aria-hidden="true" className="shrink-0 text-[var(--warning-ink)]" />
+                className={`flex w-full items-center gap-1.5 px-2.5 py-2 text-left ${warn ? 'font-medium' : ''}`}>
+                {warn
+                    ? <AlertTriangle size={13} aria-hidden="true" className="shrink-0 text-[var(--warning-ink)]" />
+                    : <FileDiff size={13} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />}
                 <span className="min-w-0 flex-1">{title}</span>
                 <ChevronDown size={13} aria-hidden="true" className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>

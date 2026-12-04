@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeChatTool, detailOf, detailPayload, errorOf, resultFor, visibleToolHistory } from './chatToolCallDisplay';
 import { stub } from '@/test/mocks';
-import type { TranslateParams } from '@/hooks/useTranslation';
+import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 
 const entry = (name: string, extra = {}) => ({ name, args: {}, status: 'done', startTime: 1000, endTime: 1840, ...extra });
 
@@ -321,5 +321,17 @@ describe('looking into and changing a file the person gave the chat', () => {
     it('a refusal shows as a failed step with its first sentence', () => {
         const row = describeChatTool(entry('office_edit', { args: { file: { name: 'a.docx' } } }), { result: { error: 'This file is digitally signed, and changing it removes the signature. Ask the person whether that is fine.' } });
         expect(row).toMatchObject({ status: 'failed', error: 'This file is digitally signed, and changing it removes the signature.' });
+    });
+});
+
+describe('the reason of a failed step in the reader\'s language', () => {
+    const entry = { name: 'gmail_send', args: {}, status: 'done' };
+    const result = { error: 'Gmail is not connected for this user.' };
+    it('an English reader may read the server\'s own plain sentence', () => {
+        expect(describeChatTool(entry, { result }).error).toBe('Gmail is not connected for this user.');
+    });
+    it('a reader in another language gets our own line, never the server\'s English', () => {
+        const dutch = ((key: string | undefined, fallback?: unknown) => (key === 'chat_steps.failed_line' ? 'Deze stap is niet gelukt' : String(fallback ?? key))) as TranslateFn;
+        expect(describeChatTool(entry, { result, t: dutch, english: false }).error).toBe('Deze stap is niet gelukt');
     });
 });
