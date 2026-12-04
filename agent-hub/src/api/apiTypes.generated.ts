@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2096 operations. */
+/** 2094 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5841,16 +5841,6 @@ export interface ApiOperations {
     'GET /api/studio-documents/{id}': Op<{ id: string | number }>;
     'PATCH /api/studio-documents/{id}': Op<{ id: string | number }>;
     'DELETE /api/studio-documents/{id}': Op<{ id: string | number }>;
-    'POST /api/studio-documents/{id}/ai-proposal': Op<{ id: string | number }, UndeclaredQuery, {
-        history?: Array<{
-            content?: unknown;
-            role: string;
-            [key: string]: unknown;
-        }>;
-        message: string;
-        mode?: 'design' | 'content' | 'applicability';
-        values?: Record<string, unknown> | null;
-    }>;
     'GET /api/studio-documents/{id}/chat-file': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/contract': Op<{ id: string | number }, {
         versionId?: string;
@@ -5928,18 +5918,6 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-documents/{id}/sheet.csv': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/sheet.xlsx': Op<{ id: string | number }>;
-    'POST /api/studio-documents/{id}/sheet/assistant': Op<{ id: string | number }, UndeclaredQuery, {
-        history?: Array<{
-            content: string;
-            role: 'user' | 'assistant';
-            [key: string]: unknown;
-        }>;
-        message: string;
-        modelTier?: 'auto' | 'fast' | 'thinking' | 'pro' | 'deep_thinking';
-        selection?: string | null;
-        selectionKind?: 'cell' | 'range' | 'rows' | 'columns' | null;
-        tab?: string;
-    }>;
     'POST /api/studio-documents/{id}/sheet/tabs': Op<{ id: string | number }, UndeclaredQuery, {
         name?: string;
     }>;

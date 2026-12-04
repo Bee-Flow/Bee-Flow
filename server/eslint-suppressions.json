@@ -4166,11 +4166,6 @@
       "count": 3
     }
   },
-  "core/documents/documentAssistant.js": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "core/documents/documentContract.js": {
     "complexity": {
       "count": 4
@@ -4300,19 +4295,6 @@
   },
   "core/documents/sectionMerge.js": {
     "max-params": {
-      "count": 1
-    }
-  },
-  "core/documents/sheetAssist/sheetAssistant.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "core/documents/sheetAssist/sheetDigest.js": {
-    "complexity": {
       "count": 1
     }
   },

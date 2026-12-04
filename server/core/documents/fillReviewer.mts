@@ -6,8 +6,7 @@
  * is there but not written well, a doubt where a value does not look like the
  * right information. It never fills in a field and never invents a value.
  *
- * It goes out the way the document assistant does
- * (core/documents/documentAssistant.js): the fast tier of the person's
+ * It goes out on the fast tier of the person's
  * organisation, through the Privacy Shield (what the shield masks is restored
  * in the answer, string by string), with the usage logged. A form cannot stop
  * and ask the person what may go out, as the chat does: where the shield is

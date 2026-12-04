@@ -8,9 +8,6 @@
  * editor draws it from what `dataRange` computes, with `categoriesRange` as
  * labels, floating at `anchor`. `tab` pins it to the tab whose cells it reads;
  * a chart without one (made before tabs) shows on every tab.
- *
- * Same rules as the spreadsheet assistant's add_chart
- * (core/documents/sheetAssist/sheetAssistant.js).
  */
 
 'use strict';

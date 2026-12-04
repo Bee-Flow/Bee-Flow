@@ -44,7 +44,7 @@ const FIXTURES = [
             'GET /api/studio-documents/:id/preview', 'POST /api/studio-documents/:id/preview',
             'GET /api/studio-documents/:id/sections/:sectionId', 'POST /api/studio-documents/:id/sections/:sectionId/save',
             'GET /api/studio-documents/:id/updates', 'POST /api/studio-documents/:id/review-update',
-            'POST /api/studio-documents/:id/preview-changes', 'POST /api/studio-documents/:id/ai-proposal',
+            'POST /api/studio-documents/:id/preview-changes',
             'POST /api/studio-documents/:id/validate', 'POST /api/studio-documents/:id/duplicate',
             // The live event stream: the owner's request stays open (an SSE stream), a member of org A gets the 404.
             'GET /api/studio-documents/:id/stream', 'POST /api/studio-documents/:id/presence',
@@ -79,7 +79,6 @@ const FIXTURES = [
         params: { ref: 'current', requestId: 'matrix-request', noteId: 'matrix-note' },
         // The routes whose schema runs before the document is looked up, with a body it accepts.
         bodies: {
-            'POST /api/studio-documents/:id/ai-proposal': { message: 'A change that must not land here.' },
             'POST /api/studio-documents/:id/presence': { clientId: 'matrix-client-1', state: 'viewing' },
             'PUT /api/studio-documents/:id/sharing': { audience: 'private' },
             'POST /api/studio-documents/:id/versions': { name: 'Matrix version' },
@@ -133,12 +132,11 @@ const FIXTURES = [
             'GET /api/studio-documents/:id/sheet', 'PATCH /api/studio-documents/:id/sheet',
             'GET /api/studio-documents/:id/sheet.csv', 'GET /api/studio-documents/:id/sheet.xlsx',
             'POST /api/studio-documents/:id/sheet/tabs', 'PATCH /api/studio-documents/:id/sheet/tabs/:tabId',
-            'DELETE /api/studio-documents/:id/sheet/tabs/:tabId', 'POST /api/studio-documents/:id/sheet/assistant',
+            'DELETE /api/studio-documents/:id/sheet/tabs/:tabId',
         ],
         bodies: {
             'PATCH /api/studio-documents/:id/sheet': { cells: { A1: NO_TEXT } },
             'PATCH /api/studio-documents/:id/sheet/tabs/:tabId': { name: 'Matrix tab' },
-            'POST /api/studio-documents/:id/sheet/assistant': { message: 'A change that must not land here.' },
         },
     },
     {
