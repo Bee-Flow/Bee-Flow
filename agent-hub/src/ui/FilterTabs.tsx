@@ -7,7 +7,7 @@ import { FilterChip } from './FilterChip';
  * Rejected 4). A row of FilterChips where exactly one is on, so every list filters the same way on every page.
  * Each option may carry a count (CountBadge) and a glyph.
  */
-export interface FilterTabOption<T extends string> {
+interface FilterTabOption<T extends string> {
     id: T;
     label: string;
     count?: number | null;

@@ -12,7 +12,7 @@ export function shownCount(count: unknown): number | null {
     return n > 0 ? n : null;
 }
 
-export const COUNT_BADGE = 'ml-0.5 font-normal tabular-nums text-[var(--ui-text-subtle)]';
+const COUNT_BADGE = 'ml-0.5 font-normal tabular-nums text-[var(--ui-text-subtle)]';
 
 export function CountBadge({ count, testId }: { count?: number | null; testId?: string }) {
     const n = shownCount(count);

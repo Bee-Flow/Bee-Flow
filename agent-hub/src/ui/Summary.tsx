@@ -8,7 +8,7 @@ import { cx, FOCUS_RING } from './cx';
  * The chevron points right and turns down while its fold is open. The `<details>` element stays, so the browser keeps
  * the keyboard, find-in-page and the open state.
  */
-export const SUMMARY = cx('flex w-fit cursor-pointer list-none items-center gap-1 rounded-[var(--ui-radius-sm)] [&::-webkit-details-marker]:hidden', FOCUS_RING);
+const SUMMARY = cx('flex w-fit cursor-pointer list-none items-center gap-1 rounded-[var(--ui-radius-sm)] [&::-webkit-details-marker]:hidden', FOCUS_RING);
 
 export function Summary({ children, className }: { children: React.ReactNode; className?: string }) {
     return (

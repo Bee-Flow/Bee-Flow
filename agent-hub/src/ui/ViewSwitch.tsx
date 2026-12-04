@@ -8,7 +8,6 @@ import { SegmentedControl } from './SegmentedControl';
  * their glyphs, always in this order; a page may add its own views after them (the hierarchy under advanced planning).
  */
 export type TaskView = 'list' | 'board' | 'planning';
-export const TASK_VIEWS: readonly TaskView[] = ['list', 'board', 'planning'];
 
 interface ExtraView<T extends string> {
     id: T;
