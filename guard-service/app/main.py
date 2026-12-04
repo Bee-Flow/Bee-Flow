@@ -186,6 +186,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     else:
         logger.info("[PiiService] detection tier mode: on (regex + GLiNER)")
 
+    # Same for the pass gate: a typo must not become a level nobody chose.
+    from app.services.pii import resolve_gate_mode
+
+    logger.info("[PiiService] pass gate: %s (GUARD_PII_GATE)", resolve_gate_mode())
+
     await init_redis()
     await init_http()
 

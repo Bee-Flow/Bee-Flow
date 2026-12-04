@@ -526,6 +526,18 @@ services:
       # Under `off` the regex tier does not run at all, so no country pattern
       # fires regardless of what this says.
       - GUARD_PII_REGIONS=${GUARD_PII_REGIONS:-*}
+      # Forward passes that cannot contribute are left out of a scan:
+      #   strict (default) only what the shape filter guarantees (no phone
+      #                    pass on a chunk with fewer than seven digits). Same
+      #                    entities as `off`.
+      #   wide             also no identifier-number pass (national id,
+      #                    passport, driving licence) on a chunk without any
+      #                    digit: 38% fewer passes on running prose
+      #                    (strict: 12%). A trade: such a number written out
+      #                    in words is then not found. Dates of birth and
+      #                    licence plates are never gated.
+      #   off              every pass runs. A restart, no rebuild.
+      - GUARD_PII_GATE=${GUARD_PII_GATE:-strict}
       # Per-request work budget in characters. 0 derives it from the tier (`on`
       # buys more characters than `shadow`/`off`, which ask GLiNER for all seven
       # label groups). Beyond the budget the guard returns a bounded PARTIAL

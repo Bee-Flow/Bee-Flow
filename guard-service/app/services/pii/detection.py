@@ -17,7 +17,7 @@ no custom labels every step below is the path it always was.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
 
 from .categories import CATEGORY_LABELS, GLINER_LABELS_TO_CATEGORY
@@ -33,8 +33,10 @@ from .inference import _MODEL_BATCH_SIZE
 from .label_groups import _grouped_categories, label_groups
 from .noise import _is_noise_person_org, _is_skippable
 from .overlaps import _finalise_custom
+from .pass_gate import gate_units, resolve_gate_mode
 from .postprocess import _apply_validators, _postprocess_entities, _precision_filter
 from .scan_policy import configured_regions, resolve_tier_mode
+from .scan_stats import _scan_stats, _Timings
 from .state import _PiiState
 from .thresholds import (
     _ABSOLUTE_CEIL,
@@ -96,15 +98,6 @@ class _Deterministic:
     @property
     def entities(self) -> list[JsonDict]:
         return self.regex + self.bsn
-
-
-@dataclass
-class _Timings:
-    """Request-local accumulators for the pii.scan line: time spent waiting
-    for the inference lock, and time inside each forward pass."""
-
-    lock_wait_ms: list[float] = field(default_factory=list)
-    predict_ms: list[float] = field(default_factory=list)
 
 
 def _resolve_scope(
@@ -474,25 +467,6 @@ def _degraded_signal(
     return degraded, degraded_reason
 
 
-def _scan_stats(
-    chunks: int, groups: int, timings: _Timings, workers: int
-) -> dict[str, float | int]:
-    """Diagnosability floor (counts/durations only): what the pii.scan line
-    needs to tell "queued behind another scan" from "the model is slow".
-    ``predict_ms`` is the SUM over passes, so under fan-out it exceeds the
-    wall clock; ``predict_ms_max`` is the slowest single pass."""
-    predict_ms = timings.predict_ms
-    return {
-        "chunks": chunks,
-        "groups": groups,
-        "lock_wait_ms": round(sum(timings.lock_wait_ms), 1),
-        "passes": len(predict_ms),
-        "predict_ms": round(sum(predict_ms), 1),
-        "predict_ms_max": round(max(predict_ms), 1) if predict_ms else 0.0,
-        "workers": workers,
-    }
-
-
 class _Detection(_PiiState):
     """``PiiService``'s detection half. Mixed into the service."""
 
@@ -664,7 +638,13 @@ class _Detection(_PiiState):
             if active_groups
             else ([], None, None)
         )
-        units = _scan_units(list[_Labels](active_groups), chunks)
+        # The gate drops the passes whose answer the text already gives; the
+        # custom group is queued after it and is never gated.
+        units, skipped = gate_units(
+            req.text,
+            _scan_units(list[_Labels](active_groups), chunks),
+            resolve_gate_mode(),
+        )
         groups: list[_Labels] = list(active_groups)
         custom_chunks: list[tuple[int, str]] | None = None
         if custom is not None:
@@ -701,8 +681,10 @@ class _Detection(_PiiState):
             else None
         )
 
+        # Attempted = the groups that ran at least one pass. A group the gate
+        # left out entirely cannot have failed and is not counted either way.
         degraded, degraded_reason = _degraded_signal(
-            len(groups), groups_failed, failed_categories
+            len(slices_total), groups_failed, failed_categories
         )
 
         # WHICH categories lost coverage, so the Node side fails closed only
@@ -718,7 +700,9 @@ class _Detection(_PiiState):
             degraded_reason = degraded_reason or "input_too_large_partial"
             degraded_categories = []
 
-        stats = _scan_stats(len(chunks), len(groups), timings, workers if units else 0)
+        stats = _scan_stats(
+            len(chunks), len(groups), timings, workers if units else 0, skipped
+        )
         if custom_chunks is not None:
             stats["custom_chunks"] = len(custom_chunks)
         return (

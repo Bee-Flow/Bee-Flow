@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from .label_groups import _label_group_digest
+from .pass_gate import resolve_gate_mode
 from .scan_policy import _effective_regions, resolve_tier_mode
 
 
@@ -46,8 +47,11 @@ def _engine_fingerprint() -> str:
     for. The same applies to a model or ONNX-graph swap, and to the label
     grouping, which decides which categories are reachable at all.
 
-    Memoised: every input is process-constant except the tier, which is read
-    fresh because a test may patch it.
+    The pass gate is part of it for the same reason: `wide` leaves passes out
+    that `strict` runs, so the two can answer the same text differently.
+
+    Memoised: every input is process-constant except the tier and the gate,
+    which are read fresh because a test may patch them.
     """
     global _ENGINE_FP_STATIC
     from app.config import settings
@@ -65,7 +69,7 @@ def _engine_fingerprint() -> str:
                 str(getattr(settings, "pii_max_chars", "")),
             ]
         )
-    return f"{_ENGINE_FP_STATIC}|tier={resolve_tier_mode()}"
+    return f"{_ENGINE_FP_STATIC}|tier={resolve_tier_mode()}|gate={resolve_gate_mode()}"
 
 
 _ENGINE_FP_STATIC: str | None = None

@@ -110,6 +110,7 @@ from .noise import (
     _is_skippable,
 )
 from .overlaps import _finalise_custom
+from .pass_gate import GATE_MODES, resolve_gate_mode
 from .postprocess import (
     _EXTENSION_SUFFIX_RE,
     _MIN_DIGITS_BY_CATEGORY,
@@ -157,6 +158,7 @@ __all__ = [
     "ALL_CATEGORIES",
     "CATEGORY_LABELS",
     "CUSTOM_SOURCE",
+    "GATE_MODES",
     "GLINER_LABELS_TO_CATEGORY",
     "STRUCTURED_CATEGORIES",
     "TIER_MODES",
@@ -233,6 +235,7 @@ __all__ = [
     "label_groups",
     "reset_engine_fingerprint",
     "reset_inference_semaphore",
+    "resolve_gate_mode",
     "resolve_tier_mode",
     "use_label_groups",
 ]

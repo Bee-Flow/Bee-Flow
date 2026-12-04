@@ -4,6 +4,83 @@ Every verdict below was produced by this repo's own eval harness on the
 current corpus lock; no external benchmark number appears in any decision.
 Evidence files are committed next to the baselines.
 
+## 2026-12-04 — pass gate: `strict` ADOPT as default, `wide` ADOPT as opt-in, a digit rule for dates of birth and licence plates REJECT
+
+A scan costs (label groups x chunks) forward passes. The gate
+(`app/services/pii/pass_gate.py`, `GUARD_PII_GATE`) leaves out the passes whose
+answer the text already gives. Same model, same graph, same grouping: a group
+either runs with all its labels or not at all, so no score moves.
+
+**`strict`, the default: ADOPT.** A group whose every label is in
+`_MIN_DIGITS_BY_CATEGORY` (phone number 7, US SSN 9) is not run on a chunk that
+holds fewer digits than that. `_precision_filter` drops every such span after
+the pass anyway, so the skipped pass had nothing to contribute. The gate reads
+the same table the filter does. Digits are counted over the chunk plus 96
+characters either side, because boundary repair grows a span over the full
+text (word edges 40, a clipped phone number 24 more). Under tier `on` the
+contact group is the phone label alone, so this is one pass in six.
+
+**`wide`, opt-in: ADOPT.** Also: a group that asks only for identifier numbers
+(national id, passport, driving licence, tax id, bank account, IBAN, card) is
+not run on a chunk without a single digit. This is a trade and is documented
+as one, see the probes below.
+
+Measured on `guard:dev` with this tree mounted, `--cpus=4`, tier `on`, every
+region (six active groups), each text scanned under `off`, `strict` and `wide`
+in rotating order. 142 texts: the 131 dev-split records and 11 prose texts
+written for this (mail, minutes, notes, one dense invoice; 80 to 6,849
+characters). Compared per text: offset, length, category, confidence and
+source of every entity, and the degraded flag.
+
+| | entities identical to `off` | passes, prose (11) | passes, corpus (131) |
+|---|---|---|---|
+| `off` | n/a | 144 | 1,896 |
+| `strict` | 142/142 (1,844 entities) | 126 (-12%) | 1,864 (-2%) |
+| `wide` | 142/142 (1,844 entities) | 90 (-38%) | 1,822 (-4%) |
+
+Time follows the pass count. The prose set three times over (33 scans), on a
+machine that was also doing other work, so read the ratio and not the
+milliseconds: 71,989 ms -> 64,529 (`strict`, -10%) -> 45,999 (`wide`, -36%);
+median per text 785 -> 652 -> 384 ms. The corpus is dense with digits (it was
+built to hold identifiers), which is why it barely moves; a chat message or a
+page of minutes is the prose row.
+
+**What the corpus could not say, and the probes did.** The corpus holds
+well-formed values, so every one of them has digits and both levels are
+identical on it by construction. Texts with a value written WITHOUT a digit,
+scanned under `off`:
+
+| value | found under `off` | under `wide` |
+|---|---|---|
+| date of birth in words, nl / en / de / fr | yes, 0.99 / 0.91 / 0.87 / 0.98 | yes |
+| year of birth alone, in words, nl / en | yes, 0.94 / 0.98 | yes |
+| licence plate of letters only | yes, 0.98 | yes |
+| citizen service number dictated in words | yes, 0.86 | **no** |
+| a driving licence number of letters only (not a real format) | yes | **no** |
+
+The nl and en rows were run under all three levels and `strict` matches `off`
+on each; the de and fr rows were run under `off` only, and their group runs at
+every level.
+
+**A digit rule for the date-of-birth group: REJECT.** The first version of the
+gate also left out the group with date of birth, licence plate, tax id and
+bank account on a chunk without a digit. It measured 50% fewer passes on the
+prose set and identical entities on all 142 texts, and it would have shipped
+on that. The probes are what stopped it: the model finds a date of birth
+written in words at 0.99, which is how a notarial deed writes one, and a plate
+of letters only at 0.98. Those two labels therefore have no rule at any level,
+and their group always runs. The same reasoning keeps `ip address` out (an
+IPv6 address can be all letters).
+
+The lesson is the one the shape-filter entry already recorded, from the other
+side: a corpus of well-formed values cannot show what a rule costs on values
+that are not well formed. "Identical on the corpus" was true and was not
+evidence.
+
+Both levels are part of the engine fingerprint. `GUARD_PII_GATE=off` is the
+kill switch: a restart, no rebuild. The pii.scan line reports `skipped=`, so
+chunks x groups = passes + skipped.
+
 ## 2026-09-26 — custom labels (org-defined, zero-shot) and `/pii/probe`: ADOPT
 
 **Verdict: ADOPT.** A request without `custom_labels` is **bit-identical**:

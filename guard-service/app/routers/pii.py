@@ -100,7 +100,7 @@ async def detect_pii(req: PiiRequest) -> PiiResponse:
         logger.info(
             "pii.scan tier_mode=%s regions=%s ms=%.1f chars=%d entities=%d "
             "degraded=%s reason=%s cache=%s sem_wait_ms=%s lock_wait_ms=%s "
-            "chunks=%s groups=%s passes=%s workers=%s predict_ms=%s "
+            "chunks=%s groups=%s passes=%s skipped=%s workers=%s predict_ms=%s "
             "predict_ms_max=%s by_category=%s near_miss=%s "
             "custom_labels=%d custom_entities=%d custom_chunks=%s custom_by_id=%s",
             result.get("tier_mode") or "on",
@@ -127,6 +127,9 @@ async def detect_pii(req: PiiRequest) -> PiiResponse:
             # which is the number that moves when the MODEL gets slower rather
             # than when the work got bigger.
             _stats.get("passes", "-"),
+            # skipped = passes the gate left out (GUARD_PII_GATE), so
+            # chunks x groups = passes + skipped.
+            _stats.get("skipped", "-"),
             _stats.get("workers", "-"),
             _stats.get("predict_ms", "-"),
             _stats.get("predict_ms_max", "-"),
