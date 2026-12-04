@@ -4,6 +4,137 @@ Every verdict below was produced by this repo's own eval harness on the
 current corpus lock; no external benchmark number appears in any decision.
 Evidence files are committed next to the baselines.
 
+## 2026-12-04 — fewer label groups under tier `on`: REJECT, and a card number never starts with 0: ADOPT
+
+A scan costs (label groups x chunks) forward passes, and under tier `on` with
+every region the model is asked six groups: G1, G2, the phone label on its own
+(regex owns the rest of G3 and all of G4), G5, G6, and G7 without the api key.
+The grouping was fitted with the model as the only detector. The question
+here: now that regex claims what it can prove, can groups share a pass?
+
+Tier `on`, every region, shipped floors, `guard:dev` at `--cpus=4`. Next to
+the corpus, two sets written for this and scanned under both partitions: 95
+sentences (nl/en/de/fr) plus 11 prose texts around names, organisations,
+addresses and health (274 entities under the shipped partition), and 91
+sentences of identifiers in notations the corpus does not hold (138 entities).
+
+**Anything that touches G1 or G2: REJECT.** All 28 labels in one pass passes
+the gate on dev and scans the timing set in 7.7 s instead of 26.8. On the
+first set it loses 20 of 274 entities (a medical condition that sat 0.004
+above its floor, a city, a name, a bank account) and adds pronouns as Person.
+G1 and G2 in one pass loses 26, among them one organisation six times; G2
+with the identifiers loses 9. Under tier `off` one pass takes api-key recall
+from 1.00 to 0.04. G1 and G2 stay as they are.
+
+**G1, G2 and one pass for every identifier label (three passes): REJECT.**
+Built for real for this one: each group gets a chunk list cut for its own
+prompt width, so G1 and G2 are asked over exactly the chunks they see today
+(their scores on the first set: shift 0.000). Bank account recall -0.021 /
+-0.054 / -0.096 on dev / calibrate / held-out, redaction recall down on all
+three, and a phone number the shipped partition scores at 0.99 is not found at
+all. Asking label by label shows why: a national-id or driving-licence label
+in the same pass takes phone numbers and bank account numbers at a score
+around 0.07, under its own floor, so the value is tagged as nothing.
+
+**G1, G2, [G5 + G6], [phone + G7] (four passes): REJECT.** The two halves that
+do not take from each other. On the corpus this is better on every line:
+
+| | dev | calibrate | held-out |
+|---|---|---|---|
+| micro F1 | 0.9613 -> 0.9724 | 0.9634 -> 0.9716 | 0.9648 -> 0.9741 |
+| redaction recall | 0.9749 -> 0.9767 | 0.9781 -> 0.9794 | 0.9854 -> 0.9870 |
+| BankAccountNumber recall | 0.812 -> 0.875 | 0.815 -> 0.870 | 0.781 -> 0.849 |
+| IPAddress recall | 0.842 -> 1.000 | 0.891 -> 1.000 | 0.864 -> 1.000 |
+| PhoneNumber precision | 0.924 -> 1.000 | 0.939 -> 1.000 | 0.929 -> 1.000 |
+| gate | PASS | PASS | PASS |
+
+Entity by entity on dev no true entity is lost, driving-licence recall is 1.00
+on all 213 in the corpus, and the one line that goes down is PhoneNumber
+recall on held-out, 1.000 -> 0.997. The second set says otherwise. 85 of 91
+sentences identical and three labels corrected (among them a routing number
+no longer a phone number and a tax number no longer a national id), but three
+values the shipped partition finds are gone: two driving-licence numbers (0.70 and 0.71
+today; next to the national-id labels nothing claims them above 0.29) and a
+mobile number in a pipe-separated row (0.68 today). Clean timing, gate
+`strict`, 71 texts three times over: 464 -> 336 passes, 26.7 -> 20.9 s (-22%).
+A fifth less time for values that are found today and then are not is not a
+trade this service takes.
+
+So no partition was found that is faster and loses nothing, and the corpus
+could not have said so: it passed the gate with better numbers than the
+shipped partition. Same lesson as the pass-gate entry below.
+
+**Left open.** The reason the four-pass corpus numbers are better is a defect
+of the shipped partition under tier `on`, not a merit of merging: the phone
+label asked alone claims digit runs that are not phone numbers, IP addresses
+most of all, and its span then outranks the regex IP match (IP recall 0.84 to
+0.89 above; the value is still redacted, under the wrong label). That wants
+its own fix and its own measurement.
+
+**A card number never starts with 0: ADOPT.** Found on the way. The card
+patterns took any Luhn-valid run of 13 to 19 digits. The corpus holds nine
+such runs that start with 0: eight phone numbers behind the international
+prefix (`0031...`) and one tax number, against no card among its 213. The
+first digit of a card number names the issuer's industry (ISO/IEC 7812) and 0
+is not given to card issuers, so the three card specs now refuse a leading 0
+(`_card_prefix_ok`) and leave such a run to the phone patterns and the model.
+Under the shipped partition the model's phone span won most of these by a
+margin of 0.05; the ones it did not win were cards. Dev: CreditCardNumber
+precision 0.959 -> 0.979, TaxIdentificationNumber recall 0.877 -> 0.895,
+nothing else moves. Calibrate: card precision 0.914 -> 0.932. Held-out holds
+no such run, so the committed baselines stand.
+
+## 2026-12-04 — dynamic INT8 on the encoder only: REJECT
+
+The 2026-07-31 entry rejected INT8 on memory and on accuracy numbers that came
+from a mangled run. This one asks the speed question on its own: quantize only
+the encoder's dense layers (`quantize_dynamic`, MatMul nodes selected by name),
+leave the scoring heads, the LSTM and the embeddings fp32, and see what one
+forward pass costs and what the scores do.
+
+One pass, `--cpus=4`, a 366-token chunk, three labels:
+
+| graph | nodes quantized | ms per pass |
+|---|---|---|
+| fp32 | 0 | 253 |
+| FFN (intermediate + output dense) | 24 | 206 (-19%) |
+| FFN + attention projections | 72 | 179 (-29%) |
+
+Per-channel weights measure the same as per-tensor (206 / 180).
+
+Tier `on`, dev split, shipped floors: micro F1 0.961 -> 0.772 with the 72
+nodes, 0.781 with the FFN alone. Recall of Person 1.00 -> 0.03 (0.13 with the
+FFN alone); Address, Organization, MedicalCondition, Medication and
+DateOfBirth 1.00 -> 0.00. What is left of the F1 is the regex tier.
+
+Which layer does it: raw scores of each graph on the same chunks, for the 77
+spans the fp32 graph scores at 0.70 or higher, one layer type quantized at a
+time (per-channel):
+
+| quantized | nodes | mean score shift | spans left below 0.50 |
+|---|---|---|---|
+| attention output dense | 12 | 0.003 | 0 |
+| FFN intermediate dense | 12 | 0.018 | 0 |
+| attention q/k/v projections | 36 | 0.121 | 7 |
+| all attention projections | 48 | 0.120 | 9 |
+| FFN output dense | 12 | 0.733 | 73 |
+| FFN, both | 24 | 0.714 | 74 |
+
+So the collapse is not only in the scoring heads, as the earlier entry found:
+the twelve FFN output layers of the encoder alone take 73 of 77 strong spans
+below 0.50. The two sets that leave the scores alone are also the two that buy
+nothing: together 24 small-to-medium MatMuls, about a fifth of the kernel time
+(profile below), and the attention projections between them cannot be touched.
+
+Where one fp32 pass spends its kernel time (onnxruntime profile, shares only,
+taken on a busy machine): attention gather/softmax/reshape 27%, span head 18%,
+FFN output 16%, FFN intermediate 14%, q/k/v and position projections 12%,
+attention output 5%. No single step dominates, which is why no single trick
+does either.
+
+Dynamic INT8 is closed for this graph. A quantized encoder would have to be
+trained that way (QAT), which is the model-swap track.
+
 ## 2026-12-04 — pass gate: `strict` ADOPT as default, `wide` ADOPT as opt-in, a digit rule for dates of birth and licence plates REJECT
 
 A scan costs (label groups x chunks) forward passes. The gate
