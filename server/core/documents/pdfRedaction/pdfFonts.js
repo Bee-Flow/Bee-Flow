@@ -8,7 +8,7 @@
  * customer) and its advance (to know where it sits). Glyph outlines are never touched.
  */
 
-const { PDFName, PDFDict, PDFArray, PDFNumber, PDFRawStream, PDFStream, decodePDFRawStream } = require('pdf-lib');
+const { PDFName, PDFDict, PDFArray, PDFNumber, PDFRawStream, PDFStream, decodePDFRawStream, StandardFontEmbedder, isStandardFont } = require('pdf-lib');
 
 const WIN_ANSI_EXTRAS = {
     0x80: 0x20ac, 0x82: 0x201a, 0x83: 0x0192, 0x84: 0x201e, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021,
@@ -118,10 +118,58 @@ function parseCidWidths(context, wArr) {
 }
 
 /**
- * A decoder for one font dictionary: `decode(bytes)` returns the glyphs a string draws, each
- * `{ text, width, isSpace }` with width in text space units per 1 unit of font size.
+ * The widths of a standard font that names none (allowed for the 14 standard fonts, which every
+ * reader has): from the font's own metrics, by the glyph each code shows. Null for any other font.
+ * @param {PdfObjectView} dict
+ * @param {(code: number) => string} textOf
+ * @returns {((code: number) => number) | null}
  */
-function loadFont(context, fontDictOrRef) {
+function standardWidths(dict, textOf) {
+    const name = /** @type {PdfObjectView|undefined} */ (dict.get?.(PDFName.of('BaseFont')))?.decodeText?.() || '';
+    if (!isStandardFont(name) || name === 'Symbol' || name === 'ZapfDingbats') return null;
+    const embedder = StandardFontEmbedder.for(name);
+    return (code) => {
+        const text = textOf(code);
+        const cp = text ? text.codePointAt(0) : undefined;
+        if (cp === undefined || !embedder.encoding.canEncodeUnicodeCodePoint(cp)) return 0;
+        return embedder.font.getWidthOfGlyph(embedder.encoding.encodeUnicodeCodePoint(cp).name) || 0;
+    };
+}
+
+/**
+ * What a writer needs to know of a font before it writes new text in it: its PostScript name
+ * (without a subset prefix), whether the font program is in the file, whether it is a simple
+ * (one byte per code) font, vertical writing, and the descriptor's style hints.
+ * @param {PDFContext} context
+ * @param {PdfObjectView} dict
+ * @param {PdfObjectView|undefined} descriptor
+ * @param {string} subtype
+ */
+function fontInfo(context, dict, descriptor, subtype) {
+    const raw = /** @type {PdfObjectView|undefined} */ (dict.get(PDFName.of('BaseFont')))?.decodeText?.() || '';
+    const enc = /** @type {PdfObjectView|undefined} */ (dict.get(PDFName.of('Encoding')))?.decodeText?.() || '';
+    const field = (/** @type {string} */ key, /** @type {number} */ dflt) => (descriptor?.get ? num(context.lookup(descriptor.get(PDFName.of(key))), dflt) : dflt);
+    const embedded = Boolean(descriptor?.get && ['FontFile', 'FontFile2', 'FontFile3'].some((k) => descriptor.get?.(PDFName.of(k))));
+    return {
+        baseFont: raw.replace(/^[A-Z]{6}\+/, ''),
+        embedded,
+        simple: subtype !== '/Type0',
+        type3: subtype === '/Type3',
+        vertical: subtype === '/Type0' && enc.endsWith('-V'),
+        flags: field('Flags', 0),
+        weight: field('FontWeight', 0),
+        italicAngle: field('ItalicAngle', 0),
+    };
+}
+
+/**
+ * A decoder for one font dictionary: `decode(bytes)` returns the glyphs a string draws, each
+ * `{ text, width, isSpace, code, len }` with width in text space units per 1 unit of font size.
+ * `standardMetrics` reads the widths of a standard font that lists none from its metrics
+ * (otherwise every glyph of such a font counts 500 units wide).
+ * @param {{ standardMetrics?: boolean }} [opts]
+ */
+function loadFont(context, fontDictOrRef, opts = {}) {
     const dict = context.lookup(fontDictOrRef);
     if (!(dict instanceof PDFDict)) return fallbackFont();
     const subtype = /** @type {import('pdf-lib').PDFName|undefined} */ (dict.get(PDFName.of('Subtype')))?.asString?.() || '';
@@ -135,6 +183,8 @@ function loadFont(context, fontDictOrRef) {
     let widthOf;
     let codeLengths;
     let unitScale = 1 / 1000;
+    // False for a simple font whose widths are guessed (it lists none and is not a standard font).
+    let measured = true;
 
     if (subtype === '/Type0') {
         const desc = context.lookup(dict.get(PDFName.of('DescendantFonts')));
@@ -154,14 +204,20 @@ function loadFont(context, fontDictOrRef) {
             const fm = context.lookup(dict.get(PDFName.of('FontMatrix')));
             if (fm instanceof PDFArray) unitScale = num(context.lookup(fm.get(0)), 0.001);
         }
+        const standard = opts.standardMetrics && !(wArr instanceof PDFArray) ? standardWidths(dict, buildSimpleEncoding(context, dict)) : null;
+        measured = wArr instanceof PDFArray || Boolean(standard);
         widthOf = (code) => {
-            const w = widths[code - firstChar];
+            const w = standard ? standard(code) : widths[code - firstChar];
             return typeof w === 'number' && w > 0 ? w : 500;
         };
         codeLengths = [{ lo: 0, hi: 0xff, len: 1 }];
     }
 
     const simpleText = subtype === '/Type0' ? null : buildSimpleEncoding(context, dict);
+    const textOf = (/** @type {number} */ code) => {
+        const t = toUnicode?.map.get(code);
+        return t === undefined ? (simpleText ? simpleText(code) : '') : t;
+    };
     const ascent = descriptor ? num(context.lookup(descriptor.get(PDFName.of('Ascent'))), 800) : 800;
     const descent = descriptor ? num(context.lookup(descriptor.get(PDFName.of('Descent'))), -200) : -200;
 
@@ -178,18 +234,20 @@ function loadFont(context, fontDictOrRef) {
     return {
         ascent: (ascent || 800) / 1000,
         descent: (descent || -200) / 1000,
+        info: { ...fontInfo(context, dict, descriptor, subtype), measured },
+        glyph: (/** @type {number} */ code) => ({ text: textOf(code), width: widthOf(code) * unitScale }),
         decode(bytes) {
             const glyphs = [];
             for (let i = 0; i < bytes.length;) {
                 const { code, len } = readCode(bytes, i);
                 i += len;
-                let text = toUnicode?.map.get(code);
-                if (text === undefined) text = simpleText ? simpleText(code) : '';
                 glyphs.push({
-                    text,
+                    text: textOf(code),
                     width: widthOf(code) * unitScale,
                     // Word spacing applies to the single-byte code 32 only, never to a 2-byte code.
                     isSpace: len === 1 && code === 32,
+                    code,
+                    len,
                 });
             }
             return glyphs;
@@ -227,7 +285,9 @@ function fallbackFont() {
     return {
         ascent: 0.8,
         descent: -0.2,
-        decode: (bytes) => [...bytes].map((c) => ({ text: c >= 0x20 ? String.fromCharCode(c) : '', width: 0.5, isSpace: c === 32 })),
+        info: null,
+        glyph: (/** @type {number} */ c) => ({ text: c >= 0x20 ? String.fromCharCode(c) : '', width: 0.5 }),
+        decode: (bytes) => [...bytes].map((c) => ({ text: c >= 0x20 ? String.fromCharCode(c) : '', width: 0.5, isSpace: c === 32, code: c, len: 1 })),
     };
 }
 
@@ -239,5 +299,8 @@ module.exports = { loadFont, parseToUnicode, streamBytes };
  */
 
 /**
- * @typedef {{ ascent: number, descent: number, decode: (bytes: Buffer) => Array<{ text: string, width: number, isSpace: boolean }> }} PdfFont
+ * @typedef {{ baseFont: string, embedded: boolean, simple: boolean, type3: boolean, vertical: boolean, flags: number, weight: number, italicAngle: number, measured: boolean }} PdfFontInfo
+ * @typedef {{ text: string, width: number, isSpace: boolean, code: number, len: number }} PdfGlyph
+ * @typedef {{ ascent: number, descent: number, info: PdfFontInfo|null, glyph: (code: number) => { text: string, width: number }, decode: (bytes: Buffer) => PdfGlyph[] }} PdfFont
+ * @typedef {import('pdf-lib').PDFContext} PDFContext
  */
