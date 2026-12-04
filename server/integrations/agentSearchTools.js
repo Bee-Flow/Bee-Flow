@@ -129,7 +129,7 @@ async function executeAgentSearchTool(toolName, args) {
     log.info(`[AgentSearch] URL resolved: "${searchUrl}" (source: ${envUrl ? 'env SEARCH_SERVICE_URL' : configUrl ? 'admin config (agent_search_url)' : 'NONE'})`);
     if (!searchUrl) {
         log.error('[AgentSearch] ERROR: No search URL configured — set SEARCH_SERVICE_URL env var or agent_search_url in Admin → AI Config');
-        return { error: 'Agent Search URL not configured. Set SEARCH_SERVICE_URL env var or configure it in Admin → AI Config.' };
+        return { error: 'Agent Search URL not configured. Set SEARCH_SERVICE_URL env var or configure it in Admin → AI configuration → Search & retrieval.' };
     }
 
     if (toolName !== 'agent_search') {

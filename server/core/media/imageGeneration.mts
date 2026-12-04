@@ -223,7 +223,7 @@ async function pickModel(wish: string | null | undefined, orgId: string | null):
     return (hit || allowed[0]).id;
 }
 
-const NOT_CONFIGURED = 'Image generation is not configured. An administrator can add an OpenAI or Google API key, or an Azure image deployment in AI Config.';
+const NOT_CONFIGURED = 'Image generation is not configured. An administrator can add an OpenAI or Google API key, or an Azure image deployment in Admin → AI configuration → Providers.';
 
 export interface ImageRequest {
     prompt: string;

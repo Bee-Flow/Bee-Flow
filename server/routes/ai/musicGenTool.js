@@ -58,7 +58,7 @@ function isMusicGenTool(name) {
 async function executeMusicGenTool(args, send, req, nanoBananaSettings, caller = null) {
     const googleApiKey = await configStore.getSecret('google_api_key');
     if (!googleApiKey) {
-        return { error: 'Google API key not configured. Add it in Admin → AI Config → API Keys.' };
+        return { error: 'Google API key not configured. Add it in Admin → AI configuration → Providers.' };
     }
 
     // Merge: LLM tool args override Nano Banana defaults

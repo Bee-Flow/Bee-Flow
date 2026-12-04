@@ -109,7 +109,7 @@ function errorFrom(status: number, payload: unknown): AzureImageError {
         return new AzureImageError('unauthorized', 'Azure refused the API key for image generation.', status);
     }
     if (status === 404) {
-        return new AzureImageError('deployment_not_found', 'Azure does not know this image deployment. Check its name in AI Config.', status);
+        return new AzureImageError('deployment_not_found', 'Azure does not know this image deployment. Check its name in Admin → AI configuration → Providers.', status);
     }
     if (status === 429) {
         return new AzureImageError('rate_limited', 'Azure is rate limiting image generation. Try again in a moment.', status);

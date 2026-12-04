@@ -375,7 +375,7 @@ async function runBrowseTask({ task, startUrl = null, userId = null, orgId = nul
         modelId = FALLBACK_MODEL;
         try { provider = await getProviderForModel(modelId); }
         catch (_2) {
-            return { status: 'error', answer: '', visitedUrls: [], steps: 0, error: 'no_provider_for_model: browse_web needs a configured model provider (Admin → AI Config).' };
+            return { status: 'error', answer: '', visitedUrls: [], steps: 0, error: 'no_provider_for_model: browse_web needs a configured model provider (Admin → AI configuration → Providers).' };
         }
     }
     if (!provider || (!provider.apiKey && !provider.serviceAccountKey)) {

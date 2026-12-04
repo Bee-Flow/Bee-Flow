@@ -14,7 +14,7 @@ class FirefliesError extends Error {}
 
 /** @param {number} status */
 function messageForStatus(status) {
-    if (status === 401 || status === 403) return 'Fireflies rejected the API key. Check the key in Admin → AI Config → API Keys.';
+    if (status === 401 || status === 403) return 'Fireflies rejected the API key. Check the key in Settings → Connections.';
     if (status === 429) return 'Fireflies rate limit reached. Try again in a minute.';
     if (status >= 500) return 'Fireflies is temporarily unavailable. Try again later.';
     return `Fireflies could not handle the request (status ${status}).`;

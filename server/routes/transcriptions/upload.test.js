@@ -490,7 +490,7 @@ test('voxtral without an API key fails the note and the temp file is gone', asyn
     cfg.config.transcription_provider = 'voxtral';
     await dispatch();
     await waitFor(() => !!failure());
-    assert.strictEqual(failure().summary, 'Transcription failed: Mistral API key not configured. Go to Admin → AI Config → API Keys.');
+    assert.strictEqual(failure().summary, 'Transcription failed: Mistral API key not configured. Go to Admin → AI configuration → Providers.');
     assert.strictEqual(fs.existsSync(AUDIO_PATH), false);
 });
 

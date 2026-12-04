@@ -280,7 +280,7 @@ async function runFirefliesTool(toolName, args, userId) {
     if (!userId) return { error: 'User context required for Fireflies.' };
     const apiKey = await configStore.getSecret(`fireflies_api_key_user_${userId}`);
     if (!apiKey) {
-        return { error: 'Fireflies API key not configured. Add it in Admin → AI Config → API Keys.' };
+        return { error: 'Fireflies API key not configured. Add it in Settings → Connections.' };
     }
 
     if (toolName === 'fireflies_list_transcripts') {
