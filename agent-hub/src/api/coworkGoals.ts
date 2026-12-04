@@ -47,10 +47,12 @@ export function useCoworkGoal(coworkId: string) {
         queryFn: async () => goalIn(await apiJson<'GET /api/cowork/{id}/goal'>('GET /api/cowork/{id}/goal', { params: { id: coworkId } })),
         retry: false,
     });
-    // Every change answers the goal as it now is; the list's goal line reads again.
+    // Every change answers the goal as it now is; the list's goal line reads again, and so does the trail
+    // (./coworkTrail.ts), where setting, approving and removing a goal are lines of their own.
     const settle = (answer: unknown) => {
         client.setQueryData(key, goalIn(answer));
         void client.invalidateQueries({ queryKey: ['cowork', 'home'] });
+        void client.invalidateQueries({ queryKey: ['cowork', 'trail', coworkId] });
     };
     const save = useMutation<unknown, Error, { sentence: string; targetPercent: number }>({
         mutationFn: (body) => apiJson<'PUT /api/cowork/{id}/goal'>('PUT /api/cowork/{id}/goal', { params: { id: coworkId }, body }),

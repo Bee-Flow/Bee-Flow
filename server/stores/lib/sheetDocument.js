@@ -62,7 +62,7 @@ function sheetTabsOf(doc) {
 
 /**
  * The settings with a new tab list, everything else on the sheet kept (its
- * charts above all: a writer that rebuilt `sheet` as `{ tabs }` relied on the
+ * charts and number formats above all: a writer that rebuilt `sheet` as `{ tabs }` relied on the
  * store's merge to keep them). A chart pinned to a tab that is not in the
  * list goes (a removed tab takes its charts along, and an orphan left by an
  * older delete is cleaned up); a chart without a tab shows on every tab and
@@ -76,7 +76,11 @@ function settingsWithTabs(settings, tabs) {
     const charts = Array.isArray(sheet.charts)
         ? { charts: sheet.charts.filter((/** @type {any} */ c) => !c?.tab || ids.has(c.tab)) }
         : {};
-    return { ...settings, sheet: { ...sheet, tabs, ...charts } };
+    // The number formats of a removed tab go with it (shared/expr/sheetFormat.mjs).
+    const formats = sheet.formats && typeof sheet.formats === 'object' && !Array.isArray(sheet.formats)
+        ? { formats: Object.fromEntries(Object.entries(sheet.formats).filter(([tab]) => ids.has(tab))) }
+        : {};
+    return { ...settings, sheet: { ...sheet, tabs, ...charts, ...formats } };
 }
 
 

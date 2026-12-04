@@ -38,6 +38,10 @@ test('number formats are written the way the file format defines them, never wit
     assert.deepStrictEqual(numFmtOf({ type: 'decimal' }), { id: 4 });
     assert.deepStrictEqual(numFmtOf({ type: 'decimal', decimals: 3 }), { code: '#,##0.000' });
     assert.deepStrictEqual(numFmtOf({ type: 'date' }), { id: 14 }, 'the opener\'s own short date');
+    assert.deepStrictEqual(numFmtOf({ type: 'decimal', grouping: false }), { code: '0.00' });
+    assert.deepStrictEqual(numFmtOf({ type: 'integer', negativeRed: true }), { code: '#,##0;[Red]-#,##0' });
+    assert.deepStrictEqual(numFmtOf({ type: 'currency', negativeRed: true }), { code: '"€ "#,##0.00;[Red]-"€ "#,##0.00' });
+    assert.deepStrictEqual(numFmtOf({ type: 'percent', decimals: 2, negativeRed: true }), { code: '0.00%;[Red]-0.00%' });
     assert.strictEqual(currencyCode(undefined), 'EUR');
     assert.strictEqual(currencyCode('€'), 'EUR');
     assert.strictEqual(currencyCode('gbp'), 'GBP');

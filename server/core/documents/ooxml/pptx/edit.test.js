@@ -120,7 +120,7 @@ test('a reordered slide list: slide numbers follow the list, not the part names'
 test('slide, chart, table, master and layout operations are refused plainly; a near name points to the operation; nothing is written', async () => {
     const r = await edit(base, [{ op: 'replace_text', find: 'Acme', replace: 'x' }, { op: 'delete_slide', slide: 2 }, { op: 'set_font' }, { op: 'edit_master' }, { op: 'paint' }]);
     assert.deepEqual(r.result.errors.slice(0, 1), [
-        { i: 2, message: 'Operation 2: delete_slide is not possible here. Slides cannot be added, duplicated, deleted or reordered, and chart and table data cannot be changed; text, formatting, positions and pictures of shapes can.' },
+        { i: 2, message: 'Operation 2: delete_slide is not possible here. Slides cannot be deleted or reordered, and chart and table data cannot be changed; a slide can be added as a copy (add_slide, duplicate_slide), and text, formatting, positions and pictures of shapes can be changed.' },
     ]);
     assert.ok(r.result.errors[1].message.startsWith('Operation 3: "set_font" is not an operation for PowerPoint files; use format_text: format_text {'), r.result.errors[1].message);
     assert.ok(r.result.errors[1].message.includes('Example: {"op":"format_text"'));

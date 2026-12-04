@@ -271,14 +271,15 @@ function flattenMarking(marking) {
  *
  * @param {{ deck?: object|string|null, content?: string|null, format?: 'pptx'|'pdf'|'html', title?: string, author?: string,
  *   date?: string, orgId?: string|null, houseStyle?: boolean, theme?: object|null, marking?: object|null,
- *   resolveImage?: ((imageRef: unknown) => Promise<string | null>) | null }} [args]
+ *   resolveImage?: ((imageRef: unknown) => Promise<string | null>) | null,
+ *   countWords?: { one?: string, other?: string } | null }} [args]  `countWords`: the viewer's slide count in the reader's words (html only)
  * @returns {Promise<{buffer?:Buffer, html?:string, contentType:string, format:string, extension:string, slideCount:number,
  *   warnings:string[], degraded?:boolean, marking:null|{visible:boolean,metadata:boolean}, houseStyle:boolean,
  *   template:string|null, deck:ReturnType<typeof normalizeDeck>}>}
  */
 async function renderPresentation({
     deck = null, content = null, format = 'pptx', title = '', author = '', date = '',
-    orgId = null, houseStyle = true, theme: overrides = null, marking = null, resolveImage = null,
+    orgId = null, houseStyle = true, theme: overrides = null, marking = null, resolveImage = null, countWords = null,
 } = {}) {
     const fmt = format === 'pdf' ? 'pdf' : (format === 'html' ? 'html' : 'pptx');
     const input = deck !== null && deck !== undefined ? deck : content;
@@ -303,7 +304,7 @@ async function renderPresentation({
         // The viewer: no bytes, the same slides. Notes are not shown (a viewer
         // is not a presenter view) and the marking rides in the footer line.
         const { deckToSlidesHtml } = require('../core/documents/render/documentRenderer');
-        const html = deckToSlidesHtml(normalized, { theme, marking, date, author, title: coverTitle, mode: 'screen' });
+        const html = deckToSlidesHtml(normalized, { theme, marking, date, author, title: coverTitle, mode: 'screen', countWords });
         return {
             html, contentType: 'text/html; charset=utf-8', format: 'html', extension: 'html',
             slideCount: normalized.slides.length + 1, warnings, degraded: false,

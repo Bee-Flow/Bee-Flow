@@ -35,7 +35,7 @@ export interface CssTheme extends GeometryTheme {
     pictureText: string; pictureMuted: string; coverText: string; coverMuted: string; variant: string | null;
     template: { cover: TemplateSide; content: TemplateSide } | null;
 }
-interface Bullet { text: string; level?: number }
+interface Bullet { text: string; level?: number; runs?: Array<{ text: string; bold?: boolean }> }
 interface ImageRef { dataUrl?: string; alt?: string; aspect?: number | null }
 export interface DeckSlide {
     layout: string | null; title: string; bullets: Bullet[]; body: string | null; style?: string | null;
@@ -79,9 +79,10 @@ function picture(b: Box, src: string, alt = '', cls = ''): string {
 
 function bulletList(bullets: Bullet[], size: number = FONT.bullets, sub: number = FONT.subBullets): string {
     if (!bullets.length) return '';
+    const words = (b: Bullet): string => (b.runs?.length ? b.runs.map((r) => (r.bold ? `<strong>${esc(r.text)}</strong>` : esc(r.text))).join('') : esc(b.text));
     const item = (b: Bullet): string => (b.level
-        ? `<li class="sub" style="font-size:${pt(sub)};margin-bottom:${pt(FONT.subBulletAfter)}">${esc(b.text)}</li>`
-        : `<li style="font-size:${pt(size)};margin-bottom:${pt(FONT.bulletAfter)}">${esc(b.text)}</li>`);
+        ? `<li class="sub" style="font-size:${pt(sub)};margin-bottom:${pt(FONT.subBulletAfter)}">${words(b)}</li>`
+        : `<li style="font-size:${pt(size)};margin-bottom:${pt(FONT.bulletAfter)}">${words(b)}</li>`);
     return `<ul class="db-list">${bullets.map(item).join('')}</ul>`;
 }
 

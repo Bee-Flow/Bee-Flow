@@ -46,6 +46,8 @@ interface FilePagesProps {
     flash: readonly string[];
     /** The text of a Word file's changed paragraphs (the refs in `flash`), found on the pages by it. */
     flashParagraphs?: readonly WordParagraph[];
+    /** A Word file: the paragraphs each selected quote lies in, by the quote's ref. */
+    quoteParagraphs?: Readonly<Record<string, readonly WordParagraph[]>>;
     onSelect: (items: SelectedItem[]) => void;
     onAsk: () => void;
     /** The floating "Ask about this" (the phone viewer has its own bar instead). */
@@ -151,11 +153,11 @@ export default function FilePages(p: FilePagesProps) {
             return (
                 <TextPage doc={pdfDoc} pageNumber={n} width={width} height={height} root={root} onAspect={onAspect} pdf={p.mode === 'pdf'}
                     selectable={p.selectable} selected={p.selected} onSelect={kept.select} askHere={askHere} onAsk={p.onAsk}
-                    flashParagraphs={p.mode === 'words' ? p.flashParagraphs : undefined} />
+                    flashParagraphs={p.mode === 'words' ? p.flashParagraphs : undefined} quoteParagraphs={p.mode === 'words' ? p.quoteParagraphs : undefined} />
             );
         }
         return (
-            <ViewerPage doc={pdfDoc} pageNumber={n} width={width} height={height} rotation={0} textLayer={false} root={root} onAspect={onAspect}
+            <ViewerPage doc={pdfDoc} pageNumber={n} width={width} height={height} rotation={0} textLayer={p.selectable} root={root} onAspect={onAspect}
                 onError={() => { /* one page that does not draw leaves the others */ }}
                 overlay={(
                     <FilePageOverlay page={hit} pagePx={{ w: width, h: height }} selectable={p.selectable} selected={p.selected} flash={p.flash}

@@ -368,7 +368,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
         touched,
         submitting, error, setError,
         scheduleReady,
-        summary: mailTrigger ? describeMailTrigger(mailTrigger, t) : describeSchedule({ presetId: when.presetId, runAt: resolveWhen(when.presetId, when), repeatInterval }),
+        summary: mailTrigger ? describeMailTrigger(mailTrigger, t) : describeSchedule({ presetId: when.presetId, runAt: resolveWhen(when.presetId, when), repeatInterval }, { t }),
         submit, reset,
         draft, start, change,
     };

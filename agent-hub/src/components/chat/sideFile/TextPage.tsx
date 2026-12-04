@@ -2,7 +2,9 @@
 // text (or clicks a line) to point at it, and on a PDF drags an area on the page outside the text.
 // Shift / Ctrl / Cmd adds to what is selected. The page is a Tab stop: Enter asks about the selection.
 // What is selected stays outlined on the page (the browser's own highlight goes once the composer
-// takes the cursor), and "Ask about this" sits outside it.
+// takes the cursor), and "Ask about this" sits outside it. On a Word page a selected quote is marked
+// over every line of the paragraphs it lies in, once the server named them (the text layer has one
+// run per line, so the quote alone covers only the line it was taken from).
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import ViewerPage from '@/components/shared/pdf/ViewerPage';
@@ -31,6 +33,8 @@ export interface TextPageProps {
     onAsk: () => void;
     /** Paragraphs a new version of a Word file changed, outlined for a moment where they are on this page. */
     flashParagraphs?: readonly WordParagraph[];
+    /** A Word page: the paragraphs each selected quote lies in, by the quote's ref. */
+    quoteParagraphs?: Readonly<Record<string, readonly WordParagraph[]>>;
 }
 
 const additiveOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
@@ -58,9 +62,16 @@ function lineBoxesOf(el: HTMLElement | null): readonly Box[] {
     return out;
 }
 
-function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashParagraphs = NO_PARAGRAPHS, lines = NO_BOXES }: {
+/** One selected item's outline: a quote over the paragraphs it lies in when they are known, else its own box. */
+function ItemOutline({ item, paragraphs }: { item: SelectedItem; paragraphs: readonly WordParagraph[] | undefined }) {
+    if (item.role === 'quote' && paragraphs?.length) return <WordFlashOutlines paragraphs={paragraphs} kind="quote" refName={item.ref} fallback={item.box} />;
+    return item.box ? <Outline box={item.box} kind={item.role === 'area' ? 'selected' : 'quote'} refName={item.ref} /> : null;
+}
+
+function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashParagraphs = NO_PARAGRAPHS, quoteParagraphs, lines = NO_BOXES }: {
     page: number; selected: readonly SelectedItem[]; drag: Box | null; askHere: boolean; onAsk: () => void; pagePx: { w: number; h: number };
     flashParagraphs?: readonly WordParagraph[];
+    quoteParagraphs?: Readonly<Record<string, readonly WordParagraph[]>>;
     /** The page's lines of text, read when something was selected on it: "Ask about this" covers none of them. */
     lines?: readonly Box[];
 }) {
@@ -69,7 +80,7 @@ function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashPa
     return (
         <div className="pointer-events-none absolute inset-0" data-text-overlay={page}>
             {flashParagraphs.length > 0 && <WordFlashOutlines paragraphs={flashParagraphs} />}
-            {here.map((i) => (i.box ? <Outline key={i.ref} box={i.box} kind={i.role === 'area' ? 'selected' : 'quote'} refName={i.ref} /> : null))}
+            {here.map((i) => <ItemOutline key={i.ref} item={i} paragraphs={quoteParagraphs?.[i.ref]} />)}
             {drag && <div aria-hidden="true" className="absolute border border-[#1d4ed8] bg-[#1d4ed8]/10 shadow-[0_0_0_1px_#ffffff]" style={boxStyle(drag)} />}
             {askHere && here.length > 0 && <AskButton selected={boxes.length ? boxes : [[0, 0, 1, 0]]} page={pagePx} onAsk={onAsk} avoid={lines} />}
         </div>
@@ -146,7 +157,7 @@ export default function TextPage(p: TextPageProps) {
                 root={p.root}
                 onAspect={p.onAspect}
                 onError={() => { /* one page that does not draw leaves the others */ }}
-                overlay={<TextPageOverlay page={p.pageNumber} selected={p.selected} drag={drag} askHere={p.askHere} onAsk={p.onAsk} pagePx={{ w: p.width, h: p.height }} flashParagraphs={p.flashParagraphs} lines={lines} />}
+                overlay={<TextPageOverlay page={p.pageNumber} selected={p.selected} drag={drag} askHere={p.askHere} onAsk={p.onAsk} pagePx={{ w: p.width, h: p.height }} flashParagraphs={p.flashParagraphs} quoteParagraphs={p.quoteParagraphs} lines={lines} />}
             />
         </div>
     );

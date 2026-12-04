@@ -24,6 +24,7 @@
     "chat_file_viewer.try_again": "Opnieuw proberen",
     "chat_file_viewer.chip_slide": "Dia {slide}",
     "chat_file_viewer.chip_object": "Dia {slide} · {what}",
+    "chat_file_viewer.chip_object_quote": "Dia {slide} · “{text}”",
     "chat_file_viewer.chip_many_one_slide": "{count} onderdelen op dia {slide}",
     "chat_file_viewer.chip_many": "{count} onderdelen op dia {from}–{to}",
     "chat_file_viewer.chip_remove": "{label} weghalen",

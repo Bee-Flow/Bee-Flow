@@ -41,9 +41,14 @@ interface MenuProps {
     icon?: LucideIcon;
     /** A labelled Button as the trigger instead of an icon; `label` is its text. */
     button?: { variant?: ButtonVariant; size?: ButtonSize };
+    /** The icon trigger's size, as the IconButtons beside it in a tool row. */
+    size?: 'md' | 'sm';
+    disabled?: boolean;
+    /** Which edge of the trigger the menu lines up with; 'right' by default (a menu at the end of a bar). */
+    align?: 'left' | 'right';
 }
 
-export function Menu({ items, label, icon, button }: MenuProps) {
+export function Menu({ items, label, icon, button, size, disabled, align = 'right' }: MenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -52,7 +57,7 @@ export function Menu({ items, label, icon, button }: MenuProps) {
     return (
         <>
             {button ? (
-                <Button ref={anchorRef} variant={button.variant} size={button.size} icon={icon} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+                <Button ref={anchorRef} variant={button.variant} size={button.size} icon={icon} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
                     {name}
                     <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
                 </Button>
@@ -61,6 +66,8 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                     ref={anchorRef}
                     icon={icon ?? MoreHorizontal}
                     label={name}
+                    size={size}
+                    disabled={disabled}
                     aria-haspopup="menu"
                     aria-expanded={open}
                     onClick={() => setOpen((was) => !was)}
@@ -70,7 +77,7 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                 open={open}
                 onClose={() => setOpen(false)}
                 anchorRef={anchorRef}
-                align="right"
+                align={align}
                 minWidth={200}
                 role="menu"
                 aria-label={name}

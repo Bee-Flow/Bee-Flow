@@ -54,6 +54,7 @@ module.exports = {
     "cowork_home_flow.start_line": "Tell Bee what to do: now, later, or again and again.",
     "cowork_home_flow.status.on": "On",
     "cowork_home_flow.stop": "Stop",
+    "cowork_home_flow.stop_failed": "Bee could not stop it. Try again.",
     "cowork_home_flow.test.bad_heading": "The test did not work",
     "cowork_home_flow.test.blocked": "The steps cannot run like this. Try again, or say it in other words.",
     "cowork_home_flow.test.failed": "The test stopped at a step. Nothing was sent or changed.",

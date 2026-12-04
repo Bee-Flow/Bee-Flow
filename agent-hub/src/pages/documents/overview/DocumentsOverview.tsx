@@ -202,7 +202,7 @@ function shareOfReader(me: string | null, share: ((row: LibraryRow) => void) | u
     return share ? (item) => (sharedByReader(item.row, me) ? () => share(item.row) : null) : undefined;
 }
 
-/** "Edit" from the panel: a file (from a chat too) in a new chat the server makes with the file beside it; a picture from a chat in its chat. */
+/** "Edit" from the panel: a file (from a chat too) in a new chat the server makes with the file beside it; a picture from a chat in a new chat, attached, with Image on there. */
 function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown) => void): void {
     if (viewed.kind === 'document') return;
     if (viewed.kind === 'chat') editChatFile(viewed.item).catch(fail);

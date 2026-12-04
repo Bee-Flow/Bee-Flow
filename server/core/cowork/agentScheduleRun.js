@@ -57,7 +57,7 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
         run.agent = agent;
         if (!(await services.canRunAgent(agent, task.userId))) throw new Error('Schedule agent is no longer available to this user — refusing to run');
         if (!(await agentRoutinesAllowed(task, agent, store, { runId: run.runId, eventRun: !!trigger, orgHasBetaFeature: services.orgHasBetaFeature }))) {
-            if (trigger) await store.markError(task.id, 'agent_routines unavailable', { runId: run.runId }); // an event is not retried: close its row
+            if (trigger) await store.markError(task.id, 'agent_routines unavailable', { runId: run.runId }); // no answer; switched off throws to the catch
             return;
         }
 

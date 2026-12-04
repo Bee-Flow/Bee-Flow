@@ -49,18 +49,22 @@ export async function sweepHabits(now: Date = new Date(), deps: SweepDeps = defa
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
+let first: ReturnType<typeof setTimeout> | null = null;
 
-/** Sweep once soon after boot, then daily. Answers false when already started. */
-export function start(): boolean {
+/** Sweep once soon after boot, then daily. Answers false when already started. `deps`: a test's own. */
+export function start(deps?: SweepDeps): boolean {
     if (timer) return false;
-    setTimeout(() => { void sweepHabits(); }, 60_000).unref?.();
-    timer = setInterval(() => { void sweepHabits(); }, SWEEP_MS);
+    first = setTimeout(() => { first = null; void sweepHabits(undefined, deps); }, 60_000);
+    first.unref?.();
+    timer = setInterval(() => { void sweepHabits(undefined, deps); }, SWEEP_MS);
     timer.unref?.();
     return true;
 }
 
-/** Stop (shutdown, tests). */
+/** Stop (shutdown, tests): the first sweep too, when it did not run yet. */
 export function stop(): void {
+    if (first) clearTimeout(first);
     if (timer) clearInterval(timer);
+    first = null;
     timer = null;
 }

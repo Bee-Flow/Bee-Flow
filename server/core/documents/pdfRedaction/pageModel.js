@@ -11,6 +11,7 @@
 const { PDFName, PDFDict, PDFArray, PDFNumber, PDFRef } = require('pdf-lib');
 const { parseOperations } = require('./contentLexer');
 const { loadFont, streamBytes } = require('./pdfFonts');
+const { mul, apply, bboxOf, toRgb } = require('./pageGeometry');
 
 const IDENTITY = [1, 0, 0, 1, 0, 0];
 const CONSTRUCT = new Set(['m', 'l', 'c', 'v', 'y', 'h', 're']);
@@ -43,41 +44,16 @@ const MAX_FORM_DEPTH = 8;
  *   inline?: boolean,
  *   form: string|null,
  *   removable: boolean,
+ *   detail?: TextDetail,
  * }} PageObject
  */
-
-const mul = (/** @type {number[]} */ a, /** @type {number[]} */ b) => [
-    a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3],
-    a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
-    a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5],
-];
-const apply = (/** @type {number[]} */ m, /** @type {number} */ x, /** @type {number} */ y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-
-/** @param {number[][]} points */
-function bboxOf(points) {
-    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
-    for (const [x, y] of points) {
-        if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
-    }
-    return [x0, y0, x1, y1];
-}
-
 /**
- * A colour operand list to 0-255 RGB; a pattern (name operand) or unknown space gives null.
- * @param {unknown[]} values
+ * TextItem: a glyph (x, adv in text space) or a TJ adjustment. TextDetail, what a writer needs of a text operator: its
+ * items, text matrix times CTM (`matrix`), glyph height (`lo`..`hi`), font with resource name and reference, text state.
+ * @typedef {{ text: string, x: number, adv: number, code: number, bytes: Buffer } | { kern: number }} TextItem
+ * @typedef {{ op: string, operands: PdfOperand[], items: TextItem[], matrix: number[], lo: number, hi: number, font: PdfFont,
+ *   fontName: string|null, fontKey: string|null, size: number, th: number, tc: number, tw: number, render: number }} TextDetail
  */
-function toRgb(values) {
-    const n = values.filter((v) => typeof v === 'number');
-    if (n.length !== values.length) return null;
-    const c = (/** @type {number} */ v) => Math.round(Math.max(0, Math.min(1, v)) * 255);
-    if (n.length === 1) return [c(n[0]), c(n[0]), c(n[0])];
-    if (n.length === 3) return [c(n[0]), c(n[1]), c(n[2])];
-    if (n.length === 4) {
-        const [cy, m, y, k] = n;
-        return [c((1 - cy) * (1 - k)), c((1 - m) * (1 - k)), c((1 - y) * (1 - k))];
-    }
-    return null;
-}
 
 /**
  * Look a key up on a page node, walking /Parent for inheritable attributes.
@@ -123,7 +99,8 @@ function readPageContent(context, pageNode) {
 }
 
 /**
- * @typedef {{ ctm: number[], fill: number[]|null, stroke: number[]|null, lineWidth: number, tc: number, tw: number, th: number, tl: number, rise: number, font: PdfFont|null, size: number }} GraphicsState
+ * @typedef {{ ctm: number[], fill: number[]|null, stroke: number[]|null, lineWidth: number, tc: number, tw: number, th: number, tl: number, rise: number, font: PdfFont|null, size: number,
+ *   render: number, fontName: string|null, fontKey: string|null }} GraphicsState
  * @typedef {{ start: number, points: number[][], segments: number, clip: boolean }} PathUnderConstruction
  * The interpreter's state while it walks one content stream.
  * @typedef {{ gs: GraphicsState, stack: GraphicsState[], tm: number[], tlm: number[], path: PathUnderConstruction|null,
@@ -169,8 +146,11 @@ const OPERATORS = new Map(/** @type {Array<[string, OperatorHandler]>} */ ([
     ['Tf', (interp, st, o) => {
         const name = /** @type {{ name?: string } | undefined} */ (o.operands[0])?.name;
         st.gs.font = name ? interp.font(st.resources, name) : null;
+        st.gs.fontName = name ?? null;
+        st.gs.fontKey = name ? interp.fontKey(st.resources, name) : null;
         st.gs.size = typeof o.operands[1] === 'number' ? o.operands[1] : 0;
     }],
+    ['Tr', (_i, st, o) => { st.gs.render = nums(o)[0] || 0; }],
     ['Tc', (_i, st, o) => { st.gs.tc = nums(o)[0] || 0; }],
     ['Tw', (_i, st, o) => { st.gs.tw = nums(o)[0] || 0; }],
     ['Tz', (_i, st, o) => { st.gs.th = (nums(o)[0] ?? 100) / 100; }],
@@ -200,10 +180,12 @@ class Interpreter {
     /**
      * @param {PDFContext} context
      * @param {Map<string, PdfFont>} fontCache
+     * @param {boolean} [detail] text objects also carry `detail` (see TextDetail)
      */
-    constructor(context, fontCache) {
+    constructor(context, fontCache, detail = false) {
         this.context = context;
         this.fontCache = fontCache;
+        this.detail = detail;
         /** @type {PageObject[]} */
         this.objects = [];
         this.malformed = 0;
@@ -220,9 +202,16 @@ class Interpreter {
         if (!ref) return loadFont(this.context, undefined);
         const key = ref instanceof PDFRef ? ref.toString() : null;
         if (key && this.fontCache.has(key)) return this.fontCache.get(key);
-        const f = loadFont(this.context, ref);
+        const f = loadFont(this.context, ref, { standardMetrics: this.detail });
         if (key) this.fontCache.set(key, f);
         return f;
+    }
+
+    /** The reference of a named font, or null (missing, or inline). @param {import('pdf-lib').PDFDict|null} resources @param {string} name */
+    fontKey(resources, name) {
+        const fonts = resources ? this.context.lookup(resources.get(PDFName.of('Font'))) : null;
+        const ref = fonts instanceof PDFDict ? fonts.get(PDFName.of(name)) : undefined;
+        return ref instanceof PDFRef ? ref.toString() : null;
     }
 
     /**
@@ -249,7 +238,7 @@ class Interpreter {
         this.malformed += malformed;
         /** @type {RunState} */
         const st = {
-            gs: { ctm: baseCtm, fill: [0, 0, 0], stroke: [0, 0, 0], lineWidth: 1, tc: 0, tw: 0, th: 1, tl: 0, rise: 0, font: null, size: 0 },
+            gs: { ctm: baseCtm, fill: [0, 0, 0], stroke: [0, 0, 0], lineWidth: 1, tc: 0, tw: 0, th: 1, tl: 0, rise: 0, font: null, size: 0, render: 0, fontName: null, fontKey: null },
             stack: [], tm: IDENTITY, tlm: IDENTITY, path: null, resources, form, depth,
         };
         for (const o of ops) {
@@ -312,23 +301,41 @@ class Interpreter {
         const f = gs.font || loadFont(this.context, undefined);
         let x = 0;
         let text = '';
-        for (const piece of pieces) {
-            if (typeof piece === 'number') { x -= (piece / 1000) * gs.size * gs.th; continue; }
-            if (!piece || !piece.bytes) continue;
-            for (const g of f.decode(piece.bytes)) {
-                text += g.text;
-                x += (g.width * gs.size + gs.tc + (g.isSpace ? gs.tw : 0)) * gs.th;
+        /** @type {TextItem[]} */
+        const items = [];
+        pieces.forEach((piece) => {
+            if (typeof piece === 'number') {
+                x -= (piece / 1000) * gs.size * gs.th;
+                if (this.detail) items.push({ kern: piece });
+                return;
             }
-        }
+            if (!piece || !piece.bytes) return;
+            let at = 0;
+            for (const g of f.decode(piece.bytes)) {
+                const adv = (g.width * gs.size + gs.tc + (g.isSpace ? gs.tw : 0)) * gs.th;
+                if (this.detail) items.push({ text: g.text, x, adv, code: g.code, bytes: piece.bytes.subarray(at, at + g.len) });
+                at += g.len;
+                text += g.text;
+                x += adv;
+            }
+        });
         const m = mul(st.tm, gs.ctm);
         const lo = f.descent * gs.size + gs.rise;
         const hi = f.ascent * gs.size + gs.rise;
         const corners = [apply(m, 0, lo), apply(m, x, lo), apply(m, 0, hi), apply(m, x, hi)];
         const scaleY = Math.hypot(m[2], m[3]);
-        this.objects.push({
+        /** @type {PageObject} */
+        const obj = {
             kind: 'text', start: o.start, end: o.end, text, bbox: bboxOf(corners),
             origin: apply(m, 0, gs.rise), size: gs.size * scaleY, form: st.form, removable: !st.form,
-        });
+        };
+        if (this.detail) {
+            obj.detail = {
+                op: o.op, operands: o.operands, items, matrix: m, lo, hi, font: f, fontName: gs.fontName, fontKey: gs.fontKey,
+                size: gs.size, th: gs.th, tc: gs.tc, tw: gs.tw, render: gs.render,
+            };
+        }
+        this.objects.push(obj);
         st.tm = mul([1, 0, 0, 1, x, 0], st.tm);
     }
 
@@ -367,14 +374,16 @@ class Interpreter {
  * @param {PDFContext} context
  * @param {import('pdf-lib').PDFDict} pageNode
  * @param {Map<string, PdfFont>} [fontCache]
+ * @param {{ detail?: boolean }} [opts] detail: text objects carry what a writer needs (TextDetail), and a
+ *   standard font without widths is measured by its metrics
  */
-function analyzePage(context, pageNode, fontCache = new Map()) {
+function analyzePage(context, pageNode, fontCache = new Map(), opts = {}) {
     const resources = inherited(context, pageNode, 'Resources');
     const box = inherited(context, pageNode, 'MediaBox');
     const nums = box instanceof PDFArray ? box.asArray().map((v) => /** @type {import('pdf-lib').PDFObject & { asNumber?: () => number }} */ (context.lookup(v))?.asNumber?.() ?? 0) : [0, 0, 612, 792];
     const [bx0, by0, bx1, by1] = nums;
     const { bytes, refs } = readPageContent(context, pageNode);
-    const interp = new Interpreter(context, fontCache);
+    const interp = new Interpreter(context, fontCache, opts.detail === true);
     interp.run(bytes, resources instanceof PDFDict ? resources : null, IDENTITY);
     interp.objects.forEach((obj, i) => { obj.id = i; });
     return {

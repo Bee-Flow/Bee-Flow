@@ -36,7 +36,7 @@ const { failRun } = require('./cowork/failRun.mts');
 /** The same failure path; a plan run's store is the Cowork store, which has what it needs. */
 const failPlanRun = /** @type {import('./cowork/planRun.mts').PlanRunDeps['failRun']} */ (/** @type {unknown} */ (failRun));
 const { startRunDeadline } = require('./cowork/runDeadline.mts');
-const { claimAttempt } = require('./cowork/runClaim.mts');
+const { claimAttempt, closeHeldRow } = require('./cowork/runClaim.mts');
 const { executePlanRun } = require('./cowork/planRun.mts');
 const { withinRunApps } = require('./cowork/runApps.mts');
 const { fallback, bestEffort } = require('../utils/bestEffort');
@@ -204,12 +204,30 @@ async function followsPlan(task, trigger, store) {
     return !!(task.planId && (!trigger || /** @type {{ plan?: boolean }} */ (trigger).plan === true) && await store.getApprovedPlan?.(task.id));
 }
 
-async function executeTask(task, { manual = false, store = require('../stores/coworkStore'), trigger = null, due = false, maxMs = undefined, claimed = /** @type {string | null} */ (null), lease = NO_LEASE } = {}) {
+/**
+ * A run that is not the item's prompt or agent: one that follows the item's approved plan (./cowork/planRun.mts), or
+ * a start the item cannot carry out any more (its plan was taken off after the event's claim; a plain prompt does not
+ * read an event), whose claimed row closes now instead of when the reaper finds it. Answers whether it was one.
+ * @param {CoworkTask} task
+ * @param {Parameters<typeof executePlanRun>[1] & { trigger: unknown, store: Parameters<typeof closeHeldRow>[0] }} how
+ */
+async function ranElsewhere(task, how) {
+    const { store, trigger } = how;
     if (await followsPlan(task, trigger, store)) {
-        // An item with an approved plan runs as that plan (./cowork/planRun.mts):
-        // the plan is what its owner approved. A run a new mail started is no plan run.
-        return executePlanRun(task, { manual, store, due, trigger, claimed, lease }, { failRun: failPlanRun, advance: advanceAfterTaskRun, NOTIFICATION });
+        // The plan is what its owner approved. A run a new mail started is no plan run.
+        await executePlanRun(task, how, { failRun: failPlanRun, advance: advanceAfterTaskRun, NOTIFICATION });
+        return true;
     }
+    const event = /** @type {{ plan?: boolean, runId?: string | null } | null} */ (trigger);
+    if (!event || (event.plan !== true && task.agentId)) return false;
+    await (event.plan === true
+        ? closeHeldRow(store, task, event.runId, 'Its plan was taken off before this run started.', 'plan_refused')
+        : closeHeldRow(store, task, event.runId, 'This task has no agent or plan to act on what started this run.'));
+    return true;
+}
+
+async function executeTask(task, { manual = false, store = require('../stores/coworkStore'), trigger = null, due = false, maxMs = undefined, claimed = /** @type {string | null} */ (null), lease = NO_LEASE } = {}) {
+    if (await ranElsewhere(task, { manual, store, due, trigger, claimed, lease })) return;
     if (task.agentId) {
         // Same reason as buildTaskSystemPrompt's schedule section: an agent
         // that doesn't know the repeat is already in place tends to close

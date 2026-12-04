@@ -91,6 +91,14 @@ function view(steps: VersionStep[], shown: number): SideFileViewProps {
     };
 }
 
+describe('the count of versions', () => {
+    it('a copy that goes on from a Documents file\'s version 4 says its own numbers, never "of 6" over three versions', () => {
+        const copy: VersionStep[] = [{ name: 'Memo.docx', version: 4 }, { name: 'Memo.docx', version: 5 }, { name: 'Memo.docx', version: 6 }];
+        bar(copy, 6);
+        expect(screen.getByTestId('file-panel-version')).toHaveTextContent(/^Version 6$/);
+    });
+});
+
 describe('the banner of an older version on a file line', () => {
     it('the original upload can be restored', () => {
         render(<SideFileView {...view(LINE, 1)} />);

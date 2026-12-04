@@ -4,6 +4,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { SheetData } from '@/api/sheetApi';
+import type { SheetFormatEntry } from '@/utils/sheetFormat';
 
 type Cells = Record<string, string>;
 
@@ -48,5 +49,10 @@ export default function useServerCells(
         setEdits((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k in waiting)));
     }, [refetch, queued, setEdits]);
 
-    return { applySaved, refresh };
+    /** Show `formats` as the tab's number formats at once (a format set from the tool row, saved apart). */
+    const applyFormats = useCallback((formats: SheetFormatEntry[]) => {
+        queryClient.setQueryData<SheetData>(queryKey(), (old) => (old ? { ...old, formats } : old));
+    }, [queryClient, queryKey]);
+
+    return { applySaved, refresh, applyFormats };
 }

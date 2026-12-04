@@ -1,9 +1,12 @@
 // The body rows of the grid. Each cell is a memoised SheetCell given only
 // primitives, so a keystroke re-renders the edited cell and nothing else.
 
+import { intlLocale } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
+import type { SheetFormat } from '@/utils/sheetFormat';
 import SheetCell from './SheetCell';
-import type { CellResult, Computed } from './sheetEngine';
+import type { Computed } from './sheetEngine';
+import { viewOf } from './cellView';
 import { explainError } from './sheetErrors';
 import type { GridState } from './useGridState';
 
@@ -26,21 +29,18 @@ export interface SheetRowsProps {
     referenced: Set<string> | null;
     /** The names of the cells the assistant just changed. */
     flashed?: Set<string>;
-}
-
-/** What a cell shows: its result, or its raw text when nothing was computed. */
-function viewOf(raw: string | undefined, res: CellResult | undefined) {
-    return {
-        display: raw === undefined ? '' : (res ? res.display : raw),
-        numeric: typeof res?.value === 'number',
-        error: res?.error ? (res.display || res.error) : null,
-    };
+    /** The number format of a cell (16,55% instead of 0.1655), when the tab has formats. */
+    formatOf?: (name: string) => SheetFormat | null;
+    /** The sheet's locale, which formatted numbers are written in. */
+    locale?: 'nl' | 'en';
 }
 
 type RowProps = Omit<SheetRowsProps, 'referenced' | 'flashed'> & { r: number; referenced: Set<string> | null; flashed?: Set<string> };
 
-function SheetRow({ grid, cells, computed, letters, idPrefix, referenced, flashed, r }: RowProps) {
-    const { t } = useTranslation();
+function SheetRow({ grid, cells, computed, letters, idPrefix, referenced, flashed, formatOf, locale, r }: RowProps) {
+    const { t, locale: appLocale } = useTranslation();
+    // A cell without a number format is shown in the reader's notation, as the Documents preview shows it.
+    const readerLocale = intlLocale(appLocale);
     const { actions, active, editing } = grid;
     const tds = [];
     const { range } = grid;
@@ -48,12 +48,12 @@ function SheetRow({ grid, cells, computed, letters, idPrefix, referenced, flashe
     for (let c = 0; c < grid.columns; c++) {
         const name = `${letters[c]}${r + 1}`;
         const res = computed[name];
-        const view = viewOf(cells[name], res);
+        const view = viewOf(cells[name], res, formatOf ? formatOf(name) : null, locale, readerLocale);
         const isEditing = !!editing && editing.col === c && editing.row === r;
         tds.push(
             <SheetCell
                 key={name} id={`${idPrefix}-${name}`} name={name} col={c}
-                display={view.display} numeric={view.numeric} error={view.error}
+                display={view.display} numeric={view.numeric} negative={view.negative} error={view.error}
                 errorTip={res?.error ? explainError(t, res.error) : ''}
                 active={active.col === c && active.row === r}
                 selected={grid.isInRange(c, r)}

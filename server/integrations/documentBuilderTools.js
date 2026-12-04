@@ -107,7 +107,7 @@ async function suggestBody({ doc, userId, ctx, currentHtml, proposedHtml, baseTo
     });
     const n = suggestions.length;
     return {
-        suggested: n, batchId, documentId: doc.id, url: documentUrl(doc.id), name: doc.name,
+        suggested: n, applied: false, batchId, documentId: doc.id, url: documentUrl(doc.id), name: doc.name,
         ...(summary ? { note: String(summary).slice(0, 500) } : {}),
         message: `Proposed ${n} change${n === 1 ? '' : 's'} to "${doc.name}"; they wait for the user to accept them in the document. Do not claim they are applied: tell the user in your reply that the change waits for them to accept it in the document.`,
     };
@@ -208,7 +208,7 @@ async function createDocument(args, ctx, userId) {
 async function downloadDocument(args, ctx, userId) {
     const doc = await documentStore.getDocument(String(args.documentId || ''), userId);
     return doc ? require('./sheetDownloadTool').downloadDocumentFile(doc, args, {
-        userId, orgId: ctx.orgId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
+        userId, orgId: ctx.orgId || null, conversationId: ctx.conversationId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
         incognito: ctx.incognito === true, send: ctx.send,
     }) : { error: 'Document not found.' };
 }
@@ -470,8 +470,11 @@ function outsideScope(toolName, args, scope) {
  * @param {boolean} [css]  the slot is the stylesheet
  */
 function findReplaceFor(args, documentId, label, css = false) {
+    // A body edit that closes another element than its snippet did would
+    // re-nest everything after it (core/documents/tagBalance.mts).
+    const refusal = css ? null : require('../core/documents/tagBalance.mts').nestingRefusal(String(args.find_text || ''), String(args.replace_text ?? ''));
     /** @param {string} text */
-    return (text) => applyFindReplace(text, {
+    return (text) => refusal ? { error: refusal } : applyFindReplace(text, {
         css,
         findText: args.find_text,
         replaceText: args.replace_text ?? '',

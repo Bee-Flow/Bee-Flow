@@ -169,4 +169,11 @@ test('when a role changes hands, the owners whose coworks use it are told: the t
     notices.length = 0;
     await desksUseCase.setDeskRoles({ userId: 'ann', deskId: desk.id, roles: [{ role: 'invoices', holderId: 'ann', standInId: 'cas' }, { role: 'payments', holderId: 'bob' }] }, deps);
     assert.deepStrictEqual(notices.map((n) => n.userId), ['bob'], 'a new stand-in is a change too');
+
+    // Taking a role away and putting it back under the same name with another holder is a change of hands as well:
+    // the owners whose coworks still name it hear it, in whichever of the two steps the new holder arrives.
+    notices.length = 0;
+    await desksUseCase.setDeskRoles({ userId: 'ann', deskId: desk.id, roles: [{ role: 'payments', holderId: 'bob' }] }, deps);
+    await desksUseCase.setDeskRoles({ userId: 'ann', deskId: desk.id, roles: [{ role: 'invoices', holderId: 'cas' }, { role: 'payments', holderId: 'bob' }] }, deps);
+    assert.deepStrictEqual(notices.map((n) => n.userId), ['bob'], 'the role came back with another holder: Bob is told');
 });

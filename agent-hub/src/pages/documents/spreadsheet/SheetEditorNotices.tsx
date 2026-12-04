@@ -29,12 +29,14 @@ interface Props {
     sheet: SheetState;
     notice: string | null;
     chartError: Error | null;
+    /** A number format set from the tool row that could not be saved. */
+    formatError?: Error | null;
     limit: GridLimit | null;
     onDismissLimit: () => void;
     unsaved: SheetGuard;
 }
 
-export default function SheetEditorNotices({ sheet, notice, chartError, limit, onDismissLimit, unsaved }: Props) {
+export default function SheetEditorNotices({ sheet, notice, chartError, formatError, limit, onDismissLimit, unsaved }: Props) {
     const { t } = useTranslation();
     const saveFailure = saveFailureText(sheet, t);
     return (
@@ -42,6 +44,7 @@ export default function SheetEditorNotices({ sheet, notice, chartError, limit, o
             {notice && <Notice>{notice}</Notice>}
             {saveFailure && <Notice action={<button type="button" className={BUTTON} onClick={sheet.retry}>{t('spreadsheet.retry', 'Retry')}</button>}>{saveFailure}</Notice>}
             {chartError && <Notice>{sheetErrorText(chartError, t, t('doc_sheet.chart.failed', 'The charts of this spreadsheet could not be saved or loaded. Try again.'))}</Notice>}
+            {formatError && <Notice>{sheetErrorText(formatError, t, t('sheet_number_format.save_failed', 'The number format could not be saved. Try again.'))}</Notice>}
             {limit && (
                 <Notice action={<button type="button" className={BUTTON} onClick={onDismissLimit}>{t('common.dismiss', 'Dismiss')}</button>}>
                     {limitText(limit, t)}

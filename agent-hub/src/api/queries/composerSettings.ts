@@ -29,6 +29,8 @@ export interface ComposerOrgSettings {
     hasBrowser: boolean;
     disableSearchOnUpload: boolean;
     searchProvider: string;
+    /** A search provider is really set up on the server; an older server without the flag counts as yes. */
+    webSearchAvailable: boolean;
 }
 
 const COMPOSER_ORG_SETTINGS_KEY = ['composer', 'orgSettings'] as const;
@@ -43,6 +45,7 @@ const DEFAULTS: ComposerOrgSettings = {
     hasBrowser: false,
     disableSearchOnUpload: false,
     searchProvider: 'agent-search',
+    webSearchAvailable: true,
 };
 
 /** The server's model list, keeping only well-formed entries; null when there is no list. */
@@ -75,6 +78,7 @@ export function useComposerOrgSettings(): ComposerOrgSettings {
                     hasBrowser: !!d.hasBrowser,
                     disableSearchOnUpload: !!d.disableSearchOnUpload,
                     searchProvider: d.searchProvider || DEFAULTS.searchProvider,
+                    webSearchAvailable: d.webSearchAvailable !== false,
                 };
             } catch {
                 return DEFAULTS;

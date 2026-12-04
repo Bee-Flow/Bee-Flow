@@ -18,7 +18,7 @@ const { importUploadedSpreadsheet, importNote, isSpreadsheetUpload, opensInFileP
 const result = {
     documentId: '11111111-2222-3333-4444-555555555555', name: 'Budget',
     tabs: [{ name: 'Main', rows: 3, cols: 2 }, { name: 'Totals', rows: 1, cols: 1 }],
-    truncated: [{ tab: 'Main', droppedRows: 5, droppedCols: 1 }], unsupportedFunctions: ['XLOOKUP'], skippedSheets: ['Old'],
+    truncated: [{ tab: 'Main', droppedRows: 5, droppedCols: 1 }], unsupportedFunctions: ['XLOOKUP'], skippedSheets: ['Old'], emptySheets: [],
 };
 const NOTHING = { base: {}, note: '' };
 const att = { name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
@@ -82,6 +82,16 @@ test('no access, or a failing import, changes nothing and does not throw', async
     assert.deepStrictEqual(await importUploadedSpreadsheet({ ...base, deps: { sheetsAllowedFor: async () => true, importWorkbook: async () => { throw new Error('bad file'); } } }), NOTHING);
     assert.deepStrictEqual(events, []);
     assert.doesNotMatch(importNote({ ...result, truncated: [], unsupportedFunctions: [], skippedSheets: [] }), /cut|Not imported|kept as typed/);
+});
+
+test('a sheet without cells (a chart sheet) is named, so the model can say why there is no such tab', () => {
+    assert.match(importNote({ ...result, emptySheets: ['Chart1'] }), /Not imported \(no cells: a chart sheet.*\): Chart1\./);
+});
+
+test('a chart sheet whose chart moved onto its data tab says where; one that did not says why', () => {
+    const note = importNote({ ...result, convertedCharts: [{ sheet: 'Chart1', tab: 'Data' }], chartsNotConverted: [{ sheet: 'Chart2', reason: 'it is a scatter chart; only simple bar, line and pie charts are moved' }], emptySheets: ['Chart2'] });
+    assert.match(note, /\[The chart of chart sheet "Chart1" is now a chart on tab "Data", beside its data\.\]/);
+    assert.match(note, /\[The chart of "Chart2" stays in the original file: it is a scatter chart; only simple bar, line and pie charts are moved\.\]/);
 });
 
 test('a refusal by a storage limit reaches the model as a note, with what to do', async () => {

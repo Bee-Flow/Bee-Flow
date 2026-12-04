@@ -206,3 +206,17 @@ test('normaliseSidePanelDocument keeps a spreadsheet\'s tab and selection only w
     assert.deepStrictEqual(normaliseSidePanelDocument({ id: 's1', tab: 7, selection: 'A1:ZZ9', selectionKind: 'odd' }), { id: 's1' });
     assert.deepStrictEqual(normaliseSidePanelDocument({ id: 's1', tab: 'x'.repeat(200) }), { id: 's1' });
 });
+
+test('normaliseSidePanelDocument keeps a presentation\'s selected text only when it is well formed', () => {
+    const sel = { slide: 2, field: 'point', point: 1, text: ' Minder\nreistijd ', line: 'Minder reistijd' };
+    assert.deepStrictEqual(normaliseSidePanelDocument({ id: 'p1', slideSelection: sel }).slideSelection,
+        { slide: 2, field: 'point', point: 1, text: 'Minder reistijd', line: 'Minder reistijd' });
+    assert.deepStrictEqual(normaliseSidePanelDocument({ id: 'p1', slideSelection: { slide: 0, field: 'cover', text: 'T' } }).slideSelection,
+        { slide: 0, field: 'cover', text: 'T' });
+    for (const odd of [{ ...sel, slide: -1 }, { ...sel, slide: 1.5 }, { ...sel, field: 'x' }, { ...sel, text: '' }, { ...sel, text: 5 }, 'x', [sel]]) {
+        assert.strictEqual(normaliseSidePanelDocument({ id: 'p1', slideSelection: odd }).slideSelection, undefined);
+    }
+    // A point number only for a point; text capped.
+    assert.strictEqual(normaliseSidePanelDocument({ id: 'p1', slideSelection: { ...sel, field: 'title' } }).slideSelection.point, undefined);
+    assert.ok(normaliseSidePanelDocument({ id: 'p1', slideSelection: { ...sel, text: 'a'.repeat(5000) } }).slideSelection.text.length <= 1000);
+});

@@ -49,6 +49,51 @@ function stripInlineMarkdown(text) {
         .trim();
 }
 
+/**
+ * The bold parts of a bullet written with `**…**` (or `__…__`): runs of plain text whose joined text is
+ * exactly what stripInlineMarkdown makes of the same line. Null when nothing is bold, or when the
+ * pieces would not add up to that text (an odd marker), so a bullet never shows other words than its text.
+ * @param {unknown} raw
+ * @returns {Array<{ text: string, bold?: true }> | null}
+ */
+function boldRuns(raw) {
+    const source = String(raw ?? '');
+    if (!source.includes('**') && !source.includes('__')) return null;
+    /** @type {Array<{ text: string, bold?: true }>} */
+    const runs = [];
+    const push = (/** @type {string} */ piece, /** @type {boolean} */ bold) => {
+        const text = stripInlineMarkdown(`\uE000${piece}\uE000`).slice(1, -1);
+        if (text) runs.push(bold ? { text, bold: true } : { text });
+    };
+    let last = 0;
+    for (const m of source.matchAll(/\*\*(.+?)\*\*|__(.+?)__/g)) {
+        push(source.slice(last, m.index), false);
+        push(m[1] ?? m[2] ?? '', true);
+        last = (m.index ?? 0) + m[0].length;
+    }
+    push(source.slice(last), false);
+    if (!runs.some((r) => r.bold)) return null;
+    while (runs.length && !runs[0].text.trimStart()) runs.shift();
+    while (runs.length && !runs[runs.length - 1].text.trimEnd()) runs.pop();
+    if (!runs.length) return null;
+    runs[0] = { ...runs[0], text: runs[0].text.trimStart() };
+    const end = runs.length - 1;
+    runs[end] = { ...runs[end], text: runs[end].text.trimEnd() };
+    return runs.map((r) => r.text).join('') === stripInlineMarkdown(source) ? runs : null;
+}
+
+/**
+ * A bullet from its markdown text: the plain text, and the runs when part of it is bold.
+ * @param {unknown} raw
+ * @param {number} level
+ * @returns {{ text: string, level: number, runs?: Array<{ text: string, bold?: true }> }}
+ */
+function bulletFrom(raw, level) {
+    const text = stripInlineMarkdown(raw);
+    const runs = boldRuns(raw);
+    return runs ? { text, level, runs } : { text, level };
+}
+
 function clampText(value, max, warnings, what) {
     const s = stripInlineMarkdown(value);
     if (s.length <= max) return s;
@@ -94,4 +139,4 @@ function inferLayout(slide) {
     return 'bullets';
 }
 
-module.exports = { SLIDE_LAYOUTS, MAX_CARDS, RE_ICON_TAG, DECK_LIMITS, DeckError, stripInlineMarkdown, clampText, classifyImageRef, inferLayout };
+module.exports = { SLIDE_LAYOUTS, MAX_CARDS, RE_ICON_TAG, DECK_LIMITS, DeckError, stripInlineMarkdown, boldRuns, bulletFrom, clampText, classifyImageRef, inferLayout };

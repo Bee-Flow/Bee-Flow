@@ -1,6 +1,7 @@
 // The file panel beside the chat: the only place that knows the wire contract of
 //   GET  /api/file-previews?file=<key>&part=pdf|map
 //   GET  /api/file-previews?file=<key>&part=map&refs=p:<id>,p:<id>   (a Word file's changed paragraphs)
+//   GET  /api/file-previews?file=<key>&part=map&quote=<text>&page=<n>   (the paragraphs a selected quote lies in)
 //   GET  /api/file-previews?file=<key>&part=grid&sheet=&rowsFrom=&rowsTo=
 //   POST /api/file-previews/restore { file, conversationId }
 //   POST /api/file-previews/drafts (multipart `file`) → { file }; DELETE /api/file-previews/drafts?file=<key>
@@ -87,10 +88,17 @@ async function fetchWordParagraphs(key: string, refs: readonly string[]): Promis
     return list.filter((p): p is WordParagraph => !!p && typeof (p as WordParagraph).ref === 'string' && typeof (p as WordParagraph).text === 'string');
 }
 
+async function fetchQuoteParagraphs(key: string, page: number, quote: string): Promise<WordParagraph[]> {
+    const map = await apiJson<'GET /api/file-previews', { paragraphs?: unknown }>('GET /api/file-previews', { query: { file: key, part: 'map', quote, page } });
+    const list = Array.isArray(map?.paragraphs) ? map.paragraphs as unknown[] : [];
+    return list.filter((p): p is WordParagraph => !!p && typeof (p as WordParagraph).ref === 'string' && typeof (p as WordParagraph).text === 'string');
+}
+
 export const filePreviewKeys = {
     pdf: (key: string) => ['file-preview', 'pdf', key] as const,
     map: (key: string) => ['file-preview', 'map', key] as const,
     paragraphs: (key: string, refs: readonly string[]) => ['file-preview', 'paragraphs', key, refs.join('\n')] as const,
+    quote: (key: string, page: number, quote: string) => ['file-preview', 'quote', key, page, quote] as const,
     grid: (key: string, sheet: string, window: number) => ['file-preview', 'grid', key, sheet, window] as const,
 };
 
@@ -126,6 +134,33 @@ export function useWordParagraphs(key: string | null, refs: readonly string[]) {
         enabled: !!key && paragraphRefs.length > 0,
         staleTime: Infinity,
         retry: false,
+    });
+}
+
+/** A selected item as far as the quote lookup reads it. */
+interface QuoteLike { ref: string; slide: number; role: string; quote?: string }
+
+const NO_QUOTE_PARAGRAPHS: Readonly<Record<string, WordParagraph[]>> = Object.freeze({});
+
+/**
+ * The paragraphs of a Word file (`key`) each selected quote lies in, by the quote's ref: the page's text layer gives
+ * one line per run, so the panel marks every line of these instead. Nothing is asked without a file; a quote whose
+ * paragraphs are not known yet is missing from the answer.
+ */
+export function useQuoteParagraphs(key: string | null, items: readonly QuoteLike[]): Readonly<Record<string, WordParagraph[]>> {
+    const quotes = key ? items.filter((i): i is QuoteLike & { quote: string } => i.role === 'quote' && !!i.quote) : [];
+    return useQueries({
+        queries: quotes.map((i) => ({
+            queryKey: filePreviewKeys.quote(key ?? '', i.slide, i.quote),
+            queryFn: () => fetchQuoteParagraphs(key as string, i.slide, i.quote),
+            staleTime: Infinity,
+            retry: false,
+        })),
+        combine: (results) => {
+            const out: Record<string, WordParagraph[]> = {};
+            results.forEach((r, n) => { if (r.data?.length) out[(quotes[n] as QuoteLike).ref] = r.data; });
+            return Object.keys(out).length ? out : NO_QUOTE_PARAGRAPHS;
+        },
     });
 }
 

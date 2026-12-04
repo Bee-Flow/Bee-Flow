@@ -51,7 +51,8 @@ function manifestLine(f: ChatFile, vision: boolean): string {
     const facts = [KIND_LABEL[f.kind], sizeText(f)].filter(Boolean).join(', ');
     if (f.kind === 'image') {
         const state = f.state === 'readable' && vision ? `readable with ${VIEW_IMAGE_TOOL_NAME}` : 'not viewable here';
-        return `- ${f.name} (${facts}): ${state}.`;
+        const own = isLibraryFileKey(f.storageKey) ? ` The person's own saved picture, version ${f.version ?? 1}: ${OFFICE_EDIT_TOOL_NAME} changes it as its next version (not crop_image).` : '';
+        return `- ${f.name} (${facts}): ${state}.${own}`;
     }
     const state = f.state === 'readable' ? `readable with ${READ_FILE_TOOL_NAME}`
         : f.state === 'partly' ? `partly readable (only its start and end were kept), with ${READ_FILE_TOOL_NAME}`

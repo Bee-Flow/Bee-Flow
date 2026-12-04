@@ -194,6 +194,24 @@ export function makeCoworkProposals({ db = nodeRequire('../db.js') as Db, ready 
         return row ? proposalOf(row) : null;
     }
 
+    /**
+     * Give back an approval whose plan could not be approved after all (usecases/coworkProposals.mts approveProposal
+     * claims the proposal first): open again, or stale when another open proposal of its kind came meanwhile.
+     */
+    async function reopenProposal(scheduleId: string, id: string): Promise<void> {
+        await ready();
+        await db.run(
+            `WITH taken AS (
+                SELECT EXISTS (SELECT 1 FROM cowork_proposals o JOIN cowork_proposals p ON p.id = $1
+                                WHERE o.schedule_id = p.schedule_id AND o.kind = p.kind AND o.status = 'open' AND o.id <> p.id) AS yes)
+             UPDATE cowork_proposals
+                SET status = CASE WHEN (SELECT yes FROM taken) THEN 'stale' ELSE 'open' END,
+                    decided_at = CASE WHEN (SELECT yes FROM taken) THEN NOW() ELSE NULL END
+              WHERE id = $1 AND schedule_id = $2 AND status = 'approved'`,
+            [id, scheduleId],
+        );
+    }
+
     /** Every open proposal of the item that was made on another plan than `approvedFingerprint` (null: no plan) is stale. */
     async function markStale(scheduleId: string, approvedFingerprint: string | null): Promise<number> {
         await ready();
@@ -205,7 +223,7 @@ export function makeCoworkProposals({ db = nodeRequire('../db.js') as Db, ready 
         return rows.length;
     }
 
-    return { createProposal, recordAutoFix, getProposal, listProposals, openProposalOf, decideProposal, markStale };
+    return { createProposal, recordAutoFix, getProposal, listProposals, openProposalOf, decideProposal, reopenProposal, markStale };
 }
 
 /**

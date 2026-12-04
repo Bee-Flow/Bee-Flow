@@ -34,6 +34,8 @@ interface DescribeOptions {
     sessionSkills?: SkillSummary[];
     result?: unknown;
     streaming?: boolean;
+    /** The reader reads English, so the server's own plain sentence may be the reason shown (default true). */
+    english?: boolean;
 }
 
 /** A running template-fill step's row: its plain title, and how many fields it fills in. */
@@ -164,7 +166,7 @@ export function resultFor(msg: ToolMessage | null | undefined, index: number) {
  * stopped turn, a dropped connection. It gets no tick: nothing says it
  * finished, and a tick would.
  */
-export function describeChatTool(entry: ToolEntry | null | undefined, { t = null, sessionSkills = [], result = null, streaming = false }: DescribeOptions = {}) {
+export function describeChatTool(entry: ToolEntry | null | undefined, { t = null, sessionSkills = [], result = null, streaming = false, english = true }: DescribeOptions = {}) {
     const name = str(entry?.name) || '';
     const running = entry?.status === 'running' && streaming;
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
@@ -185,7 +187,7 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     if (steered) return { title: steered, detail: '', status: 'steered' as const, error: null, outcome: null, durationMs };
     const nothing = done && foundNothing(result, entry?.resultPreview);
     const reason = done && !nothing ? failureOf(entry, result) : null;
-    const error = reason === null ? null : reasonForMember(reason, t);
+    const error = reason === null ? null : reasonForMember(reason, t, english);
     let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done' | 'steered';
     if (entry?.status === 'running') status = streaming ? 'running' : 'interrupted';
     else if (nothing) status = 'empty';
@@ -205,13 +207,14 @@ function failureOf(entry: ToolEntry | null | undefined, result: unknown): string
  * The reason a member reads: a file or thing that was not there in their own words ("Could not find Offer.pdf"), a
  * plain statement of what happened, else one plain sentence of ours.
  */
-function reasonForMember(reason: string, t: TranslateFn | null): string {
+function reasonForMember(reason: string, t: TranslateFn | null, english: boolean): string {
     const known = documentFailureLine(reason, t);
     if (known) return known;
     const missing = missingOf(reason);
     if (missing?.name) return sayWith(t, 'chat_file_steps.not_found', 'Could not find {name}', { name: missing.name });
     if (missing?.file) return sayWith(t, 'chat_file_steps.not_found_any', 'Could not find the file');
-    return (!missing && memberSafeError(reason)) || sayWith(t, 'chat_steps.failed_line', 'This step did not work');
+    // The server's sentences are English: a reader of another language gets our own line.
+    return (!missing && english && memberSafeError(reason)) || sayWith(t, 'chat_steps.failed_line', 'This step did not work');
 }
 
 /** A step's title starts with a capital, unless it starts with a file's name ("brief.docx naast de chat geopend"). */
@@ -222,12 +225,34 @@ export function startCapital(title: string): string {
     return c.toUpperCase() + title.slice(1);
 }
 
-/** The file a step was about, lower case, or null: what a later step on the same file is matched by (stepRecovery). */
-export function stepFileOf(entry: ToolEntry | null | undefined): string | null {
+/**
+ * The file a step was about, lower case, or null: what a later step on the same file is matched by (stepRecovery).
+ * Named in its arguments, else in what it answered: a step that names no file (office_inspect on the file the panel
+ * shows) still worked on one, and says which (`file.name` in its result, or its stored preview).
+ */
+export function stepFileOf(entry: ToolEntry | null | undefined, result?: unknown): string | null {
     const a = isPlainObject(entry?.args) ? entry.args : {};
     const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
-    const file = named || str(a.name) || str(a.saveAs) || str(entry?.filename);
+    const file = named || str(a.name) || str(a.saveAs) || str(entry?.filename) || answeredFile(result, entry?.resultPreview);
     return file ? file.toLowerCase() : null;
+}
+
+const FILE_NAME_MARK = '"file":{';
+const NAME_MARK = '"name":"';
+
+/** The file a result says it worked on: `file.name` of the result, else read from its (possibly cut) JSON preview. */
+function answeredFile(result: unknown, preview: unknown): string {
+    if (isPlainObject(result) && isPlainObject(result.file)) return str(result.file.name) ?? '';
+    const text = typeof preview === 'string' ? preview : '';
+    const at = text.indexOf(FILE_NAME_MARK);
+    if (at < 0) return '';
+    const close = text.indexOf('}', at);
+    const inFile = text.slice(at, close < 0 ? undefined : close);
+    const from = inFile.indexOf(NAME_MARK);
+    if (from < 0) return '';
+    const start = from + NAME_MARK.length;
+    const end = inFile.indexOf('"', start);
+    return end > start ? inFile.slice(start, end) : '';
 }
 
 /**

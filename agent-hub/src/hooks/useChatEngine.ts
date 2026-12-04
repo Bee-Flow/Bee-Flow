@@ -3,7 +3,7 @@ import { registerStream, releaseStream, detachStream } from './streamRegistry';
 import type { ContentFlusher } from './useChatEngine/contentFlusher';
 import type { ChatAttachment } from './useChatEngine/historyAttachment';
 import { dispatchSSEEvent } from './useChatEngine/sseEvents';
-import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, type TurnEndDeps } from './useChatEngine/turnEnd';
+import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, type MemoryWatchInput, type TurnEndDeps } from './useChatEngine/turnEnd';
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { markResendImage, takeImageRequest, type ResendOptions } from './useChatEngine/imageRequest';
@@ -29,6 +29,11 @@ export type { UseChatEngineOptions } from './useChatEngine/options';
  * Owns: messages, isLoading, abortController, sendMessage, stopGenerating.
  * Receives agent/conversation context and workspace state via params.
  */
+/** What the memory chip's watch needs to know about a turn (see turnMemoryWatch). */
+function memoryInputFor(getMemoryLock: MemoryWatchInput['getMemoryLock'], isTestChat: boolean, isIncognito: boolean, customEndpoint?: string): MemoryWatchInput {
+    return { getMemoryLock, isTestChat, isIncognito, customEndpoint, memoryWriteEnabled: () => readStoredMemoryFlags().memoryWriteEnabled };
+}
+
 export default function useChatEngine({
     selectedAgent,
     currentConversation,
@@ -315,18 +320,16 @@ export default function useChatEngine({
             }
             if (!response.ok) throw await httpTurnErrorFrom(response);
 
+            const memoryInput = memoryInputFor(getMemoryLockRef.current, !!testChatRef.current?.enabled, !!incognitoTurn, directMode?.customEndpoint);
             await readTurnStream(response, controller.signal, turn, {
                 dispatch: (event, data, ids) => { if (!owner.detached) handleSSEEventRef.current(event, data, ids); },
                 isDirectMode,
+                // The answer is done: the turn stops looking busy now, not when the server closes the stream (title).
+                onDone: () => { if (!owner.detached) finishStreamEnd(turn, endDeps, memoryInput); },
                 onDirectConversation: (info) => { if (!owner.detached) onDirectConversationCreated?.(info); },
                 incognito: !!incognitoTurn, // drops every conversation id before the callbacks see one
             });
-            if (!owner.detached) finishStreamEnd(turn, endDeps, {
-                getMemoryLock: getMemoryLockRef.current,
-                isTestChat: !!testChatRef.current?.enabled, isIncognito: !!incognitoTurn,
-                customEndpoint: directMode?.customEndpoint,
-                memoryWriteEnabled: () => readStoredMemoryFlags().memoryWriteEnabled,
-            });
+            if (!owner.detached) finishStreamEnd(turn, endDeps, memoryInput);
         } catch (e) {
             if (!owner.detached) finishWithError(e, turn, endDeps);
         } finally {

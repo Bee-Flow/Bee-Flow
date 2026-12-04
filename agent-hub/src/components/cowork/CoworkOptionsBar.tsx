@@ -265,10 +265,7 @@ export default function CoworkOptionsBar({
     const resolved = resolveWhen(when.presetId, when);
     const whenLabel = when.presetId === 'now'
         ? t('cowork.when.chip_now', 'Now')
-        // describeMoment() is still English — it belongs to the time-and-status
-        // formatting debt (coworkSchedule.js is on the guard's pending list),
-        // not to this retrofit.
-        : (resolved ? describeMoment(resolved) : t('cowork.when.chip_pick', 'Pick a moment'));
+        : (resolved ? describeMoment(resolved, { t }) : t('cowork.when.chip_pick', 'Pick a moment'));
     const selectedAgent = agents.find(a => a.id === agentId) || null;
 
     const pickPreset = (id: WhenPresetId) => {
