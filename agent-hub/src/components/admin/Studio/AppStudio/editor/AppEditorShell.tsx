@@ -141,6 +141,7 @@ function EditorChrome({ app, onClose, onAppUpdated, chatSlot }: AppEditorShellPr
     // ---- hotkeys ------------------------------------------------------------
     useEditorHotkeys({
         enabled: true,
+        canvasVisible: editorView === 'edit',
         onUndo: history.undo,
         onRedo: history.redo,
         onFlush: save.flush,

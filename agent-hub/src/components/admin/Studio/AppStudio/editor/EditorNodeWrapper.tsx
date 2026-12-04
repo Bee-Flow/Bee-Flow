@@ -17,7 +17,7 @@ import { GRID_CONTAINER_TYPES } from '../runtime/styleResolver';
 import { useRuntime } from '../runtime/RuntimeContext';
 import { isFill } from '../runtime/styleResolver.helpers';
 import { useAppEditorState } from '../state/appEditorState';
-import { duplicateNode, removeNode } from '../state/definitionOps';
+import { duplicateNode, duplicateNodes, removeNode } from '../state/definitionOps';
 
 /**
  * App Studio editor — the NodeWrapper the canvas hands to AppRenderer.
@@ -127,12 +127,7 @@ function useNodeActions(node: AppNode, definition: AppDefinition | null, selecti
         dispatch({ type: 'clear_selection' });
     };
     const doBulkDuplicate = () => {
-        let def = definition;
-        const newIds: string[] = [];
-        for (const id of selectionIds) {
-            const res = duplicateNode(def, id);
-            if (res.nodeId) { def = res.def; newIds.push(res.nodeId); }
-        }
+        const { def, newIds } = duplicateNodes(definition, selectionIds);
         if (def !== definition && def) onCommit?.(def);
         if (newIds.length) dispatch({ type: 'select_many', ids: newIds });
     };

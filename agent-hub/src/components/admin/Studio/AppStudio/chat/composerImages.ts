@@ -34,6 +34,10 @@ const IMAGE_MIME_ALLOWLIST = ['image/png', 'image/jpeg', 'image/webp', 'image/gi
 export const IMAGE_ACCEPT_ATTR = IMAGE_MIME_ALLOWLIST.join(',');
 export const MAX_IMAGES_PER_TURN = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// All images of one turn together, decoded. The server refuses a turn above
+// this with a 400 — after the composer has already cleared them — so it is
+// checked while staging. composerImages.test.ts pins it to the server's value.
+export const MAX_IMAGE_BYTES_PER_TURN = 12 * 1024 * 1024;
 
 /** Decoded byte length of a base64 data URL's payload (no buffer allocated). */
 export function dataUrlBytes(dataUrl: string): number {
@@ -143,7 +147,12 @@ async function stageOne(file: File, t: TranslateFn | null): Promise<StageResult>
  * Never throws: a file that cannot be read becomes an error line, and the rest
  * still stage.
  */
-export async function prepareComposerImages(files: ArrayLike<File> | Iterable<File> | null | undefined, alreadyStaged = 0, t: TranslateFn | null = null): Promise<PreparedFiles> {
+export async function prepareComposerImages(
+    files: ArrayLike<File> | Iterable<File> | null | undefined,
+    alreadyStaged = 0,
+    t: TranslateFn | null = null,
+    stagedBytes = 0,
+): Promise<PreparedFiles> {
     const list = Array.from(files || []);
     const images: PreparedImage[] = [];
     const errors: string[] = [];
@@ -158,10 +167,19 @@ export async function prepareComposerImages(files: ArrayLike<File> | Iterable<Fi
             : tr(t, 'studio_apps_edit.composer_images.only_first_many', 'Only the first {room} images were attached — the limit is {max} per message.', { room, max: MAX_IMAGES_PER_TURN }));
     }
 
+    let total = stagedBytes;
     for (const file of list.slice(0, room)) {
         const result = await stageOne(file, t);
         if (result.error) errors.push(result.error);
-        else images.push(result.image as PreparedImage);
+        else if (total + (result.image as PreparedImage).bytes > MAX_IMAGE_BYTES_PER_TURN) {
+            errors.push(tr(t, 'studio_apps_turn.images_total', '{name} would take the images above {max} MB together — remove one or attach a smaller one.', {
+                name: file?.name || tr(t, 'studio_apps_edit.composer_images.that_image', 'That image'),
+                max: Math.round(MAX_IMAGE_BYTES_PER_TURN / (1024 * 1024)),
+            }));
+        } else {
+            total += (result.image as PreparedImage).bytes;
+            images.push(result.image as PreparedImage);
+        }
     }
     return { images, errors };
 }

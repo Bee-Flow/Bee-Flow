@@ -258,3 +258,52 @@ describe('InspectorPanel — header ops', () => {
         expect(findNode(next, 'cmp_insub1')).toBeNull(); // children go with it
     });
 });
+
+describe('InspectorPanel — drafts stay with the node they were typed for', () => {
+    const timeline = (id, rowLimit) => ({
+        id, type: 'timeline', visible: true,
+        props: { source: { kind: 'static', value: [] }, titleKey: 'title', dateKey: 'due', descriptionKey: 'owner', icon: null, rowLimit, emptyText: 'Nothing yet.' },
+        style: { span: 6, size: 'md' },
+    });
+
+    it('commits an emptied number box to its own node and does not leak it into the next one of the same type', async () => {
+        const user = userEvent.setup();
+        const definition = structuredClone(KITCHEN_SINK);
+        definition.screens[0].sections[0].children.push(timeline('cmp_tla', 10), timeline('cmp_tlb', 20));
+        const onCommit = vi.fn();
+        let dispatch;
+        const Grab = () => { dispatch = useAppEditor().dispatch; return null; };
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        client.setQueryData(['studio-apps', 'catalog'], CATALOG);
+        const { container } = render(
+            <QueryClientProvider client={client}>
+                <AppEditorProvider app={{ definition, version: 1 }}>
+                    <Grab />
+                    <InspectorPanel onCommit={onCommit} />
+                </AppEditorProvider>
+            </QueryClientProvider>,
+        );
+        await act(async () => {});
+        act(() => dispatch({ type: 'select_node', nodeId: 'cmp_tla' }));
+        await act(async () => {});
+        const box = () => container.querySelector('input[type="number"]');
+        await user.clear(box());
+        expect(box().value).toBe('');
+
+        // The canvas moves the selection on pointerdown, before any blur.
+        act(() => dispatch({ type: 'select_node', nodeId: 'cmp_tlb' }));
+        await act(async () => {});
+
+        // B shows its own value, not A's empty draft…
+        expect(box().value).toBe('20');
+        // …A's pending edit was committed to A…
+        expect(onCommit).toHaveBeenCalledTimes(1);
+        const committed = onCommit.mock.calls[0][0];
+        expect(findNode(committed, 'cmp_tla').node.props.rowLimit).not.toBe(10);
+        expect(findNode(committed, 'cmp_tlb').node.props.rowLimit).toBe(20);
+        // …and leaving B's box untouched commits nothing more.
+        await user.click(box());
+        await user.tab();
+        expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+});

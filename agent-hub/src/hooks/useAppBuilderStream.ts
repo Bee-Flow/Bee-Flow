@@ -147,6 +147,13 @@ export default function useAppBuilderStream({
     // `send` stale (events fire long after the render that created them).
     const onDraftRef = useRef(onDraft);
     onDraftRef.current = onDraft;
+    // Whether the running action has landed a draft yet: an approval that
+    // fails before any did left the plan unbuilt, so its card comes back.
+    const draftLandedRef = useRef(false);
+    const onDraftSeenRef = useRef<UseAppBuilderStreamOptions['onDraft']>((...args) => {
+        draftLandedRef.current = true;
+        onDraftRef.current?.(...args);
+    });
     const onDoneRef = useRef(onDone);
     onDoneRef.current = onDone;
     const onErrorRef = useRef(onError);
@@ -206,7 +213,7 @@ export default function useAppBuilderStream({
         const deps: AppBuilderStreamDeps = {
             appId, abortRef, sessionIdRef, lastToolCallRef, phasesTotalRef,
             cb: {
-                onDraft: onDraftRef, onDone: onDoneRef, onError: onErrorRef,
+                onDraft: onDraftSeenRef, onDone: onDoneRef, onError: onErrorRef,
                 onDataModel: onDataModelRef, onPlan: onPlanRef, onPhase: onPhaseRef,
                 onCheckpoint: onCheckpointRef,
             },
@@ -239,6 +246,7 @@ export default function useAppBuilderStream({
             onErrorRef.current?.(msg, code);
         };
 
+        draftLandedRef.current = false;
         startBuilderAction({
             lastToolCallRef, phasesTotalRef, setRunning, setLastValidation, setPendingPlan, setReviewQuestions,
             setPhases, setCheckpoints, setContinuation, setTurn, setToolDraft, setMessages,
@@ -273,6 +281,13 @@ export default function useAppBuilderStream({
             turnOptions = { continueToken: cont.token, context: options.context, modelTier: options.modelTier };
         }
 
+        // The start of an approval cleared the plan card; a failed one that
+        // built nothing gives it back (edits included) so the user can approve
+        // again instead of facing an empty pane.
+        if (sawError && isApproval && !draftLandedRef.current && options.plan) {
+            const approved = options.plan as { planId?: unknown; plan?: unknown };
+            setPendingPlan({ planId: approved.planId, plan: approved.plan });
+        }
         setRunning(false);
         setContinuation(null);
         setToolDraft(null);

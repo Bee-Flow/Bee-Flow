@@ -14,6 +14,7 @@ const { LIMITS } = require('../componentSpecs');
 const { canonicalizeAppDefinition } = require('../canonicalize');
 const { schemaNewerMessage } = require('../schemaSince.mts');
 const { pickClosestId } = require('../../utils/closestId.mts');
+const { isCssClassName } = require('../appCss.mts');
 const { NODE_VALIDATION_TYPES } = require('./schemas');
 
 // v2 node-level logic fields the AI may author on add/update. The node shape
@@ -40,7 +41,9 @@ const NODE_AUTHORABLE_FIELDS = [...NODE_LOGIC_FIELDS, ...NODE_VALUE_FIELDS];
 // entry of each key (app_inspect_catalog, componentSpecs/keys/node/<key>.js) tells the builder
 // to send it.
 //   styleWhen — conditional style rules (canonicalize/styleWhen.mts cleans them)
-const NODE_EXTENSION_FIELDS = ['styleWhen'];
+//   cssClass  — the node's class for design.customCss (.u-<name>); the builder prompt tells the
+//               model to set it, so the tool must take it (canonicalize/nodes.js checks the name)
+const NODE_EXTENSION_FIELDS = ['styleWhen', 'cssClass'];
 
 /**
  * Normalize one logic-field value from tool args to the node shape.
@@ -119,6 +122,9 @@ function normalizeValidations(v) {
 function normalizeNodeField(field, v) {
     if (field === 'styleWhen') {
         return Array.isArray(v) ? { value: v } : { error: 'styleWhen must be a list of { when: "<formula>", style: { <knob>: <value> } } rules (pass null to clear).' };
+    }
+    if (field === 'cssClass') {
+        return isCssClassName(v) ? { value: v } : { error: `cssClass must be a lower-case letter followed by lower-case letters, digits or dashes (at most ${LIMITS.MAX_CSS_CLASS_LEN}), e.g. "hero-band"; the stylesheet styles it as .u-<name> (pass null to remove it).` };
     }
     if (field === 'computed') return normalizeComputed(v);
     if (field === 'validations') return normalizeValidations(v);

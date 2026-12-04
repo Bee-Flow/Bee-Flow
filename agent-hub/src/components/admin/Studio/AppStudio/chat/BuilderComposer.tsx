@@ -8,7 +8,7 @@
 import { ArrowUp, ImagePlus, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, ChangeEvent, KeyboardEvent, RefObject } from 'react';
-import { IMAGE_ACCEPT_ATTR, MAX_IMAGES_PER_TURN, imageFilesFrom, prepareComposerImages } from './composerImages';
+import { IMAGE_ACCEPT_ATTR, MAX_IMAGES_PER_TURN, dataUrlBytes, imageFilesFrom, prepareComposerImages } from './composerImages';
 import { StagedImages } from './TranscriptItems';
 import type { StagedImage } from './TranscriptItems';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
@@ -24,8 +24,12 @@ interface BuilderComposerProps {
     initialPrompt: string;
     busy: boolean;
     composerRef: RefObject<HTMLTextAreaElement | null>;
-    /** Starts a turn with the text and the attached pictures (data URLs). */
-    onSend: (text: string, images: string[]) => void;
+    /**
+     * Starts a turn with the text and the attached pictures (data URLs).
+     * Resolves false when the turn was refused before it started (the
+     * composer then gives the message and pictures back).
+     */
+    onSend: (text: string, images: string[]) => Promise<boolean> | void;
     onStop: () => void;
     modelTiers: ModelTierMap | null | undefined;
     tier: string;
@@ -53,7 +57,8 @@ function useStagedImages(busy: boolean) {
     const stageImageFiles = useCallback(async (files: FileList | File[] | null) => {
         if (!files || !files.length) return;
         const staged = imagesRef.current;
-        const { images: added, errors } = await prepareComposerImages(files, staged.length, t);
+        const stagedBytes = staged.reduce((sum, img) => sum + dataUrlBytes(img.dataUrl), 0);
+        const { images: added, errors } = await prepareComposerImages(files, staged.length, t, stagedBytes);
         if (added.length) setImages((prev) => [...prev, ...added].slice(0, MAX_IMAGES_PER_TURN));
         for (const err of errors) toast.error(err);
     }, [t]);
@@ -173,13 +178,19 @@ export default function BuilderComposer({
     const [input, setInput] = useState(initialPrompt || '');
     const { images, setImages, onPaste, onPickFiles, removeImage } = useStagedImages(busy);
 
-    const handleSend = useCallback(() => {
+    const handleSend = useCallback(async () => {
         const text = input.trim();
         const attached = images.map((img) => img.dataUrl);
         if ((!text && !attached.length) || busy) return;
+        const staged = images;
         setInput('');
         setImages([]);
-        onSend(text, attached);
+        // A turn that never started (the pre-turn save failed, Stop pressed
+        // meanwhile) must not eat what the user typed or attached.
+        if (await onSend(text, attached) === false) {
+            setInput((current) => current || input);
+            setImages((current) => (current.length ? current : staged));
+        }
     }, [input, images, busy, onSend, setImages]);
 
     const onKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {

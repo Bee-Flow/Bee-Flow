@@ -1,9 +1,10 @@
 import { fireEvent, render, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import useEditorHotkeys from './useEditorHotkeys';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
-import { setClipboard } from '../state/clipboard';
+import { getClipboard, hasClipboard, setClipboard } from '../state/clipboard';
 import { findNode } from '../state/definitionOps';
 import { KITCHEN_SINK } from '../state/sampleDefinitions';
 import { stub } from '@/test/mocks';
@@ -12,25 +13,31 @@ import { stub } from '@/test/mocks';
 // onCommit (so paste reads the freshest def), and exposes the live context.
 const ctxRef: { current: ReturnType<typeof useAppEditor> | null } = { current: null };
 
-function Harness({ onCommit }: { onCommit: (...args: unknown[]) => void }) {
+function Harness({ onCommit, canvasVisible = true }: { onCommit: (...args: unknown[]) => void; canvasVisible?: boolean }) {
     const ctx = useAppEditor();
     useEffect(() => { ctxRef.current = ctx; });
     const commit = (def: unknown) => {
         onCommit(def);
         ctx.dispatch(stub<Parameters<typeof ctx.dispatch>[0]>({ type: 'set_definition', definition: def }));
     };
-    useEditorHotkeys({ enabled: true, onCommit: commit });
-    return null;
+    useEditorHotkeys({ enabled: true, canvasVisible, onCommit: commit });
+    return (
+        <>
+            <button type="button">inspector toggle</button>
+            <div role="dialog"><span tabIndex={0}>inside dialog</span></div>
+            <div data-node-id="cmp_headg1" tabIndex={0}>canvas node</div>
+        </>
+    );
 }
 
-function setup() {
+function setup(props: { canvasVisible?: boolean } = {}) {
     const onCommit = vi.fn();
-    render(
+    const view = render(
         <AppEditorProvider app={{ id: 'app-1', definition: KITCHEN_SINK, version: 1 }}>
-            <Harness onCommit={onCommit} />
+            <Harness onCommit={onCommit} {...props} />
         </AppEditorProvider>,
     );
-    return { onCommit };
+    return { onCommit, ...view };
 }
 
 const meta = (key: string, extra = {}) => act(() => { fireEvent.keyDown(window, { key, metaKey: true, ...extra }); });
@@ -140,5 +147,82 @@ describe('useEditorHotkeys — paste lands on the screen being edited', () => {
             formIds.find((id: string) => !KITCHEN_SINK.screens!.find((s) => s.id === 'scr_form01')!
                 .sections!.flatMap((sec) => sec.children).some((c) => c!.id === id)),
         );
+    });
+});
+
+describe('useEditorHotkeys — selection keys act only on what the user can see', () => {
+    const select = (ids: string[]) => act(() => ctxRef.current!.dispatch({ type: 'select_many', ids }));
+
+    it('ignores delete, cut, copy and duplicate while the canvas is hidden behind another view', async () => {
+        const { onCommit } = setup({ canvasVisible: false });
+        select(['cmp_headg1']);
+        const user = userEvent.setup();
+        await user.keyboard('{Backspace}');
+        await user.keyboard('{Meta>}x{/Meta}');
+        await user.keyboard('{Meta>}d{/Meta}');
+        await user.keyboard('{Meta>}c{/Meta}');
+        expect(onCommit).not.toHaveBeenCalled();
+        expect(hasClipboard()).toBe(false);
+    });
+
+    it('ignores delete, cut and duplicate when the anchor is on another screen', async () => {
+        const { onCommit } = setup();
+        select(['cmp_headg1']);
+        act(() => ctxRef.current!.dispatch({ type: 'set_screen', screenId: 'scr_form01' }));
+        const user = userEvent.setup();
+        await user.keyboard('{Delete}');
+        await user.keyboard('{Meta>}x{/Meta}');
+        await user.keyboard('{Meta>}d{/Meta}');
+        expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('does not delete after the user used a button or sits in a dialog, but does after clicking a canvas node', async () => {
+        const { onCommit, getByText } = setup();
+        select(['cmp_headg1']);
+        const user = userEvent.setup();
+        await user.click(getByText('inspector toggle'));
+        await user.keyboard('{Backspace}');
+        await user.click(getByText('inside dialog'));
+        await user.keyboard('{Backspace}');
+        expect(onCommit).not.toHaveBeenCalled();
+
+        await user.click(getByText('canvas node'));
+        await user.keyboard('{Backspace}');
+        expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('useEditorHotkeys — duplicate and clipboard edge cases', () => {
+    it('Cmd+D duplicates every root of a multi-selection and selects the copies', async () => {
+        const { onCommit } = setup();
+        act(() => ctxRef.current!.dispatch({ type: 'select_many', ids: ['cmp_headg1', 'cmp_intro1'] }));
+        await userEvent.setup().keyboard('{Meta>}d{/Meta}');
+        expect(onCommit).toHaveBeenCalledTimes(1);
+        expect(ctxRef.current!.selectedNodeIds.size).toBe(2);
+        for (const id of ctxRef.current!.selectedNodeIds) expect(['cmp_headg1', 'cmp_intro1']).not.toContain(id);
+    });
+
+    it('copy or cut with only a section selected keeps the earlier copy and the selection', async () => {
+        const { onCommit } = setup();
+        act(() => ctxRef.current!.dispatch({ type: 'select_node', nodeId: 'cmp_headg1' }));
+        const user = userEvent.setup();
+        await user.keyboard('{Meta>}c{/Meta}');
+        const before = getClipboard();
+        expect(before?.nodes).toHaveLength(1);
+
+        act(() => ctxRef.current!.dispatch({ type: 'select_many', ids: ['sec_dash01'] }));
+        await user.keyboard('{Meta>}c{/Meta}');
+        await user.keyboard('{Meta>}x{/Meta}');
+        expect(getClipboard()).toBe(before);
+        expect(onCommit).not.toHaveBeenCalled();
+        expect([...ctxRef.current!.selectedNodeIds]).toEqual(['sec_dash01']);
+    });
+
+    it('empties the copy buffer when the editor unmounts', () => {
+        const { unmount } = setup();
+        setClipboard({ kind: 'appstudio/nodes', version: 1, nodes: [{ id: 'x', type: 'divider' }] as never });
+        expect(hasClipboard()).toBe(true);
+        unmount();
+        expect(hasClipboard()).toBe(false);
     });
 });

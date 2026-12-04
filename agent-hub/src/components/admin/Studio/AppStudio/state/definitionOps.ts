@@ -275,6 +275,17 @@ export function duplicateNode(def: AppDefinition | null, nodeId: string) {
     return { def: next, nodeId: dup.id };
 }
 
+/** Duplicate each id in turn (the caller passes selection roots); the copies' ids, in order. */
+export function duplicateNodes(def: AppDefinition | null, ids: readonly string[]) {
+    let next = def;
+    const newIds: string[] = [];
+    for (const id of ids) {
+        const res = duplicateNode(next, id);
+        if (res.nodeId) { next = res.def; newIds.push(res.nodeId); }
+    }
+    return { def: next, newIds };
+}
+
 // ---------------------------------------------------------------------------
 // Roles / presentational visibility gating (v2)
 // ---------------------------------------------------------------------------
@@ -620,23 +631,62 @@ function propsWithoutAction(props: Record<string, unknown> | null | undefined, a
     return dirty ? next : null;
 }
 
+/** One node without any reference to this action; the same object when nothing pointed to it. */
+function nodeWithoutAction(node: AppNode, actionId: string): AppNode {
+    // A slot holds one id or (schema 3) a list: drop the id, keep the rest of a list.
+    const events = NODE_EVENTS.filter((ev) => slotActionIds(node[ev]).includes(actionId));
+    const props = propsWithoutAction(node.props, actionId);
+    if (!events.length && !props) return node;
+    const copy = { ...node };
+    for (const ev of events) {
+        const rest = slotFromIds(slotActionIds(node[ev]).filter((id) => id !== actionId));
+        if (rest === undefined) delete copy[ev]; else copy[ev] = rest;
+    }
+    if (props) copy.props = props;
+    return copy;
+}
+
+/** Every action id one node refers to, through its event slots and the six action surfaces. */
+function actionIdsOf(node: AppNode, into: Set<string>) {
+    for (const ev of NODE_EVENTS) for (const id of slotActionIds(node[ev])) into.add(id);
+    const props = (node.props && typeof node.props === 'object') ? node.props : {};
+    for (const key of NODE_ACTION_LISTS) {
+        for (const e of Array.isArray(props[key]) ? props[key] : []) if (typeof e?.actionId === 'string' && e.actionId) into.add(e.actionId);
+    }
+    if (typeof props.addRowActionId === 'string' && props.addRowActionId) into.add(props.addRowActionId);
+    for (const c of Array.isArray(props.columns) ? props.columns : []) if (typeof c?.actionId === 'string' && c.actionId) into.add(c.actionId);
+}
+
+/**
+ * A copied subtree for a definition whose actions are `actions`: every reference to an action
+ * that is not there is dropped, the way removeAction would have done it. A node copied from
+ * another app (or after its action was deleted) would otherwise show as wired on the canvas
+ * until the server's canonicalizer strips the reference at save.
+ */
+export function withoutUnknownActions(root: AppNode, actions: Record<string, unknown> | null | undefined): AppNode {
+    const known = actions && typeof actions === 'object' ? actions : {};
+    const used = new Set<string>();
+    const collect = (n: AppNode) => { actionIdsOf(n, used); (n.children || []).forEach(collect); };
+    collect(root);
+    let out = root;
+    for (const id of used) {
+        if (id in known) continue;
+        const strip = (n: AppNode): AppNode => {
+            const self = nodeWithoutAction(n, id);
+            if (!Array.isArray(self.children)) return self;
+            const children = self.children.map(strip);
+            return children.some((c, i) => c !== self.children![i]) ? { ...self, children } : self;
+        };
+        out = strip(out);
+    }
+    return out;
+}
+
 export function removeAction(def: AppDefinition, actionId: string | null) {
     if (!def.actions || actionId === null || !(actionId in def.actions)) return def;
     const actions = { ...def.actions };
     delete actions[actionId];
-    const out = mapAllNodes({ ...def, actions }, (node: AppNode) => {
-        // A slot holds one id or (schema 3) a list: drop the id, keep the rest of a list.
-        const events = NODE_EVENTS.filter((ev) => slotActionIds(node[ev]).includes(actionId));
-        const props = propsWithoutAction(node.props, actionId);
-        if (!events.length && !props) return node;
-        const copy = { ...node };
-        for (const ev of events) {
-            const rest = slotFromIds(slotActionIds(node[ev]).filter((id) => id !== actionId));
-            if (rest === undefined) delete copy[ev]; else copy[ev] = rest;
-        }
-        if (props) copy.props = props;
-        return copy;
-    });
+    const out = mapAllNodes({ ...def, actions }, (node: AppNode) => nodeWithoutAction(node, actionId));
     return withoutTriggerAction(out, actionId) as typeof out;
 }
 

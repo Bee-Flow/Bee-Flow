@@ -1,5 +1,5 @@
 import { Copy, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import ActionsSection from './ActionsSection';
 import LogicSection from './logic/LogicSection';
@@ -126,6 +126,26 @@ function InspectorHeader({ node, tab, onTab, onDuplicate, onDelete, disabled }: 
     );
 }
 
+/**
+ * A node's panels. Rendered with `key={node.id}` so local draft state (a number
+ * box emptied but not yet committed, a half-typed list) never carries over to
+ * the next node of the same type. Selecting another node by pointer moves the
+ * selection before the focused field gets its blur, and React never delivers a
+ * blur to a field it is removing, so the focused field is blurred here first:
+ * its pending edit is committed to the node it was typed for.
+ */
+function NodePanels({ children }: { children: ReactNode }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        return () => {
+            const active = el?.ownerDocument.activeElement;
+            if (el && active instanceof HTMLElement && el.contains(active)) active.blur();
+        };
+    }, []);
+    return <div ref={ref} className="contents">{children}</div>;
+}
+
 export default function InspectorPanel({ onCommit, onTestActionResult }: EditorInspectorPanelProps) {
     const { t } = useTranslation();
     const { appId, definition, screenId, selectedNodeId, selectedNodeIds, streamLock, dispatch } = useAppEditor();
@@ -221,18 +241,22 @@ export default function InspectorPanel({ onCommit, onTestActionResult }: EditorI
                             {/* Binding/formula fields inside a content panel need the
                                 Studio variable scope, or their picker has nothing in it. */}
                             <StudioScopeProvider definition={definition} node={node}>
-                                <ContentPanel node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
-                                {coverage ? <MoreOptions key={node.id} node={node} definition={definition} onCommit={onCommit} coverage={coverage} disabled={disabled} /> : null}
+                                <NodePanels key={node.id}>
+                                    <ContentPanel node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
+                                    {coverage ? <MoreOptions node={node} definition={definition} onCommit={onCommit} coverage={coverage} disabled={disabled} /> : null}
+                                </NodePanels>
                             </StudioScopeProvider>
                         </AccordionSection>
                     ) : null}
 
                     <AccordionSection stepType={`appstudio.${node.type}`} sectionKey="style" title={t('app_studio.inspector.style', 'Style')} defaultOpen>
-                        <StyleSection definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <CssClassField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <StyleWhenRules definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <ItemTemplateField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <TooltipField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                        <NodePanels key={node.id}>
+                            <StyleSection definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <CssClassField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <StyleWhenRules definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <ItemTemplateField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <TooltipField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                        </NodePanels>
                     </AccordionSection>
                 </>
             ) : (

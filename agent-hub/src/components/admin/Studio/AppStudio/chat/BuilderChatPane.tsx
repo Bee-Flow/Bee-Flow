@@ -120,10 +120,14 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
     // isn't locked yet, so this is what keeps the UI closed until it is.
     const [starting, setStarting] = useState(false);
     const busy = running || streamLock || starting;
-    const { startTurn, retryLastTurn, approvePlan } = useTurnControls({
+    const { startTurn, retryLastTurn, approvePlan, cancelStart } = useTurnControls({
         busy, send, tierForSend, modeOptions, autoSend, messageCount: messages.length, pendingPlan: pendingPlan as { planId?: unknown } | null,
         dispatch, setStarting, beginTurn, definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds,
     });
+
+    // Stop covers both halves of a busy pane: a running stream, and a start
+    // still waiting on the pre-turn save (stop() alone ignores that one).
+    const onStop = useCallback(() => { cancelStart(); stop(); }, [cancelStart, stop]);
 
     // "Discuss" on the plan card just moves the user to the composer to talk it
     // over before building — the card stays put.
@@ -225,7 +229,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
                 busy={busy}
                 composerRef={composerRef}
                 onSend={(text, attached) => startTurn(text, undefined, attached.length ? { images: attached } : undefined)}
-                onStop={stop}
+                onStop={onStop}
                 modelTiers={modelTiers}
                 tier={tierForSend}
                 onTierChange={setSelectedTier}

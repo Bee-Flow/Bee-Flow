@@ -4,6 +4,8 @@ import { boundTableIdFor, canAutoSendApp } from './builderPaneModel';
 import type { EditorChrome } from './builderPaneModel';
 import { approvalWorkMode } from './appWorkModes';
 import type { AppBuilderSendOptions } from '@/hooks/useAppBuilderStream';
+import useTranslation from '@/hooks/useTranslation';
+import toast from '@/components/shared/Toast';
 import type { AppDefinition } from '../inspector/appDefinition';
 import type { AppEditorAction } from '../state/appEditorState';
 
@@ -40,7 +42,18 @@ export function useTurnControls({
     busy, send, tierForSend, modeOptions, autoSend, messageCount, pendingPlan, dispatch, setStarting, beginTurn,
     definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds,
 }: TurnControlInputs) {
-    const lastTurnRef = useRef<{ text: string; extraContext: unknown; sendOptions: AppBuilderSendOptions | undefined } | null>(null);    // for retry-after-error
+    const { t } = useTranslation();
+    // For retry-after-error: a typed turn re-sends its text, an approval
+    // re-approves the SAME (edited) plan — re-sending the original text would
+    // run the wrong turn and propose a fresh plan.
+    const lastTurnRef = useRef<
+        | { kind: 'turn'; text: string; extraContext: unknown; sendOptions: AppBuilderSendOptions | undefined }
+        | { kind: 'approval'; planId: unknown; editedPlan: unknown }
+        | null
+    >(null);
+    // Bumped whenever a pending start is cancelled (Stop during the pre-turn
+    // flush), so a flush that resolves afterwards knows it was called off.
+    const startGenRef = useRef(0);
 
     // Refs so startTurn reads the LIVE selection without re-binding every chip.
     const selectionRef = useRef({ selectedNodeId, selectedNodeIds });
@@ -66,16 +79,39 @@ export function useTurnControls({
     // overwritten by the turn's markSaved. The lock therefore lands only AFTER
     // flush() resolves — locking first would strand the in-flight edit; until
     // then `starting` stands in for it so no second turn can begin.
-    const lockAndRun = useCallback((run: () => void) => {
-        beginTurn();
+    // flush() never rejects: a failed save RESOLVES `{ ok: false }` (invalid
+    // draft, version conflict, managed app). Starting anyway would let the
+    // turn's markSaved replace the canvas and silently drop that edit, so the
+    // turn does not start. Resolves true when the turn was started.
+    const lockAndRun = useCallback(async (run: () => void): Promise<boolean> => {
         setStarting(true);
-        const go = () => {
-            dispatch({ type: 'set_stream_lock', streamLock: true });
+        const gen = startGenRef.current;
+        let flushed: Awaited<ReturnType<NonNullable<EditorChrome['flush']>>> = null;
+        try {
+            flushed = await chromeRef.current?.flush?.();
+        } catch {
+            flushed = { ok: false };
+        }
+        if (gen !== startGenRef.current) return false;
+        if (flushed && flushed.ok === false) {
             setStarting(false);
-            run();
-        };
-        Promise.resolve(chromeRef.current?.flush?.()).then(go, go);
-    }, [dispatch, beginTurn, setStarting, chromeRef]);
+            toast.error(t('studio_apps_turn.save_failed', 'Your changes could not be saved, so the AI did not start: {error} Your message is still in the box.', {
+                error: flushed.error || t('app_studio.header.save_failed', 'Saving failed'),
+            }));
+            return false;
+        }
+        beginTurn();
+        dispatch({ type: 'set_stream_lock', streamLock: true });
+        setStarting(false);
+        run();
+        return true;
+    }, [dispatch, beginTurn, setStarting, chromeRef, t]);
+
+    /** Stop pressed while the pre-turn flush is still saving: call the start off. */
+    const cancelStart = useCallback(() => {
+        startGenRef.current += 1;
+        setStarting(false);
+    }, [setStarting]);
 
     /**
      * Start one AI turn with `text`, threading editor focus as context.
@@ -83,17 +119,17 @@ export function useTurnControls({
      * sends `workMode:'build'` + `planMode:'never'`). Goes through the SAME streamLock/flush/commitTurn
      * flow as a typed message.
      */
-    const startTurn = useCallback((text: unknown, extraContext?: unknown, sendOptions?: AppBuilderSendOptions) => {
+    const startTurn = useCallback((text: unknown, extraContext?: unknown, sendOptions?: AppBuilderSendOptions): Promise<boolean> => {
         const message = typeof text === 'string' ? text.trim() : '';
         // An attached picture is a complete ask on its own ("build this"), so a
         // turn needs text OR images.
         const attached = Array.isArray(sendOptions?.images) ? sendOptions.images.filter(Boolean) : [];
-        if ((!message && !attached.length) || busy) return;
+        if ((!message && !attached.length) || busy) return Promise.resolve(false);
         // Remember the turn so a retryable error (Wave 6c) can re-run it verbatim.
         const merged: AppBuilderSendOptions = { ...modeOptions, ...(sendOptions || {}) };
-        lastTurnRef.current = { text: message, extraContext, sendOptions: merged };
+        lastTurnRef.current = { kind: 'turn', text: message, extraContext, sendOptions: merged };
         const context = buildContext(extraContext);
-        lockAndRun(() => send(message, { modelTier: tierForSend, context, ...merged }));
+        return lockAndRun(() => send(message, { modelTier: tierForSend, context, ...merged }));
     }, [busy, send, buildContext, lockAndRun, tierForSend, modeOptions]);
 
     // A host's brief, sent once at mount (canAutoSendApp): the pane is fresh
@@ -110,29 +146,37 @@ export function useTurnControls({
         sendBrief();
     }, [autoSend, busy, messageCount]);
 
-    // "Try again" on a retryable error item: re-run the last turn verbatim.
-    const retryLastTurn = useCallback(() => {
-        const lt = lastTurnRef.current;
-        if (!lt || busy) return;
-        startTurn(lt.text, lt.extraContext, lt.sendOptions);
-    }, [busy, startTurn]);
-
     /**
-     * Approve the (possibly edited) plan from the PlanCard — the AI builds the
-     * artifact the user confirmed. Same lock/flush/commit flow as a turn.
+     * Build what the user confirmed: send the (possibly edited) plan. Same
+     * lock/flush/commit flow as a turn, and remembered so "Try again" after a
+     * failed approval approves the same plan again.
      */
-    const approvePlan = useCallback((editedPlan: unknown) => {
-        if (busy || !pendingPlan) return;
+    const runApproval = useCallback((planId: unknown, editedPlan: unknown) => {
+        lastTurnRef.current = { kind: 'approval', planId, editedPlan };
         const context = buildContext();
-        lockAndRun(() => send({
-            plan: { planId: pendingPlan.planId, action: 'approve', plan: editedPlan },
+        return lockAndRun(() => send({
+            plan: { planId, action: 'approve', plan: editedPlan },
             modelTier: tierForSend,
             context,
             // A plan approval keeps the everyday words of 'describe'; every
             // other mode approves as 'plan'. No mode for a pinned-tier mount.
             ...(modeOptions.workMode ? { workMode: approvalWorkMode(modeOptions.workMode) } : {}),
         }));
-    }, [busy, pendingPlan, send, buildContext, lockAndRun, tierForSend, modeOptions]);
+    }, [send, buildContext, lockAndRun, tierForSend, modeOptions]);
 
-    return { startTurn, retryLastTurn, approvePlan };
+    // "Try again" on a retryable error item: re-run the last turn verbatim.
+    const retryLastTurn = useCallback(() => {
+        const lt = lastTurnRef.current;
+        if (!lt || busy) return;
+        if (lt.kind === 'approval') runApproval(lt.planId, lt.editedPlan);
+        else startTurn(lt.text, lt.extraContext, lt.sendOptions);
+    }, [busy, startTurn, runApproval]);
+
+    /** Approve the (possibly edited) plan from the PlanCard. */
+    const approvePlan = useCallback((editedPlan: unknown) => {
+        if (busy || !pendingPlan) return;
+        runApproval(pendingPlan.planId, editedPlan);
+    }, [busy, pendingPlan, runApproval]);
+
+    return { startTurn, retryLastTurn, approvePlan, cancelStart };
 }
