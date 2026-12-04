@@ -16,8 +16,9 @@ const { translate } = require('../../i18n/translate');
 const NL = require('../../i18n/defaults/nl/doc_server.json').translations;
 // The catalogue as the server serves it: Dutch from the namespace file, English from the defaults.
 const getStrings = async (code) => (code === 'nl' ? NL : {});
-const deps = (locale) => ({
+const deps = (locale, orgDefault = null) => ({
     getUser: async () => (locale === undefined ? null : { preferredLocale: locale }),
+    orgDefaultLocale: async () => orgDefault,
     translate: (l, key, vars) => translate(l, key, vars, { getStrings }),
 });
 
@@ -27,6 +28,12 @@ test('a Dutch reader gets Dutch names; everybody else the English ones', async (
     assert.strictEqual(await serverName('u', 'doc_server.copy_name', { name: 'Plan' }, deps('nl')), 'Plan — kopie');
     assert.strictEqual(await serverName('u', 'doc_server.copy_name', { name: 'Plan' }, deps('en')), 'Plan — copy');
     assert.strictEqual(await serverName('u', 'doc_server.sheet_tab_name', { n: 3 }, deps(undefined)), 'Sheet3');
+});
+
+test('a reader who never chose a language gets the organisation default, as the app shows them', async () => {
+    assert.strictEqual(await serverName('u', 'doc_server.sheet_tab_name', { n: 2 }, deps(undefined, 'nl')), 'Blad2');
+    assert.strictEqual(await serverName('u', 'doc_server.sheet_tab_name', { n: 2 }, deps(null, 'nl')), 'Blad2');
+    assert.strictEqual(await serverName('u', 'doc_server.copy_name', { name: 'Plan' }, deps('en', 'nl')), 'Plan — copy');
 });
 
 test('a failing lookup falls back to English instead of failing the request', async () => {
