@@ -148,9 +148,9 @@ export function showGaps(html: string, labels: ReadonlyMap<string, string>): str
 }
 
 /** A plain sheet of A4 for a built-in page: no house style yet (it gets the reader's once a document is made). */
-const STARTER_PAPER_CSS = ':root{--doc-accent:#1f2937;--doc-muted:#6b7280}html,body{margin:0;background:#fff}'
+const STARTER_PAPER_CSS = ':root{--doc-accent:#1f2937}html,body{margin:0;background:#fff}'
     + 'body{box-sizing:border-box;width:794px;min-height:1123px;padding:60px;font:11pt/1.5 ui-sans-serif,system-ui,sans-serif;color:#1a1d21}'
-    + '.doc-header{display:flex;justify-content:space-between;color:var(--doc-muted);font-size:9pt}h1{margin:12pt 0}';
+    + '.doc-header{display:flex;justify-content:space-between;color:#6b7280;font-size:9pt}h1{margin:12pt 0}';
 
 /**
  * A built-in page template as a page to look at: its own body and styles on a plain sheet, every field shown as its
