@@ -61,13 +61,15 @@ export interface StoredFileSelection {
     labels?: Record<string, string>;
     /** Per selected header cell the column under it ("Q3!F1" → "Q3!F1:F41"): the edit guard counts it as selected. */
     columns?: Record<string, string>;
+    /** Per slide text box with a clicked line the paragraphs (from 1) that hold it: the edit guard holds an edit to them. */
+    paragraphs?: Record<string, number[]>;
     stub: string;
 }
 
 export interface FileSelectionDeps {
     readBytes(key: string, userId: string): Promise<Buffer>;
-    /** A presentation's shapes and slides ('pptx.selection'). */
-    describe(bytes: Buffer, refs: string[], file: string): Promise<DescribedSelection>;
+    /** A presentation's shapes and slides ('pptx.selection'), with the paragraphs of the clicked lines (`quotes`). */
+    describe(bytes: Buffer, refs: string[], file: string, quotes?: ReadonlyArray<{ ref: string; quote: string }>): Promise<DescribedSelection>;
     /** A workbook's cells. */
     describeCells(bytes: Buffer, refs: string[], file: string): Promise<DescribedSelection>;
     /** A Word document's selected text, mapped to its paragraphs. */
@@ -128,7 +130,8 @@ async function describeFor(kind: Kind, input: FileSelectionInput, read: () => Pr
     if (kind === 'pdf') return pdfSelection(input.items as PdfItem[], file);
     if (kind === 'slides') {
         const refs = [...new Set(refsOf(input.items))];
-        return refs.length ? paragraphLines(await deps.describe(await read(), refs, file), shapeQuotesOf(input.items)) : null;
+        const quotes = shapeQuotesOf(input.items);
+        return refs.length ? paragraphLines(await deps.describe(await read(), refs, file, quotes), quotes) : null;
     }
     if (kind === 'cells') {
         const refs = refsOf(input.items);
@@ -220,6 +223,7 @@ export async function resolveFileSelection(
     const stored: StoredFileSelection = {
         name: file.name, version: latest, items: described.known, roles: described.roles, ...(labels ? { labels } : {}),
         ...(described.columns ? { columns: described.columns } : {}),
+        ...(described.paragraphs && Object.keys(described.paragraphs).length ? { paragraphs: described.paragraphs } : {}),
         stub: selectionStub(file.name, latest, described.known, described.roles),
     };
     const block = await blockOf(described, input, latest, file.name, deps.scan);
@@ -233,7 +237,7 @@ export function defaultFileSelectionDeps(scan: FileSelectionDeps['scan']): FileS
     const jobs = sources.defaultSelectionJobs();
     return {
         readBytes: (key, userId) => readOwnFile(key, userId, storage, officeEditLimits().maxFileBytes),
-        describe: (bytes, refs, file) => sources.selectionJob('pptx.selection', bytes, refs, file, jobs),
+        describe: (bytes, refs, file, quotes) => sources.selectionJob('pptx.selection', bytes, refs, file, sources.withJobArgs(jobs, quotes?.length ? { quotes } : {})),
         describeCells: (bytes, refs, file) => sources.describeCells(bytes, refs, file, jobs),
         describeQuotes: (bytes, input, file) => sources.describeQuotes(bytes, input, file, jobs),
         scan,

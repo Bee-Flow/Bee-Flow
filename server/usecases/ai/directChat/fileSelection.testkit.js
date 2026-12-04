@@ -17,7 +17,7 @@ function selectionDeps(read, { scan = async (text) => ({ text }), runJob = (r) =
     return {
         calls,
         readBytes: async (key, userId) => { calls.read.push([key, userId]); return read(); },
-        describe: (bytes, refs, file) => sources.selectionJob('pptx.selection', bytes, refs, file, jobs),
+        describe: (bytes, refs, file, quotes) => sources.selectionJob('pptx.selection', bytes, refs, file, sources.withJobArgs(jobs, quotes?.length ? { quotes } : {})),
         describeCells: (bytes, refs, file) => sources.describeCells(bytes, refs, file, jobs),
         describeQuotes: (bytes, input, file) => sources.describeQuotes(bytes, input, file, jobs),
         scan: async (text, name) => { calls.scanned.push([text, name]); return scan(text, name); },

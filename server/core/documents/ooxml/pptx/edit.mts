@@ -81,7 +81,10 @@ function runOperation(ctx: PptxEditContext, op: Record<string, unknown>, i: numb
     const outcome = handler(ctx, op, i);
     if (typeof outcome === 'string') ctx.plan.applied.push({ i, op: name, summary: outcome });
     else if ('error' in outcome) ctx.plan.fail(outcome.error, i);
-    else ctx.plan.applied.push({ i, op: name, summary: outcome.summary, ...(outcome.refs?.length ? { refs: outcome.refs.slice(0, 12) } : {}) });
+    else {
+        const refs = outcome.refs?.length ? { refs: outcome.refs.slice(0, 12) } : {};
+        ctx.plan.applied.push({ i, op: name, summary: outcome.summary, ...refs, ...(outcome.paragraphs?.length ? { paragraphs: outcome.paragraphs } : {}) });
+    }
 }
 
 export type PptxEditResult = EditResult & Partial<EditReview>;
