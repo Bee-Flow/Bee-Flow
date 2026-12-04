@@ -215,6 +215,26 @@ describe('SpreadsheetEditor formulas', () => {
     });
 });
 
+describe('SpreadsheetEditor number formats', () => {
+    it('shows a number through its format, in red when negative; the formula bar keeps the raw value', async () => {
+        sheetApi.getSheet.mockResolvedValue({
+            columns: 26, rows: 2, readOnly: false, locale: 'nl',
+            cells: { A1: '1450', A2: '-12.5', B1: '=A1/8761' },
+            formats: [
+                { range: 'A1:A2', format: { type: 'currency', currency: 'EUR', decimals: 2, negativeRed: true } },
+                { range: 'B1', format: { type: 'percent', decimals: 2 } },
+            ],
+        });
+        const { user, cell } = await open();
+        expect(cell('B1')).toHaveTextContent('16,55%');
+        expect(cell('A1').textContent?.replace(/\s/g, ' ')).toContain('1.450,00');
+        expect(cell('A2').querySelector('div')).toHaveClass('text-[var(--error)]');
+        expect(cell('A1').querySelector('div')).not.toHaveClass('text-[var(--error)]');
+        await user.click(cell('B1'));
+        expect(screen.getByRole('textbox', { name: 'Formula bar' })).toHaveValue('=A1/8761');
+    });
+});
+
 describe('SpreadsheetEditor formula bar', () => {
     it('is there by default, and stays hidden once it was hidden', async () => {
         const { user } = await open();
