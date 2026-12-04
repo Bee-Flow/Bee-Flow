@@ -347,6 +347,7 @@ _SPECS: tuple[PatternSpec, ...] = (
         _ANY,
         generic._CC_RE,
         validate=generic._is_valid_luhn,
+        post_filter=generic._card_prefix_ok,
         complete=True,
     ),
     # The bare run on its own (see _CC_BARE_RE): finds the card that _CC_RE
@@ -357,6 +358,7 @@ _SPECS: tuple[PatternSpec, ...] = (
         _ANY,
         generic._CC_BARE_RE,
         validate=generic._is_valid_luhn,
+        post_filter=generic._card_prefix_ok,
         counts_near_miss=False,
     ),
     # The grouped twin carries the near-miss (see _CC_GROUPED_RE): Luhn-fail
@@ -369,6 +371,7 @@ _SPECS: tuple[PatternSpec, ...] = (
         _ANY,
         generic._CC_GROUPED_RE,
         validate=generic._is_valid_luhn,
+        post_filter=generic._card_prefix_ok,
         near_miss=True,
     ),
     # RSIN runs BEFORE BSN: same 9-digit pattern and elfproef, but
