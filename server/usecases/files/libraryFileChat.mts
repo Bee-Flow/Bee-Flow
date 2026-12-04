@@ -44,6 +44,8 @@ export interface LibraryChatDeps extends Pick<RestoreDeps, 'readMessages' | 'app
         /** The library file this person saved from this conversation's file line, or null. */
         findByOrigin(userId: string, ref: { conversationId: string; line: string }): Promise<string | null>;
         addVersion(documentId: string, actor: string, input: NewVersionInput): Promise<{ status: string }>;
+        /** A new, empty file the person acted on is theirs: leaving its first chat no longer removes it. */
+        keepBlank(documentId: string, ownerId: string): Promise<void>;
     };
     /** A new regular chat of this person (in a project when given), called `title` until a model names it: its id. */
     createConversation(userId: string, projectId: string | null, title: string): Promise<string>;
@@ -106,6 +108,9 @@ export async function askAboutLibraryFile(
         if (!read) throw new HttpError(404, 'conversation_not_found', 'Conversation not found');
         messages = read;
     }
+    // Opened in a chat again (Bewerken from Documents): a new, empty file is the person's from now on. Its own first
+    // chat is opened before it is marked as new (libraryBlankFile.createBlankFile), so this never undoes that mark.
+    await deps.files.keepBlank(view.document.id, input.userId);
     const card = libraryCard(view);
     // A new chat is called after its file (not "New Chat") until its first answer names it (finalizeAftercare.scheduleTitle).
     conversationId ??= await deps.createConversation(input.userId, view.document.projectId ?? null, String(card.name));

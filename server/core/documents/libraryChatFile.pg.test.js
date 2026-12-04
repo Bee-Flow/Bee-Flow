@@ -115,13 +115,14 @@ test('a new file named by its first change keeps one name in the chat and in Doc
     kit.setTier('managed');
     const { createOfficeTurnFiles } = require('./officeFileVersions.mts');
     const doc = await kit.addFile({ title: 'Naamloos document.docx', versions: [kit.version(await minimalDocx(['Leeg']), 'docx', { by: 'blank' })] });
-    await kit.files.holdBlank(doc.id, 'ann', 'chat-1');
     const rows = [];
+    // As New does it (usecases/files/libraryBlankFile.mts): the chat first, then the file is marked as new.
     await askAboutLibraryFile({ documentId: doc.id, userId: 'ann', conversationId: 'chat-1' }, {
         files: kit.files, readMessages: async () => [], appendRow: async (_id, _user, row) => { rows.push(row); },
         createConversation: async () => 'chat-1', conversationTitle: async () => null, mayAddToProject: async () => false,
         storage: kit.storage, limits: { maxFileBytes: 0, maxVersions: 20 },
     });
+    await kit.files.holdBlank(doc.id, 'ann', 'chat-1');
     const turn = await turnOver(rows);
     const t = { userId: 'ann', conversationId: 'chat-1', chatFiles: turn.chatFiles, officeFiles: createOfficeTurnFiles(() => []), cards: [] };
     const out = await office.edit(t, { file: { name: 'Naamloos document.docx' }, saveAs: 'memo-nieuwe-vakantieregel', operations: [{ op: 'replace_text', find: 'Leeg', replace: 'Iedereen krijgt er een vakantiedag bij.' }] });
