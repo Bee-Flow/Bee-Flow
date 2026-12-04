@@ -47,6 +47,10 @@ function memoryStore() {
             Object.assign(r, { status, decidedAt: new Date().toISOString() });
             return r;
         },
+        reopenProposal: async (scheduleId, id) => {
+            const r = rows.get(id);
+            if (r && r.scheduleId === scheduleId && r.status === 'approved') Object.assign(r, { status: 'open', decidedAt: null });
+        },
         markStale: async (scheduleId, fp) => {
             let n = 0;
             for (const r of rows.values()) if (r.scheduleId === scheduleId && r.status === 'open' && r.baseFingerprint !== fp) { r.status = 'stale'; n += 1; }
@@ -129,6 +133,43 @@ test('approving: the fingerprint looked at, the plan it was made on, then throug
     assert.deepStrictEqual(seen.approvals.map((a) => a.definition), [REPAIRED]);
     assert.strictEqual(proposals[0].status, 'approved');
     await assert.rejects(approveProposal({ item: ITEM, proposalId: row.id, fingerprint: row.fingerprint }, deps), (e) => e.code === 'cowork_proposal_closed');
+});
+
+test('approve and dismiss at once: only one of them decides, the other gets a 409', async () => {
+    const { deps, seen } = world();
+    await propose(ITEM, REPAIR, deps);
+    const [row] = deps.store.rows.values();
+    // The dismiss lands while the approval is on its way (after its checks, during the plan's approval).
+    let dismissed = null;
+    deps.approveDefinition = async (input) => {
+        dismissed = await dismissProposal({ item: ITEM, proposalId: row.id }, deps).then(() => 'ok', (e) => e);
+        seen.approvals.push(input);
+        return {};
+    };
+    await approveProposal({ item: ITEM, proposalId: row.id, fingerprint: row.fingerprint }, deps);
+    assert.strictEqual(row.status, 'approved');
+    assert.ok(dismissed instanceof Error && dismissed.status === 409 && dismissed.code === 'cowork_proposal_closed', 'the dismiss that lost hears so');
+
+    // The other way round: dismissed first, the approval changes no plan and hears 409.
+    const other = world();
+    await propose(ITEM, REPAIR, other.deps);
+    const [second] = other.deps.store.rows.values();
+    const decide = other.deps.store.decideProposal;
+    other.deps.store.decideProposal = async (scheduleId, id, status) => {
+        if (status === 'approved') await decide(scheduleId, id, 'dismissed');
+        return decide(scheduleId, id, status);
+    };
+    await assert.rejects(approveProposal({ item: ITEM, proposalId: second.id, fingerprint: second.fingerprint }, other.deps), (e) => e.status === 409 && e.code === 'cowork_proposal_closed');
+    assert.deepStrictEqual([second.status, other.seen.approvals.length], ['dismissed', 0], 'no plan was approved for a dismissed proposal');
+});
+
+test('an approval whose plan cannot be approved gives the proposal back', async () => {
+    const { deps } = world();
+    await propose(ITEM, REPAIR, deps);
+    const [row] = deps.store.rows.values();
+    deps.approveDefinition = async () => { throw Object.assign(new Error('not allowed'), { status: 422 }); };
+    await assert.rejects(approveProposal({ item: ITEM, proposalId: row.id, fingerprint: row.fingerprint }, deps), (e) => e.status === 422);
+    assert.strictEqual(row.status, 'open');
 });
 
 test('approving a stale proposal is refused, and it is marked stale', async () => {

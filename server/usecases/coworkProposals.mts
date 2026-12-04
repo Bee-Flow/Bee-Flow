@@ -56,7 +56,7 @@ export interface Item extends PlanItem { title?: string | null }
 interface Approved { id: string; version: number; definition: unknown; permissions: unknown; fingerprint: string }
 
 export interface ProposalDeps {
-    store: Pick<CoworkProposalsStore, 'createProposal' | 'getProposal' | 'listProposals' | 'openProposalOf' | 'decideProposal' | 'markStale'>;
+    store: Pick<CoworkProposalsStore, 'createProposal' | 'getProposal' | 'listProposals' | 'openProposalOf' | 'decideProposal' | 'reopenProposal' | 'markStale'>;
     plans: {
         getApprovedPlan: (scheduleId: string) => Promise<Approved | null>;
         versionWithFingerprint: (scheduleId: string, fingerprint: string) => Promise<number | null>;
@@ -334,9 +334,11 @@ export async function proposalsOf(item: Item, deps: ProposalDeps = proposalDeps(
 async function openOne(item: Item, proposalId: string, deps: ProposalDeps): Promise<Proposal> {
     const p = await deps.store.getProposal(item.id, proposalId);
     if (!p) throw new HttpError(404, 'cowork_proposal_not_found', 'That proposal does not exist.');
-    if (p.status !== 'open') throw new HttpError(409, 'cowork_proposal_closed', 'This proposal was already decided.');
+    if (p.status !== 'open') throw closedProposal();
     return p;
 }
+
+const closedProposal = (): Error => new HttpError(409, 'cowork_proposal_closed', 'This proposal was already decided.');
 
 /** Approve the proposal the caller looked at (`fingerprint`): its plan becomes the approved one, through every check. */
 export async function approveProposal({ item, proposalId, fingerprint }: { item: Item; proposalId: string; fingerprint: string }, deps: ProposalDeps = proposalDeps()): Promise<{ proposals: ProposalView[]; approved?: { version: number; fingerprint: string }; briefChanged?: boolean }> {
@@ -348,8 +350,13 @@ export async function approveProposal({ item, proposalId, fingerprint }: { item:
         throw new HttpError(409, 'cowork_proposal_stale', 'The plan changed since this was proposed, so the proposal no longer fits it.');
     }
     const brief = instructionsWith(item, p);
-    const state = await deps.approveDefinition({ item, definition: p.definition as Definition, ...brief });
-    await deps.store.decideProposal(item.id, p.id, 'approved');
+    // Decided first, and only while it is open: of an approve and a dismiss at the same time, one wins and the other
+    // hears 409. A plan that cannot be approved after all gives the proposal back.
+    if (!await deps.store.decideProposal(item.id, p.id, 'approved')) throw closedProposal();
+    const state = await deps.approveDefinition({ item, definition: p.definition as Definition, ...brief }).catch(async (e: unknown) => {
+        await deps.store.reopenProposal(item.id, p.id);
+        throw e;
+    });
     const now = state?.approved ? { approved: { version: state.approved.version, fingerprint: state.approved.fingerprint } } : {};
     return { ...await proposalsOf(item, deps), ...now, ...(brief.brief ? { briefChanged: true } : {}) };
 }
@@ -357,7 +364,7 @@ export async function approveProposal({ item, proposalId, fingerprint }: { item:
 /** Not now: the proposal is put aside, and the plan stays as it is. */
 export async function dismissProposal({ item, proposalId }: { item: Item; proposalId: string }, deps: ProposalDeps = proposalDeps()): Promise<{ proposals: ProposalView[] }> {
     const p = await openOne(item, proposalId, deps);
-    await deps.store.decideProposal(item.id, p.id, 'dismissed');
+    if (!await deps.store.decideProposal(item.id, p.id, 'dismissed')) throw closedProposal();
     return proposalsOf(item, deps);
 }
 

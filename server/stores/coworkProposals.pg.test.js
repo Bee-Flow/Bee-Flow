@@ -30,7 +30,7 @@ before(async () => {
         CREATE TABLE automation_runs (id TEXT PRIMARY KEY, root_run_id TEXT);
         CREATE TABLE automation_run_steps (run_id TEXT, step_id TEXT, parent_step_id TEXT, status TEXT, error TEXT, error_class TEXT);
         CREATE TABLE cowork_plans (schedule_id TEXT, version INTEGER, definition_json TEXT, fingerprint TEXT, brief_hash TEXT, brief_json TEXT)`);
-    for (const id of ['w1', 'w2', 'w3', 'w4']) await pg.query('INSERT INTO cowork_schedules (id, plan_id) VALUES ($1, $2)', [id, id === 'w4' ? null : `p-${id}`]);
+    for (const id of ['w1', 'w2', 'w3', 'w4', 'w5']) await pg.query('INSERT INTO cowork_schedules (id, plan_id) VALUES ($1, $2)', [id, id === 'w4' || id === 'w5' ? null : `p-${id}`]);
     for (const sql of COWORK_PROPOSALS_DDL) await pg.exec(sql);
 });
 after(async () => { await pg.close(); });
@@ -53,6 +53,22 @@ test('one open proposal per item and kind; decided, the next one may come', asyn
     assert.strictEqual(await store.decideProposal('w2', 'pr-3', 'approved'), null, 'not through another item');
     assert.ok(await store.createProposal(proposal({ id: 'pr-4' })));
     assert.strictEqual(await store.getProposal('w2', 'pr-4'), null, 'read only through its own item');
+});
+
+test('an approval given back is open again, or stale when another open one of its kind came meanwhile', async () => {
+    await store.createProposal(proposal({ id: 'pr-r1', scheduleId: 'w5' }));
+    await store.decideProposal('w5', 'pr-r1', 'approved');
+    await store.reopenProposal('w5', 'pr-r1');
+    assert.strictEqual((await store.getProposal('w5', 'pr-r1'))?.status, 'open');
+    await store.decideProposal('w5', 'pr-r1', 'dismissed');
+    await store.reopenProposal('w5', 'pr-r1');
+    assert.strictEqual((await store.getProposal('w5', 'pr-r1'))?.status, 'dismissed', 'only an approval is given back');
+
+    await store.createProposal(proposal({ id: 'pr-r2', scheduleId: 'w5' }));
+    await store.decideProposal('w5', 'pr-r2', 'approved');
+    await store.createProposal(proposal({ id: 'pr-r3', scheduleId: 'w5' }));
+    await store.reopenProposal('w5', 'pr-r2');
+    assert.deepStrictEqual([(await store.getProposal('w5', 'pr-r2'))?.status, (await store.getProposal('w5', 'pr-r3'))?.status], ['stale', 'open']);
 });
 
 test('an open proposal made on another plan goes stale; a decided one stays as it was', async () => {
