@@ -81,6 +81,8 @@ for the cost.
 | `core/dlp/` | Data-loss prevention: scanning, decision queue, ledger. |
 | `core/aiAct/` | The EU AI Act rulebook, pure: `annexIii.js` (the ten Annex III areas and how their answers combine) and `assess.js` (signals and answers to an outcome, the Art. 5 practices, the open duties). The compliance feature's questionnaire and the automation feature's readiness checks both read it, so it lives below both. |
 | `core/kb/`, `core/rerank/`, `core/embed/` | Retrieval: ingestion, embedding, reranking. |
+| `core/browser/` | The rules a page opened in the shared browser runs under, shared by web_screenshot (web search) and browse_web: `pageGuard.js` (SSRF screen on every request, the domain allowlist, links kept in one tab), `cookieConsent.js` (close a cookie banner, refusing where it can), `pageScreenshot.js` (a picture of one page, no agent loop) and `slotPool.js` (how many run at once). The browser itself is `services/browserProvider`, reached through `featureModule`. |
+| `core/webSearch/` | Web pages read as text without a browser, shared by the CPU web search (`integrations/nodeSearchTools.js`) and `read_url`: `pageFetch.js` (SSRF-guarded GET, body cap, a PDF read through pdfjs), `pageText.js` (HTML to text with headings, lists and tables, the main content chosen by landmarks or paragraph density, the charset and the page's own dates) and `passages.js` (passages under their headings, BM25, rank fusion with an injected semantic score). |
 | `core/memory/`, `core/conversation/` | Long-term memory and conversation shaping. |
 | `core/meetingNotes/`, `core/voice/` | Audio capture, transcription, summarisation. |
 | `core/markdown/`, `core/seo/`, `core/cms/`, `core/swarms/`, `core/customIntegrations/` | Supporting domains. |
@@ -137,7 +139,7 @@ files belong together. They were grouped into the folders above, a domain at a t
   `core/customIntegrations/` · `core/dataEngine/` · `core/datasets/`
   `core/findings/` · `core/scheduling/` · `core/skills/` · `core/packaging/`
   `core/automationModel/` · `core/projectContent/` · `core/classify/`
-  `core/collab/` · `core/media/` · `core/versioning/` · `core/aiAct/`
+  `core/collab/` · `core/media/` · `core/versioning/` · `core/aiAct/` · `core/browser/` · `core/webSearch/`
 
 New code goes in the folder for its domain. Do not add to the flat level.
 

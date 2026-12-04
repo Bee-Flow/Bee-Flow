@@ -18,7 +18,6 @@ interface AdminConfigAnswer {
     hasAzureOpenaiEmbeddingEndpoint?: boolean;
     hasAzureOpenaiEmbeddingKey?: boolean;
     hasAzureSpeechKey?: boolean;
-    hasBingSearchKey?: boolean;
     hasLinkedInConfig?: boolean;
     hasPyannoteKey?: boolean;
     hasScalewayKey?: boolean;
@@ -32,7 +31,6 @@ interface AdminConfigAnswer {
     agentSearchUrl?: string;
     azureOpenaiEmbeddingModel?: string;
     azureSpeechRegion?: string;
-    bingSearchMarket?: string;
     pyannoteTranscriptionModel?: string;
     searchProvider?: string;
     serviceEmailAddress?: string;
@@ -54,10 +52,6 @@ export default function useIntegrationsAdminState() {
     const [hasSerperKey, setHasSerperKey] = useState(false);
     const [savingSerperKey, setSavingSerperKey] = useState(false);
     const [searchProvider, setSearchProvider] = useState('agent-search');
-    const [bingSearchKey, setBingSearchKey] = useState('');
-    const [hasBingSearchKey, setHasBingSearchKey] = useState(false);
-    const [bingSearchMarket, setBingSearchMarket] = useState('');
-    const [savingBingKey, setSavingBingKey] = useState(false);
     const [agentSearchDefaults, setAgentSearchDefaults] = useState<AgentSearchDefaults>({
         mode: 'web', include_citations: true,
         web: { max_results: 5, fetch_top_n: 3, max_tokens_markdown: 2000 },
@@ -148,8 +142,6 @@ export default function useIntegrationsAdminState() {
             setHasWithingsConfig(!!configData.hasWithingsConfig);
             setHasSerperKey(!!configData.hasSerperKey);
             setSearchProvider(configData.searchProvider || 'agent-search');
-            setHasBingSearchKey(!!configData.hasBingSearchKey);
-            if (configData.bingSearchMarket) setBingSearchMarket(configData.bingSearchMarket);
             // Azure Document Intelligence
             setHasAzureDocEndpoint(!!configData.hasAzureDocIntelligenceEndpoint);
             setHasAzureDocKey(!!configData.hasAzureDocIntelligenceKey);
@@ -197,10 +189,6 @@ export default function useIntegrationsAdminState() {
         hasSerperKey, setHasSerperKey,
         savingSerperKey, setSavingSerperKey,
         searchProvider, setSearchProvider,
-        bingSearchKey, setBingSearchKey,
-        hasBingSearchKey, setHasBingSearchKey,
-        bingSearchMarket, setBingSearchMarket,
-        savingBingKey, setSavingBingKey,
         agentSearchDefaults, setAgentSearchDefaults,
         savingSearchDefaults, setSavingSearchDefaults,
         linkedinClientId, setLinkedinClientId,

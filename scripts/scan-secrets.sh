@@ -200,6 +200,8 @@ patterns=(
   'slack_token:xox[abprs]-[A-Za-z0-9-]{10,}'
   'stripe_live_secret:sk_live_[A-Za-z0-9]{24,}'
   'stripe_live_restricted:rk_live_[A-Za-z0-9]{24,}'
+  'tavily_key:tvly-(dev-|prod-)?[A-Za-z0-9]{32}'
+  'youtrack_permanent_token:perm[-:][A-Za-z0-9+/_-]{4,}=*\.[A-Za-z0-9+/_-]{2,}=*\.[A-Za-z0-9]{20,}'
   'private_key_pem:-----BEGIN ([A-Z]+ )?PRIVATE KEY-----'
   'ssh_private_key:-----BEGIN OPENSSH PRIVATE KEY-----'
   'generic_secret_assignment:(api[_-]?key|secret|password|token|access[_-]?token)[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9_/+=-]{32,}["'"'"']'

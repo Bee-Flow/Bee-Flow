@@ -33,6 +33,6 @@ test('pw_navigate pre-check: a named refusal, listing the permitted domains', as
         extracted: [], allowedHosts: ['example.com', 'example.org'],
     });
     assert.strictEqual(res.ok, false);
-    assert.match(res.error, /domain_not_allowed: evil\.io/);
-    assert.match(res.error, /example\.com, example\.org/);
+    assert.match(String(res.error), /domain_not_allowed: evil\.io/);
+    assert.match(String(res.error), /example\.com, example\.org/);
 });

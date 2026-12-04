@@ -147,13 +147,8 @@ function makeProjectChatTools(deps = {}) {
     const searchDefinition = deps.searchDefinition || (() => featureModule('integrations/agentSearchTools').AGENT_SEARCH_TOOLS[0]);
     const runSearch = deps.runSearch || ((name, args) => featureModule('integrations/agentSearchTools').executeWebSearch(name, args));
     // A search is offered only where the administrator set one up: the service, the Serper key, or a provider.
-    const searchAvailable = deps.searchAvailable || (async () => {
-        const configStore = require('../stores/configStore');
-        const provider = await configStore.getConfig('search_provider');
-        if (provider === 'bing' || provider === 'node-search') return true;
-        if (process.env.SEARCH_SERVICE_URL || await configStore.getConfig('agent_search_url')) return true;
-        return !!(await configStore.getSecret('serper_api_key'));
-    });
+    // The one answer direct chat and agents read (integrations/webSearchAvailability.js).
+    const searchAvailable = deps.searchAvailable || (() => featureModule('integrations/agentSearchTools').webSearchAvailable());
     const notebooksAllowed = deps.notebooksAllowed || (async ({ userId, orgId, session }) => {
         const enabled = (await require('../stores/configStore').getConfig('feature_notebooks_enabled')) !== false;
         if (!enabled) return false;

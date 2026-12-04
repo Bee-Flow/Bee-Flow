@@ -157,7 +157,7 @@ const LOOSE_MIGRATIONS = [
     // records the subject of accounts whose id already names it (no-credential
     // rows only). ON CONFLICT DO NOTHING, so a rerun adds nothing.
     'sso-identities-2026-11',
-    'skills-agent-only-category-2026-11', 'cowork-owned-automations-backfill-2026-12', // skills.agent_only (default false) + skills.category, ADD COLUMN IF NOT EXISTS as the store schema; then the automations Cowork made for an item get its cowork_schedule_id, only where the data proves it and their owner has not made them their own (only unmarked rows)
+    'skills-agent-only-category-2026-11', 'cowork-owned-automations-backfill-2026-12', 'bing-search-retired-2026-12', // skills.agent_only (default false) + skills.category, ADD COLUMN IF NOT EXISTS as the store schema; then the automations Cowork made for an item get its cowork_schedule_id, only where the data proves it and their owner has not made them their own (only unmarked rows); then a 'bing' web search provider (Bing Search APIs retired 2025-08-11) becomes node-search with a Serper key, else the default, and the dead Bing key and market are deleted
 ];
 
 /**

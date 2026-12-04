@@ -112,3 +112,39 @@ test('an HTTP error from the service is an { error } object too', async () => {
     assert.match(/** @type {any} */ (r).error, /^Search failed: Agent Search API error \(502\)/);
     assert.ok(fetches[0].init.signal, 'the default timeout is on');
 });
+
+test("the service's answer box, dates and related questions reach the model; recency goes as a header", async () => {
+    /** @type {any} */
+    let seen = null;
+    globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ url, /** @type {any} */ init) => {
+        seen = { url: String(url), init };
+        return {
+            ok: true, status: 200,
+            json: async () => ({
+                mode_used: 'web',
+                answer: { title: 'Population', text: '17.9 million', url: 'https://cbs.example/nl' },
+                related_questions: ['How fast does it grow?'],
+                results: [{ title: 'CBS', url: 'https://cbs.example/nl', score: 0.9, markdown: 'The passage', metadata: { site: 'cbs.example', published: '2026-11-02', kind: 'pdf' } }],
+            }),
+            text: async () => '',
+        };
+    });
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'population nl', recency: 'month' }));
+    assert.strictEqual(seen.init.headers['X-Search-Recency'], 'month');
+    assert.ok(!JSON.parse(seen.init.body).recency, 'not in the body: the hosted service forbids unknown keys');
+    assert.match(out, /\*\*Quick answer \(Google\): Population\*\*/);
+    assert.match(out, /17\.9 million/);
+    assert.match(out, /\*cbs\.example · 2026-11-02 · PDF\*/);
+    assert.match(out, /People also ask:\*\* How fast does it grow\?/);
+});
+
+test('an unknown recency is not forwarded', async () => {
+    /** @type {any} */
+    let seen = null;
+    globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ url, /** @type {any} */ init) => {
+        seen = init;
+        return { ok: true, status: 200, json: async () => ({ results: [{ title: 'x', url: 'https://x.example', markdown: 'y' }] }), text: async () => '' };
+    });
+    await executeAgentSearchTool('agent_search', { query: 'q', recency: 'decade' });
+    assert.strictEqual(seen.headers['X-Search-Recency'], undefined);
+});

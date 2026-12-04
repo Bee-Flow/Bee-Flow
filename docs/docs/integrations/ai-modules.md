@@ -86,7 +86,7 @@ For audio capture in the chat UI (voice messages, "press to talk"), the in-proce
 
 | Tool | Backend | Notes |
 |------|---------|-------|
-| `agent_search` | Self-hosted Agent Search service / Cloud-only / Azure Bing | Web search + page fetch + rerank + cleanup. Picked in **Admin dashboard → Whole server → AI configuration → Search & retrieval**. |
+| `agent_search` | Self-hosted Agent Search service / Cloud-only | Web search + page fetch + rerank + cleanup. Picked in **Admin dashboard → Whole server → AI configuration → Search & retrieval**. |
 | `kb_search` | In-process pgvector / remote search-service | KB-only retrieval. Routed by `kb_provider` admin toggle. |
 
 The cloud-only path runs the entire SERP → fetch → embed → rerank → cleanup loop inside the Node server using your configured providers (Mistral, OpenAI, Azure, Cohere) plus the in-process CPU rerank/embed models — no GPU box required. See [Web search](./web-search.md) for setup and provider comparison.

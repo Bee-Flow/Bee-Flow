@@ -72,7 +72,7 @@ env:
   IMAGE_PREFIX: ghcr.io/bee-flow
   CLIENT_URL: http://localhost:5176
   SERVER_URL: http://localhost:3001
-  PLAYWRIGHT_VERSION: 1.64.0
+  PLAYWRIGHT_VERSION: 1.65.2
   AXE_PLAYWRIGHT_VERSION: 4.10.2
   ARTEFACT_PATH: server/compliance/a11y/conformance.json
 

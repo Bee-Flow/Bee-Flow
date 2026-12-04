@@ -117,7 +117,7 @@ function regexInputGuard(rc, { toolCall, toolName, toolArgs }) {
  */
 function monitorCategoriesFor(rc, toolName) {
     const { webSearchGuardEnabled, webSearchGuardPiiCategories } = rc;
-    const _isSearchTool = /^(agent_search|web_search|search|brave_search|browse_web|read_url)$/i.test(toolName || '');
+    const _isSearchTool = /^(agent_search|web_search|search|brave_search|browse_web|read_url|web_screenshot)$/i.test(toolName || '');
     const _monitorCats = (_isSearchTool && !webSearchGuardEnabled
         && Array.isArray(webSearchGuardPiiCategories) && webSearchGuardPiiCategories.length)
         ? webSearchGuardPiiCategories : null;

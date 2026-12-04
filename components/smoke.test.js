@@ -206,6 +206,10 @@ const CASES = {
         assert.equal(r.code, 1);
         assert.equal(r.stdout, '');
         assert.match(r.stderr, /Search query is required/);
+        const noKey = await runComponent('tavily-search', { query: 'x' });
+        assert.equal(noKey.code, 1);
+        assert.match(noKey.stderr, /Tavily API Key is required/);
+        assert.equal(require('./tavily-search/component.json').inputs.apiKey.default, '', 'no key in the component definition');
     },
 
     // safeGet refuses every internal address, a loopback stand-in included.
@@ -241,6 +245,12 @@ const CASES = {
             assert.equal(seen[0].url, '/api/issues?query=project%3A%20X&fields=id%2Csummary&max=5');
             assert.equal(seen[0].headers.authorization, 'Bearer not-a-token');
         });
+        // No token shipped as a default: without one, nothing is sent.
+        const none = await runComponent('youtrack-read-items', { youtrackUrl: 'http://127.0.0.1:9', query: 'x' });
+        assert.equal(none.code, 1);
+        assert.deepEqual(none.json, { error: 'YouTrack API token is required (inputs.apiToken)', success: false });
+        const defaults = require('./youtrack-read-items/component.json').inputs;
+        assert.equal(defaults.apiToken.default, '', 'no token in the component definition');
     },
 };
 

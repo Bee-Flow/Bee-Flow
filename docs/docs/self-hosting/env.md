@@ -484,6 +484,33 @@ An install with Azure (or any provider) embeddings, a Cohere reranker or
 `cpu_reranker_enabled = false` in the admin never loads the matching CPU model
 at boot; an install that never transcribes never loads Whisper.
 
+## Web search and the shared browser
+
+Optional; empty means the default. Web search without a search service (the
+`node-search` provider, or a Serper key without `SEARCH_SERVICE_URL`) runs on the
+CPU inside the server: Google's hits through Serper, the top pages read as text
+(PDFs included), and per page the passages that match the query. `web_screenshot`
+(a picture of one page, part of Web Search) and `browse_web` (the browsing agent)
+use the shared headless browser (`BROWSER_WS_PATH` above), each with its own
+number of places, so a quick screenshot never waits behind a long browse.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `AGENT_SEARCH_TIMEOUT_MS` | `30000` | How long one request to the search service (`SEARCH_SERVICE_URL`) may take. `0` = no limit. |
+| `WEB_SEARCH_FETCH_TIMEOUT_MS` | `8000` | How long the CPU web search waits for the pages of one search together; a slower page is answered from its search snippet. |
+| `WEB_SEARCH_CACHE_TTL_MS` | `600000` | How long the CPU web search keeps the answer to a query, so the same search again costs no Serper credit. `0` = no cache. |
+| `BROWSER_SCREENSHOT_MAX_CONCURRENT` | `3` | Screenshots taken at the same time per server process; more wait in line for up to 30 seconds. |
+| `BROWSER_FETCH_MAX_CONCURRENT` | `4` | `browse_web` sessions at the same time per server process; more wait in line. |
+| `BROWSER_FETCH_MAX_QUEUE_WAIT_MS` | `45000` | How long a `browse_web` call waits for a place before it gives up. |
+| `BROWSER_AGENT_MAX_STEPS` | `12` | Steps (browser actions) of one `browse_web` call. |
+| `BROWSER_AGENT_MAX_STEPS_CEILING` | `20` | The most steps a caller (App Studio) may ask for. |
+| `BROWSER_AGENT_TIMEOUT_MS` | `120000` | Wall-clock limit of one `browse_web` call; it answers with what it read so far. |
+| `BROWSER_AGENT_STEP_TIMEOUT_MS` | `15000` | Time-out of one browser action (a click, reading text). |
+| `BROWSER_AGENT_NAV_TIMEOUT_MS` | `25000` | Time-out of opening a page. |
+| `BROWSER_AGENT_MAX_PDF_BYTES` | `26214400` | Largest PDF `browse_web` reads (25 MB). |
+| `BROWSER_AGENT_PDF_FETCH_TIMEOUT_MS` | `20000` | Time-out of downloading that PDF. |
+| `BROWSER_AGENT_MIN_FRAME_INTERVAL_MS` | `180` | Least time between two live preview frames sent to the chat. |
+
 ## Sanctions lists
 
 Optional; empty means the default. The server downloads the official public lists (EU, UN, Dutch

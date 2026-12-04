@@ -1,0 +1,145 @@
+'use strict';
+
+/**
+ * The CPU web search (integrations/nodeSearchTools.js): Serper and the page
+ * fetch are injected, the config store, the inference targets and the
+ * embedding chain are stubbed. No network, no model.
+ *
+ * Run: node --test integrations/nodeSearchTools.test.js
+ */
+
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert');
+
+let config = {};
+let rerank = { method: 'disabled' };
+let embed = null; // (texts, opts) => vectors
+const embedCalls = [];
+
+function stub(rel, exportsObj) {
+    const p = require.resolve(rel);
+    require.cache[p] = { id: p, filename: p, loaded: true, exports: exportsObj };
+}
+stub('../stores/configStore', {
+    getConfig: async (k) => config[k],
+    getSecret: async (k) => (k === 'serper_api_key' ? 'serper-key' : null),
+});
+stub('../core/llm/webSearchInferenceResolver', { resolveInferenceTargetsWithSecrets: async () => ({ embed: {}, rerank, cleanup: {} }) });
+stub('../core/embed/dispatch', {
+    dispatchEmbedTexts: async (texts, opts) => { embedCalls.push({ texts, opts }); return { vectors: embed ? embed(texts, opts) : [] }; },
+});
+
+const { executeNodeSearchTool, _internals } = require('./nodeSearchTools');
+
+beforeEach(() => {
+    config = {};
+    rerank = { method: 'disabled' };
+    embed = null;
+    embedCalls.length = 0;
+    _internals.cache.clear();
+});
+
+const hit = (n, over = {}) => ({ title: `Titel ${n}`, url: `https://site${n}.nl/p`, snippet: `Snippet ${n}`, date: '', position: n, host: `site${n}.nl`, ...over });
+const serp = (hits, extra = {}) => async (q) => ({ hits, answer: null, knowledge: null, questions: [], ...extra, asked: q });
+const now = () => new Date('2026-12-04T10:00:00Z');
+const filler = (n) => Array.from({ length: n }, (_, i) => `Alinea ${i} over iets heel anders, zonder het antwoord.`).join('\n\n');
+
+test('web: the passage that answers the query, not the head of the page', async () => {
+    const pageText = `# Arbobesluit\n\n${filler(80)}\n\n## Artikel 38A\n\nDe werkgever zorgt voor voldoende ventilatie op elke werkplek.\n\n${filler(40)}`;
+    const fetchPage = async (url) => ({ ok: true, url, status: 200, kind: 'html', capped: false, text: pageText, title: 'Arbobesluit', published: '2025-03-14', siteName: 'Wetten', description: '', modified: '', lang: 'nl', canonical: '' });
+    const out = await executeNodeSearchTool('agent_search', { query: 'ventilatie werkplek artikel 38A', fetch_top_n: 1 }, { search: serp([hit(1), hit(2)]), fetchPage, now });
+    assert.match(out, /# Search Results for: "ventilatie werkplek artikel 38A"/);
+    assert.match(out, /\*\*Searched:\*\* 2026-12-04/);
+    assert.match(out, /voldoende ventilatie op elke werkplek/);
+    assert.match(out, /\*Wetten · published 2025-03-14\*/);
+    assert.match(out, /\[…\]/, 'the cut is marked');
+    assert.ok(out.indexOf('Alinea 0 over') === -1 || out.indexOf('Alinea 0 over') > out.indexOf('ventilatie op elke'), 'the head of the page is not what is shown');
+    assert.match(out, /### \[2\. Titel 2\]\(https:\/\/site2\.nl\/p\)\n\*site2\.nl\*\n\nSnippet 2/, 'an unfetched hit shows its snippet');
+    assert.match(out, /## Sources\n\[1\] \[Titel 1\]\(https:\/\/site1\.nl\/p\)\n\[2\] \[Titel 2\]/);
+});
+
+test('the quick answer, the knowledge panel, people also ask, a PDF and a failed fetch', async () => {
+    const fetchPage = async (url) => (url.includes('site1')
+        ? { ok: true, url, status: 200, kind: 'pdf', capped: false, text: 'Rapport over de begroting 2027.', title: '', published: '', siteName: '', description: '', modified: '', lang: '', canonical: '' }
+        : { ok: false, reason: 'timeout' });
+    const search = serp([hit(1, { date: 'Nov 30, 2026' }), hit(2)], {
+        answer: { title: 'Begroting', text: '€ 450 miljard', url: 'https://rijksoverheid.nl/b' },
+        knowledge: { title: 'Rijksbegroting', text: 'Overheidsbegroting', url: '' },
+        questions: ['Wat kost de zorg?'],
+    });
+    const out = await executeNodeSearchTool('agent_search', { query: 'begroting 2027', fetch_top_n: 2 }, { search, fetchPage, now });
+    assert.match(out, /## Quick answer \(Google\)\n\n€ 450 miljard\n\nSource: \[Begroting\]\(https:\/\/rijksoverheid\.nl\/b\)/);
+    assert.match(out, /## Rijksbegroting \(Google knowledge panel\)/);
+    assert.match(out, /\*site1\.nl · Nov 30, 2026 · PDF\*/);
+    assert.match(out, /Rapport over de begroting 2027/);
+    assert.match(out, /Snippet 2/);
+    assert.match(out, /\*\*People also ask:\*\* Wat kost de zorg\?/);
+});
+
+test('recency reaches Serper and the header; an unknown period is dropped', async () => {
+    let asked = null;
+    const search = async (q) => { asked = q; return { hits: [hit(1)], answer: null, knowledge: null, questions: [] }; };
+    const out = await executeNodeSearchTool('agent_search', { query: 'nieuws', mode: 'web_fast', recency: 'day' }, { search, now });
+    assert.strictEqual(asked.recency, 'day');
+    assert.match(out, /\*\*Period:\*\* past 24 hours/);
+    await executeNodeSearchTool('agent_search', { query: 'nieuws 2', mode: 'web_fast', recency: 'century' }, { search, now });
+    assert.strictEqual(asked.recency, null);
+});
+
+test('web_fast fetches no pages; the same search again comes from the cache', async () => {
+    let searches = 0;
+    let fetches = 0;
+    const search = async () => { searches += 1; return { hits: [hit(1)], answer: null, knowledge: null, questions: [] }; };
+    const fetchPage = async () => { fetches += 1; return { ok: false, reason: 'http' }; };
+    const first = await executeNodeSearchTool('agent_search', { query: 'Prijs goud', mode: 'web_fast' }, { search, fetchPage, now });
+    const second = await executeNodeSearchTool('agent_search', { query: 'prijs goud ', mode: 'web_fast' }, { search, fetchPage, now });
+    assert.strictEqual(fetches, 0);
+    assert.strictEqual(searches, 1);
+    assert.strictEqual(second, first);
+});
+
+test('no hits: a recoverable error, not an empty success', async () => {
+    const out = await executeNodeSearchTool('agent_search', { query: 'xyzzy' }, { search: serp([]), now });
+    assert.strictEqual(out.noResults, true);
+    assert.match(out.error, /0 results/);
+    assert.deepStrictEqual(await executeNodeSearchTool('agent_search', {}, {}), { error: 'query is required' });
+    assert.deepStrictEqual(await executeNodeSearchTool('other', { query: 'x' }, {}), { error: 'Unknown search tool: other' });
+});
+
+test('a Serper failure is reported as a failed search', async () => {
+    const out = await executeNodeSearchTool('agent_search', { query: 'x' }, { search: async () => { throw new Error('Serper 403: quota'); }, now });
+    assert.strictEqual(out, 'Search failed: Serper 403: quota');
+});
+
+test('cosine rerank, fused with Google\'s order; the query is embedded as a query', async () => {
+    rerank = { method: 'cosine' };
+    // The third hit is by far the closest to the query; the fusion lifts it, but the
+    // fused order still weighs Google's.
+    embed = (texts, opts) => texts.map((t) => (opts.kind === 'query' ? [1, 0] : t.includes('Titel 3') ? [1, 0] : [0, 1]));
+    const out = await executeNodeSearchTool('agent_search', { query: 'iets', mode: 'web_fast' }, { search: serp([hit(1), hit(2), hit(3)]), now });
+    const order = [...out.matchAll(/### \[\d+\. (Titel \d)\]/g)].map((m) => m[1]);
+    assert.strictEqual(order[0], 'Titel 1', 'a tie in fused score keeps Google\'s first hit first');
+    assert.strictEqual(order[1], 'Titel 3', 'the reranker lifts the closest hit above Google\'s second');
+    assert.match(out, /Titel 3\]\(https:\/\/site3\.nl\/p\)\n\*site3\.nl\* \(relevance: 100%\)/);
+    assert.ok(embedCalls.some((c) => c.opts.kind === 'query' && c.texts.length === 1));
+});
+
+test('passage scoring follows the rerank method; fusion keeps Google\'s order without scores', () => {
+    assert.strictEqual(_internals.passageScorer({ rerank: { method: 'disabled' } }), null);
+    assert.strictEqual(typeof _internals.passageScorer({ rerank: { method: 'cpu' } }), 'function');
+    assert.strictEqual(typeof _internals.passageScorer({}), 'function');
+    const plain = [hit(2), hit(1)];
+    assert.strictEqual(_internals.fuseWithSearchOrder(plain), plain);
+});
+
+test('settings: detail level sets the excerpt budget; bounds on counts', () => {
+    const s = (args, defaults = {}) => _internals.searchSettings(args, defaults);
+    assert.strictEqual(s({ detail_level: 'basic' }).budget, 700);
+    assert.strictEqual(s({}).budget, 2000);
+    assert.strictEqual(s({ detail_level: 'highly_detailed' }).budget, 4500);
+    assert.strictEqual(s({ max_results: '50' }).maxResults, 10);
+    assert.strictEqual(s({ mode: 'web_fast', max_results: '50' }).maxResults, 20);
+    assert.strictEqual(s({ fetch_top_n: '9' }).fetchTopN, 5);
+    assert.strictEqual(s({ mode: 'web_fast' }).fetchTopN, 0);
+    assert.strictEqual(s({}, { web: { max_results: '7', detail_level: 'basic' } }).maxResults, 7);
+});

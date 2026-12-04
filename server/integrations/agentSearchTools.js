@@ -10,6 +10,9 @@
 const configStore = require('../stores/configStore');
 const log = require('../telemetry/log');
 const { READ_URL_TOOLS } = require('./readUrlTools');
+const { WEB_SCREENSHOT_TOOLS } = require('./webScreenshotTools');
+const { RECENCY_VALUES } = require('./serperSearch');
+const { webSearchProviderStatus } = require('./webSearchAvailability');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
@@ -24,10 +27,10 @@ const AGENT_SEARCH_TOOLS = [
             name: 'agent_search',
             description: `Search the web for current information via Google. Use this for up-to-date facts, news, weather, prices, technical docs, or to verify claims.
 
-WHEN NOT TO USE: if the user already gave you a specific URL, read that page with the read_url tool (use its find parameter for a specific article or paragraph) instead of searching. Use browse_web only for interactive or JS-rendered pages, logins and PDFs. agent_search is for DISCOVERING pages when you don't have a URL.
+WHEN NOT TO USE: if the user already gave you a specific URL, read that page (or PDF) with the read_url tool (use its find parameter for a specific article or paragraph) instead of searching. Use browse_web only for interactive or JS-rendered pages and logins. agent_search is for DISCOVERING pages when you don't have a URL.
 
 MODE SELECTION — pick the right mode for the task:
-• "web" (DEFAULT) — fetches full pages + reranking, ~2s. Best answer quality. Use for most queries.
+• "web" (DEFAULT) — reads the top pages and returns the passages that match your query, reranked, ~2-4s. Best answer quality. Use for most queries.
 • "web_fast" — snippet-only, ~1s. Use ONLY for trivial one-fact lookups: a single date, price, or yes/no answer.
 (For questions about the agent's own uploaded documents / knowledge base, use the dedicated knowledge-search tool when available — NOT this web tool.)
 
@@ -43,11 +46,12 @@ QUERY TIPS:
 • Bad: "what is the current weather forecast temperature in Amsterdam Netherlands today March 2026"
 • Search in the user's language for local topics (Dutch for Dutch weather, etc.)
 • If results are poor, retry with different keywords — don't repeat the same query
+• For news, prices, events or anything that changes, set recency ("day", "week", "month" or "year") so old pages are left out
 
 CITATION RULES:
 • ALWAYS cite sources from the search results — NEVER invent URLs
 • Use inline citations naturally: "It's 15°C in Amsterdam ([Weeronline](https://weeronline.nl/...))."
-• Use the "cite_as" field from each result as the citation link
+• Use the link of the result a fact came from as its citation; mention the date when it matters (results show the publication date where known)
 • End with a "**Sources**" section listing all used sources as numbered markdown links`,
             parameters: {
                 type: 'object',
@@ -73,6 +77,11 @@ CITATION RULES:
                         type: 'string',
                         enum: ['basic', 'detailed', 'highly_detailed'],
                         description: 'Content detail level (web & web_fast). "basic": compact 3-5 bullet summary for quick facts. "detailed" (default): key points + sections for standard queries. "highly_detailed": preserves maximum content for deep research, articles, or technical documentation.'
+                    },
+                    recency: {
+                        type: 'string',
+                        enum: ['day', 'week', 'month', 'year'],
+                        description: 'Optional: only results from the past day, week, month or year. Use it for news, prices, events and other things that change.'
                     }
                 },
                 required: ['query']
@@ -110,8 +119,62 @@ function searchFailure(err, timeoutMs) {
 
 /**
  * The agent_search arguments as the model sends them.
- * @typedef {{ query?: string, mode?: string, max_results?: string, fetch_top_n?: string, detail_level?: string }} WebSearchArgs
+ * @typedef {{ query?: string, mode?: string, max_results?: string, fetch_top_n?: string, detail_level?: string, recency?: string }} WebSearchArgs
  */
+
+/**
+ * @typedef {{ title?: string, url?: string, score?: number, markdown?: string,
+ *   metadata?: { published?: string | null, site?: string | null, kind?: string | null } }} ServiceResult
+ * @typedef {{ title?: string, text?: string, url?: string }} ServiceAnswer
+ * @typedef {{ results?: ServiceResult[], mode_used?: string, answer?: ServiceAnswer | null,
+ *   knowledge?: ServiceAnswer | null, related_questions?: string[] }} ServiceResponse
+ */
+
+/** @param {string} label @param {ServiceAnswer | null | undefined} a */
+function answerBlock(label, a) {
+    if (!a || !a.text) return '';
+    const from = a.url ? ` ([source](${a.url}))` : '';
+    return `**${label}${a.title ? `: ${a.title}` : ''}**${from}\n${a.text}`;
+}
+
+/**
+ * The service's answer as the markdown the model reads. Google's answer box,
+ * knowledge panel, the date and site per hit and related questions come from
+ * this server's own search route (routes/search.js); the hosted search service
+ * sends only the hits, and then the answer is just those.
+ * @param {{ query: string, modeUsed: string, results: ServiceResult[], maxTokens: number, data: ServiceResponse }} answer
+ */
+function serviceMarkdown({ query, modeUsed, results, maxTokens, data }) {
+    const featured = [answerBlock('Quick answer (Google)', data.answer), answerBlock('About', data.knowledge)].filter(Boolean);
+    const sections = results.map((r, i) => {
+        const title = r.title || 'Untitled';
+        const url = r.url || '';
+        const score = typeof r.score === 'number' ? Math.round(r.score * 100) : '';
+        const meta = [r.metadata?.site, r.metadata?.published, r.metadata?.kind === 'pdf' ? 'PDF' : ''].filter(Boolean).join(' · ');
+        const content = r.markdown ? r.markdown.substring(0, maxTokens) : '';
+        const header = url ? `### [${i + 1}. ${title}](${url})` : `### ${i + 1}. ${title}`;
+        return `${header}${score ? ` (relevance: ${score}%)` : ''}${meta ? `\n*${meta}*` : ''}\n\n${content}`;
+    });
+    const sourcesList = results.map((r, i) => {
+        const title = r.title || 'Untitled';
+        return r.url ? `[${i + 1}] [${title}](${r.url})` : `[${i + 1}] ${title}`;
+    }).join('\n');
+    const questions = Array.isArray(data.related_questions) ? data.related_questions.filter((q) => typeof q === 'string' && q) : [];
+    const related = questions.length ? `\n\n**People also ask:** ${questions.join(' · ')}` : '';
+    return `# Search Results for: "${query}"
+**Mode:** ${modeUsed} | **Results:** ${results.length}
+
+---
+
+${featured.length ? `${featured.join('\n\n')}\n\n---\n\n` : ''}${sections.join('\n\n---\n\n')}
+
+---
+
+## Sources
+${sourcesList}${related}
+
+> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url).`;
+}
 
 /**
  * @param {string} toolName
@@ -136,7 +199,7 @@ async function executeAgentSearchTool(toolName, args) {
         return { error: `Unknown Agent Search tool: ${toolName}` };
     }
 
-    const { query, mode, max_results, fetch_top_n, detail_level } = args;
+    const { query, mode, max_results, fetch_top_n, detail_level, recency } = args;
     if (!query) return { error: 'query is required' };
 
     // Load admin-configured defaults (resilient to transient DB failures)
@@ -172,6 +235,9 @@ async function executeAgentSearchTool(toolName, args) {
     log.info(`[AgentSearch] Config — includeCitations=${includeCitations}, maxTokens=${maxTokens}`);
 
     const apiUrl = searchUrl.replace(/\/$/, '');
+    // `recency` goes as a header, not in the body: the hosted search service
+    // forbids unknown body keys and has no period filter; this server's own
+    // search route (routes/search.js) reads the header.
     const payload = {
         query,
         mode: searchMode,
@@ -191,6 +257,7 @@ async function executeAgentSearchTool(toolName, args) {
         /** @type {Record<string, string>} */
         const headers = { 'Content-Type': 'application/json' };
         if (serperKey) headers['X-Serper-Key'] = serperKey;
+        if (recency && RECENCY_VALUES.includes(recency)) headers['X-Search-Recency'] = recency;
         const apiKey = process.env.SERVICES_API_KEY;
         if (apiKey) headers['X-API-Key'] = apiKey;
 
@@ -215,7 +282,7 @@ async function executeAgentSearchTool(toolName, args) {
             throw new Error(`Agent Search API error (${response.status}): ${text}`);
         }
 
-        const data = /** @type {{ results?: Array<{ title?: string, url?: string, score?: number, markdown?: string }>, mode_used?: string }} */ (await response.json());
+        const data = /** @type {ServiceResponse} */ (await response.json());
         const results = Array.isArray(data.results) ? data.results : [];
 
         log.info(`[AgentSearch] Found ${results.length} results (mode=${data.mode_used})`);
@@ -238,38 +305,7 @@ async function executeAgentSearchTool(toolName, args) {
             };
         }
 
-        // Format results as markdown for the LLM — much easier to read than JSON
-        const sections = results.map((r, i) => {
-            const title = r.title || 'Untitled';
-            const url = r.url || '';
-            const score = typeof r.score === 'number' ? Math.round(r.score * 100) : '';
-            const content = r.markdown ? r.markdown.substring(0, maxTokens) : '';
-            const header = url ? `### [${i + 1}. ${title}](${url})` : `### ${i + 1}. ${title}`;
-            return `${header}${score ? ` (relevance: ${score}%)` : ''}\n\n${content}`;
-        });
-
-        // Build sources list for citation
-        const sourcesList = results.map((r, i) => {
-            const title = r.title || 'Untitled';
-            const url = r.url || '';
-            return url ? `[${i + 1}] [${title}](${url})` : `[${i + 1}] ${title}`;
-        }).join('\n');
-
-        const markdown = `# Search Results for: "${query}"
-**Mode:** ${data.mode_used || searchMode} | **Results:** ${results.length}
-
----
-
-${sections.join('\n\n---\n\n')}
-
----
-
-## Sources
-${sourcesList}
-
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url).`;
-
-        return markdown;
+        return serviceMarkdown({ query: String(query), modeUsed: data.mode_used || searchMode, results, maxTokens, data });
 
     } catch (err) {
         log.error(`[AgentSearch] ERROR: ${/** @type {Error} */ (err).message}`);
@@ -284,39 +320,33 @@ function isAgentSearchTool(toolName) {
 }
 
 /**
- * Provider-aware web-search execution. Routes `agent_search` to the configured
- * search provider — bing, node-search (in-process, "cloud-only"), or the
- * self-hosted agent-search service — with the same implicit node-search
- * fallback the tool dispatcher uses for CPU-only deploys. This is the single
- * source of truth for "run a web search the way the admin configured it"; both
- * core/toolDispatcher and server-side callers
- * should call THIS rather than executeAgentSearchTool directly, so they don't
- * hardwire the GPU-service path.
+ * Provider-aware web-search execution: the one entry for "run a web search the
+ * way the admin configured it" (core/toolDispatcher, the egress probe and
+ * server-side callers), so nobody hardwires the search-service path.
+ *
+ * In this process (integrations/nodeSearchTools.js) when the provider is
+ * node-search, when agent-search has no service URL but a Serper key, and when
+ * the service URL is this server's own search route with a Serper key (the
+ * self-host default): the full pipeline (pages read, passages, Google's answer
+ * box, recency) instead of a round trip to itself. Otherwise the search service.
  * @param {string} toolName
  * @param {WebSearchArgs} args
+ * @param {{ status?: typeof webSearchProviderStatus, inProcessSearch?: (toolName: string, args: WebSearchArgs) => Promise<string>, serviceSearch?: typeof executeAgentSearchTool }} [deps]  test seams
  */
-async function executeWebSearch(toolName, args) {
+async function executeWebSearch(toolName, args, deps = {}) {
+    let inProcess = false;
     try {
-        const searchProvider = await configStore.getConfig('search_provider');
-        if (searchProvider === 'bing') {
-            return await require('./bingSearchTools').executeBingSearchTool(toolName, args);
-        }
-        if (searchProvider === 'node-search') {
-            return await require('./nodeSearchTools').executeNodeSearchTool(toolName, args);
-        }
-        if (!searchProvider || searchProvider === 'agent-search') {
-            const hasAgentSearchUrl = !!process.env.SEARCH_SERVICE_URL || !!(await configStore.getConfig('agent_search_url'));
-            if (!hasAgentSearchUrl) {
-                const hasSerperKey = !!(await configStore.getSecret('serper_api_key'));
-                if (hasSerperKey) {
-                    return await require('./nodeSearchTools').executeNodeSearchTool(toolName, args);
-                }
-            }
-        }
+        inProcess = (await (deps.status || webSearchProviderStatus)()).inProcess;
     } catch (cfgErr) {
         log.warn(`[AgentSearch] provider routing failed, using service path: ${/** @type {Error} */ (cfgErr).message}`);
     }
-    return await executeAgentSearchTool(toolName, args);
+    if (inProcess) return await (deps.inProcessSearch || require('./nodeSearchTools').executeNodeSearchTool)(toolName, args);
+    return await (deps.serviceSearch || executeAgentSearchTool)(toolName, args);
+}
+
+/** Is a web search set up on this installation? (webSearchAvailability.js, for callers outside integrations/) */
+async function webSearchAvailable() {
+    return (await webSearchProviderStatus()).available;
 }
 
 // read_url rides on the web-search app: same gate (provider configured, app on),
@@ -324,10 +354,24 @@ async function executeWebSearch(toolName, args) {
 // can never be reachable where web search is not.
 AGENT_SEARCH_TOOLS.push(...READ_URL_TOOLS);
 
+/**
+ * Every tool of the Web Search app: the text tools above plus web_screenshot.
+ * The app registry (automation/toolRegistry.js) reads THIS list, so an agent's
+ * grant on Web Search covers the screenshot and an agent without that grant
+ * never gets it. The chats that offer only the text tools (notebook, webpage
+ * builder, App Studio, the automation builder) keep AGENT_SEARCH_TOOLS; the
+ * screenshot is offered where a browser backend exists
+ * (core/integrations/integrationToolGroups.js addWebSearchTools).
+ */
+const AGENT_SEARCH_APP_TOOLS = [...AGENT_SEARCH_TOOLS, ...WEB_SCREENSHOT_TOOLS];
+
 module.exports = {
     AGENT_SEARCH_TOOLS,
+    AGENT_SEARCH_APP_TOOLS,
+    WEB_SCREENSHOT_TOOLS,
     executeAgentSearchTool,
     executeWebSearch,
+    webSearchAvailable,
     isAgentSearchTool,
     searchTimeoutMs,
 };

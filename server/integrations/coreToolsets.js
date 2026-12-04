@@ -32,7 +32,7 @@ const { SANCTIONS_TOOLS } = require('./sanctionsTools.mts');
 const { SCALEWAY_BILLING_TOOLS } = require('./scalewayBillingTools');
 const { buildN8nTools } = require('./n8nTools');
 const { N8N_WORKFLOW_TOOLS, getN8nToolPermission } = require('./n8nWorkflowTools');
-const { AGENT_SEARCH_TOOLS } = require('./agentSearchTools');
+const { AGENT_SEARCH_TOOLS, WEB_SCREENSHOT_TOOLS } = require('./agentSearchTools');
 const { BROWSE_WEB_TOOLS } = require('./browserFetchTools');
 const { REGEX_GENERATOR_TOOLS } = require('./regexGeneratorTools');
 const { WORKSPACE_TOOLS } = require('./workspaceTools');
@@ -87,6 +87,7 @@ const TOOLSETS = {
     SCALEWAY_BILLING_TOOLS,
     N8N_WORKFLOW_TOOLS,
     AGENT_SEARCH_TOOLS,
+    WEB_SCREENSHOT_TOOLS,
     BROWSE_WEB_TOOLS,
     REGEX_GENERATOR_TOOLS,
     WORKSPACE_TOOLS,

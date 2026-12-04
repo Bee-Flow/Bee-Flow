@@ -477,8 +477,6 @@ export interface ApiOperations {
         azureRerankerModel?: string | null;
         azureSpeechKey?: string | null;
         azureSpeechRegion?: string | null;
-        bingSearchKey?: string | null;
-        bingSearchMarket?: string | null;
         claudeApiKey?: string | null;
         cpuRerankerEnabled?: boolean | null;
         directChatRegexGuardrails?: unknown;

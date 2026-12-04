@@ -107,19 +107,15 @@ async function addKeyedServiceTools({ userId, userOrgId, isAppOn, addTools, T, D
         addTools(T.ELEVENLABS_TOOLS);
     }
 
-    await addWebSearchTools({ isAppOn, addTools, T, D });
+    // One probe for both browser tools (web_screenshot in web search, browse_web).
+    let browser = null;
+    const hasBrowser = () => (browser ??= browserBackendAvailable(D));
+    await addWebSearchTools({ isAppOn, addTools, T, D, hasBrowser });
 
     // Browse Web — interactive headless browser (drive/read JS-rendered pages)
-    // for content agent_search's plain fetch can't render. Cheap operational
-    // probe only (dockerAvailable()/BROWSER_WS_ENDPOINT) — never spins up the
-    // bf-browser container here, that happens lazily on first actual tool call.
+    // for content agent_search's plain fetch can't render.
     if (isAppOn('browser-fetch')) {
-        let hasBrowserBackend = false;
-        try {
-            const pwtRunner = D.pwtRunner();
-            hasBrowserBackend = !!process.env.BROWSER_WS_ENDPOINT || await pwtRunner.dockerAvailable();
-        } catch (_) { hasBrowserBackend = false; }
-        if (hasBrowserBackend) {
+        if (await hasBrowser()) {
             addTools(T.BROWSE_WEB_TOOLS);
         } else {
             log.warn('[IntegrationTools] browse_web NOT registered: no browser backend available (Docker unreachable and BROWSER_WS_ENDPOINT unset).');
@@ -128,26 +124,41 @@ async function addKeyedServiceTools({ userId, userOrgId, isAppOn, addTools, T, D
 }
 
 /**
- * Agent Search — self-hosted AI search, Bing, or cloud-only node-search.
+ * Can this server open a browser: a configured endpoint, or Docker to start the
+ * shared browser container. Cheap operational probe only: it never spins the
+ * container up here, that happens lazily on the first actual tool call.
+ * @returns {Promise<boolean>}
+ */
+async function browserBackendAvailable(D) {
+    try {
+        return !!process.env.BROWSER_WS_ENDPOINT || !!(await D.pwtRunner().dockerAvailable());
+    } catch (_) {
+        return false;
+    }
+}
+
+/**
+ * Agent Search — the search service, or node-search in this process.
  * Shared with the Automation Builder's chat (webSearchAvailability.js), so
  * both offer web search on exactly the same installations. It includes the
  * node-search fallback for an agent-search provider without its GPU URL.
  */
-async function addWebSearchTools({ isAppOn, addTools, T, D }) {
+async function addWebSearchTools({ isAppOn, addTools, T, D, hasBrowser = () => browserBackendAvailable(D) }) {
     const { available: searchAvailable, provider: searchProvider, fallbackToNode: canFallbackToNode } =
         await D.webSearchAvailability().webSearchProviderStatus({ configStore: D.configStore, env: process.env });
     if (searchAvailable && isAppOn('agent-search')) {
         // AGENT_SEARCH_TOOLS carries agent_search AND read_url (see agentSearchTools.js):
         // read_url is offered exactly where web search is.
         addTools(T.AGENT_SEARCH_TOOLS);
+        // web_screenshot is web search too, but it renders in the browser: only
+        // where a browser backend exists (the Browse websites switch plays no part).
+        if (T.WEB_SCREENSHOT_TOOLS && await hasBrowser()) addTools(T.WEB_SCREENSHOT_TOOLS);
         if (canFallbackToNode) {
             log.warn('[IntegrationTools] agent_search registered via node-search fallback: provider=agent-search but SEARCH_SERVICE_URL/agent_search_url is empty. Using serper_api_key directly. Set search_provider=node-search explicitly to silence this.');
         }
     } else if (isAppOn('agent-search') && searchProvider !== 'disabled') {
         if (searchProvider === 'agent-search') {
             log.warn('[IntegrationTools] agent_search NOT registered: provider=agent-search but SEARCH_SERVICE_URL is not set, no agent_search_url admin config, and no serper_api_key for node-search fallback. The model will not have web search. Set SEARCH_SERVICE_URL, or set serper_api_key + search_provider=node-search.');
-        } else if (searchProvider === 'bing') {
-            log.warn('[IntegrationTools] agent_search NOT registered: provider=bing but bing_search_key secret is not set. The model will not have web search.');
         } else if (searchProvider === 'node-search') {
             log.warn('[IntegrationTools] agent_search NOT registered: provider=node-search but serper_api_key secret is not set. The model will not have web search.');
         }

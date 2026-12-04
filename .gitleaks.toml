@@ -25,6 +25,24 @@ title = "Bee-Flow monorepo"
 [extend]
 useDefault = true
 
+# Provider keys the default ruleset has no rule for. Both were committed as a
+# component default (components/tavily-search, components/youtrack-read-items)
+# and passed the gate until 2026-12.
+[[rules]]
+id = "tavily-api-key"
+description = "Tavily API key"
+regex = '''\b(tvly-(?:dev-|prod-)?[A-Za-z0-9]{32})\b'''
+secretGroup = 1
+keywords = ["tvly-"]
+
+# perm-<base64 login>.<base64 id>.<random>; the older spelling has a colon.
+[[rules]]
+id = "youtrack-permanent-token"
+description = "YouTrack permanent token"
+regex = '''\b(perm[-:][A-Za-z0-9+/_-]{4,}={0,2}\.[A-Za-z0-9+/_-]{2,}={0,2}\.[A-Za-z0-9]{20,})'''
+secretGroup = 1
+keywords = ["perm-", "perm:"]
+
 [[allowlists]]
 description = "Known-safe placeholders, the shipped license public key, the eval corpus, and matched-text false positives"
 paths = [

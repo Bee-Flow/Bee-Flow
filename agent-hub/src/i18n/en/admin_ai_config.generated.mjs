@@ -99,7 +99,6 @@ export default {
     "admin_ai_config.limits_rounds_unit": "rounds",
     "admin_ai_config.limits_save_failed": "Failed to save",
     "admin_ai_config.limits_saved": "Saved",
-    "admin_ai_config.limits_search_bing": "Azure Bing Web Search",
     "admin_ai_config.limits_search_cloud": "Cloud-only (Serper + provider APIs)",
     "admin_ai_config.limits_search_provider": "Web search provider",
     "admin_ai_config.limits_search_self": "Self-hosted (Agent Search + Serper)",

@@ -36,7 +36,7 @@ test('the walk keeps the order of the former dispatcher chain', () => {
         'gmail', 'google_calendar', 'google_docs', 'google_sheets', 'google_slides', 'google_drive',
         'google_contacts', 'google_keep', 'google_groups',
         'n8n_workflow', 'n8n',
-        'agent_search', 'read_url', 'browse_web',
+        'agent_search', 'read_url', 'web_screenshot', 'browse_web',
         'set_reminder', 'set_ai_task', 'chat_files', 'file_pictures',
         'notebook', 'memory', 'automation_evolution', 'kb_search',
         'datatable',

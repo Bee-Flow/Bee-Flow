@@ -4025,3 +4025,28 @@ documents_editor.sheet.error_no_model
 documents_editor.sheet.error_privacy
 documents_editor.sheet.error_scan_unavailable
 documents_editor.sheet.error_too_many
+
+# Bing web search (2026-12): Microsoft retired the Bing Search APIs on 2025-08-11;
+# the provider, its key and market fields and the setup-wizard steps are gone.
+admin_ai_config.limits_search_bing
+ai_model_setup.limits_needs_bing
+ai_model_setup.search_bing_failed
+ai_model_setup.search_bing_placeholder
+ai_model_setup.search_bing_removed
+ai_model_setup.search_bing_retired
+ai_model_setup.search_bing_retired_note
+ai_model_setup.search_bing_saved
+init_setup.step_azure_setup_bing_web_search
+init_setup.step_azure_setup_bing_api_subscription_key
+init_setup.step_azure_setup_your_bing_search_api_key
+init_setup.step_azure_setup_azure_portal_bing_search
+init_setup.step_deployment_type_azure_openai_bing_search_and_microsoft
+init_setup.step_search_bing_search_api_subscription_key
+init_setup.step_search_azure_portal_bing_search_v7
+integ.search_azure_bing_web_search
+integ.search_bing_search_api_key
+integ.search_azure_portal_bing_search_v7
+integ.search_market_optional
+integ.search_set_the_market_for_locale_aware
+integ.search_e_g_nl_nl_en_us_leave_empty_for_auto
+integ.search_get_your_key_from

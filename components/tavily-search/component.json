@@ -1,11 +1,11 @@
 {
   "name": "Tavily Search",
-  "description": "Perform an optimized web search using to get search results.",
+  "description": "Search the web with Tavily: ranked results with their content, optionally a short answer.",
   "category": "AI/Tools",
   "inputs": {
     "apiKey": {
       "type": "string",
-      "description": "Your Tavily API Key",
+      "description": "Your Tavily API key (tvly-...). Set it as a fixed parameter of the tool.",
       "secure": true,
       "default": ""
     },
@@ -16,27 +16,32 @@
     "search_depth": {
       "type": "string",
       "default": "fast",
-      "description": "Controls depth/quality of search: ultra-fast (quick), basic, advanced (best relevance).”"
+      "description": "Depth of the search: ultra-fast, fast, basic or advanced (most relevant, two credits)."
     },
     "max_results": {
       "type": "number",
-      "default": "3",
+      "default": 3,
       "description": "Max number of sources to return (higher = more coverage, too high = more noise)."
     },
     "topic": {
       "type": "string",
       "default": "general",
-      "description": "Biases results toward a category: general / news / finance."
+      "description": "Biases results toward a category: general, news or finance."
     },
     "scoreThreshold": {
       "type": "number",
-      "default": "0.6",
+      "default": 0.6,
       "description": "Filter out results below this relevance score (e.g. 0.7 keeps higher-quality hits)."
     },
     "include_raw_content": {
       "type": "boolean",
-      "default": "false",
-      "description": "Include raw page text/markdown in results (larger payload; use for deep summarization)."
+      "default": false,
+      "description": "Include the page text as markdown in each result (larger payload; for deep summarization)."
+    },
+    "time_range": {
+      "type": "string",
+      "default": "",
+      "description": "Only results from this period: day, week, month or year (empty: any time)."
     }
   },
   "outputs": {
