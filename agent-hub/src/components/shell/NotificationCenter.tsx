@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { IconTrigger, NotificationStyles, ResultModal, RowTrigger } from './notifications/NotificationChrome';
 import type { ResultModalData } from './notifications/NotificationChrome';
 import NotificationDrawer from './notifications/NotificationDrawer';
@@ -14,7 +14,7 @@ import { isMaking } from '@/api/coworkState';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { projectRoutePath } from '@/utils/projectRoutes';
-import { navigate } from '@/router/history';
+import { navigate, useLocation } from '@/router/history';
 import { APPROVALS_PATH, useWork } from '../cowork/workCounts';
 
 /** Hand a finished run to the chat surface, on the thread it belongs to. */
@@ -60,8 +60,6 @@ const NO_MEETINGS: TranscribingMeeting[] = [];
  */
 export default function NotificationCenter({ variant = 'row' }: { variant?: 'row' | 'icon' } = {}) {
     const [open, setOpen] = useState(false);
-    const [beside, setBeside] = useState<'menu' | 'rail' | null>(null);
-    const anchorRef = useRef<HTMLDivElement>(null);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [resultModal, setResultModal] = useState<ResultModalData | null>(null);
     const { t } = useTranslation();
@@ -71,6 +69,9 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
     const { notifications, fetchNotifications, markRead } = inbox;
 
     useAdjustOnChange([open], () => { if (open) setExpandedId(null); });
+    // A drawer never stays over a page that has moved on (Back, a link in a row, another place): it closes with the address.
+    const { pathname } = useLocation();
+    useAdjustOnChange([pathname], () => { setOpen(false); });
     useEffect(() => {
         if (open) fetchNotifications();
     }, [open, fetchNotifications]);
@@ -96,12 +97,11 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
     const openAssignment = (id: string) => openPage(`/app/cowork/${encodeURIComponent(id)}`);
 
     return (
-        <div className="relative" ref={anchorRef}>
-            <Trigger open={open} count={{ waiting: work.waiting.total, unread: inbox.unreadCount }} onToggle={() => { setBeside(besideOf(anchorRef.current)); setOpen(o => !o); }} />
+        <div className="relative">
+            <Trigger open={open} count={{ waiting: work.waiting.total, unread: inbox.unreadCount }} onToggle={() => setOpen(o => !o)} />
 
             <NotificationDrawer
                 open={open}
-                beside={beside}
                 onClose={() => setOpen(false)}
                 waiting={work.cards}
                 otherApprovals={work.waiting.otherApprovals}
@@ -130,16 +130,6 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
             <NotificationStyles />
         </div>
     );
-}
-
-/**
- * What the bell stands in when it is pressed: the open menu or its icon rail, so the drawer opens right beside it
- *. On a phone the menu is itself a drawer, and outside the sidebar there is nothing to stand beside.
- */
-function besideOf(bell: HTMLElement | null): 'menu' | 'rail' | null {
-    if (!bell || bell.closest('[data-testid="sidebar-drawer"]')) return null;
-    if (bell.closest('[data-testid="shell-rail"]')) return 'rail';
-    return bell.closest('[data-testid="sidebar"], [data-testid="studio-rail"]') ? 'menu' : null;
 }
 
 /** What the rows can do, wired to the inbox and the panel's open/expanded state. */
