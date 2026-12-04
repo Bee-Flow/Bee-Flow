@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import type { ProjectDocument, ProjectNotebook } from '@/api/queries/projectContent';
 import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
 import type { ItemPin } from '@/components/projects/frame/useItemPin';
+import type { OverviewLayout } from '../overview/useOverviewFilters';
 import { Pin } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { useViewport } from '@/hooks/useViewport';
@@ -34,7 +35,7 @@ export interface ProjectLibraryListProps {
     onOpen: (row: RowItem) => void;
     /** Open a document of the project by its id (the text made from a file). */
     onOpenSub: (id: string) => void;
-    layout: 'grid' | 'list';
+    layout: OverviewLayout;
     pin: ItemPin;
 }
 
@@ -88,7 +89,7 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
         ),
     };
     const sections = sectionsOf(items, sort !== 'name', t);
-    const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} sort={{ value: sort, set: setSort }} whereHead={t('documents_library.column.owner', 'Owner')} />;
+    const list = props.layout !== 'list' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} small={props.layout === 'tiles'} /> : <OverviewList sections={sections} ctx={ctx} sort={{ value: sort, set: setSort }} whereHead={t('documents_library.column.owner', 'Owner')} />;
     return (
         <div data-testid="project-documents">
             <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={(item) => props.onOpen(row(item))}

@@ -9,14 +9,18 @@ import type { Period } from './rowGroups';
 export type Place = 'all' | 'mine' | 'shared' | 'projects';
 /** Newest change first, oldest change first (the Changed heading clicked again), by name, newest made first. */
 export type OverviewSort = 'updated' | 'oldest' | 'name' | 'created';
-export type OverviewLayout = 'list' | 'grid';
+/** A list, a grid of pictures, or a small grid that fits more of them in a row. */
+export type OverviewLayout = 'list' | 'grid' | 'tiles';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const LAYOUT_KEY = 'documents.overviewLayout';
 
-/** List or grid: the person's own choice, kept on this device (the list until they choose); a project's Library follows it. */
+/** List, grid or small grid: the person's own choice, kept on this device (the list until they choose); a project's Library follows it. */
 export function useOverviewLayout(): [OverviewLayout, (next: OverviewLayout) => void] {
-    const [layout, setLayout] = useState<OverviewLayout>(() => (scopedStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list'));
+    const [layout, setLayout] = useState<OverviewLayout>(() => {
+        const kept = scopedStorage.getItem(LAYOUT_KEY);
+        return kept === 'grid' || kept === 'tiles' ? kept : 'list';
+    });
     const choose = (next: OverviewLayout) => { setLayout(next); scopedStorage.setItem(LAYOUT_KEY, next); };
     return [layout, choose];
 }

@@ -4,7 +4,7 @@
 // type chips, and the rows (a dot on the ones somebody else changed since the reader looked). The document itself
 // opens in place (sub = document id).
 
-import { AlertTriangle, LayoutGrid, List } from 'lucide-react';
+import { AlertTriangle, Grid3x3, LayoutGrid, List } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useCreateProjectDocument, useCreateProjectNotebook, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook } from '@/api/queries/projectContent';
 import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
@@ -145,7 +145,7 @@ function LayoutChoice({ value, onChange }: { value: OverviewLayout; onChange: (n
     const { t } = useTranslation();
     return (
         <SegmentedControl iconOnly className="shrink-0" label={t('documents_overview.view', 'Show as')} value={value} onChange={onChange}
-            options={[{ id: 'list', label: t('documents_overview.view_list', 'List'), icon: List }, { id: 'grid', label: t('documents_overview.view_grid', 'Grid'), icon: LayoutGrid }]} />
+            options={[{ id: 'list', label: t('documents_overview.view_list', 'List'), icon: List }, { id: 'grid', label: t('documents_overview.view_grid', 'Grid'), icon: LayoutGrid }, { id: 'tiles', label: t('documents_overview.view_tiles', 'Small grid'), icon: Grid3x3 }]} />
     );
 }
 

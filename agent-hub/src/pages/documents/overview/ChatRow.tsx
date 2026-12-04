@@ -15,7 +15,7 @@ import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
 import { BOX_SLOT, CELL, COLUMNS, UnderName } from './rowParts';
-import { alsoAsLabel, fileKindLabel } from './overviewWords';
+import { alsoAsLabel, fileKindLabel, useProjectWhere } from './overviewWords';
 
 /** What a chat row can do, besides opening: Edit (in its chat), open another file of its chat, open its library copy. */
 export interface ChatRowActs {
@@ -36,18 +36,19 @@ export interface ChatRowActs {
 const BOX_ROOM = <span className={BOX_SLOT} aria-hidden="true" />;
 
 /** The words of a chat file's row: its type, when, where it lives and the chat it came from. */
-export function chatRowWords(item: ChatItem | PictureItem, t: TranslateFn, locale: string) {
+export function chatRowWords(item: ChatItem | PictureItem, t: TranslateFn, locale: string, inProject: (projectId: string) => string) {
     return {
         kind: item.source === 'picture' ? t('documents_overview.kind.picture', 'Picture') : fileKindLabel(item.family, t),
         when: fileWhen(item.updatedAt ?? undefined, t, locale),
-        where: item.conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private'),
+        where: item.conversation.projectId ? inProject(item.conversation.projectId) : t('documents_overview.where.private', 'Private'),
         origin: t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title: item.conversation.title || t('documents_overview.origin.untitled_chat', 'Untitled chat') }),
     };
 }
 
 function useWords(item: ChatItem | PictureItem) {
     const { t, locale } = useTranslation();
-    return chatRowWords(item, t, locale);
+    const inProject = useProjectWhere();
+    return chatRowWords(item, t, locale, inProject);
 }
 
 function Columns({ words }: { words: ReturnType<typeof useWords> }) {

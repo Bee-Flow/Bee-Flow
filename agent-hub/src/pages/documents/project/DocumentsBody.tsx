@@ -4,7 +4,7 @@
 import { AlertTriangle, FileText } from 'lucide-react';
 import EmptyState from '@/components/shared/EmptyState';
 import useTranslation from '@/hooks/useTranslation';
-import type { LibraryLayout } from '../library/LibraryControls';
+import type { OverviewLayout } from '../overview/useOverviewFilters';
 import type { MenuItem } from '@/ui/Menu';
 import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
 import type { ItemPin } from '@/components/projects/frame/useItemPin';
@@ -26,7 +26,7 @@ function DocumentsEmpty({ onCreate }: { onCreate: (() => void) | null }) {
 /** Could not load, loading, nothing yet, nothing matching, or the cards or rows. */
 export default function DocumentsBody({ status, total, rows, filtered, onRetry, onCreate, onOpen, menuOf, pin, layout, onClear, list }: {
     status: 'loading' | 'error' | 'ok'; total: number; rows: RowItem[]; filtered: boolean; onRetry: () => void;
-    onCreate: (() => void) | null; onOpen: (r: RowItem) => void; menuOf: (r: RowItem) => MenuItem[]; pin: ItemPin; layout: LibraryLayout; onClear: () => void;
+    onCreate: (() => void) | null; onOpen: (r: RowItem) => void; menuOf: (r: RowItem) => MenuItem[]; pin: ItemPin; layout: OverviewLayout; onClear: () => void;
     /** The project, its items and the reader, for the rows (ProjectLibraryList). */
     list: Pick<ProjectLibraryListProps, 'projectId' | 'me' | 'documents' | 'notebooks' | 'onOpenSub'>;
 }) {

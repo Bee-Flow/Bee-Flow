@@ -24,6 +24,7 @@ import { libraryMessages, useLibraryFile } from './libraryFile';
 import type { LibraryItem } from './overviewItems';
 import type { FileViewer as Viewer, Viewed } from './useFileViewer';
 import SharedWith from './SharedWith';
+import { useProjectWhere } from './overviewWords';
 import { ChatFilesContext } from '@/components/chat/sources/chatFilesContext';
 import { chatFileList } from '@/components/chat/sources/chatFileList';
 
@@ -132,12 +133,13 @@ function LibraryPanel({ props, item }: { props: FileViewerProps; item: LibraryIt
 
 export default function FileViewer(props: FileViewerProps) {
     const { t } = useTranslation();
+    const inProject = useProjectWhere();
     const { viewed, viewer } = props;
     if (viewed.kind === 'library') return <LibraryPanel props={props} item={viewed.item} />;
     if (viewed.kind === 'document') return <DocumentPanel props={props} item={viewed.item} />;
     const { conversation } = viewed.item;
     const title = conversation.title || t('documents_overview.origin.untitled_chat', 'Untitled chat');
-    const where = conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private');
+    const where = conversation.projectId ? inProject(conversation.projectId) : t('documents_overview.where.private', 'Private');
     const toolbar = <Toolbar line={`${t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title })} · ${where}`} name={viewed.item.name}
         title={editHint(t, false)} onEdit={() => props.onAskBee(viewed, viewer.side.file?.version ?? null)} />;
     if (viewed.kind === 'picture') return <ChatPicture props={props} item={viewed.item} toolbar={toolbar} />;

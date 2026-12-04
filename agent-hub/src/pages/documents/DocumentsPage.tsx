@@ -267,17 +267,28 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
         if (action === 'existing' || action === 'existing-notebook') return;
         void startFile(action, { folderId: f.folderId || undefined });
     };
+    // The title: the whole list again, out of any folder, place, filter or tab, with the open file closed.
+    const [home, setHome] = useState(0);
+    const goHome = () => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('open');
+        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+        onTab('documents');
+        overview.clear();
+        setPlace('all');
+        setHome((n) => n + 1);
+    };
     const newMenu = tab === 'documents' ? <NewMenu notebooks={abilities.notebooks} folders busy={busy} onChoose={onNew} /> : undefined;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
-            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={f.kind === 'template' ? openNewTemplate : () => onGallery('all')} onImport={onImport} importing={importing} newMenu={newMenu} />}
+            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={f.kind === 'template' ? openNewTemplate : () => onGallery('all')} onImport={onImport} importing={importing} newMenu={newMenu} onHome={goHome} />}
             tabs={<Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
                 items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}>
             <div className="flex flex-col gap-4" data-testid="documents-library">
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
                     {p.error && <div role="alert" className="flex gap-3 rounded-xl border border-[var(--ui-border-strong)] p-3 text-sm"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
                     {tab === 'documents' ? (
-                        <DocumentsTab p={p} f={overview} place={place} onPlace={setPlace} documents={documents} folderDialogs={folderDialogs}
+                        <DocumentsTab key={home} p={p} f={overview} place={place} onPlace={setPlace} documents={documents} folderDialogs={folderDialogs}
                             spreadsheets={abilities.spreadsheets} onOpenRow={onOpen} onOpenId={onOpenId} onFile={setFileRow} onExport={onExport}
                             onTemplate={() => onGallery('templates')} uploadRef={uploadRef}
                             filing={(rows) => <FilingBar p={p} rows={rows} onArchive={documents.archiveAll} />} />

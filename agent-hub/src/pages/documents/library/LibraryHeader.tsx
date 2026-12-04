@@ -10,8 +10,10 @@ import { PageHeader } from '@/ui/PageHeader';
 import type { LibraryTab } from './useLibrary';
 import type { LibraryPageState } from './useLibraryPage';
 
-export default function LibraryHeader({ p, tab, onHouseStyle, onNew, onImport, importing, newMenu }: {
+export default function LibraryHeader({ p, tab, onHouseStyle, onNew, onImport, importing, newMenu, onHome }: {
     p: LibraryPageState; tab: LibraryTab; onHouseStyle?: () => void; onNew: () => void; onImport: () => void; importing: boolean;
+    /** The title back to the whole list of documents. */
+    onHome?: () => void;
     /** The Documents tab's "New" menu, in place of the button. */
     newMenu?: ReactNode;
 }) {
@@ -21,7 +23,7 @@ export default function LibraryHeader({ p, tab, onHouseStyle, onNew, onImport, i
         ...(onHouseStyle ? [{ id: 'house-style', label: t('documents.style.button', 'House style'), icon: Stamp, onSelect: onHouseStyle }] : []),
     ];
     return (
-        <PageHeader title={t('documents.title', 'Documents')}
+        <PageHeader title={t('documents.title', 'Documents')} onTitleClick={onHome} titleHint={onHome ? t('documents.back_home', 'Back to all documents') : undefined}
             primary={newMenu ?? (
                 <Button variant="primary" size="sm" icon={Plus} onClick={onNew} data-testid="documents-new">
                     {/* On a phone the icon alone, so the page's title keeps its room; the words stay its name. */}
