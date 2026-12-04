@@ -1,6 +1,7 @@
 // The body rows of the grid. Each cell is a memoised SheetCell given only
 // primitives, so a keystroke re-renders the edited cell and nothing else.
 
+import { intlLocale } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 import type { SheetFormat } from '@/utils/sheetFormat';
 import SheetCell from './SheetCell';
@@ -37,7 +38,9 @@ export interface SheetRowsProps {
 type RowProps = Omit<SheetRowsProps, 'referenced' | 'flashed'> & { r: number; referenced: Set<string> | null; flashed?: Set<string> };
 
 function SheetRow({ grid, cells, computed, letters, idPrefix, referenced, flashed, formatOf, locale, r }: RowProps) {
-    const { t } = useTranslation();
+    const { t, locale: appLocale } = useTranslation();
+    // A cell without a number format is shown in the reader's notation, as the Documents preview shows it.
+    const readerLocale = intlLocale(appLocale);
     const { actions, active, editing } = grid;
     const tds = [];
     const { range } = grid;
@@ -45,7 +48,7 @@ function SheetRow({ grid, cells, computed, letters, idPrefix, referenced, flashe
     for (let c = 0; c < grid.columns; c++) {
         const name = `${letters[c]}${r + 1}`;
         const res = computed[name];
-        const view = viewOf(cells[name], res, formatOf ? formatOf(name) : null, locale);
+        const view = viewOf(cells[name], res, formatOf ? formatOf(name) : null, locale, readerLocale);
         const isEditing = !!editing && editing.col === c && editing.row === r;
         tds.push(
             <SheetCell

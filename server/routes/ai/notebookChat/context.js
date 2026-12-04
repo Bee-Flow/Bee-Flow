@@ -250,12 +250,9 @@ function buildSelectionContext(notebookSelection) {
     return selectionContext;
 }
 
-/** Whether web search is configured, for the system prompt and the tool list. */
+/** Whether web search is configured, for the system prompt and the tool list: the same answer the chat and the composer get. */
 async function isSearchAvailable() {
-    const hasAgentSearchUrl = !!process.env.SEARCH_SERVICE_URL || !!(await configStore.getConfig('agent_search_url'));
-    const searchProvider = await configStore.getConfig('search_provider') || 'agent-search';
-    const hasBingSearchKey = !!(await configStore.getSecret('bing_search_key'));
-    return searchProvider !== 'disabled' && ((searchProvider === 'bing' && hasBingSearchKey) || hasAgentSearchUrl);
+    return (await require('../../../integrations/webSearchAvailability').webSearchProviderStatus({ configStore, env: process.env })).available;
 }
 
 /** One line per ready source, for the system prompt. */

@@ -344,7 +344,7 @@ router.get('/user-settings', requireAuth, async (req, res) => {
         hasN8nConfig,
         hasGoogleMapsKey: !!(await configStore.getSecret('google_maps_api_key')),
         disableSearchOnUpload,
-        searchProvider: await configStore.getConfig('search_provider') || 'agent-search',
+        searchProvider: await configStore.getConfig('search_provider') || 'agent-search', webSearchAvailable: (await require('../../../integrations/webSearchAvailability').webSearchProviderStatus({ configStore, env: process.env })).available, // set up for real (this server's own search route needs a Serper key)
         // EU model preference
         userEuModeEnabled,
         orgEuModeForced,

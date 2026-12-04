@@ -28,6 +28,15 @@ describe('viewOf', () => {
         expect(v).toMatchObject({ display: '31-01-2026', numeric: true });
     });
 
+    it('without a format, in the reader\'s notation like the Documents preview: a date in their order, their decimal sign', () => {
+        expect(viewOf('2026-07-01', { value: '2026-07-01', error: null, display: '2026-07-01' }, null, 'en', 'nl').display).toBe('01-07-2026');
+        expect(viewOf('1134.7', num(1134.7), null, 'en', 'nl')).toMatchObject({ display: '1134,7', numeric: true });
+        expect(viewOf('=A1*1.21', num(9126.411), null, 'en', 'nl').display).toBe('9126,411');
+        expect(viewOf('1134.7', num(1134.7), null, 'en', 'en-GB').display).toBe('1134.7');
+        // Text typed as an amount stays as it was typed.
+        expect(viewOf('€ 1.134,70', { value: '€ 1.134,70', error: null, display: '€ 1.134,70' }, null, 'nl', 'nl').display).toBe('€ 1.134,70');
+    });
+
     it('an error stays the error, whatever the format', () => {
         expect(viewOf('=1/0', { value: null, error: '#DIV/0!', display: '#DIV/0!' }, { type: 'percent' }, 'nl')).toMatchObject({ display: '#DIV/0!', error: '#DIV/0!' });
     });

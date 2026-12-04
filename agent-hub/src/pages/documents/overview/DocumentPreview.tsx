@@ -12,33 +12,14 @@ import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { fetchPreviewHtml } from '../documentsApi';
 import { paperHtml, thumbKindOf } from '../library/thumbnailData';
-import { evaluateSheet, formatValue, parseCellRef, type CellResult } from '../spreadsheet/sheetEngine';
+import { readerText } from '../spreadsheet/cellView';
+import { evaluateSheet, parseCellRef } from '../spreadsheet/sheetEngine';
 import type { LibraryItem } from './overviewItems';
 
 /** At least this much of an empty sheet shows, so it reads as a sheet. */
 const MIN_ROWS = 30;
 const MIN_COLUMNS = 8;
 const noop = () => undefined;
-
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/**
- * What a cell shows the reader: a number (typed plainly or worked out) with their own decimal sign, a date written
- * as 2026-07-01 in their own order; text, and an amount kept as it was typed ("€ 1.134,70"), as it is.
- */
-function readerText(result: CellResult, locale: string): string {
-    const { value, display } = result;
-    if (result.error) return display;
-    if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) < 1e15 && display === formatValue(value)) {
-        return new Intl.NumberFormat(locale, { maximumFractionDigits: 10, useGrouping: false }).format(value);
-    }
-    const date = typeof value === 'string' ? ISO_DATE.exec(value) : null;
-    if (date && display === value) {
-        const at = Date.UTC(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
-        if (!Number.isNaN(at)) return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(at);
-    }
-    return display;
-}
 
 /** A spreadsheet as the grid of the file panel draws it: the cells' worked-out text on the open tab, in the reader's notation. */
 export function sheetGridOf(data: SheetData, locale: string): { meta: GridMeta; cells: Map<number, Map<number, GridCell>> } {

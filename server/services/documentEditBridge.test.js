@@ -60,6 +60,23 @@ test('a flush reports the body with placeholders as typed, never the protection 
     assert.strictEqual(dirty.html, BODY);
 });
 
+test('a body nobody typed in is reported as untouched, on a flush and on a blur', async () => {
+    const f = await frame();
+    await f.send({ __beeflowDocEdit: true, editing: true });
+    await f.send({ __beeflowDocFlush: true, requestId: 'u1' });
+    assert.strictEqual(f.last('__beeflowDocDirty').untouched, true, 'the browser re-serialising the markup is not a change');
+    f.document.dispatchEvent(new f.window.FocusEvent('blur'));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(f.out.filter((m) => m.__beeflowDocDirty).every((m) => m.untouched === true));
+    // Once typed in, every report is a real one.
+    f.document.querySelector('p').append('!');
+    f.document.body.dispatchEvent(new f.window.Event('input', { bubbles: true }));
+    await f.send({ __beeflowDocFlush: true, requestId: 'u2' });
+    const typed = f.last('__beeflowDocDirty');
+    assert.strictEqual(typed.requestId, 'u2');
+    assert.strictEqual(typed.untouched, undefined);
+});
+
 test('other people are drawn outside the body, so they are never saved', async () => {
     const f = await frame();
     await f.send({ __beeflowDocPeers: true, peers: [{ sectionId: 'pricing', label: 'Anna is editing', tone: 1 }, { sectionId: 'missing', label: 'x' }] });
@@ -109,6 +126,38 @@ test('a theme colour is applied to the desk only when it looks like a colour', a
     assert.strictEqual(f.document.documentElement.style.background, 'rgb(20, 22, 26)');
     await f.send({ __beeflowDocTheme: true, desk: 'url(https://tracker.example/x)' });
     assert.strictEqual(f.document.documentElement.style.background, 'rgb(20, 22, 26)', 'no url() sneaks in');
+});
+
+/** jsdom lays nothing out: give the frame a width and the body the width its content takes. */
+function layout(f, { frameWidth, contentWidth }) {
+    Object.defineProperty(f.window, 'innerWidth', { configurable: true, value: frameWidth });
+    Object.defineProperty(f.document.body, 'scrollWidth', { configurable: true, get: () => contentWidth });
+}
+
+test('fit: the sheet is scaled down to the width of a narrow frame', async () => {
+    const f = await frame();
+    layout(f, { frameWidth: 600, contentWidth: 794 });
+    await f.send({ __beeflowDocTheme: true, fit: true });
+    const zoom = Number(f.document.body.style.zoom);
+    assert.ok(zoom > 0.5 && zoom < 0.7, `zoom ${zoom}`);
+});
+
+test('fit: content wider than the sheet is scaled down with it, so nothing runs off the frame', async () => {
+    const f = await frame();
+    layout(f, { frameWidth: 900, contentWidth: 1300 });
+    await f.send({ __beeflowDocTheme: true, fit: true });
+    const zoom = Number(f.document.body.style.zoom);
+    // The sheet is centred, and what sticks out on the right has to fit too.
+    const sheet = 210 * 96 / 25.4;
+    const right = (900 / zoom + sheet) / 2 + (1300 - sheet);
+    assert.ok(right <= 900 / zoom, `right edge ${right} within ${900 / zoom}`);
+});
+
+test('fit: a sheet that fits is shown at its real size', async () => {
+    const f = await frame();
+    layout(f, { frameWidth: 1400, contentWidth: 794 });
+    await f.send({ __beeflowDocTheme: true, fit: true });
+    assert.strictEqual(f.document.body.style.zoom, '');
 });
 
 test('messages that do not come from the editor are ignored', async () => {

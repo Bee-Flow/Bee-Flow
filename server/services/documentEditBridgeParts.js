@@ -299,8 +299,15 @@ function bridgeDraw(B) {
     function setPeers(list) { peers = list; }
     function resetFind() { findState = { query: '', ranges: [], index: -1 }; }
 
+    // Like a PDF viewer's "fit width": the sheet, and whatever its content
+    // pushes out past its right edge (a wide table, a layout that came apart),
+    // is scaled down until all of it is inside the frame. The sheet stays
+    // centred, so an overhang on the right needs as much room on the left.
     function fit() {
-        var scale = Math.min(1, Math.max(0.3, (window.innerWidth - 16) / (SHEET_PX + 2 * 16 * MM)));
+        document.body.style.zoom = '';
+        var overhang = Math.max(0, (document.body.scrollWidth || 0) - SHEET_PX);
+        var needed = SHEET_PX + 2 * overhang + 2 * 16 * MM;
+        var scale = Math.min(1, Math.max(0.3, (window.innerWidth - 16) / needed));
         document.body.style.zoom = scale < 1 ? String(scale) : '';
     }
 
