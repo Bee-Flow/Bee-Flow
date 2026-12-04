@@ -1834,12 +1834,12 @@ const RUBRICS = {
     },
     "ex-org-access-aim-plan": {
         "title": "Aiming three tools at three audiences",
-        "task": "The learner had to pick a scope for three requests — a slide-deck tool for everyone, a payroll system for HR only (with Finance possibly joining later), and route planning plus n8n workflows for Inkoop — say what still has to happen after each grant before the tool works, name the surface for each follow-up, separate org-owned credentials from personal ones, and say which request they would check against the Ceiling list first.",
+        "task": "The learner had to pick a scope for three requests — a slide-deck tool for everyone, a payroll system for HR only (with Finance possibly joining later), and route planning plus n8n workflows for Inkoop — say what still has to happen after each grant before the tool works, name the surface for each follow-up, separate org-owned credentials from personal ones, and say which request they would check against What the organisation may use first.",
         "criteria": [
             "Puts the broad, harmless tool on All members and the sensitive payroll tool on the HR group alone, with the grant-only reason: an All-members grant cannot be taken back per group, and Finance can simply be added as a second group grant later.",
             "Says the grant is only half of it: for the payroll and deck tools each user still stores a personal credential under Settings → Connections, and an agent stays silent until they do.",
             "Treats Inkoop's two tools as org-owned and says so: the Google Maps key and n8n's Instance URL plus API Key are typed once on Integration status, so the audience is still decided by the grant — bonus for Test Connection or the Workflows tab as the proof step, for the Permissions tab splitting run from modify, or for the three Google Cloud APIs (Directions, Places, Maps Embed).",
-            "Checks the ceiling before promising — naming Admin dashboard → Security & access → Access → Ceiling, or the fact that an integration outside the subscription is hidden rather than padlocked on Grants."
+            "Checks the ceiling before promising — naming Admin → Access → What the organisation may use, or the fact that an integration outside the subscription is hidden rather than padlocked on Access."
         ],
         "passScore": 70,
         "guidance": "Pass an answer that aims all three sensibly and shows the grant-versus-credential split at least once, including that Inkoop's two tools are wired once for the organisation. Fail an answer that grants payroll to All members 'and then restricts HR', that expects users to add a personal Maps or n8n credential under Connections, or that treats a saved key or a granted card as proof the tool works. Granting payroll to HR and Finance now passes only if it says why that is acceptable here but never on All members. Ignore spelling and Dutch or English wording."
@@ -2037,7 +2037,7 @@ const RUBRICS = {
         "title": "A change request an operator can act on",
         "task": "Write three or four lines to the platform operator asking for one change on the AI switchboard: the exact screen and setting, the value wanted and the reason, and how the writer will verify the effect afterwards.",
         "criteria": [
-            "Names a real location precisely — for example Chat Model Tiers and a named tier, the Memory Extraction Model card, Admin dashboard → Whole server → Platform services → Transcription → Active Provider, or the search provider setting — not just 'the AI settings'.",
+            "Names a real location precisely — for example Chat Model Tiers and a named tier, the Memory Extraction Model card, Admin → Platform services → Transcription → Active Provider, or the search provider setting — not just 'the AI settings'.",
             "States the concrete change: which field and which value, or which provider instead of which.",
             "Gives a reason tied to evidence or an obligation (a measured cost or truncation, a queue on a single-slot server, a rule that audio must stay in-house), not a preference.",
             "Says what will be checked afterwards to prove it worked, and ideally that the old value was noted so the change can be reversed."
@@ -2097,7 +2097,7 @@ const PRACTICE_TOPICS = {
             "Auto classifies your message server-side before answering; the chosen depth is reported afterwards in \"How I got this answer\" as a pill reading \"Auto → Think\".",
             "Flow, Swarm and Write are kinds of work rather than depths, so they render as pills under the slider and never as a stop on it; Flow and Swarm carry a beta badge and are enabled per organisation.",
             "In agent chat the gauge is replaced by a read-only pill hinted \"The depth this agent runs at\" — the agent's depth is fixed by whoever built it.",
-            "An administrator limits depths per user group under Admin dashboard → People → Groups → Allowed tiers, where the pills read Fast, Thinking, Writer and Deep Thinking — the stored names for the composer's Fast, Think, Write and Deep Thinking. No restriction set means every configured depth is visible.",
+            "An administrator limits depths per user group under Admin → People → Groups → Allowed tiers, where the pills read Fast, Thinking, Writer and Deep Thinking — the stored names for the composer's Fast, Think, Write and Deep Thinking. No restriction set means every configured depth is visible.",
             "The slider remembers your last-used depth per user in the browser (it starts at \"auto\"); separately, the server records on each conversation which depth its last finished turn ran on."
         ]
     },
@@ -2357,7 +2357,7 @@ const PRACTICE_TOPICS = {
             "At three or fewer recovery codes the card advises regenerating a fresh set while one code is still available to confirm with.",
             "Disabling two-factor or regenerating recovery codes both accept either a 6-digit code or an unused recovery code as proof.",
             "Passwords need at least 8 characters, 12 for administrator and organisation-admin accounts, at most 256, and are refused when breached, repetitive, sequential, or containing the username or e-mail.",
-            "An organisation admin uses \"Reset two-factor authentication?\" in Admin dashboard → Workspace → People; the authenticator and recovery codes stop working at once and the user enrols again at next sign-in.",
+            "An organisation admin uses \"Reset two-factor authentication?\" in Admin → People; the authenticator and recovery codes stop working at once and the user enrols again at next sign-in.",
             "An admin password reset is destructive in the zero-knowledge sense: without the old password the account is re-keyed and the user's encrypted content needs their recovery key."
         ]
     },
@@ -2511,7 +2511,7 @@ const PRACTICE_TOPICS = {
             "A custom template has a Name, a Prompt and a \"Visible to\" scope — \"Just me\", \"Whole organization\" or \"Specific group\"; only an organisation admin can pick the last two, and the scope is fixed once created (\"Scope can't be changed after creation.\").",
             "Regenerating replaces only the action items the assistant produced and nobody touched; items you wrote, edited, ticked or gave a destination are kept, and one the new pass cannot find keeps a \"kept\" badge.",
             "The Summary tab carries three insight chips — \"Balance\", \"Interactivity\" and \"Silence\" — and the Insights tab has the sub-tabs \"Overview\", \"People\", \"Flow\", \"Topics\" and \"Follow-up\"; with too little material it reads \"Not enough data for insights on this meeting.\"",
-            "\"Per-person meeting insights\" is an org-admin setting under Admin dashboard → AI & agents → Meeting notes, on by default; switched off the Insights tab reads \"Per-person statistics are disabled by your organization.\" and members see meeting-level metrics only.",
+            "\"Per-person meeting insights\" is an org-admin setting under Admin → Meetings, on by default; switched off the Insights tab reads \"Per-person statistics are disabled by your organization.\" and members see meeting-level metrics only.",
             "On the Transcript tab, \"Search transcript…\" filters the turns and the per-line menu \"What is this line?\" offers Action, Decision, To a knowledge base, Row in a table and Copy quote; beside it \"Pulled from this transcript\" warns \"One speaker was not recognised…\" with \"Check the speakers\"."
         ]
     },
@@ -2857,7 +2857,7 @@ const PRACTICE_TOPICS = {
             "Make a document renders earlier text as a PDF or Word file up to 25 MB, kept 7 days by default and between 1 and 90 days.",
             "Call a web service ticks Block requests to private/internal network addresses by default; while that tick is off, neither Ask this service only once per run nor Remember answers in a table is available.",
             "Code steps work out of the box, with no switch; a test run executes the code and only records the calls it would have made to the outside.",
-            "An answer is only kept between runs when the organisation's answer reuse setting (Admin dashboard → Connections → Automations) allows it; the window used is the shorter of the organisation's (1 to 60 minutes, 5 by default) and the step's own (capped at 15 minutes)."
+            "An answer is only kept between runs when the organisation's answer reuse setting (Admin → Integrations → Automations) allows it; the window used is the shorter of the organisation's (1 to 60 minutes, 5 by default) and the step's own (capped at 15 minutes)."
         ]
     },
     "automation-runs-and-failures": {
@@ -3225,14 +3225,14 @@ const PRACTICE_TOPICS = {
         "title": "Groups, group roles and allowed tiers",
         "summary": "How a group in People carries a role, a model-tier restriction and capability grants, and how those combine for someone in more than one group.",
         "facts": [
-            "Groups live in Admin dashboard → Workspace → People, on the Groups tab, and are created with the Create New Group button; a name clash returns \"Group already exists\".",
+            "Groups live in Admin → People, on the Groups tab, and are created with the Create New Group button; a name clash returns \"Group already exists\".",
             "The Group Role dropdown starts at \"User (default)\" and shows the hint \"All members inherit this role\"; the role is added to, never swapped for, the person's own role.",
             "Allowed tiers offers the pills Fast, Thinking, Writer and Deep Thinking plus any custom tiers — the admin names for chat's Fast/Think/Deep Thinking slider plus the Write pill beside it; an empty list means \"No restriction set\".",
             "A tier is permitted if at least one of the person's groups permits it, so an unrestricted group widens everyone in it; the Clear restrictions link returns a group to no restriction in one click.",
-            "Organisation custom tiers is on Admin dashboard → AI & agents → Models (/app/admin/organisation/models).",
+            "Organisation custom tiers is on Admin → Chat & models → Models (/app/admin/organisation/models).",
             "On that panel Add tier creates \"New tier 1\"; a tier takes an icon, a name (which becomes the id custom:<name>), a short description shown in the tier picker, a Model, an optional EU override and the Available for pills Direct Chat and Agent Chat.",
             "Expanding a custom tier reveals Max Tokens (16384 by default) and Temperature; Save, at the bottom of the card, commits them, and the Global tiers (read-only) block below comes from the system administrator.",
-            "Integrations are granted per scope on Admin dashboard → Security & access → Access → Grants: someone gets one if it is granted to All members or to any of their groups — grants stack and never subtract."
+            "Integrations are granted per scope on Admin → Access: someone gets one if it is granted to All members or to any of their groups — grants stack and never subtract."
         ]
     },
     "admin-joining-and-sso": {
@@ -3246,19 +3246,19 @@ const PRACTICE_TOPICS = {
             "Pending members are found by setting the filter bar's status select from Any status to Pending; Approve makes the account active with the organisation role User, while Reject asks 'Reject and remove this user? They can sign up again later.' and then deletes the account.",
             "The switch 'Let people from your domains in straight away', on the Preferred sign-in method page: with it off a new SSO user arrives with status pending, no organisation role and no groups; with it on, active with role User and the organisation's default groups.",
             "Allowed Domains sits on the Preferred sign-in method page on self-hosted installs: email domains allowed to join the organisation via SSO, whose users are automatically linked to it. It is a tag box (Enter adds, the chip's cross removes).",
-            "Entra ID group sync (Connections → Microsoft 365) has Sync now plus three Sync Settings — Auto-activate synced users, Destructive sync, and Automatic periodic sync from every hour to weekly — and requires GroupMember.Read.All, User.Read.All and Application.Read.All with admin consent."
+            "Entra ID group sync (Admin → Microsoft 365) has Sync now plus three Sync Settings — Auto-activate synced users, Destructive sync, and Automatic periodic sync from every hour to weekly — and requires GroupMember.Read.All, User.Read.All and Application.Read.All with admin consent."
         ]
     },
     "integrations-org-access": {
         "title": "Organisation integrations and access",
         "summary": "How an org admin hands out integrations to All members or a group, and which surface owns which decision.",
         "facts": [
-            "Admin dashboard → Security & access → Access → Grants decides who may use what; Admin dashboard → Connections → Integration status carries the org-owned credentials — the n8n row (\"Connect n8n workflows as AI tools\") and the Google Maps row (\"Directions, route maps & places search in chat\").",
+            "Admin → Access decides who may use what; Admin → Integrations → Integration status carries the org-owned credentials — the n8n row (\"Connect n8n workflows as AI tools\") and the Google Maps row (\"Directions, route maps & places search in chat\").",
             "The n8n row has its own Connection, Workflows and Permissions tabs: Connection holds the n8n Instance URL and API Key with a \"Test Connection\" button, Workflows lists what comes back, and Permissions decides which groups may run workflows and which may modify them.",
             "The access matrix is grant-only: effective access is All-members grants plus every group the person belongs to, and inside a group an All-members grant is ticked, read-only and labelled \"Granted to all members\" — it can never be un-inherited.",
-            "Integrations outside the subscription are hidden on Grants, not padlocked; Admin dashboard → Security & access → Access → Ceiling is a read-only list of the capabilities the organisation does have, grouped as Features, Beta features and Integrations.",
+            "Integrations outside the subscription are hidden on Access, not padlocked; Admin → Access → What the organisation may use is a read-only list of the capabilities the organisation does have, grouped as Features, Beta features and Integrations.",
             "Installing an MCP server is a platform super-admin act and an Enterprise feature; the org admin only grants the installed server, and each user stores their own credential.",
-            "The Connections → GitHub sync row appears once GitHub is available to the organisation; working with it needs a GitHub personal access token with repo scope on Settings → Connections — the check reads your own account's status.",
+            "The Admin → GitHub sync page appears once GitHub is available to the organisation; working with it needs a GitHub personal access token with repo scope on Settings → Connections — the check reads your own account's status.",
             "Nextcloud integrations is the exception: Org-wide defaults plus per-group \"Disable <tool>\" exceptions, where a user keeps a tool if at least one of their groups still allows it.",
             "A grant is not a connection: the Google Maps key also needs Directions API, Places API and Maps Embed API enabled in Google Cloud Console before routes work, and a green \"Connected\" pill only means a key is stored."
         ]
@@ -3272,7 +3272,7 @@ const PRACTICE_TOPICS = {
             "Privacy Shield → Overview shows How things stand, where the row 'Kinds of data' counts the ticked kinds; at '0 of 21' the review card lists 'No kinds of data are selected' and warns that nothing will ever be found.",
             "A group's Allowed tiers pills restrict only that group, an empty selection means no restriction at all, and a Clear restrictions link puts it back.",
             "Demoting yourself while you are the only active Organisation Admin is refused: that change would leave the organisation without an administrator, so promote someone else first.",
-            "Usage & Monitoring is read-only and opens on the last 30 days; on Bee Flow Cloud the plan cap and the toggle 'Share AI usage across the organisation' live in the same Workspace group of the admin dashboard, on Licence & usage.",
+            "Usage & Monitoring is read-only and opens on the last 30 days; on Bee Flow Cloud the plan cap and the toggle 'Share AI usage across the organisation' live on Admin → Organisation → Licence & usage.",
             "In the admin dashboard the Data Protection Officer and ISMS Internal Auditor roles open the Compliance Center and nothing else — they carry compliance and monitoring, not user management.",
             "Compliance → Access log records sign-ins, changes to who can reach what, and app publications, newest first, with server-side filters on event kind, date range and account, and an export capped at 50 000 rows per file and twenty exports an hour. It has no field for why a change was made."
         ]
@@ -3281,12 +3281,12 @@ const PRACTICE_TOPICS = {
         "title": "Switching on the Organisation Privacy Shield",
         "summary": "How an org admin enables the Privacy Shield, and the two configurations that look finished but catch nothing.",
         "facts": [
-            "The Privacy Shield lives under Admin dashboard → Security & access → Privacy Shield: Overview, the numbered steps What we look for, Your own data, When we find something and Leaving your org, then What happened; the Guardrail library (Whole server) is a separate area with a separate owner.",
+            "The Privacy Shield lives under Admin → Privacy Shield: Overview, the numbered steps What we look for, Your own data, When we find something and Leaving your org, then What happened; the Guardrail library (on the Server side of Admin) is a separate area with a separate owner.",
             "The master switch is called Protect personal data; it is off for a new organisation, and the four numbered steps stay inactive until it is on.",
             "The catalogue holds 21 kinds of personal data, and Overview's What we look for card shows how many are ticked in the row Kinds of data, as \"n of 21\".",
             "An empty category list is read as \"no narrowing\", so the detector is asked about every kind it knows, while Overview still lists \"No kinds of data are selected\" on its review card and shows Kinds of data at \"0 of 21\" in amber.",
             "The three strictness presets are Low sensitivity, Balanced and High sensitivity; Balanced carries the Recommended badge and is the level every quality number was measured at.",
-            "Detection runs on a service on your own server; the text is not sent elsewhere to be checked. The page header shows Detection running, or a red Detection service not installed / not responding, and the fix happens in Admin dashboard → Whole server → Guardrail library.",
+            "Detection runs on a service on your own server; the text is not sent elsewhere to be checked. The page header shows Detection running, or a red Detection service not installed / not responding, and the fix happens in Admin → Guardrail library.",
             "Changes only take effect after pressing Save changes in the save bar, which confirms with the toast Saved successfully!",
             "Overview states that org rules run before any agent's own rules: agents can be stricter, never looser."
         ]
@@ -3322,7 +3322,7 @@ const PRACTICE_TOPICS = {
         "title": "Reading the Privacy Shield's What happened tab",
         "summary": "How an org admin turns the shield's evidence tab into a defensible statement about what left the organisation.",
         "facts": [
-            "The evidence tab is called \"What happened\" and sits on Admin dashboard → Security & access → Privacy Shield, with the periods 7 days, 30 days and 90 days and 30 days selected by default.",
+            "The evidence tab is called \"What happened\" and sits on Admin → Privacy Shield, with the periods 7 days, 30 days and 90 days and 30 days selected by default.",
             "The tab opens with In short (the period in one sentence plus outcome pills) and Worth a look (the findings), then four cards: Shield stepped in, Personal data found, Left with a tool, unchanged, and Stayed in Europe.",
             "Shield stepped in is replaced plus stopped; Stayed in Europe is a percentage: the share of calls with a known location that stayed on your own server or inside Europe (EEA); calls not placed are left out.",
             "Worth a look lists every finding that applies: tool calls that carried personal data out unchanged, a lot of data leaving Europe (below 40%), a lot of personal data caught (more than 10 messages), calls that could not be placed, and good news last.",
@@ -3336,7 +3336,7 @@ const PRACTICE_TOPICS = {
         "title": "Encryption tiers",
         "summary": "The three organisation encryption tiers, what each protects against, and who still holds a key.",
         "facts": [
-            "The tier is chosen at Admin dashboard → Security & access → Encryption, on three cards labelled Off, Managed and Zero-knowledge.",
+            "The tier is chosen at Admin → Security → Encryption, on three cards labelled Off, Managed and Zero-knowledge.",
             "Off is the default tier for an organisation, and the screen states that the choice affects new messages while existing messages stay readable either way.",
             "Managed escrows a second wrapping of each user's key under the organisation, so an admin can reset a password without data loss — and the server operator can still read content.",
             "Zero-knowledge derives the message-body key from the user's own secret; saving it signs out everyone in the organisation, including the admin who saved it.",
@@ -3350,14 +3350,14 @@ const PRACTICE_TOPICS = {
         "title": "Encryption rollout and recovery",
         "summary": "How switching the organisation's encryption tier behaves in practice, and how a lost PIN is rescued.",
         "facts": [
-            "The Encryption screen lives at Admin dashboard → Security & access → Encryption and says the setting affects new messages only; existing messages are left exactly as they are and stay readable either way.",
+            "The Encryption screen lives at Admin → Security → Encryption and says the setting affects new messages only; existing messages are left exactly as they are and stay readable either way.",
             "Selecting Zero-knowledge shows a red warning before saving, and saving signs out everyone in the organisation, including the admin who saved it; choosing Managed signs nobody out.",
             "On Zero-knowledge, message bodies written before the switch can never be backfilled, because their key is derived from each person's own secret at sign-in.",
             "SSO users see a full-screen Set Up Data Encryption gate and choose an encryption PIN of at least 6 characters, which the screen says is separate from their SSO login.",
             "The recovery key is shown once, as 8 groups of 8 characters; a recovery-key rescue issues a new key and invalidates the old one, and Recover Your Account is the only screen in the app that asks for one.",
             "An admin setting a password without the old one wipes the password-protected copy of that user's content key: on Managed the escrowed copy survives and nothing is lost, on Zero-knowledge the old conversations stop opening.",
             "Wrong PIN attempts trigger a growing delay from the third failure, capped at an hour, and a hard lockout at twenty failures; the recovery-key path hard-locks after ten.",
-            "Every tier change is recorded in Admin dashboard → Security & access → Compliance → Access log as the action org.encryption.update, with the acting user; the old and new tier ride in the record and come out in the Export (JSON)."
+            "Every tier change is recorded in Admin → Compliance → Access log as the action org.encryption.update, with the acting user; the old and new tier ride in the record and come out in the Export (JSON)."
         ]
     },
     "compliance-setup-and-score": {
@@ -3447,7 +3447,7 @@ const PRACTICE_TOPICS = {
         "title": "Reading Usage & Monitoring",
         "summary": "What the organisation usage report counts, which panel answers which question, and what a cloud deployment deliberately hides from its own admins.",
         "facts": [
-            "The page is Admin dashboard → Workspace → Usage & monitoring, subtitled 'Track AI consumption across your organisation'; it is read-only and opens on a 30d range.",
+            "The page is Admin → Usage & monitoring, subtitled 'Track AI consumption across your organisation'; it is read-only and opens on a 30d range.",
             "RANGE presets are Today, 24h, 7d, 30d, 90d, All and Custom; the filter pills read All Users, All Agents, All Models and All Sources, with a Clear button once a filter is set. Range and pills are independent.",
             "On Bee Flow Cloud every caller except the platform operator gets token counts and call counts stripped from the response, and sees billed cost (estimated cost plus the plan's markup) rather than raw provider cost.",
             "The full-view hero reads 'Estimated cost' with tiles AI calls, Tokens, Active users and Cost / day avg; the customer-view hero reads 'AI usage this period' as a percentage, over three percentage-share lists: Top users by cost, By tier and By app area.",
@@ -3464,7 +3464,7 @@ const PRACTICE_TOPICS = {
             "The cap warning email is sent once per billing period to at most five administrator addresses; at 100% of the cost cap AI calls are blocked until the next period, while the reporting screens keep working.",
             "The bar AI usage vs. cap is green below 80%, amber from 80% and red from 95%, and it measures the billing period, which follows the subscription's billing cycle start rather than the calendar month.",
             "The RANGE presets are Today, 24h, 7d, 30d, 90d, All and Custom, with 30d selected on open; the range moves the lists under the gauge but never the gauge itself.",
-            "The cost cap and the section AI usage sharing, with the toggle Share AI usage across the organisation, live on Admin dashboard → Workspace → Licence & usage, not on Usage & Monitoring.",
+            "The cost cap and the section AI usage sharing, with the toggle Share AI usage across the organisation, live on Admin → Organisation → Licence & usage, not on Usage & Monitoring.",
             "With sharing off each active seat gets the cap divided by the number of active seats, while the organisation-wide 80% warning still fires off the pooled total, so the bill itself does not go down.",
             "The Feedback tab (Enterprise licence, like Terminations) shows Positive, Negative, With comments and With conversation with a Positive rate, and warns below 60% positive on at least 5 items; without that licence only Overview renders.",
             "The Terminations tab groups early stops as Max tokens, Max iterations, Errors and Aborted, adds a Large input signal, and logs only sanitised metadata — never message content.",
@@ -3475,10 +3475,10 @@ const PRACTICE_TOPICS = {
         "title": "Conversations and answer reuse",
         "summary": "The two organisation switches that govern how much of a chat the assistant sees and whether an automation's answers are stored between runs.",
         "facts": [
-            "Conversations (Admin dashboard → AI & agents) defaults to Keep the full conversation (recommended); summarising is opt-in per organisation and is lossy, because detail folded into the summary is gone for the rest of that conversation.",
+            "Conversations (Admin → Chat & models) defaults to Keep the full conversation (recommended); summarising is opt-in per organisation and is lossy, because detail folded into the summary is gone for the rest of that conversation.",
             "The Safety limit defaults to 75% of the model's context window and can be set between 25% and 95%; it fires in both modes and is the only protection for providers other than Claude.",
             "At 75% the screen shows worked examples for the organisation's own largest and smallest model that recalculate as you drag — for instance about 750,000 tokens on a one-million-token model and about 150,000 on a 200,000-token model.",
-            "Answer reuse (Admin dashboard → Connections → Automations) is off by default; its window runs from 1 to 60 minutes with a default of 5 minutes, and shortening it rewrites the expiry on answers already stored.",
+            "Answer reuse (Admin → Integrations → Automations) is off by default; its window runs from 1 to 60 minutes with a default of 5 minutes, and shortening it rewrites the expiry on answers already stored.",
             "Choosing Ask every run (recommended) and saving also deletes every answer the organisation had stored, confirmed by the toast reading: Saved. Stored answers were deleted.",
             "Nothing is stored between runs unless three levels agree: the server operator has not switched it off, the organisation allows that kind of answer, and the step's author ticked the nested option keeping the answer for later runs.",
             "Answer reuse carries two separate ticks — Answers from connected apps, and Answers from web service calls, which stays off until an admin says otherwise.",
@@ -3503,25 +3503,25 @@ const PRACTICE_TOPICS = {
         "title": "The AI configuration switchboard",
         "summary": "Which model, token budget and engine sits behind each depth tier, plus the memory, transcription and search choices that are made once for the whole workspace.",
         "facts": [
-            "Admin dashboard → Whole server → AI configuration has five rows: Providers, Models, Search & retrieval, Direct chat and Setup status; the tier tables live under Models.",
+            "Admin → AI configuration has five tabs: Providers, Models, Search & retrieval, Direct chat and Setup status; the tier tables live under Models.",
             "Chat Model Tiers assigns a model to each tier for Direct Chat mode and lists Fast, Flow (Direct), Swarm (Direct), Thinking, Writer and Deep Thinking, plus Custom Tiers with + Add Custom Tier; nothing applies until Save Tier Configuration is pressed.",
             "On that panel the per-tier defaults are Fast 4096 max tokens at temperature 0.2 with low verbosity, Thinking and Writer 32768 at 0.7, and Deep Thinking 32768 at 0.7 with high verbosity; a tier that has been saved shows its own values instead.",
             "A tier card also carries Reasoning Effort — labelled Thinking Effort on Claude reasoning models — plus Reasoning Summary and Verbosity, and on a Claude model a Bee Flow recommends line naming the model, token budget and effort it would pick.",
             "The Memory Extraction Model card says it defaults to the Fast tier model when unset, and its picker shows '— Use Fast tier model —' while empty.",
             "EU Chat Model Tiers is a second table of EU-hosted models, used when an organisation has EU mode enabled in its Privacy Shield.",
-            "Admin dashboard → Whole server → Platform services → Transcription has one Active Provider for the whole workspace — Voxtral, Azure Speech, WhisperX, Scaleway, pyannoteAI or the local CPU Whisper — and users do not choose per upload.",
-            "Admin dashboard → Whole server → AI configuration → Search & retrieval offers Disabled, Azure Bing Search, Cloud-only (Serper + provider APIs) or Self-hosted (Agent Search + Serper), plus an Agent Search Service URL and Agent Search Default Options."
+            "Admin → Platform services → Transcription has one Active Provider for the whole workspace — Voxtral, Azure Speech, WhisperX, Scaleway, pyannoteAI or the local CPU Whisper — and users do not choose per upload.",
+            "Admin → AI configuration → Search & retrieval offers Disabled, Azure Bing Search, Cloud-only (Serper + provider APIs) or Self-hosted (Agent Search + Serper), plus an Agent Search Service URL and Agent Search Default Options."
         ]
     },
     "org-meeting-settings-and-templates": {
         "title": "Organisation meeting settings and summary templates",
         "summary": "How an org admin sets the Talk Meeting Notes switches, decides per-person insights, and publishes organisation or group summary templates.",
         "facts": [
-            "The Talk Meeting Notes panel sits on Admin dashboard → AI & agents → Meeting notes, on the Nextcloud Talk card, and states that these org settings override each member's personal settings; the card only appears for an organisation that is bound to a Nextcloud.",
+            "The Talk Meeting Notes panel sits on Admin → Meetings, on the Nextcloud Talk card, and states that these org settings override each member's personal settings; the card only appears for an organisation that is bound to a Nextcloud.",
             "Its rows are Auto-record Talk meetings (Which calls: Calendar meetings or Any moderated call; Recording quality: Audio-only or Video), Auto-transcribe Talk recordings, Post summary back into Talk, Recordings folder, Per-person meeting insights and Default language.",
             "Auto-record and auto-transcribe are off by default, the recordings folder defaults to /Talk/Recording and the default language is Dutch.",
             "Per-person meeting insights is on by default and has no personal counterpart; off means members see only meeting-level metrics and a note's Insights tab reads \"Per-person statistics are disabled by your organization.\"",
-            "Admin dashboard → AI & agents → Meeting notes shows \"Organization summary templates\"; rows carry the template name, a Default badge and the scope label Whole organization or the group's name (the panel lists only org- and group-scoped templates), and New template… opens the editor.",
+            "Admin → Meetings shows \"Organization summary templates\"; rows carry the template name, a Default badge and the scope label Whole organization or the group's name (the panel lists only org- and group-scoped templates), and New template… opens the editor.",
             "The template editor has Name, Start from a built-in (optional), Prompt, Visible to, Group and \"Use as the default for new meetings\", and warns that \"Scope can't be changed after creation.\"",
             "A template name is capped at 120 characters and its prompt at 20 000, and there can be at most one default per person, per group and per organisation.",
             "A personal default template beats a group default, which beats the organisation default, and a default is applied to new meetings only — existing notes keep their style until someone regenerates them."
