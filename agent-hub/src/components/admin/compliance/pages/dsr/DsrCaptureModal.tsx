@@ -8,12 +8,14 @@ import type { ChangeEvent, FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { Button } from '@/ui/Button';
+import { Select, TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { INPUT_CLASS, LABEL_CLASS } from '../audits/auditForms';
 import { CAPTURE_CHANNELS, CHANNEL_WIRE, DSR_TYPES, articleOf } from './dsrArticles';
 import { channelLabel, typeLabel } from './DsrTable';
 
-const FIELD = 'w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-2 text-[12px] text-[var(--text-primary)] outline-none focus:border-[var(--kind-compliance)]';
-const LABEL = 'text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]';
+const LABEL = LABEL_CLASS;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -116,7 +118,7 @@ export default function DsrCaptureModal({ open = false, onClose, onCapture, busy
     };
 
     const err = (k: string) => errors[k] ? t(...ERROR_TEXT[errors[k]]) : null;
-    const renderErr = (k: string) => err(k) ? <span className="text-[11px] text-[var(--error-ink)]" role="alert" data-testid={`${testId}-err-${k}`}>{err(k)}</span> : null;
+    const renderErr = (k: string) => err(k) ? <span className={cx('text-[var(--error-ink)]', TEXT_SM)} role="alert" data-testid={`${testId}-err-${k}`}>{err(k)}</span> : null;
 
     return (
         <Modal
@@ -127,48 +129,47 @@ export default function DsrCaptureModal({ open = false, onClose, onCapture, busy
             description={t('compliance.dsr_capture_desc', 'For a request that arrived by e-mail, phone or letter. The one-month clock starts at receipt.')}
             footer={(
                 <>
-                    <button type="button" onClick={onClose} className="h-8 px-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] font-medium text-[var(--text-primary)]">
+                    <Button variant="secondary" onClick={onClose}>
                         {t('common.cancel', 'Cancel')}
-                    </button>
-                    <button type="submit" form={`${testId}-form`} disabled={busy} data-testid={`${testId}-submit`}
-                        className="h-8 px-3 rounded-[10px] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" style={PRIMARY_ACTION_STYLE}>
-                        <Plus size={13} aria-hidden="true" />{t('compliance.dsr_capture_submit', 'Record')}
-                    </button>
+                    </Button>
+                    <Button variant="primary" type="submit" icon={Plus} form={`${testId}-form`} disabled={busy} data-testid={`${testId}-submit`}>
+                        {t('compliance.dsr_capture_submit', 'Record')}
+                    </Button>
                 </>
             )}
         >
-            <form id={`${testId}-form`} onSubmit={submit} className="flex flex-col gap-3" data-testid={`${testId}-form`} noValidate>
-                <label className="flex flex-col gap-1">
+            <form id={`${testId}-form`} onSubmit={submit} className="flex flex-col gap-4" data-testid={`${testId}-form`} noValidate>
+                <label className="flex flex-col gap-1.5">
                     <span className={LABEL}>{t('compliance.dsr_capture_type', 'Kind of request')}</span>
-                    <select value={form.request_type} onChange={set('request_type')} className={FIELD} data-testid={`${testId}-type`}>
+                    <Select value={form.request_type} onChange={set('request_type')} wrapperClassName="w-full" data-testid={`${testId}-type`}>
                         {DSR_TYPES.map(k => <option key={k} value={k}>{typeLabel(t, k)} · {t('compliance.dsr_article', 'Art. {n}', { n: articleOf(k) })}</option>)}
-                    </select>
+                    </Select>
                     {renderErr('request_type')}
                 </label>
-                <label className="flex flex-col gap-1">
+                <label className="flex flex-col gap-1.5">
                     <span className={LABEL}>{t('compliance.dsr_capture_email', 'E-mail address of the data subject')}</span>
-                    <input type="email" value={form.subject_email} onChange={set('subject_email')} className={FIELD} autoComplete="off"
+                    <TextField type="email" value={form.subject_email} onChange={set('subject_email')} className="w-full" autoComplete="off"
                         placeholder="name@example.org" data-testid={`${testId}-email`} aria-invalid={errors.subject_email ? true : undefined} />
                     {renderErr('subject_email')}
                 </label>
                 <div className="grid grid-cols-2 gap-3">
-                    <label className="flex flex-col gap-1">
+                    <label className="flex flex-col gap-1.5">
                         <span className={LABEL}>{t('compliance.dsr_capture_channel', 'Arrived via')}</span>
-                        <select value={form.channel} onChange={set('channel')} className={FIELD} data-testid={`${testId}-channel`}>
+                        <Select value={form.channel} onChange={set('channel')} wrapperClassName="w-full" data-testid={`${testId}-channel`}>
                             {CAPTURE_CHANNELS.map(c => <option key={c} value={c}>{channelLabel(t, c)}</option>)}
-                        </select>
+                        </Select>
                         {renderErr('channel')}
                     </label>
-                    <label className="flex flex-col gap-1">
+                    <label className="flex flex-col gap-1.5">
                         <span className={LABEL}>{t('compliance.dsr_capture_received', 'Received on')}</span>
-                        <input type="datetime-local" value={form.received_at} onChange={set('received_at')} className={FIELD}
+                        <TextField type="datetime-local" value={form.received_at} onChange={set('received_at')} className="w-full"
                             data-testid={`${testId}-received`} aria-invalid={errors.received_at ? true : undefined} />
                         {renderErr('received_at')}
                     </label>
                 </div>
-                <label className="flex flex-col gap-1">
+                <label className="flex flex-col gap-1.5">
                     <span className={LABEL}>{t('compliance.dsr_capture_notes', 'Notes')}</span>
-                    <textarea value={form.notes} onChange={set('notes')} rows={3} className={`${FIELD} resize-y`}
+                    <textarea value={form.notes} onChange={set('notes')} rows={3} className={cx(INPUT_CLASS, 'resize-y')}
                         placeholder={t('compliance.dsr_capture_notes_ph', 'What the data subject asked for, in their words if possible.')} data-testid={`${testId}-notes`} />
                 </label>
             </form>

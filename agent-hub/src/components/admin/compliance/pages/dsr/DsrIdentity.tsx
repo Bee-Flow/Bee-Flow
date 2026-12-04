@@ -1,6 +1,9 @@
 import { BadgeCheck } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { identityOf } from './dsrArticles';
 
 /**
@@ -29,9 +32,6 @@ export interface DsrIdentityProps {
     testId: string;
 }
 
-const INPUT = 'w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-2 text-[12px] text-[var(--text-primary)] leading-4 outline-none focus:border-[var(--kind-compliance)]';
-const SMALL_BUTTON = 'inline-flex items-center justify-center gap-1 h-[26px] px-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-50 disabled:cursor-not-allowed';
-
 /** The pending case of an open request: "Confirm identity…", then the note and Confirm. */
 function ConfirmIdentity({ identity, busy, onVerifyIdentity, testId }: { identity: string; busy: boolean; onVerifyIdentity: (body: VerifyIdentityBody) => unknown; testId: string }) {
     const { t } = useTranslation();
@@ -54,9 +54,9 @@ function ConfirmIdentity({ identity, busy, onVerifyIdentity, testId }: { identit
     return (
         <>
             <span className="contents" data-testid={`${testId}-identity`} data-identity={identity}>
-                <button
-                    type="button"
-                    className={SMALL_BUTTON}
+                <Button
+                    variant="secondary"
+                    size="sm"
                     title={pendingLabel}
                     aria-expanded={confirming}
                     aria-controls={confirming ? formId : undefined}
@@ -66,27 +66,27 @@ function ConfirmIdentity({ identity, busy, onVerifyIdentity, testId }: { identit
                 >
                     <span className="sr-only">{pendingLabel} · </span>
                     {t('compliance.dsr_identity_confirm', 'Confirm identity…')}
-                </button>
+                </Button>
             </span>
             {confirming && (
-                <div id={formId} className="basis-full flex flex-col gap-1.5" data-testid={`${testId}-identity-form`}>
-                    <label htmlFor={noteId} className="text-[11px] text-[var(--text-secondary)]">
+                <div id={formId} className="basis-full flex flex-col gap-2" data-testid={`${testId}-identity-form`}>
+                    <label htmlFor={noteId} className={cx('font-medium text-[var(--ui-text)]', TEXT_SM)}>
                         {t('compliance.dsr_identity_how', 'How was the identity checked?')}
                     </label>
-                    <input
+                    <TextField
                         ref={noteRef}
                         id={noteId}
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submit(); } }}
-                        className={INPUT}
+                        className="w-full"
                         data-testid={`${testId}-identity-note`}
                     />
-                    <div className="flex gap-1.5">
-                        <button type="button" className={SMALL_BUTTON} disabled={busy || !note.trim()} onClick={() => { void submit(); }} data-testid={`${testId}-identity-save`}>
+                    <div className="flex gap-2">
+                        <Button variant="secondary" size="sm" disabled={busy || !note.trim()} onClick={() => { void submit(); }} data-testid={`${testId}-identity-save`}>
                             {t('compliance.dsr_identity_confirm_cta', 'Confirm')}
-                        </button>
-                        <button type="button" className={SMALL_BUTTON} onClick={reset}>{t('common.cancel', 'Cancel')}</button>
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={reset}>{t('common.cancel', 'Cancel')}</Button>
                     </div>
                 </div>
             )}
@@ -100,8 +100,8 @@ export default function DsrIdentity({ request, canConfirm = true, busy = false, 
 
     if (identity === 'verified_link' || identity === 'verified_manual') {
         return (
-            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--success-ink)]" data-testid={`${testId}-identity`} data-identity={identity}>
-                <BadgeCheck size={11} aria-hidden="true" />
+            <span className={cx('inline-flex items-center gap-1 text-[var(--success-ink)]', TEXT_SM)} data-testid={`${testId}-identity`} data-identity={identity}>
+                <BadgeCheck className="size-3.5" aria-hidden="true" />
                 {identity === 'verified_manual'
                     ? t('compliance.dsr_identity_verified_manual', 'identity confirmed by the handler')
                     : t('compliance.dsr_identity_verified_link', 'identity confirmed via e-mail link')}
@@ -110,8 +110,8 @@ export default function DsrIdentity({ request, canConfirm = true, busy = false, 
     }
     if (identity === 'employee') {
         return (
-            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-identity`} data-identity="employee">
-                <BadgeCheck size={11} aria-hidden="true" />{t('compliance.dsr_identity_employee', 'employee')}
+            <span className={cx('inline-flex items-center gap-1 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-identity`} data-identity="employee">
+                <BadgeCheck className="size-3.5" aria-hidden="true" />{t('compliance.dsr_identity_employee', 'employee')}
             </span>
         );
     }
@@ -119,7 +119,7 @@ export default function DsrIdentity({ request, canConfirm = true, busy = false, 
         return <ConfirmIdentity identity={identity} busy={busy} onVerifyIdentity={onVerifyIdentity} testId={testId} />;
     }
     return (
-        <span className="text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-identity`} data-identity={identity}>
+        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-identity`} data-identity={identity}>
             {t('compliance.dsr_identity_pending', 'identity not yet confirmed')}
         </span>
     );

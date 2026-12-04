@@ -105,7 +105,7 @@ describe('DsrDrawer — actions post the right bodies', () => {
         fireEvent.change(screen.getByTestId('dsr-drawer-summary-input'), { target: { value: 'Deleted 2 memories, 6 rows anonymised.' } });
         fireEvent.click(screen.getByTestId('dsr-drawer-fulfil'));
         expect(onFulfil).toHaveBeenCalledWith({ status: 'fulfilled', result_summary: 'Deleted 2 memories, 6 rows anonymised.', notify_subject: true });
-        expect(screen.getByTestId('dsr-drawer-fulfil').style.background).toBe('var(--button-primary-bg)');
+        expect(screen.getByTestId('dsr-drawer-fulfil').className).toContain('bg-[var(--ui-primary)]');
     });
 
     it('Reject… opens an inline reason; confirm is disabled until typed; then { status:rejected, result_summary:reason }', () => {
@@ -222,7 +222,7 @@ describe('DsrDrawer — timeline and discovery degrade', () => {
         expect(within(found).getByTestId('dsr-drawer-chip-form_answers')).toHaveTextContent('1 form answers');
         const kb = within(found).getByTestId('dsr-drawer-chip-kb_documents');
         expect(kb).toHaveTextContent('0 knowledge-base documents');
-        expect(kb.className).toContain('text-[var(--text-tertiary)]');
+        expect(kb.className).toContain('text-[var(--ui-text-subtle)]');
         expect(screen.getByTestId('dsr-drawer-retention')).toHaveTextContent('fiscal retention duty');
     });
 
