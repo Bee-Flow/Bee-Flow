@@ -23,10 +23,11 @@ import { isOfficeStep, officeStepRow } from './officeSteps';
 import { pdfDownloadStep } from './pdfDownloadStep';
 import { steeredLine } from './steeredStep';
 import { isPlainObject, say as sayWith, str } from './stepText';
+import { detailOfWith, startCapital } from './toolDetail';
 import { errorOf, foundNothing, memberSafeError, missingOf } from './toolFailure';
 import { FILL_STEPS, isFillStep, plainStepTitle, visibleToolHistory, type ToolEntry, type ToolMessage } from './toolSteps';
 
-export { errorOf, visibleToolHistory };
+export { errorOf, startCapital, visibleToolHistory };
 export type { ToolEntry };
 
 interface DescribeOptions {
@@ -81,18 +82,6 @@ const isOpaqueId = (v: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 const readable = (v: unknown): string | null => { const s = str(v); return s && !isOpaqueId(s) ? s : null; };
 
 /**
- * The argument keys worth a place on the row, most telling first. A search
- * has a `query`, a fetch a `url`, a file tool a `path`: one of these says what
- * the call was about; `limit: 10` does not.
- */
-const DETAIL_KEYS = [
-    'query', 'q', 'search', 'url', 'path', 'file', 'filename', 'file_path', 'title', 'subject',
-    'name', 'to', 'question', 'prompt', 'text', 'command', 'code', 'sql', 'expression', 'task',
-];
-
-const DETAIL_MAX = 90;
-
-/**
  * For activate_session_skill / activate_skill, the skill's own name ("Step 2:
  * Draft the reply") beats the tool's. Same rule the old chip applied.
  */
@@ -124,19 +113,7 @@ function fileStepArgs(name: string, args: ToolEntry['args'], result: unknown, pe
 
 /** The one argument that says what the call was about, cut to a line. */
 export function detailOf(args: Record<string, unknown> | null | undefined) {
-    if (!isPlainObject(args)) return '';
-    let value = null;
-    for (const key of DETAIL_KEYS) {
-        const v = readable(args[key]);
-        if (v) { value = v; break; }
-    }
-    if (!value) {
-        const first = Object.entries(args).find(([k, v]) => !k.startsWith('_') && readable(v));
-        value = first ? readable(first[1]) : null;
-    }
-    if (!value) return '';
-    const line = value.replace(/\s+/g, ' ');
-    return line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX - 1)}…` : line;
+    return detailOfWith(args, readable);
 }
 
 /**
@@ -215,14 +192,6 @@ function reasonForMember(reason: string, t: TranslateFn | null, english: boolean
     if (missing?.file) return sayWith(t, 'chat_file_steps.not_found_any', 'Could not find the file');
     // The server's sentences are English: a reader of another language gets our own line.
     return (!missing && english && memberSafeError(reason)) || sayWith(t, 'chat_steps.failed_line', 'This step did not work');
-}
-
-/** A step's title starts with a capital, unless it starts with a file's name ("brief.docx naast de chat geopend"). */
-export function startCapital(title: string): string {
-    const first = title.split(' ')[0] ?? '';
-    const c = first.charAt(0);
-    if (!c || first.includes('.') || c === c.toUpperCase()) return title;
-    return c.toUpperCase() + title.slice(1);
 }
 
 /**

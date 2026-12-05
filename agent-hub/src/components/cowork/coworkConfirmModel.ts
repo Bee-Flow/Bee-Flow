@@ -12,10 +12,14 @@
  * sends is the draft with those choices in it (`startPayload`): the name, the schedule, the apps as the task's own
  * list, and who it sends to with "show me each message first" as its set-up (server usecases/coworkSetup.mts).
  */
+import { isAddress, sameAddress, sendsToList, withRecipient, type Recipients } from './coworkRecipients';
 import { cadenceLine, nextOccurrence, repeatLabel, toDateInput, toTimeInput } from './coworkSchedule';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 import type { CoworkDraft } from './useCoworkComposer';
 import type { TranslateFn } from '@/hooks/useTranslation';
+
+export { isAddress, withRecipient };
+export type { Recipients };
 
 export const WEEK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 type WeekDay = typeof WEEK_DAYS[number];
@@ -134,50 +138,8 @@ export function dayWords(payload: CoworkPayload | CoworkTriggerPayload, t: Trans
     return t('cowork_home.confirm.once_on', 'Once, {date}', { date: first.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) });
 }
 
-const BREAKS = ' \t\n\r,;:()<>"';
-const ENDINGS = '.!?';
-
-/** The words of a text, cut at blanks and brackets, without the full stop a sentence ends on. Plain string walking. */
-function wordsOf(text: string): string[] {
-    const out: string[] = [];
-    let word = '';
-    for (const ch of text + ' ') {
-        if (!BREAKS.includes(ch)) { word += ch; continue; }
-        while (word && ENDINGS.includes(word.charAt(word.length - 1))) word = word.slice(0, -1);
-        if (word) out.push(word);
-        word = '';
-    }
-    return out;
-}
-
-/** An e-mail address, by plain string checks (never a pattern on what a person typed): one @, a dotted host, no blanks. */
-export function isAddress(value: string): boolean {
-    const text = value.trim();
-    if (!text || text.length > 320 || wordsOf(text)[0] !== text) return false;
-    const at = text.indexOf('@');
-    if (at <= 0 || at !== text.lastIndexOf('@')) return false;
-    const host = text.slice(at + 1);
-    const dot = host.lastIndexOf('.');
-    return dot > 0 && dot < host.length - 1 && !host.includes('..');
-}
-
-/** Who a task sends to: its owner ("Me"), and the addresses of other people. */
-export interface Recipients { me: boolean; others: string[] }
-
-const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
-
-/** With one more address; the same list when it is there already or is no address. */
-export function withRecipient(to: Recipients, address: string): Recipients {
-    const next = address.trim();
-    if (!isAddress(next) || to.others.some((o) => sameAddress(o, next))) return to;
-    return { ...to, others: [...to.others, next] };
-}
-
 /** Without one address. */
 export const withoutRecipient = (to: Recipients, address: string): Recipients => ({ ...to, others: to.others.filter((o) => !sameAddress(o, address)) });
-
-/** What a task's set-up says it sends to: "me", then the addresses. */
-const sendsToList = (to: Recipients): string[] => [...(to.me ? ['me'] : []), ...to.others];
 
 /** The part of an app's name a person writes in a sentence: "Fireflies.ai" → "fireflies", "Google Calendar" → "google calendar". */
 function spokenName(label: string): string {

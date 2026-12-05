@@ -429,6 +429,7 @@ jobs:
               - 'agent-hub/src/components/cowork/{coworkGoalModel,coworkOverviewModel,coworkProposalModel,coworkStepTitle,coworkTaskStatus,coworkWiringModel}.ts'
               - 'agent-hub/src/components/cowork/CoworkProposalDetails.tsx'
               - 'agent-hub/src/components/cowork/task/{coworkRunModel,coworkTaskModel,coworkTaskSendsModel}.ts'
+              - 'agent-hub/src/components/cowork/coworkRecipients.ts'
               # agent-hub files the flow editor's and expr's lockstep tests
               # require(), and what those require in turn (serverClosure.test.ts)
               - 'agent-hub/src/components/automation/Builder/{applyAddNode,notificationDefaults}.{js,ts}'

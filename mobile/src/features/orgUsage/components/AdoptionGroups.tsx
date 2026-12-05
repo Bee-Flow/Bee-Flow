@@ -8,51 +8,16 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useTranslation, type TranslateFn } from '@/core/i18n';
+import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { Group, ListRow, NoteRow, ProgressBar, Text } from '@/shared/ui';
 
+import { groupLines, type GroupLine } from '../mirror/groupLines';
 import type { AdoptionGroups } from '../model/adoptionTypes';
 import { areaLabel } from '../model/areas';
 import { fInt, fMoney } from '../model/format';
 
-interface GroupLine {
-    key: string;
-    name: string;
-    sub: string;
-    members: number;
-    aiActive: number | null;
-    adoptionRate: number | null;
-    makers: number | null;
-    cost: number | null;
-    topArea: string | null;
-}
-
-function sourceLabel(source: string, t: TranslateFn): string {
-    if (source === 'entra') return t('adoption.groups_src_entra', 'Entra ID');
-    if (source === 'nextcloud') return t('adoption.groups_src_nextcloud', 'Nextcloud');
-    return t('adoption.groups_src_local', 'Bee Flow');
-}
-
-export function groupLines(data: AdoptionGroups, t: TranslateFn): GroupLine[] {
-    const lines: GroupLine[] = data.groups.map((g) => ({
-        key: g.id, name: g.name, sub: sourceLabel(g.source, t), members: g.members, aiActive: g.aiActive,
-        adoptionRate: g.adoptionRate, makers: g.makers, cost: g.cost, topArea: g.topArea,
-    }));
-    const f = data.folded;
-    if (f) {
-        lines.push({
-            key: '__folded',
-            name: t('adoption.groups_folded', 'Other groups ({n})', { n: f.count }),
-            // A merged set that is itself under five people shows its size only.
-            sub: f.aiActive == null
-                ? t('adoption.groups_folded_withheld', 'fewer than 5 members in total · figures withheld')
-                : t('adoption.groups_folded_sub', 'fewer than 5 members each'),
-            members: f.members, aiActive: f.aiActive, adoptionRate: f.adoptionRate, makers: f.makers, cost: f.cost, topArea: f.topArea,
-        });
-    }
-    return lines;
-}
+export { groupLines };
 
 function GroupRow({ line, currency }: { line: GroupLine; currency: string }) {
     const t = useTranslation();
