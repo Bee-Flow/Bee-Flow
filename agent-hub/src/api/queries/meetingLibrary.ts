@@ -126,3 +126,12 @@ export function useNewestMeetingsQuery(enabled: boolean) {
         retry: false,
     });
 }
+
+/**
+ * Every meeting this person may read, when one request holds them all; null while that is unknown, and when there
+ * are more than the request holds (then nothing can be said about a meeting that is not among the newest).
+ */
+export function useWholeMeetingList(enabled: boolean) {
+    const { data } = useNewestMeetingsQuery(enabled);
+    return data && data.length < MENU_LIST_SIZE ? data : null;
+}

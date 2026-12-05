@@ -3,15 +3,16 @@
 // webpage, a meeting): a click opens it, a place that holds many things opens their list beside the row, and the
 // row's own menu (⋯, or a right-click) moves it to another part of the menu, up or down, or takes it out. On the
 // rail of the shut menu the same rows are icons.
-import { AppWindow, ArrowDown, ArrowUp, Bot, ChevronRight, ClipboardList, FolderOpen, FolderPlus, Globe, HeartOff, Mic, Pencil, PinOff, Plus, Trash2, type LucideIcon } from 'lucide-react';
+import { AppWindow, ArrowDown, ArrowUp, Bot, ChevronRight, ClipboardList, CodeXml, CornerDownRight, FolderOpen, FolderPlus, Globe, HeartOff, Mic, Pencil, PinOff, Plus, Shield, Trash2, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { projectIcon } from '@/components/projects/workspace/projectVisuals';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { Menu, useRowContextMenu, type MenuItem } from '@/ui/Menu';
 import { focusPageHeading } from '@/ui/SkipLink';
 import { DEFAULT_AGENT_EMOJI, isImageAvatar, pickAgentAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
-import { PINNED, TOP, type Where } from './menuLayout';
-import { leafOfDrawn, type DrawnGroup, type DrawnLeaf, type ThingKind } from './menuView';
+import { PINNED, SUBMENU, isSubMenu, type Where } from './menuLayout';
+import { leafOfDrawn, type DrawnGroup, type DrawnLeaf } from './menuView';
+import { whereOptions } from './menuWhere';
 import PlaceListPanel from './PlaceListPanel';
 import RailTooltip from './RailTooltip';
 import { SectionHeading, useFold } from './SectionHeading';
@@ -30,7 +31,8 @@ export interface OwnRowsContext {
     onNavigate: (page: string) => void;
 }
 
-const THING_ICON: Readonly<Record<ThingKind, LucideIcon>> = { app: AppWindow, form: ClipboardList, webpage: Globe, meeting: Mic };
+/** The icon of a kind, for an item that brings none of its own. */
+const KIND_ICON: Readonly<Partial<Record<DrawnLeaf['kind'], LucideIcon>>> = { app: AppWindow, form: ClipboardList, webpage: Globe, meeting: Mic, studio: CodeXml, admin: Shield };
 
 function AgentGlyph({ agent, size }: { agent: SidebarAgent; size: string }) {
     const av = pickAgentAvatar(agent);
@@ -45,15 +47,20 @@ function AgentGlyph({ agent, size }: { agent: SidebarAgent; size: string }) {
 function Glyph({ leaf, rail }: { leaf: DrawnLeaf; rail: boolean }) {
     if (leaf.project) return <span aria-hidden="true" className={`${rail ? 'text-[17px]' : 'w-[18px] text-[13px]'} shrink-0 text-center leading-none`}>{projectIcon(leaf.project.icon)}</span>;
     if (leaf.agent) return <AgentGlyph agent={leaf.agent} size={rail ? 'size-6' : 'size-[18px]'} />;
-    const Icon = leaf.place?.Icon ?? THING_ICON[leaf.kind as ThingKind];
+    const Icon = leaf.place?.Icon ?? leaf.Icon ?? KIND_ICON[leaf.kind] ?? FolderOpen;
     if (rail) return <Icon className="size-5" strokeWidth={1.75} aria-hidden="true" />;
     return <Icon className={`size-[18px] shrink-0 ${leaf.active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={1.75} aria-hidden="true" />;
 }
 
-/** What the row is, said after its name for a screen reader and shown as a quiet icon at its end (a project, an agent). */
-function kindOf(t: TranslateFn, leaf: DrawnLeaf): { label: string; icon: LucideIcon } | null {
+/**
+ * What the row is, said after its name for a screen reader and shown as a quiet icon at its end: a project, an
+ * agent, and a section of Studio or an admin page, which can wear the name of a place (`named`: the rail says it too).
+ */
+function kindOf(t: TranslateFn, leaf: DrawnLeaf): { label: string; icon: LucideIcon; named?: boolean } | null {
     if (leaf.kind === 'project') return { label: t('shell.pinned_kind_project', 'Project'), icon: FolderOpen };
     if (leaf.kind === 'agent') return { label: t('shell.pinned_kind_agent', 'Agent'), icon: Bot };
+    if (leaf.kind === 'studio') return { label: t('studio.sidebar_link', 'Studio'), icon: CodeXml, named: true };
+    if (leaf.kind === 'admin') return { label: t('admin_shell.search_where', 'Admin'), icon: Shield, named: true };
     return null;
 }
 
@@ -71,10 +78,9 @@ function leafMenuItems({ t, own }: OwnRowsContext, leaf: DrawnLeaf, index: numbe
         id, label, group: showIn, checked: leaf.where === where, onSelect: () => { if (leaf.where !== where) own.keep(stored, where); },
     });
     return [
-        to('in-top', t('own_menu.in_menu', 'The menu'), TOP),
-        to('in-pinned', t('shell.pinned', 'Pinned'), PINNED),
-        ...own.layout.groups.map((group) => to(`in-${group.id}`, group.label, group.id)),
+        ...whereOptions(t, own.layout).map((option) => to(`in-${option.where}`, option.label, option.where)),
         { id: 'in-new', label: t('own_menu.new_category', 'New category…'), icon: FolderPlus, group: showIn, onSelect: () => own.setNaming({ mode: 'new', leaf: stored }) },
+        ...(isSubMenu(stored) ? [] : [{ id: 'in-new-menu', label: t('own_menu.new_submenu', 'New submenu…'), icon: CornerDownRight, group: showIn, onSelect: () => own.setNaming({ mode: 'new-menu', where: leaf.where, leaf: stored }) }]),
         { id: 'up', label: t('own_menu.move_up', 'Move up'), icon: ArrowUp, group: arrange, disabled: index === 0, onSelect: () => own.shift(leaf, -1) },
         { id: 'down', label: t('own_menu.move_down', 'Move down'), icon: ArrowDown, group: arrange, disabled: index >= count - 1, onSelect: () => own.shift(leaf, 1) },
         { id: 'remove', ...removeItem(t, leaf), group: arrange, onSelect: () => own.remove(leaf) },
@@ -135,7 +141,7 @@ function OwnRailItem({ ctx, leaf }: Pick<OwnRowProps, 'ctx' | 'leaf'>) {
             <button {...row.button} aria-label={kind ? `${leaf.label}, ${kind.label}` : leaf.label} data-testid={rowTestId(leaf)}
                 className={`${RAIL_ITEM} ${row.lit ? RAIL_ITEM_ACTIVE : RAIL_ITEM_IDLE}`}>
                 <Glyph leaf={leaf} rail />
-                {!row.listOpen && <RailTooltip label={leaf.label} />}
+                {!row.listOpen && <RailTooltip label={kind?.named ? `${leaf.label} · ${kind.label}` : leaf.label} />}
             </button>
             {row.panel}
         </>
@@ -165,6 +171,8 @@ function restMark(hasList: boolean, kind: { icon: LucideIcon } | null): { Icon: 
 }
 
 function OwnRow({ ctx, leaf, index, count, isOpen = true }: OwnRowProps) {
+    // The rail has no room for a name to fold under: what is in a submenu stands there as icons.
+    if (leaf.kind === SUBMENU) return isOpen ? <OwnSubMenuRow ctx={ctx} leaf={leaf} index={index} count={count} /> : <OwnRowList ctx={ctx} leaves={leaf.children ?? []} isOpen={false} />;
     if (!isOpen) return <OwnRailItem ctx={ctx} leaf={leaf} />;
     return <OwnOpenRow ctx={ctx} leaf={leaf} index={index} count={count} />;
 }
@@ -199,6 +207,70 @@ function OwnOpenRow({ ctx, leaf, index, count }: OwnRowProps) {
 }
 
 /** A run of rows: what is kept directly in the menu, or under Pinned. */
+/** The invitation in a category or a submenu that holds nothing yet. */
+function AddHere({ ctx, where }: { ctx: OwnRowsContext; where: Where }) {
+    return (
+        <button type="button" onClick={() => ctx.own.setAdding(where)} data-testid={`sidebar-category-add-${where}`}
+            className={`${ROW} ${ROW_IDLE} text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]`}>
+            <Plus className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            {ctx.t('own_menu.category_empty', 'Add something')}
+        </button>
+    );
+}
+
+/** The menu of a submenu's own row: add to it, rename it, show it in another part of the menu, move it, delete it. */
+function subMenuItems({ t, own }: OwnRowsContext, leaf: DrawnLeaf, index: number, count: number): MenuItem[] {
+    const showIn = t('own_menu.show_in', 'Show in');
+    const arrange = t('own_menu.arrange', 'Arrange');
+    const stored = leafOfDrawn(leaf);
+    return [
+        { id: 'add', label: t('own_menu.add_to_submenu', 'Add to this submenu…'), icon: Plus, onSelect: () => own.setAdding(leaf.id) },
+        { id: 'rename', label: t('own_menu.rename', 'Rename…'), icon: Pencil, onSelect: () => own.setNaming({ mode: 'rename', id: leaf.id, label: leaf.label, menu: true }) },
+        // A submenu sits in a part of the menu, never in another submenu.
+        ...whereOptions(t, own.layout).filter((option) => !option.sub).map((option): MenuItem => ({
+            id: `in-${option.where}`, label: option.label, group: showIn, checked: leaf.where === option.where,
+            onSelect: () => { if (leaf.where !== option.where) own.keep(stored, option.where); },
+        })),
+        { id: 'up', label: t('own_menu.move_up', 'Move up'), icon: ArrowUp, group: arrange, disabled: index === 0, onSelect: () => own.shift(leaf, -1) },
+        { id: 'down', label: t('own_menu.move_down', 'Move down'), icon: ArrowDown, group: arrange, disabled: index >= count - 1, onSelect: () => own.shift(leaf, 1) },
+        { id: 'remove', label: t('own_menu.delete_submenu', 'Delete submenu'), icon: Trash2, title: t('own_menu.delete_submenu_hint', 'What is in it stays in the menu.'), group: arrange, onSelect: () => own.remove(leaf) },
+    ];
+}
+
+/** A submenu: a row with a name that folds open over its own items, one level deep. */
+function OwnSubMenuRow({ ctx, leaf, index, count }: OwnRowProps) {
+    const [open, toggle] = useFold(`menu_sub_${leaf.id}`);
+    const items = subMenuItems(ctx, leaf, index, count);
+    const context = useRowContextMenu(items);
+    const children = leaf.children ?? [];
+    const listId = `sidebar-sub-${leaf.id}`;
+    // Folded over the page on screen: the row itself says where you are.
+    const lit = !open && children.some((child) => child.active);
+    return (
+        <>
+            <div
+                className={`group ${ROW} ${lit ? ROW_ACTIVE : ROW_IDLE} pr-1 has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-offset-[-2px] has-[>button:focus-visible]:outline-[var(--ui-focus)]`}
+                data-testid={`menu-sub-${leaf.id}`} data-menu-row="" onContextMenu={context.onContextMenu}
+            >
+                <button type="button" onClick={toggle} aria-expanded={open} aria-controls={listId} data-testid={`menu-sub-${leaf.id}-toggle`}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
+                    <ChevronRight className={`size-[18px] shrink-0 text-[var(--ui-text-muted)] transition-transform ${open ? 'rotate-90' : ''}`} strokeWidth={1.75} aria-hidden="true" />
+                    <span className="truncate">{leaf.label}</span>
+                </button>
+                <RowEnd id={`${leaf.kind}-${leaf.id}`} rest={null}
+                    menu={<Menu items={items} size="sm" label={ctx.t('own_menu.row_menu', 'Options for {name}', { name: leaf.label })} />} />
+                {context.menu}
+            </div>
+            {open && (
+                <div id={listId} role="group" aria-label={leaf.label} className="ml-[19px] space-y-px border-l border-[var(--ui-border)] pl-1.5">
+                    <OwnRowList ctx={ctx} leaves={children} />
+                    {children.length === 0 && <AddHere ctx={ctx} where={leaf.id} />}
+                </div>
+            )}
+        </>
+    );
+}
+
 export function OwnRowList({ ctx, leaves, isOpen = true }: { ctx: OwnRowsContext; leaves: readonly DrawnLeaf[]; isOpen?: boolean }) {
     return <>{leaves.map((leaf, index) => <OwnRow key={leaf.key} ctx={ctx} leaf={leaf} index={index} count={leaves.length} isOpen={isOpen} />)}</>;
 }
@@ -206,6 +278,7 @@ export function OwnRowList({ ctx, leaves, isOpen = true }: { ctx: OwnRowsContext
 function groupMenuItems({ t, own }: OwnRowsContext, group: DrawnGroup, index: number, count: number): MenuItem[] {
     return [
         { id: 'add', label: t('own_menu.add_here', 'Add to this category…'), icon: Plus, onSelect: () => own.setAdding(group.id) },
+        { id: 'new-menu', label: t('own_menu.new_submenu', 'New submenu…'), icon: CornerDownRight, onSelect: () => own.setNaming({ mode: 'new-menu', where: group.id }) },
         { id: 'rename', label: t('own_menu.rename', 'Rename…'), icon: Pencil, onSelect: () => own.setNaming({ mode: 'rename', id: group.id, label: group.label }) },
         { id: 'up', label: t('own_menu.move_up', 'Move up'), icon: ArrowUp, disabled: index === 0, onSelect: () => own.shiftGroup(group.id, -1) },
         { id: 'down', label: t('own_menu.move_down', 'Move down'), icon: ArrowDown, disabled: index >= count - 1, onSelect: () => own.shiftGroup(group.id, 1) },
@@ -214,7 +287,7 @@ function groupMenuItems({ t, own }: OwnRowsContext, group: DrawnGroup, index: nu
 }
 
 function OwnSection({ ctx, group, index, count }: { ctx: OwnRowsContext; group: DrawnGroup; index: number; count: number }) {
-    const { t, own } = ctx;
+    const { t } = ctx;
     const [open, toggle] = useFold(`menu_group_${group.id}`);
     const listId = `sidebar-own-${group.id}`;
     return (
@@ -224,13 +297,7 @@ function OwnSection({ ctx, group, index, count }: { ctx: OwnRowsContext; group: 
             {open && (
                 <div id={listId} className="space-y-px">
                     <OwnRowList ctx={ctx} leaves={group.items} />
-                    {group.items.length === 0 && (
-                        <button type="button" onClick={() => own.setAdding(group.id)} data-testid={`sidebar-category-add-${group.id}`}
-                            className={`${ROW} ${ROW_IDLE} text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]`}>
-                            <Plus className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                            {t('own_menu.category_empty', 'Add something')}
-                        </button>
-                    )}
+                    {group.items.length === 0 && <AddHere ctx={ctx} where={group.id} />}
                 </div>
             )}
         </section>

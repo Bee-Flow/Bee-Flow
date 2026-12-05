@@ -203,6 +203,33 @@ test("a person's own menu is stored per person: every item once, a category with
     }
 });
 
+test("a person's own menu holds submenus one level deep, and sections of Studio and admin pages", async () => {
+    const hours = { kind: 'app', id: 'a1', label: 'Hours' };
+    const clients = { kind: 'menu', id: 'm1', label: 'Clients', items: [hours, { kind: 'studio', id: 'agents', label: 'Agents' }, hours] };
+    const res = await post({ menuLayout: {
+        top: [clients, { kind: 'admin', id: 'people', label: 'People' }],
+        pinned: [hours],
+        groups: [{ id: 'g1', label: 'Handy', items: [{ kind: 'menu', id: 'm2', label: 'Later', items: [] }] }],
+    } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(written('menu_layout_user_u1').value, {
+        top: [{ ...clients, items: [hours, { kind: 'studio', id: 'agents', label: 'Agents' }] }, { kind: 'admin', id: 'people', label: 'People' }],
+        pinned: [],
+        groups: [{ id: 'g1', label: 'Handy', items: [{ kind: 'menu', id: 'm2', label: 'Later', items: [] }] }],
+    });
+    for (const bad of [
+        // A submenu in a submenu, a submenu without a name, an item that holds items.
+        { top: [{ kind: 'menu', id: 'm1', label: 'Clients', items: [{ kind: 'menu', id: 'm2', label: 'Deeper', items: [] }] }], pinned: [], groups: [] },
+        { top: [{ kind: 'menu', id: 'm1', label: ' ', items: [] }], pinned: [], groups: [] },
+        { top: [{ kind: 'app', id: 'a1', items: [] }], pinned: [], groups: [] },
+    ]) {
+        touched.length = 0;
+        const refused = await post({ menuLayout: bad });
+        assert.strictEqual(refused.statusCode, 400);
+        assert.deepStrictEqual(touched, []);
+    }
+});
+
 test('sensitive opt-in is refused with 403 when the organisation does not allow it', async () => {
     const res = await post({ memorySensitiveOptIn: true });
     assert.strictEqual(res.statusCode, 403);

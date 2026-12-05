@@ -27,7 +27,8 @@ export const menuSources = (over: Partial<MenuSources> = {}): MenuSources => ({
     pinnedProjectIds: ['p1'],
     agents: [{ id: 'ag1', name: 'Helper' }, { id: 'ag2', name: 'Writer' }],
     favorites: ['ag1'],
-    lists: { apps: [{ id: 'a1', name: 'Hours', description: 'Log your hours' }, { id: 'a2', name: 'Leave' }], forms: [{ id: 'f1', title: 'Expenses' }], webpages: null },
+    lists: { apps: [{ id: 'a1', name: 'Hours', description: 'Log your hours' }, { id: 'a2', name: 'Leave' }], forms: [{ id: 'f1', title: 'Expenses' }], webpages: null, meetings: null },
+    links: { studio: [], admin: [] },
     ...over,
 });
 
@@ -47,13 +48,15 @@ export function fakeOwnMenu(layout: Partial<MenuLayout> = {}, sources: MenuSourc
         remove: vi.fn(),
         shift: vi.fn(),
         addGroup: vi.fn(() => 'g9'),
-        renameGroup: vi.fn(),
+        addSubMenu: vi.fn(() => 'm9'),
+        rename: vi.fn(),
         removeGroup: vi.fn(),
         shiftGroup: vi.fn(),
         naming: null,
         setNaming: vi.fn(),
         adding: null,
         setAdding: vi.fn(),
+        wantsAdminPages: false,
         ...over,
     };
 }

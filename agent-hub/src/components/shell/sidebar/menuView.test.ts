@@ -14,7 +14,7 @@ const launch = { id: 'p1', name: 'Launch' } as Project;
 const audit = { id: 'p2', name: 'Audit' } as Project;
 const sources = (over: Partial<MenuSources> = {}): MenuSources => ({
     places: PLACES, showProjects: true, projects: [launch, audit], pinnedProjectIds: ['p1'], agents: [{ id: 'ag1', name: 'Helper' }], favorites: ['ag1'],
-    lists: { apps: [{ id: 'a1', name: 'Hours' }], forms: null, webpages: null }, ...over,
+    lists: { apps: [{ id: 'a1', name: 'Hours' }], forms: null, webpages: null, meetings: null }, links: { studio: [], admin: [] }, ...over,
 });
 const NOWHERE: MenuScreen = { activeMore: null, pathname: '/app', activeProjectId: null, activeAgentId: null };
 const labels = (leaves: Array<{ label: string }>) => leaves.map((leaf) => leaf.label);
@@ -53,7 +53,14 @@ describe('menuView', () => {
         expect(menuView(kept, sources(), NOWHERE).top).toEqual([]);
     });
 
-    it('draws a thing with the name it was kept with while its list has not answered, and a meeting always', () => {
+    it('does not draw a meeting this person can no longer read', () => {
+        const kept = layout({ top: [{ kind: 'meeting', id: 'm1', label: 'Board meeting' }, { kind: 'meeting', id: 'm2', label: 'Stand-up' }] });
+        const meetings = [{ id: 'm2', title: 'Daily stand-up' }];
+        const view = menuView(kept, sources({ lists: { apps: null, forms: null, webpages: null, meetings } }), NOWHERE);
+        expect(labels(view.top)).toEqual(['Daily stand-up']);
+    });
+
+    it('draws a thing with the name it was kept with while its list has not answered', () => {
         const kept = layout({ pinned: [{ kind: 'form', id: 'f1', label: 'Leave request' }, { kind: 'meeting', id: 'm1', label: 'Board meeting' }, { kind: 'form', id: 'f2' }] });
         const view = menuView(kept, sources({ pinnedProjectIds: [], favorites: [] }), NOWHERE);
         expect(labels(view.pinned)).toEqual(['Leave request', 'Board meeting']);
@@ -82,5 +89,48 @@ describe('menuView', () => {
         expect(leafOfDrawn(view.top[0])).toEqual({ kind: 'place', id: 'tasks' });
         expect(leafOfDrawn(view.pinned[0])).toEqual({ kind: 'project', id: 'p1', label: 'Launch' });
         expect(view.top[0].where).toBe(TOP);
+    });
+});
+
+describe('menuView: submenus', () => {
+    const clients = { kind: 'menu' as const, id: 'm1', label: 'Clients', items: [{ kind: 'app' as const, id: 'a1' }, { kind: 'app' as const, id: 'gone', label: 'Unpublished' }, { kind: 'project' as const, id: 'p1' }] };
+
+    it('draws a submenu where it is, with what this person can still open under it', () => {
+        const view = menuView(layout({ top: [clients, { kind: 'place', id: 'tasks' }] }), sources(), NOWHERE);
+        expect(view.top.map((leaf) => [leaf.kind, leaf.label, leaf.where])).toEqual([['menu', 'Clients', TOP], ['place', 'Tasks', TOP]]);
+        expect(view.top[0].children?.map((leaf) => [leaf.label, leaf.where])).toEqual([['Hours', 'm1'], ['Launch', 'm1']]);
+        // The pinned project is placed in the submenu, so not under Pinned as well.
+        expect(labels(view.pinned)).toEqual(['Helper']);
+    });
+
+    it('lights the item on screen inside it', () => {
+        const view = menuView(layout({ top: [clients] }), sources(), { ...NOWHERE, pathname: '/app/apps/a1' });
+        expect(view.top[0].active).toBe(false);
+        expect(view.top[0].children?.map((leaf) => leaf.active)).toEqual([true, false]);
+        expect(view.ownPlaceLit).toBe(true);
+    });
+
+    it('is stored by its id: the layout holds what is in it', () => {
+        const view = menuView(layout({ top: [clients] }), sources(), NOWHERE);
+        expect(leafOfDrawn(view.top[0])).toEqual({ kind: 'menu', id: 'm1', label: 'Clients', items: [] });
+    });
+});
+
+describe('menuView: sections of Studio and admin pages', () => {
+    const kept = layout({ top: [{ kind: 'studio', id: 'agents', label: 'Agents (old name)' }, { kind: 'studio', id: 'skills', label: 'Skills' }, { kind: 'admin', id: 'people', label: 'People' }] });
+    const studio = [{ id: 'agents', label: 'Agents', page: 'studio/agents' }];
+
+    it('draws only what this person may open, by its name of now', () => {
+        const view = menuView(kept, sources({ links: { studio, admin: [{ id: 'people', label: 'Users', page: 'admin/people' }] } }), NOWHERE);
+        expect(view.top.map((leaf) => [leaf.kind, leaf.label, leaf.page])).toEqual([['studio', 'Agents', 'studio/agents'], ['admin', 'Users', 'admin/people']]);
+    });
+
+    it('draws nothing of Studio or the dashboard for someone without them', () => {
+        expect(menuView(kept, sources({ links: { studio: [], admin: [] } }), NOWHERE).top).toEqual([]);
+    });
+
+    it('wears the name it was kept with while the admin pages have not been read', () => {
+        const view = menuView(kept, sources({ links: { studio, admin: null } }), NOWHERE);
+        expect(view.top.map((leaf) => [leaf.label, leaf.page])).toEqual([['Agents', 'studio/agents'], ['People', 'admin/people']]);
     });
 });

@@ -106,6 +106,66 @@ describe('Add to your menu', () => {
     });
 });
 
+describe('Add to your menu: submenus, Studio and the admin dashboard', () => {
+    const CLIENTS = { kind: 'menu' as const, id: 'm1', label: 'Clients', items: [] };
+    const LINKS = { studio: [{ id: 'agents', label: 'Agents builder', page: 'studio/agents' }], admin: [{ id: 'people', label: 'People', page: 'admin/people' }] };
+
+    it('offers the sections of Studio and the admin pages this person may open', async () => {
+        const own = renderDialogs(fakeOwnMenu({}, menuSources({ links: LINKS }), { adding: TOP }));
+        expect(offered('Studio')).toEqual(['Agents builder']);
+        expect(offered('Admin')).toEqual(['People']);
+        await userEvent.click(screen.getByTestId('own-menu-add-admin-people'));
+        expect(own.keep).toHaveBeenCalledWith({ kind: 'admin', id: 'people', label: 'People' }, TOP);
+    });
+
+    it('offers nothing of Studio or the dashboard to someone without them', () => {
+        renderDialogs(fakeOwnMenu({}, menuSources(), { adding: TOP }));
+        expect(screen.queryByRole('region', { name: 'Studio' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Admin' })).toBeNull();
+    });
+
+    it('adds into a submenu, named with the part it is in', async () => {
+        const own = renderDialogs(fakeOwnMenu({ groups: [{ id: 'g1', label: 'Handy', items: [CLIENTS] }] }, menuSources(), { adding: 'm1' }));
+        expect(within(screen.getByTestId('own-menu-target')).getAllByRole('option').map((option) => option.textContent)).toEqual(['The menu', 'Pinned', 'Handy', 'Handy › Clients']);
+        expect(screen.getByTestId('own-menu-target')).toHaveValue('m1');
+        await userEvent.click(screen.getByTestId('own-menu-add-app-a1'));
+        expect(own.keep).toHaveBeenCalledWith({ kind: 'app', id: 'a1', label: 'Hours' }, 'm1');
+    });
+
+    it('asks a name for a new submenu in the part that is chosen', async () => {
+        const own = renderDialogs(fakeOwnMenu({ groups: [HANDY] }, menuSources(), { adding: 'g1' }));
+        await userEvent.click(screen.getByTestId('own-menu-new-submenu'));
+        expect(own.setNaming).toHaveBeenCalledWith({ mode: 'new-menu', where: 'g1' });
+    });
+
+    it('lists every place of More, however many', () => {
+        renderDialogs(fakeOwnMenu({}, menuSources(), { adding: TOP }));
+        expect(within(section('Places')).queryByText(/more\. Type a name/)).toBeNull();
+    });
+});
+
+describe('the name of a submenu', () => {
+    it('makes the submenu where it was asked, with the item it was asked for, and adds into it next', async () => {
+        const leaf = { kind: 'place' as const, id: 'tasks' };
+        const own = renderDialogs(fakeOwnMenu({}, menuSources(), { adding: TOP, naming: { mode: 'new-menu', where: 'g1', leaf } }));
+        expect(screen.getByRole('dialog', { name: 'New submenu' })).toBeInTheDocument();
+        await userEvent.type(screen.getByRole('textbox', { name: 'Name of the submenu' }), 'Clients{Enter}');
+        expect(own.addSubMenu).toHaveBeenCalledWith('Clients', 'g1', leaf);
+        expect(own.setAdding).toHaveBeenCalledWith('m9');
+        expect(own.addGroup).not.toHaveBeenCalled();
+    });
+
+    it('gives a submenu another name', async () => {
+        const own = renderDialogs(fakeOwnMenu({}, menuSources(), { naming: { mode: 'rename', id: 'm1', label: 'Clients', menu: true } }));
+        expect(screen.getByRole('dialog', { name: 'Rename submenu' })).toBeInTheDocument();
+        const name = screen.getByTestId('own-menu-category-name');
+        await userEvent.clear(name);
+        await userEvent.type(name, 'Customers');
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(own.rename).toHaveBeenCalledWith('m1', 'Customers');
+    });
+});
+
 describe('the name of a category', () => {
     it('makes a new category with the item it was asked for', async () => {
         const leaf = { kind: 'project' as const, id: 'p1', label: 'Launch' };
@@ -135,7 +195,7 @@ describe('the name of a category', () => {
         await userEvent.clear(name);
         await userEvent.type(name, 'Daily');
         await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-        expect(own.renameGroup).toHaveBeenCalledWith('g1', 'Daily');
+        expect(own.rename).toHaveBeenCalledWith('g1', 'Daily');
         expect(own.addGroup).not.toHaveBeenCalled();
     });
 });

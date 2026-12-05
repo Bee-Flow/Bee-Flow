@@ -84,7 +84,7 @@ describe('PlaceListPanel', () => {
     });
 
     it('says when the place holds nothing yet', () => {
-        renderPanel({ lists: { apps: [], forms: null, webpages: null } });
+        renderPanel({ lists: { apps: [], forms: null, webpages: null, meetings: null } });
         expect(screen.getByRole('status')).toHaveTextContent('Nothing here yet.');
     });
 

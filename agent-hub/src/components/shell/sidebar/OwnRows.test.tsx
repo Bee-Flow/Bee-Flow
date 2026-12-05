@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import { PINNED, TOP } from './menuLayout';
-import { fakeOwnMenu, rowsContext } from './ownMenu.fixture';
+import { fakeOwnMenu, menuSources, rowsContext } from './ownMenu.fixture';
 import { OwnRowList, ownSections } from './OwnRows';
 import type { OwnRowsContext } from './OwnRows';
 
@@ -156,5 +156,96 @@ describe('a category of the menu', () => {
         await open();
         await userEvent.click(screen.getByRole('menuitem', { name: 'Delete category' }));
         expect(ctx.own.removeGroup).toHaveBeenCalledWith('g1');
+    });
+});
+
+describe('a submenu of the menu', () => {
+    const CLIENTS = { kind: 'menu' as const, id: 'm1', label: 'Clients', items: [{ kind: 'app' as const, id: 'a1' }, { kind: 'place' as const, id: 'tasks' }] };
+
+    it('folds open over its own items, and shut again', async () => {
+        const ctx = rowsContext(fakeOwnMenu({ top: [CLIENTS] }));
+        renderTop(ctx);
+        const toggle = screen.getByRole('button', { name: 'Clients' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        const inside = screen.getByRole('group', { name: 'Clients' });
+        expect(within(inside).getByTestId('menu-app-a1-open')).toHaveTextContent('Hours');
+        await userEvent.click(within(inside).getByTestId('nav-tasks'));
+        expect(ctx.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'tasks', where: 'm1' }));
+        await userEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByTestId('nav-tasks')).toBeNull();
+        await userEvent.click(toggle);
+    });
+
+    it('invites to add something while it is empty', async () => {
+        const ctx = rowsContext(fakeOwnMenu({ top: [{ ...CLIENTS, items: [] }] }));
+        renderTop(ctx);
+        await userEvent.click(screen.getByTestId('sidebar-category-add-m1'));
+        expect(ctx.own.setAdding).toHaveBeenCalledWith('m1');
+    });
+
+    it('is added to, renamed, shown in another part and deleted from its own menu', async () => {
+        const ctx = rowsContext(fakeOwnMenu({ top: [CLIENTS], groups: [HANDY] }));
+        renderTop(ctx);
+        const open = () => openRowMenu('menu-m1');
+        await open();
+        // A part of the menu, never another submenu.
+        expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['The menu', 'Pinned', 'Handy']);
+        await userEvent.click(screen.getByRole('menuitemradio', { name: 'Handy' }));
+        expect(ctx.own.keep).toHaveBeenCalledWith({ kind: 'menu', id: 'm1', label: 'Clients', items: [] }, 'g1');
+        await open();
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Add to this submenu…' }));
+        expect(ctx.own.setAdding).toHaveBeenCalledWith('m1');
+        await open();
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+        expect(ctx.own.setNaming).toHaveBeenCalledWith({ mode: 'rename', id: 'm1', label: 'Clients', menu: true });
+        await open();
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Delete submenu' }));
+        expect(ctx.own.remove).toHaveBeenCalledWith(expect.objectContaining({ kind: 'menu', id: 'm1' }));
+    });
+
+    it('is a part an item can be shown in, and one can be made around an item', async () => {
+        const ctx = rowsContext(fakeOwnMenu({ top: [CLIENTS, { kind: 'place', id: 'meetings' }] }));
+        renderTop(ctx);
+        await openRowMenu('place-meetings');
+        await userEvent.click(screen.getByRole('menuitemradio', { name: 'The menu › Clients' }));
+        expect(ctx.own.keep).toHaveBeenCalledWith({ kind: 'place', id: 'meetings' }, 'm1');
+        await openRowMenu('place-meetings');
+        await userEvent.click(screen.getByRole('menuitem', { name: 'New submenu…' }));
+        expect(ctx.own.setNaming).toHaveBeenCalledWith({ mode: 'new-menu', where: 'top', leaf: { kind: 'place', id: 'meetings' } });
+    });
+
+    it('is made in a category from the menu of its heading', async () => {
+        const ctx = rowsContext(fakeOwnMenu({ groups: [HANDY] }));
+        renderSections(ctx);
+        await userEvent.click(screen.getByRole('button', { name: 'Options for Handy' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'New submenu…' }));
+        expect(ctx.own.setNaming).toHaveBeenCalledWith({ mode: 'new-menu', where: 'g1' });
+    });
+
+    it('on the rail of the shut menu is the items in it, as icons', () => {
+        renderTop(rowsContext(fakeOwnMenu({ top: [CLIENTS] })), false);
+        expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Hours', 'Tasks']);
+    });
+});
+
+describe('a section of Studio or an admin page in the menu', () => {
+    it('opens its page', async () => {
+        const sources = menuSources({ links: { studio: [{ id: 'agents', label: 'Agents', page: 'studio/agents' }], admin: [{ id: 'people', label: 'People', page: 'admin/people' }] } });
+        const ctx = rowsContext(fakeOwnMenu({ top: [{ kind: 'studio', id: 'agents' }, { kind: 'admin', id: 'people' }] }, sources));
+        renderTop(ctx);
+        // "Agents" is also a place: the row says which one this is.
+        expect(screen.getByTestId('menu-studio-agents-open')).toHaveAccessibleName('Agents, Studio');
+        expect(screen.getByTestId('menu-admin-people-open')).toHaveAccessibleName('People, Admin');
+        await userEvent.click(screen.getByTestId('menu-studio-agents-open'));
+        expect(ctx.onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ page: 'studio/agents' }));
+        await userEvent.click(screen.getByTestId('menu-admin-people-open'));
+        expect(ctx.onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ page: 'admin/people' }));
+    });
+
+    it('is not drawn for someone who may not open it', () => {
+        renderTop(rowsContext(fakeOwnMenu({ top: [{ kind: 'studio', id: 'agents', label: 'Agents' }, { kind: 'admin', id: 'people', label: 'People' }] })));
+        expect(screen.queryByText('Agents')).toBeNull();
+        expect(screen.queryByText('People')).toBeNull();
     });
 });

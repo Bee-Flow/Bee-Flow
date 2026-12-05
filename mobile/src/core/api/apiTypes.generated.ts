@@ -1002,7 +1002,13 @@ export interface ApiOperations {
                 id: string;
                 items: Array<{
                     id: string;
-                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting';
+                    items?: Array<{
+                        id: string;
+                        kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                        label?: string;
+                        [key: string]: unknown;
+                    }>;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
                     label?: string;
                     [key: string]: unknown;
                 }>;
@@ -1011,13 +1017,25 @@ export interface ApiOperations {
             }>;
             pinned: Array<{
                 id: string;
-                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting';
+                items?: Array<{
+                    id: string;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
                 label?: string;
                 [key: string]: unknown;
             }>;
             top: Array<{
                 id: string;
-                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting';
+                items?: Array<{
+                    id: string;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
                 label?: string;
                 [key: string]: unknown;
             }>;

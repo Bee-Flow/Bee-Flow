@@ -2,7 +2,9 @@
  * A person's own menu, part of GET/POST /ai/user-settings: what they keep
  * directly in the menu (`top`), in Pinned (`pinned`) and in the categories they
  * made (`groups`). An item is a place of More, or one thing: a project, an
- * agent, an app, a form, a webpage or a meeting. Kept per person on the
+ * agent, an app, a form, a webpage, a meeting, a section of Studio or a page
+ * of the admin dashboard. A part can also hold a submenu: a name over items
+ * of its own, one level deep. Kept per person on the
  * server, so the menu is the same in every browser; null while the person
  * never arranged anything (the client then starts from `menuPins`).
  *
@@ -17,32 +19,41 @@ import { MENU_PIN_IDS } from './menuPinsSetting.mts';
 const nodeRequire = createRequire(import.meta.url);
 const { z } = nodeRequire('../../../utils/zod.js') as typeof import('../../../utils/zod.js');
 
-const ITEM_KINDS = ['place', 'project', 'agent', 'app', 'form', 'webpage', 'meeting'] as const;
+const ITEM_KINDS = ['place', 'project', 'agent', 'app', 'form', 'webpage', 'meeting', 'studio', 'admin'] as const;
+const SUBMENU = 'menu';
 /** Generous, so nobody meets them in ordinary use; they keep one settings row small. */
 const MAX_ITEMS = 100;
 const MAX_GROUPS = 30;
 
-const item = z.object({
-    kind: z.enum(ITEM_KINDS),
-    id: z.string().trim().min(1).max(200),
+type Leaf = { kind: typeof ITEM_KINDS[number]; id: string; label?: string | undefined };
+type Entry = { kind: Leaf['kind'] | typeof SUBMENU; id: string; label?: string | undefined; items?: Leaf[] | undefined };
+type Group = { id: string; label: string; items: Entry[] };
+export type MenuLayout = { top: Entry[]; pinned: Entry[]; groups: Group[] };
+
+const keepable = (entry: { kind: string; id: string }) => entry.kind !== 'place' || MENU_PIN_IDS.some((known) => known === entry.id);
+const NOT_KEEPABLE = { error: 'menuLayout names a place that cannot be kept in the menu.' };
+
+const id = z.string().trim().min(1).max(200);
+const leaf = z.object({ kind: z.enum(ITEM_KINDS), id, label: z.string().max(200).optional() }).refine(keepable, NOT_KEEPABLE);
+/** An item, or a submenu (kind `menu`): a name and the items in it. */
+const entry = z.object({
+    kind: z.enum([...ITEM_KINDS, SUBMENU]),
+    id,
     label: z.string().max(200).optional(),
-}).refine((leaf) => leaf.kind !== 'place' || MENU_PIN_IDS.some((known) => known === leaf.id), {
-    error: 'menuLayout names a place that cannot be kept in the menu.',
+    items: z.array(leaf).max(MAX_ITEMS).optional(),
+}).refine(keepable, NOT_KEEPABLE).refine((value) => (value.kind === SUBMENU ? !!value.label?.trim() && !!value.items : value.items === undefined), {
+    error: 'A submenu needs a name and its items; anything else has no items.',
 });
-const items = z.array(item).max(MAX_ITEMS);
+const entries = z.array(entry).max(MAX_ITEMS);
 const group = z.object({
     id: z.string().trim().min(1).max(64),
     label: z.string().trim().min(1).max(60),
-    items,
+    items: entries,
 });
-
-type Item = { kind: typeof ITEM_KINDS[number]; id: string; label?: string | undefined };
-type Group = { id: string; label: string; items: Item[] };
-export type MenuLayout = { top: Item[]; pinned: Item[]; groups: Group[] };
 
 /** The schema field of POST /ai/user-settings. */
 export const menuLayoutField = {
-    menuLayout: z.object({ top: items, pinned: items, groups: z.array(group).max(MAX_GROUPS) }),
+    menuLayout: z.object({ top: entries, pinned: entries, groups: z.array(group).max(MAX_GROUPS) }),
 };
 
 /** The config key it is stored under. */
@@ -54,19 +65,16 @@ export function menuLayoutOf(value: unknown): MenuLayout | null {
     return parsed.success ? parsed.data : null;
 }
 
-/** What is stored for a validated body: every item once (its first place wins), every category once. */
+/** What is stored for a validated body: every item once (its first place wins), every category and submenu once. */
 export function menuLayoutValue(layout: MenuLayout): MenuLayout {
     const seen = new Set<string>();
-    const once = (list: Item[]) => list.filter((leaf) => {
-        const key = `${leaf.kind}:${leaf.id}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
+    const first = (key: string) => !seen.has(key) && !!seen.add(key);
+    const once = (list: Entry[]): Entry[] => list
+        .filter((item) => first(`${item.kind}:${item.id}`))
+        .map((item) => (item.items ? { ...item, items: item.items.filter((inner) => first(`${inner.kind}:${inner.id}`)) } : item));
     const top = once(layout.top);
-    const groupIds = new Set<string>();
     const groups = layout.groups
-        .filter((entry) => !groupIds.has(entry.id) && !!groupIds.add(entry.id))
-        .map((entry) => ({ ...entry, items: once(entry.items) }));
+        .filter((item) => first(`group:${item.id}`))
+        .map((item) => ({ ...item, items: once(item.items) }));
     return { top, pinned: once(layout.pinned), groups };
 }

@@ -1453,20 +1453,20 @@ No request schema.
 | `menuPins` | array of one of `"tasks"`, `"meetings"`, `"apps"`, `"forms"`, `"webpages"`, `"approvals"`, `"learning"` |  | max items 7 |
 | `menuLayout` | object |  |  |
 | `menuLayout.top` | array of object | yes | max items 100 |
-| `menuLayout.top[].kind` | one of `"place"`, `"project"`, `"agent"`, `"app"`, `"form"`, `"webpage"`, `"meeting"` | yes |  |
+| `menuLayout.top[].kind` | one of `"place"`, `"project"`, `"agent"`, `"app"`, `"form"`, `"webpage"`, `"meeting"`, `"studio"`, `"admin"`, `"menu"` | yes |  |
 | `menuLayout.top[].id` | string | yes | min length 1; max length 200 |
 | `menuLayout.top[].label` | string |  | max length 200 |
+| `menuLayout.top[].items` | array of object |  | max items 100 |
 | `menuLayout.pinned` | array of object | yes | max items 100 |
-| `menuLayout.pinned[].kind` | one of `"place"`, `"project"`, `"agent"`, `"app"`, `"form"`, `"webpage"`, `"meeting"` | yes |  |
+| `menuLayout.pinned[].kind` | one of `"place"`, `"project"`, `"agent"`, `"app"`, `"form"`, `"webpage"`, `"meeting"`, `"studio"`, `"admin"`, `"menu"` | yes |  |
 | `menuLayout.pinned[].id` | string | yes | min length 1; max length 200 |
 | `menuLayout.pinned[].label` | string |  | max length 200 |
+| `menuLayout.pinned[].items` | array of object |  | max items 100 |
 | `menuLayout.groups` | array of object | yes | max items 30 |
 | `menuLayout.groups[].id` | string | yes | min length 1; max length 64 |
 | `menuLayout.groups[].label` | string | yes | min length 1; max length 60 |
-| `menuLayout.groups[].items` | array of object | yes | max items 100 |
-| `learningProgress` | object or null |  |  |
 
-3 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
+5 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
 
 ## `voice`
 

@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { Project } from '@/api/queries/projects';
 import { projectErrorInfo } from '@/api/queries/projectErrors';
+import { useWholeMeetingList } from '@/api/queries/meetingLibrary';
 import { useProjectSidebarPins, useSetProjectSidebarPin } from '@/api/queries/projectSidebarPins';
 import type { ActivePlace, MorePlace } from '@/authedApp/morePlaces';
 import { toast } from '@/components/shared/Toast';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import {
-    PINNED, hasLeaf, leafKey, renamedGroup, shiftedGroup, shiftedLeaf, withGroup, withLeaf, withPinnedOrder, withoutGroup, withoutLeaf,
-    type MenuLayout, type MenuLeaf, type Where,
+    PINNED, SUBMENU, hasKind, hasLeaf, leafKey, renamed, shiftedGroup, shiftedLeaf, withGroup, withLeaf, withPinnedOrder, withSubMenu, withoutGroup,
+    withoutLeaf, withoutSubMenu, type MenuEntry, type MenuLayout, type MenuLeaf, type Where,
 } from './menuLayout';
 import { leafOfDrawn, menuView, type DrawnLeaf, type MenuSources, type MenuView } from './menuView';
 import type { SidebarAgent } from './sidebarConversations';
@@ -16,7 +17,9 @@ import { useMenuLayout } from './useMenuLayout';
 interface OwnMenuArgs {
     t: TranslateFn;
     places: readonly MorePlace[];
-    lists: MenuSources['lists'];
+    /** The lists the menu already holds; the meetings are read here, while one of them is kept. */
+    lists: Omit<MenuSources['lists'], 'meetings'>;
+    links: MenuSources['links'];
     showProjects: boolean;
     projects: readonly Project[];
     agents: readonly SidebarAgent[];
@@ -28,29 +31,43 @@ interface OwnMenuArgs {
     activeAgentId: string | null;
 }
 
-/** What a name is asked for: a new category (with the item that goes in it), or another name for one. */
-export type Naming = { mode: 'new'; leaf?: MenuLeaf } | { mode: 'rename'; id: string; label: string };
+type Named = Pick<MenuEntry, 'kind' | 'id'>;
+
+/**
+ * What a name is asked for: a new category or a new submenu in a part of the menu (with the item that goes in it),
+ * or another name for one of the two.
+ */
+export type Naming =
+    | { mode: 'new'; leaf?: MenuEntry }
+    | { mode: 'new-menu'; where: Where; leaf?: MenuLeaf }
+    | { mode: 'rename'; id: string; label: string; menu?: boolean };
 
 export interface OwnMenu {
     layout: MenuLayout;
     view: MenuView;
     sources: MenuSources;
-    /** In the menu now: a place or a thing by the layout, a project by its pin, an agent by its heart. */
-    isKept: (leaf: Pick<MenuLeaf, 'kind' | 'id'>) => boolean;
+    /** In the menu now: a project by its pin, an agent by its heart, anything else by the layout. */
+    isKept: (entry: Named) => boolean;
     /** Keeps the item at the end of `where` (Pinned without it); one already in the menu moves there. */
-    keep: (leaf: MenuLeaf, where?: Where) => void;
-    remove: (leaf: Pick<MenuLeaf, 'kind' | 'id'>) => void;
+    keep: (entry: MenuEntry, where?: Where) => void;
+    /** Out of the menu. A submenu goes alone: what was in it takes its place. */
+    remove: (entry: Named) => void;
     shift: (leaf: DrawnLeaf, delta: -1 | 1) => void;
     /** Makes the category (with the item in it); its id, or null when the name is empty. */
-    addGroup: (name: string, leaf?: MenuLeaf) => string | null;
-    renameGroup: (id: string, name: string) => void;
+    addGroup: (name: string, leaf?: MenuEntry) => string | null;
+    /** Makes the submenu in `where` (with the item in it); its id, or null when the name is empty. */
+    addSubMenu: (name: string, where: Where, leaf?: MenuLeaf) => string | null;
+    /** Another name for a category or a submenu. */
+    rename: (id: string, name: string) => void;
     removeGroup: (id: string) => void;
     shiftGroup: (id: string, delta: -1 | 1) => void;
-    /** The dialog that asks a category's name, and the one that adds things to the menu (into `adding`). */
+    /** The dialog that asks a name, and the one that adds things to the menu (into `adding`). */
     naming: Naming | null;
     setNaming: (naming: Naming | null) => void;
     adding: Where | null;
     setAdding: (where: Where | null) => void;
+    /** The admin pages are needed now: something is being added, or one of them is in the menu. */
+    wantsAdminPages: boolean;
 }
 
 /**
@@ -66,18 +83,22 @@ export function useOwnMenu(a: OwnMenuArgs): OwnMenu {
     const [naming, setNaming] = useState<Naming | null>(null);
     const [adding, setAdding] = useState<Where | null>(null);
 
+    const meetings = useWholeMeetingList(hasKind(layout, 'meeting') && a.places.some((place) => place.id === 'meetings'));
     const sources: MenuSources = useMemo(() => ({
-        places: a.places, showProjects: a.showProjects, projects: a.projects, pinnedProjectIds, agents: a.agents, favorites: a.favorites, lists: a.lists,
-    }), [a.places, a.showProjects, a.projects, pinnedProjectIds, a.agents, a.favorites, a.lists]);
+        places: a.places, showProjects: a.showProjects, projects: a.projects, pinnedProjectIds, agents: a.agents, favorites: a.favorites,
+        lists: { ...a.lists, meetings }, links: a.links,
+    }), [a.places, a.showProjects, a.projects, pinnedProjectIds, a.agents, a.favorites, a.lists, meetings, a.links]);
     const view = useMemo(
         () => menuView(layout, sources, { activeMore: a.activeMore, pathname: a.pathname, activeProjectId: a.activeProjectId, activeAgentId: a.activeAgentId }),
         [layout, sources, a.activeMore, a.pathname, a.activeProjectId, a.activeAgentId],
     );
 
-    const isKept: OwnMenu['isKept'] = (leaf) => {
-        if (leaf.kind === 'project') return pinnedProjectIds.includes(leaf.id);
-        if (leaf.kind === 'agent') return a.favorites.includes(leaf.id);
-        return hasLeaf(layout, leafKey(leaf));
+    const isPinned = (entry: Named) => entry.kind === 'project' && pinnedProjectIds.includes(entry.id);
+    const isFavourite = (entry: Named) => entry.kind === 'agent' && a.favorites.includes(entry.id);
+    const isKept: OwnMenu['isKept'] = (entry) => {
+        if (entry.kind === 'project') return isPinned(entry);
+        if (entry.kind === 'agent') return isFavourite(entry);
+        return hasLeaf(layout, leafKey(entry));
     };
     const pinProject = (projectId: string, pinned: boolean) => setPin.mutate({ projectId, pinned }, {
         onError: (failure) => {
@@ -88,15 +109,16 @@ export function useOwnMenu(a: OwnMenuArgs): OwnMenu {
                 : t('shell.pinned_limit', 'Could not pin this project. You can pin at most 20; unpin one first.'));
         },
     });
-    const keep: OwnMenu['keep'] = (leaf, where = PINNED) => {
-        if (leaf.kind === 'project' && !pinnedProjectIds.includes(leaf.id)) pinProject(leaf.id, true);
-        if (leaf.kind === 'agent' && !a.favorites.includes(leaf.id)) a.onToggleFavorite?.(leaf.id);
-        change((now) => withLeaf(now, leaf, where));
+    const keep: OwnMenu['keep'] = (entry, where = PINNED) => {
+        if (entry.kind === 'project' && !isPinned(entry)) pinProject(entry.id, true);
+        if (entry.kind === 'agent' && !isFavourite(entry)) a.onToggleFavorite?.(entry.id);
+        change((now) => withLeaf(now, entry, where));
     };
-    const remove: OwnMenu['remove'] = (leaf) => {
-        if (leaf.kind === 'project' && pinnedProjectIds.includes(leaf.id)) pinProject(leaf.id, false);
-        if (leaf.kind === 'agent' && a.favorites.includes(leaf.id)) a.onToggleFavorite?.(leaf.id);
-        change((now) => withoutLeaf(now, leafKey(leaf)));
+    const remove: OwnMenu['remove'] = (entry) => {
+        if (entry.kind === SUBMENU) { change((now) => withoutSubMenu(now, entry.id)); return; }
+        if (isPinned(entry)) pinProject(entry.id, false);
+        if (isFavourite(entry)) a.onToggleFavorite?.(entry.id);
+        change((now) => withoutLeaf(now, leafKey(entry)));
     };
     const shift: OwnMenu['shift'] = (leaf, delta) => change((now) => {
         // Pinned also draws projects and agents the layout never placed: their order is written down first.
@@ -115,11 +137,23 @@ export function useOwnMenu(a: OwnMenuArgs): OwnMenu {
         });
         return planned.id;
     };
+    const addSubMenu: OwnMenu['addSubMenu'] = (name, where, leaf) => {
+        const planned = withSubMenu(layout, name, where);
+        if (!planned) return null;
+        if (leaf) keep(leaf, PINNED);
+        change((now) => {
+            const made = withSubMenu(now, name, where);
+            if (!made) return now;
+            return leaf ? withLeaf(made.layout, leaf, made.id) : made.layout;
+        });
+        return planned.id;
+    };
     return {
-        layout, view, sources, isKept, keep, remove, shift, addGroup,
-        renameGroup: (id, name) => change((now) => renamedGroup(now, id, name)),
+        layout, view, sources, isKept, keep, remove, shift, addGroup, addSubMenu,
+        rename: (id, name) => change((now) => renamed(now, id, name)),
         removeGroup: (id) => change((now) => withoutGroup(now, id)),
         shiftGroup: (id, delta) => change((now) => shiftedGroup(now, id, delta)),
         naming, setNaming, adding, setAdding,
+        wantsAdminPages: adding !== null || hasKind(layout, 'admin'),
     };
 }

@@ -74,6 +74,7 @@ const Sidebar = (props: SidebarProps) => {
             )}
             {/* The dialogs of the person's own menu (a category's name, "Add to your menu"). */}
             <OwnMenuDialogs t={s.t} own={s.own} />
+            {s.adminPagesSource}
             {/* The menus' entrance (the account menu, the panel's menus). */}
             <style>{`
                 @keyframes sidebarMenuIn {

@@ -10,11 +10,19 @@ import { settingsTabFromPath } from '../../authedApp/settingsRoutes';
 import { activeMore, morePlaces, type PinnableId } from '../../authedApp/morePlaces';
 import { TOP, keptPlaceIds } from './sidebar/menuLayout';
 import { chatSurfaceActive } from './sidebar/navSelection';
-import { useOwnMenu } from './sidebar/useOwnMenu';
+import { useMenuLinks } from './sidebar/useMenuLinks';
+import { useOwnMenu, type OwnMenu } from './sidebar/useOwnMenu';
 import { useTheme } from '../appearance/ThemeContext';
 import { useWorkCounts } from '../cowork/workCounts';
 import { useAdminTabAccess } from '../admin/dashboard/useAdminTabAccess';
 import type { ResolvedSidebarProps } from './Sidebar.types';
+
+/** The places of More kept in the menu, and the pin of one: in the menu, or out of it. */
+function placePins(own: OwnMenu) {
+    const pins = keptPlaceIds(own.layout);
+    const togglePin = (id: PinnableId) => (pins.includes(id) ? own.remove({ kind: 'place', id }) : own.keep({ kind: 'place', id }, TOP));
+    return { pins, togglePin };
+}
 
 /**
  * Everything the sidebar holds or reads before it renders: the open sections,
@@ -58,23 +66,26 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     const active = activeMore({ currentPage: p.currentPage, showSettings: p.showSettings, settingsTab: settingsTabFromPath(pathname), studioSection: p.studioRoute?.section, pathname, showMarketplace: p.showMarketplace });
     // The person's own menu: what they keep directly in it, under Pinned and in their categories (a place of More,
     // a pinned project, a favourite agent, an app, a form), and every change to it.
+    const { links, adminSource } = useMenuLinks({
+        t, locale, user: p.user, studioSections: access.studioSections, canSeeStudio: access.canSeeStudio,
+        canOpenAdmin: canOpenDashboard && !p.isMobile && !simpleMode,
+    });
     const own = useOwnMenu({
-        t, places, lists: access.moreLists, showProjects,
+        t, places, lists: access.moreLists, links, showProjects,
         projects: p.projects, agents: p.agents, favorites: p.favorites, onToggleFavorite: p.onToggleFavorite,
         activeMore: active, pathname,
         activeProjectId: p.currentPage === 'projects' ? p.activeProject?.id ?? null : null,
         activeAgentId: chatSurfaceActive(p) && !p.directChatMode ? p.selectedAgent?.id ?? null : null,
     });
-    const pins = keptPlaceIds(own.layout);
-    // The pin of a place in More: in the menu, or out of it.
-    const togglePin = (id: PinnableId) => (pins.includes(id) ? own.remove({ kind: 'place', id }) : own.keep({ kind: 'place', id }, TOP));
-    const more = { places, pins, togglePin, active, lit: own.view.moreLit };
+    const more = { places, ...placePins(own), active, lit: own.view.moreLit };
     // The refs travel apart from the rest, which render reads freely.
     const s = {
         t, locale, showProfileMenu, setShowProfileMenu, studioMenuHidden, access,
         flyouts,
         workCounts,
         own,
+        // Reads the admin pages while the person's own menu needs them.
+        adminPagesSource: adminSource(own.wantsAdminPages),
         more,
         pathname,
         showProjects,
