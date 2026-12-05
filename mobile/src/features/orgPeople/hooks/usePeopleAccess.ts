@@ -14,11 +14,13 @@ export interface PeopleAccess {
     orgId: string | null;
     isOrgAdmin: boolean;
     isNcOrg: boolean;
+    /** The AI budget fields exist only on a self-hosted server. */
+    isSelfHosted: boolean;
     canSeePeople: boolean;
 }
 
 export function usePeopleAccess(): PeopleAccess {
-    const { orgId, isOrgAdmin, isNcOrg } = useOrgContext();
+    const { orgId, isOrgAdmin, isNcOrg, isSelfHosted } = useOrgContext();
     const manageUsers = useHasPermission('manage_users');
-    return { orgId, isOrgAdmin, isNcOrg, canSeePeople: isOrgAdmin || manageUsers };
+    return { orgId, isOrgAdmin, isNcOrg, isSelfHosted: Boolean(isSelfHosted), canSeePeople: isOrgAdmin || manageUsers };
 }

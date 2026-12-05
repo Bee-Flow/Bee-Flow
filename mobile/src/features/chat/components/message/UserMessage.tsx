@@ -17,6 +17,7 @@ import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { PrivacyRow } from '@/features/chat/components/privacy/PrivacyRow';
 import { useTranscriptActions } from '@/features/chat/hooks/transcriptActions';
+import { withoutTemplatePick } from '@/features/chat/model/templatePick';
 import type { ChatMessage } from '@/features/chat/model/types';
 import { Icon, Text, useToast } from '@/shared/ui';
 
@@ -93,22 +94,24 @@ export function UserMessage({ message }: { message: ChatMessage }) {
     }
 
     const copy = () => {
-        void Clipboard.setStringAsync(message.content);
+        void Clipboard.setStringAsync(withoutTemplatePick(message.content));
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         toast(t('mobile.chat.copied', 'Copied'));
     };
     const time = sentAt(message.createdAt);
+    // A template picked in the composer travels as a last line that is not for the person's eyes.
+    const said = withoutTemplatePick(message.content);
     return (
         <View>
             <Pressable
                 onLongPress={copy}
                 accessibilityRole="text"
-                accessibilityLabel={t('mobile.chat.you_said', 'You said: {text}', { text: message.content })}
+                accessibilityLabel={t('mobile.chat.you_said', 'You said: {text}', { text: said })}
                 style={[fixed.row, styles.row]}
             >
                 <View style={styles.bubble}>
                     <Text variant="body" style={styles.text} selectable>
-                        {message.content}
+                        {said}
                     </Text>
                     {message.attachments?.length ? <AttachmentStrip attachments={message.attachments} /> : null}
                 </View>

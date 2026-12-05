@@ -1,6 +1,6 @@
 /**
- * What one "Waiting for you" entry says, and where a tap goes: a decision of a plan run is made in the approvals
- * inbox, anything else opens its item. The keys are the server catalogue's (cowork_needs.*), shared with the web.
+ * What one "Waiting for you" entry says, and where a tap goes: a decision of a plan run opens that approval (the
+ * inbox when the server named none), unless someone else decides it; anything else opens its item. The keys are the server catalogue's (cowork_needs.*), shared with the web.
  */
 
 import type { TranslateFn } from '@/core/i18n';
@@ -29,6 +29,9 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
 };
 
 export function needSentence(need: CoworkNeed, t: TranslateFn): string {
+    if (need.kind === 'decision' && need.decidedBy) {
+        return t('cowork_task.moment.decided_by', 'A message waits for {name} to decide.', { name: need.decidedBy });
+    }
     if (need.kind === 'repair' && need.repair?.reasonCode === 'owner_request') return t('cowork_home.need.change_ready', 'Your change is ready to review');
     const key = need.kind === 'plan' ? `plan:${need.plan ?? 'first'}` : need.kind;
     const [k, en] = SENTENCES[key] ?? FIRST_PLAN;
@@ -37,5 +40,6 @@ export function needSentence(need: CoworkNeed, t: TranslateFn): string {
 
 /** The screen a tap opens. */
 export function needRoute(need: CoworkNeed): string {
-    return need.kind === 'decision' ? '/approvals' : `/cowork/${encodeURIComponent(need.itemId)}`;
+    if (need.kind !== 'decision' || need.decidedBy) return `/cowork/${encodeURIComponent(need.itemId)}`;
+    return need.approvalId ? `/approvals/${encodeURIComponent(need.approvalId)}` : '/approvals';
 }

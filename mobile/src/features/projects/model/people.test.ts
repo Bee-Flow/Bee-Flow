@@ -1,11 +1,11 @@
 /**
- * A project's people in words: names when the directory gives them, roles
- * when it does not, and the caller's own share (the one they can leave).
+ * A project's people in words: names when the member list gives them, the
+ * kind of member when it does not, and the caller's own share (the one they can leave).
  */
 
 import { translate } from '@/core/i18n';
 
-import { memberTitle, nameResolver, ownShare, roleLabel } from './people';
+import { memberTitle, nameResolver, ownShare, roleLabel, taskPeople } from './people';
 import type { ProjectShare } from './types';
 
 function share(over: Partial<ProjectShare>): ProjectShare {
@@ -21,31 +21,26 @@ function share(over: Partial<ProjectShare>): ProjectShare {
 }
 
 describe('nameResolver', () => {
-    const nameFor = nameResolver({
-        users: [{ id: 'u1', displayName: 'Ada' }, { id: 'u2', username: 'grace' }, { id: 'u3' }],
-        groups: [{ id: 'g1', name: 'Finance' }, { id: 'g2' }],
-    });
+    const nameFor = nameResolver({ people: { u1: 'Ada', u2: 'Grace' }, groups: { g1: 'Finance' } });
 
-    it('prefers a display name, then a username, then the id', () => {
+    it('names people and groups from the member list', () => {
         expect(nameFor({ sharedWithType: 'user', sharedWithId: 'u1' })).toBe('Ada');
-        expect(nameFor({ sharedWithType: 'user', sharedWithId: 'u2' })).toBe('grace');
-        expect(nameFor({ sharedWithType: 'user', sharedWithId: 'u3' })).toBe('u3');
+        expect(nameFor({ sharedWithType: 'group', sharedWithId: 'g1' })).toBe('Finance');
     });
 
-    it('looks groups up among groups, and answers null for a stranger', () => {
-        expect(nameFor({ sharedWithType: 'group', sharedWithId: 'g1' })).toBe('Finance');
-        expect(nameFor({ sharedWithType: 'group', sharedWithId: 'g2' })).toBe('g2');
+    it('looks groups up among groups, and answers null for someone it does not name', () => {
         expect(nameFor({ sharedWithType: 'group', sharedWithId: 'u1' })).toBeNull();
+        expect(nameFor({ sharedWithType: 'user', sharedWithId: 'g1' })).toBeNull();
         expect(nameFor({ sharedWithType: 'user', sharedWithId: 'nobody' })).toBeNull();
     });
 
-    it('resolves nothing without a directory', () => {
+    it('resolves nothing without a member list', () => {
         expect(nameResolver(undefined)({ sharedWithType: 'user', sharedWithId: 'u1' })).toBeNull();
     });
 });
 
 describe('memberTitle', () => {
-    const nameFor = nameResolver({ users: [{ id: 'u2', displayName: 'Grace' }], groups: [] });
+    const nameFor = nameResolver({ people: { u2: 'Grace' }, groups: {} });
 
     it('says You for the caller, a name when known, and the kind of member otherwise', () => {
         expect(memberTitle(share({ sharedWithId: 'me' }), 'me', nameFor, translate)).toBe('You');
@@ -69,5 +64,22 @@ describe('roleLabel and ownShare', () => {
         expect(ownShare(members, 'me')?.id).toBe('mine');
         expect(ownShare(members, undefined)).toBeNull();
         expect(ownShare([share({})], 'me')).toBeNull();
+    });
+});
+
+describe('taskPeople', () => {
+    it('offers the owner and every person on the project by name, never a group', () => {
+        const members = {
+            ownerId: 'me',
+            members: [share({ sharedWithId: 'u2' }), share({ id: 's2', sharedWithType: 'group', sharedWithId: 'g1' }), share({ id: 's3', sharedWithId: 'u3' })],
+            people: { u2: 'Grace' },
+            groups: { g1: 'Finance' },
+        };
+        expect(taskPeople(members, 'me', translate)).toEqual([
+            { id: 'me', name: 'You' },
+            { id: 'u2', name: 'Grace' },
+            { id: 'u3', name: 'A colleague' },
+        ]);
+        expect(taskPeople(undefined, 'me', translate)).toEqual([]);
     });
 });

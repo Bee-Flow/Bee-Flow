@@ -1,20 +1,8 @@
 import { deepEqual } from '@/utils/deepEqual';
 import type { FlowDefinition, FlowStep } from '../flow/types';
+import type { FieldChange, ProposalChange } from './proposalChangeTypes';
 
-export interface ProposalChange {
-    id: string;
-    scope: string;
-    kind: 'added' | 'changed' | 'removed';
-    label: string | undefined;
-    before?: FlowStep;
-    after?: FlowStep;
-}
-
-export interface FieldChange {
-    path: string[];
-    before: unknown;
-    after: unknown;
-}
+export type { FieldChange, ProposalChange } from './proposalChangeTypes';
 
 interface FieldTree {
     [key: string]: unknown;

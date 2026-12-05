@@ -48,6 +48,7 @@ export const readMembers: (raw: unknown) => Member[] = shapeListOf({
     mfaEnabled: field.optBool,
     lastSeenAt: field.strOrNull,
     createdAt: field.optStr,
+    monthlyCostLimit: field.numOrNull,
 });
 
 export const readGroups: (raw: unknown) => OrgGroup[] = shapeListOf({
@@ -58,6 +59,7 @@ export const readGroups: (raw: unknown) => OrgGroup[] = shapeListOf({
     orgRole: field.optStr,
     allowedTiers: field.strArray,
     source: field.optStr,
+    perUserCostLimit: field.numOrNull,
 });
 
 export const readInvitations: (raw: unknown) => Invitation[] = shapeListOf({

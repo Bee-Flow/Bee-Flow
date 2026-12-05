@@ -28,6 +28,8 @@ export interface ToolActivity {
     steered?: string;
     /** The whole result, while the turn is live. A reloaded turn has only the preview. */
     result?: unknown;
+    /** The file a saved crop, image or view call made or looked at (server toolExec). */
+    filename?: string;
 }
 
 /**
@@ -118,6 +120,10 @@ export interface SwarmProgress {
 export interface TurnImage {
     data: string;
     mimeType: string;
+    /** Where it is stored, how a later call refers to it, and the file's name (a crop or a made image). */
+    url?: string;
+    ref?: string;
+    filename?: string;
 }
 
 /** The server stopped for a policy reason. Not an error — it gets its own UI. */
@@ -200,6 +206,19 @@ export interface VideoFile {
     mimeType: string;
 }
 
+/**
+ * What a card says about a file that has versions: which file it is a version of, the number, where the bytes are
+ * stored, the file it continues (`line`), the file it was made from, and its copy in Documents.
+ */
+export interface OfficeOf {
+    name?: string;
+    version?: number;
+    storageKey?: string;
+    line?: string;
+    derivedFrom?: { name?: string; version?: number };
+    library?: { documentId?: string };
+}
+
 /** A file a tool built (a deck): where it lives and what it is. */
 export interface GeneratedFile {
     url?: string;
@@ -210,6 +229,11 @@ export interface GeneratedFile {
     size?: number;
     path?: string;
     documentId?: string;
+    /** A fingerprint of the file as built: Download asks for it while the Documents copy is unchanged. */
+    builtVersion?: string;
+    officeOf?: OfficeOf;
+    /** The tool that made the card (`office_edit` for an edit of a file the person gave the chat). */
+    source?: string;
 }
 
 export interface MapEmbed {

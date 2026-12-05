@@ -46,6 +46,7 @@ describe('readDocumentList', () => {
         const [row] = readDocumentList({ documents: [ROW, null] });
         expect(row).toEqual({
             id: 'd1',
+            userId: 'u1',
             name: 'Invoice 42',
             docType: 'invoice',
             description: '',
@@ -55,8 +56,18 @@ describe('readDocumentList', () => {
             versionId: 'v1',
             htmlSize: 1200,
             updatedAt: '2026-09-02T10:00:00Z',
+            projectId: null,
+            file: null,
         });
         expect(readDocumentList({ documents: 'nope' })).toEqual([]);
+    });
+
+    it('reads a library file’s facts', () => {
+        const [row] = readDocumentList({
+            documents: [{ ...ROW, docType: 'file', projectId: 'p1', file: { format: 'docx', family: 'word', version: 3, size: '2048', origin: { kind: 'conversation', conversationTitle: 'Q3' }, locked: true } }],
+        });
+        expect(row?.projectId).toBe('p1');
+        expect(row?.file).toEqual({ format: 'docx', family: 'word', version: 3, size: 2048, locked: true, origin: { kind: 'conversation', conversationTitle: 'Q3' } });
     });
 
     it('falls back on unknown kinds and visibilities', () => {

@@ -9,14 +9,18 @@ import type { TranslateFn } from '@/core/i18n';
 
 export type EditorTab = 'content' | 'parameters' | 'sections' | 'design' | 'preview' | 'history';
 
-export function editorTabs(t: TranslateFn, deck: boolean): { id: EditorTab; label: string }[] {
+/** `filling`: a document (not a template) is filled in on its preview tab. */
+export function editorTabs(t: TranslateFn, deck: boolean, filling = false): { id: EditorTab; label: string }[] {
     const content = deck ? t('mobile.studio_documents.tab.outline', 'Outline') : t('mobile.studio_documents.tab.text', 'Text');
     const all: { id: EditorTab; label: string; page?: true }[] = [
         { id: 'content', label: content },
         { id: 'parameters', label: t('mobile.studio_documents.tab.parameters', 'Parameters') },
         { id: 'sections', label: t('mobile.studio_documents.tab.sections', 'Sections'), page: true },
         { id: 'design', label: t('mobile.studio_documents.tab.design', 'Design'), page: true },
-        { id: 'preview', label: t('mobile.studio_documents.tab.preview', 'Customer preview') },
+        {
+            id: 'preview',
+            label: filling ? t('doc_editor.tab_fill_in', 'Fill in & preview') : t('mobile.studio_documents.tab.preview', 'Customer preview'),
+        },
         { id: 'history', label: t('documents.history', 'History') },
     ];
     return all.filter((tab) => !deck || !tab.page).map(({ id, label }) => ({ id, label }));

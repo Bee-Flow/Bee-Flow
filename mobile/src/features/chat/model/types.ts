@@ -70,6 +70,8 @@ export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
 export interface ChatContext {
     knowledgeBaseIds: string[];
     webSearchEnabled: boolean;
+    /** Bee may open websites in a browser. Absent means on, as on the web. */
+    browseWebEnabled?: boolean;
     modelTier: ModelTier;
 }
 
@@ -115,6 +117,10 @@ export interface Attachment {
      * document's .xlsx to the share sheet (model/importedSheet.ts).
      */
     documentId?: string;
+    /** Where the server keeps the file of an upload (`users/<id>/…`): what its preview and versions are asked by. */
+    storageKey?: string;
+    /** The stored-file address of an upload. */
+    url?: string;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
@@ -129,6 +135,8 @@ export interface ChatMessage {
     streaming?: boolean;
     /** The turn was cut off — by the user, a disconnect, or a server error. */
     interrupted?: boolean;
+    /** A row the server stored when an older version was restored: the version it brought back. */
+    fileRestore?: { from: number };
     /** Model reasoning as one block — the non-redacted parts, joined. */
     thinking?: string;
     /** The reasoning as the model wrote it: timed parts, some redacted. */
@@ -198,7 +206,13 @@ export interface ChatImage {
     /** Server-relative (`/api/storage/…`, `/uploads/…`) or absolute. */
     url?: string;
     mimeType: string;
+    /** How a later call refers to the image, and the file's name. */
+    ref?: string;
+    filename?: string;
 }
+
+/** The name the shared image rules (mirror/imagesUsedInFiles) give an image. */
+export type GeneratedImage = ChatImage;
 
 export interface Conversation extends ConversationSummary {
     messages: ChatMessage[];
@@ -214,6 +228,13 @@ export interface ChatLabel {
     id: string;
     name: string;
     color?: string | null;
+}
+
+/** The document a chat is opened about (`doc` and `docKind` of the chat route). */
+export interface SidePanelDocument {
+    id: string;
+    kind?: 'notebook' | 'page' | 'deck';
+    name?: string;
 }
 
 /**
@@ -233,7 +254,17 @@ export interface SendTurnPayload {
     history?: { role: MessageRole; content: string }[];
     projectId?: string;
     webSearchEnabled: boolean;
+    /** The composer's Browse websites switch; the server only reads a browser when web search is on too. */
+    browseWebEnabled?: boolean;
+    /** This one message asks for an image: the words stay the person's own. */
+    createImage?: boolean;
     memoryWriteEnabled: boolean;
+    /** Off in an incognito chat, where the server also switches memory off by itself. */
+    memoryReadEnabled?: boolean;
+    /** Nothing of this chat is stored; the whole history rides with every turn. */
+    incognito?: boolean;
+    /** The Documents page or deck open next to the chat: Bee reads that one document. */
+    sidePanelDocument?: SidePanelDocument;
     reasoningEffort?: ReasoningEffort;
     activeSkillIds?: string[];
     /** Knowledge bases to retrieve from for this turn. */

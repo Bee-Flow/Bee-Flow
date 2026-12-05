@@ -52,7 +52,14 @@ export interface RefinedPlan {
     model?: string | null;
     enabledIntegrations?: string[];
     knowledge_base_ids?: string[];
-    skills?: { id: string | null; name: string }[];
+    skills?: {
+        id: string | null;
+        name: string;
+        description?: string;
+        instructions?: string;
+        activation?: string;
+        draft?: Record<string, unknown> | null;
+    }[];
     persona?: unknown;
 }
 

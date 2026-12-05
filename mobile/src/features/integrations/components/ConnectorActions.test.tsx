@@ -37,4 +37,10 @@ describe('ConnectorActions', () => {
         await fireEvent.press(screen.getByRole('button', { name: 'Connect' }));
         expect(onConnect).toHaveBeenCalled();
     });
+
+    it('never tells a member to ask an administrator', async () => {
+        await renderWithProviders(<ConnectorActions state={state({ connected: true, notConfigured: true })} busy={false} label="GitHub" connectsHere onConnect={jest.fn()} onDisconnect={jest.fn()} />);
+        expect(screen.queryByText(/administrator/i)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Disconnect' })).toBeTruthy();
+    });
 });

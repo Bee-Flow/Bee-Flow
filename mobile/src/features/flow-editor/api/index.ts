@@ -78,7 +78,22 @@ export {
     type BuilderToolCall,
     type BuilderTurnInput,
     type BuilderValidation,
+    type BuilderWorkInput,
 } from './builder';
+export {
+    NO_REVIEW,
+    postBuilderReview,
+    readPlan,
+    readProposal,
+    readQuestions,
+    readSnapshotReview,
+    type BuilderReview,
+    type FlowProposal,
+    type PendingTable,
+    type ReviewAction,
+    type ReviewResult,
+    type UsedTable,
+} from './builderReview';
 export { builderFrames, emptyBuilderTurn, type BuilderFrameCallbacks, type BuilderTurn } from './builderStream';
 
 export { readCatalog, readPickSources } from './catalogReader';

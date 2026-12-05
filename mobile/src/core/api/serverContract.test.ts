@@ -744,10 +744,51 @@ describe('project rows (server/stores/project/projects.js, project/rows.js)', ()
             missingFrom(list + functionSlice(read('stores/project/rows.js'), 'mapProjectRow'), [
                 'id', 'name', 'description', 'customInstructions',
                 'knowledgeBaseIds', 'color', 'icon', 'ownerId',
-                'organizationId', 'extractMemories', 'version', 'permission',
+                'organizationId', 'extractMemories', 'editorsCanInvite', 'version', 'permission',
                 'createdAt', 'updatedAt',
             ]),
         ).toEqual([]);
+    });
+});
+
+describe('project members and the invite search (routes/projects/members.js)', () => {
+    // Read by readProjectMembers / readPrincipals in src/features/projects/api/readers.ts,
+    // which take only `name` (and a group's `memberCount`): names for every member,
+    // never an e-mail address, and no administrators' directory.
+    const routes = read('routes/projects/members.js');
+
+    it('/members still names people and groups beside the shares', () => {
+        expect(routeSlice(routes, "router.get('/:id/members'")).toContain('members: shares, people, groups');
+    });
+
+    it('/principals still answers users and groups with an id and a name', () => {
+        const slice = routeSlice(routes, "router.get('/:id/principals'");
+        expect(slice).toContain('return { id: String(id), name, avatar:');
+        expect(slice).toContain("groups: orgGroups.map(g => ({ id: String(g.id), name: g.name || String(g.id), memberCount:");
+        expect(slice).not.toContain('email');
+    });
+});
+
+describe('a team project’s Library (documentFolders.mts, workspace.js, membership.js)', () => {
+    // Read by src/features/projectLibrary/api/readers.ts and the `documents` /
+    // `meetings` sections of readProjectResources in src/features/projects/api/readers.ts.
+    it('/document-folders still answers the folders and their placements', () => {
+        const routes = read('routes/projects/documentFolders.mts');
+        expect(routes).toContain('res.json({ folders, placements });');
+        expect(routes).toContain('res.status(201).json({ folder });');
+        expect(routes).toContain("router.put('/:id/document-folders/placement'");
+    });
+
+    it('/files still answers the files and their base, and an upload the file', () => {
+        const routes = read('routes/projects/workspace.js');
+        expect(routes).toContain('res.json({ files, kbId });');
+        expect(routes).toContain('res.status(201).json({ file: added.file });');
+    });
+
+    it('the resources listing still files documents and meetings under those sections', () => {
+        const membership = read('projects/membership.js');
+        expect(membership).toContain("section: 'documents'");
+        expect(membership).toContain("section: 'meetings'");
     });
 });
 
@@ -1191,11 +1232,24 @@ describe('the flow editor (server/routes/automation/*, routes/ai/automationBuild
         expect(missingFrom(declSlice(turnSetup, 'TurnBody'), [
             'message', 'builderSessionId', 'automationId', 'modelTier', 'history', 'attachments',
             'webSearchEnabled', 'disabledMedia', 'timezone', 'canvasScope', 'seedMetadata',
+            // The work-mode keys (builder.ts workKeys), sent only with a work mode.
+            'workMode', 'alwaysPlanLarge', 'pauseAfterStep', 'approvedPlanId', 'selectedStepId',
         ])).toEqual([]);
         const persisted = turnClosing.slice(turnClosing.indexOf('automationStore.setBuilderSession('));
         expect(missingFrom(persisted.slice(0, 1200), [
             'sessionId', 'draft', 'lastValidation', 'summary', 'conversation', 'todos', 'updatedAt',
+            // The review state the phone reads back (api/builderReview.ts readSnapshotReview).
+            'reviewPlan', 'reviewQuestions', 'questionsMeta', 'proposal',
         ])).toEqual([]);
+    });
+
+    it('the builder review route still takes the actions the phone records and answers what it reads', () => {
+        // postBuilderReview in src/features/flow-editor/api/builderReview.ts.
+        const review = read('routes/ai/automationBuilder/sessionSnapshot.js');
+        expect(review).toContain("router.post('/session/:automationId/review'");
+        expect(missingFrom(declSlice(review, 'REVIEW_OUTCOMES'), ['applyProposal', 'discardProposal', 'rejectPlan'])).toEqual([]);
+        expect(missingFrom(review, ['action', 'revisionId', 'definition', 'createdDatatables', 'keptDatatables'])).toEqual([]);
+        expect(review).toContain('action: z.enum(Object.keys(REVIEW_OUTCOMES))');
     });
 });
 

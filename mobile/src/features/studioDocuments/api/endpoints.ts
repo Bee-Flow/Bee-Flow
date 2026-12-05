@@ -13,6 +13,7 @@ import { shareServerFile } from '@/core/api/shareFile';
 
 import { readDocument, readDocumentList, readStarters, readValidation, readVersions } from './readers';
 import type { CreateRequest } from '../model/create';
+import { listFilterOf } from '../model/families';
 import { fileNameFor } from '../model/format';
 import type {
     DocKind,
@@ -30,20 +31,30 @@ const docPath = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
 export const DOCUMENT_PAGE_SIZE = 30;
 
+/**
+ * The library request of the web's Documents overview (useOverviewData
+ * requestOf): real files too in the documents view, the place and the type
+ * chip narrowed on the server.
+ */
+export function listQuery(filters: DocumentFilters, offset: number) {
+    return {
+        kind: filters.kind,
+        ...(filters.kind === 'document' ? { files: '1' } : {}),
+        ...(filters.place !== 'all' ? { place: filters.place } : {}),
+        ...(filters.family ? listFilterOf(filters.family) : {}),
+        query: filters.query.trim() || undefined,
+        sort: 'updated',
+        limit: DOCUMENT_PAGE_SIZE,
+        offset,
+    };
+}
+
 export async function listStudioDocuments(
     filters: DocumentFilters,
     offset: number,
     signal?: AbortSignal,
 ): Promise<StudioDocumentRow[]> {
-    const query = {
-        kind: filters.kind,
-        query: filters.query.trim() || undefined,
-        docType: filters.format || undefined,
-        sort: 'updated',
-        limit: DOCUMENT_PAGE_SIZE,
-        offset,
-    };
-    return readDocumentList(await api.get<unknown>(BASE, { query, signal }));
+    return readDocumentList(await api.get<unknown>(BASE, { query: listQuery(filters, offset), signal }));
 }
 
 export async function getStudioDocument(id: string, signal?: AbortSignal): Promise<StudioDocument | null> {
@@ -103,11 +114,14 @@ export async function validateStudioDocument(
     return readValidation(await api.post<unknown>(`${docPath(id)}/validate`, { values, sectionOverrides }));
 }
 
-export type ExportFormat = 'pdf' | 'pptx' | 'preview';
+export type ExportFormat = 'pdf' | 'pptx' | 'docx' | 'xlsx' | 'preview';
 
-const EXPORTS: Record<ExportFormat, { segment: string; ext: 'pdf' | 'pptx' | 'html'; mime: string }> = {
+/** A page as Word in the house style (wordFile.mts), a sheet as an Excel workbook (sheet.js). */
+const EXPORTS: Record<ExportFormat, { segment: string; ext: ExportFormat | 'html'; mime: string }> = {
     pdf: { segment: 'pdf', ext: 'pdf', mime: 'application/pdf' },
     pptx: { segment: 'pptx', ext: 'pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+    docx: { segment: 'docx', ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+    xlsx: { segment: 'sheet.xlsx', ext: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
     preview: { segment: 'preview', ext: 'html', mime: 'text/html' },
 };
 

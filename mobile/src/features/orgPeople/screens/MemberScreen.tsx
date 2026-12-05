@@ -26,7 +26,7 @@ import { roleOptions } from '../model/roles';
 
 export function MemberScreen({ id }: { id: string }) {
     const t = useTranslation();
-    const { isOrgAdmin, canSeePeople } = usePeopleAccess();
+    const { isOrgAdmin, canSeePeople, isSelfHosted } = usePeopleAccess();
     const members = useMembers(canSeePeople);
     const groups = useGroups(canSeePeople);
     const roles = useOrgRoles(isOrgAdmin);
@@ -54,6 +54,7 @@ export function MemberScreen({ id }: { id: string }) {
                             member={m}
                             groups={groups.data ?? []}
                             roleIds={roleOptions(roles.data?.roles ?? [])}
+                            isSelfHosted={isSelfHosted}
                         />
                     </>
                 ) : (

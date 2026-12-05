@@ -101,7 +101,7 @@ function runDays(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextR
     if (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0) return item.daysOfWeek;
     if ((item.repeatInterval === 'weekly' || item.repeatInterval === 'biweekly') && item.nextRunAt) {
         const next = new Date(item.nextRunAt);
-        if (!Number.isNaN(next.getTime())) return [DOW_TOKENS[next.getDay()]];
+        if (!Number.isNaN(next.getTime())) return [DOW_TOKENS[next.getDay()] as string];
     }
     return null;
 }
@@ -189,7 +189,7 @@ function nextPermittedDay(from: Date, daysOfWeek: unknown[]): Date | null {
     const allowed = new Set(daysOfWeek.map(day => String(day).toLowerCase().slice(0, 3)));
     for (let i = 0; i < 7; i += 1) {
         d.setDate(d.getDate() + 1);
-        if (allowed.has(DOW_TOKENS[d.getDay()])) return d;
+        if (allowed.has(DOW_TOKENS[d.getDay()] as string)) return d;
     }
     return null;
 }
@@ -237,7 +237,7 @@ export function advanceByRepeat(from: Date | string | number, interval: string |
 export function nextOccurrence(timeOfDay: unknown, daysOfWeek: unknown[] | null = null, { now = new Date() }: { now?: Date } = {}): Date | null {
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored, fixed length: linear
     if (typeof timeOfDay !== 'string' || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(timeOfDay)) return null;
-    const [hh, mm] = timeOfDay.split(':').map(Number);
+    const [hh = 0, mm = 0] = timeOfDay.split(':').map(Number);
 
     const allowed = Array.isArray(daysOfWeek) && daysOfWeek.length > 0
         ? new Set(daysOfWeek.map(d => String(d).toLowerCase().slice(0, 3)))
@@ -251,7 +251,7 @@ export function nextOccurrence(timeOfDay: unknown, daysOfWeek: unknown[] | null 
         const d = new Date(candidate);
         d.setDate(d.getDate() + i);
         if (d <= now) continue;
-        if (allowed && !allowed.has(DOW_TOKENS[d.getDay()])) continue;
+        if (allowed && !allowed.has(DOW_TOKENS[d.getDay()] as string)) continue;
         return d;
     }
     return null;

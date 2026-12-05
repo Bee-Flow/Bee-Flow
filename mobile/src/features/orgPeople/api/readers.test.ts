@@ -36,8 +36,16 @@ describe('people readers', () => {
                 orgRole: 'dpo',
                 allowedTiers: [],
                 source: 'nextcloud',
+                perUserCostLimit: null,
             },
         ]);
+    });
+
+    it('reads the self-hosted AI budgets, null when none is set', () => {
+        expect(readGroups([{ id: 'g', name: 'Sales', perUserCostLimit: '12.5' }])[0]?.perUserCostLimit).toBe(12.5);
+        expect(readGroups([{ id: 'g', name: 'Sales' }])[0]?.perUserCostLimit).toBeNull();
+        expect(readMembers([{ id: 'u', monthlyCostLimit: 30 }])[0]?.monthlyCostLimit).toBe(30);
+        expect(readMembers([{ id: 'u', monthlyCostLimit: null }])[0]?.monthlyCostLimit).toBeNull();
     });
 
     it('reads invitation ids from a serial column as strings', () => {

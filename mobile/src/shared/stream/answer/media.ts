@@ -8,7 +8,7 @@
 import type { FrameData, FrameHandler } from '../chatFrameReducer';
 import { recordOf, str } from '../handlers';
 import { mergeKbSources, toKbSources } from '../kbSources';
-import type { AnswerParts, DraftKind, DraftRecord, GeneratedFile, PendingToolCall } from '../types';
+import type { AnswerParts, DraftKind, DraftRecord, GeneratedFile, OfficeOf, PendingToolCall } from '../types';
 
 /** A whole number above zero, or nothing. */
 function count(value: unknown): number | undefined {
@@ -36,6 +36,27 @@ export const videoAdded: FrameHandler<Pick<AnswerParts, 'video'>> = (turn, d) =>
     turn.video = [...turn.video, { url, mimeType }];
 };
 
+/** A version number: a whole number from 1. */
+function versionNumber(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : undefined;
+}
+
+function readOfficeOf(raw: unknown): OfficeOf | undefined {
+    const o = recordOf(raw);
+    if (!o) return undefined;
+    const from = recordOf(o.derivedFrom);
+    const library = recordOf(o.library);
+    const out: OfficeOf = {
+        name: str(o.name) || undefined,
+        version: versionNumber(o.version),
+        storageKey: str(o.storageKey) || undefined,
+        line: str(o.line) || undefined,
+        derivedFrom: from ? { name: str(from.name) || undefined, version: versionNumber(from.version) } : undefined,
+        library: library && str(library.documentId) ? { documentId: str(library.documentId) } : undefined,
+    };
+    return out.name || out.version ? out : undefined;
+}
+
 /**
  * A file as `file` sends it (a deck the presentation renderer built), or as a saved turn keeps it. A `show_file` card
  * (the AI opening a file of the chat beside it on the web) is not a new file: no card, as on the web.
@@ -52,6 +73,9 @@ export function readGeneratedFile(raw: unknown): GeneratedFile | null {
         size: count(d.size),
         path: str(d.path) || undefined,
         documentId: str(d.documentId) || undefined,
+        builtVersion: str(d.builtVersion) || undefined,
+        officeOf: readOfficeOf(d.officeOf),
+        source: str(d.source) || undefined,
     };
     return file.url || file.webUrl ? file : null;
 }

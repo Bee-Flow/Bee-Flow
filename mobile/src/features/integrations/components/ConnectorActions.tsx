@@ -1,6 +1,6 @@
 /**
- * The one thing a connector row lets you do: disconnect, reconnect, connect —
- * or, when no administrator has configured the provider, read who has to act.
+ * The one thing a connector row lets you do: disconnect, reconnect or connect.
+ * A provider nobody set up has no row at all (connectorVisible).
  *
  * An OAuth provider (Google, Microsoft, LinkedIn, Withings) cannot be connected
  * from the phone today, so the row says where it is done instead of offering a
@@ -38,22 +38,12 @@ export function ConnectorActions({
 }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
-    if (!connectsHere && !(state.connected && !state.needsReauth) && !state.notConfigured) {
+    if (!connectsHere && !(state.connected && !state.needsReauth)) {
         return (
             <Text variant="caption" tone="tertiary" testID="connect-elsewhere">
                 {state.needsReauth
                     ? t('mobile.integrations.reconnect_elsewhere', 'Reconnect {name} from Bee Flow on a computer, under Settings → Connections. It works here again as soon as it is reconnected.', { name: label })
                     : t('mobile.integrations.connect_elsewhere', 'Connect {name} from Bee Flow on a computer, under Settings → Connections. Once it is connected, your agents use it here too.', { name: label })}
-            </Text>
-        );
-    }
-    if (state.notConfigured) {
-        return (
-            <Text variant="caption" tone="tertiary">
-                {t(
-                    'mobile.integrations.not_configured',
-                    'An administrator has to add this provider’s client credentials before anyone in your organisation can connect it.',
-                )}
             </Text>
         );
     }

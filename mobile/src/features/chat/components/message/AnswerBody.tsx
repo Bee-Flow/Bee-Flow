@@ -19,6 +19,7 @@ import { Pressable, View } from 'react-native';
 
 import { perTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { answerText } from '@/features/chat/model/answer';
+import { completedToolCount } from '@/features/chat/model/errorCard';
 import type { ChatMessage } from '@/features/chat/model/types';
 import { Markdown } from '@/shared/markdown';
 
@@ -45,7 +46,7 @@ export function AnswerBody({
         return (
             <View style={styles.failed}>
                 {words}
-                <ErrorCard error={message.error} onRetry={onRetry} />
+                <ErrorCard error={message.error} completedTools={completedToolCount(message.tools)} onRetry={onRetry} />
             </View>
         );
     }

@@ -1,5 +1,6 @@
 /**
  * The Cowork hub as blocks for BlockList, in urgency order:
+ *   0. Cowork's day           — the budget notice from 80%, today's runs, the month's AI cost.
  *   1. What went wrong        — failed runs, first, with the error visible.
  *   2. What is happening now  — live runs, cancellable.
  *   3. What is coming up      — tasks and reminders due soon.
@@ -12,7 +13,7 @@ import React from 'react';
 
 import { translate } from '@/core/i18n';
 import type { ActiveRun } from '@/features/automations';
-import { NeedsYouRow, ScheduleRow, SharedRow } from '@/features/cowork';
+import { CoworkToday, homeHasNews, NeedsYouRow, ScheduleRow, SharedRow } from '@/features/cowork';
 import { cardRows, type Block } from '@/shared/patterns';
 import { Section } from '@/shared/ui';
 
@@ -108,6 +109,8 @@ export function hubBlocks(hub: CoworkHub, actions: HubActions): Block[] {
     const recent = hub.recent.data ?? [];
     return [
         ...noticeBlocks(hub),
+        // The budget notice, today's runs and the month's AI cost, while there is something to say.
+        ...(homeHasNews(hub.home.data) ? [block('cowork-today', 'section', () => <CoworkToday />)] : []),
         ...coworkNeedBlocks(hub),
         ...scheduleBlocks(hub),
         ...sharedBlocks(hub),

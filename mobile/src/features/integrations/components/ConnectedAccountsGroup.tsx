@@ -12,22 +12,30 @@ import { Group } from '@/shared/ui';
 
 import { ConnectorRow } from './ConnectorRow';
 import { CONNECTORS, type Connector } from '../model/catalog';
+import { connectorVisible } from '../model/connectorState';
 import type { IntegrationStatus } from '../model/types';
 
 export function ConnectedAccountsGroup({
     statuses,
+    orgAllowed,
     disconnecting,
     onConnect,
     onDisconnect,
 }: {
     /** One result per connector, in CONNECTORS order. */
     statuses: { data: IntegrationStatus | null | undefined; isLoading: boolean }[];
+    /** The organisation's allow-list of tools; none while unknown. */
+    orgAllowed?: readonly string[] | null;
     /** The provider whose disconnect is in flight, if any. */
     disconnecting: string | null;
     onConnect: (connector: Connector) => void;
     onDisconnect: (connector: Connector) => void;
 }) {
     const t = useTranslation();
+    const shown = CONNECTORS.map((connector, index) => ({ connector, query: statuses[index] })).filter(({ connector, query }) =>
+        connectorVisible(connector, query?.data ?? null, orgAllowed),
+    );
+    if (shown.length === 0) return null;
     return (
         <Group
             title={t('mobile.integrations.accounts_title', 'Connected accounts')}
@@ -36,8 +44,7 @@ export function ConnectedAccountsGroup({
                 'Accounts that sign in with Google, Microsoft, LinkedIn or Withings are connected from Bee Flow on a computer. Once connected, they work in the app too.',
             )}
         >
-            {CONNECTORS.map((connector, index) => {
-                const query = statuses[index];
+            {shown.map(({ connector, query }) => {
                 return (
                     <ConnectorRow
                         key={connector.provider}

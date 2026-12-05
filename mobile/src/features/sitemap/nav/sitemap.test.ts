@@ -82,8 +82,8 @@ function topLevelRoutes(): string[] {
         }
     };
     walk(APP_DIR, '');
-    // Keep one level deep, plus the settings/, org/, studio/ and knowledge/
-    // children the map does list individually.
+    // Keep one level deep, plus the settings/, org/, studio/, knowledge/,
+    // documents/, skills/ and upcoming-meetings/ children the map does list individually.
     return [...new Set(found)].filter((route) => {
         const depth = route.split('/').filter(Boolean).length;
         if (depth <= 1) return true;
@@ -91,7 +91,10 @@ function topLevelRoutes(): string[] {
             route.startsWith('/settings/') ||
             route.startsWith('/org/') ||
             route.startsWith('/studio/') ||
-            route === '/knowledge/documents'
+            route.startsWith('/documents/') ||
+            route === '/knowledge/documents' ||
+            route === '/skills/store' ||
+            route === '/upcoming-meetings/teams'
         );
     });
 }

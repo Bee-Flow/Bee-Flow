@@ -17,10 +17,12 @@ const BADGE_TONE: Record<StatusTone, BadgeTone> = { success: 'success', error: '
 /** The run badge or result chip, the pin, the issue count. */
 export function CardBadges({ card, styles }: { card: CardModel; styles: OutlineStyles }) {
     const t = useTranslation();
-    const badge = card.status && Object.prototype.hasOwnProperty.call(STATUS_BADGE, card.status) ? STATUS_BADGE[card.status] : undefined;
+    // A held-back dry-run step wears `simulated` in a neutral chip, not a green `done`, beside its "not sent".
+    const badge = !card.simulated && card.status && Object.prototype.hasOwnProperty.call(STATUS_BADGE, card.status) ? STATUS_BADGE[card.status] : undefined;
     const tone = statusTone(card.status);
     return (
         <View style={styles.chips}>
+            {card.simulated ? <Badge label={t('automations.card.badge_simulated', 'simulated')} tone="neutral" /> : null}
             {badge && tone ? <Badge label={t(badge.key, badge.en)} tone={BADGE_TONE[tone]} /> : null}
             {!badge && card.result ? <Badge label={card.result} tone="neutral" /> : null}
             {/* A pinned step with no run row wears a `pinned` run stub (run/runStatus.ts): one pin chip, not two. */}

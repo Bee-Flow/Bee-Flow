@@ -19,7 +19,7 @@ import { ActivityRow } from './ActivityRow';
 import { CountTiles } from './CountTiles';
 import { Strip } from './Strip';
 import { block, TabBlocks } from './TabBlocks';
-import { useDirectory, useProjectActivity } from '../hooks/queries';
+import { useProjectActivity, useProjectMembers } from '../hooks/queries';
 import type { SolutionState } from '../hooks/useSolution';
 import { nameResolver } from '../model/people';
 
@@ -28,8 +28,8 @@ const COMPACT_ACTIVITY = 8;
 export function OverviewTab({ id, sol, onTab }: { id: string; sol: SolutionState; onTab: (tab: 'content' | 'activity') => void }) {
     const t = useTranslation();
     const activity = useProjectActivity(id);
-    const directory = useDirectory();
-    const nameFor = nameResolver(directory.data);
+    const members = useProjectMembers(id);
+    const nameFor = nameResolver(members.data);
     const recent = (activity.data?.pages[0]?.items ?? []).slice(0, COMPACT_ACTIVITY);
 
     const activityBlocks: Block[] =

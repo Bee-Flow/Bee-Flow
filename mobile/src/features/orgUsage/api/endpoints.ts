@@ -13,7 +13,7 @@
  *     TerminationsQuery (days|startDate|endDate|interval|limit), `{ rows }`.
  */
 
-import { api } from '@/core/api/client';
+import { ApiError, api } from '@/core/api/client';
 
 import {
     readAzureTotal,
@@ -71,16 +71,45 @@ export async function getBreakdown(report: BreakdownReport, preset: RangePreset,
     return readBreakdown(report, await api.get<unknown>(BREAKDOWN_PATHS[report], { signal, query }));
 }
 
-export async function getFeedback(
-    preset: RangePreset,
-    signal?: AbortSignal,
-): Promise<{ summary: FeedbackSummary; items: FeedbackItem[] }> {
+/** A reveal the server refused because it could not write the access-audit row (503 `audit_unavailable`). */
+function isAuditRefusal(error: unknown): boolean {
+    return error instanceof ApiError && error.status === 503 && error.code === 'audit_unavailable';
+}
+
+/**
+ * The list of a name reveal: the rows, or none when the audit log could not
+ * record the reveal (the server then sends nothing, and so do we).
+ */
+async function revealable(read: () => Promise<unknown>, reveal: boolean): Promise<{ raw: unknown; auditFailed: boolean }> {
+    try {
+        return { raw: await read(), auditFailed: false };
+    } catch (error) {
+        if (reveal && isAuditRefusal(error)) return { raw: null, auditFailed: true };
+        throw error;
+    }
+}
+
+export interface FeedbackReport {
+    summary: FeedbackSummary;
+    items: FeedbackItem[];
+    /** The rows carry names (an audited reveal), not pseudonyms. */
+    revealed: boolean;
+    auditFailed: boolean;
+}
+
+export async function getFeedback(preset: RangePreset, reveal: boolean, signal?: AbortSignal): Promise<FeedbackReport> {
     const query = windowQuery(deriveRangeParams(preset));
-    const [items, summary] = await Promise.all([
-        api.get<unknown>('/api/feedback/org', { signal, query }),
+    const [list, summary] = await Promise.all([
+        revealable(() => api.get<unknown>('/api/feedback/org', { signal, query: reveal ? { ...query, reveal: 'true' } : query }), reveal),
         api.get<unknown>('/api/feedback/org/summary', { signal, query }),
     ]);
-    return { summary: readFeedbackSummary(summary), items: readFeedback(items) };
+    const items = readFeedback(list.raw);
+    return {
+        summary: readFeedbackSummary(summary),
+        items,
+        revealed: reveal && !list.auditFailed && Array.isArray(list.raw),
+        auditFailed: list.auditFailed,
+    };
 }
 
 export interface TerminationsReport {
@@ -88,21 +117,26 @@ export interface TerminationsReport {
     timeline: TerminationPoint[];
     rows: Termination[];
     byAgent: TerminationsByAgent[];
+    revealed: boolean;
+    auditFailed: boolean;
 }
 
-export async function getTerminations(preset: RangePreset, signal?: AbortSignal): Promise<TerminationsReport> {
+export async function getTerminations(preset: RangePreset, reveal: boolean, signal?: AbortSignal): Promise<TerminationsReport> {
     const range = deriveRangeParams(preset);
     const query = windowQuery(range);
-    const [summary, timeline, rows, byAgent] = await Promise.all([
+    const listQuery = { ...query, limit: 200, ...(reveal ? { reveal: 'true' } : {}) };
+    const [summary, timeline, list, byAgent] = await Promise.all([
         api.get<unknown>('/api/terminations/org/summary', { signal, query }),
         api.get<unknown>('/api/terminations/org/timeline', { signal, query: { ...query, interval: range.interval } }),
-        api.get<unknown>('/api/terminations/org', { signal, query: { ...query, limit: 200 } }),
+        revealable(() => api.get<unknown>('/api/terminations/org', { signal, query: listQuery }), reveal),
         api.get<unknown>('/api/terminations/org/by-agent', { signal, query }),
     ]);
     return {
         summary: readTerminationSummary(summary),
         timeline: readTerminationTimeline(timeline),
-        rows: readTerminations(rows),
+        rows: readTerminations(list.raw),
         byAgent: readTerminationsByAgent(byAgent),
+        revealed: reveal && !list.auditFailed,
+        auditFailed: list.auditFailed,
     };
 }

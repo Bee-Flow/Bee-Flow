@@ -13,7 +13,8 @@
  * where the web's preview comes from too.
  */
 
-import React, { useState } from 'react';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 
 import { useTranslation } from '@/core/i18n';
 import { useTheme } from '@/core/theme/ThemeProvider';
@@ -27,6 +28,7 @@ import { SaveProblem } from '../components/SaveProblem';
 import { useDocumentEditor, type DocumentEditor } from '../hooks/useDocumentEditor';
 import { useDocumentExport } from '../hooks/useDocumentExport';
 import { docIcon, docTypeLabel } from '../model/format';
+import { documentRoute, opensInEditor } from '../model/openRoute';
 import { editorTabs, saveStatus, type EditorTab } from '../model/tabs';
 import type { StudioDocument } from '../model/types';
 
@@ -62,7 +64,7 @@ function Header({ doc, editor, tab, onTab, onPdf, exporting, onMenu, onRename }:
                     onPress={onMenu}
                 />
             }
-            tabs={editorTabs(t, doc.docType === 'presentation')}
+            tabs={editorTabs(t, doc.docType === 'presentation', doc.kind === 'document')}
             activeTab={tab}
             onTab={onTab}
             testID="document-header"
@@ -70,10 +72,24 @@ function Header({ doc, editor, tab, onTab, onPdf, exporting, onMenu, onRename }:
     );
 }
 
+/**
+ * A link may name a spreadsheet or a file (a notification, a search hit): the
+ * editor never loads one, it hands it to its own view.
+ */
+function useElsewhere(doc: StudioDocument | undefined): boolean {
+    const router = useRouter();
+    const elsewhere = !!doc && !opensInEditor(doc.docType);
+    useEffect(() => {
+        if (doc && elsewhere) router.replace(documentRoute(doc));
+    }, [doc, elsewhere, router]);
+    return elsewhere;
+}
+
 export function StudioDocumentScreen({ documentId }: { documentId: string }) {
     const t = useTranslation();
     const editor = useDocumentEditor(documentId);
     const { doc } = editor;
+    const elsewhere = useElsewhere(doc);
     const [tab, setTab] = useState<EditorTab>('content');
     const [menu, setMenu] = useState(false);
     const [renaming, setRenaming] = useState(false);
@@ -86,24 +102,26 @@ export function StudioDocumentScreen({ documentId }: { documentId: string }) {
             scroll={false}
             screen={{ avoidKeyboard: true }}
             header={(loaded) => (
-                <Header doc={loaded} editor={editor} tab={tab} onTab={setTab} onPdf={pdf} exporting={exporter.busy} onMenu={() => setMenu(true)} onRename={() => setRenaming(true)} />
+                <Header doc={elsewhere ? undefined : loaded} editor={editor} tab={tab} onTab={setTab} onPdf={pdf} exporting={exporter.busy} onMenu={() => setMenu(true)} onRename={() => setRenaming(true)} />
             )}
         >
-            {(loaded) => (
-                <>
-                    <SaveProblem editor={editor} />
-                    <EditorBody tab={tab} doc={loaded} editor={editor} onPdf={pdf} exporting={exporter.busy} />
-                    <DocumentMenu
-                        doc={loaded}
-                        visible={menu}
-                        onClose={() => setMenu(false)}
-                        write={editor.write}
-                        onExport={(format) => void exporter.run(format)}
-                        onRename={() => setRenaming(true)}
-                    />
-                    <RenameSheet visible={renaming} name={loaded.name} write={editor.write} onClose={() => setRenaming(false)} />
-                </>
-            )}
+            {(loaded) =>
+                elsewhere ? null : (
+                    <>
+                        <SaveProblem editor={editor} />
+                        <EditorBody tab={tab} doc={loaded} editor={editor} onPdf={pdf} exporting={exporter.busy} />
+                        <DocumentMenu
+                            doc={loaded}
+                            visible={menu}
+                            onClose={() => setMenu(false)}
+                            write={editor.write}
+                            onExport={(format) => void exporter.run(format)}
+                            onRename={() => setRenaming(true)}
+                        />
+                        <RenameSheet visible={renaming} name={loaded.name} write={editor.write} onClose={() => setRenaming(false)} />
+                    </>
+                )
+            }
         </QueryScreen>
     );
 }

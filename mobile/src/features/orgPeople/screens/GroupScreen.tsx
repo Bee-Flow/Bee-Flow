@@ -62,7 +62,7 @@ function DeleteGroupRow({ group }: { group: OrgGroup }) {
 
 export function GroupScreen({ id }: { id: string }) {
     const t = useTranslation();
-    const { isOrgAdmin } = usePeopleAccess();
+    const { isOrgAdmin, isSelfHosted } = usePeopleAccess();
     const groups = useGroups(isOrgAdmin);
     const members = useMembers(isOrgAdmin);
     const roles = useOrgRoles(isOrgAdmin);
@@ -94,6 +94,7 @@ export function GroupScreen({ id }: { id: string }) {
                         group={g}
                         roleIds={orderedRoleIds(roles.data?.roles ?? [])}
                         memberCount={people.filter((m) => m.groups.includes(g.id)).length}
+                        isSelfHosted={isSelfHosted}
                     />
                     <GroupTiers group={g} custom={custom.data ?? []} />
                     {SYSTEM_GROUPS.includes(g.id) ? null : <DeleteGroupRow group={g} />}

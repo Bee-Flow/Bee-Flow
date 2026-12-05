@@ -65,7 +65,7 @@ const PLAIN_STEPS: Record<string, [done: string, doneFallback: string, doing: st
 /** A plain sentence for a common step, or null for a tool that keeps its own name. `running`: said as going on. */
 export function plainStepTitle(name: string | null | undefined, t: TranslateFn | null, running = false): string | null {
     if (!name || !Object.hasOwn(PLAIN_STEPS, name)) return null;
-    const [done, doneFallback, doing, doingFallback] = PLAIN_STEPS[name];
+    const [done, doneFallback, doing, doingFallback] = PLAIN_STEPS[name] ?? ['', '', '', ''];
     const [key, fallback] = running ? [doing, doingFallback] : [done, doneFallback];
     return t ? t(key, fallback) : fallback;
 }

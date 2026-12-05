@@ -7,5 +7,6 @@ export const studioDocumentKeys = {
     list: (filters: DocumentFilters) => ['studio-documents', 'list', filters] as const,
     detail: (id: string) => ['studio-documents', 'detail', id] as const,
     versions: (id: string) => ['studio-documents', 'versions', id] as const,
+    file: (id: string) => ['studio-documents', 'file', id] as const,
     starters: (locale: string) => ['studio-documents', 'starters', locale] as const,
 };

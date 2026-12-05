@@ -7,7 +7,6 @@
 import { formatPath, parsePath } from '@shared/expr/path.mjs';
 import { fieldShape, singularKey } from '@shared/expr/rules.mjs';
 import { humanizeFieldKey, humanizeFieldTail, PROPER_CASE } from '../mapping/core';
-import { parseRefTokens, resolveChipLabel } from '../mapping/refTokens';
 import { inferType, isUnaryOp, labelFor, parseExprToRows } from '../utils/conditionModel';
 import type { FlowDefinition } from './types';
 import type { ConditionRow, FieldShape, Translate } from '../utils/conditionModel.types';
@@ -17,6 +16,9 @@ import type { TFn, StepIssue } from './nodes/nodeProps';
 // The field-name humanisers live in mapping/core.ts (the leaf of the mapping
 // library); their names stay importable from here.
 export { humanizeFieldKey, humanizeFieldTail } from '../mapping/core';
+
+// humanizeTemplate lives in templateWords.ts; its name stays importable from here.
+export { humanizeTemplate } from './templateWords';
 
 // Step labels by id live in runStepLabels.ts; their names stay importable from here.
 export { buildRunStepLabelMap, buildRunStepMap, buildStepLabelMap, runStepLabel } from './runStepLabels';
@@ -100,42 +102,6 @@ export function humanizeExpression(expr: string, stepLabelById: (Map<string, str
             /\btrigger(?:\.([A-Za-z0-9_.[\]]+))?/g,
             (_, path) => (path ? `‹Trigger›.${path}` : '‹Trigger›'),
         );
-}
-
-/**
- * A TEMPLATE string (`Hello {{steps.code_1.output.result.text}}`) as the card
- * subtitle shows it: each reference the way the panel's chip names it, "Code ▸
- * Text", and nothing else rewritten. References that sit back to back (an old
- * drop that glued them) are separated with " · " so they read as a list
- * instead of one word. `humanizeExpression` is for bare expressions: run over
- * a template it left `{{‹Code›.result.text}}{{‹Code›.result.number}}` behind.
- *
- * Display-only; the stored string is never touched.
- *
- * @param {string|null|undefined} text
- * @param {Map<string, string>|null} [stepLabelById]
- * @returns {string}
- */
-export function humanizeTemplate(text: string | undefined, stepLabelById: (Map<string, string> | null) | undefined = null) {
-    if (!text || typeof text !== 'string') return '';
-    const tokens = parseRefTokens(text, { mode: 'fixed' });
-    if (!tokens.some(t => t.type === 'ref')) return text;
-    let out = '';
-    let prevRef = false;
-    tokens.forEach((tok, i) => {
-        if (tok.type === 'literal') {
-            // Only whitespace between two references is a separator, not prose.
-            const between = prevRef && tokens[i + 1]?.type === 'ref' && !tok.text.trim();
-            out += between ? ' · ' : tok.text;
-            prevRef = false;
-            return;
-        }
-        const { name, suffix } = resolveChipLabel(tok, stepLabelById);
-        const tail = suffix ? humanizeFieldTail(suffix) : '';
-        out += `${prevRef ? ' · ' : ''}${tail ? `${name} ▸ ${tail}` : name}`;
-        prevRef = true;
-    });
-    return out;
 }
 
 // ── Rules as sentences (canvas cards, Suggest outputs, the run panel) ──

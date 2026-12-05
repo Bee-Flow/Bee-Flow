@@ -51,4 +51,12 @@ describe('myTasksModel', () => {
         expect(ids({ projectId: 'a' })).toEqual(['a1', 'a2']);
         expect(ids({ overdueOnly: true })).toEqual(['a2']);
     });
+    it('puts the higher priority first among tasks due the same day', () => {
+        const sameDay: MyTask[] = [
+            { project: A, task: task('low', { dueDate: '2026-12-02', priority: 'low' }) },
+            { project: A, task: task('urgent', { dueDate: '2026-12-02', priority: 'urgent' }) },
+            { project: A, task: task('normal', { dueDate: '2026-12-02', priority: 'normal' }) },
+        ];
+        expect(groupMyTasks(sameDay, 'project', t, TODAY)[0].items.map((i) => i.task.id)).toEqual(['urgent', 'normal', 'low']);
+    });
 });

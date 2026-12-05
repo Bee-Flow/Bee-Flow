@@ -6,9 +6,22 @@ import { readNeeds } from '../api/readers';
 const t: TranslateFn = (_key, fallback) => fallback;
 
 describe('Waiting for you', () => {
-    it('a decision opens the approvals inbox, everything else its own item', () => {
+    it('a decision opens its approval, everything else its own item', () => {
+        expect(needRoute({ kind: 'decision', itemId: 'w1', title: 'A', plan: null, approvalId: 'ap 1' })).toBe('/approvals/ap%201');
         expect(needRoute({ kind: 'decision', itemId: 'w1', title: 'A', plan: null })).toBe('/approvals');
         expect(needRoute({ kind: 'review', itemId: 'w 2', title: 'B', plan: null })).toBe('/cowork/w%202');
+    });
+
+    it('a decision someone else makes opens the item and names who decides', () => {
+        const need = { kind: 'decision', itemId: 'w1', title: 'A', plan: null, approvalId: 'ap1', decidedBy: 'Ann' };
+        expect(needRoute(need)).toBe('/cowork/w1');
+        const say: TranslateFn = (_key, fallback, vars) => fallback.replace('{name}', String(vars?.name ?? ''));
+        expect(needSentence(need, say)).toBe('A message waits for Ann to decide.');
+    });
+
+    it('reads the approval of a decision from the server answer', () => {
+        const [need] = readNeeds({ needs: [{ kind: 'decision', itemId: 'w1', title: 'T', approvalId: 'ap1', decidedBy: null, runId: 'r1' }] });
+        expect(need).toMatchObject({ approvalId: 'ap1', decidedBy: null, runId: 'r1' });
     });
 
     it('each state of a plan has its own sentence', () => {

@@ -15,6 +15,7 @@ import type {
     DocumentContract,
     DocumentStarter,
     DocumentVersion,
+    FileFacts,
     StudioDocument,
     StudioDocumentRow,
     ValidationResult,
@@ -23,8 +24,24 @@ import type {
 type Loose = Record<string, unknown>;
 const asObject = (raw: unknown): Loose => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Loose) : {});
 
+/** A file row's facts (libraryFileList.mts decorateList); null for any other row. */
+export function readFileFacts(raw: unknown): FileFacts | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const f = raw as Loose;
+    const origin = asObject(f.origin);
+    return {
+        format: field.str('')(f.format),
+        family: field.strOrNull(f.family),
+        version: field.num(1)(f.version),
+        size: field.num(0)(f.size),
+        locked: f.locked === true,
+        origin: typeof origin.kind === 'string' ? { kind: origin.kind, conversationTitle: field.str('')(origin.conversationTitle) } : null,
+    };
+}
+
 const rowSpec = {
     id: field.str(''),
+    userId: field.str(''),
     name: field.str(''),
     docType: field.str('document'),
     description: field.str(''),
@@ -34,6 +51,8 @@ const rowSpec = {
     versionId: field.strOrNull,
     htmlSize: field.num(0),
     updatedAt: field.strOrNull,
+    projectId: field.strOrNull,
+    file: readFileFacts,
 };
 
 const readRow = shapeOf(rowSpec);

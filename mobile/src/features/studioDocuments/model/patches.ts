@@ -46,6 +46,15 @@ export function valuesPatch(draft: ValuesDraft, current: StudioDocument | undefi
     return { settings: { ...settingsOf(current), sampleValues: draft.sampleValues, sectionOverrides: draft.sectionOverrides } };
 }
 
+/**
+ * A document's section choices alone: its values belong to the fill-in form,
+ * which saves them through its own route, so they are kept as the document
+ * holds them now and never written back from this tab's copy.
+ */
+export function overridesPatch(draft: Pick<ValuesDraft, 'sectionOverrides'>, current: StudioDocument | undefined): DocumentPatch {
+    return { settings: { ...settingsOf(current), sectionOverrides: draft.sectionOverrides } };
+}
+
 export function designPatch(design: Loose, current: StudioDocument | undefined): DocumentPatch {
     return { settings: { ...settingsOf(current), design } };
 }

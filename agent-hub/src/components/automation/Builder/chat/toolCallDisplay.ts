@@ -24,6 +24,7 @@ import { humanizeToolName } from '../flow/displayHelpers';
 import { nodeTypeLabel } from '../flow/nodeDefs';
 import { plainText } from './plainVocabulary';
 import type { StepLabels } from './plainVocabulary';
+import { isPlainObject, str } from './plainWords';
 import { typeGroupOf } from '../flow/nodeTypeColors';
 /** The translator the builder passes: a key, its English fallback and optional params. */
 export type Translator = (key: string, fallback: string, params?: Record<string, unknown>) => string;
@@ -142,9 +143,6 @@ export function detailPayload(tc: ToolCall | null | undefined) {
         : tc?.result;
     return { args: tc?.arguments, result };
 }
-
-const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
 /**
  * The step(s) a call created, as a list whatever the tool's shape: a single

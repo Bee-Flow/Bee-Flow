@@ -23,6 +23,12 @@ function tabLabel(tab: SolutionTab, t: TranslateFn): string {
     switch (tab) {
         case 'content':
             return t('solutions.tab_content', 'Content');
+        case 'tasks':
+            return t('project_tasks.title', 'Tasks');
+        case 'library':
+            return t('project_work.library.title', 'Library');
+        case 'meetings':
+            return t('project_home.tab.meetings', 'Meetings');
         case 'control':
             return t('solutions.tab_control', 'Check');
         case 'versions':

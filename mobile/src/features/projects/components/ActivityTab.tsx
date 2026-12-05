@@ -13,7 +13,7 @@ import { useUserRefresh } from '@/shared/patterns';
 import { EmptyState, ErrorState, InsetDivider, ListSkeleton, Spinner } from '@/shared/ui';
 
 import { ActivityRow } from './ActivityRow';
-import { useDirectory, useProjectActivity } from '../hooks/queries';
+import { useProjectActivity, useProjectMembers } from '../hooks/queries';
 import { nameResolver } from '../model/people';
 import type { ActivityItem } from '../model/types';
 
@@ -25,8 +25,8 @@ export function ActivityTab({ id }: { id: string }) {
     const styles = useThemedStyles(makeStyles);
     const activity = useProjectActivity(id);
     const refresh = useUserRefresh(() => activity.refetch());
-    const directory = useDirectory();
-    const nameFor = nameResolver(directory.data);
+    const members = useProjectMembers(id);
+    const nameFor = nameResolver(members.data);
 
     if (activity.isLoading) return <ListSkeleton />;
     if (activity.isError) return <ErrorState error={activity.error} onRetry={() => void activity.refetch()} />;

@@ -9,16 +9,42 @@
 
 import { field, nullable, pick, shapeListOf, shapeOf } from '@/core/api/contract';
 
-import type {
-    CoworkGoalLine,
-    ComposedCowork,
-    CoworkNeed,
-    CoworkReceipt,
-    CoworkRun,
-    CoworkSchedule,
-    SharedItem,
-    SharedView,
+import {
+    INACTIVE_REASONS,
+    type ComposedCowork,
+    type CoworkNeed,
+    type CoworkPlanJob,
+    type CoworkSetupView,
+    type CoworkReceipt,
+    type CoworkRun,
+    type CoworkSchedule,
+    type SharedItem,
+    type SharedView,
 } from '../model/types';
+
+const SETUP_STEPS = ['wanted', 'failed', 'ai'] as const;
+
+/** `setupViewOf` (server stores/coworkSetup.mts); anything that is not an object reads as no set-up. */
+export const readSetup: (raw: unknown) => CoworkSetupView | null = nullable((raw) => {
+    const sendsTo = pick(raw, 'sendsTo');
+    return {
+        steps: field.oneOfOrNull(SETUP_STEPS)(pick(raw, 'steps')),
+        sendsTo:
+            sendsTo && typeof sendsTo === 'object'
+                ? { me: pick(sendsTo, 'me') === true, others: field.strArray(pick(sendsTo, 'others')) }
+                : null,
+        askFirst: field.optBool(pick(raw, 'askFirst')) ?? null,
+        canUndo: pick(raw, 'canUndo') === true,
+    };
+});
+
+const readPlanJob: (raw: unknown) => CoworkPlanJob | null = nullable(
+    shapeOf({
+        kind: field.oneOf(['make', 'change'] as const, 'make'),
+        status: field.oneOf(['running', 'done', 'failed', 'stopped'] as const, 'done'),
+        phase: field.strOrNull,
+    }),
+);
 
 const scheduleSpec = {
     id: field.str(''),
@@ -39,6 +65,17 @@ const scheduleSpec = {
     agentId: field.strOrNull,
     conversationId: field.strOrNull,
     createdAt: field.strOrNull,
+    inactiveReason: field.oneOfOrNull(INACTIVE_REASONS),
+    triggerKind: field.str('schedule'),
+    trigger: nullable(shapeOf({ provider: field.strOrNull, event: field.strOrNull })),
+    planId: field.strOrNull,
+    planAutomationId: field.strOrNull,
+    openReviewCount: field.num(0),
+    currentRunStartedAt: field.strOrNull,
+    running: field.bool(false),
+    monthlyBudget: field.numOrNull,
+    setup: readSetup,
+    planJob: readPlanJob,
 };
 
 export const readSchedule: (raw: unknown) => CoworkSchedule = shapeOf(scheduleSpec);
@@ -72,6 +109,9 @@ const readRunList: (raw: unknown) => CoworkRun[] = shapeListOf({
     finishedAt: field.strOrNull,
     createdAt: field.strOrNull,
     review: readReview,
+    plain: field.strOrNull,
+    producedOutput: (value: unknown) => (typeof value === 'boolean' ? value : null),
+    planId: field.strOrNull,
 });
 
 /** The history route has answered both a bare array and `{ runs, total }`. */
@@ -88,14 +128,33 @@ export const readComposed: (raw: unknown) => ComposedCowork = shapeOf({
     timeOfDay: field.strOrNull,
     runOnce: field.optBool,
     agentId: field.strOrNull,
+    delivery: nullable(shapeOf({ quote: field.str(''), to: field.strArray })),
 });
 
 /** "Waiting for you": entries without an item have nowhere to go and are dropped. */
+const readNeedRepair = nullable(
+    shapeOf({ proposalId: field.strOrNull, reasonCode: field.strOrNull, stepTitle: field.strOrNull }),
+);
+
+const readConnection = nullable((raw) => ({
+    canResume: pick(raw, 'canResume') === true,
+    providers: field.strArray(pick(raw, 'providers')),
+}));
+
 const readNeedList: (raw: unknown) => CoworkNeed[] = shapeListOf({
     kind: field.str(''),
     itemId: field.str(''),
     title: field.str(''),
     plan: field.strOrNull,
+    repair: readNeedRepair,
+    runId: field.strOrNull,
+    reason: field.strOrNull,
+    approvalId: field.strOrNull,
+    decidedBy: field.strOrNull,
+    connection: readConnection,
+    tried: field.strOrNull,
+    stale: field.optBool,
+    fixable: field.optBool,
 });
 
 export function readNeeds(raw: unknown): CoworkNeed[] {
@@ -153,14 +212,3 @@ export const readReceipt: (raw: unknown) => CoworkReceipt | null = nullable((raw
     at: field.strOrNull(pick(raw, 'at')),
     signed: pick(raw, 'signed') === true,
 }));
-
-/** `GET /api/cowork/:id/goal` → its sentence and latest count; null when the item has no goal. */
-export function readGoalLine(raw: unknown): CoworkGoalLine | null {
-    const goal = pick(raw, 'goal');
-    const sentence = pick(goal, 'sentence');
-    if (typeof sentence !== 'string' || !sentence) return null;
-    const count = pick(goal, 'count');
-    const met = pick(count, 'met');
-    const total = pick(count, 'total');
-    return { sentence, met: typeof met === 'number' ? met : null, total: typeof total === 'number' ? total : null };
-}

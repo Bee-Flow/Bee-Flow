@@ -11,6 +11,7 @@ import { api, ApiError } from '@/core/api/client';
 import { field, pick, shapeListOf, shapeOf } from '@/core/api/contract';
 import { readIssues } from '@/features/automations';
 
+import { readSnapshotReview, type BuilderReview } from './builderReview';
 import type { IssueSet } from './types';
 import { normalizeDefinitionShape } from '../model/normalize';
 import type { FlowDefinition } from '../model/types';
@@ -68,6 +69,8 @@ export interface BuilderSnapshot {
     summary: string;
     conversation: BuilderMessage[];
     todos: BuilderTodo[];
+    /** The plan, questions and proposal still waiting for the person. */
+    review: BuilderReview;
     updatedAt: string | null;
 }
 
@@ -141,6 +144,7 @@ export function readBuilderSnapshot(raw: unknown): BuilderSnapshot {
             ? conversation.map(readMessage).filter((m): m is BuilderMessage => m !== null)
             : [],
         todos: readTodos(pick(raw, 'todos')).filter((t) => t.text !== ''),
+        review: readSnapshotReview(raw),
         updatedAt: field.strOrNull(pick(raw, 'updatedAt')),
     };
 }
@@ -173,6 +177,18 @@ export interface BuilderTurnInput {
     canvasScope?: string | null;
     /** A name for the draft this turn CREATES; ignored for an existing one. */
     seedMetadata?: { title?: string; description?: string } | null;
+    /** How the assistant works (describe | discuss | approve | plan | build); without it the turn builds directly. */
+    work?: BuilderWorkInput | null;
+}
+
+/** The work-mode keys of a turn, sent together and only with a work mode (the web's useAutomationBuilderStream). */
+export interface BuilderWorkInput {
+    workMode: string;
+    alwaysPlanLarge: boolean;
+    pauseAfterStep: boolean;
+    /** The exact plan revision the person approved, or the one being built. */
+    approvedPlanId: string | null;
+    selectedStepId: string | null;
 }
 
 function deviceTimezone(): string {
@@ -181,6 +197,12 @@ function deviceTimezone(): string {
     } catch {
         return 'Europe/Amsterdam';
     }
+}
+
+function workKeys(work: BuilderWorkInput | null | undefined): Record<string, unknown> {
+    if (!work?.workMode) return {};
+    const { workMode, alwaysPlanLarge, pauseAfterStep, approvedPlanId, selectedStepId } = work;
+    return { workMode, alwaysPlanLarge, pauseAfterStep, approvedPlanId, selectedStepId };
 }
 
 /**
@@ -199,6 +221,7 @@ export function builderTurnBody(input: BuilderTurnInput): Record<string, unknown
         webSearchEnabled: true,
         disabledMedia: {},
         canvasScope: input.canvasScope || null,
+        ...workKeys(input.work),
         ...(input.seedMetadata ? { seedMetadata: input.seedMetadata } : {}),
     };
 }

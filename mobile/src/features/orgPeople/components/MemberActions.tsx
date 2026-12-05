@@ -16,6 +16,7 @@ import { useTranslation } from '@/core/i18n';
 import { useConfirm } from '@/shared/patterns';
 import { Group, SettingRow, useToast } from '@/shared/ui';
 
+import { MemberBudgetRow } from './MemberBudgetRow';
 import { MemberGroupsRow } from './MemberGroupsRow';
 import { MemberRoleRow } from './MemberRoleRow';
 import { useDeleteMember, useResetMemberMfa } from '../hooks/memberMutations';
@@ -71,17 +72,21 @@ export function MemberActions({
     member,
     groups,
     roleIds,
+    isSelfHosted = false,
 }: {
     member: Member;
     groups: readonly OrgGroup[];
     /** 'user' plus the org roles, in picker order. */
     roleIds: readonly string[];
+    /** The AI budget field exists only on a self-hosted server (the web's OrgMemberRow). */
+    isSelfHosted?: boolean;
 }) {
     const t = useTranslation();
     const danger = useMemberDangerActions(member);
 
     return (
         <Group title={t('mobile.orgPeople.manage', 'Manage')}>
+            {isSelfHosted && !isPending(member) ? <MemberBudgetRow member={member} /> : null}
             <MemberRoleRow member={member} roleIds={roleIds} />
             <MemberGroupsRow member={member} groups={groups} />
             {member.mfaEnabled ? (

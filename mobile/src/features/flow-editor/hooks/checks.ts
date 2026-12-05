@@ -1,7 +1,7 @@
 /**
- * The trigger's health check (the web header's Diagnose) and the automation's
- * AI Act declaration (the web Settings tab's Compliance block): its read and
- * the ladder's write.
+ * The trigger's health check (the web header's Diagnose), the go-live
+ * readiness checklist, and the automation's AI Act declaration (the web
+ * Settings tab's Compliance block): its read and the ladder's write.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import {
     type TriggerDiagnosis,
 } from '../api/checks';
 import { flowKeys } from '../api/keys';
+import { getReadiness } from '../api/readiness';
 import { ensureDraftSaved } from '../state/ensureSaved';
 
 /** Probe the trigger pipeline. The server reads the STORED trigger, so the draft is saved first. */
@@ -25,6 +26,20 @@ export function useDiagnoseTrigger(flowKey: string, handlers: MutationHandlers<T
         mutationFn: async () => diagnoseTrigger(await ensureDraftSaved(flowKey)),
         onSuccess: (result) => handlers.onSuccess?.(result, undefined),
         onError: handlers.onError,
+    });
+}
+
+/**
+ * "Ready to go live?" (GET /:id/readiness), asked when the go-live sheet opens
+ * on a new version; `stamp` (the working version) keys it, so a save asks again.
+ */
+export function useReadiness(automationId: string | null, stamp: string) {
+    return useQuery({
+        queryKey: flowKeys.readiness(automationId ?? '', stamp),
+        queryFn: ({ signal }) => getReadiness(automationId as string, signal),
+        enabled: Boolean(automationId),
+        staleTime: 15_000,
+        retry: false,
     });
 }
 

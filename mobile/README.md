@@ -6,7 +6,7 @@ shipped as an APK.
 This is **not** the web app in a wrapper. There is no WebView anywhere in this
 package — every screen renders native Android views. The web SPA in
 `agent-hub/` is desktop-shaped (a sidebar with thirty-odd destinations, a
-node-graph automation builder, dense admin tables) and putting that on a
+node-graph automation builder in its desktop form, dense admin tables) and putting that on a
 six-inch screen would be worse than nothing.
 
 ---
@@ -29,11 +29,10 @@ Notifications are a bell with an unread count in every header rather than a
 tab: you glance at them from where you already are.
 
 **Where a phone is honestly the wrong tool, the app says so** instead of
-shipping a cramped imitation. The automation *flow editor* is the clearest
-case: you can trigger a run, follow it live, read every step with its timings
-and errors, toggle a schedule and edit simple parameters — but building a node
-graph belongs on a desktop, and the UI says that in one line rather than
-offering a canvas you cannot use.
+shipping a cramped imitation. The automation builder is not one of those
+places any more: `features/flow-editor` is the web builder ported to touch —
+the steps as a list or as a canvas, every step editor, test runs, versions,
+settings and the AI assistant (see ARCHITECTURE.md, "Flow editor").
 
 ---
 

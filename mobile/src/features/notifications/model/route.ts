@@ -28,6 +28,8 @@
  *   /app/studio/agents/:id                projects/completeness.js
  *   /app/studio/datatables/:id            projects/completeness.js
  *   /app/studio/solutions/:id             routes/studio/attentionChecks.js
+ *   /app/projects/:id[/:section[/:item]]  utils/appPaths.js projectPath,
+ *                                         core/documents/fillTogether.mts documentLink
  *   /app/studio/documents/:id             core/documents/deckDocument.js,
  *                                         integrations/documentBuilderTools.js
  *                                         (chat answers, not notifications)
@@ -142,12 +144,40 @@ const TOP_SECTIONS = new Map<string, ListOrDetail>([
     ['apps', { href: '/apps', detail: (ref) => `/apps/${ref}` }],
     ['forms', { href: '/forms', detail: (ref) => `/forms/fill/${ref}` }],
     ['notebooks', { href: '/notebooks', detail: (ref) => `/notebooks/${ref}` }],
-    ['projects', { href: '/projects', detail: (ref) => `/projects/${ref}` }],
     ['knowledge', { href: '/knowledge', detail: (ref) => `/knowledge/${ref}` }],
     ['kb', { href: '/knowledge', detail: (ref) => `/knowledge/${ref}` }],
     ['transcriptions', { href: '/(tabs)/record', detail: (ref) => `/recordings/${ref}` }],
     ['meetings', { href: '/(tabs)/record', detail: (ref) => `/recordings/${ref}` }],
 ]);
+
+/** The sections of a project the phone opens as a tab of its screen (projects/model/tabs.ts). */
+const PROJECT_TABS = new Set(['members', 'chats', 'activity', 'overview', 'tasks', 'library', 'meetings']);
+
+/** The web's older Library sections, which the phone shows as the Library tab. */
+const LIBRARY_SECTIONS = new Set(['documents', 'notebooks', 'knowledge']);
+
+/**
+ * `/app/projects/<id>[/<section>[/<item>]]` (utils/appPaths.js projectPath,
+ * core/documents/fillTogether.mts documentLink, projects/chatTools.js): a
+ * document, notebook or meeting in it opens that item itself; a section the
+ * phone has opens as that tab; anything else the project.
+ */
+function projectTarget(id: string | undefined, section: string | undefined, item: string | undefined): NotificationTarget {
+    if (!id) return { href: '/projects' };
+    if (item && section === 'documents') return { href: `/documents/${item}` };
+    if (item && section === 'notebooks') return { href: `/notebooks/${item}` };
+    if (item && section === 'meetings') return { href: `/recordings/${item}` };
+    if (section && LIBRARY_SECTIONS.has(section)) return { href: `/projects/${id}?tab=library` };
+    if (section && PROJECT_TABS.has(section)) return { href: `/projects/${id}?tab=${section}` };
+    return { href: `/projects/${id}` };
+}
+
+/** A top-level section with a native list/detail pair, or a project and what it names. */
+function topTarget(head: string, second: string | undefined, segments: readonly string[]): NotificationTarget | null {
+    if (head === 'projects') return projectTarget(second, segments[2], segments[3]);
+    const mapped = TOP_SECTIONS.get(head);
+    return mapped ? listOrDetail(mapped, second) : null;
+}
 
 /** Cowork: the list, and one piece of delegated work. */
 const COWORK: ListOrDetail = { href: '/cowork', detail: (ref) => `/cowork/${ref}` };
@@ -185,8 +215,8 @@ function directChatTarget(conversation: string | undefined): NotificationTarget 
 
 function sectionTarget(segments: readonly string[], query: string): NotificationTarget | null {
     const [head = '', second, third, fourth] = segments;
-    const mapped = TOP_SECTIONS.get(head);
-    if (mapped) return listOrDetail(mapped, second);
+    const top = topTarget(head, second, segments);
+    if (top) return top;
     switch (head) {
         // This used to answer `/tasks`, claiming cowork runs were "listed with
         // routines on the phone". They were not: /tasks reads /api/ai-tasks

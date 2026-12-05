@@ -83,15 +83,25 @@ export function useComposerSettings(kb?: string) {
     // Memoised because the send path depends on it, and a transcript of
     // markdown should not rebuild on every keystroke in the composer.
     const settings: ComposerSettings = useMemo(
-        () => ({ modelTier: prefs.modelTier, webSearchEnabled: prefs.webSearchEnabled, reasoningEffort, knowledgeBaseIds }),
-        [prefs.modelTier, prefs.webSearchEnabled, reasoningEffort, knowledgeBaseIds],
+        () => ({
+            modelTier: prefs.modelTier,
+            webSearchEnabled: prefs.webSearchEnabled,
+            browseWebEnabled: prefs.browseWebEnabled,
+            reasoningEffort,
+            knowledgeBaseIds,
+        }),
+        [prefs.modelTier, prefs.webSearchEnabled, prefs.browseWebEnabled, reasoningEffort, knowledgeBaseIds],
     );
     const onSettingsChange = useCallback(
         (next: ComposerSettings) => {
             setReasoningEffort(next.reasoningEffort);
             setKnowledgeBaseIds(next.knowledgeBaseIds);
             persistBases(next.knowledgeBaseIds, settings.knowledgeBaseIds);
-            setChatPreferences({ modelTier: next.modelTier, webSearchEnabled: next.webSearchEnabled });
+            setChatPreferences({
+                modelTier: next.modelTier,
+                webSearchEnabled: next.webSearchEnabled,
+                browseWebEnabled: next.browseWebEnabled,
+            });
         },
         [persistBases, settings.knowledgeBaseIds],
     );

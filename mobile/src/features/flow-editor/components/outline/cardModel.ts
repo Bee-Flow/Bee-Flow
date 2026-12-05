@@ -5,6 +5,7 @@
  * from the definition, the last test run and the findings. Pure.
  */
 
+import { simulatedResultText, simulatedWriteKind } from '@/features/automations';
 import {
     buildStepTypeMap, nodeTypeLabel, stepFamily, type AnyNode, type FlowDefinition, type NodeFamily, type StepIssues, type Translate,
 } from '@/features/flow-editor/model';
@@ -40,8 +41,10 @@ export interface CardModel {
     /** A loop's list as a person reads it ("‹gmail search ▸ Results›"), '' when none is picked; null for any other step. */
     list: string | null;
     status: string | null;
-    /** What the settled run produced ("3 items", "failed"), or null. */
+    /** What the settled run produced ("3 items", "failed"), or null; for a held-back step what did not happen ("not sent"). */
     result: string | null;
+    /** A dry run only pretended to send or write here (automations model/simulatedStep): `simulated`, not `done`. */
+    simulated: boolean;
     pinned: boolean;
     disabled: boolean;
     /** Stop with an error: the end card painted in the error colour. */
@@ -61,6 +64,20 @@ function kickerFor(node: AnyNode, number: number | string | undefined, t: Transl
 function withNames(def: FlowDefinition, given: CardContext): CardContext {
     const named = given.stepLabelById ? given : { ...given, stepLabelById: cardLabelMap(def, given.t) };
     return named.stepTypeById ? named : { ...named, stepTypeById: buildStepTypeMap(def) };
+}
+
+/**
+ * The run's part of the card. A dry run records a step it only simulated as
+ * `success`: such a step says what did not happen ("not sent") and is marked
+ * simulated instead of done.
+ */
+function runFace(node: AnyNode, run: RunRow | null, t: Translate): Pick<CardModel, 'status' | 'result' | 'simulated'> {
+    const held = simulatedWriteKind({ stepType: node.type, status: run?.status, output: run?.output });
+    return {
+        status: run?.status ?? null,
+        result: held ? simulatedResultText(held, t) : describeStepResult(run, t),
+        simulated: held !== null,
+    };
 }
 
 /**
@@ -86,8 +103,7 @@ export function cardModel(def: FlowDefinition, address: string, given: CardConte
         sub: text,
         subMuted: muted,
         list: node.type === 'loop' ? readablePath(node.overRef, ctx.stepLabelById, ctx.t, { stepTypeById: ctx.stepTypeById }) : null,
-        status: run?.status ?? null,
-        result: describeStepResult(run, ctx.t),
+        ...runFace(node, run, ctx.t),
         pinned,
         disabled: !!node.disabled,
         errorTone: node.type === 'stop_error',

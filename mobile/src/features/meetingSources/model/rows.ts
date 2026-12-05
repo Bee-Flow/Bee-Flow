@@ -4,12 +4,13 @@
  * each carrying the status its chip shows and what its switch may do.
  */
 
-import type { MeetMeeting, MeetMeetings, TalkMeeting, TalkMeetings, TalkStatus } from './types';
+import type { MeetMeeting, MeetMeetings, TalkMeeting, TalkMeetings, TalkStatus, TeamsMeeting, TeamsMeetings } from './types';
 import { parseWhen } from './when';
 
 export type UpcomingRow =
     | { provider: 'talk'; key: string; status: string; noteId: string | null; toggleable: boolean; meeting: TalkMeeting }
-    | { provider: 'gmeet'; key: string; status: string; noteId: string | null; toggleable: boolean; meeting: MeetMeeting };
+    | { provider: 'gmeet'; key: string; status: string; noteId: string | null; toggleable: boolean; meeting: MeetMeeting }
+    | { provider: 'teams'; key: string; status: string; noteId: string | null; toggleable: boolean; meeting: TeamsMeeting };
 
 /**
  * A Meet row's chip, derived here so a flipped switch updates the chip
@@ -21,6 +22,18 @@ export function meetChipStatus(m: MeetMeeting, autoImport: boolean): string {
     if (m.importedNoteId || m.status === 'imported') return 'recorded';
     if (m.excluded || !autoImport) return 'upcoming';
     return m.recordingControlledByHost ? 'manual_record' : 'will_record';
+}
+
+/**
+ * A Teams row's chip (web UpcomingChips teamsChipStatus). Only the organiser
+ * can import; Teams' own "record automatically" is switched on for them when
+ * the settings allow it, otherwise they start the recording in Teams.
+ */
+export function teamsChipStatus(m: TeamsMeeting, autoImport: boolean, autoRecordArmed: boolean): string {
+    if (m.status === 'organizer_only') return 'not_organizer';
+    if (m.importedNoteId) return 'recorded';
+    if (m.excluded || !autoImport) return 'upcoming';
+    return autoRecordArmed ? 'will_record' : 'manual_record_teams';
 }
 
 /**
@@ -51,39 +64,56 @@ export function talkChipStatus(
  */
 export const talkKey = (m: TalkMeeting) => `talk:${m.uid ?? ''}:${m.talkToken}`;
 export const meetKey = (m: MeetMeeting) => `gmeet:${m.eventId}`;
+export const teamsKey = (m: TeamsMeeting) => `teams:${m.eventId}`;
 
 /** Sort key: an all-day event's bare date is LOCAL midnight (parseWhen), not UTC midnight. */
 const startOf = (start: string | null) => parseWhen(start)?.date.getTime() ?? 0;
 
-export function upcomingRows(talk: TalkMeetings | null, meet: MeetMeetings | null): UpcomingRow[] {
-    const rows: UpcomingRow[] = [];
-    for (const m of talk?.meetings ?? []) {
-        rows.push({
-            provider: 'talk',
-            key: talkKey(m),
-            status: talkChipStatus(m, {
-                autoRecord: Boolean(talk?.autoRecord),
-                recordingEnabled: Boolean(talk?.recordingEnabled),
-            }),
-            noteId: m.recordedNoteId,
-            // No recording backend, or not a moderator: the switch can change nothing.
-            toggleable: Boolean(talk?.recordingEnabled) && m.isModerator !== false,
-            meeting: m,
-        });
-    }
-    for (const m of meet?.meetings ?? []) {
-        rows.push({
-            provider: 'gmeet',
-            key: meetKey(m),
-            status: meetChipStatus(m, Boolean(meet?.autoImport)),
-            noteId: m.importedNoteId,
-            // A colleague's meeting under importScope 'organizer' ('not_organizer'):
-            // only its organiser's import runs, so the switch can change nothing.
-            toggleable: meet?.connection.meetScopesGranted === true && m.status !== 'not_organizer',
-            meeting: m,
-        });
-    }
-    return rows.sort((a, b) => startOf(a.meeting.start) - startOf(b.meeting.start));
+function talkRows(talk: TalkMeetings | null): UpcomingRow[] {
+    return (talk?.meetings ?? []).map((m) => ({
+        provider: 'talk' as const,
+        key: talkKey(m),
+        status: talkChipStatus(m, {
+            autoRecord: Boolean(talk?.autoRecord),
+            recordingEnabled: Boolean(talk?.recordingEnabled),
+        }),
+        noteId: m.recordedNoteId,
+        // No recording backend, or not a moderator: the switch can change nothing.
+        toggleable: Boolean(talk?.recordingEnabled) && m.isModerator !== false,
+        meeting: m,
+    }));
+}
+
+function meetRows(meet: MeetMeetings | null): UpcomingRow[] {
+    return (meet?.meetings ?? []).map((m) => ({
+        provider: 'gmeet' as const,
+        key: meetKey(m),
+        status: meetChipStatus(m, Boolean(meet?.autoImport)),
+        noteId: m.importedNoteId,
+        // A colleague's meeting under importScope 'organizer' ('not_organizer'):
+        // only its organiser's import runs, so the switch can change nothing.
+        toggleable: meet?.connection.meetScopesGranted === true && m.status !== 'not_organizer',
+        meeting: m,
+    }));
+}
+
+function teamsRows(teams: TeamsMeetings | null): UpcomingRow[] {
+    const armed = teams?.autoRecordConfig === true && teams.connection.hasMeetingWriteScope;
+    return (teams?.meetings ?? []).map((m) => ({
+        provider: 'teams' as const,
+        key: teamsKey(m),
+        status: teamsChipStatus(m, Boolean(teams?.autoImport), armed),
+        noteId: m.importedNoteId,
+        // Graph gives recordings to the organiser only: for a colleague's meeting the switch can change nothing.
+        toggleable: teams?.connection.teamsScopesGranted === true && m.organizerSelf,
+        meeting: m,
+    }));
+}
+
+export function upcomingRows(talk: TalkMeetings | null, meet: MeetMeetings | null, teams: TeamsMeetings | null = null): UpcomingRow[] {
+    return [...talkRows(talk), ...meetRows(meet), ...teamsRows(teams)].sort(
+        (a, b) => startOf(a.meeting.start) - startOf(b.meeting.start),
+    );
 }
 
 /** The meeting as it stands after a toggle: the server's effective answer, not the request. */

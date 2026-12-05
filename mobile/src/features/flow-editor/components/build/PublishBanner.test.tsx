@@ -1,7 +1,7 @@
 /**
  * The live split on the build screen (handoff 5): a live automation whose working
- * copy is ahead says so and offers Make vN live, which publishes the version
- * on screen; a save says its change is not live yet; an automation saved
+ * copy is ahead says so and offers Make vN live, which asks first (what goes
+ * live, whether it was tested) and then publishes the version on screen; a save says its change is not live yet; an automation saved
  * elsewhere in the meantime is read again; a refusal reads like Go live's;
  * and a server without the split gets the screen it always had.
  */
@@ -28,6 +28,22 @@ const post = api.post as jest.Mock;
 const get = api.get as jest.Mock;
 const countsReads = () => get.mock.calls.filter(([path]) => path === '/api/automation/a1/counts').length;
 
+/** The checklist of a working copy whose last test, of v5, passed. */
+const TESTED = {
+    '/api/automation/a1/readiness': {
+        stepsComplete: { ok: true, issues: 0 }, lastTest: { ok: true, at: '2026-09-20T10:00:00Z', version: 5, status: 'success' },
+        aiAct: { required: false, status: 'not_required' }, description: { ok: true },
+    },
+};
+
+/** Make vN live, and yes in the sheet that asks first. */
+async function makeLive(): Promise<void> {
+    await fireEvent.press(await screen.findByTestId('publish-live'));
+    const confirm = await screen.findByTestId('golive-confirm');
+    await waitFor(() => expect(confirm.props.accessibilityState).toMatchObject({ disabled: false }));
+    await fireEvent.press(confirm);
+}
+
 /** Rename step a, the way an edit on screen would. */
 async function edit(label: string): Promise<void> {
     await act(async () => {
@@ -44,12 +60,12 @@ async function editAndSave(): Promise<void> {
 
 describe('PublishBanner', () => {
     it('says what is not live yet, and makes the version on screen live', async () => {
-        serveAutomation(AHEAD);
+        serveAutomation(AHEAD, TESTED);
         post.mockResolvedValue({ automation: { ...AHEAD, liveVersion: 5, pendingChanges: 0 }, warnings: [] });
         await mount();
         expect(await screen.findByText('editing v5 · 2 changes not live yet')).toBeTruthy();
         expect(screen.getByText(/^Live · v3/)).toBeTruthy();
-        await fireEvent.press(screen.getByText('Make v5 live'));
+        await makeLive();
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/automation/a1/publish', { version: 5 }, { retry: false }));
         expect(await screen.findByText('Runs use v5 from now on')).toBeTruthy();
         await waitFor(() => expect(screen.queryByTestId('publish-banner')).toBeNull());
@@ -84,24 +100,50 @@ describe('PublishBanner', () => {
     });
 
     it('reads the automation again when it moved on since, and says so', async () => {
-        serveAutomation(AHEAD);
+        serveAutomation(AHEAD, TESTED);
         post.mockRejectedValueOnce(new ApiError('Version 5 is no longer the latest', { status: 409, body: { error: 'Version 5 is no longer the latest', code: 'version_changed', version: 6 } }));
         await mount();
-        await fireEvent.press(await screen.findByText('Make v5 live'));
+        await makeLive();
         expect(await screen.findByText(/saved elsewhere in the meantime/)).toBeTruthy();
         await waitFor(() => expect(get.mock.calls.filter(([path]) => path === '/api/automation/a1').length).toBeGreaterThan(1));
     });
 
     it('tells a refusal the way Go live does, findings and all', async () => {
-        serveAutomation(AHEAD);
+        serveAutomation(AHEAD, TESTED);
         post.mockRejectedValueOnce(new ApiError('Invalid definition', {
             status: 400,
             body: { error: 'Invalid definition', details: [{ code: 'tool.unknown', severity: 'error', path: 'steps[b]', message: 'This tool is not available to the owner.' }] },
         }));
         await mount();
-        await fireEvent.press(await screen.findByText('Make v5 live'));
+        await makeLive();
         expect(await screen.findByText('Invalid definition')).toBeTruthy();
         expect((await screen.findAllByText('This tool is not available to the owner.')).length).toBeGreaterThan(0);
+    });
+
+    it('asks first: what goes live, how ready it is, and after a failed test only with "anyway"', async () => {
+        serveAutomation(AHEAD, {
+            '/api/automation/a1/readiness': { ...TESTED['/api/automation/a1/readiness'], lastTest: { ok: false, at: null, version: 4, status: 'error' } },
+        });
+        await mount();
+        await fireEvent.press(await screen.findByTestId('publish-live'));
+        expect(await screen.findByText('Make v5 live?')).toBeTruthy();
+        expect(screen.getByTestId('golive-what').props.children).toBe('v3 is live. This makes v5 live.');
+        expect(await screen.findByText('Last test failed')).toBeTruthy();
+        expect(screen.getByTestId('golive-tested-on').props.children).toBe('The last test ran on v4, not on v5.');
+        expect(screen.getByText('The last test failed.')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('golive-confirm'));
+        expect(post).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByText('Make it live anyway'));
+        await fireEvent.press(screen.getByTestId('golive-confirm'));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/automation/a1/publish', { version: 5 }, { retry: false }));
+    });
+
+    it('makes nothing live when the question is cancelled', async () => {
+        serveAutomation(AHEAD, TESTED);
+        await mount();
+        await fireEvent.press(await screen.findByTestId('publish-live'));
+        await fireEvent.press(await screen.findByTestId('golive-cancel'));
+        expect(post).not.toHaveBeenCalled();
     });
 
     it('on a paused automation says what is pending, and leaves going live to Go live', async () => {

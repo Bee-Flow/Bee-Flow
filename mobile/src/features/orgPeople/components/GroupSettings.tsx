@@ -13,6 +13,7 @@ import { useTranslation } from '@/core/i18n';
 import { FormSheet, maxLength, useConfirm, useForm } from '@/shared/patterns';
 import { Group, SettingRow, TextField, useToast } from '@/shared/ui';
 
+import { GroupBudgetRow } from './GroupBudgetRow';
 import { RolePickerSheet } from './RolePickerSheet';
 import { useUpdateGroup } from '../hooks/groupMutations';
 import { isAdminRole, memberCountLabel, roleChoice, roleCopy } from '../model/roles';
@@ -96,10 +97,13 @@ export function GroupSettings({
     group,
     roleIds,
     memberCount,
+    isSelfHosted = false,
 }: {
     group: OrgGroup;
     roleIds: readonly string[];
     memberCount: number;
+    /** The AI budget field exists only on a self-hosted server (the web's GroupSettings). */
+    isSelfHosted?: boolean;
 }) {
     const t = useTranslation();
     const role = useGroupRole(group, memberCount);
@@ -128,6 +132,7 @@ export function GroupSettings({
                     disabled={role.saving}
                     onPress={() => setPicking(true)}
                 />
+                {isSelfHosted ? <GroupBudgetRow group={group} /> : null}
             </Group>
             <RolePickerSheet
                 visible={picking}

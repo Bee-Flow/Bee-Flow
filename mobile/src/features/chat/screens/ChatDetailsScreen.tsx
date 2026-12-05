@@ -24,6 +24,7 @@ import { Banner, Divider, EmptyState, ErrorState, LoadingState, Spacer } from '@
 
 import { DangerZone } from '../components/details/DangerZone';
 import { DetailsFrame } from '../components/details/DetailsFrame';
+import { FilesSection } from '../components/details/FilesSection';
 import { LabelsSection } from '../components/details/LabelsSection';
 import { NameSection } from '../components/details/NameSection';
 import { PinCard } from '../components/details/PinCard';
@@ -103,6 +104,7 @@ export function ChatDetailsScreen({ id }: { id: string | undefined }) {
                 <LabelsSection details={details} />
                 <ProjectSection details={details} />
                 <SessionSkillsSection details={details} />
+                <FilesSection conversation={conversation} />
                 <TranscriptSection conversation={conversation} />
                 <Spacer />
                 <Divider />

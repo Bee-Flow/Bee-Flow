@@ -9,12 +9,13 @@
  * The button is there while the automation is switched on (the web's `publish`
  * primary). On a paused automation the line alone says what is pending: Go live
  * switches the live version back on, and the pending changes then get the
- * button. Like the web's, it waits for the autosave, so what goes live is the
+ * button. It asks first (GoLiveSheet, the web's GoLiveDialog): what goes live,
+ * and whether that version was tested. Like the web's, it waits for the autosave, so what goes live is the
  * version on screen, and it sends that version along: an automation saved
  * elsewhere in the meantime is read again and the person is told.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { View, type ViewStyle } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
@@ -24,6 +25,7 @@ import { useDraftState, usePublishFlow } from '@/features/flow-editor/hooks';
 import type { DraftStore } from '@/features/flow-editor/state';
 import { Banner, Button, useToast } from '@/shared/ui';
 
+import { GoLiveSheet } from './GoLiveSheet';
 import { reportLiveRefusal } from './liveRefusal';
 import { pendingText, type LiveState } from './liveState';
 
@@ -65,6 +67,9 @@ function usePublish({ flowKey, onFindings }: Pick<PublishBannerProps, 'flowKey' 
 export function PublishBanner({ flowKey, store, live, canPublish, busy, onFindings }: PublishBannerProps) {
     const styles = useThemedStyles(makeStyles);
     const t = useTranslation();
+    // Make vN live asks first (GoLiveSheet): what goes live, and whether it was tested.
+    const [asking, setAsking] = useState(false);
+    const automationId = useDraftState(store, (s) => s.automationId);
     // A save pending or in flight: going live now would publish the version before the last edit.
     const saving = useDraftState(store, (s) => s.dirty || s.status === 'pending' || s.status === 'saving');
     const publish = usePublish({ flowKey, onFindings });
@@ -85,7 +90,7 @@ export function PublishBanner({ flowKey, store, live, canPublish, busy, onFindin
                 accessibilityHint={hint}
                 disabled={busy || saving || !canPublish || publish.isPending}
                 loading={publish.isPending}
-                onPress={() => publish.mutate(version)}
+                onPress={() => setAsking(true)}
                 testID="publish-live"
             />
         ) : undefined;
@@ -94,6 +99,17 @@ export function PublishBanner({ flowKey, store, live, canPublish, busy, onFindin
             <Banner tone="info" icon="Upload" action={action}>
                 {text}
             </Banner>
+            <GoLiveSheet
+                action={asking ? 'publish' : null}
+                live={live}
+                automationId={automationId}
+                onCancel={() => setAsking(false)}
+                onConfirm={() => {
+                    setAsking(false);
+                    // The version the person saw travels along: the server refuses (409) if it moved on.
+                    publish.mutate(version);
+                }}
+            />
         </View>
     );
 }

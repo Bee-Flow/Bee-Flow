@@ -30,6 +30,7 @@ import { Divider, Icon, Text } from '@/shared/ui';
 import { StatusIcon } from './StatusPill';
 import { ValuePreview } from './ValuePreview';
 import { simulatedPauseOf, simulatedPauseText } from '../model/simulatedPause';
+import { simulatedLine, simulatedWriteKind } from '../model/simulatedStep';
 import { statusLabel, tokenForStep } from '../model/status';
 import { runStepNames, runStepTitle } from '../model/stepLabels';
 import { stepTypeName } from '../model/stepNames';
@@ -143,7 +144,9 @@ function StepRow({
     // The whole row, not just its status word: that is what separates a step
     // somebody switched off from one that ran and found nothing to do.
     const token = tokenForStep(step);
-    const word = statusLabel(t, token);
+    // A dry run records a step it held back as a success (model/simulatedStep.ts): say what did not happen.
+    const held = simulatedWriteKind(step);
+    const word = held ? simulatedLine(held, t) : statusLabel(t, token);
     const failed = token.tone === 'error';
     // A failed step opens itself. Nobody taps a row to find out why something
     // broke when the answer could already be on screen.

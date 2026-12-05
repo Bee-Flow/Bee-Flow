@@ -56,6 +56,12 @@ export interface MediaGateFlags {
     hasImageGen?: boolean;
 }
 
+/** Whether Bee may open websites in a browser (the web's canBrowseWeb): one is set up and the organisation allows it. */
+export function browseGateFor(flags: { orgEnabledIntegrations: string[] | null; hasBrowser?: boolean } | null | undefined): boolean {
+    if (!flags?.hasBrowser) return false;
+    return !flags.orgEnabledIntegrations || flags.orgEnabledIntegrations.includes('browser-fetch');
+}
+
 /** Which generators this person may use: the org allows it and what it needs is there. No flags, nothing. */
 export function mediaGatesFor(flags: MediaGateFlags | null | undefined): Record<MediaKind, boolean> {
     const has: Record<(typeof MEDIA_GATES)[MediaKind]['key'], boolean> = {

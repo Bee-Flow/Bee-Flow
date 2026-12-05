@@ -9,6 +9,7 @@
 export { RecordingScreen } from './screens/RecordingScreen';
 export { RecordScreen } from './screens/RecordScreen';
 
-export { listTranscriptions } from './api/endpoints';
+export { getTranscription, listTranscriptions } from './api/endpoints';
+export { useTranscriptions } from './hooks/queries';
 export { useRefreshMeetings } from './hooks/library';
 export { TRANSCRIPTION_LANGUAGES } from './model/capture';

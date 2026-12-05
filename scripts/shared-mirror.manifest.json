@@ -1,6 +1,7 @@
 {
     "$comment": "Generated copies of server/shared code, written by scripts/gen-shared-mirror.mjs (npm run gen:shared) and checked by npm run lint:shared-mirror. Each entry copies the non-test files of `source` into `target`. transform \"none\" (the default) is a byte-for-byte copy without a header; \"cjs-to-esm\" and importRewrite change the text, and then every written file starts with a GENERATED header. include / exclude narrow the file list (paths relative to source); keep lists hand-written files in target that are neither generated nor reported as extra. generatedRoots lists directories that hold only generated targets: --check fails on any non-test file under one that no entry targets.",
     "generatedRoots": [
+        "mobile/src/features/orgUsage/mirror",
         "mobile/src/features/flow-editor/bindings/mirror",
         "mobile/src/features/forms/mirror",
         "mobile/src/features/runs/mirror",
@@ -13,9 +14,17 @@
         "mobile/src/features/orgShield/mirror",
         "mobile/src/shared/markdown/mirror",
         "mobile/src/features/chat/mirror",
+        "mobile/src/features/meetingSources/mirror",
+        "mobile/src/features/skills/mirror",
+        "mobile/src/features/automations/mirror",
+        "mobile/src/shared/builder/mirror",
+        "mobile/src/features/voiceprint/mirror",
+        "mobile/src/features/projectTasks/mirror",
         "guard-service/app/shared",
         "classify-service/app/shared",
-        "nextcloud-connector/src/shared"
+        "nextcloud-connector/src/shared",
+        "mobile/src/features/cowork/mirror",
+        "mobile/src/features/studioDocuments/mirror"
     ],
     "entries": [
         {
@@ -404,9 +413,34 @@
             "source": "agent-hub/src/components/chat/MessageItem",
             "target": "mobile/src/features/chat/mirror",
             "transform": "none",
-            "include": ["steeredStep.ts", "stepText.ts"],
-            "importRewrite": [["@/hooks/useTranslation", "@/core/i18n"]],
-            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version): the web's step rows and the phone's say the same; model/steeredStep.ts re-exports it and toolDisplay.lockstep.test.ts runs both."
+            "include": [
+                "steeredStep.ts",
+                "stepText.ts",
+                "officeSteps.ts",
+                "officeExcelSteps.ts",
+                "officeWordSteps.ts",
+                "pdfDownloadStep.ts",
+                "toolFailure.ts",
+                "toolSteps.ts",
+                "toolDetail.ts",
+                "imagesUsedInFiles.ts"
+            ],
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "./imageGallery",
+                    "../model/types"
+                ]
+            ],
+            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version) and the rows of the tools that work on a file (office, PDF pages, pictures): the web's step rows and the phone's say the same; model/steeredStep.ts and model/officeSteps.ts re-export them and toolDisplay.lockstep.test.ts runs both.",
+            "keep": [
+                "fileVersions.ts",
+                "showFile.ts",
+                "previewWait.ts"
+            ]
         },
         {
             "source": "python-shared/beeflow_service",
@@ -435,6 +469,683 @@
             "target": "nextcloud-connector/src/shared/orgNaming.js",
             "transform": "none",
             "why": "How a Nextcloud instance is named: ncHostFromUrl and stableInstanceIdFallback. The connector sends the fallback id as X-Beeflow-NC-Instance-Id and the server re-derives it (auth/connector/ncVerify.js), so a drift would silently re-provision a duplicate org. The connector image builds with context ./nextcloud-connector and cannot see server/."
+        },
+        {
+            "source": "agent-hub/src/components/projects/workspace/tasks/taskText.ts",
+            "target": "mobile/src/features/projectTasks/mirror/taskText.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/queries/projectTasks",
+                    "@/features/projectTasks/model/webTypes"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "A task in words and dates (status and priority labels, today as a date key, late and due soon, checklist progress): the web and the phone say the same; model/taskText.ts re-exports it and adds whose task it is."
+        },
+        {
+            "source": "agent-hub/src/components/projects/frame/myTasksModel.ts",
+            "target": "mobile/src/features/projectTasks/mirror/myTasksModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/queries/projectTasks",
+                    "@/features/projectTasks/model/webTypes"
+                ],
+                [
+                    "@/api/queries/projects",
+                    "@/features/projectTasks/model/webTypes"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../workspace/tasks/taskText",
+                    "./taskText"
+                ],
+                [
+                    "./projectFacts",
+                    "@/features/projectTasks/model/webTypes"
+                ]
+            ],
+            "why": "What My tasks shows as data (collect, filter, order, group by project or by due date): one implementation for web and phone; model/myTasks.ts re-exports it and adds the board's status lists; tasks.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/projects/frame/myWorkModel.ts",
+            "target": "mobile/src/features/projectTasks/mirror/myWorkModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../workspace/tasks/taskText",
+                    "./taskText"
+                ]
+            ],
+            "why": "What the My work strip lists (tasks due within a week, meetings of the next seven days): one implementation for web and phone; model/myWork.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/pages/meeting-notes/lib/upcomingMeta.ts",
+            "target": "mobile/src/features/meetingSources/mirror/upcomingMeta.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/components/admin/Studio/KnowledgeStudio/plural",
+                    "./plural"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "What an upcoming meeting's row may say (meta line, record hint, auto-recording hint, the footer notices): what we do not know we do not say, one implementation for web and phone; model/upcomingMeta.ts adapts it to the phone's loose rows; upcomingMeta.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/pages/meeting-notes/lib/upcomingWhen.ts",
+            "target": "mobile/src/features/meetingSources/mirror/upcomingWhen.ts",
+            "transform": "none",
+            "why": "Parsing a meeting's start and end (a bare date is a whole day at local midnight), duration, time range and date block: the mirrored upcomingMeta imports it."
+        },
+        {
+            "source": "agent-hub/src/utils/plural.ts",
+            "target": "mobile/src/features/meetingSources/mirror/plural.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "Singular and plural of a counted phrase (the base key and `<key>_plural`): the mirrored upcomingMeta counts participants with it."
+        },
+        {
+            "source": "agent-hub/src/pages/meeting-notes/lib/importErrorText.ts",
+            "target": "mobile/src/features/meetingSources/mirror/importErrorText.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "The sentence for the failure code a meeting import job carries: a code the web learns reads the same on the phone; model/importErrorText.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/components/skills/store/skillStoreModel.ts",
+            "target": "mobile/src/features/skills/mirror/skillStoreModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/skillStoreApi",
+                    "@/features/skills/model/storeStats"
+                ]
+            ],
+            "why": "Which skills a Skill store tab shows and in what order (popular, last used, favourites, all, one category): one implementation for web and phone; model/store.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/simulatedStep.ts",
+            "target": "mobile/src/features/automations/mirror/simulatedStep.ts",
+            "transform": "none",
+            "why": "Which settled steps of a dry run only pretended to send or write, and the words for what did not happen: one implementation for web and phone; model/simulatedStep.ts re-exports it and adds the timeline line; simulatedStep.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/chat/planBuild.ts",
+            "target": "mobile/src/shared/builder/mirror/planBuild.ts",
+            "transform": "none",
+            "why": "Which plan the builder is working through right now (open build, follow-up and answer ids): one implementation for web and phone; shared/builder/planBuild.ts re-exports it and adds awaitsReview; planBuild.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/voiceprintPassages.ts",
+            "target": "mobile/src/features/voiceprint/mirror/voiceprintPassages.ts",
+            "transform": "none",
+            "why": "The read-aloud passages of voice-profile enrolment, sized for the ~25 seconds a good profile needs: the phone reads the web's own text; model/passage.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/runFocus.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/runFocus.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "./diagramPaneTypes",
+                    "@/features/flow-editor/bindings/webTypes"
+                ],
+                [
+                    "../../../shared/builder/formatElapsed",
+                    "./formatElapsed"
+                ]
+            ],
+            "why": "Where the run is (the line over the flow while a test run goes and after it stopped; only steps on the flow now): model/runFocus.ts re-exports it; run.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/shared/builder/formatElapsed.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/formatElapsed.ts",
+            "transform": "none",
+            "why": "The builders' elapsed format (12m 33s); the mirrored runFocus re-exports it."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkProposalModel.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkProposalModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "@/api/coworkProposals",
+                    "@/features/cowork/model/proposalTypes"
+                ]
+            ],
+            "why": "Which of Cowork's proposals shows where and what it says (the open offer, the fix it made itself, why a repair is offered, how a replay came out): the web's task page and the phone's read one implementation; model/proposals.ts re-exports it and proposals.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkPlanModel.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkPlanModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ]
+            ],
+            "why": "Where a plan stands (none, gone, blocked, first, changed, approved), whether it can be approved or tried, and the apps it touches per effect: one implementation for the web's plan card and the phone's Steps section; model/plan.ts re-exports it and plan.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkWiringModel.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkWiringModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ]
+            ],
+            "why": "The words of a plan's try-out (what it read, what the AI wrote, what still fails): the web's plan card and the phone's Steps section say the same; model/plan.ts re-exports triedLines and plan.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkTaskStatus.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkTaskStatus.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkNeedsModel",
+                    "@/features/cowork/model/needCards"
+                ],
+                [
+                    "@/api/coworkState",
+                    "./coworkState"
+                ],
+                [
+                    "@/utils/coworkTaskState",
+                    "./coworkTaskState"
+                ]
+            ],
+            "why": "The one status word of a task (Done, Failed, Needs you, On, Running, Paused, ...) and how it is decided from the item and the cards that wait for its owner: the web's rows and headers and the phone's read one function; model/taskStatus.ts adapts the phone's positional arguments and taskStatus.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkRecipients.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkRecipients.ts",
+            "transform": "none",
+            "why": "Who a new task sends to: what reads as an e-mail address (plain string checks, never a pattern), adding an address to the list, and the list as the set-up sends it; model/setup.ts re-exports it and setup.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/usage/overview/attentionText.ts",
+            "target": "mobile/src/features/orgUsage/mirror/attentionText.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "The sentences of the Overview's needs-attention card that read plain figures (dormant seats, calls without a model name); model/attention.ts builds its rows from them, attention.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/usage/adoption/groupLines.ts",
+            "target": "mobile/src/features/orgUsage/mirror/groupLines.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "./adoption.types",
+                    "../model/adoptionTypes"
+                ]
+            ],
+            "why": "The rows of the adoption groups table (one per group, the small groups folded into one \"Other groups\" row); components/AdoptionGroups.tsx renders them."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/usage/adoption/adoptionShared.types.ts",
+            "target": "mobile/src/features/orgUsage/mirror/adoptionShared.types.ts",
+            "transform": "none",
+            "why": "The adoption shapes the web and the phone read the same way (a group's row, the folded small groups, a person's status, a page of people): model/adoptionTypes.ts re-exports them and adds the phone's own reshaped rows."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/task/coworkRunModel.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkRunModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkState",
+                    "./coworkState"
+                ],
+                [
+                    "@shared/expr/path.mjs",
+                    "@/shared/expr"
+                ],
+                [
+                    "../coworkTaskStatus",
+                    "./coworkTaskStatus"
+                ]
+            ],
+            "why": "One run of a task in its owner's words (status word, its row's plain line, why it went that way, its result as Markdown): the task page and the phone's run history say the same; model/runs.ts reads it and runs.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/api/coworkState.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkState.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ]
+            ],
+            "why": "Is a run of a task on the go, are its steps being made, did its last status end by its owner's choice: the one answer the task status reads on both clients."
+        },
+        {
+            "source": "agent-hub/src/utils/coworkTaskState.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkTaskState.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ]
+            ],
+            "why": "Whether a task waits for its steps or for its first run: read by the task status on both clients."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkSchedule.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkSchedule.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../i18n/interpolate",
+                    "./interpolate"
+                ],
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ]
+            ],
+            "why": "Cowork's scheduling maths (presets, next occurrence of a repeat, the AI-composed first moment, the title from a brief): the server and both clients have to agree on what every week means; model/schedule.ts re-exports what the phone uses and keeps its own labels and payload."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkFormat.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkFormat.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "The words of a planned moment (Today, 09:00) that the mirrored scheduling maths reads."
+        },
+        {
+            "source": "agent-hub/src/i18n/interpolate.ts",
+            "target": "mobile/src/features/cowork/mirror/interpolate.ts",
+            "transform": "none",
+            "importRewrite": [],
+            "why": "The placeholder filling the mirrored scheduling maths falls back to when no translate function is given."
+        },
+        {
+            "source": "agent-hub/src/components/chat/sideFile/fileVersions.ts",
+            "target": "mobile/src/features/chat/mirror/fileVersions.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useChatEngine/sse/showFile",
+                    "./showFile"
+                ]
+            ],
+            "why": "The versions of a person's file in a chat (upload, each stored copy, the source of a rebuilt file) as its messages carry them: the file panel and the phone's Files list read the same lines; model/fileVersions.ts re-exports it and fileVersions.lockstep.test.ts runs it on the same messages."
+        },
+        {
+            "source": "agent-hub/src/hooks/useChatEngine/sse/showFile.ts",
+            "target": "mobile/src/features/chat/mirror/showFile.ts",
+            "transform": "none",
+            "why": "Whether a file card only asks to show a file (show_file) and is no version of its own; the mirrored fileVersions imports it as ./showFile."
+        },
+        {
+            "source": "agent-hub/src/api/queries/previewWait.ts",
+            "target": "mobile/src/features/chat/mirror/previewWait.ts",
+            "transform": "none",
+            "why": "How long to wait before asking for a rendition of a file again (half a second, growing, never above three seconds): the file panel's polling and the phone's file preview wait the same."
+        },
+        {
+            "source": "agent-hub/src/api/templateFillShape.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillShape.ts",
+            "transform": "none",
+            "why": "The fields of a template's fill-in form and what is shown next to its values (requests to colleagues, who filled in what, notes, the final check), read from the routes' answers: api/fillReaders.ts reads the document and the progress with the web's own readers."
+        },
+        {
+            "source": "agent-hub/src/components/chat/MessageItem/templateFillModel.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/templateFillApi",
+                    "../api/fillReaders"
+                ]
+            ],
+            "why": "The pure half of the template fill-in form: where the filling stands from the values alone, what a field sends, what a calculated field comes to. The server checks and coerces what is sent, so neither client keeps a second set of rules; model/fill.ts re-exports it and fill.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/components/chat/MessageItem/templateFillTypes.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillTypes.ts",
+            "transform": "none",
+            "why": "The shape of one field of a template as the fill-in form renders it; the mirrored templateFillModel imports it as ./templateFillTypes."
+        },
+        {
+            "source": "agent-hub/src/components/chat/MessageItem/templateFillResults.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillResults.ts",
+            "transform": "none",
+            "why": "Which documents an answer filled in from a template, read off the template-fill tool results or their stored previews; model/fillRefs.ts adapts the phone's tool steps to it."
+        },
+        {
+            "source": "agent-hub/src/components/documents/fill/projectFillModel.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/projectFillModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/queries/projects",
+                    "../api/templateFill"
+                ],
+                [
+                    "@/api/templateFillTeamApi",
+                    "../api/fillReaders"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "Filling in together, the pure half: who can be asked, the line under each field, which fields are asked of the reader, and the one thing to do next; model/fillTeam.ts adapts the phone's project people to it."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/templateWords.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/builderWords/templateWords.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../mapping/core",
+                    "@/features/flow-editor/model/displayHelpers"
+                ],
+                [
+                    "../mapping/refTokens",
+                    "@/features/flow-editor/bindings/refTokens"
+                ]
+            ],
+            "why": "A template string as a card subtitle names its references (\"Code ▸ Text\"): the assistant column's words on the phone are the web's; components/ai/plainVocabulary.ts reads it through model/plainWords.ts."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/chat/plainWords.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/builderWords/plainWords.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../flow/displayHelpers",
+                    "@/features/flow-editor/model/displayHelpers"
+                ],
+                [
+                    "../flow/nodeDefs",
+                    "@/features/flow-editor/model"
+                ],
+                [
+                    "../flow/templateWords",
+                    "./templateWords"
+                ],
+                [
+                    "../mapping/core",
+                    "@/features/flow-editor/model/displayHelpers"
+                ],
+                [
+                    "../mapping/refTokens",
+                    "@/features/flow-editor/bindings/refTokens"
+                ]
+            ],
+            "why": "The plain vocabulary of the assistant column (how it starts, uses Email from \"Read the form\", the name of a changed field): the web panel and the phone's proposal card say the same; proposal.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/chat/proposalChangeTypes.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/builderWords/proposalChangeTypes.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../flow/types",
+                    "@/features/flow-editor/model"
+                ]
+            ],
+            "why": "What a staged proposal changes, step by step and field by field: the shape the web's proposalChanges.ts and the phone's proposalModel.ts both read."
+        },
+        {
+            "source": "agent-hub/src/api/coworkWhenTypes.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkWhenTypes.ts",
+            "transform": "none",
+            "why": "The ids and shapes of the \"when\" presets and repeat options the composer offers; model/webTypes.ts re-exports them for the mirrored scheduling maths."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkStepTitle.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkStepTitle.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ]
+            ],
+            "why": "A plan step's title as a person reads it (its own title, words instead of a tool name, the kind of step when the title is only an id): one function for the web's plan card and the phone's Steps section; model/plan.ts re-exports it and plan.lockstep.test.ts still runs the fixtures."
         }
     ]
 }

@@ -122,6 +122,21 @@ describe('translateWebLink — every server-minted shape, verbatim', () => {
         expect(translateWebLink('/app/studio/solutions/approval%3Aautomation%3Aa1%3As1')?.href).toBe('/projects');
     });
 
+    it('opens the document or notebook a project link names, not just the project', () => {
+        // core/documents/fillTogether.mts documentLink (a fill-in request), projects/chatTools.js.
+        expect(translateWebLink('/app/projects/p1/documents/d1')).toEqual({ href: '/documents/d1' });
+        expect(translateWebLink('/app/projects/p1/notebooks/n1')).toEqual({ href: '/notebooks/n1' });
+        // utils/appPaths.js projectPath: a section the phone has opens as that tab.
+        expect(translateWebLink('/app/projects/p1/members')).toEqual({ href: '/projects/p1?tab=members' });
+        expect(translateWebLink('/app/projects/p1/tasks')).toEqual({ href: '/projects/p1?tab=tasks' });
+        expect(translateWebLink('/app/projects/p1/meetings/m1')).toEqual({ href: '/recordings/m1' });
+        expect(translateWebLink('/app/projects/p1/meetings')).toEqual({ href: '/projects/p1?tab=meetings' });
+        expect(translateWebLink('/app/projects/p1/knowledge')).toEqual({ href: '/projects/p1?tab=library' });
+        expect(translateWebLink('/app/projects/p1/documents')).toEqual({ href: '/projects/p1?tab=library' });
+        expect(translateWebLink('/app/projects/p1/settings')).toEqual({ href: '/projects/p1' });
+        expect(translateWebLink('/app/projects/p1')).toEqual({ href: '/projects/p1' });
+    });
+
     it('opens Cowork at its older addresses, as the web still does', () => {
         // appRoutes.js pageFromPath: /app/work before the rename, /app/studio/cowork as a Studio tab.
         expect(translateWebLink('/app/work/task-1')).toEqual({ href: '/cowork/task-1' });

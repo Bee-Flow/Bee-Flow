@@ -176,10 +176,16 @@ export interface AgentTurnPayload {
     attachments: { name: string; type: string; size: number; content: string }[];
     stream: true;
     memoryWriteEnabled: boolean;
+    /** Off in an incognito chat, where the server also switches memory off by itself. */
+    memoryReadEnabled?: boolean;
     webSearchEnabled: boolean;
+    /** Nothing of this chat is stored; the whole history rides with every turn. */
+    incognito?: boolean;
+    /** The key the server keeps an incognito turn's ephemeral conversation under. */
+    testSessionId?: string;
     /** IANA zone — the server dates relative expressions with it. */
     timezone: string;
-    /** Only for a brand-new conversation, or an edit/retry. */
+    /** Only for a brand-new conversation, or an edit/retry (and every turn of an incognito chat). */
     history?: { role: 'user' | 'assistant'; content: string }[];
     /** Overrides the agent's own configured model. Omit to use the agent's. */
     modelTier?: string;

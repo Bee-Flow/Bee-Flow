@@ -38,3 +38,9 @@ it('shows a removed question as a notice, not a bubble', async () => {
     await renderScreen(<MessageBubble message={{ ...QUESTION, content: '[Message removed - policy violation]' }} />);
     expect(screen.getByText('Message removed by security policy')).toBeTruthy();
 });
+
+it('does not show the template line a picked template travels with', async () => {
+    await renderScreen(<MessageBubble message={{ ...QUESTION, content: 'Fill in the form\n[template:tpl_9]' }} />);
+    expect(screen.getByText('Fill in the form')).toBeTruthy();
+    expect(screen.queryByText(/template:/)).toBeNull();
+});

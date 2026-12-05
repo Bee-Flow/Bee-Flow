@@ -27,10 +27,13 @@ import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { Screen, Text } from '@/shared/ui';
 
-import { Composer, type ComposerExtras } from '../components/composer/Composer';
+import { Composer, type ComposerExtras, type SendOptions } from '../components/composer/Composer';
 import { HomeHeader } from '../components/HomeHeader';
+import { IncognitoToggle } from '../components/incognito/IncognitoToggle';
+import { useChatToolExtras, useToolChoices } from '../hooks/useChatTools';
 import { useComposerSettings } from '../hooks/useComposerSettings';
 import { useMediaGates } from '../hooks/useComposerStatus';
+import { incognitoTiers } from '../model/incognito';
 import { newChatHref, stageNewChatFiles } from '../model/newChat';
 import { pickWelcome } from '../model/prompts';
 import type { Attachment } from '../model/types';
@@ -40,6 +43,7 @@ const makeStyles = (theme: Theme) => ({
     // Two springs, one above and one below: the heading sits in the middle
     // of whatever the keyboard leaves.
     spring: { flex: 1, minHeight: theme.spacing.xl },
+    switchRow: { flexDirection: 'row' as const, justifyContent: 'flex-end' as const, paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.xs },
     heading: {
         ...theme.fonts.semibold,
         letterSpacing: -0.5,
@@ -57,7 +61,12 @@ export function ChatHomeScreen() {
     const [memoryEnabled, setMemoryEnabled] = useState(true);
     const memory = useMemo(() => ({ enabled: memoryEnabled, onToggle: () => setMemoryEnabled((v) => !v) }), [memoryEnabled]);
     const mediaGates = useMediaGates();
-    const extras = useMemo<ComposerExtras>(() => ({ mediaGates, apps: true, dictation: true }), [mediaGates]);
+    // Incognito: nothing of the chat is stored. Chosen here, before the first message.
+    const [incognito, setIncognito] = useState(false);
+    const choices = useToolChoices({});
+    const tools = useChatToolExtras({ choices, ownProjectId: null, incognito });
+    const extras = useMemo<ComposerExtras>(() => ({ mediaGates, apps: true, dictation: true, ...tools }), [mediaGates, tools]);
+    const tiers = useMemo(() => (incognito ? incognitoTiers(composer.tiers) : composer.tiers), [incognito, composer.tiers]);
 
     // `useState`, not `useMemo`: a re-render must not swap the heading while
     // somebody is reading it. Fresh per mount, as on the web.
@@ -66,16 +75,26 @@ export function ChatHomeScreen() {
     // The composer here is the chat screen's, so sending is a navigation
     // rather than a second turn loop: `/chat/new` sends the draft and the
     // staged files on mount. Files alone are a message too.
-    const start = (text: string, attachments: Attachment[]) => {
+    const start = (text: string, attachments: Attachment[], options?: SendOptions) => {
         const trimmed = text.trim();
         if (!trimmed && !attachments.length) return;
-        stageNewChatFiles(attachments);
-        router.push(newChatHref(trimmed, composer.settings.knowledgeBaseIds, memoryEnabled));
+        stageNewChatFiles(incognito ? [] : attachments);
+        router.push(
+            newChatHref(trimmed, composer.settings.knowledgeBaseIds, memoryEnabled && !incognito, {
+                incognito,
+                createImage: options?.createImage,
+                document: choices.document,
+                projectId: choices.projectChoice?.id,
+            }),
+        );
     };
 
     return (
         <Screen edges={['top']} avoidKeyboard>
             <HomeHeader />
+            <View style={styles.switchRow}>
+                <IncognitoToggle on={incognito} onChange={setIncognito} />
+            </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
                 <View style={styles.spring} />
                 {/* The RN form of the web's clamp(20px, 5vw, 32px). No subtitle
@@ -100,9 +119,9 @@ export function ChatHomeScreen() {
                 streaming={false}
                 settings={composer.settings}
                 onSettingsChange={composer.onSettingsChange}
-                tiers={composer.tiers}
+                tiers={tiers}
                 knowledgeBaseNames={composer.knowledgeBaseNames}
-                memory={memory}
+                memory={incognito ? undefined : memory}
                 onVoice={() => router.push('/voice')}
                 extras={extras}
                 // No autoFocus: a keyboard raised on every cold open hides the

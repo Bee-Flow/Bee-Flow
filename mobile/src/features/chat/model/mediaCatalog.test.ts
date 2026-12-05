@@ -1,6 +1,6 @@
 /** Which generators the composer offers. */
 
-import { mediaGatesFor } from './mediaCatalog';
+import { browseGateFor, mediaGatesFor } from './mediaCatalog';
 
 const FLAGS = { orgEnabledIntegrations: null, hasGoogleKey: false, hasElevenLabsKey: false };
 
@@ -26,4 +26,14 @@ it('offers nothing the org switched off, and nothing before the flags arrive', (
         video: false,
     });
     expect(mediaGatesFor(null)).toEqual({ image: false, music: false, elevenlabs: false, video: false });
+});
+
+describe('browseGateFor', () => {
+    it('needs a browser and an organisation that has not switched browsing off', () => {
+        expect(browseGateFor(null)).toBe(false);
+        expect(browseGateFor({ orgEnabledIntegrations: null, hasBrowser: false })).toBe(false);
+        expect(browseGateFor({ orgEnabledIntegrations: null, hasBrowser: true })).toBe(true);
+        expect(browseGateFor({ orgEnabledIntegrations: ['browser-fetch'], hasBrowser: true })).toBe(true);
+        expect(browseGateFor({ orgEnabledIntegrations: ['image-gen'], hasBrowser: true })).toBe(false);
+    });
 });

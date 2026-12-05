@@ -46,7 +46,7 @@ export function collectMyTasks(projects: readonly Project[], facts: Record<strin
 function compareMyTasks(a: MyTask, b: MyTask): number {
     const due = (a.task.dueDate || '9999-12-31').localeCompare(b.task.dueDate || '9999-12-31');
     if (due) return due;
-    const rank = priorityRank(b.task.priority) - priorityRank(a.task.priority);
+    const rank = priorityRank(a.task.priority) - priorityRank(b.task.priority);
     return rank || a.task.title.localeCompare(b.task.title);
 }
 
@@ -63,7 +63,7 @@ export function filterMyTasks(items: readonly MyTask[], filters: MyTasksFilters,
 
 /** `YYYY-MM-DD` of the day `days` after `today` (a date key, so no time zone sneaks in). */
 function addDays(today: string, days: number): string {
-    const [y, m, d] = today.split('-').map(Number);
+    const [y = 1970, m = 1, d = 1] = today.split('-').map(Number);
     const next = new Date(Date.UTC(y, m - 1, d + days));
     return next.toISOString().slice(0, 10);
 }
@@ -104,7 +104,7 @@ function projectGroups(items: readonly MyTask[]): MyTasksGroup[] {
         group.items.push(item);
         byProject.set(item.project.id, group);
     }
-    return [...byProject.values()].sort((a, b) => compareMyTasks(a.items[0], b.items[0]) || a.title.localeCompare(b.title));
+    return [...byProject.values()].sort((a, b) => compareMyTasks(a.items[0]!, b.items[0]!) || a.title.localeCompare(b.title));
 }
 
 export function groupMyTasks(items: readonly MyTask[], grouping: MyTasksGrouping, t: TranslateFn, today = todayKey()): MyTasksGroup[] {

@@ -34,6 +34,8 @@ const ANSWERS: Record<string, unknown> = {
     '/api/projects/p1/members': {
         ownerId: 'me',
         members: [{ id: 's1', projectId: 'p1', sharedWithType: 'user', sharedWithId: 'u2', permission: 'viewer' }],
+        people: { me: { name: 'Me Myself' }, u2: { name: 'Grace Hopper' } },
+        groups: {},
     },
     '/api/projects/p1/resources': {
         role: 'owner',
@@ -140,15 +142,130 @@ describe('ProjectDetailScreen', () => {
         expect(screen.getByText('Everything in this project is connected and owned consistently.')).toBeTruthy();
     });
 
-    it('shows the people, and lets the owner change a role', async () => {
+    it('shows the people by name, and lets the owner change a role', async () => {
         (api.put as jest.Mock).mockResolvedValue({ success: true });
         await renderScreen('members');
         expect(await screen.findByText('You')).toBeTruthy();
+        expect(screen.getByText('Grace Hopper')).toBeTruthy();
         expect(screen.getByTestId('members-add')).toBeTruthy();
+        // Names come with the member list: the administrators' directory is never asked.
+        expect((api.get as jest.Mock).mock.calls.some(([path]) => String(path).startsWith('/auth/'))).toBe(false);
         await fireEvent.press(screen.getByTestId('member-s1'));
         await fireEvent.press(await screen.findByText('Can edit'));
         await screen.findByText('You');
         expect(api.put).toHaveBeenCalledWith('/api/projects/p1/members/s1', { role: 'editor' });
+    });
+
+    it('lets an editor invite only while the project allows it', async () => {
+        const asEditor = (editorsCanInvite: boolean) => (path: string) =>
+            Promise.resolve(
+                path === '/api/projects/p1'
+                    ? { id: 'p1', name: 'Sales', ownerId: 'u2', role: 'editor', version: 3, editorsCanInvite }
+                    : path === '/api/projects/p1/resources'
+                      ? { ...(ANSWERS[path] as object), role: 'editor' }
+                      : (ANSWERS[path] ?? null),
+            );
+        (api.get as jest.Mock).mockImplementation(asEditor(false));
+        await renderScreen('members');
+        expect(await screen.findByText('Grace Hopper')).toBeTruthy();
+        expect(screen.queryByTestId('members-add')).toBeNull();
+    });
+
+    it('lists a team project’s tasks by status, ticks one done and makes a new one', async () => {
+        const tasks = {
+            role: 'owner',
+            truncated: false,
+            tasks: [
+                { id: 't1', title: 'Send the offer', status: 'todo', priority: 'urgent', assigneeIds: ['u2'], createdBy: 'me', sortOrder: 1, dueDate: null },
+                { id: 't2', title: 'Book the room', status: 'doing', priority: 'normal', assigneeIds: [], createdBy: 'me', sortOrder: 1, dueDate: null },
+            ],
+        };
+        (api.get as jest.Mock).mockImplementation((path: string) =>
+            Promise.resolve(
+                path === '/api/projects/p1' ? { ...(ANSWERS[path] as object), kind: 'workspace' } : path === '/api/projects/p1/tasks' ? tasks : (ANSWERS[path] ?? null),
+            ),
+        );
+        (api.patch as jest.Mock).mockResolvedValue({ task: { ...tasks.tasks[0], status: 'done' } });
+        (api.post as jest.Mock).mockResolvedValue({ task: { id: 't3', title: 'Call back', status: 'todo', priority: 'normal', assigneeIds: [], createdBy: 'me', sortOrder: 2 } });
+        await renderScreen('tasks');
+        expect(await screen.findByText('Send the offer')).toBeTruthy();
+        expect(screen.getByText('To do · 1')).toBeTruthy();
+        expect(screen.getByText('In progress · 1')).toBeTruthy();
+
+        await fireEvent.press(screen.getAllByLabelText('Mark as done')[0]!);
+        await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/projects/p1/tasks/t1', { status: 'done' }));
+
+        await fireEvent.press(screen.getByTestId('tasks-new'));
+        await fireEvent.changeText(await screen.findByTestId('task-title'), 'Call back');
+        await fireEvent.press(screen.getByText('Grace Hopper'));
+        await fireEvent.press(screen.getByText('Create task'));
+        await waitFor(() =>
+            expect(api.post).toHaveBeenCalledWith('/api/projects/p1/tasks', { title: 'Call back', status: 'todo', priority: 'normal', dueDate: null, assigneeIds: ['u2'] }),
+        );
+    });
+
+    it('has no Tasks tab on a Studio Solution', async () => {
+        (api.get as jest.Mock).mockImplementation((path: string) =>
+            Promise.resolve(path === '/api/projects/p1' ? { ...(ANSWERS[path] as object), kind: 'solution' } : (ANSWERS[path] ?? null)),
+        );
+        await renderScreen('tasks');
+        expect(await screen.findByText('Lead digest')).toBeTruthy();
+        expect(api.get).not.toHaveBeenCalledWith('/api/projects/p1/tasks', expect.anything());
+    });
+
+    describe('a team project’s Library and Meetings', () => {
+        const team: Record<string, unknown> = {
+            '/api/projects/p1': { ...(ANSWERS['/api/projects/p1'] as object), kind: 'workspace' },
+            '/api/projects/p1/resources': {
+                role: 'owner',
+                kind: 'workspace',
+                documents: [
+                    { id: 'd1', name: 'Offer ACME', docType: 'document', userId: 'u2', updatedBy: 'me', updatedAt: '2026-12-01T10:00:00Z' },
+                    { id: 'd2', name: 'Price list', docType: 'spreadsheet', userId: 'me' },
+                ],
+                notebooks: [{ id: 'n1', name: 'Research', userId: 'me' }],
+                meetings: [{ id: 'm1', title: 'Kick-off', durationSeconds: 1800, actionItemCount: 3, createdAt: '2026-12-02T09:00:00Z' }],
+                knowledgeBases: [{ id: 'k1', name: 'Handbook', description: 'How we work' }],
+                approvals: [],
+            },
+            '/api/projects/p1/document-folders': { folders: [{ id: 'f1', name: 'Contracts' }], placements: { d1: 'f1' } },
+            '/api/projects/p1/files': { kbId: 'kb1', files: [{ id: 'x1', name: 'Terms.pdf', status: 'processing', size: 2048 }] },
+        };
+        beforeEach(() => {
+            (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(path in team ? team[path] : (ANSWERS[path] ?? null)));
+        });
+
+        it('lists the documents with their folders, puts one in a folder, and shows the reference Bee reads', async () => {
+            (api.put as jest.Mock).mockResolvedValue({ documentId: 'd2', folderId: 'f1' });
+            await renderScreen('library');
+            expect(await screen.findByText('Offer ACME')).toBeTruthy();
+            // The documents, the notebooks and the folders are three answers: each may land after the first.
+            expect(await screen.findByText('Price list')).toBeTruthy();
+            expect(await screen.findByText('Research')).toBeTruthy();
+
+            // A folder lists its documents only; notebooks stay with All documents.
+            await fireEvent.press(await screen.findByTestId('folder-f1'));
+            expect(screen.queryByText('Price list')).toBeNull();
+            expect(screen.queryByText('Research')).toBeNull();
+            await fireEvent.press(screen.getByTestId('folder-all'));
+
+            await fireEvent(screen.getByTestId('library-doc-d2'), 'longPress');
+            await fireEvent.press(await screen.findByText('Contracts'));
+            await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/projects/p1/document-folders/placement', { documentId: 'd2', folderId: 'f1' }));
+
+            await fireEvent.press(screen.getAllByText('Reference for Bee')[0]!);
+            expect(await screen.findByText('Terms.pdf')).toBeTruthy();
+            expect(screen.getByText(/Indexing/)).toBeTruthy();
+            expect(screen.getByText('Handbook')).toBeTruthy();
+            expect(screen.getByTestId('library-upload')).toBeTruthy();
+            expect(screen.queryByText('Offer ACME')).toBeNull();
+        });
+
+        it('lists the meetings filed into the project', async () => {
+            await renderScreen('meetings');
+            expect(await screen.findByText('Kick-off')).toBeTruthy();
+            expect(screen.getByText(/3 action items/)).toBeTruthy();
+        });
     });
 
     it('says a Content listing that could not be read, and reads it again on retry', async () => {
@@ -198,7 +315,7 @@ describe('ProjectDetailScreen', () => {
 
     it('shows the overview counts and the recent activity', async () => {
         await renderScreen('overview');
-        expect(await screen.findByText('Someone created the project')).toBeTruthy();
+        expect(await screen.findByText('Me Myself created the project')).toBeTruthy();
         expect(screen.getByLabelText('Automations: 1')).toBeTruthy();
         expect(screen.getByLabelText('Webpages: —')).toBeTruthy();
     });

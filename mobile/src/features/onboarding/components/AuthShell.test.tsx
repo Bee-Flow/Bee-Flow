@@ -2,7 +2,7 @@
  * The signed-out frame, rendered for real.
  *
  * Two things this catches that nothing else does. The backdrop draws in
- * react-native-svg and animates through RN's Animated — neither of which the
+ * react-native-svg (patterns and masks) — neither of which the
  * type checker or the linter can tell you mounts, and the login screen is the
  * one screen where a crash means nobody can use the app at all. And the mark
  * at the head of the card: the login screen showed a generic glyph on a flat

@@ -18,18 +18,25 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/core/api/errors';
 import { useTranslation } from '@/core/i18n';
 import {
     ChatTranscript,
     Composer,
+    CoworkHabitChip,
     encodeAttachments,
+    IncognitoBanner,
+    IncognitoToggle,
+    newIncognitoSession,
     toWire,
     TurnNotices,
     useLatest,
     useLocalTranscript,
     type Attachment,
+    type ComposerExtras,
+    type IncognitoSession,
     type ChatMessage,
     type ComposerSettings,
     type TranscriptActions,
@@ -40,6 +47,7 @@ import { Banner, ErrorState, ListSkeleton } from '@/shared/ui';
 import { EmptyAgentChat } from './EmptyAgentChat';
 import { useAgentConversation } from '../hooks/queries';
 import { useAgentChatStream } from '../hooks/useAgentChatStream';
+import { useCoworkOffer } from '../hooks/useCoworkOffer';
 import { agentTurnPayload } from '../model/turnPayload';
 import type { Agent } from '../model/types';
 
@@ -70,13 +78,15 @@ export interface AgentChatProps {
 export function AgentChat({ agent, conversationId, onConversationId, initialText = '' }: AgentChatProps) {
     const t = useTranslation();
     const [settings, setSettings] = useState<ComposerSettings>(DEFAULT_SETTINGS);
+    // An incognito chat stores nothing and ends when it is left. Chosen before the first message.
+    const [incognito, setIncognito] = useState<IncognitoSession | null>(null);
     const query = useAgentConversation(agent.id, conversationId);
     const settleRef = useRef<ReturnType<typeof useLocalTranscript>['settle'] | null>(null);
 
     const stream = useAgentChatStream({
         agentId: agent.id,
         onDone: (finished) => {
-            if (finished.conversationId && !conversationId) onConversationId(finished.conversationId);
+            if (!incognito && finished.conversationId && !conversationId) onConversationId(finished.conversationId);
             // A turn that produced nothing and reported nothing was cut off.
             settleRef.current?.(finished, !finished.error && !finished.accessDenied && !finished.text);
         },
@@ -94,6 +104,7 @@ export function AgentChat({ agent, conversationId, onConversationId, initialText
         settleRef.current = transcript.settle;
     });
     const accessDenied = useTurn(stream.store, (turn) => turn.accessDenied);
+    const offer = useCoworkOffer(stream.store, stream.streaming, transcript.messages);
 
     const handleSend = useLatest((text: string, attachments: Attachment[]) => {
         // Empty the live turn with the placeholder, not after the attachments
@@ -110,7 +121,7 @@ export function AgentChat({ agent, conversationId, onConversationId, initialText
                 transcript.fail(placeholderId, describeError(err).message);
                 return;
             }
-            await stream.send(agentTurnPayload({ text, attachments: wire, conversationId, settings, history }));
+            await stream.send(agentTurnPayload({ text, attachments: wire, conversationId, settings, history, incognito }));
         })();
     });
 
@@ -122,13 +133,18 @@ export function AgentChat({ agent, conversationId, onConversationId, initialText
         () => ({
             feedback: { conversationId, agentId: agent.id, agentName: agent.name, source: 'agent' },
             conversation: () => transcript.messages.slice().reverse(),
+            onContinue: stream.streaming ? undefined : () => handleSend(t('chat_flow.continue_prompt', 'Please continue where you stopped.'), []),
             showSources: true,
         }),
-        [conversationId, agent.id, agent.name, transcript.messages],
+        [conversationId, agent.id, agent.name, transcript.messages, stream.streaming, handleSend, t],
     );
+
+    const extras = useMemo<ComposerExtras>(() => (incognito ? INCOGNITO_EXTRAS : NO_EXTRAS), [incognito]);
+    const canSwitchIncognito = !conversationId && transcript.messages.length === 0 && !stream.streaming;
 
     return (
         <>
+            {incognito ? <IncognitoBanner /> : null}
             {accessDenied ? (
                 <Banner tone="error" icon="Lock">
                     {t(
@@ -151,6 +167,13 @@ export function AgentChat({ agent, conversationId, onConversationId, initialText
 
             <TurnNotices store={stream.store} onResolveDlp={stream.resolveDlp} />
 
+            {canSwitchIncognito ? (
+                <View style={styles.switchRow}>
+                    <IncognitoToggle on={Boolean(incognito)} onChange={(on) => setIncognito(on ? newIncognitoSession() : null)} />
+                </View>
+            ) : null}
+
+            {offer ? <CoworkHabitChip key={offer.id} weekday={offer.weekday} brief={offer.brief} /> : null}
             <Composer
                 onSend={handleSend}
                 onStop={stream.stop}
@@ -164,9 +187,15 @@ export function AgentChat({ agent, conversationId, onConversationId, initialText
                 disabledReason={accessDenied ? t('mobile.agents.access_revoked_short', 'You no longer have access to this agent.') : undefined}
                 placeholder={t('chat.composer.placeholder_agent', 'Message {name}...', { name: agent.name || t('chat.composer.agent_fallback', 'Agent') })}
                 initialText={initialText}
+                extras={extras}
             />
         </>
     );
 }
 
 const NO_TIERS = {};
+const NO_EXTRAS: ComposerExtras = {};
+const INCOGNITO_EXTRAS: ComposerExtras = { incognito: true };
+const styles = StyleSheet.create({
+    switchRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingBottom: 4 },
+});

@@ -7,12 +7,9 @@
  * meeting's calendar fields are core/meetingNotes/talkCalendar.js, a Meet
  * one's gmeetCalendar.js.
  *
- * Microsoft Teams is not mirrored here YET. The server does have it
- * (routes/transcriptions/teams.js: GET and PATCH /teams-meetings, GET
- * /teams-imports, GET /teams-recordings, POST /from-teams) and agent-hub
- * UpcomingMeetings.tsx lists Teams rows (organizer-only toggles), so a Teams
- * meeting shows on the web and not in this app. Adding it means a reader and
- * endpoints for those routes plus a Teams row kind next to Talk and Meet.
+ * Microsoft Teams (routes/transcriptions/teams.js) is the third source: upcoming
+ * meetings from the Outlook calendar with organiser-only toggles, recordings
+ * to import, and the person's own settings (routes/teamsNotesSettings.js).
  */
 
 /** Why a meeting is (not) recorded by default: meetingPrefsStore `decide`. */
@@ -148,4 +145,63 @@ export interface MeetImportJob {
 export interface ImportResult {
     id: string | null;
     pending: boolean;
+}
+
+export interface TeamsConnection {
+    microsoftConnected: boolean;
+    /** Calendar and recording access granted. */
+    teamsScopesGranted: boolean;
+    /** OnlineMeetings.ReadWrite granted: Teams' own auto-recording can be switched on. */
+    hasMeetingWriteScope: boolean;
+    /** The transcript fallback is allowed. */
+    hasTranscriptScope: boolean;
+    needsReauth: boolean;
+}
+
+export interface TeamsMeeting extends UpcomingBase {
+    eventId: string;
+    seriesMasterId: string | null;
+    organizerSelf: boolean;
+    recordingControlledByHost: boolean;
+    importedNoteId: string | null;
+    status: string;
+}
+
+export interface TeamsMeetings {
+    connection: TeamsConnection;
+    autoImport: boolean;
+    /** The organisation switched automatic import off for everyone. */
+    autoImportOrgOff: boolean;
+    autoRecordConfig: boolean;
+    meetings: TeamsMeeting[];
+}
+
+export type TeamsRecordingState = 'available' | 'transcript_only' | 'processing' | 'none';
+
+export interface TeamsRecording {
+    eventId: string;
+    title: string;
+    start: string | null;
+    end: string | null;
+    recordingState: TeamsRecordingState;
+    importedNoteId: string | null;
+}
+
+/** Where the text of a note comes from: Bee Flow transcribes the recording, or the transcript Teams made. */
+export type TeamsTextSource = 'recording' | 'transcript';
+
+/** GET /api/teams-notes-settings/user/me, in the fields the phone reads and writes. */
+export interface TeamsNotesSettings {
+    source: TeamsTextSource;
+    autoImport: boolean;
+    autoRecordConfig: boolean;
+    language: string;
+    lookbackHours: number | null;
+}
+
+export interface TeamsNotesUser {
+    settings: TeamsNotesSettings;
+    connection: TeamsConnection;
+    /** The organisation imports this person's Teams meetings itself. */
+    orgImportActive: boolean;
 }

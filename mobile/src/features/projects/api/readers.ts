@@ -1,20 +1,21 @@
 /**
  * Contract readers for projects (stores/projectStore.js, projects/membership.js)
- * and the user/group directory. A role the server did not list reads as the
+ * and the names of the people on them. A role the server did not list reads as the
  * narrowest one, `viewer`, never as a role the person does not hold.
  *
  * The Solution-side payloads (summary, graph, checks) are read in
  * ./solutionReaders.ts and the Blueprint ones in ./packageReaders.ts.
  */
 
-import { field, shapeListOf, shapeOf } from '@/core/api/contract';
+import { field, pick, shapeListOf, shapeOf } from '@/core/api/contract';
+import type { LibraryDocument, ProjectMeeting } from '@/features/projectLibrary';
+import { withId } from '@/shared/lib/withId';
 
 import { SECTIONS } from '../model/sections';
 import type {
     ActivityPage,
-    DirectoryGroup,
-    DirectoryPerson,
     FiledItem,
+    Principal,
     Project,
     ProjectDetail,
     ProjectMembers,
@@ -38,6 +39,9 @@ const projectSpec = {
     ownerId: field.str(''),
     organizationId: field.strOrNull,
     extractMemories: field.optBool,
+    editorsCanInvite: field.optBool,
+    kind: field.oneOfOrNull(['workspace', 'solution'] as const),
+    archivedAt: field.strOrNull,
     version: field.num(0),
     permission: field.optOneOf(PROJECT_ROLES),
     installedFromBlueprintId: field.strOrNull,
@@ -67,9 +71,26 @@ export const readProjectDetail: (raw: unknown) => ProjectDetail = shapeOf({
     role: field.oneOf(PROJECT_ROLES, 'viewer'),
 });
 
+/**
+ * `{ [id]: { name?, … } }` as `{ [id]: name }`: the name is the only field
+ * read, so nothing else a row may carry (a picture, an address an older
+ * server sent) ever reaches a screen. An entry without a name is left out.
+ */
+function readNames(raw: unknown): Record<string, string> {
+    const out: Record<string, string> = {};
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
+        const name = pick(entry, 'name');
+        if (typeof name === 'string' && name.trim()) out[id] = name;
+    }
+    return out;
+}
+
 export const readProjectMembers: (raw: unknown) => ProjectMembers = shapeOf({
     ownerId: field.str(''),
     members: readShares,
+    people: readNames,
+    groups: readNames,
 });
 
 export const readThreadRows: (raw: unknown) => ProjectThread[] = shapeListOf({
@@ -102,6 +123,31 @@ export const readFiledItem: (raw: unknown) => FiledItem = shapeOf({
     status: field.optStr,
 });
 
+const readDocument: (raw: unknown) => LibraryDocument = shapeOf({
+    id: field.str(''),
+    name: field.str(''),
+    docType: field.str('document'),
+    userId: field.strOrNull,
+    updatedBy: field.strOrNull,
+    updatedAt: field.strOrNull,
+    createdAt: field.strOrNull,
+});
+
+const readMeeting: (raw: unknown) => ProjectMeeting = shapeOf({
+    id: field.str(''),
+    title: field.str(''),
+    status: field.str('completed'),
+    durationSeconds: field.num(0),
+    actionItemCount: field.num(0),
+    createdAt: field.strOrNull,
+});
+
+/** A team project's documents and meeting notes: cards only, never a body or a transcript. */
+const listOrNullWithId = <R extends { id: string }>(read: (raw: unknown) => R) => (raw: unknown): R[] | null => {
+    const rows = field.listOrNull(read)(raw);
+    return rows ? withId(rows) : null;
+};
+
 const sectionReaders = Object.fromEntries(
     SECTIONS.map((s) => [s.key, field.listOrNull(readFiledItem)]),
 ) as Record<SectionKey, (raw: unknown) => FiledItem[] | null>;
@@ -109,6 +155,8 @@ const sectionReaders = Object.fromEntries(
 /** Each section `null` when its store was unavailable — kept apart from `[]`. */
 export const readProjectResources: (raw: unknown) => ProjectResources = shapeOf({
     role: field.oneOf(PROJECT_ROLES, 'viewer'),
+    documents: listOrNullWithId(readDocument),
+    meetings: listOrNullWithId(readMeeting),
     ...sectionReaders,
 });
 
@@ -127,17 +175,18 @@ export const readActivityPage: (raw: unknown) => ActivityPage = shapeOf({
     hasMore: field.bool(false),
 });
 
-export const readPeople: (raw: unknown) => DirectoryPerson[] = shapeListOf({
-    id: field.str(''),
-    username: field.optStr,
-    displayName: field.optStr,
-    email: field.optStr,
-});
+const readPrincipalRows = (type: Principal['type']) => (raw: unknown): Principal[] =>
+    shapeListOf({ id: field.str(''), name: field.str(''), memberCount: field.numOrNull })(raw)
+        .filter((row) => row.id && row.name)
+        .map((row) => ({ type, id: row.id, name: row.name, memberCount: type === 'group' ? row.memberCount : null }));
 
-export const readGroups: (raw: unknown) => DirectoryGroup[] = shapeListOf({
-    id: field.str(''),
-    name: field.optStr,
-});
+/**
+ * GET /api/projects/:id/principals: who the invite may reach, groups first as
+ * on the web. Id, name and a group's head count only — never an address.
+ */
+export function readPrincipals(raw: unknown): Principal[] {
+    return [...readPrincipalRows('group')(pick(raw, 'groups')), ...readPrincipalRows('user')(pick(raw, 'users'))];
+}
 
 /** A row a resource picker offers: an id and its words, nothing else. */
 export const readCandidates: (raw: unknown) => { id: string; label: string | null }[] = (raw) =>

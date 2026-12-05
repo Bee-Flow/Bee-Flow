@@ -59,6 +59,13 @@ describe('cardModel', () => {
         expect(cardModel(loopy, 'loop_1/b_set', { t })?.name).toBe('B_SET');
         expect(cardModel(loopy, 'loop_1/nope', { t })).toBeNull();
     });
+
+    it('marks a step a dry run only simulated, and says what did not happen', () => {
+        const def: FlowDefinition = { trigger: { id: 'trg', type: 'trigger', kind: 'manual' }, steps: [{ id: 'n', type: 'notification' }], edges: [] };
+        const card = (output: unknown) => cardModel(def, 'n', { t, runByStep: new Map([['n', { status: 'success', output }]]) });
+        expect(card({ _dryRun: true })).toMatchObject({ simulated: true, result: 'not sent', status: 'success' });
+        expect(card({ delivered: ['bell'] })).toMatchObject({ simulated: false });
+    });
 });
 
 describe('the data a card names', () => {

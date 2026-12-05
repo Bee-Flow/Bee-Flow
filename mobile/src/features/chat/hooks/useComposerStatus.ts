@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 
 import { fetchComposerFlags, fetchShieldStatus } from '../api/composerStatus';
 import { composerKeys } from '../api/keys';
-import { mediaGatesFor, type MediaKind } from '../model/mediaCatalog';
+import { browseGateFor, mediaGatesFor, type MediaKind } from '../model/mediaCatalog';
 import { shieldLine, type ShieldWords } from '../model/shieldLine';
 
 /** The server polls its detector; a minute is fresh enough for a claim. */
@@ -38,4 +38,10 @@ function useComposerFlags() {
 export function useMediaGates(): Readonly<Record<MediaKind, boolean>> {
     const flags = useComposerFlags();
     return useMemo(() => mediaGatesFor(flags), [flags]);
+}
+
+/** Whether Bee may open websites in a browser: one is set up and the organisation allows it. */
+export function useBrowseGate(): boolean {
+    const flags = useComposerFlags();
+    return browseGateFor(flags);
 }

@@ -43,6 +43,6 @@ const SENTENCES: Record<string, Sentence> = {
  * generic failure sentence.
  */
 export function importErrorText(t: TranslateFn, code: string | null | undefined): string {
-    const sentence = code && Object.prototype.hasOwnProperty.call(SENTENCES, code) ? SENTENCES[code] : FAILED;
+    const sentence = (code && Object.prototype.hasOwnProperty.call(SENTENCES, code) ? SENTENCES[code] : undefined) ?? FAILED;
     return sentence(t);
 }

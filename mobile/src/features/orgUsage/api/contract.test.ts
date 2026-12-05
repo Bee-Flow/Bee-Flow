@@ -66,6 +66,8 @@ describe('routes/feedback.js', () => {
             "router.get('/org', requireOwnOrgAdmin, requireAdvancedMonitoring, validate({ query: OrgListQuery })",
             "router.get('/org/summary', requireOwnOrgAdmin, requireAdvancedMonitoring, validate({ query: OrgRangeQuery })",
             "const RangeQuery = z.object({ startDate: moment('startDate'), endDate: moment('endDate') }).strict();",
+            // A person is a pseudonym unless the admin reveals them (the row has no user_id any more).
+            "reveal: choice(['true', 'false']", 'withPersonColumn(',
         ]);
         expectAll(feedbackStore, [
             'as thumbs_up', 'as thumbs_down', 'as with_comments', 'COUNT(*) as total',
@@ -83,6 +85,7 @@ describe('routes/terminations.js', () => {
             "router.get('/org/by-agent', requireOwnOrgAdminScope, readOrgQuery",
             'startDate: when(', 'endDate: when(', "interval: z.enum(['hour', 'day']", 'limit: z.coerce.number(',
             'res.json({ rows })', 'res.json({ rows, interval })',
+            "reveal: z.enum(['true', 'false']", 'withPersonColumn(', 'res.json({ rows, revealed: reveal })',
         ]);
         expectAll(terminationStore, [
             'return { total, by_type }', 'AS period', 'termination_type', 'AS count', 'AS errors',

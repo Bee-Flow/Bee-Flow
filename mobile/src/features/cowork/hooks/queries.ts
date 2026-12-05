@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query';
 
 import {
-    getGoal,
     getRunReceipt,
     getSchedule,
     getShared,
@@ -13,6 +12,8 @@ import {
     listShared,
 } from '../api/endpoints';
 import { coworkKeys } from '../api/keys';
+import { isMaking, isRunning } from '../model/taskState';
+import type { CoworkSchedule } from '../model/types';
 
 /** Every schedule. A licence or a plan can withhold this; the hub still works. */
 export function useSchedules() {
@@ -34,20 +35,28 @@ export function useNeedsYou() {
     });
 }
 
+/** How often a task that is on the go is read again, until it is over. */
+const LIVE_POLL_MS = 4_000;
+
+const isLive = (s: CoworkSchedule | null | undefined): boolean => !!s && (isRunning(s) || isMaking(s.planJob));
+
 export function useSchedule(id: string) {
     return useQuery({
         queryKey: coworkKeys.schedule(id),
         queryFn: ({ signal }) => getSchedule(id, signal),
         enabled: Boolean(id),
+        refetchInterval: (query) => (isLive(query.state.data) ? LIVE_POLL_MS : false),
     });
 }
 
-export function useScheduleRuns(id: string) {
+/** `live`: the task is on the go, so its history is read again with it (a run that ends lands in it). */
+export function useScheduleRuns(id: string, live = false) {
     return useQuery({
         queryKey: coworkKeys.runs(id),
         queryFn: ({ signal }) => listScheduleRuns(id, signal),
         enabled: Boolean(id),
         staleTime: 30_000,
+        refetchInterval: live ? LIVE_POLL_MS : false,
     });
 }
 
@@ -80,13 +89,3 @@ export function useRunReceipt(id: string, runId: string, enabled: boolean) {
     });
 }
 
-/** The item's goal and how it stands; null without a goal. */
-export function useGoal(id: string) {
-    return useQuery({
-        queryKey: coworkKeys.goal(id),
-        queryFn: ({ signal }) => getGoal(id, signal),
-        enabled: Boolean(id),
-        staleTime: 60_000,
-        retry: false,
-    });
-}

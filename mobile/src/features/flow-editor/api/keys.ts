@@ -19,6 +19,8 @@ export const flowKeys = {
     formLinks: (id: string) => ['automate', 'flow', id, 'forms'] as const,
     builderSession: (id: string) => ['automate', 'flow', id, 'builder-session'] as const,
     aiAct: (id: string) => ['automate', 'flow', id, 'ai-act'] as const,
+    /** GET /:id/readiness, per working version: a save asks again. */
+    readiness: (id: string, stamp: string) => ['automate', 'flow', id, 'readiness', stamp] as const,
     /** The pending count a save's answer leaves out (GET /:id/counts). */
     counts: (id: string) => ['automate', 'flow', id, 'counts'] as const,
 

@@ -13,12 +13,14 @@ import { View } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
+import { groupSteps } from '@/features/chat/model/activityGroups';
 import { recoveredSteps, stepFileOf } from '@/features/chat/model/officeSteps';
 import { describeTool, formatDurationMs, visibleTools, type ToolRow } from '@/features/chat/model/toolDisplay';
 import type { ChatMessage, ToolActivity } from '@/features/chat/model/types';
 import { Icon, Spinner, Text } from '@/shared/ui';
 
 import { ActivityRow } from './ActivityRow';
+import { ActivityRun } from './ActivityRun';
 import { ToolOutputSheet } from './ToolOutputSheet';
 
 const makeStyles = (theme: Theme) => ({
@@ -76,9 +78,13 @@ export function ActivityCard({ message }: { message: ChatMessage }) {
                     </View>
                 ) : null}
             </View>
-            {rows.map((row, index) => (
-                <ActivityRow key={tools[index]?.id ?? index} n={index + 1} row={row} onOpen={() => setOpen(tools[index] ?? null)} />
-            ))}
+            {groupSteps(tools.map((tool) => tool.name), rows.map((row) => row.status)).map((group) => {
+                if (group.kind === 'run') {
+                    return <ActivityRun key={group.indices[0]} name={group.name} indices={group.indices} rows={rows} onOpen={(i) => setOpen(tools[i] ?? null)} />;
+                }
+                const row = rows[group.index];
+                return row ? <ActivityRow key={tools[group.index]?.id ?? group.index} n={group.index + 1} row={row} onOpen={() => setOpen(tools[group.index] ?? null)} /> : null;
+            })}
             <ToolOutputSheet tool={open} onClose={() => setOpen(null)} />
         </View>
     );

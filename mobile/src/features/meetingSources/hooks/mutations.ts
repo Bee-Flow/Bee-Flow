@@ -10,10 +10,10 @@
 
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { importFromMeet, importFromNextcloud, setMeetRecord, setTalkRecord } from '../api/endpoints';
+import { importFromMeet, importFromNextcloud, importFromTeams, saveTeamsNotesUser, setMeetRecord, setTalkRecord, setTeamsRecord } from '../api/endpoints';
 import { importMutationKeys, sourceKeys } from '../api/keys';
 import { applyRecordAnswer } from '../model/rows';
-import type { MeetMeeting, MeetRecording, RecordAnswer, TalkMeeting } from '../model/types';
+import type { MeetMeeting, MeetRecording, RecordAnswer, TalkMeeting, TeamsMeeting, TeamsNotesSettings, TeamsRecording } from '../model/types';
 
 type WithMeetings<M> = { meetings: M[] };
 
@@ -28,13 +28,13 @@ function patchMeetings<M>(
     );
 }
 
-interface ToggleSpec<M extends TalkMeeting | MeetMeeting> {
+interface ToggleSpec<M extends TalkMeeting | MeetMeeting | TeamsMeeting> {
     key: readonly unknown[];
     same: (a: M, b: M) => boolean;
     write: (m: M, record: boolean) => Promise<RecordAnswer>;
 }
 
-function useToggle<M extends TalkMeeting | MeetMeeting>(spec: ToggleSpec<M>) {
+function useToggle<M extends TalkMeeting | MeetMeeting | TeamsMeeting>(spec: ToggleSpec<M>) {
     const queryClient = useQueryClient();
     return useMutation({
         // `excluded` → the person is switching it ON.
@@ -66,6 +66,14 @@ export function useToggleMeetRecord() {
     });
 }
 
+export function useToggleTeamsRecord() {
+    return useToggle<TeamsMeeting>({
+        key: sourceKeys.teamsMeetings,
+        same: (a, b) => a.eventId === b.eventId,
+        write: (m, record) => setTeamsRecord(m.eventId, record, m.seriesMasterId),
+    });
+}
+
 /**
  * A Nextcloud file (Talk recording or any audio) into Meeting Notes. Keyed, so
  * a screen mounted while it runs can see it (useImportFlow).
@@ -92,5 +100,27 @@ export function useImportFromMeet(onDone: () => void) {
             void queryClient.invalidateQueries({ queryKey: sourceKeys.meetRecordings });
             void queryClient.invalidateQueries({ queryKey: sourceKeys.meetImports });
         },
+    });
+}
+
+/** A finished Teams meeting into Meeting Notes: the note, or a background job the screen follows. */
+export function useImportFromTeams(onDone: () => void) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (recording: TeamsRecording) => importFromTeams(recording),
+        onSuccess: () => {
+            onDone();
+            void queryClient.invalidateQueries({ queryKey: sourceKeys.teamsRecordings });
+            void queryClient.invalidateQueries({ queryKey: sourceKeys.teamsImports });
+        },
+    });
+}
+
+/** Saves the whole settings body, then re-reads it. */
+export function useSaveTeamsNotes() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (settings: TeamsNotesSettings) => saveTeamsNotesUser(settings),
+        onSettled: () => void queryClient.invalidateQueries({ queryKey: sourceKeys.teamsSettings }),
     });
 }

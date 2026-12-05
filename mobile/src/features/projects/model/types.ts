@@ -7,6 +7,8 @@
  * the Blueprint ones in ./package.ts.
  */
 
+import type { LibraryDocument, ProjectMeeting } from '@/features/projectLibrary';
+
 export type ProjectRole = 'owner' | 'editor' | 'viewer';
 
 export interface Project {
@@ -20,6 +22,12 @@ export interface Project {
     ownerId: string;
     organizationId: string | null;
     extractMemories?: boolean;
+    /** Whether editors may invite people too (the owner always may). */
+    editorsCanInvite?: boolean;
+    /** A team project ('workspace') holds tasks; a Studio Solution does not. Null for a legacy row. */
+    kind: 'workspace' | 'solution' | null;
+    /** Set while the project is archived: read-only. */
+    archivedAt: string | null;
     version: number;
     /** Only on the LIST response; the detail response calls it `role`. */
     permission?: ProjectRole;
@@ -48,6 +56,13 @@ export interface ProjectDetail extends Project {
 export interface ProjectMembers {
     ownerId: string;
     members: ProjectShare[];
+    /**
+     * Names of the owner and the people on the project, by user id: only
+     * people of the project's own organisation, never an e-mail address.
+     */
+    people: Record<string, string>;
+    /** Names of the groups on the project, by group id. */
+    groups: Record<string, string>;
 }
 
 export interface ProjectThread {
@@ -99,8 +114,14 @@ export interface FiledItem {
  * GET /api/projects/:id/resources. Each section is `null` when its store was
  * unavailable — deliberately distinct from `[]` ("none filed"), so the screen
  * can say "could not load" instead of lying that a project is empty.
+ * A team project also files documents and meeting notes (its Library and
+ * Meetings tabs); a Studio Solution holds neither, so both read `null` there.
  */
-export type ProjectResources = { role: ProjectRole } & Record<SectionKey, FiledItem[] | null>;
+export type ProjectResources = {
+    role: ProjectRole;
+    documents: LibraryDocument[] | null;
+    meetings: ProjectMeeting[] | null;
+} & Record<SectionKey, FiledItem[] | null>;
 
 /** One row of GET /api/projects/:id/activity (projectStore.listActivity). */
 export interface ActivityItem {
@@ -118,21 +139,16 @@ export interface ActivityPage {
     hasMore: boolean;
 }
 
-// ── Directory (best-effort name resolution) ─────────────────────────
+// ── Names and the invite search ─────────────────────────────────────
 
-export interface DirectoryPerson {
+/**
+ * Who someone the invite search found is: a name, never an e-mail address
+ * (GET /api/projects/:id/principals answers id, name and avatar only).
+ */
+export interface Principal {
+    type: 'user' | 'group';
     id: string;
-    username?: string;
-    displayName?: string;
-    email?: string;
-}
-
-export interface DirectoryGroup {
-    id: string;
-    name?: string;
-}
-
-export interface Directory {
-    users: DirectoryPerson[];
-    groups: DirectoryGroup[];
+    name: string;
+    /** How many people a group holds; null for a person or when not counted. */
+    memberCount: number | null;
 }

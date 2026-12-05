@@ -42,6 +42,8 @@ export interface ComposerFlags {
     imageModels: ImageModelChoice[] | null;
     /** 'disabled' switches web search off for everyone. */
     searchProvider: string | null;
+    /** A browser is set up for Bee to open websites in. */
+    hasBrowser: boolean;
 }
 
 const readImageModel = shapeOf({ id: field.str(''), label: field.str('') });
@@ -72,6 +74,7 @@ export const readComposerFlags: (raw: unknown) => ComposerFlags | null = nullabl
         hasImageGen: field.optBool,
         imageModels: readImageModels,
         searchProvider: field.strOrNull,
+        hasBrowser: field.bool(false),
     }),
 );
 

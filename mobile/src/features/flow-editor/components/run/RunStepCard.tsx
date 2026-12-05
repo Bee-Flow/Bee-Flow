@@ -1,7 +1,8 @@
 /**
  * One step of a test run in the result sheet — a row of the web's
  * DryRunPanel: the step's name (tap to open it) and kind, how it ended and
- * how long it took, "sample data" when the output was synthesised, what a
+ * how long it took, "sample data" when the output was synthesised,
+ * "Simulated: not sent" when the dry run held a send or write back, what a
  * dry run WOULD have done (notified whom, called what — "Gmail Send", not
  * `gmail_send` — with which arguments), else the output, drawn readably
  * (ValueTree); and the error, which a failed row shows open.
@@ -12,7 +13,7 @@ import { Pressable, View, type ViewStyle } from 'react-native';
 
 import { useTranslation, type TranslateFn } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { formatDuration, simulatedPauseText, StatusIcon } from '@/features/automations';
+import { formatDuration, simulatedLine, simulatedPauseText, StatusIcon } from '@/features/automations';
 import { humanizeToolName, nodeTypeLabel } from '@/features/flow-editor/model';
 import { Badge, Button, Text } from '@/shared/ui';
 
@@ -108,7 +109,13 @@ export function RunStepCard({ row, onOpenStep }: { row: RunRowModel; onOpenStep:
                     ) : null}
                 </Pressable>
                 {row.sample ? <Badge label={sampleBadge(row.sample, t)} tone="warning" /> : null}
+                {row.held && !row.sample ? <Badge label={t('automations.card.badge_simulated', 'simulated')} tone="neutral" /> : null}
             </View>
+            {row.held ? (
+                <Text variant="caption" tone="secondary" testID={`run-held-${row.stepId}`}>
+                    {simulatedLine(row.held, t)}
+                </Text>
+            ) : null}
             {row.sample ? (
                 <Text variant="caption" tone="tertiary">
                     {sampleHint(row.sample, t)}

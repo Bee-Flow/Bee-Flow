@@ -13,7 +13,7 @@ export type UndoState = 'idle' | 'busy' | 'undone' | 'failed';
 
 export type RefineTurn =
     | { kind: 'user'; text: string }
-    | { kind: 'done'; changes: RefineChange[]; undoVersionId: string | null; undo: UndoState }
+    | { kind: 'done'; changes: RefineChange[]; undoVersionId: string | null; undo: UndoState; skillsNotAdded?: string[] }
     | { kind: 'error'; text: string };
 
 /** One line per change; the singular/plural choice is a KEY choice. */
@@ -76,4 +76,12 @@ export function lastDoneIndex(turns: readonly RefineTurn[]): number {
 /** Replace one turn's undo state, leaving every other turn as it was. */
 export function withUndo(turns: readonly RefineTurn[], index: number, undo: UndoState): RefineTurn[] {
     return turns.map((turn, i) => (i === index && turn.kind === 'done' ? { ...turn, undo } : turn));
+}
+
+/** The notice for new skills that could not be created; null when all went well. */
+export function skillsNotAddedNotice(t: Translate, names: readonly string[] | undefined): string | null {
+    if (!names || names.length === 0) return null;
+    return names.length === 1
+        ? t('mobile.agents.refine.skill_not_added', 'Bee could not add the new skill {name}; the rest of the change is in.', { name: names[0] ?? '' })
+        : t('mobile.agents.refine.skills_not_added', 'Bee could not add the new skills {name}; the rest of the change is in.', { name: names.join(', ') });
 }

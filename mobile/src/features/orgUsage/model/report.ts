@@ -57,13 +57,14 @@ export function shareOf(cost: number, rows: readonly { cost: number }[]): number
     return top > 0 ? Math.max(0, Math.min(1, cost / top)) : 0;
 }
 
-export type FeedbackFilter = 'all' | 'positive' | 'negative' | 'comments';
+export type FeedbackFilter = 'all' | 'positive' | 'negative' | 'comments' | 'with_convo';
 
 export function filterFeedback(items: readonly FeedbackItem[], filter: FeedbackFilter): FeedbackItem[] {
     switch (filter) {
         case 'positive': return items.filter((f) => f.rating === 'up');
         case 'negative': return items.filter((f) => f.rating === 'down');
         case 'comments': return items.filter((f) => Boolean(f.comment));
+        case 'with_convo': return items.filter((f) => f.hasConversation);
         default: return [...items];
     }
 }
@@ -97,6 +98,17 @@ export function terminationTypeLabel(type: string, t: TranslateFn): string {
         case 'max_iterations': return t('org.terminations_kpi_max_iterations', 'Max iterations');
         case 'error': return t('org.terminations_kpi_errors', 'Errors');
         case 'aborted': return t('org.terminations_kpi_aborted', 'Aborted');
+        default: return type;
+    }
+}
+
+/** The singular name of a stop type, as the Quality hero's legend and the stop rows say it. */
+export function terminationTypeName(type: string, t: TranslateFn): string {
+    switch (type) {
+        case 'max_tokens': return t('org.terminations_type_max_tokens', 'Max tokens');
+        case 'max_iterations': return t('org.terminations_type_max_iterations', 'Max iterations');
+        case 'error': return t('org.terminations_type_error', 'Error');
+        case 'aborted': return t('org.terminations_type_aborted', 'Aborted');
         default: return type;
     }
 }

@@ -17,3 +17,8 @@ it('leaves both unset when an older server does not send them', () => {
     expect(flags?.hasImageGen).toBeUndefined();
     expect(flags?.imageModels).toBeNull();
 });
+
+it('reads whether a browser is set up for Bee', () => {
+    expect(readComposerFlags({ hasBrowser: true })?.hasBrowser).toBe(true);
+    expect(readComposerFlags({})?.hasBrowser).toBe(false);
+});

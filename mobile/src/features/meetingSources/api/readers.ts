@@ -14,6 +14,9 @@
  *   /gmeet-recordings           `{ connection, items: [...] }`
  *   /gmeet-imports              `{ items: [...] }`
  *   /from-nextcloud             the ingested note (`{ id, title, … }`)
+ *   /teams-meetings             teams.js — like /gmeet-meetings, with `seriesMasterId`, `autoImportOrgOff`
+ *   /teams-recordings           `{ connection, items }`; /teams-imports `{ items }` (same job rows as Meet)
+ *   /from-teams                 the note when already ingested, else 202 `{ jobId, status }`
  *   /from-gmeet                 the note when already ingested, else 202 `{ jobId, status }`
  *                               (the import runs in the background; follow /gmeet-imports)
  */
@@ -30,6 +33,10 @@ import type {
     RecordAnswer,
     TalkMeetings,
     TalkRoom,
+    TeamsConnection,
+    TeamsMeetings,
+    TeamsNotesUser,
+    TeamsRecording,
 } from '../model/types';
 
 const UPCOMING_BASE = {
@@ -184,4 +191,61 @@ export function readImportResult(raw: unknown): ImportAnswer {
     if (typeof id === 'string' && id) return { id, pending: false, jobId: null };
     const jobId = pick(raw, 'jobId');
     return typeof jobId === 'string' && jobId ? { id: null, pending: true, jobId } : { id: null, pending: false, jobId: null };
+}
+
+const readTeamsConnection: (raw: unknown) => TeamsConnection = shapeOf({
+    microsoftConnected: field.bool(false),
+    teamsScopesGranted: field.bool(false),
+    hasMeetingWriteScope: field.bool(false),
+    hasTranscriptScope: field.bool(false),
+    needsReauth: field.bool(false),
+});
+
+const readTeamsMeeting = shapeOf({
+    ...UPCOMING_BASE,
+    eventId: field.str(''),
+    seriesMasterId: field.strOrNull,
+    organizerSelf: field.bool(false),
+    recordingControlledByHost: field.bool(false),
+    importedNoteId: field.strOrNull,
+    status: field.str('upcoming'),
+});
+
+export const readTeamsMeetings: (raw: unknown) => TeamsMeetings = shapeOf({
+    connection: readTeamsConnection,
+    autoImport: field.bool(false),
+    autoImportOrgOff: field.bool(false),
+    autoRecordConfig: field.bool(false),
+    meetings: field.list(readTeamsMeeting),
+});
+
+const readTeamsRows: (raw: unknown) => TeamsRecording[] = shapeListOf({
+    eventId: field.str(''),
+    title: field.str(''),
+    start: field.strOrNull,
+    end: field.strOrNull,
+    recordingState: field.oneOf(['available', 'transcript_only', 'processing', 'none'] as const, 'none'),
+    importedNoteId: field.strOrNull,
+});
+
+export function readTeamsRecordings(raw: unknown): { connection: TeamsConnection; items: TeamsRecording[] } {
+    return { connection: readTeamsConnection(pick(raw, 'connection')), items: readTeamsRows(pick(raw, 'items')) };
+}
+
+const readTeamsSettingsFields = shapeOf({
+    source: field.oneOf(['recording', 'transcript'] as const, 'recording'),
+    autoImport: field.bool(false),
+    autoRecordConfig: field.bool(false),
+    language: field.str('nl'),
+    lookbackHours: field.numOrNull,
+});
+
+/** GET /api/teams-notes-settings/user/me. The read-only blocks never go back in the PUT (its body is strict). */
+export function readTeamsNotesUser(raw: unknown): TeamsNotesUser {
+    const orgImport = pick(raw, 'orgImport');
+    return {
+        settings: readTeamsSettingsFields(raw),
+        connection: readTeamsConnection(pick(raw, 'connection')),
+        orgImportActive: pick(orgImport, 'active') === true,
+    };
 }

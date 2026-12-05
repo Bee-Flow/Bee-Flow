@@ -52,6 +52,13 @@ async function open() {
 }
 
 describe('TaskDetailSheet', () => {
+    it('shows the last answer as Markdown, not its marks', async () => {
+        await renderScreen(<TaskDetailSheet task={{ ...TASK, lastResult: '## Today\n\n- **Standup** at nine' }} onClose={jest.fn()} />);
+        expect(screen.getByText('Today')).toBeTruthy();
+        expect(screen.getByText('Standup')).toBeTruthy();
+        expect(screen.queryByText(/\*\*/)).toBeNull();
+    });
+
     it('asks before deleting, and cancelling keeps the task', async () => {
         const onClose = await open();
         expect(screen.getByText('“Morning brief” stops running and cannot be restored.')).toBeTruthy();

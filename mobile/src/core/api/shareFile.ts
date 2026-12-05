@@ -60,3 +60,8 @@ export async function shareText(text: string, fileName: string): Promise<void> {
         await Sharing.shareAsync(file.uri, { mimeType: 'text/plain', dialogTitle: name });
     }
 }
+
+/** Hand a file that is already on the phone (a rendition made by the server, say) to the Android share sheet. */
+export async function shareLocalFile(uri: string, fileName: string, mimeType: string): Promise<void> {
+    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType, dialogTitle: fileName, UTI: mimeType });
+}

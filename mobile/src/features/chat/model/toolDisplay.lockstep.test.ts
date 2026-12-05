@@ -78,10 +78,29 @@ const CALLS: ToolActivity[] = [
     { id: '27', name: 'document_download', status: 'done', args: { documentId: 'd1', format: 'pdf' }, result: { success: true, delivered: false, kept: { name: 'Offerte.pdf', version: 2 } } },
     { id: '28', name: 'document_download', status: 'done', args: { format: 'pdf' }, resultPreview: '{"success":true,"delivered":false,"kept":{"name":"Offerte.pdf","version":3}' },
     { id: '29', name: 'document_download', status: 'done', args: { format: 'pdf' }, result: { success: true, delivered: false, renderLimit: { used: 3, max: 3 } } },
+    // A PDF's page operations, and the newer picture operations of a workbook and a Word file.
+    { id: '30', name: 'office_edit', status: 'done', args: { file: 'Offerte.pdf', operations: [{ op: 'delete_pages' }, { op: 'rotate_pages' }] } },
+    { id: '31', name: 'office_edit', status: 'running', args: { file: 'Offerte.pdf', operations: [{ op: 'insert_pages' }] } },
+    { id: '32', name: 'office_edit', status: 'done', args: { file: 'Book.xlsx', operations: [{ op: 'insert_rows' }, { op: 'append_rows' }] } },
+    { id: '33', name: 'office_edit', status: 'done', args: { file: 'Book.xlsx', operations: [{ op: 'insert_picture' }] } },
+    { id: '34', name: 'office_edit', status: 'done', args: { file: 'Brief.docx', operations: [{ op: 'insert_picture' }] } },
+    // Pictures: cropped and made, looked at again by name or by asset, and the plain titles of the common steps.
+    { id: '35', name: 'crop_image', status: 'done', args: { image: 'asset:abc', box: [0, 0, 1, 1] }, result: { filename: 'crop-1.png' } },
+    { id: '36', name: 'crop_image', status: 'running', args: { image: 'header.png' } },
+    { id: '37', name: 'generate_image', status: 'done', args: { prompt: 'a bee' }, resultPreview: '{"filename":"bee.png"}' },
+    { id: '38', name: 'view_image', status: 'done', args: { name: 'asset:abc' }, result: { filename: 'crop-1.png' } },
+    { id: '39', name: 'view_image', status: 'done', args: { name: 'logo.png' } },
+    { id: '40', name: 'read_file', status: 'done', args: { name: 'Contract.pdf', pages: '3-5' } },
+    { id: '41', name: 'read_file', status: 'done', args: { name: 'Contract.pdf', pages: 2 } },
+    { id: '42', name: 'read_file', status: 'done', args: { name: 'Contract.pdf', query: 'notice period' } },
+    { id: '43', name: 'read_attachment', status: 'done', args: { name: 'Contract.pdf' } },
+    { id: '44', name: 'agent_search', status: 'done', args: { query: 'bees' } },
+    { id: '45', name: 'read_url', status: 'running', args: { url: 'https://example.com' } },
+    { id: '46', name: 'memory_search', status: 'done', args: { query: 'x' } },
 ];
 
 /** The same call as a web toolHistory row, with its full result beside it. */
-const webEntry = (c: ToolActivity) => ({ name: c.name, args: c.args, status: c.status, startTime: c.startTime, endTime: c.endTime, resultPreview: c.resultPreview, steered: c.steered });
+const webEntry = (c: ToolActivity) => ({ name: c.name, args: c.args, status: c.status, startTime: c.startTime, endTime: c.endTime, resultPreview: c.resultPreview, steered: c.steered, filename: c.filename });
 
 describe('the tool rows match the web', () => {
     it('labels every tool the same, mapped or not', () => {

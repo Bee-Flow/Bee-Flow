@@ -5,9 +5,10 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { composeCowork, createSchedule, deleteSchedule, resolveReview, runNow, toggleSchedule } from '../api/endpoints';
+import { composeCowork, createSchedule, deleteSchedule, resolveReview, runNow, stopSchedule, toggleSchedule } from '../api/endpoints';
 import { coworkKeys } from '../api/keys';
 import { proposalFrom, type Proposal } from '../model/proposal';
+import type { CoworkSetup } from '../model/setup';
 import type { ComposedCowork, ReviewAction } from '../model/types';
 
 interface Handlers {
@@ -34,6 +35,20 @@ export function useRunScheduleNow(id: string, handlers: Handlers = {}) {
         mutationFn: () => runNow(id),
         onSuccess: () => {
             handlers.onSuccess?.();
+            void queryClient.invalidateQueries({ queryKey: coworkKeys.runs(id) });
+        },
+        onError: handlers.onError,
+    });
+}
+
+/** Stop what is on the go. The server ends a step first, so the schedule is read again until it is over. */
+export function useStopSchedule(id: string, handlers: Handlers = {}) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: () => stopSchedule(id),
+        onSuccess: () => {
+            handlers.onSuccess?.();
+            void queryClient.invalidateQueries({ queryKey: coworkKeys.schedule(id) });
             void queryClient.invalidateQueries({ queryKey: coworkKeys.runs(id) });
         },
         onError: handlers.onError,
@@ -75,9 +90,9 @@ export function useComposeCowork(onProposal: (proposal: Proposal) => void) {
 export function useCreateSchedule(onCreated: () => void) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (p: Proposal) => {
+        mutationFn: async ({ proposal: p, setup }: { proposal: Proposal; setup: CoworkSetup }) => {
             if (!p.payload) throw new Error('Could not work out when this should run.');
-            return createSchedule(p.payload);
+            return createSchedule({ ...p.payload, setup });
         },
         onSuccess: () => {
             onCreated();

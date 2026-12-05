@@ -48,17 +48,55 @@ export function refineContextOf(agent: AgentDetail, skillNames: ReadonlyMap<stri
     });
 }
 
+/** A skill the plan invents, as POST /api/skills/from-plan takes it. */
+export interface PlannedSkill {
+    id: null;
+    name: string;
+    description: string;
+    instructions: string;
+    activation: 'static' | 'dynamic';
+    draft: Record<string, unknown> | null;
+}
+
 /**
- * The skills after a refine: the current ones plus every EXISTING skill the
- * plan named by id. Union, never subtract. A skill the plan invents without
- * an id is not created from the phone (the web creates it); it is left out.
+ * The plan's skills split like the web's splitPlannedSkills: one that exists
+ * (by id the person can see, or by name) is attached; one that does not is a
+ * proposal to create. An id the person cannot see is neither.
  */
-export function resolvedSkillIds(current: readonly string[] | undefined, plan: RefinedPlan, known: ReadonlySet<string>): string[] {
-    const ids = new Set(current ?? []);
-    for (const skill of plan.skills ?? []) {
-        if (skill.id && known.has(skill.id)) ids.add(skill.id);
+export function splitPlannedSkills(
+    skills: RefinedPlan['skills'],
+    existing: readonly { id: string; name?: string | null }[],
+): { attachIds: string[]; proposals: PlannedSkill[] } {
+    const attachIds: string[] = [];
+    const proposals: PlannedSkill[] = [];
+    const ids = new Set(existing.map((s) => s.id));
+    const byName = new Map(existing.map((s) => [String(s.name ?? '').toLowerCase().trim(), s.id] as const));
+    for (const skill of skills ?? []) {
+        const name = skill.name.trim();
+        if (!name) continue;
+        if (skill.id) {
+            if (ids.has(skill.id)) attachIds.push(skill.id);
+            continue;
+        }
+        const sameName = byName.get(name.toLowerCase());
+        if (sameName) attachIds.push(sameName);
+        else if (!proposals.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+            proposals.push({
+                id: null,
+                name,
+                description: skill.description ?? '',
+                instructions: skill.instructions ?? '',
+                activation: skill.activation === 'dynamic' ? 'dynamic' : 'static',
+                draft: skill.draft ?? null,
+            });
+        }
     }
-    return [...ids];
+    return { attachIds, proposals };
+}
+
+/** The skills after a refine: the current ones plus the existing and the created ones. Union, never subtract. */
+export function resolvedSkillIds(current: readonly string[] | undefined, attachIds: readonly string[], createdIds: readonly string[]): string[] {
+    return [...new Set([...(current ?? []), ...attachIds, ...createdIds])];
 }
 
 /** The merged snapshot as a draft the save sends. */

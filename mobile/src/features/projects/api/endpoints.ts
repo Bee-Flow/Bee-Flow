@@ -1,8 +1,9 @@
 /**
  * The project endpoints: /api/projects → routes/projects.js, gated by
  * requireModule('projects') + requireCapability('projects'), so a 403 is a
- * licensing answer rather than a failure. Plus the best-effort directory read
- * that turns member ids into names.
+ * licensing answer rather than a failure. Names of the people on a project
+ * come with its member list; the invite searches the project's own
+ * organisation (`/principals`), never the administrators' directory.
  *
  * Writes never retry (the client's default for anything but a read): a
  * membership change that timed out may still have landed.
@@ -14,8 +15,7 @@ import { withId } from '@/shared/lib/withId';
 
 import {
     readActivityPage,
-    readGroups,
-    readPeople,
+    readPrincipals,
     readProject,
     readProjectDetail,
     readProjectMembers,
@@ -27,7 +27,7 @@ import {
 import type { ProjectBody } from '../model/form';
 import type {
     ActivityPage,
-    Directory,
+    Principal,
     Project,
     ProjectDetail,
     ProjectMembers,
@@ -101,7 +101,10 @@ export interface Invite {
     permission: Exclude<ProjectRole, 'owner'>;
 }
 
-/** Owner only; the server refuses a person or group from another organisation. */
+/**
+ * The owner, or an editor while the project lets editors invite; the server
+ * refuses a person or group from another organisation.
+ */
 export async function shareProject(id: string, invite: Invite): Promise<ProjectShare[]> {
     return withId(readShares(pick(await api.post<unknown>(`${projectPath(id)}/share`, invite), 'shares')));
 }
@@ -126,18 +129,15 @@ export async function fileResource(id: string, { kind, itemId, attach }: Filing)
     await api.put<unknown>(`${projectPath(id)}/resources`, { kind, id: itemId, attach });
 }
 
+/** The invite search needs this much of a name before it asks. */
+export const PRINCIPAL_MIN_CHARS = 2;
+
 /**
- * Names for the ids a project's member list is made of.
- *
- * `project_shares` stores only `shared_with_id`, and the only resolvers are
- * `/auth/users` and `/auth/groups`, which refuse anyone without manage_users,
- * admin_security or org_admin — most people on a phone. So this is
- * best-effort and never throws: an admin sees names, a member sees roles.
+ * People and groups of the project's own organisation whose name contains
+ * `q` (2+ characters), at most 20 of each. Any member may read it; a 403
+ * means the caller may not invite here.
  */
-export async function listDirectory(signal?: AbortSignal): Promise<Directory> {
-    const [users, groups] = await Promise.all([
-        api.get<unknown>('/auth/users', { signal, retry: false }).catch(() => null),
-        api.get<unknown>('/auth/groups', { signal, retry: false }).catch(() => null),
-    ]);
-    return { users: withId(readPeople(users)), groups: withId(readGroups(groups)) };
+export async function searchPrincipals(id: string, q: string, signal?: AbortSignal): Promise<Principal[]> {
+    const res = await api.get<unknown>(`${projectPath(id)}/principals`, { signal, query: { q }, retry: false });
+    return readPrincipals(res);
 }

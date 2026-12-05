@@ -27,7 +27,7 @@ import {
 
 import type { ChatImage, ChatMessage, KbSource, ToolActivity } from '../model/types';
 
-const readAttachment = shapeOf({
+const readAttachmentFields = shapeOf({
     id: field.optStr,
     name: field.str(''),
     mimeType: field.optStr,
@@ -35,7 +35,16 @@ const readAttachment = shapeOf({
     uri: field.optStr,
     dataUrl: field.optStr,
     documentId: field.optStr,
+    storageKey: field.optStr,
+    url: field.optStr,
 });
+
+/** The server stores an attachment's kind as `type`; the phone's own name for it is `mimeType`. */
+function readAttachment(raw: unknown): ReturnType<typeof readAttachmentFields> {
+    const read = readAttachmentFields(raw);
+    const type = raw !== null && typeof raw === 'object' ? (raw as { type?: unknown }).type : undefined;
+    return read.mimeType || typeof type !== 'string' || !type ? read : { ...read, mimeType: type };
+}
 
 const readTool = shapeOf({
     id: field.str(''),
@@ -48,6 +57,7 @@ const readTool = shapeOf({
     resultPreview: field.optStr,
     failed: field.optBool,
     steered: field.optStr,
+    filename: field.optStr,
 });
 
 /**
@@ -67,7 +77,7 @@ function tools(value: unknown): ToolActivity[] | undefined {
  * Generated images: `{data}` inline, or `{url, storageKey}` once the server
  * stored the file (see ChatImage). One with neither has nothing to draw.
  */
-const readImage = shapeOf({ data: field.optStr, url: field.optStr, mimeType: field.str('image/png') });
+const readImage = shapeOf({ data: field.optStr, url: field.optStr, mimeType: field.str('image/png'), ref: field.optStr, filename: field.optStr });
 
 function images(value: unknown): ChatImage[] | undefined {
     if (!Array.isArray(value)) return undefined;
@@ -212,6 +222,10 @@ const readMessageFields = shapeOf({
     // The server does save a turn that died after a side-effecting tool had
     // run, marked as such (usecases/ai/directChat/interruptedTurn.js).
     interrupted: field.optBool,
+    fileRestore: (raw: unknown) => {
+        const r = recordOf(raw);
+        return r && typeof r.from === 'number' ? { from: r.from } : undefined;
+    },
 });
 
 /**

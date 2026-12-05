@@ -17,6 +17,7 @@ import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import type { BuilderMessage } from '@/features/flow-editor/api';
 import { useBuilderSession, useDraftState, type FlowDraft } from '@/features/flow-editor/hooks';
+import { WorkModePicker } from '@/shared/builder';
 import { useTurn } from '@/shared/stream';
 import { Chip, EmptyState, Sheet } from '@/shared/ui';
 
@@ -25,10 +26,12 @@ import { AiComposer } from './AiComposer';
 import { AiMessage } from './AiMessage';
 import { LiveTurn } from './LiveTurn';
 import { PlanCard } from './PlanCard';
+import { ReviewCards } from './ReviewCards';
 import { SummaryCard } from './SummaryCard';
 import { messageActivity, planOf } from './turnModel';
 import type { Assistant } from './useAssistant';
 import { welcomeOffers, type WelcomeDefinition } from './welcome';
+import { editsBesideLiveVersion, WORK_MODE_KEY_PREFIX, WORK_MODES } from './workModes';
 
 const makeStyles = (theme: Theme) => ({
     list: { paddingTop: theme.spacing.sm, paddingBottom: theme.spacing.md } satisfies ViewStyle,
@@ -61,6 +64,26 @@ function Welcome({ definition, onPick }: { definition: WelcomeDefinition | null;
                 ))}
             </View>
         </View>
+    );
+}
+
+/** How the assistant works, in the composer; while a plan is built it says so instead. */
+function ModePicker({ assistant, draft }: { assistant: Assistant; draft: FlowDraft }) {
+    const t = useTranslation();
+    const plan = assistant.ai.review.plan;
+    return (
+        <WorkModePicker
+            modes={WORK_MODES}
+            keyPrefix={WORK_MODE_KEY_PREFIX}
+            value={assistant.workMode}
+            onChange={assistant.setWorkMode}
+            disabled={assistant.ai.streaming}
+            alwaysPlanLarge={assistant.alwaysPlanLarge}
+            onAlwaysPlanLargeChange={assistant.setAlwaysPlanLarge}
+            planStatus={plan?.status ?? null}
+            planVersion={plan?.version ?? null}
+            note={editsBesideLiveVersion(draft.automation) ? t('automations.assistant.working_copy_note', 'Changes go to your working copy. Runs keep using the live version until you make this one live.') : null}
+        />
     );
 }
 
@@ -104,6 +127,8 @@ export function AiBuilderSheet({ assistant, draft, onFindings, appLabel }: AiBui
                     streaming={ai.streaming}
                     onSend={() => assistant.send()}
                     onStop={ai.stop}
+                    mode={<ModePicker assistant={assistant} draft={draft} />}
+                    busyNote={assistant.reviewing.applying ? t('automations.assistant.applying_hint', 'Applying the proposal. You can write again in a moment.') : null}
                 />
             }
         >
@@ -115,7 +140,12 @@ export function AiBuilderSheet({ assistant, draft, onFindings, appLabel }: AiBui
                     keyExtractor={keyOf}
                     ListHeaderComponent={header}
                     ListEmptyComponent={ai.streaming ? null : <Welcome definition={definition} onPick={assistant.send} />}
-                    ListFooterComponent={<LiveTurn turn={ai.turn} streaming={ai.streaming} store={draft.store} onFindings={onFindings} appLabel={appLabel} />}
+                    ListFooterComponent={
+                        <>
+                            <LiveTurn turn={ai.turn} streaming={ai.streaming} store={draft.store} onFindings={onFindings} appLabel={appLabel} />
+                            <ReviewCards assistant={assistant} />
+                        </>
+                    }
                     onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={styles.list}

@@ -1,7 +1,7 @@
 /**
  * The people on a project: its owner first, then each person or group it is
- * shared with. Names appear only when the directory would give them; else the
- * row says what kind of member it is. A row the caller may act on (the owner
+ * shared with, named from the member list; someone it does not name reads as
+ * the kind of member they are. A row the caller may act on (the owner
  * on anyone, anyone on their own share) opens its actions.
  */
 

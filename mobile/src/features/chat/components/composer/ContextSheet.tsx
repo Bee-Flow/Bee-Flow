@@ -19,11 +19,16 @@ import { View } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
+import type { ChatProject } from '@/features/chat/model/composerExtras';
 import type { ChatContext } from '@/features/chat/model/types';
-import { Sheet } from '@/shared/ui';
+import { Sheet, Text } from '@/shared/ui';
 
+import { BrowseWebToggle } from './BrowseWebToggle';
+import { ContextAddFrom } from './ContextAddFrom';
 import { ContextAttach } from './ContextAttach';
 import { ContextBases } from './ContextBases';
+import { ContextCreate, type ContextCreateProps } from './ContextCreate';
+import { ContextProject } from './ContextProject';
 import { ContextSkills } from './ContextSkills';
 import { ContextTools, type ContextToolHandlers } from './ContextTools';
 import { WebSearchToggle } from './WebSearchToggle';
@@ -33,6 +38,42 @@ export type { ChatContext } from '@/features/chat/model/types';
 const makeStyles = (theme: Theme) => ({
     body: { gap: theme.spacing.xl },
 });
+
+function AttachBlock({
+    incognito,
+    onClose,
+    onDocument,
+    onImage,
+    onCamera,
+}: {
+    incognito: boolean;
+    onClose: () => void;
+    onDocument?: () => void;
+    onImage?: () => void;
+    onCamera?: () => void;
+}) {
+    const t = useTranslation();
+    if (incognito) {
+        return (
+            <Text variant="caption" tone="tertiary">
+                {t('incognito.attachments_off', 'Attachments are off in an incognito chat: a file would have to be stored to be read.')}
+            </Text>
+        );
+    }
+    if (!onDocument && !onImage && !onCamera) return null;
+    return <ContextAttach onClose={onClose} onDocument={onDocument} onImage={onImage} onCamera={onCamera} />;
+}
+
+function BrowseBlock({ browse, context, onChange }: { browse: boolean; context: ChatContext; onChange: (next: ChatContext) => void }) {
+    if (!browse) return null;
+    return (
+        <BrowseWebToggle
+            searchOn={context.webSearchEnabled}
+            value={context.browseWebEnabled !== false}
+            onChange={(browseWebEnabled) => onChange({ ...context, browseWebEnabled })}
+        />
+    );
+}
 
 export function ContextSheet({
     visible,
@@ -44,6 +85,11 @@ export function ContextSheet({
     onImage,
     onCamera,
     tools = {},
+    incognito = false,
+    addFrom,
+    create,
+    browse = false,
+    project,
 }: {
     visible: boolean;
     onClose: () => void;
@@ -57,6 +103,16 @@ export function ContextSheet({
     onCamera?: () => void;
     /** The tools that open a panel of their own: media, apps, voice. */
     tools?: ContextToolHandlers;
+    /** An incognito chat takes no files and opens nothing that is stored next to it. */
+    incognito?: boolean;
+    /** The documents and meetings rows; absent where this chat offers neither. */
+    addFrom?: { onDocuments?: () => void; onMeetings?: () => void };
+    /** The Create rows; absent where this chat offers none. */
+    create?: Omit<ContextCreateProps, 'onClose'>;
+    /** Browse websites is set up for this person. */
+    browse?: boolean;
+    /** "Use a project", for a private chat. */
+    project?: { selected: ChatProject | null; onPick: () => void; onStop: () => void };
 }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
@@ -72,15 +128,19 @@ export function ContextSheet({
                 {sources ? (
                     <ContextBases visible={visible} context={context} onChange={onChange} onClose={onClose} />
                 ) : null}
-                {onDocument || onImage || onCamera ? (
-                    <ContextAttach onClose={onClose} onDocument={onDocument} onImage={onImage} onCamera={onCamera} />
-                ) : null}
+                <AttachBlock incognito={incognito} onClose={onClose} onDocument={onDocument} onImage={onImage} onCamera={onCamera} />
+                {addFrom && !incognito ? <ContextAddFrom onClose={onClose} {...addFrom} /> : null}
+                {create ? <ContextCreate onClose={onClose} {...create} /> : null}
                 <ContextSkills onClose={onClose} />
+                {project && !incognito ? (
+                    <ContextProject project={project.selected} onClose={onClose} onPick={project.onPick} onStop={project.onStop} />
+                ) : null}
                 <ContextTools onClose={onClose} {...tools} />
                 <WebSearchToggle
                     value={context.webSearchEnabled}
                     onChange={(webSearchEnabled) => onChange({ ...context, webSearchEnabled })}
                 />
+                <BrowseBlock browse={browse} context={context} onChange={onChange} />
             </View>
         </Sheet>
     );

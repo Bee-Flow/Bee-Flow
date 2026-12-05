@@ -31,9 +31,9 @@ describe('usage', () => {
     });
 
     it('reads the timeline and the Azure total', () => {
-        expect(readTimeline([{ period: '2026-09-01', estimated_cost: '1.5', total_tokens: '10' }, { period: '2026-09-02', billed_cost: 2 }])).toEqual([
-            { period: '2026-09-01', cost: 1.5, tokens: 10 },
-            { period: '2026-09-02', cost: 2, tokens: null },
+        expect(readTimeline([{ period: '2026-09-01', estimated_cost: '1.5', total_tokens: '10', total_calls: '4' }, { period: '2026-09-02', billed_cost: 2 }])).toEqual([
+            { period: '2026-09-01', cost: 1.5, tokens: 10, calls: 4 },
+            { period: '2026-09-02', cost: 2, tokens: null, calls: null },
         ]);
         expect(readAzureTotal({ total_cost: '3.2' })).toBe(3.2);
         expect(readAzureTotal(null)).toBe(0);
@@ -60,10 +60,12 @@ describe('feedback', () => {
     it('reads the summary and the items', () => {
         expect(readFeedbackSummary({ total: '4', thumbs_up: '3', thumbs_down: '1', with_comments: '2' })).toEqual({ total: 4, up: 3, down: 1, withComments: 2 });
         expect(readFeedback([
-            { id: 'f1', rating: 'up', comment: '', user_id: 'u1', agent_id: 'a1', model: 'm', source: 'agent', created_at: 't', conversation_snapshot: '[]' },
+            { id: 'f1', rating: 'up', comment: '', person: { id: 'p1', name: 'Member · K7Q2' }, agent_id: 'a1', model: 'm', source: 'agent', created_at: 't', conversation_snapshot: '[]' },
         ])[0]).toEqual({
-            id: 'f1', rating: 'up', comment: null, userId: 'u1', agentName: 'a1', model: 'm', source: 'agent', createdAt: 't', hasConversation: true,
+            id: 'f1', rating: 'up', comment: null, person: { id: 'p1', name: 'Member · K7Q2' }, agentName: 'a1', model: 'm', source: 'agent', createdAt: 't', hasConversation: true,
         });
+        // The server drops user_id: an anonymous rating has no person, and a stray user id is not one.
+        expect(readFeedback([{ id: 'f2', rating: 'down', user_id: 'u1', person: null }])[0]?.person).toBeNull();
     });
 });
 
@@ -75,7 +77,12 @@ describe('terminations', () => {
         expect(readTerminations({ rows: [{ id: 1, timestamp: 't', termination_type: 'error', error_code: 'E1', error_first_line: 'boom' }] })[0]).toMatchObject({
             id: 1, type: 'error', errorCode: 'E1', errorLine: 'boom', agentName: null,
         });
-        expect(readTerminationsByAgent({ rows: [{ agent_id: 'a', agent_name: 'A', total: 3, errors: 1 }] })).toEqual([{ agentId: 'a', agentName: 'A', total: 3, errors: 1 }]);
+        expect(readTerminationsByAgent({ rows: [{ agent_id: 'a', agent_name: 'A', total: 3, max_tokens: 2, errors: 1 }] })).toEqual([
+            { agentId: 'a', agentName: 'A', total: 3, maxTokens: 2, maxIterations: 0, errors: 1, aborted: 0 },
+        ]);
+        expect(readTerminations({ rows: [{ id: 2, agent_id: 'a', person: { id: 'p', name: 'Member · AB12' }, prompt_tokens: 9000, attachment_bytes: '5' }] })[0]).toMatchObject({
+            agentId: 'a', person: { id: 'p', name: 'Member · AB12' }, promptTokens: 9000, completionTokens: 0, attachmentBytes: 5,
+        });
         expect(readTerminationTimeline({ rows: [{ period: 'p', termination_type: 'error', count: 2 }] })).toEqual([{ period: 'p', type: 'error', count: 2 }]);
         expect(readTerminations(null)).toEqual([]);
     });

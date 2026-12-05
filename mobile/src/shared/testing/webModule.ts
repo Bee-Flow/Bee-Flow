@@ -88,11 +88,15 @@ const LIST_EXPORT_RX = /^export\s*\{([^}]*)\};?[ \t]*$/gm;
 /** A path under agent-hub/src, or an absolute one (a caller that resolved it itself). */
 const resolveWeb = (file: string) => (file.startsWith('/') ? file : `${AGENT_HUB_SRC}/${file}`);
 
-/** A `.ts`/`.tsx` web file loses its type annotations first; a `.js` one is used as it is. */
+/**
+ * A `.ts`/`.tsx` web file loses its type annotations first; a `.js` one is used as it is.
+ * The file name goes along so a `.ts` file is not read as TSX (where `<T>(v) =>` is a tag).
+ */
 function stripTypes(file: string, src: string): string {
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored, bounded: linear; a test helper run over repository file names
     if (!/\.tsx?$/.test(file)) return src;
-    return ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve } }).outputText;
+    const compilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve };
+    return ts.transpileModule(src, { compilerOptions, fileName: path.basename(file) }).outputText;
 }
 
 const IMPORT_FULL_RX = /^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];?[ \t]*$/gm;

@@ -32,7 +32,7 @@ import { useToast } from '@/shared/ui';
 
 import { computeRunFocus, type RunFocus } from './runFocus';
 import { currentStart, runInputFor, startPoints, type StartPoint } from './runMenu';
-import { applyRunEvent, beginRun, failRun, IDLE_TEST_RUN, settleDryRun, settleStepRun, settleStoppedRun, type TestRunState } from './runState';
+import { applyRunEvent, beginRun, dryRunFinished, failRun, IDLE_TEST_RUN, settleDryRun, settleStepRun, settleStoppedRun, type TestRunState } from './runState';
 import { effectiveRunByStep, type RunRowLike } from './runStatus';
 import { testRunStoreFor, updateTestRun } from './testRunStore';
 
@@ -171,7 +171,7 @@ export function useTestRuns(flowKey: string, store: DraftStore): TestRuns {
     return {
         state,
         runByStep,
-        focus: computeRunFocus({ runSteps: state.rows, runInFlight: running, definition }),
+        focus: computeRunFocus({ runSteps: state.rows, runInFlight: running, definition, dryFinished: dryRunFinished(state) }),
         running,
         ...startFrom(definition, from),
         setFrom,

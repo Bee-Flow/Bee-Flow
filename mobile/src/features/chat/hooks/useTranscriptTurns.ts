@@ -25,6 +25,8 @@ export interface TurnOptions {
     cutFrom?: string;
     /** This turn only, on another tier ("Retry with a different model"). */
     tierOverride?: string | null;
+    /** The composer's Image switch was on: this message asks for an image. */
+    createImage?: boolean;
 }
 
 export interface StartTurn {

@@ -11,7 +11,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { changeLabel, undoLabel, undoStateOf, type RefineTurn } from '@/features/agents/model/refineTurns';
+import { changeLabel, skillsNotAddedNotice, undoLabel, undoStateOf, type RefineTurn } from '@/features/agents/model/refineTurns';
 import { Button, Card, Text } from '@/shared/ui';
 
 const makeStyles = (theme: Theme) =>
@@ -51,6 +51,11 @@ export function RefineDoneCard({ turn, superseded, onTest, onUndo }: RefineDoneC
                         ))}
                     </View>
                 )}
+                {skillsNotAddedNotice(t, turn.skillsNotAdded) ? (
+                    <Text variant="caption" tone="error" testID="refine-skills-not-added">
+                        {skillsNotAddedNotice(t, turn.skillsNotAdded)}
+                    </Text>
+                ) : null}
                 <View style={styles.actions}>
                     <Button label={t('agent_studio.refine.test_cta', 'Test with a question')} iconName="FlaskConical" size="sm" variant="secondary" onPress={onTest} />
                     <Button

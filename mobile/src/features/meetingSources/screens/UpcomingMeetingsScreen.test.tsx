@@ -64,6 +64,34 @@ beforeEach(() => {
     );
 });
 
+const TEAMS = {
+    connection: { microsoftConnected: true, teamsScopesGranted: true, hasMeetingWriteScope: true },
+    autoImport: true,
+    autoImportOrgOff: false,
+    autoRecordConfig: true,
+    meetings: [
+        {
+            eventId: 'tev1',
+            seriesMasterId: 'master1',
+            title: 'Teams planning',
+            start: '2026-09-25T12:00:00Z',
+            end: '2026-09-25T13:00:00Z',
+            attendees: ['a@x.nl', 'b@x.nl'],
+            organizerSelf: true,
+            excluded: false,
+            status: 'will_import',
+            recordReason: 'opted_in',
+            recordDecided: true,
+        },
+    ],
+};
+
+const answerWithTeams = (path: string) => {
+    if (path.endsWith('/talk-meetings')) return TALK;
+    if (path.endsWith('/teams-meetings')) return TEAMS;
+    return MEET;
+};
+
 describe('UpcomingMeetingsScreen', () => {
     it('lists the meeting with its facts, and the footer for Talk', async () => {
         await renderWithProviders(<UpcomingMeetingsScreen />);
@@ -242,5 +270,41 @@ describe('useUpcoming toggle', () => {
         await act(async () => pending.tokB!.resolve({ effectiveRecord: true, overridden: false }));
         await waitFor(() => expect(hook.result.current.isBusy(second.key)).toBe(false));
         await hook.unmount();
+    });
+
+    it('lists a Teams meeting the person organises and switches it with its series master', async () => {
+        (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(answerWithTeams(path)));
+        (api.patch as jest.Mock).mockResolvedValue({ ok: true, record: false, effectiveRecord: false, overridden: false, autoRecordingConfig: 'unset' });
+        await renderWithProviders(<UpcomingMeetingsScreen />);
+        expect(await screen.findByText('Teams planning')).toBeTruthy();
+        expect(screen.getByText('Teams: recorded meetings you organise are imported automatically.')).toBeTruthy();
+        expect(screen.getByText(/colleagues in your organisation who were invited/)).toBeTruthy();
+        await fireEvent(await screen.findByLabelText('Record Teams planning'), 'valueChange', false);
+        await waitFor(() =>
+            expect(api.patch).toHaveBeenCalledWith(
+                '/api/transcriptions/teams-meetings/tev1',
+                { record: false, seriesMasterId: 'master1' },
+                { retry: false },
+            ),
+        );
+        expect(await screen.findByText('Teams no longer records this meeting automatically.')).toBeTruthy();
+    });
+
+    it('asks to reconnect when Microsoft needs it', async () => {
+        (api.get as jest.Mock).mockImplementation((path: string) =>
+            path.endsWith('/teams-meetings')
+                ? Promise.resolve({ ...TEAMS, connection: { microsoftConnected: false, needsReauth: true }, meetings: [] })
+                : Promise.resolve(answerWithTeams(path)),
+        );
+        await renderWithProviders(<UpcomingMeetingsScreen />);
+        expect(await screen.findByText(/Your Microsoft 365 connection has expired/)).toBeTruthy();
+    });
+
+    it('says when Teams could not be read', async () => {
+        (api.get as jest.Mock).mockImplementation((path: string) =>
+            path.endsWith('/teams-meetings') ? Promise.reject(new Error('Graph down')) : Promise.resolve(answerWithTeams(path)),
+        );
+        await renderWithProviders(<UpcomingMeetingsScreen />);
+        expect(await screen.findByText("Couldn't load Microsoft Teams meetings")).toBeTruthy();
     });
 });

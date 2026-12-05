@@ -33,6 +33,7 @@ const ACTION_LABELS: Readonly<Record<ReviewAction, readonly [string, string]>> =
     answer: ['cowork_review.queue.send', 'Send and let the agent continue'],
     done_myself: ['cowork_review.queue.done_myself', 'I did it myself'],
     not_needed: ['cowork_review.queue.not_needed', 'Not needed'],
+    dismiss: ['cowork_task.fix.put_aside', 'Put this aside'],
 };
 
 export function actionLabel(action: ReviewAction, t: TranslateFn): string {

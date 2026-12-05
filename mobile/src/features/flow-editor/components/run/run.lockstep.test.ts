@@ -104,7 +104,7 @@ describe('effectiveRunByStep', () => {
 });
 
 describe('computeRunFocus', () => {
-    const cases: { runSteps?: unknown[]; runInFlight?: boolean; definition?: FlowDefinition | null }[] = [
+    const cases: { runSteps?: unknown[]; runInFlight?: boolean; definition?: FlowDefinition | null; dryFinished?: boolean }[] = [
         {},
         { runInFlight: true },
         { runInFlight: true, definition: PINNED },
@@ -114,6 +114,13 @@ describe('computeRunFocus', () => {
         { runSteps: [{ stepId: 's1', status: 'error' }], definition: PINNED, runInFlight: true },
         { runSteps: [{ stepId: 'ghost', status: 'error' }], definition: PINNED },
         { runSteps: [{ stepId: 's1', status: 'success' }, { stepId: 's2', status: 'pinned' }, { stepId: 's6', status: 'skipped' }], definition: PINNED, runInFlight: true },
+        // A finished dry run: a notice of its own ('dry_done'), unless something failed or is still going.
+        { runSteps: [{ stepId: 's1', status: 'success' }, { stepId: 's2', status: 'skipped' }], definition: PINNED, dryFinished: true },
+        { runSteps: [{ stepId: 's1', status: 'error' }], definition: PINNED, dryFinished: true },
+        { runSteps: [{ stepId: 's1', status: 'running' }], definition: PINNED, dryFinished: true },
+        { runSteps: [{ stepId: 'ghost', status: 'success' }], definition: PINNED, dryFinished: true },
+        { runSteps: [], definition: PINNED, dryFinished: true },
+        { runSteps: [{ stepId: 's1', status: 'success' }], definition: PINNED, runInFlight: true, dryFinished: true },
         ...DEFINITIONS.map((d) => ({
             definition: d,
             runSteps: d.steps.map((s, i) => ({ stepId: s.id, status: i === d.steps.length - 1 ? 'running' : 'success', startedAt: `2026-09-01T10:0${i % 10}:00Z` })),

@@ -28,7 +28,7 @@ import { RolesScreen } from './RolesScreen';
 jest.setTimeout(30_000);
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
-const mockAccess = { isOrgAdmin: true, perms: [] as string[], ncOrg: null as unknown };
+const mockAccess = { isOrgAdmin: true, perms: [] as string[], ncOrg: null as unknown, mode: 'cloud' };
 
 const mockLeave: HeldLeave = { listener: null, dispatch: jest.fn() };
 jest.mock('expo-router', () => ({
@@ -43,7 +43,7 @@ jest.mock('@/core/auth/AuthProvider', () => {
 });
 jest.mock('@/core/access', () => ({
     ...jest.requireActual('@/core/access'),
-    useAccess: () => ({ isOrgAdmin: mockAccess.isOrgAdmin, mode: 'cloud' }),
+    useAccess: () => ({ isOrgAdmin: mockAccess.isOrgAdmin, mode: mockAccess.mode }),
     useHasPermission: (id: string) => mockAccess.perms.includes(id),
 }));
 // The markdown renderer ships as ESM; the org feature's index reaches it.
@@ -52,11 +52,11 @@ jest.mock('@/shared/markdown/Markdown', () => ({ Markdown: () => null }));
 const ANSWERS: Record<string, unknown> = {
     '/auth/users': [
         { id: 'me', displayName: 'Me Admin', email: 'me@x.nl', orgRole: 'org_admin', groups: ['g1'] },
-        { id: 'u2', displayName: 'Bea', email: 'bea@x.nl', orgRole: 'member', groups: [], mfaEnabled: true },
+        { id: 'u2', displayName: 'Bea', email: 'bea@x.nl', orgRole: 'member', groups: [], mfaEnabled: true, monthlyCostLimit: 12.5 },
         { id: 'u3', displayName: 'Piet', email: 'piet@x.nl', status: 'pending', groups: [] },
         { id: 'admin', displayName: 'Administrator (System)', isSystem: true },
     ],
-    '/auth/groups': [{ id: 'g1', name: 'Sales', description: 'Sellers', organizationId: 'o1', allowedTiers: [] }],
+    '/auth/groups': [{ id: 'g1', name: 'Sales', description: 'Sellers', organizationId: 'o1', allowedTiers: [], perUserCostLimit: 25 }],
     '/auth/org-roles': {
         roles: [
             { id: 'member', permissions: ['member', 'use_apps'] },
@@ -90,7 +90,7 @@ const ANSWERS: Record<string, unknown> = {
 
 beforeEach(() => {
     jest.clearAllMocks();
-    Object.assign(mockAccess, { isOrgAdmin: true, perms: [], ncOrg: null });
+    Object.assign(mockAccess, { isOrgAdmin: true, perms: [], ncOrg: null, mode: 'cloud' });
     (api.get as jest.Mock).mockImplementation((path: string) => Promise.resolve(ANSWERS[path] ?? null));
     for (const verb of ['post', 'put', 'delete'] as const) {
         (api[verb] as jest.Mock).mockResolvedValue({ success: true });
@@ -266,6 +266,74 @@ describe('MemberScreen', () => {
         expect(screen.getByText('Status')).toBeTruthy();
         expect(screen.queryByTestId('member-remove')).toBeNull();
         expect(screen.queryByTestId('member-role')).toBeNull();
+    });
+});
+
+describe('AI budgets (self-hosted only)', () => {
+    it('is not offered on a cloud server', async () => {
+        await renderScreen(<MemberScreen id="u2" />);
+        await screen.findByTestId('member-role');
+        expect(screen.queryByTestId('member-budget')).toBeNull();
+        await renderScreen(<GroupScreen id="g1" />);
+        await screen.findByTestId('group-description-row');
+        expect(screen.queryByTestId('group-budget')).toBeNull();
+    });
+
+    it('shows a member’s monthly budget and saves a new one, a decimal comma accepted', async () => {
+        mockAccess.mode = 'self-hosted';
+        await renderScreen(<MemberScreen id="u2" />);
+        expect((await screen.findByTestId('member-budget')).props.accessibilityValue).toEqual({ text: '€12.50/mo' });
+        await press('member-budget');
+        expect(screen.getByTestId('member-budget-input').props.value).toBe('12.5');
+        await fireEvent.changeText(screen.getByTestId('member-budget-input'), '40,25');
+        await fireEvent.press(screen.getByText('Save budget'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: 40.25 }));
+    });
+
+    it('clears a member’s budget with an empty field, and refuses zero without sending it', async () => {
+        mockAccess.mode = 'self-hosted';
+        await renderScreen(<MemberScreen id="u2" />);
+        await screen.findByTestId('member-budget');
+        await press('member-budget');
+        await fireEvent.changeText(screen.getByTestId('member-budget-input'), '0');
+        expect(await screen.findByText('Enter a budget above zero, or leave the field empty.')).toBeTruthy();
+        expect(api.put).not.toHaveBeenCalled();
+        await fireEvent.changeText(screen.getByTestId('member-budget-input'), '');
+        await fireEvent.press(screen.getByText('Save budget'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: null }));
+    });
+
+    it('sets the budget every member of a group gets, one key per PUT', async () => {
+        mockAccess.mode = 'self-hosted';
+        await renderScreen(<GroupScreen id="g1" />);
+        expect((await screen.findByTestId('group-budget')).props.accessibilityValue).toEqual({ text: '€25.00' });
+        await press('group-budget');
+        await fireEvent.changeText(screen.getByTestId('group-budget-input'), '60');
+        await fireEvent.press(screen.getByText('Save budget'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/groups/g1', { perUserCostLimit: 60 }));
+    });
+
+    it('starts clean after a save: reopening and typing the earlier amount can be saved again', async () => {
+        mockAccess.mode = 'self-hosted';
+        await renderScreen(<MemberScreen id="u2" />);
+        await screen.findByTestId('member-budget');
+        await press('member-budget');
+        await fireEvent.changeText(screen.getByTestId('member-budget-input'), '40');
+        await fireEvent.press(screen.getByText('Save budget'));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: 40 }));
+        await press('member-budget');
+        expect(screen.getByTestId('member-budget-input').props.value).toBe('40');
+        await fireEvent.changeText(screen.getByTestId('member-budget-input'), '12.5');
+        await fireEvent.press(screen.getByText('Save budget'));
+        await waitFor(() => expect(api.put).toHaveBeenLastCalledWith('/auth/users/u2', { monthlyCostLimit: 12.5 }));
+        expect(api.put).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not offer a pending sign-up a budget', async () => {
+        mockAccess.mode = 'self-hosted';
+        await renderScreen(<MemberScreen id="u3" />);
+        await screen.findByTestId('member-approve');
+        expect(screen.queryByTestId('member-budget')).toBeNull();
     });
 });
 
