@@ -1,6 +1,7 @@
 {
     "$comment": "Generated copies of server/shared code, written by scripts/gen-shared-mirror.mjs (npm run gen:shared) and checked by npm run lint:shared-mirror. Each entry copies the non-test files of `source` into `target`. transform \"none\" (the default) is a byte-for-byte copy without a header; \"cjs-to-esm\" and importRewrite change the text, and then every written file starts with a GENERATED header. include / exclude narrow the file list (paths relative to source); keep lists hand-written files in target that are neither generated nor reported as extra. generatedRoots lists directories that hold only generated targets: --check fails on any non-test file under one that no entry targets.",
     "generatedRoots": [
+        "mobile/src/features/orgUsage/mirror",
         "mobile/src/features/flow-editor/bindings/mirror",
         "mobile/src/features/forms/mirror",
         "mobile/src/features/runs/mirror",
@@ -421,6 +422,7 @@
                 "pdfDownloadStep.ts",
                 "toolFailure.ts",
                 "toolSteps.ts",
+                "toolDetail.ts",
                 "imagesUsedInFiles.ts"
             ],
             "importRewrite": [
@@ -765,6 +767,46 @@
                 ]
             ],
             "why": "The one status word of a task (Done, Failed, Needs you, On, Running, Paused, ...) and how it is decided from the item and the cards that wait for its owner: the web's rows and headers and the phone's read one function; model/taskStatus.ts adapts the phone's positional arguments and taskStatus.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkRecipients.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkRecipients.ts",
+            "transform": "none",
+            "why": "Who a new task sends to: what reads as an e-mail address (plain string checks, never a pattern), adding an address to the list, and the list as the set-up sends it; model/setup.ts re-exports it and setup.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/usage/overview/attentionText.ts",
+            "target": "mobile/src/features/orgUsage/mirror/attentionText.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "The sentences of the Overview's needs-attention card that read plain figures (dormant seats, calls without a model name); model/attention.ts builds its rows from them, attention.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/usage/adoption/groupLines.ts",
+            "target": "mobile/src/features/orgUsage/mirror/groupLines.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "./adoption.types",
+                    "../model/adoptionTypes"
+                ]
+            ],
+            "why": "The rows of the adoption groups table (one per group, the small groups folded into one \"Other groups\" row); components/AdoptionGroups.tsx renders them."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/usage/adoption/adoptionShared.types.ts",
+            "target": "mobile/src/features/orgUsage/mirror/adoptionShared.types.ts",
+            "transform": "none",
+            "why": "The adoption shapes the web and the phone read the same way (a group's row, the folded small groups, a person's status, a page of people): model/adoptionTypes.ts re-exports them and adds the phone's own reshaped rows."
         },
         {
             "source": "agent-hub/src/components/cowork/task/coworkRunModel.ts",

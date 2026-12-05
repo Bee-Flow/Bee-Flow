@@ -23,6 +23,7 @@ import { steeredLine } from './steeredStep';
 import type { ToolActivity } from './types';
 import { pdfDownloadStep } from '../mirror/pdfDownloadStep';
 import { isPlainObject, str } from '../mirror/stepText';
+import { detailOfWith, startCapital } from '../mirror/toolDetail';
 import { errorOf, foundNothing, memberSafeError, missingOf } from '../mirror/toolFailure';
 
 export { errorOf };
@@ -65,14 +66,6 @@ export function toolLabel(name: string | undefined): string {
     return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-/** The argument keys worth a place on the row, most telling first. */
-const DETAIL_KEYS = [
-    'query', 'q', 'search', 'url', 'path', 'file', 'filename', 'file_path', 'title', 'subject',
-    'name', 'to', 'question', 'prompt', 'text', 'command', 'code', 'sql', 'expression', 'task',
-];
-
-const DETAIL_MAX = 90;
-
 /** The calls minus the ones the card must not show. */
 export function visibleTools(tools: readonly ToolActivity[] | undefined): ToolActivity[] {
     return (tools ?? []).filter((t) => t && !HIDDEN_TOOLS.has(t.name));
@@ -80,19 +73,7 @@ export function visibleTools(tools: readonly ToolActivity[] | undefined): ToolAc
 
 /** The one argument that says what the call was about, cut to a line. */
 export function detailOf(args: unknown): string {
-    if (!isPlainObject(args)) return '';
-    let value: string | null = null;
-    for (const key of DETAIL_KEYS) {
-        value = str(args[key]);
-        if (value) break;
-    }
-    if (!value) {
-        const first = Object.entries(args).find(([k, v]) => !k.startsWith('_') && str(v));
-        value = first ? str(first[1]) : null;
-    }
-    if (!value) return '';
-    const line = value.replace(/\s+/g, ' ');
-    return line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX - 1)}…` : line;
+    return detailOfWith(args, str);
 }
 
 /** The reason a member reads (the web's reasonForMember): a missing file in plain words, a plain statement, else one plain line. */
@@ -101,14 +82,6 @@ function reasonForMember(error: string, t: TranslateFn | null | undefined): stri
     if (missing?.name) return say(t, 'chat_file_steps.not_found', 'Could not find {name}', { name: missing.name });
     if (missing?.file) return say(t, 'chat_file_steps.not_found_any', 'Could not find the file');
     return (!missing && memberSafeError(error)) || say(t, 'chat_steps.failed_line', 'This step did not work');
-}
-
-/** A title starts with a capital, unless it starts with a file's name (the web's startCapital). */
-function startCapital(title: string): string {
-    const first = title.split(' ')[0] ?? '';
-    const c = first.charAt(0);
-    if (!c || first.includes('.') || c === c.toUpperCase()) return title;
-    return c.toUpperCase() + title.slice(1);
 }
 
 export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'empty' | 'steered';

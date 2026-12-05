@@ -5,6 +5,10 @@
  * call or token counts, so every call count renders only when present.
  */
 
+import type { AdoptionPeoplePageOf, AdoptionPeopleViewOf, PersonStatus } from './adoptionShared.types';
+
+export type { AdoptionGroups, PersonStatus } from './adoptionShared.types';
+
 interface AdoptionRange {
     startDate: string;
     endDate: string;
@@ -103,38 +107,6 @@ export interface AdoptionStudioItems {
     total: number;
 }
 
-interface AdoptionGroupRow {
-    id: string;
-    name: string;
-    source: 'entra' | 'nextcloud' | 'local';
-    members: number;
-    aiActive: number;
-    adoptionRate: number;
-    makers: number;
-    cost: number;
-    topArea: string | null;
-}
-
-/** The small groups merged into one row; the figures are null when the merged set is itself under five people. */
-interface AdoptionFoldedGroups {
-    count: number;
-    members: number;
-    aiActive: number | null;
-    adoptionRate: number | null;
-    makers: number | null;
-    cost: number | null;
-    topArea: string | null;
-}
-
-export interface AdoptionGroups {
-    groups: AdoptionGroupRow[];
-    /** The groups with fewer than five members, merged into one row. */
-    folded: AdoptionFoldedGroups | null;
-    partial: boolean;
-}
-
-export type PersonStatus = 'ai_active' | 'seen_only' | 'dormant' | 'never' | 'unknown';
-
 export interface AdoptionPerson {
     /** The user id when revealed, else an opaque id that is unique in the answer (rows are keyed on it). */
     id: string;
@@ -153,18 +125,7 @@ export interface AdoptionPerson {
     firstAiUseAt: string | null;
 }
 
-export interface AdoptionPeoplePage {
-    reveal: boolean;
-    auditRecorded: boolean;
-    people: AdoptionPerson[];
-    total: number;
-    nextCursor: number | null;
-}
+export type AdoptionPeoplePage = AdoptionPeoplePageOf<AdoptionPerson>;
 
 /** The view of the people list the table renders: every loaded page merged. */
-export interface AdoptionPeopleView {
-    reveal: boolean;
-    auditRecorded: boolean;
-    people: AdoptionPerson[];
-    total: number;
-}
+export type AdoptionPeopleView = AdoptionPeopleViewOf<AdoptionPerson>;

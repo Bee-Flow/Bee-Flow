@@ -7,6 +7,7 @@ import { kindMeta, usageNoun } from '../adoption/kindMeta';
 import type { ModelRow } from '../OverviewTab.types';
 import { costOf, isUnknownModel } from '../spend/spendFormat';
 import type { OverviewAdoption } from './adoptionData';
+import { dormantNote, unknownModelNote } from './attentionText';
 
 type T = ReturnType<typeof useTranslation>['t'];
 
@@ -23,21 +24,7 @@ export interface AttentionRow {
 /** How many Studio rows the card lists before it leaves the rest to the Adoption tab. */
 const MAX_STUDIO_ROWS = 3;
 
-function dormantRow(adoption: OverviewAdoption | null, t: T): AttentionRow[] {
-    const m = adoption?.summary?.members;
-    if (!m || !m.dormant || m.dormant <= 0) return [];
-    const params = { n: fInt(m.dormant), total: fInt(m.total) };
-    return [{
-        id: 'dormant',
-        tone: 'warn',
-        text: m.dormant === 1
-            ? t('usage.ov_att_dormant_one', '{n} of {total} seats has not signed in for more than 30 days.', params)
-            : t('usage.ov_att_dormant', '{n} of {total} seats have not signed in for more than 30 days.', params),
-        moreLabel: t('usage.ov_see_who', 'See who'),
-        tab: 'adoption',
-        subTab: 'people',
-    }];
-}
+const dormantRow = (adoption: OverviewAdoption | null, t: T): AttentionRow[] => dormantNote(adoption?.summary?.members, t, fInt);
 
 function studioRows(adoption: OverviewAdoption | null, t: T): AttentionRow[] {
     const kinds = adoption?.studio?.kinds ?? [];
@@ -61,20 +48,9 @@ function studioRows(adoption: OverviewAdoption | null, t: T): AttentionRow[] {
 function unknownModelRow(models: ModelRow[], currency: string, t: T): AttentionRow[] {
     const rows = models.filter(m => isUnknownModel(m.model));
     const calls = rows.reduce((s, m) => s + (Number(m.calls) || 0), 0);
-    if (calls <= 0) return [];
     // The pricing service may still estimate such calls from a same-provider model, so the
     // sentence states what the ledger carries, not an assumed zero.
-    const params = { n: fInt(calls), cost: fMoney(rows.reduce((s, m) => s + costOf(m), 0), currency) };
-    return [{
-        id: 'unknown-model',
-        tone: 'note',
-        text: calls === 1
-            ? t('usage.ov_att_unknown_one', '{n} call carries no model name and is priced at {cost}.', params)
-            : t('usage.ov_att_unknown', '{n} calls carry no model name and are priced at {cost}.', params),
-        moreLabel: t('usage.ov_check_models', 'Check models'),
-        tab: 'spend',
-        subTab: 'models',
-    }];
+    return unknownModelNote(calls, fMoney(rows.reduce((s, m) => s + costOf(m), 0), currency), t, fInt);
 }
 
 interface AttentionInput {

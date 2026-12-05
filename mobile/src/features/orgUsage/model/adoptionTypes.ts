@@ -5,6 +5,10 @@
  * operator: that caller gets marked-up cost and no counts.
  */
 
+import type { AdoptionPeoplePageOf, AdoptionPeopleViewOf, PersonStatus } from '../mirror/adoptionShared.types';
+
+export type { AdoptionFoldedGroups as AdoptionFolded, AdoptionGroupRow, AdoptionGroups, GroupSource, PersonStatus } from '../mirror/adoptionShared.types';
+
 export interface AdoptionSummary {
     members: {
         total: number;
@@ -68,39 +72,6 @@ export interface AdoptionStudio {
     partial: boolean;
 }
 
-export type GroupSource = 'entra' | 'nextcloud' | 'local';
-
-export interface AdoptionGroupRow {
-    id: string;
-    name: string;
-    source: GroupSource;
-    members: number;
-    aiActive: number;
-    adoptionRate: number;
-    makers: number;
-    cost: number;
-    topArea: string | null;
-}
-
-/** The small groups merged into one row; the figures are null when the merged set is itself under five people. */
-export interface AdoptionFolded {
-    count: number;
-    members: number;
-    aiActive: number | null;
-    adoptionRate: number | null;
-    makers: number | null;
-    cost: number | null;
-    topArea: string | null;
-}
-
-export interface AdoptionGroups {
-    groups: AdoptionGroupRow[];
-    folded: AdoptionFolded | null;
-    partial: boolean;
-}
-
-export type PersonStatus = 'ai_active' | 'seen_only' | 'dormant' | 'never' | 'unknown';
-
 export interface AdoptionPerson {
     /** The user id when revealed, else an opaque id that is unique in the answer. */
     id: string;
@@ -116,18 +87,7 @@ export interface AdoptionPerson {
     built: Record<string, number>;
 }
 
-export interface AdoptionPeoplePage {
-    reveal: boolean;
-    auditRecorded: boolean;
-    people: AdoptionPerson[];
-    total: number;
-    nextCursor: number | null;
-}
+export type AdoptionPeoplePage = AdoptionPeoplePageOf<AdoptionPerson>;
 
 /** Every loaded page of the people list, merged. */
-export interface AdoptionPeopleView {
-    reveal: boolean;
-    auditRecorded: boolean;
-    people: AdoptionPerson[];
-    total: number;
-}
+export type AdoptionPeopleView = AdoptionPeopleViewOf<AdoptionPerson>;
