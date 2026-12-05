@@ -13,6 +13,8 @@ const SWITCH_EVENTS = [
     'chat_sources',
     // Since the switch: pages of a file the AI saw as pictures, with what was covered (handlers/filePictures.ts).
     'file_pictures',
+    // Since the switch: the AI's questions as a card with buttons or a small form (handlers/askForm.ts).
+    'ask_form',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',

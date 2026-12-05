@@ -1,0 +1,28 @@
+{
+  "translations": {
+    "chat_ask_form.filled_in": "Ingevuld",
+    "chat_ask_form.folded_answered": "{name}: ingevuld",
+    "chat_ask_form.folded_skipped": "{name}: in de chat beantwoord",
+    "chat_ask_form.form": "Formulier",
+    "chat_ask_form.model_heading": "Mijn antwoorden:",
+    "chat_ask_form.model_heading_titled": "Mijn antwoorden op \"{title}\":",
+    "chat_ask_form.model_not_answered": "(niet ingevuld)",
+    "chat_ask_form.no": "Nee",
+    "chat_ask_form.optional": "(optioneel)",
+    "chat_ask_form.or_type": "Of typ je antwoord gewoon in de chat",
+    "chat_ask_form.other": "iets anders",
+    "chat_ask_form.other_placeholder": "Iets anders, namelijk…",
+    "chat_ask_form.problem_date": "Kies een datum.",
+    "chat_ask_form.problem_number": "Vul een getal in.",
+    "chat_ask_form.problem_pick": "Kies een antwoord.",
+    "chat_ask_form.problem_required": "Vul dit in.",
+    "chat_ask_form.problem_time": "Kies een tijd.",
+    "chat_ask_form.problem_too_high": "Maximaal {max}.",
+    "chat_ask_form.problem_too_low": "Minimaal {min}.",
+    "chat_ask_form.send": "Versturen",
+    "chat_ask_form.skipped": "niet ingevuld",
+    "chat_ask_form.suggestions": "suggesties",
+    "chat_ask_form.yes": "Ja"
+  },
+  "sameAsEnglish": []
+}
