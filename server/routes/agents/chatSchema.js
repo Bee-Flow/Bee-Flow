@@ -123,6 +123,10 @@ const TurnBody = bodyOf({
     // (core/conversation/incognito.mts). The client sends `testSessionId`
     // and the whole `history` every turn.
     incognito: flag('incognito'),
+    // The client can draw the ask_user card (core/conversation/askForm.mts); without it the tool is not offered.
+    askFormUi: flag('askFormUi'),
+    // The answers of an ask_user card this message carries, for the chat to draw; shaped by sanitizeFormAnswers.
+    formAnswers: z.unknown().optional(),
 });
 
 /**

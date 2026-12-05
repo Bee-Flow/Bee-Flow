@@ -31,7 +31,7 @@ function agentChat(p: AgentChatProps) {
     const {
         activeProjectLive, activeSkillIds, agentAttachedSkillIds, canUseWebpagesSide, chatInput, chatSignals,
         closeDocumentPanel, closeWebpagePanel, conversationStarted, coworkComposer, coworkMode,
-        currentConversation, editAndRegenerate, favorites, handleNewChat, handleToggleFavorite,
+        currentConversation, editAndRegenerate, answerForm, favorites, handleNewChat, handleToggleFavorite,
         handleToggleSkill, handleUnpublishAgent, handleVoiceTurnComplete, inCoworkMode, isLoading, isMobile,
         messages, messagesContainerRef, messagesEndRef, modelTiers, notebooksEnabled, onNavigate,
         openActiveProject, openDocumentInSidePanel, openWebpageInSidePanel, renderSidePanels, retryMessage,
@@ -85,6 +85,7 @@ function agentChat(p: AgentChatProps) {
             currentConversation={currentConversation}
             retryMessage={retryMessage}
             editAndRegenerate={editAndRegenerate}
+            answerForm={answerForm}
             modelTiers={modelTiers}
             renderSidePanels={renderSidePanels}
             activeProject={activeProjectLive}
@@ -104,7 +105,7 @@ function directChat(p: HubChatContentProps) {
         chatSignals, clearWebpageSelection, closeDocumentPanel, closeWebpagePanel, conversationStarted,
         coworkComposer, coworkMode, currentDirectConversation, currentDirectConversationRow, directActivatedSessionSkillIds,
         directChatKBIds, directChatKbs, directCompletedSessionSkillIds, directSessionSkills,
-        editAndRegenerate, handleToggleSkill, handleVoiceTurnComplete, inCoworkMode, isLoading, isMobile,
+        editAndRegenerate, answerForm, handleToggleSkill, handleVoiceTurnComplete, inCoworkMode, isLoading, isMobile,
         messages, messagesContainerRef, messagesEndRef, modelTiers, notebooksEnabled, openActiveProject,
         openDocumentInSidePanel, openWebpageInSidePanel, renderSidePanels, retryMessage, selectedTier,
         sendMessage, setActiveProject, setAttachedWebpageSelection, setChatInput, setCoworkMode,
@@ -163,6 +164,7 @@ function directChat(p: HubChatContentProps) {
             sideFile={sideFile}
             retryMessage={retryMessage}
             editAndRegenerate={editAndRegenerate}
+            answerForm={answerForm}
             renderSidePanels={renderSidePanels}
             activeProject={activeProjectLive}
             onOpenActiveProject={openActiveProject}

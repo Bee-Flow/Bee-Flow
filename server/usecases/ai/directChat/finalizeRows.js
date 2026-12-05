@@ -75,15 +75,17 @@ function turnAnchorId(t) {
 }
 
 /**
- * @param {Pick<Turn, 'moderationViolation' | 'tokenizedMessage' | 'persistedAttachments' | '_userPrivacyMeta' | 'piiTokenMap'> & { fileSelectionRow?: Turn['fileSelectionRow'] }} p
+ * @param {Pick<Turn, 'moderationViolation' | 'tokenizedMessage' | 'persistedAttachments' | '_userPrivacyMeta' | 'piiTokenMap'> & { fileSelectionRow?: Turn['fileSelectionRow'], formAnswers?: Turn['formAnswers'] }} p
  * @returns {Record<string, unknown>}
  */
-function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachments, _userPrivacyMeta, piiTokenMap, fileSelectionRow = null }) {
+function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachments, _userPrivacyMeta, piiTokenMap, fileSelectionRow = null, formAnswers = null }) {
     /** @type {Record<string, unknown>} */
     const userSave = { role: 'user', content: moderationViolation ? '[Message removed - policy violation]' : tokenizedMessage, timestamp: new Date().toISOString() };
     if (persistedAttachments.length > 0) userSave.attachments = persistedAttachments;
     // A selection in the file panel: its refs (the chips) and a stub the history replays; never the selected text.
     if (fileSelectionRow && fileSelectionRow.items.length > 0) userSave.fileSelection = fileSelectionRow;
+    // The answers of an ask_user card: the chat draws the filled-in form instead of the text (core/conversation/askForm.mts).
+    if (formAnswers && !moderationViolation) userSave.formAnswers = formAnswers;
     if (_userPrivacyMeta) Object.assign(userSave, _userPrivacyMeta);
     // Persist the tokenMap with the user row so the read-on-display path can
     // restore [email_N] → real values for the UI without re-running PII
@@ -341,6 +343,8 @@ function buildAssistantRow(t) {
     // (core/agentRuntime/finalizeTurn.js) and both clients read back.
     if (Array.isArray(kbSources) && kbSources.length > 0) assistantSave.kbSources = kbSources;
     attachChatSources(assistantSave, chatSources, persistedAttachments);
+    // The ask_user card this answer showed (core/conversation/askForm.mts).
+    if (t.askForm) assistantSave.askForm = t.askForm;
     return assistantSave;
 }
 

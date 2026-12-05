@@ -43,6 +43,12 @@ function emitSideChannels(rc, deps, { toolName, finalToolResult }) {
     // library): same event as direct chat, so open Documents lists and
     // editors refresh. Only on a real document id, never on a plain
     // tool result that merely mentions one.
+    // ask_user: the card for the person, once a turn; the loop then stops for their answer (core/conversation/askForm.mts).
+    const askForm = require('../../conversation/askForm.mts').askFormOf(finalToolResult);
+    if (askForm && !rc.messageMetadata?._askForm) {
+        if (rc.messageMetadata) rc.messageMetadata._askForm = askForm;
+        onEvent('ask_form', { form: askForm });
+    }
     if (STUDIO_WRITE_TOOLS.has(toolName) && finalToolResult?.documentId && !finalToolResult.error) {
         onEvent('document_update', {
             documentId: finalToolResult.documentId,

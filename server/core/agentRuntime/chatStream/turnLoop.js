@@ -200,6 +200,13 @@ async function runTurnLoop(t) {
                 }
                 _bailReason = _toolRound.bailReason;
 
+                if (_bailReason === 'ask_form') {
+                    // An ask_user card is up: one round without tools for a short line above it, then the
+                    // person answers (core/conversation/askForm.mts). Not a broken loop: no tool_loop_broken.
+                    messages.push({ role: 'system', content: require('../../conversation/askForm.mts').ASK_FORM_WRAP_UP_NUDGE });
+                    _forceFinalAnswer = true;
+                    continue;
+                }
                 if (_bailReason) {
                     // Inject a system message so the wrap-up round gets a clear nudge.
                     // PROMPT-ONLY: this is a per-turn instruction, not conversation
@@ -260,7 +267,7 @@ async function runTurnLoop(t) {
 
             // Wrap-up round: its own fallback — see wrapUpAnswer in ./turnExits.
             if (_forceFinalAnswer) {
-                fullResponse = wrapUpAnswer({ currentToolCalls, fullResponse, _bailReason, onEvent });
+                fullResponse = wrapUpAnswer({ currentToolCalls, fullResponse, _bailReason, onEvent, askForm: /** @type {import('../../conversation/askForm.mts').AskForm | undefined} */ (messageMetadata._askForm) });
             }
 
             // "Rule followed: …" chip, test chats only — see ./turnExits.

@@ -114,6 +114,9 @@ async function appendUserTurn({ messageMetadata, userMessage, userId, messages, 
         // these exact record objects via persistedByLive. Cloning the array here
         // would silently break sidecar replay on later turns.
         if (persistedAttachments.length > 0) userMsg.attachments = persistedAttachments;
+        // The answers of an ask_user card: the chat draws the filled-in form instead of the text (core/conversation/askForm.mts).
+        const formAnswers = require('../conversation/askForm.mts').sanitizeFormAnswers(messageMetadata.formAnswers);
+        if (formAnswers) userMsg.formAnswers = formAnswers;
         durableMessages.push(userMsg);
 
         // Prompt-side twin. `content` is a string at this point, so the spread is

@@ -112,4 +112,9 @@ export interface UseChatEngineOptions {
     incognito?: TurnIncognito | null;
     /** Where the question waits until its answer is stored; the app's own chats share one place. */
     questionKeeper?: QuestionKeeper;
+    /**
+     * This chat draws the AI's `ask_user` cards (components/chat/askForm) and can send their answers, so the server
+     * may offer the tool. Off everywhere else: a card nobody can answer is not offered.
+     */
+    askForms?: boolean;
 }

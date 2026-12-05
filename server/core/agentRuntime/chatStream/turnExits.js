@@ -22,8 +22,14 @@ const { bestEffort } = require('../../../utils/bestEffort');
  * failing" when the truth is "I am waiting for you to approve it" sends them
  * to debug a tool that is fine.
  * @param {string | null} bailReason
+ * @param {import('../../conversation/askForm.mts').AskForm | null} [askForm]
  */
-function wrapUpFallbackText(bailReason) {
+function wrapUpFallbackText(bailReason, askForm = null) {
+    // ask_user: the card says it all; its title stands as the line above it (core/conversation/askForm.mts).
+    if (bailReason === 'ask_form' && askForm) {
+        const line = require('../../conversation/askForm.mts').askFormFallbackText(askForm);
+        if (line) return line;
+    }
     return bailReason === 'pending_confirmation'
         ? 'I have asked for your approval before running that action, and I am waiting for it. Nothing has run yet — approve it and I will carry on.'
         : 'I stopped because a tool kept failing with the same arguments and I could not complete this request. Please check that tool\'s configuration, or try a different approach.';
@@ -35,14 +41,14 @@ function wrapUpFallbackText(bailReason) {
  * them it produced no prose either, and the turn would end with an empty
  * assistant bubble — the original defect (a graceful bail that saves no
  * reply) wearing a different hat. Say what happened instead.
- * @param {{ currentToolCalls: import('./turnState').ToolCall[], fullResponse: string, _bailReason: string | null, onEvent: import('./turnState').OnEvent }} round
+ * @param {{ currentToolCalls: import('./turnState').ToolCall[], fullResponse: string, _bailReason: string | null, onEvent: import('./turnState').OnEvent, askForm?: import('../../conversation/askForm.mts').AskForm | null }} round
  */
-function wrapUpAnswer({ currentToolCalls, fullResponse, _bailReason, onEvent }) {
+function wrapUpAnswer({ currentToolCalls, fullResponse, _bailReason, onEvent, askForm = null }) {
     if (currentToolCalls.length > 0) {
         log.warn(`[AgentRuntime] Wrap-up round returned ${currentToolCalls.length} tool call(s) with no tools offered — dropped, ending the turn.`);
     }
     if (!fullResponse || !fullResponse.trim()) {
-        const text = wrapUpFallbackText(_bailReason);
+        const text = wrapUpFallbackText(_bailReason, askForm);
         onEvent('content', { text });
         return text;
     }

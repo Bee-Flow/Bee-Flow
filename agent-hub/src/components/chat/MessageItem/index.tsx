@@ -8,9 +8,6 @@ import MessageAttachments from './MessageAttachments';
 import {
     AssistantAvatar, hasAgentFace, proseClass, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
 } from './MessageChrome';
-import { errorCardActions } from './ChatErrorCard';
-import MessageContentBody from './MessageContentBody';
-import { cardFileNames } from './fileLinks';
 import StoppedNote from './StoppedNote';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
@@ -26,12 +23,14 @@ import CitationOverlay from '@/pages/documents/notebook/CitationOverlay';
 import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
 import { useReportFromMessage } from './ReportFromMessage';
 import { CHAT_COLUMN } from '../chatColumn';
+import BubbleText from './BubbleText';
+import type { Reply } from '../askForm/askForm';
 
 // C9 — the reading column: messages and composer share ONE measure (CHAT_COLUMN, ../chatColumn.ts), so a
 // conversation sits above its own input. Pinned here in MessageItem.layout.test.jsx, there in InputArea.footer.test.jsx.
 const COLUMN_MAX_W = CHAT_COLUMN;
 
-interface MessageItemProps {
+export interface MessageItemProps {
     idx: number;
     msg: ChatMessage;
     selectedAgent?: FeedbackAgent | null;
@@ -96,6 +95,13 @@ interface MessageItemProps {
      * its way. Keyed on callId, not argsKey: see toolConfirmStatus.js.
      */
     toolDecisions?: Record<string, string>;
+    /**
+     * Sends the person's answers to an `ask_user` card as their next message (../askForm). Without it the card
+     * only shows: a surface that cannot send has no Send button.
+     */
+    onAnswerForm?: ((reply: Reply) => void) | null;
+    /** A turn of this chat is running: a card's answers wait until it is done. */
+    chatBusy?: boolean;
 }
 
 /**
@@ -306,13 +312,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
             >
                 {!isUser && <AssistantAttachments msg={msg} />}
                 {isTool ? renderToolOutput() : (
-                    <MessageContentBody
-                        msg={msg}
-                        fileNames={isAssistant ? cardFileNames(allMessages) : undefined}
-                        reasoningVisible={reasoningVisible}
-                        sessionSkills={sessionSkills}
-                        {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport, p.modelTiers)}
-                    />
+                    <BubbleText p={p} isUser={isUser} reasoningVisible={reasoningVisible} onReport={onReport} />
                 )}
                 {!isUser && <GeneratedMediaBlock msg={msg} allMessages={allMessages} setLightboxImage={setLightboxImage} />}
             </div>

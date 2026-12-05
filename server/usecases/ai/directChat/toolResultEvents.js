@@ -22,6 +22,12 @@ function emitToolResultEvents(turn, toolResults, { streamed }) {
     for (const tr of toolResults) {
         const toolResult = tr._toolResult;
         if (!toolResult) continue;
+        // ask_user: the card for the person; the loops stop after this round (core/conversation/askForm.mts).
+        const askForm = require('../../../core/conversation/askForm.mts').askFormOf(toolResult);
+        if (askForm && !turn.askForm) {
+            turn.askForm = askForm;
+            send('ask_form', { form: askForm });
+        }
         // Emit email_draft SSE event for user approval (with dedup)
         if (toolResult._action === 'email_draft') {
             const draftKey = JSON.stringify({ to: toolResult.draft?.to, subject: toolResult.draft?.subject, body: toolResult.draft?.body });

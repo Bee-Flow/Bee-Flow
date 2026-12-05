@@ -193,6 +193,14 @@ async function emptyAnswerLine(t) {
 async function guardEmptyResponse(t) {
     const { fullContent, displayContent, modelId, config, thinkingContent, notebookWriteCommitted, collectedToolHistory, send } = t;
     if (fullContent && fullContent.trim()) return { fullContent, displayContent };
+    // An ask_user card says it all: its title stands as the line above it, never the empty-answer line.
+    if (t.askForm) {
+        const line = require('../../../core/conversation/askForm.mts').askFormFallbackText(t.askForm);
+        if (line) {
+            try { send('content_replace', { text: line }); } catch (err) { bestEffort('usecases/ai/directChat/finalizeContent:guardEmptyResponse#askForm', err); }
+            return { fullContent: line, displayContent: line };
+        }
+    }
     const isClaude = /claude/i.test(modelId) || config.providerType === 'claude';
     if (isClaude && thinkingContent && thinkingContent.trim()) {
         const recovered = await retryWithoutThinking(t);
