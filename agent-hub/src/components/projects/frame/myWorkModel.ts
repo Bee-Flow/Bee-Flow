@@ -10,7 +10,7 @@ const WORK_WINDOW_DAYS = 7;
 
 /** `YYYY-MM-DD` of the day `days` after `today`. */
 function addDays(today: string, days: number): string {
-    const [y, m, d] = today.split('-').map(Number);
+    const [y = 1970, m = 1, d = 1] = today.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 

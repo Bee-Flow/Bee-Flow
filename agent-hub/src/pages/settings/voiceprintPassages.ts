@@ -35,6 +35,6 @@ const PASSAGES: Record<string, string[]> = {
  */
 export function passageFor(locale?: string | null): string[] {
     const key = String(locale || 'en').slice(0, 2).toLowerCase();
-    return PASSAGES[key] || PASSAGES.en;
+    return PASSAGES[key] || (PASSAGES.en as string[]);
 }
 

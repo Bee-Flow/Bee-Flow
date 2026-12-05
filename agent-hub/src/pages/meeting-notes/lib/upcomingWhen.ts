@@ -34,7 +34,7 @@ export function parseWhen(value: WhenInput): ParsedWhen | null {
     const s = String(value).trim();
     if (!s) return null;
     if (DATE_ONLY_RE.test(s)) {
-        const [y, m, d] = s.split('-').map(Number);
+        const [y = 1970, m = 1, d = 1] = s.split('-').map(Number);
         const date = new Date(y, m - 1, d);
         return Number.isNaN(date.getTime()) ? null : { date, dateOnly: true };
     }

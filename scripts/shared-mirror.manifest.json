@@ -13,6 +13,12 @@
         "mobile/src/features/orgShield/mirror",
         "mobile/src/shared/markdown/mirror",
         "mobile/src/features/chat/mirror",
+        "mobile/src/features/meetingSources/mirror",
+        "mobile/src/features/skills/mirror",
+        "mobile/src/features/automations/mirror",
+        "mobile/src/shared/builder/mirror",
+        "mobile/src/features/voiceprint/mirror",
+        "mobile/src/features/projectTasks/mirror",
         "guard-service/app/shared",
         "classify-service/app/shared",
         "nextcloud-connector/src/shared"
@@ -435,6 +441,160 @@
             "target": "nextcloud-connector/src/shared/orgNaming.js",
             "transform": "none",
             "why": "How a Nextcloud instance is named: ncHostFromUrl and stableInstanceIdFallback. The connector sends the fallback id as X-Beeflow-NC-Instance-Id and the server re-derives it (auth/connector/ncVerify.js), so a drift would silently re-provision a duplicate org. The connector image builds with context ./nextcloud-connector and cannot see server/."
+        },
+        {
+            "source": "agent-hub/src/components/projects/workspace/tasks/taskText.ts",
+            "target": "mobile/src/features/projectTasks/mirror/taskText.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/queries/projectTasks",
+                    "@/features/projectTasks/model/webTypes"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "A task in words and dates (status and priority labels, today as a date key, late and due soon, checklist progress): the web and the phone say the same; model/taskText.ts re-exports it and adds whose task it is."
+        },
+        {
+            "source": "agent-hub/src/components/projects/frame/myTasksModel.ts",
+            "target": "mobile/src/features/projectTasks/mirror/myTasksModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/queries/projectTasks",
+                    "@/features/projectTasks/model/webTypes"
+                ],
+                [
+                    "@/api/queries/projects",
+                    "@/features/projectTasks/model/webTypes"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../workspace/tasks/taskText",
+                    "./taskText"
+                ],
+                [
+                    "./projectFacts",
+                    "@/features/projectTasks/model/webTypes"
+                ]
+            ],
+            "why": "What My tasks shows as data (collect, filter, order, group by project or by due date): one implementation for web and phone; model/myTasks.ts re-exports it and adds the board's status lists; tasks.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/projects/frame/myWorkModel.ts",
+            "target": "mobile/src/features/projectTasks/mirror/myWorkModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../workspace/tasks/taskText",
+                    "./taskText"
+                ]
+            ],
+            "why": "What the My work strip lists (tasks due within a week, meetings of the next seven days): one implementation for web and phone; model/myWork.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/pages/meeting-notes/lib/upcomingMeta.ts",
+            "target": "mobile/src/features/meetingSources/mirror/upcomingMeta.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/components/admin/Studio/KnowledgeStudio/plural",
+                    "./plural"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "What an upcoming meeting's row may say (meta line, record hint, auto-recording hint, the footer notices): what we do not know we do not say, one implementation for web and phone; model/upcomingMeta.ts adapts it to the phone's loose rows; upcomingMeta.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/pages/meeting-notes/lib/upcomingWhen.ts",
+            "target": "mobile/src/features/meetingSources/mirror/upcomingWhen.ts",
+            "transform": "none",
+            "why": "Parsing a meeting's start and end (a bare date is a whole day at local midnight), duration, time range and date block: the mirrored upcomingMeta imports it."
+        },
+        {
+            "source": "agent-hub/src/utils/plural.ts",
+            "target": "mobile/src/features/meetingSources/mirror/plural.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "Singular and plural of a counted phrase (the base key and `<key>_plural`): the mirrored upcomingMeta counts participants with it."
+        },
+        {
+            "source": "agent-hub/src/pages/meeting-notes/lib/importErrorText.ts",
+            "target": "mobile/src/features/meetingSources/mirror/importErrorText.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ]
+            ],
+            "why": "The sentence for the failure code a meeting import job carries: a code the web learns reads the same on the phone; model/importErrorText.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/components/skills/store/skillStoreModel.ts",
+            "target": "mobile/src/features/skills/mirror/skillStoreModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/api/skillStoreApi",
+                    "@/features/skills/model/storeStats"
+                ]
+            ],
+            "why": "Which skills a Skill store tab shows and in what order (popular, last used, favourites, all, one category): one implementation for web and phone; model/store.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/simulatedStep.ts",
+            "target": "mobile/src/features/automations/mirror/simulatedStep.ts",
+            "transform": "none",
+            "why": "Which settled steps of a dry run only pretended to send or write, and the words for what did not happen: one implementation for web and phone; model/simulatedStep.ts re-exports it and adds the timeline line; simulatedStep.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/chat/planBuild.ts",
+            "target": "mobile/src/shared/builder/mirror/planBuild.ts",
+            "transform": "none",
+            "why": "Which plan the builder is working through right now (open build, follow-up and answer ids): one implementation for web and phone; shared/builder/planBuild.ts re-exports it and adds awaitsReview; planBuild.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/pages/settings/voiceprintPassages.ts",
+            "target": "mobile/src/features/voiceprint/mirror/voiceprintPassages.ts",
+            "transform": "none",
+            "why": "The read-aloud passages of voice-profile enrolment, sized for the ~25 seconds a good profile needs: the phone reads the web's own text; model/passage.ts re-exports it."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/runFocus.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/runFocus.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "./diagramPaneTypes",
+                    "@/features/flow-editor/bindings/webTypes"
+                ],
+                [
+                    "../../../shared/builder/formatElapsed",
+                    "./formatElapsed"
+                ]
+            ],
+            "why": "Where the run is (the line over the flow while a test run goes and after it stopped; only steps on the flow now): model/runFocus.ts re-exports it; run.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/shared/builder/formatElapsed.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/formatElapsed.ts",
+            "transform": "none",
+            "why": "The builders' elapsed format (12m 33s); the mirrored runFocus re-exports it."
         }
     ]
 }

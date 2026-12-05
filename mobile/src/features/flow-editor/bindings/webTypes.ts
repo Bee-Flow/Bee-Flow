@@ -32,3 +32,10 @@ export interface BindingLike {
 }
 export type BindingInput = BindingLike | string | number | boolean | null | undefined;
 export type TextControl = HTMLInputElement | HTMLTextAreaElement;
+
+/** A run row as the generated run-focus reads it (stepId, status, start). */
+export interface RunRow {
+    stepId?: string;
+    status?: string;
+    [key: string]: unknown;
+}
