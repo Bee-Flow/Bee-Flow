@@ -79,7 +79,10 @@ async function eraseSuggestionTraces(userId, { stores, onFail } = {}) {
  */
 async function eraseCmsUploadTickets(userId, configStore = require('../configStore')) {
     let removed = 0;
-    for (const key of await configStore.listKeysWithPrefix('cms_mcp_upload_')) {
+    // In key order: the table returns the keys in whatever order its rows lie, and a ticket that cannot be
+    // deleted stops the step, so without an order the tickets read before it would differ from run to run.
+    const keys = [...await configStore.listKeysWithPrefix('cms_mcp_upload_')].sort();
+    for (const key of keys) {
         const ticket = await configStore.getConfigFresh(key);
         if (ticket && typeof ticket === 'object' && ticket.userId === userId) {
             await configStore.deleteConfig(key);
