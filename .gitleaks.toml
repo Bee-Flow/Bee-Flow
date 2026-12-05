@@ -91,6 +91,12 @@ regexes = [
   # secret (an `xxxKeys.` object path of plain identifiers) so a real token
   # that merely follows `queryKey:` is still caught.
   '''^[a-z][A-Za-z]*Keys(\.[a-zA-Z][a-zA-Z0-9]*)+$''',
+  # False positive: `generic-api-key` fires on two admin page addresses side by
+  # side, `rows: ['organisation/auth', 'organisation/encryption']` in
+  # agent-hub/src/components/admin/dashboard/adminPages.ts: it reads the
+  # second address as a value assigned to "auth". Anchored to the whole
+  # secret, so only that exact address is let through.
+  '''^organisation/encryption$''',
 ]
 
 # Test files, for `generic-api-key` ONLY. Tests set short placeholder keys
