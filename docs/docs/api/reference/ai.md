@@ -90,6 +90,8 @@ No request schema.
 | `chatSignalsNotice` | string or null |  |  |
 | `chatSignalsOptOut` | boolean or null |  |  |
 | `incognito` | boolean or null |  |  |
+| `askFormUi` | boolean or null |  |  |
+| `formAnswers` | any |  |  |
 
 ### `POST /ai/chat/generate-image`
 

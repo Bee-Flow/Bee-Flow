@@ -222,6 +222,8 @@ async function assembleToolStack({ agent, agentId, userId, userAuth, messageMeta
     const narrowed = narrowToolsForTurn({ tools, agent, agentId, messageMetadata });
     tools = narrowed.tools;
     const sandboxWithheld = narrowed.sandboxWithheld;
+    // ask_user: buttons or a small form, only where a person is there and the client draws it (core/conversation/askForm.mts).
+    require('../conversation/askForm.mts').addAskFormTool(tools, messageMetadata?.askFormUi === true && !unattended);
 
     return { tools, disableExternalTools, effectiveTier, isStandardTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld };
 }

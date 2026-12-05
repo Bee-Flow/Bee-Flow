@@ -151,6 +151,8 @@ function buildAssistantMessage(turn, fullResponse) {
     // above, so a reload shows the pending action and a client that
     // does not know the field simply ignores it.
     if (_pendingToolCalls.length > 0) assistantMsg.pendingToolCalls = _pendingToolCalls;
+    // The ask_user card this answer showed (core/conversation/askForm.mts).
+    if (messageMetadata._askForm) assistantMsg.askForm = messageMetadata._askForm;
     if (_toolHistory.length > 0) {
         restoreToolHistoryTokens(_toolHistory, conversation, PRIVACY);
         assistantMsg.toolHistory = _toolHistory;

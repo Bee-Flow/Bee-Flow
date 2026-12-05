@@ -78,6 +78,7 @@ const READ_ONLY = new Set([
     // Maps / Search / KB / Sanctions lists (local reads of the imported public lists)
     'maps_search_places', 'maps_geocode', 'maps_directions', 'sanctions_screen', 'sanctions_pep_function_check',
     'agent_search', 'read_url', 'web_screenshot', 'kb_search', 'kb_get_original',
+    'ask_user', // a card in the chat for the person at the screen (core/conversation/askForm.mts); reaches nothing
     // A datatable read an agent's owner granted (core/tools/datatableTools.js).
     // Chat-only — it is not in the automation registry, which the docblock
     // above allows for exactly this. Classified rather than left to the

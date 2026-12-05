@@ -54,6 +54,11 @@ async function executeCoworkReview(toolName, toolArgs, context) {
     return await executeReviewTool(toolName, toolArgs, context);
 }
 
+// ─── ask_user (buttons or a small form for the person; core/conversation/askForm.mts) ──
+function executeAskFormTool(toolName, toolArgs) {
+    return require('../conversation/askForm.mts').executeAskForm(toolName, toolArgs);
+}
+
 // ─── Cowork outcome (the AI of a Cowork run gives its own verdict) ──
 // Writes the verdict onto the run context; only a Cowork run has one (core/cowork/outcomeTool.mts).
 async function executeCoworkOutcome(_toolName, toolArgs, context) {
@@ -310,6 +315,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'activate_skill', order: 10, isTool: n => n === require('./skillInjection').ACTIVATE_SKILL_TOOL_NAME, execute: executeActivateSkillTool },
     { name: 'cowork_review', order: 15, isTool: n => n === 'cowork_request_review', execute: executeCoworkReview },
     { name: 'cowork_outcome', order: 16, isTool: n => n === 'cowork_report_outcome', execute: executeCoworkOutcome },
+    { name: 'ask_form', order: 17, isTool: n => n === 'ask_user', execute: executeAskFormTool },
     { name: 'session_skills', order: 20, isTool: isSessionSkillTool, execute: executeSessionSkillTool },
     { name: 'generate_image', order: 30, isTool: n => n === 'generate_image', execute: executeGenerateImage },
     { name: 'list_images', order: 31, isTool: n => n === 'list_images', execute: executeListImagesTool },

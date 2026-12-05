@@ -47,6 +47,7 @@ import { pickLibraryFile } from './libraryPick';
 import { toast } from '../components/shared/Toast';
 import type { SideFileState } from './useSideFileState';
 import keepComposerFocus from './keepComposerFocus';
+import type { FormReply } from '../hooks/useChatEngine';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -84,6 +85,8 @@ interface DirectChatViewProps {
     chatInput: string;
     setChatInput: Dispatch<SetStateAction<string>>;
     sendMessage: (text: string, attachments: ChatAttachment[]) => void;
+    /** Sends the answers of an AI's ask_user card (useChatEngine.answerForm). */
+    answerForm?: (reply: FormReply) => void;
     stopGenerating: () => void;
     isLoading: boolean;
     modelTiers: RetryModelTiers;
@@ -139,7 +142,7 @@ const DirectChatView = ({
     directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
     currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
     attachedWebpageSelection, setAttachedWebpageSelection, sideFile = null,
-    retryMessage, editAndRegenerate, renderSidePanels,
+    retryMessage, editAndRegenerate, answerForm, renderSidePanels,
     activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
     // useChatSignals() from useAgentHubData: the chat-signals notice for the
     // endpoint this chat posts to, and the person's own switch. Both composers
@@ -342,6 +345,8 @@ const DirectChatView = ({
                                                     modelTiers={tiers}
                                                     incognito={incognito}
                                                     onOpenSource={openSources}
+                                                    onAnswerForm={answerForm && !isReadOnlySharedChat(currentDirectConversation) ? (reply) => { shouldForceScrollRef.current = true; answerForm(reply); } : null}
+                                                    chatBusy={isLoading}
                                                 />
                                                 {/* Where a file of this chat stopped being usable, with the way back. */}
                                                 {lostNotices.has(msg.id) && (
