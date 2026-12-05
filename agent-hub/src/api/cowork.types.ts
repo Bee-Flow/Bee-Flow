@@ -1,20 +1,8 @@
 import type { PlanJob } from './coworkPlan.types';
+import type { WhenPresetId } from './coworkWhenTypes';
 
+export type { RepeatOption, WhenPreset, WhenPresetId } from './coworkWhenTypes';
 
-/** The ids of the "when" presets the composer offers. */
-export type WhenPresetId = 'now' | 'in_1h' | 'tonight' | 'tomorrow' | 'next_week' | 'custom';
-
-export type WhenPreset = {
-    id: WhenPresetId;
-    labelKey: string;
-    label: string;
-} & ({ hintKey: string; hint: string } | { hintKey?: undefined; hint: string | null });
-
-export interface RepeatOption {
-    value: string;
-    labelKey: string;
-    label: string;
-}
 
 /** The composer's chosen moment: a preset, plus the date and time for `custom`. */
 export interface WhenState {

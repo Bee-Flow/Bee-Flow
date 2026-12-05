@@ -9,8 +9,10 @@ import type { TranslateFn } from '@/core/i18n';
 
 import type { PlanEffect, PlanState, PlanStepKind } from './planTypes';
 import { appLabel, appsByEffect } from '../mirror/coworkPlanModel';
+import { plainStepTitle } from '../mirror/coworkStepTitle';
 
 export type { PlanStatus } from '../mirror/coworkPlanModel';
+export { plainStepTitle };
 export { appLabel, appsByEffect, canApprove, canTry, planStatusOf } from '../mirror/coworkPlanModel';
 export { triedLines, type TriedLines } from '../mirror/coworkWiringModel';
 
@@ -22,24 +24,6 @@ export function inRunOrder<S extends { id: string }>(steps: readonly S[], runOrd
         .map((s, i) => ({ s, i }))
         .sort((a, b) => (at.get(a.s.id) ?? last + a.i) - (at.get(b.s.id) ?? last + b.i))
         .map(({ s }) => s);
-}
-
-const KIND_FALLBACK: Record<PlanStepKind, string> = { fixed: 'A fixed step', ai: 'An AI step', ask: 'A question for you', deliver: 'A result for you' };
-
-/** A step's title as a person reads it: its own title, words instead of a tool name, never a bare id. */
-export function plainStepTitle(step: { id: string; title: string; kind: PlanStepKind; type?: string; scriptNumber?: number }, t: TranslateFn): string {
-    const title = String(step.title ?? '').trim();
-    if (step.type === 'code' && (!title || title === step.id || title.toLowerCase() === 'code')) {
-        return t('cowork_task.steps.script_number', 'Script {number}', { number: step.scriptNumber ?? '' }).trim();
-    }
-    if (!title || title === step.id || /^[a-z]{1,3}_[0-9a-f]{4,}$/i.test(title)) {
-        return t(`cowork_overview.step.${step.kind}`, KIND_FALLBACK[step.kind] ?? KIND_FALLBACK.fixed);
-    }
-    if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(title)) {
-        const words = title.replaceAll('_', ' ');
-        return words.charAt(0).toUpperCase() + words.slice(1);
-    }
-    return title;
 }
 
 type StepSort = 'read' | 'change' | 'send' | 'ai' | 'ask';

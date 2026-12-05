@@ -12,22 +12,10 @@ import { deepEqual } from '@/features/flow-editor/formState';
 import { nodeTypeLabel, type FlowDefinition, type FlowStep, type Translate } from '@/features/flow-editor/model';
 import type { ProposalRow, ProposalView } from '@/shared/builder';
 
+import type { FieldChange, ProposalChange } from '@/features/flow-editor/model/builderWords';
 import { describeBinding, fieldPathLabel, plainTerm, stepLabelsOf, type StepLabels } from './plainVocabulary';
 
-export interface ProposalChange {
-    id: string;
-    scope: string;
-    kind: 'added' | 'changed' | 'removed';
-    label: string | undefined;
-    before?: FlowStep;
-    after?: FlowStep;
-}
-
-export interface FieldChange {
-    path: string[];
-    before: unknown;
-    after: unknown;
-}
+export type { FieldChange, ProposalChange } from '@/features/flow-editor/model/builderWords';
 
 type Tree = Record<string, unknown>;
 type Graph = Partial<FlowDefinition>;

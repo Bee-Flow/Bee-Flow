@@ -19,9 +19,7 @@ const model = loadWebModule<{
     appLabel: (a: string) => string;
     appsByEffect: unknown;
 }>('components/cowork/coworkPlanModel.ts');
-const overview = loadWebFunctions<{ plainStepTitle: typeof plainStepTitle }>('components/cowork/coworkOverviewModel.ts', ['plainStepTitle'], {
-    KIND_FALLBACK: { fixed: 'A fixed step', ai: 'An AI step', ask: 'A question for you', deliver: 'A result for you' },
-});
+const overview = loadWebModule<{ plainStepTitle: typeof plainStepTitle }>('components/cowork/coworkStepTitle.ts');
 const sends = loadWebFunctions<{ recipientWord: typeof recipientWord }>('components/cowork/task/coworkTaskSendsModel.ts', ['recipientWord'], {
     OWNER: 'owner',
     ANY: '*',

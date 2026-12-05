@@ -1022,6 +1022,88 @@
                 ]
             ],
             "why": "Filling in together, the pure half: who can be asked, the line under each field, which fields are asked of the reader, and the one thing to do next; model/fillTeam.ts adapts the phone's project people to it."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/templateWords.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/builderWords/templateWords.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../mapping/core",
+                    "@/features/flow-editor/model/displayHelpers"
+                ],
+                [
+                    "../mapping/refTokens",
+                    "@/features/flow-editor/bindings/refTokens"
+                ]
+            ],
+            "why": "A template string as a card subtitle names its references (\"Code ▸ Text\"): the assistant column's words on the phone are the web's; components/ai/plainVocabulary.ts reads it through model/plainWords.ts."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/chat/plainWords.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/builderWords/plainWords.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../flow/displayHelpers",
+                    "@/features/flow-editor/model/displayHelpers"
+                ],
+                [
+                    "../flow/nodeDefs",
+                    "@/features/flow-editor/model"
+                ],
+                [
+                    "../flow/templateWords",
+                    "./templateWords"
+                ],
+                [
+                    "../mapping/core",
+                    "@/features/flow-editor/model/displayHelpers"
+                ],
+                [
+                    "../mapping/refTokens",
+                    "@/features/flow-editor/bindings/refTokens"
+                ]
+            ],
+            "why": "The plain vocabulary of the assistant column (how it starts, uses Email from \"Read the form\", the name of a changed field): the web panel and the phone's proposal card say the same; proposal.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/chat/proposalChangeTypes.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/builderWords/proposalChangeTypes.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../flow/types",
+                    "@/features/flow-editor/model"
+                ]
+            ],
+            "why": "What a staged proposal changes, step by step and field by field: the shape the web's proposalChanges.ts and the phone's proposalModel.ts both read."
+        },
+        {
+            "source": "agent-hub/src/api/coworkWhenTypes.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkWhenTypes.ts",
+            "transform": "none",
+            "why": "The ids and shapes of the \"when\" presets and repeat options the composer offers; model/webTypes.ts re-exports them for the mirrored scheduling maths."
+        },
+        {
+            "source": "agent-hub/src/components/cowork/coworkStepTitle.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkStepTitle.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ]
+            ],
+            "why": "A plan step's title as a person reads it (its own title, words instead of a tool name, the kind of step when the title is only an id): one function for the web's plan card and the phone's Steps section; model/plan.ts re-exports it and plan.lockstep.test.ts still runs the fixtures."
         }
     ]
 }

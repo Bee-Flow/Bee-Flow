@@ -14,19 +14,7 @@ export type { CoworkPayload } from './schedule';
 export type CoworkRun = Omit<PhoneRun, 'status'> & { status: string };
 export type { PlanEffect, PlanPermissions, PlanState, PlanStepKind, PlanTried, PlanTrySummary, PlanWiringNote } from './planTypes';
 
-export type WhenPresetId = 'now' | 'in_1h' | 'tonight' | 'tomorrow' | 'next_week' | 'custom';
-
-export type WhenPreset = {
-    id: WhenPresetId;
-    labelKey: string;
-    label: string;
-} & ({ hintKey: string; hint: string } | { hintKey?: undefined; hint: string | null });
-
-export interface RepeatOption {
-    value: string;
-    labelKey: string;
-    label: string;
-}
+export type { RepeatOption, WhenPreset, WhenPresetId } from '../mirror/coworkWhenTypes';
 
 /** The step a plan run failed at, in ids and a code. */
 export interface CoworkRunFailure {

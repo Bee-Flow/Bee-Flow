@@ -119,7 +119,7 @@ describe('the words of a change', () => {
         ]) {
             expect(describeBinding(b, labels, t)).toBe(webVocab.describeBinding(b, webLabels, t));
         }
-        const source = webSourceText(`${CHAT}/plainVocabulary.ts`);
+        const source = webSourceText(`${CHAT}/plainWords.ts`);
         for (const en of ["'uses {field} from {source}'", "'uses what {source} gave'", "'how it starts'", "'How it starts'", "'calculated: {text}'", "'an earlier step'"]) {
             expect(source).toContain(en);
         }
