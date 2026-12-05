@@ -388,6 +388,12 @@
     "src/pages/meeting-notes/library/RulesPanel.tsx": [
       "exports",
       "types"
+    ],
+    "src/api/templateFillShape.ts": [
+      "types"
+    ],
+    "src/pages/settings/usage/adoption/adoptionShared.types.ts": [
+      "types"
     ]
   }
 }

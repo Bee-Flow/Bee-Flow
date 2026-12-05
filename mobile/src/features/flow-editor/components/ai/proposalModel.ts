@@ -10,9 +10,9 @@
 import type { FlowProposal } from '@/features/flow-editor/api';
 import { deepEqual } from '@/features/flow-editor/formState';
 import { nodeTypeLabel, type FlowDefinition, type FlowStep, type Translate } from '@/features/flow-editor/model';
+import type { FieldChange, ProposalChange } from '@/features/flow-editor/model/builderWords';
 import type { ProposalRow, ProposalView } from '@/shared/builder';
 
-import type { FieldChange, ProposalChange } from '@/features/flow-editor/model/builderWords';
 import { describeBinding, fieldPathLabel, plainTerm, stepLabelsOf, type StepLabels } from './plainVocabulary';
 
 export type { FieldChange, ProposalChange } from '@/features/flow-editor/model/builderWords';

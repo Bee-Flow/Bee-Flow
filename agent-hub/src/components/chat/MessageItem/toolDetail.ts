@@ -10,12 +10,12 @@ import { isPlainObject } from './stepText';
  * has a `query`, a fetch a `url`, a file tool a `path`: one of these says what
  * the call was about; `limit: 10` does not.
  */
-export const DETAIL_KEYS = [
+const DETAIL_KEYS = [
     'query', 'q', 'search', 'url', 'path', 'file', 'filename', 'file_path', 'title', 'subject',
     'name', 'to', 'question', 'prompt', 'text', 'command', 'code', 'sql', 'expression', 'task',
 ];
 
-export const DETAIL_MAX = 90;
+const DETAIL_MAX = 90;
 
 /** The one argument that says what the call was about, cut to a line; `pick` reads a value as text or null. */
 export function detailOfWith(args: unknown, pick: (v: unknown) => string | null): string {

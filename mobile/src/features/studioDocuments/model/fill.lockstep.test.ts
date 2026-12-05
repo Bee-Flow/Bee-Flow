@@ -17,13 +17,14 @@ import type { ProjectPeople } from '../api/templateFill';
 
 type Fn = (...args: never[]) => unknown;
 const noop = () => undefined;
-const webTeam = loadWebModule<{ teamOf: Fn; isOpenRequest: Fn }>('api/templateFillTeamApi.ts', { apiJson: noop });
+const webTeam = loadWebModule<{ teamOf: Fn; isOpenRequest: Fn; fieldOf: Fn }>('api/templateFillShape.ts');
 const webApi = loadWebModule<{ fillDocumentOf: Fn; progressOf: Fn }>('api/templateFillApi.ts', {
     apiJson: noop,
     downloadFilledDocument: noop,
     filingApi: {},
     fillTeamApi: {},
     teamOf: webTeam.teamOf,
+    fieldOf: webTeam.fieldOf,
 });
 const webModel = loadWebModule<{ wireValue: Fn; localProgress: Fn; calculatedValue: Fn }>('components/chat/MessageItem/templateFillModel.ts');
 const webPeople = loadWebModule<{ colleaguesOf: Fn; nameFor: Fn; fieldHints: Fn; askedOfMe: Fn; guideStep: Fn }>('components/documents/fill/projectFillModel.ts', {

@@ -9,7 +9,7 @@ import { plainTerm } from './plainWords';
 import type { PlainTranslator, StepLabels } from './plainWords';
 
 export { describeBinding, fieldPathLabel, plainTerm, stepLabelsOf } from './plainWords';
-export type { PlainTerm, StepLabels } from './plainWords';
+export type { StepLabels } from './plainWords';
 
 /**
  * Text the server wrote for the model (a refusal, a fix hint) as the panel

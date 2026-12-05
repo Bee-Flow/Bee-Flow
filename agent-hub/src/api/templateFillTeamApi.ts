@@ -15,7 +15,7 @@
 import { apiJson } from './typedRequest';
 import { teamOf, type FillTeam } from './templateFillShape';
 
-export { NO_TEAM, isOpenRequest, teamOf } from './templateFillShape';
+export { NO_TEAM, isOpenRequest } from './templateFillShape';
 export type { FieldNote, FilledBy, FillFinding, FillTeam, ValueRequest } from './templateFillShape';
 
 /** What people do together on a form besides filling in; a test hands in its own. */
