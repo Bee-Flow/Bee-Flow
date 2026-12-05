@@ -55,10 +55,6 @@ const NL_TRANSLATIONS = Object.freeze({
 
 /** @type {Readonly<Record<string, { was: string[], now: string }>>} */
 const NL_REWORDED = Object.freeze({
-    'appearance.look_editor_set_the_look_that_everyone_in_your': {
-        was: ['Stel het uiterlijk in dat iedereen in je organisatie standaard ziet. Wijzigingen verschijnen direct in het voorbeeld rechts.'],
-        now: 'Stel het uiterlijk in dat iedereen op deze server standaard ziet. Wijzigingen verschijnen direct in het voorbeeld rechts.',
-    },
     'integ.global_defaults_default_integrations_for_new': {
         was: ['Standaardintegraties voor nieuwe organisaties. Wijzigingen hier hebben geen invloed op bestaande organisaties.'],
         now: 'Nieuwe organisaties starten met een kopie hiervan. Een organisatie zonder eigen lijst volgt deze direct, ook bestaande.',
