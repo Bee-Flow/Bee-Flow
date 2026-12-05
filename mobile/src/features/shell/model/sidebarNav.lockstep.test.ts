@@ -3,7 +3,7 @@
  *
  * agent-hub/src/components/shell/sidebar/SidebarChrome.tsx draws New chat and
  * Search (SidebarActions); sidebar/sidebarNav.tsx builds the places
- * (`buildPlaces`: Agents, Cowork, Documents, Projects, Tasks, Meetings). The drawer's spec has
+ * (`buildPlaces`: Agents, Cowork, Documents, Projects). The drawer's spec has
  * the same rows in the same order with the same keys and glyphs (model/nav.ts).
  * The files are read as TEXT.
  *
@@ -55,7 +55,7 @@ describe('the web sidebar is readable at all', () => {
     it('found both lists', () => {
         expect(core.length).toBe(2);
         expect(actions.indexOf('<PenLine ')).toBeLessThan(actions.indexOf('<Search '));
-        expect(secondary.length).toBe(6);
+        expect(secondary.length).toBe(4);
     });
 });
 
