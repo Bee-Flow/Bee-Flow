@@ -55,7 +55,7 @@ function accountLabel(t: TranslateFn, row: Extract<Spot, { menu: 'account' }>['r
 }
 
 /** The name of what to click, from the same keys the menu reads. */
-export function spotLabel(t: TranslateFn, spot: Spot, access: HelpAccess): string {
+function spotLabel(t: TranslateFn, spot: Spot, access: HelpAccess): string {
     switch (spot.menu) {
         case 'sidebar': return sidebarLabel(t, spot.row, access);
         case 'more': return moreLabel(t, spot.row, access);
@@ -68,7 +68,7 @@ export function spotLabel(t: TranslateFn, spot: Spot, access: HelpAccess): strin
 }
 
 /** What to do with it, in a sentence that says where it is. */
-export function spotCaption(t: TranslateFn, spot: Spot, access: HelpAccess): string {
+function spotCaption(t: TranslateFn, spot: Spot, access: HelpAccess): string {
     const name = spotLabel(t, spot, access);
     switch (spot.menu) {
         case 'sidebar':
