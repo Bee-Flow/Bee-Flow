@@ -14,7 +14,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { File } from 'expo-file-system';
 
 import { authHeaders, errorFromResponse } from './client';
-import { safeFileName, writeBody } from './downloadFile';
+import { safeFileName, writeBodyAtomically } from './downloadFile';
 import { apiUrl } from './server';
 import { sessionCacheDir } from './sessionCache';
 
@@ -55,15 +55,6 @@ export async function fetchPdfPreview(storageKey: string, fileName: string, sign
     if (res.status === 503 || res.status === 415) return { kind: 'unavailable' };
     if (!res.ok) throw await errorFromResponse(path, res);
 
-    const part = new File(dir, `${name}.part`);
-    part.create({ overwrite: true, intermediates: true });
-    try {
-        await writeBody(part, res);
-    } catch (err) {
-        if (part.exists) part.delete();
-        throw err;
-    }
-    if (target.exists) target.delete();
-    part.moveSync(target);
+    await writeBodyAtomically(dir, name, target, res);
     return { kind: 'ready', uri: target.uri };
 }
