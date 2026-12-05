@@ -89,7 +89,7 @@ describe('HelpPage', () => {
         render(withQueryClient(page()));
         expect(screen.getByRole('heading', { name: 'Help' })).toBeInTheDocument();
         for (const part of ['chat', 'search', 'agents', 'cowork', 'documents', 'approvals']) expect(screen.getByTestId(`help-guide-${part}`), part).toBeInTheDocument();
-        expect(screen.getByTestId('help-guide-docs')).toHaveAttribute('href', 'https://docs.beeflow.ai');
+        expect(screen.getByTestId('help-guide-docs')).toHaveAttribute('href', 'https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs');
     });
 
     it('leaves out the parts this person does not have', async () => {

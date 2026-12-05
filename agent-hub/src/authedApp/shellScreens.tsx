@@ -100,7 +100,7 @@ export function ServerUnavailableScreen({ useOrgBrand, orgLogo, bootstrapDiagnos
                             {t('app.bootstrap_show_remediation', 'How to fix this')}
                         </summary>
                         <p className="[margin-top:10px] [margin-bottom:8px]">
-                            {bootstrapDiagnostics.lastError.remediation || t('app.bootstrap_no_remediation', 'See docs.beeflow.ai/connector/troubleshooting for diagnostic commands.')}
+                            {bootstrapDiagnostics.lastError.remediation || t('app.bootstrap_no_remediation', 'See github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/connector/troubleshooting.md for diagnostic commands.')}
                         </p>
                         {bootstrapDiagnostics.lastError.nextRetryAt && (
                             <p className="[margin:0] [font-size:12px] [opacity:0.7]">

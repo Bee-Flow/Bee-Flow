@@ -1,8 +1,8 @@
 # Bee Flow — Documentation
 
-Source for [docs.beeflow.ai](https://docs.beeflow.ai) — published via GitHub
-Pages (custom domain set in `static/CNAME`; site URL and base path in
-`docusaurus.config.ts`).
+Source of the Bee Flow documentation. The site is no longer published: read
+the pages on GitHub under [`docs/docs/`](docs/), or build them locally (below).
+Site URL and base path are in `docusaurus.config.ts`.
 
 Built with [Docusaurus 3](https://docusaurus.io/) — React-based, MDX-powered.
 
@@ -49,7 +49,6 @@ src/
 └── remark/screenshots.mjs   Folder-as-screenshot resolver
 
 static/
-├── CNAME             Custom domain (docs.beeflow.ai)
 ├── cms/              Sveltia CMS admin (Decap-compatible config)
 └── img/              Logo
 docusaurus.config.ts  Site config

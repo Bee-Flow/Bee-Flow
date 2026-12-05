@@ -12,7 +12,7 @@ import { useTranslation } from '@/core/i18n';
 import { useTheme } from '@/core/theme/ThemeProvider';
 import { Group, Icon, SettingRow } from '@/shared/ui';
 
-const DOCS_URL = 'https://docs.beeflow.ai/';
+const DOCS_URL = 'https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs';
 
 export function SelfHelpGroup() {
     const t = useTranslation();

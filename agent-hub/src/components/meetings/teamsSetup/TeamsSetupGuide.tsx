@@ -8,7 +8,7 @@ import { FOCUS_RING, TEXT_MD, cx } from '@/ui/cx';
 import { purposeText, roleText } from './checkText';
 import type { PermissionRow, TeamsRequirements } from './types';
 
-const TEAMS_SETUP_DOCS_URL = 'https://docs.beeflow.ai/integrations/teams-meeting-notes';
+const TEAMS_SETUP_DOCS_URL = 'https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/integrations/teams-meeting-notes.md';
 
 /** The window the members overview and organisation-wide import ask for; the same key shares their cache. */
 const OVERVIEW_DAYS = 7;

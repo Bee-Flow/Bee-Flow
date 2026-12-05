@@ -3,7 +3,7 @@ import useMeetingsOpen from '@/authedApp/useMeetingsOpen';
 import useProjectsAvailable from '@/hooks/useProjectsAvailable';
 import { useTranslation } from '@/hooks/useTranslation';
 
-const DOCS_URL = 'https://docs.beeflow.ai';
+const DOCS_URL = 'https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs';
 
 /**
  * What each main part of Bee Flow is for and where to find it, in one or two sentences each. Only the parts this
