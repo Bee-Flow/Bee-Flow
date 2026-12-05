@@ -22,7 +22,7 @@ import {
 export { autoRecordingHint, durationPhrase, recordReasonHint, toggleStateLabel } from '../mirror/upcomingMeta';
 export type { MetaSegment } from '../mirror/upcomingMeta';
 
-/** A calendar meeting as the rows hand it over: any shape, read defensively. */
+/** A calendar meeting as the rows hand it over, in whatever shape, read defensively. */
 const asMeeting = (m: unknown) => m as UpcomingMeeting | null | undefined;
 
 /** How many people, or null when the calendar does not say. */

@@ -922,6 +922,12 @@
             "why": "How long to wait before asking for a rendition of a file again (half a second, growing, never above three seconds): the file panel's polling and the phone's file preview wait the same."
         },
         {
+            "source": "agent-hub/src/api/templateFillShape.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillShape.ts",
+            "transform": "none",
+            "why": "The fields of a template's fill-in form and what is shown next to its values (requests to colleagues, who filled in what, notes, the final check), read from the routes' answers: api/fillReaders.ts reads the document and the progress with the web's own readers."
+        },
+        {
             "source": "agent-hub/src/components/chat/MessageItem/templateFillModel.ts",
             "target": "mobile/src/features/studioDocuments/mirror/templateFillModel.ts",
             "transform": "none",

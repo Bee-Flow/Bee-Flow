@@ -29,6 +29,8 @@ const FILE_BUILDERS = new Set(['create_presentation', 'create_word_document', 'c
 const CROP = 'crop_image';
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A picture row of the message: an object; its fields are read one by one where they are used. */
+const isImage = (v: unknown): v is GeneratedImage => isObject(v);
 
 /** A card of a presentation or a Word document: the kinds of file an image is placed in. */
 function holdsImages(file: unknown): boolean {
@@ -102,7 +104,7 @@ function addCropSources(images: GeneratedImage[], used: boolean[], crops: Array<
 }
 
 export function splitImagesUsedInFiles(msg: TurnMessage): ImageSplit {
-    const images = (Array.isArray(msg.images) ? msg.images : []).filter(isObject) as unknown as GeneratedImage[];
+    const images = (Array.isArray(msg.images) ? msg.images : []).filter(isImage);
     const files = Array.isArray(msg.files) ? msg.files : [];
     if (images.length === 0 || !files.some(holdsImages)) return { shown: images, used: [] };
     const builds = historyOf(msg).filter((e) => typeof e.name === 'string' && FILE_BUILDERS.has(e.name) && isObject(e.args));
