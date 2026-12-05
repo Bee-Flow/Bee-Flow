@@ -113,6 +113,8 @@ No request schema.
 | `chatSignalsNotice` | string |  | max length 120 |
 | `chatSignalsOptOut` | boolean |  |  |
 | `incognito` | boolean |  |  |
+| `askFormUi` | boolean |  |  |
+| `formAnswers` | any |  |  |
 
 ### `GET /agents/:id/conversations`
 

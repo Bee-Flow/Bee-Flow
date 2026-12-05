@@ -101,6 +101,18 @@ export interface TurnRequestInput {
     createImage?: boolean;
     /** The user message an edit or a retry sends again: what it was first sent with (a file selection) goes again. */
     resent?: ChatMessage | null;
+    /** This chat draws `ask_user` cards (options.askForms). */
+    askFormUi?: boolean;
+    /** The answers of an `ask_user` card this message carries (components/chat/askForm). */
+    formAnswers?: Record<string, unknown> | null;
+}
+
+/** The ask_user fields of a turn body (server core/conversation/askForm.mts). */
+function askFormFields(input: TurnRequestInput): Record<string, unknown> {
+    return {
+        ...(input.askFormUi ? { askFormUi: true } : {}),
+        ...(input.formAnswers ? { formAnswers: input.formAnswers } : {}),
+    };
 }
 
 export interface TurnRequest {
@@ -173,6 +185,7 @@ function directPayload(input: TurnRequestInput, reasoningEffort: string | null):
         ...(Array.isArray(activeSkillIds) && activeSkillIds.length > 0 ? { activeSkillIds } : {}),
         ...(reasoningEffort ? { reasoningEffort } : {}),
         ...(incognito ? incognitoFields(incognito, true) : {}),
+        ...askFormFields(input),
     };
 }
 
@@ -236,6 +249,7 @@ function agentPayload(input: TurnRequestInput, reasoningEffort: string | null): 
         ...(reasoningEffort ? { reasoningEffort } : {}),
         ...(testChat ? testChatFields(testChat) : {}),
         ...(incognito ? incognitoFields(incognito, false) : {}),
+        ...askFormFields(input),
     };
 }
 

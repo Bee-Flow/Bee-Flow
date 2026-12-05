@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeFakeApi } from '@/components/projects/workspace/workspaceTestApi';
@@ -84,17 +84,46 @@ describe('HelpPage', () => {
         expect(await screen.findByText('Bee Flow support')).toBeInTheDocument();
     });
 
-    it('explains the main parts under a Help heading, with a link to the documentation', async () => {
+    it('offers step-by-step guides under a Help heading, without a link to a documentation site', async () => {
         serve('IT desk');
         render(withQueryClient(page()));
         expect(screen.getByRole('heading', { name: 'Help' })).toBeInTheDocument();
-        for (const part of ['chat', 'search', 'agents', 'cowork', 'documents', 'approvals']) expect(screen.getByTestId(`help-guide-${part}`), part).toBeInTheDocument();
-        expect(screen.getByTestId('help-guide-docs')).toHaveAttribute('href', 'https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs');
+        for (const id of ['chat', 'files', 'search', 'agents', 'cowork', 'documents', 'account', 'memory', 'connections']) {
+            expect(screen.getByTestId(`help-topic-${id}`), id).toBeInTheDocument();
+        }
+        expect(within(screen.getByTestId('help-guide')).queryByRole('link')).toBeNull();
     });
 
-    it('leaves out the parts this person does not have', async () => {
+    it('leaves out the guides about what this person does not have', async () => {
         serve('IT desk');
         render(withQueryClient(page()));
-        for (const part of ['projects', 'tasks', 'meetings']) expect(screen.queryByTestId(`help-guide-${part}`), part).toBeNull();
+        for (const id of ['projects', 'tasks', 'meetings', 'approvals', 'studio', 'admin', 'own_agent']) {
+            expect(screen.queryByTestId(`help-topic-${id}`), id).toBeNull();
+        }
+    });
+
+    it('opens a guide on the picture of the menu with the row to click marked, then the steps', async () => {
+        serve('IT desk');
+        const user = userEvent.setup();
+        render(withQueryClient(page()));
+        await user.click(screen.getByTestId('help-topic-open-documents'));
+        const body = screen.getByTestId('help-topic-body-documents');
+        expect(within(body).getByText('In the menu, click Documents.')).toBeInTheDocument();
+        const frame = within(body).getByTestId('help-picture-frame');
+        expect(frame.querySelector('[data-help-target]')).toBe(within(frame).getByTestId('nav-documents'));
+        expect(frame.querySelector('[data-tour]')).toBeNull();
+        expect(within(body).getByText('Click New.')).toBeInTheDocument();
+    });
+
+    it('finds a guide by a word in its steps', async () => {
+        serve('IT desk');
+        const user = userEvent.setup();
+        render(withQueryClient(page()));
+        await user.type(screen.getByTestId('help-search'), 'password');
+        expect(screen.getByTestId('help-topic-account')).toBeInTheDocument();
+        expect(screen.queryByTestId('help-topic-chat')).toBeNull();
+        await user.clear(screen.getByTestId('help-search'));
+        await user.type(screen.getByTestId('help-search'), 'xyzzy');
+        expect(screen.getByTestId('help-none')).toBeInTheDocument();
     });
 });

@@ -170,6 +170,7 @@ async function runSetupPhases(turn, body) {
         req, send, userId, conversationId, resolvedTier: turn.resolvedTier, attachments, history, disabledMedia,
         webSearchEnabled, disableSearchOnUpload: turn.disableSearchOnUpload, message, notebookspaceContent,
         activeSkillIds, userOrgForTiers: turn.userOrgForTiers, incognito: turn.incognito, createImage, browseWebEnabled,
+        askFormUi: turn.askFormUi,
     }));
     turn.filesOnDemand = filesOnDemandFor(turn);
 

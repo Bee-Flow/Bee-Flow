@@ -28,6 +28,20 @@ const STUDIO_WRITE_TOOLS = new Set(['create_presentation']);
  * }} SideChannelResult
  */
 
+
+/**
+ * ask_user: the card for the person, once a turn; the loop then stops for their answer (core/conversation/askForm.mts).
+ * @param {import('../toolRoundExecutor').ToolRoundContext} rc
+ * @param {import('../toolRoundExecutor').ToolRoundContext['onEvent']} onEvent
+ * @param {unknown} finalToolResult
+ */
+function emitAskForm(rc, onEvent, finalToolResult) {
+    const askForm = require('../../conversation/askForm.mts').askFormOf(finalToolResult);
+    if (!askForm || rc.messageMetadata?._askForm) return;
+    if (rc.messageMetadata) rc.messageMetadata._askForm = askForm;
+    onEvent('ask_form', { form: askForm });
+}
+
 /**
  * Emit and record every side channel `finalToolResult` carries. Mutates a kb_sources result.
  * @param {import('../toolRoundExecutor').ToolRoundContext} rc
@@ -39,6 +53,7 @@ function emitSideChannels(rc, deps, { toolName, finalToolResult }) {
         onEvent, conversation, _emailDrafts, _calendarDrafts, _linkedInDrafts, _mapEmbeds,
         _audioFiles, _generatedFiles, _kbSources, _seenChunkIds,
     } = rc;
+    emitAskForm(rc, onEvent, finalToolResult);
     // A tool that WROTE a Studio document (a presentation kept in the
     // library): same event as direct chat, so open Documents lists and
     // editors refresh. Only on a real document id, never on a plain

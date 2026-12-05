@@ -6,6 +6,7 @@
 /** @typedef {import('./chatStream/turnState').AgentRow} AgentRow */
 /** @typedef {import('./chatStream/roundRequest').ProviderConfig} ProviderConfig */
 // @typecheck
+
 /**
  * Streaming agent chat — attachment intake.
  *
@@ -23,6 +24,12 @@ const { withPhase } = require('./phaseEvents');
 const { processAttachments } = require('./attachmentProcessor');
 const log = require('../../telemetry/log');
 const { phaseDetail, auditContext, reportBlockedAttachment, auditScanSummaries, mergeScanSummaries, showRawPayload } = require('./attachmentTurnSteps');
+
+/** `{ formAnswers }` for the user row when the message answered an ask_user card, else `{}` (core/conversation/askForm.mts). */
+function formAnswersField(raw) {
+    const formAnswers = require('../conversation/askForm.mts').sanitizeFormAnswers(raw);
+    return formAnswers ? { formAnswers } : {};
+}
 
 async function appendUserTurn({ messageMetadata, userMessage, userId, messages, durableMessages, persistedByLive }) {
     // The current user turn, as two objects: `userSave` is what gets persisted,
@@ -103,12 +110,10 @@ async function appendUserTurn({ messageMetadata, userMessage, userId, messages, 
         }
 
         // Include id and parentId for persistence
-        const userMsg = {
-            id: messageMetadata.messageId,
-            role: 'user',
-            content: userMessage,
-            parentId: messageMetadata.parentId || null
-        };
+        const userMsg = /** @type {ChatMessage} */ ({
+            id: messageMetadata.messageId, role: 'user', content: userMessage, parentId: messageMetadata.parentId || null,
+            ...formAnswersField(messageMetadata.formAnswers), // an ask_user card's answers, drawn by the chat
+        });
         // SHARED BY REFERENCE, deliberately: processAttachments() →
         // persistExtractionOntoSidecar() writes extractedText/extractionKey onto
         // these exact record objects via persistedByLive. Cloning the array here

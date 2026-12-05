@@ -11,6 +11,7 @@ import { useMorePins } from './sidebar/useMorePins';
 import { useTheme } from '../appearance/ThemeContext';
 import { useWorkCounts } from '../cowork/workCounts';
 import { usePinnedPlaces } from './sidebar/usePinnedPlaces';
+import { placeGates } from './sidebar/sidebarNav';
 import { useAdminTabAccess } from '../admin/dashboard/useAdminTabAccess';
 import type { ResolvedSidebarProps } from './Sidebar.types';
 
@@ -48,7 +49,9 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // Projects as a place: the projects licence, the person's feature flag not
     // off, and not the person's own Simple Mode (removed in a later round;
     // until then it keeps meaning what it meant).
-    const showProjects = !simpleMode && access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
+    const { showProjects, showMeetings } = placeGates({
+        simpleMode, hasLicenseFeature: access.hasLicenseFeature, projectsFlag: p.user?.featureFlags?.projects, meetingsRight: access.more.meetings,
+    });
     // Pinned projects (the person's own pins, read only where Projects is a
     // place) and favourite agents: the top of the Pinned section.
     const pinned = usePinnedPlaces({ t, projects: p.projects, favorites: p.favorites, agents: p.agents, showProjects });
@@ -69,7 +72,7 @@ export function useSidebarState(p: ResolvedSidebarProps) {
         more,
         pathname,
         showProjects,
-        showMeetings: access.more.meetings && !simpleMode,
+        showMeetings,
         // The person's own Simple Mode (until it is removed) hides Projects
         // (and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).

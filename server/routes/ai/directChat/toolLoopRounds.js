@@ -187,7 +187,7 @@ async function runPrecheckLoop(turn, loop, persistInterruptedTurn) {
         // If the AI proposed a webpage plan this round, halt the tool loop so
         // the user can approve before any work happens. The streamed final
         // response still runs so the chat shows the "review the plan" message.
-        if (turn.webpagePlanProposedThisTurn) break;
+        if (turn.webpagePlanProposedThisTurn || turn.askForm) break;
     }
     return true;
 }
@@ -308,11 +308,15 @@ async function kickstartWrapUp(turn, loop, toolRound, followStreamCallback) {
  * @param {ToolLoop} loop
  * @param {number} toolRound
  * @param {ReturnType<typeof import('../../../usecases/ai/directChat/streamCallbacks').createStreamCallbacks>['follow']} followStreamCallback
+ * @param {{ withoutTools?: boolean }} [opts] withoutTools: the closing line after an ask_user card, no tool may be called
  */
-async function streamFollowUp(turn, loop, toolRound, followStreamCallback) {
+async function streamFollowUp(turn, loop, toolRound, followStreamCallback, { withoutTools = false } = {}) {
     closeVisibleRound(turn);
     turn.streamToolCalls = [];
-    const { guard: followGuard, options: followStreamOptions } = guardedFollowOptions(turn, loop, `follow-up round=${toolRound}`);
+    const { guard: followGuard, options: guarded } = guardedFollowOptions(turn, loop, `follow-up round=${toolRound}`);
+    // Without tools: still defined (a history with tool calls needs them), none may be called (closingRound.mts).
+    const followStreamOptions = withoutTools ? { ...guarded, toolChoice: guarded.tools ? /** @type {const} */ ('none') : undefined } : guarded;
+    if (withoutTools) turn.muteAssistantText = false;
     log.info(`[DirectChat pipeline] follow-up stream round=${toolRound} active=${turn.activatedSessionSkillIds.length} completed=${turn.completedSessionSkillIds.length}/${turn.sessionSkills.length} toolChoice=${followGuard.mode} mute=${followGuard.mute} roundsInStep=${turn.roundsInCurrentStep}`);
     try {
         await streamRound(turn, followStreamOptions, followStreamCallback);
@@ -365,6 +369,8 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback) {
         // let the next streamed text come out (the AI's summary alongside the
         // plan card). No further file edits run this turn.
         if (turn.webpagePlanProposedThisTurn) break;
+        // ask_user: one closing round without tools (a short line above the card), then the person answers.
+        if (turn.askForm) { await streamFollowUp(turn, loop, toolRound, followStreamCallback, { withoutTools: true }); turn.streamToolCalls = []; break; }
         await streamFollowUp(turn, loop, toolRound, followStreamCallback);
     }
     // The rounds are used up while a tool is still asked for: one closing round without tools (closingRound.mts).

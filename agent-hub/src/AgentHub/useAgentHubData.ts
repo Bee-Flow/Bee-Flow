@@ -88,7 +88,7 @@ const useAgentHubData = ({
     const getMemoryLock = useCallback(() => memoryLockOf(user), [user]);
 
     // Chat engine hook — owns messages, isLoading, sendMessage, stopGenerating
-    const { messages, setMessages, isLoading, sendMessage, stopGenerating, detachTurn, retryMessage, editAndRegenerate } = useChatEngine({
+    const { messages, setMessages, isLoading, sendMessage, stopGenerating, detachTurn, retryMessage, editAndRegenerate, answerForm } = useChatEngine({
         selectedAgent,
         currentConversation: directChatMode ? currentDirectConversation : currentConversation,
         onConversationCreated: useCallback((conversationId) => {
@@ -223,6 +223,8 @@ const useAgentHubData = ({
         getChatSignalsPayload,
         getMemoryLock,
         incognito: incognitoSession,
+        // The hub's chats draw the AI's ask_user cards and send their answers (components/chat/askForm).
+        askForms: true,
     });
 
     // Incognito ends when the chat stops being the active one: see
@@ -294,7 +296,7 @@ const useAgentHubData = ({
 
     return {
         // `setMessages` is the replacing setter: whoever replaces the conversation ends incognito.
-        messages, setMessages: replaceMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate,
+        messages, setMessages: replaceMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate, answerForm,
         incognito: !!incognitoSession, setIncognito, leaveIncognito,
         turnConversation, chatSignals,
         conversationStarted, handleVoiceTurnComplete,
