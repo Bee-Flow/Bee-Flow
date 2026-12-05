@@ -1,5 +1,5 @@
 /**
- * A task's runs held to the web's: agent-hub components/cowork/task/coworkTaskModel.ts (runStatus, runLine, runReason,
+ * A task's runs held to the web's: agent-hub components/cowork/task/coworkRunModel.ts (runStatus, runLine, runReason,
  * runMarkdown, runFailed), run beside the port on runs read through the phone's reader.
  */
 
@@ -12,7 +12,7 @@ import { readRuns } from '../api/readers';
 type T = (key: string, fallback: string, params?: Record<string, unknown>) => string;
 const t: T = (_k, en, params) => en.replace(/\{(\w+)\}/g, (m, k: string) => (params && k in params ? String(params[k]) : m));
 
-const web = loadWebModule<Record<string, (...args: unknown[]) => unknown>>('components/cowork/task/coworkTaskModel.ts', { parseJsonText });
+const web = loadWebModule<Record<string, (...args: unknown[]) => unknown>>('components/cowork/task/coworkRunModel.ts', { parseJsonText });
 
 const run = (over: Record<string, unknown>) => ({
     id: 'r', status: 'success', result: null, error: null, startedAt: '2026-12-01T08:00:00.000Z', finishedAt: null, createdAt: null,

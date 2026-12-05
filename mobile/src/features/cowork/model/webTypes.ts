@@ -4,10 +4,14 @@
  */
 
 import type { PlanTried } from './planTypes';
+import type { CoworkRun as PhoneRun } from './types';
 
 export type { CoworkSchedule as CoworkItem } from './types';
 export type { CoworkPlanJob as PlanJob } from './types';
 export type { CoworkPayload } from './schedule';
+
+/** A run as the web reads it: the phone's own, with the status the server always sends (runs.ts fills a missing one). */
+export type CoworkRun = Omit<PhoneRun, 'status'> & { status: string };
 export type { PlanEffect, PlanPermissions, PlanState, PlanStepKind, PlanTried, PlanTrySummary, PlanWiringNote } from './planTypes';
 
 export type WhenPresetId = 'now' | 'in_1h' | 'tonight' | 'tomorrow' | 'next_week' | 'custom';

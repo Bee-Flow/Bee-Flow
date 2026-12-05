@@ -767,6 +767,58 @@
             "why": "The one status word of a task (Done, Failed, Needs you, On, Running, Paused, ...) and how it is decided from the item and the cards that wait for its owner: the web's rows and headers and the phone's read one function; model/taskStatus.ts adapts the phone's positional arguments and taskStatus.lockstep.test.ts still runs the fixtures."
         },
         {
+            "source": "agent-hub/src/components/cowork/task/coworkRunModel.ts",
+            "target": "mobile/src/features/cowork/mirror/coworkRunModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../../hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "@/api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./cowork.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "../../api/coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "./coworkPlan.types",
+                    "@/features/cowork/model/webTypes"
+                ],
+                [
+                    "@/api/coworkState",
+                    "./coworkState"
+                ],
+                [
+                    "@shared/expr/path.mjs",
+                    "@/shared/expr"
+                ],
+                [
+                    "../coworkTaskStatus",
+                    "./coworkTaskStatus"
+                ]
+            ],
+            "why": "One run of a task in its owner's words (status word, its row's plain line, why it went that way, its result as Markdown): the task page and the phone's run history say the same; model/runs.ts reads it and runs.lockstep.test.ts runs both."
+        },
+        {
             "source": "agent-hub/src/api/coworkState.ts",
             "target": "mobile/src/features/cowork/mirror/coworkState.ts",
             "transform": "none",
