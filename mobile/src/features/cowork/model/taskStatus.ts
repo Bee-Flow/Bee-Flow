@@ -1,6 +1,6 @@
 /**
- * The one status word of a task, everywhere the phone shows it: the port of the web's
- * `components/cowork/coworkTaskStatus.ts` (pinned by taskStatus.lockstep.test.ts), with the cards of "Needs you"
+ * The one status word of a task, everywhere the phone shows it: the web's own
+ * `components/cowork/coworkTaskStatus.ts` (generated into ../mirror, run by taskStatus.lockstep.test.ts), with the cards of "Needs you"
  * reduced to what the status reads of them (`statusCardOf`, the kind of the web's `needCards`).
  *
  * Also why a task is off, as one sentence, and whether Pause/Resume applies (the web's `switchedOff` moment and
@@ -10,26 +10,16 @@
 
 import type { TranslateFn } from '@/core/i18n';
 
-import { endedByOwner, isMaking, isRunning, oneOffRan, startsByItself, waitingForFirstRun, waitsForSteps } from './taskState';
+import type { NeedCardData, NeedCardKind } from './needCards';
+import { oneOffRan } from './taskState';
 import type { CoworkNeed, CoworkSchedule } from './types';
+import { isLiveStatus, pausedByOwner, taskStatus as taskStatusOf, type TaskStatus, type TaskWork } from '../mirror/coworkTaskStatus';
 
-export type TaskWork = 'making' | 'changing' | 'testing' | 'stopping';
-export type TaskStatus = 'done' | 'failed' | 'needs' | 'scheduled' | 'starting' | 'running' | TaskWork | 'paused' | 'nothing' | 'stopped';
+export type { TaskStatus, TaskWork } from '../mirror/coworkTaskStatus';
+export { isLiveStatus, pausedByOwner, taskStatusLabel } from '../mirror/coworkTaskStatus';
+export { BLOCKS, type NeedCardKind } from './needCards';
 
-/** The web's card kinds (coworkNeedsModel.ts NeedCardKind). */
-export type NeedCardKind = 'check' | 'first_test' | 'fix' | 'setup' | 'repair' | 'change' | 'sign_in' | 'send' | 'review' | 'hand_off' | 'invitation';
-
-/** Which status a card gives its task: a problem (Failed) or a question (Needs you). */
-export const BLOCKS: Readonly<Record<NeedCardKind, 'failed' | 'needs'>> = {
-    fix: 'failed', repair: 'failed', sign_in: 'failed',
-    change: 'needs', check: 'needs', first_test: 'needs', setup: 'needs', send: 'needs', review: 'needs', hand_off: 'needs', invitation: 'needs',
-};
-
-export interface StatusCard {
-    itemId: string;
-    kind: NeedCardKind;
-    connection?: { canResume: boolean } | null;
-}
+export type StatusCard = NeedCardData;
 
 /** A plan that waits: steps that are gone, cannot run or failed their test are a fix; otherwise they wait to be checked. */
 function planKind(need: CoworkNeed): NeedCardKind {
@@ -52,93 +42,12 @@ export function statusCardOf(need: CoworkNeed): StatusCard {
     return { ...base, kind: KIND_OF[need.kind] ?? planKind(need) };
 }
 
-const LIVE: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['starting', 'running', 'making', 'changing', 'testing', 'stopping']);
-export const isLiveStatus = (status: TaskStatus): boolean => LIVE.has(status);
-
-const FAILED_RUN = new Set(['error', 'failed', 'needs_reauth', 'incomplete', 'timeout', 'cancelled']);
-const WAITING_RUN = new Set(['needs_review', 'waiting', 'awaiting_approval']);
-const WAITING_OFF = new Set(['review', 'choose_time', 'budget']);
-const STOPPED_OFF = new Set(['sign_in']);
-
-function blockOf(itemId: string, cards: readonly StatusCard[]): 'failed' | 'needs' | 'paused' | null {
-    let found: 'failed' | 'needs' | 'paused' | null = null;
-    for (const card of cards) {
-        if (card.itemId !== itemId) continue;
-        if (card.kind === 'sign_in' && card.connection?.canResume) {
-            found ??= 'paused';
-            continue;
-        }
-        if (BLOCKS[card.kind] === 'failed') return 'failed';
-        found = 'needs';
-    }
-    return found;
-}
-
-/** Its owner switched it off. An older server does not say who did: then it counts where it would start by itself. */
-export function pausedByOwner(item: CoworkSchedule): boolean {
-    if (item.isActive !== false) return false;
-    return item.inactiveReason ? item.inactiveReason === 'owner' : startsByItself(item);
-}
-
-function startToCome(item: CoworkSchedule): boolean {
-    return item.isActive !== false && !!item.nextRunAt && Date.parse(item.nextRunAt) > Date.now();
-}
-
-function fromLastRun(item: CoworkSchedule, outcome: string | null | undefined): TaskStatus {
-    if (waitingForFirstRun(item)) return 'starting';
-    if (item.isActive !== false && (startsByItself(item) || startToCome(item))) return 'scheduled';
-    if (!item.lastRunAt && !item.runCount) return 'scheduled';
-    if (endedByOwner(item.lastStatus)) return 'stopped';
-    if (item.lastStatus === 'success') return outcome === 'nothing_to_do' ? 'nothing' : 'done';
-    return item.inactiveReason === 'ended' ? 'done' : 'scheduled';
-}
-
-const offReason = (item: CoworkSchedule): string => (item.isActive === false ? (item.inactiveReason ?? '') : '');
-
-const asksOwner = (item: CoworkSchedule): boolean =>
-    WAITING_RUN.has(item.lastStatus ?? '') || waitsForSteps(item) || WAITING_OFF.has(offReason(item));
-
-function workOfJob(job: CoworkSchedule['planJob']): TaskWork | null {
-    if (!isMaking(job)) return null;
-    if (job?.kind === 'change') return 'changing';
-    return job?.phase === 'trying' ? 'testing' : 'making';
-}
-
 /**
  * `work` is what this screen knows more than the item says (that it is being stopped); `outcome` how its newest
  * finished run ended (GET /api/cowork/home `outcomes`), so a run with nothing to do reads as such.
  */
 export function taskStatus(item: CoworkSchedule, cards: readonly StatusCard[] = [], work: TaskWork | null = null, outcome: string | null = null): TaskStatus {
-    const doing = work ?? workOfJob(item.planJob);
-    if (doing) return doing;
-    if (isRunning(item)) return 'running';
-    const block = blockOf(item.id, cards);
-    if (block === 'paused' || block === 'failed') return block;
-    if (FAILED_RUN.has(item.lastStatus ?? '') || STOPPED_OFF.has(offReason(item))) return 'failed';
-    if (pausedByOwner(item)) return 'paused';
-    if (block === 'needs' || asksOwner(item)) return 'needs';
-    return fromLastRun(item, outcome);
-}
-
-const WORDS: Readonly<Record<TaskStatus, readonly [string, string]>> = {
-    done: ['cowork_home.status.done', 'Done'],
-    failed: ['cowork_home.status.failed', 'Failed'],
-    needs: ['cowork_home.status.needs', 'Needs you'],
-    scheduled: ['cowork_home_flow.status.on', 'On'],
-    running: ['cowork_home.status.running', 'Running'],
-    starting: ['cowork_task.status.starting', 'Starting'],
-    making: ['cowork_task.status.making', 'Making the steps'],
-    changing: ['cowork_task.status.changing', 'Working on a change'],
-    stopping: ['cowork_task.status.stopping', 'Stopping'],
-    testing: ['cowork_home.status.testing', 'Testing'],
-    paused: ['cowork_home.status.paused', 'Paused'],
-    nothing: ['cowork_home.status.nothing', 'Nothing to do'],
-    stopped: ['cowork_task.status.stopped', 'Stopped'],
-};
-
-export function taskStatusLabel(status: TaskStatus, t: TranslateFn): string {
-    const [key, en] = WORDS[status];
-    return t(key, en);
+    return taskStatusOf(item, cards, { work, outcome });
 }
 
 /** The badge tone of a status. */

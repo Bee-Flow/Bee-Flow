@@ -53,6 +53,13 @@ export interface PlanTrySummary {
     ai: number;
 }
 
+/** One thing Cowork changed in a plan's wiring (step titles). */
+export interface PlanWiringNote {
+    kind: 'waits' | 'reads';
+    step: string;
+    other: string;
+}
+
 export interface PlanTried {
     status: 'running' | 'passed' | 'failed' | 'untried';
     tryId: string | null;
@@ -65,6 +72,8 @@ export interface PlanTried {
     summary: PlanTrySummary | null;
     problems: string[];
     rounds: number;
+    /** What Cowork fixed in the wiring of exactly this plan before it tried it; absent from an older server. */
+    wiringFixed?: PlanWiringNote[];
 }
 
 export interface PlanStepChange {
@@ -89,6 +98,8 @@ export interface PlanState {
     approved: { fingerprint: string; approvedAt: string | null; permissions: PlanPermissions } | null;
     /** The steps on screen are exactly the approved ones. */
     upToDate: boolean;
+    /** Not approved, it cannot run because of its wiring, and Cowork can fix that by itself. */
+    wiringFixable?: boolean;
     stepChanges: PlanStepChange[];
     tried: PlanTried | null;
     /** The steps were made from other instructions than the ones saved now: make them again. */
