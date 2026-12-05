@@ -1,54 +1,18 @@
 /**
- * What the Steps section of a task says, worked out from its plan. Ports of the web's pure plan helpers, pinned by
- * plan.lockstep.test.ts: `coworkPlanModel.ts` (planStatusOf, canApprove, canTry, appLabel, appsByEffect),
- * `task/coworkTaskModel.ts` (inRunOrder, planSteps, stepWord, planMayDo), `coworkOverviewModel.ts` plainStepTitle,
- * `task/coworkTaskSendsModel.ts` recipientWord and `coworkWiringModel.ts` triedLines.
+ * What the Steps section of a task says, worked out from its plan. The web's plan helpers `coworkPlanModel.ts` (planStatusOf,
+ * canApprove, canTry, appLabel, appsByEffect) and `coworkWiringModel.ts` triedLines are generated into ../mirror;
+ * ports pinned by plan.lockstep.test.ts: `task/coworkTaskModel.ts` (inRunOrder, planSteps, stepWord, planMayDo), `coworkOverviewModel.ts` plainStepTitle,
+ * `task/coworkTaskSendsModel.ts` recipientWord.
  */
 
 import type { TranslateFn } from '@/core/i18n';
 
-import type { PlanEffect, PlanPermissions, PlanState, PlanStepKind, PlanTried, PlanTrySummary } from './planTypes';
+import type { PlanEffect, PlanState, PlanStepKind } from './planTypes';
+import { appLabel, appsByEffect } from '../mirror/coworkPlanModel';
 
-export type PlanStatus = 'none' | 'gone' | 'blocked' | 'first' | 'changed' | 'approved';
-
-export function planStatusOf(state: PlanState): PlanStatus {
-    if (!state.automationId) return 'none';
-    if (!state.draft) return 'gone';
-    if (state.draft.findings.length > 0) return state.approved && !state.upToDate ? 'changed' : 'blocked';
-    if (state.upToDate) return 'approved';
-    return state.approved ? 'changed' : 'first';
-}
-
-/** Steps its owner can approve now: nothing blocks them, they are not the approved ones, no test has to pass first. */
-export function canApprove(state: PlanState): boolean {
-    const status = planStatusOf(state);
-    return (status === 'first' || status === 'changed') && (state.draft?.findings.length ?? 0) === 0 && !state.tried?.blocksApproval;
-}
-
-/** Steps that can be tested: there are some and nothing blocks them. */
-export function canTry(state: PlanState): boolean {
-    const status = planStatusOf(state);
-    return (status === 'first' || status === 'changed' || status === 'approved') && (state.draft?.findings.length ?? 0) === 0;
-}
-
-const BUILT_IN_APP = 'bee-flow';
-
-/** An app id as a name: `google-drive` reads "Google drive"; the built-in tools are Bee Flow's own. */
-export function appLabel(app: string): string {
-    if (app === BUILT_IN_APP) return 'Bee Flow';
-    const words = app.replaceAll('-', ' ').replaceAll('_', ' ').trim();
-    return words ? words.charAt(0).toUpperCase() + words.slice(1) : app;
-}
-
-export function appsByEffect(permissions: PlanPermissions | null | undefined): Record<PlanEffect, string[]> {
-    const out: Record<PlanEffect, string[]> = { reads: [], writes: [], sends: [] };
-    for (const grant of permissions?.grants ?? []) {
-        const label = appLabel(grant.app);
-        if (!out[grant.effect].includes(label)) out[grant.effect].push(label);
-    }
-    for (const effect of Object.keys(out) as PlanEffect[]) out[effect].sort((a, b) => a.localeCompare(b));
-    return out;
-}
+export type { PlanStatus } from '../mirror/coworkPlanModel';
+export { appLabel, appsByEffect, canApprove, canTry, planStatusOf } from '../mirror/coworkPlanModel';
+export { triedLines, type TriedLines } from '../mirror/coworkWiringModel';
 
 export function inRunOrder<S extends { id: string }>(steps: readonly S[], runOrder: readonly string[] | undefined): S[] {
     if (!runOrder || runOrder.length === 0) return [...steps];
@@ -158,44 +122,4 @@ export function planMayDo(state: PlanState, t: TranslateFn): MayDo {
     if (permissions?.sends === 'owner') send.push(t('cowork_task.may.to_you', 'A message to you'));
     if (permissions?.sends === 'others') send.push(t('cowork_task.may.to_others', 'Messages to other people'));
     return { read: apps.reads, change: apps.writes, send };
-}
-
-function didWhat(summary: PlanTrySummary | null, t: TranslateFn): string {
-    const parts: string[] = [];
-    for (const read of summary?.reads ?? []) {
-        if (read.items === null) parts.push(t('cowork_wiring.tried.read', "'{step}' read its data", { step: read.title }));
-        else if (read.items === 1) parts.push(t('cowork_wiring.tried.read_one', "'{step}' read 1 item", { step: read.title }));
-        else parts.push(t('cowork_wiring.tried.read_items', "'{step}' read {count} items", { step: read.title, count: read.items }));
-    }
-    const ai = summary?.ai ?? 0;
-    if (ai === 1) parts.push(t('cowork_wiring.tried.ai_one', 'Bee wrote its answer'));
-    else if (ai > 1) parts.push(t('cowork_wiring.tried.ai_many', '{count} AI steps wrote their answers', { count: ai }));
-    return parts.join(', ') || t('cowork_wiring.tried.nothing', 'it ran');
-}
-
-export interface TriedLines {
-    line: string;
-    problems: string[];
-    tone: 'ok' | 'warning' | 'error';
-}
-
-/** What the steps' last test says; null when there is nothing to say. */
-export function triedLines(tried: PlanTried | null | undefined, t: TranslateFn): TriedLines | null {
-    if (!tried) return null;
-    if (tried.status === 'running') return { line: t('cowork_wiring.tried.running', 'A try-out is running.'), problems: [], tone: 'ok' };
-    if (!tried.current) {
-        return tried.required
-            ? { line: t('cowork_wiring.tried.stale', 'The plan changed since its try-out. Try it again before you approve it.'), problems: [], tone: 'warning' }
-            : null;
-    }
-    if (tried.status === 'passed') {
-        const what = didWhat(tried.summary, t);
-        return tried.rounds > 1
-            ? { line: t('cowork_wiring.tried.passed_rounds', 'Tried {count} times until it worked: {what}. Nothing was changed or sent.', { count: tried.rounds, what }), problems: [], tone: 'ok' }
-            : { line: t('cowork_wiring.tried.passed', 'Tried once: {what}. Nothing was changed or sent.', { what }), problems: [], tone: 'ok' };
-    }
-    if (tried.status === 'untried') {
-        return { line: t('cowork_wiring.tried.untried', 'Not tried yet, because it cannot run as it is:'), problems: tried.problems, tone: 'warning' };
-    }
-    return { line: t('cowork_wiring.tried.failed', 'Tried, and it does not work yet. It cannot be approved until a try-out passes:'), problems: tried.problems, tone: 'error' };
 }
