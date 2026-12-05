@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryWrapper } from '@/test/queryWrapper';
-import { useMeetingTagCountsQuery, useTranscriptionsQuery } from './meetingLibrary';
+import { useMeetingTagCountsQuery, useTranscriptionsQuery, useWholeMeetingList } from './meetingLibrary';
 
 const fetchMock = vi.fn();
 
@@ -50,5 +50,25 @@ describe('useTranscriptionsQuery', () => {
         fetchMock.mockResolvedValueOnce(json({ transcriptions: notes(100) })).mockResolvedValue(json({ error: 'boom' }, 500));
         const { result } = renderHook(() => useTranscriptionsQuery(), { wrapper: queryWrapper() });
         await waitFor(() => expect(result.current.isError).toBe(true));
+    });
+});
+
+describe('useWholeMeetingList', () => {
+    it('is every meeting this person may read when one request holds them all', async () => {
+        serve(notes(3));
+        const { result } = renderHook(() => useWholeMeetingList(true), { wrapper: queryWrapper() });
+        await waitFor(() => expect(result.current?.map((note) => note.id)).toEqual(['n1', 'n2', 'n3']));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('is unknown when there are more than one request holds, and reads nothing while it is not asked', async () => {
+        serve(notes(80));
+        const asked = renderHook(() => useWholeMeetingList(true), { wrapper: queryWrapper() });
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(asked.result.current).toBeNull());
+        fetchMock.mockClear();
+        const idle = renderHook(() => useWholeMeetingList(false), { wrapper: queryWrapper() });
+        expect(idle.result.current).toBeNull();
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });

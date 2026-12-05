@@ -178,6 +178,58 @@ test('the places kept in the menu are stored per person, each once; another plac
     assert.deepStrictEqual(touched, []);
 });
 
+test("a person's own menu is stored per person: every item once, a category with its items; an unknown place or kind is refused", async () => {
+    const project = { kind: 'project', id: 'p1', label: 'Launch' };
+    const res = await post({ menuLayout: {
+        top: [{ kind: 'place', id: 'tasks' }, project],
+        pinned: [project, { kind: 'app', id: 'a1', label: 'Hours' }],
+        groups: [{ id: 'g1', label: 'Handy', items: [{ kind: 'place', id: 'tasks' }, { kind: 'form', id: 'f1' }] }],
+    } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(written('menu_layout_user_u1').value, {
+        top: [{ kind: 'place', id: 'tasks' }, project],
+        pinned: [{ kind: 'app', id: 'a1', label: 'Hours' }],
+        groups: [{ id: 'g1', label: 'Handy', items: [{ kind: 'form', id: 'f1' }] }],
+    });
+    for (const bad of [
+        { top: [{ kind: 'place', id: 'admin' }], pinned: [], groups: [] },
+        { top: [{ kind: 'chat', id: 'c1' }], pinned: [], groups: [] },
+        { top: [], pinned: [], groups: [{ id: 'g1', label: '', items: [] }] },
+    ]) {
+        touched.length = 0;
+        const refused = await post({ menuLayout: bad });
+        assert.strictEqual(refused.statusCode, 400);
+        assert.deepStrictEqual(touched, []);
+    }
+});
+
+test("a person's own menu holds submenus one level deep, and sections of Studio and admin pages", async () => {
+    const hours = { kind: 'app', id: 'a1', label: 'Hours' };
+    const clients = { kind: 'menu', id: 'm1', label: 'Clients', items: [hours, { kind: 'studio', id: 'agents', label: 'Agents' }, hours] };
+    const res = await post({ menuLayout: {
+        top: [clients, { kind: 'admin', id: 'people', label: 'People' }],
+        pinned: [hours],
+        groups: [{ id: 'g1', label: 'Handy', items: [{ kind: 'menu', id: 'm2', label: 'Later', items: [] }] }],
+    } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(written('menu_layout_user_u1').value, {
+        top: [{ ...clients, items: [hours, { kind: 'studio', id: 'agents', label: 'Agents' }] }, { kind: 'admin', id: 'people', label: 'People' }],
+        pinned: [],
+        groups: [{ id: 'g1', label: 'Handy', items: [{ kind: 'menu', id: 'm2', label: 'Later', items: [] }] }],
+    });
+    for (const bad of [
+        // A submenu in a submenu, a submenu without a name, an item that holds items.
+        { top: [{ kind: 'menu', id: 'm1', label: 'Clients', items: [{ kind: 'menu', id: 'm2', label: 'Deeper', items: [] }] }], pinned: [], groups: [] },
+        { top: [{ kind: 'menu', id: 'm1', label: ' ', items: [] }], pinned: [], groups: [] },
+        { top: [{ kind: 'app', id: 'a1', items: [] }], pinned: [], groups: [] },
+    ]) {
+        touched.length = 0;
+        const refused = await post({ menuLayout: bad });
+        assert.strictEqual(refused.statusCode, 400);
+        assert.deepStrictEqual(touched, []);
+    }
+});
+
 test('sensitive opt-in is refused with 403 when the organisation does not allow it', async () => {
     const res = await post({ memorySensitiveOptIn: true });
     assert.strictEqual(res.statusCode, 403);

@@ -16,7 +16,8 @@ import { LayoutGrid, Maximize2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import NavLink from '@/components/shell/NavLink';
-import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from '@/components/shell/sidebar/sidebarTokens';
+import RailTooltip from '@/components/shell/sidebar/RailTooltip';
+import { RAIL_ITEM, RAIL_ITEM_ACTIVE, RAIL_ITEM_IDLE, ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from '@/components/shell/sidebar/sidebarTokens';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useTranslation } from '@/hooks/useTranslation';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
@@ -37,6 +38,8 @@ export interface AdminMenuProps {
     orgName: string | null;
     /** Goes to a path under admin/ ('' is the overview). */
     onSelect: (path: string) => void;
+    /** On the rail of the shut menu: every page as its icon (its name in a tooltip), no headings and no switch. */
+    compact?: boolean;
 }
 
 /** The trailing mark of a row that opens full screen; its name joins the row's accessible name. */
@@ -61,10 +64,26 @@ interface MenuRowProps {
     active: boolean;
     testId: string;
     escapesChrome?: boolean;
+    compact?: boolean;
     onSelect: (path: string) => void;
 }
 
-function MenuRow({ path, label, icon: Icon, active, testId, escapesChrome, onSelect }: MenuRowProps) {
+function MenuRow({ path, label, icon: Icon, active, testId, escapesChrome, compact, onSelect }: MenuRowProps) {
+    if (compact) {
+        return (
+            <NavLink
+                href={path ? `/admin/${path}` : '/admin'}
+                onNavigate={() => onSelect(path)}
+                aria-current={active ? 'page' : undefined}
+                aria-label={label}
+                data-testid={testId}
+                className={cx(RAIL_ITEM, 'relative', active ? RAIL_ITEM_ACTIVE : RAIL_ITEM_IDLE)}
+            >
+                <Icon className="size-5" strokeWidth={1.75} aria-hidden="true" />
+                <RailTooltip label={label} />
+            </NavLink>
+        );
+    }
     return (
         <NavLink
             href={path ? `/admin/${path}` : '/admin'}
@@ -80,18 +99,20 @@ function MenuRow({ path, label, icon: Icon, active, testId, escapesChrome, onSel
     );
 }
 
-function MenuGroup({ group, activePageId, onSelect }: { group: AdminMenuGroup; activePageId: string | null; onSelect: (path: string) => void }) {
+function MenuGroup({ group, activePageId, compact, onSelect }: { group: AdminMenuGroup; activePageId: string | null; compact?: boolean; onSelect: (path: string) => void }) {
     const headingId = useId();
     return (
-        <div className="flex flex-col" data-testid={`admin-menu-group-${group.id}`}>
-            <div id={headingId} className={cx('px-2.5 pb-1 pt-3', SECTION_LBL)}>{group.label}</div>
-            <ul aria-labelledby={headingId} className="m-0 flex list-none flex-col gap-0.5 p-0">
+        <div className={cx('flex flex-col', compact && 'items-center')} data-testid={`admin-menu-group-${group.id}`}>
+            {/* On the rail the group's name is only said (a thin line stands where it is read in the open menu). */}
+            <div id={headingId} className={compact ? 'sr-only' : cx('px-2.5 pb-1 pt-3', SECTION_LBL)}>{group.label}</div>
+            {compact && <div aria-hidden="true" className="my-1.5 h-px w-6 bg-[var(--ui-border)]" />}
+            <ul aria-labelledby={headingId} className={cx('m-0 flex list-none flex-col p-0', compact ? 'items-center gap-1' : 'gap-0.5')}>
                 {group.pages.map(page => (
                     <li key={page.id}>
                         <MenuRow
                             path={pagePath(page)} label={page.label} icon={page.icon} active={page.id === activePageId}
                             testId={`admin-rail-${page.id.replaceAll('/', '-')}`} escapesChrome={page.tabs.length === 1 && !!page.tabs[0].escapesChrome}
-                            onSelect={onSelect}
+                            compact={compact} onSelect={onSelect}
                         />
                     </li>
                 ))}
@@ -108,7 +129,7 @@ function useShownSide(currentSide: AdminRailBlock, sides: readonly AdminMenuSide
     return [has ? shown : (sides[0]?.id ?? 'org'), setShown] as const;
 }
 
-export default function AdminMenu({ sides, activePageId, overviewActive = false, currentSide, isPlatformAdmin, orgName, onSelect }: AdminMenuProps) {
+export default function AdminMenu({ sides, activePageId, overviewActive = false, currentSide, isPlatformAdmin, orgName, onSelect, compact = false }: AdminMenuProps) {
     const { t } = useTranslation();
     const navRef = useRef<HTMLElement>(null);
     const [shown, setShown] = useShownSide(currentSide, sides);
@@ -118,6 +139,19 @@ export default function AdminMenu({ sides, activePageId, overviewActive = false,
     useEffect(() => {
         navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
     }, [activePageId]);
+
+    const overview = <MenuRow path="" label={t('admin_shell.overview', 'Overview')} icon={LayoutGrid} active={overviewActive} testId="admin-rail-overview" compact={compact} onSelect={onSelect} />;
+    const groups = side?.groups.map(group => <MenuGroup key={group.id} group={group} activePageId={overviewActive ? null : activePageId} compact={compact} onSelect={onSelect} />);
+    // The rail: the pages of the side on screen as icons. The switch between the organisation's and the server's
+    // pages is in the open menu (and every page says its side in its scope bar).
+    if (compact) {
+        return (
+            <nav ref={navRef} aria-label={t('admin.dashboard_title', 'Admin Dashboard')} className="flex flex-col items-center gap-1" data-testid="admin-menu" data-side={shown} data-compact="true">
+                {overview}
+                {groups}
+            </nav>
+        );
+    }
 
     return (
         <nav ref={navRef} aria-label={t('admin.dashboard_title', 'Admin Dashboard')} className="flex flex-col gap-1" data-testid="admin-menu" data-side={shown}>
@@ -137,8 +171,8 @@ export default function AdminMenu({ sides, activePageId, overviewActive = false,
                     {orgName ?? t('admin.scope_org', 'Your organisation')}
                 </p>
             )}
-            <MenuRow path="" label={t('admin_shell.overview', 'Overview')} icon={LayoutGrid} active={overviewActive} testId="admin-rail-overview" onSelect={onSelect} />
-            {side?.groups.map(group => <MenuGroup key={group.id} group={group} activePageId={overviewActive ? null : activePageId} onSelect={onSelect} />)}
+            {overview}
+            {groups}
         </nav>
     );
 }

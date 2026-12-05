@@ -17,7 +17,7 @@ export type Spot =
     /** The panel More opens. */
     | { menu: 'more'; row: MoreId | 'settings' | 'all' }
     /** The menu under your name at the foot of the menu. */
-    | { menu: 'account'; row: 'settings' | 'admin' | 'look' }
+    | { menu: 'account'; row: 'settings' | 'look' }
     /** A section of Settings (settingsNavItems NAV_ITEMS ids). */
     | { menu: 'settings'; id: 'preferences' | 'appearance' | 'memory' | 'notifications' | 'integrations' | 'help_support' };
 
@@ -171,7 +171,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         ],
     },
     {
-        id: 'tasks', group: 'work', page: 'tasks', route: [sidebar('tasks')], has: (a) => a.projects,
+        id: 'tasks', group: 'work', page: 'tasks', route: behindMore('tasks'), has: hasMore('tasks'),
         title: ['help_member.how_tasks.title', 'Keep track of your tasks'],
         intro: ['help_member.how_tasks.intro', 'Everything given to you, across all your projects.'],
         steps: [
@@ -182,7 +182,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         ],
     },
     {
-        id: 'meetings', group: 'work', page: 'meetings', route: [sidebar('meetings')], has: (a) => a.meetings,
+        id: 'meetings', group: 'work', page: 'meetings', route: behindMore('meetings'), has: hasMore('meetings'),
         title: ['help_member.how_meetings.title', 'Record a meeting and get the notes'],
         intro: ['help_member.how_meetings.intro', 'Bee writes the transcript, a summary and the action items.'],
         steps: [
@@ -256,6 +256,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
             ['help_member.how_pin_more.step1', 'In the panel that opens, point at the place you want.'],
             ['help_member.how_pin_more.step2', 'Click the pin on the right of it. The place now has its own row in the menu.'],
             ['help_member.how_pin_more.step3', 'Click the pin again to take it out of the menu.'],
+            ['help_member.how_pin_more.step4', 'For anything else (a project, an agent, an app, a form), or a category or submenu of your own, click Add to your menu… at the bottom of the panel.'],
         ],
     },
     {
@@ -322,8 +323,8 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         intro: ['help_member.how_admin.intro', 'The admin dashboard, with the pages you may manage.'],
         steps: [
             ['help_member.how_admin.step1', 'The menu now shows the dashboard pages you may open, such as People or Usage & monitoring.'],
-            ['help_member.how_admin.step2', 'You can also open it with Admin dashboard in the menu under your name.'],
             ['help_member.how_admin.step3', 'Click Chat at the top of the menu to go back.'],
+            ['help_member.how_admin.step4', 'Open a page every day? Keep it in your own menu: click More, then Add to your menu…'],
         ],
     },
 ];

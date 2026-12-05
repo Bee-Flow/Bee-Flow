@@ -92,3 +92,25 @@ describe('AdminMenu: the rows', () => {
         expect(menu().getByRole('list', { name: 'Workspace' })).toBeInTheDocument();
     });
 });
+
+describe('AdminMenu: on the rail of the shut menu', () => {
+    it('is the pages of the side on screen as icons that say their name, without the switch', async () => {
+        const user = userEvent.setup();
+        const { onSelect } = renderMenu({ compact: true });
+        expect(screen.getByTestId('admin-menu')).toHaveAttribute('data-compact', 'true');
+        expect(menu().getAllByRole('link').map(a => a.getAttribute('aria-label'))).toEqual(['Overview', 'Organisation', 'People', 'Usage & monitoring']);
+        expect(menu().queryByRole('radio')).toBeNull();
+        const people = menu().getByRole('link', { name: 'People' });
+        expect(people).toHaveAttribute('aria-current', 'page');
+        expect(people.querySelector('svg')).not.toBeNull();
+        // The group is still named for a screen reader.
+        expect(menu().getByRole('list', { name: 'Workspace' })).toBeInTheDocument();
+        await user.click(menu().getByRole('link', { name: 'Organisation' }));
+        expect(onSelect).toHaveBeenCalledWith('organisation/info');
+    });
+
+    it('shows the server\'s pages while one of them is on screen', () => {
+        renderMenu({ compact: true, activePageId: 'modules', currentSide: 'instance' });
+        expect(menu().getAllByRole('link').map(a => a.getAttribute('aria-label'))).toEqual(['Overview', 'Modules', 'Product Website']);
+    });
+});

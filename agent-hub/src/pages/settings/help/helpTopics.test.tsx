@@ -8,16 +8,16 @@ import type { HelpAccess } from './useHelpAccess';
 
 const t = (_key: string, fallback?: string) => fallback ?? _key;
 
-const ALL_MORE: MoreAccess = { meetings: true, apps: true, forms: true, webpages: true, approvals: true, learning: true, simpleMode: false, isMobile: false };
+const ALL_MORE: MoreAccess = { tasks: true, meetings: true, apps: true, forms: true, webpages: true, approvals: true, learning: true, simpleMode: false, isMobile: false };
 
 const person = (over: Partial<HelpAccess> = {}): HelpAccess => ({
     user: { id: 'u1', username: 'sam', displayName: 'Sam', permissions: ['all'] } as HelpAccess['user'],
-    projects: true, meetings: true, more: morePlaces(t, ALL_MORE), studio: true, admin: true,
+    projects: true, more: morePlaces(t, ALL_MORE), studio: true, admin: true,
     buildsAgents: true, lookLocked: false, isMobile: false,
     ...over,
 });
 
-const NOBODY = person({ projects: false, meetings: false, more: [], studio: false, admin: false, buildsAgents: false, lookLocked: true });
+const NOBODY = person({ projects: false, more: [], studio: false, admin: false, buildsAgents: false, lookLocked: true });
 
 describe('the guides of Help', () => {
     it('gives every guide a group that exists, steps, and a key for each text', () => {

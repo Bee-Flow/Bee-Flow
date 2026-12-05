@@ -4131,3 +4131,4 @@ help_member.tasks
 help_member.meetings
 help_member.approvals
 help_member.docs_link
+help_member.how_admin.step2

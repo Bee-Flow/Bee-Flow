@@ -3,26 +3,30 @@ import { activeMore, moreGroups, moreLit, morePlaces, pinnedMore, type ActivePla
 
 /** The one list behind More: the menu, the overview page and the search all draw it. */
 const t = (_key: string, fallback?: string) => fallback ?? '';
-const ALL: MoreAccess = { meetings: true, apps: true, forms: true, webpages: true, approvals: true, learning: true, simpleMode: false, isMobile: false };
-const NONE: MoreAccess = { ...ALL, meetings: false, apps: false, forms: false, webpages: false, approvals: false, learning: false };
+const ALL: MoreAccess = { meetings: true, tasks: true, apps: true, forms: true, webpages: true, approvals: true, learning: true, simpleMode: false, isMobile: false };
+const NONE: MoreAccess = { ...ALL, meetings: false, tasks: false, apps: false, forms: false, webpages: false, approvals: false, learning: false };
 const ids = (access: MoreAccess) => morePlaces(t, access).map((p) => p.id);
 
 describe('what is behind More', () => {
     it('lists everything in a fixed order for someone who has everything', () => {
-        expect(ids(ALL)).toEqual(['apps', 'forms', 'webpages', 'approvals', 'learning']);
+        expect(ids(ALL)).toEqual(['tasks', 'meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning']);
     });
 
     it('holds no Help: that is a section of Settings', () => {
         expect(ids(NONE)).toEqual([]);
     });
 
-    it.each(['apps', 'forms', 'webpages', 'approvals', 'learning'] as const)('leaves %s out for someone without it', (id) => {
+    it.each(['tasks', 'meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning'] as const)('leaves %s out for someone without it', (id) => {
         expect(ids({ ...ALL, [id]: false })).not.toContain(id);
     });
 
-    it('holds no Meetings (a place of the menu itself), and leaves the pages for a computer out on a phone', () => {
-        expect(ids(ALL)).not.toContain('meetings');
-        expect(ids({ ...ALL, isMobile: true })).toEqual(['apps', 'forms', 'approvals']);
+    it('leaves Meetings out in the person\'s own Simple Mode, and the pages for a computer out on a phone', () => {
+        expect(ids({ ...ALL, simpleMode: true })).not.toContain('meetings');
+        expect(ids({ ...ALL, isMobile: true })).toEqual(['tasks', 'meetings', 'apps', 'forms', 'approvals']);
+    });
+
+    it('marks the places that hold many things: their row in the menu opens a list', () => {
+        expect(morePlaces(t, ALL).filter((p) => p.list).map((p) => p.id)).toEqual(['meetings', 'apps', 'forms', 'webpages']);
     });
 
     it('may all be kept in the menu', () => {
@@ -48,12 +52,17 @@ describe('which of it is on screen, and what is lit', () => {
         expect(activeMore({ currentPage })).toBe(id);
     });
 
-    it.each(['agents', 'documents', 'cowork', 'projects', 'meetings', 'studio', 'notFound'])('%s is not behind More', (currentPage) => {
+    it.each(['agents', 'documents', 'cowork', 'projects', 'studio', 'notFound'])('%s is not behind More', (currentPage) => {
         expect(activeMore({ currentPage })).toBeNull();
     });
 
     it('names Approvals as the place on the Studio address of Approvals, and no place on the rest of Studio', () => {
         expect(activeMore({ currentPage: 'studio', studioSection: 'approvals' })).toBe('approvals');
+        expect(activeMore({ currentPage: 'projects', pathname: '/app/tasks/board' })).toBe('tasks');
+        expect(activeMore({ currentPage: 'projects', pathname: '/app/projects' })).toBeNull();
+        // The Agents page is drawn above Projects: then Agents is where you are, not Tasks.
+        expect(activeMore({ currentPage: 'projects', pathname: '/app/tasks', showMarketplace: true })).toBeNull();
+        expect(activeMore({ currentPage: 'meetings' })).toBe('meetings');
         expect(activeMore({ currentPage: 'studio', studioSection: 'agents' })).toBeNull();
     });
 

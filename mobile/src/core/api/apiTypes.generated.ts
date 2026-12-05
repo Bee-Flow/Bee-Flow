@@ -1001,7 +1001,51 @@ export interface ApiOperations {
         learningProgressReset?: boolean;
         memoryEnabled?: boolean;
         memorySensitiveOptIn?: boolean;
-        menuPins?: Array<'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning'>;
+        menuLayout?: {
+            groups: Array<{
+                id: string;
+                items: Array<{
+                    id: string;
+                    items?: Array<{
+                        id: string;
+                        kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                        label?: string;
+                        [key: string]: unknown;
+                    }>;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                label: string;
+                [key: string]: unknown;
+            }>;
+            pinned: Array<{
+                id: string;
+                items?: Array<{
+                    id: string;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
+                label?: string;
+                [key: string]: unknown;
+            }>;
+            top: Array<{
+                id: string;
+                items?: Array<{
+                    id: string;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
+                label?: string;
+                [key: string]: unknown;
+            }>;
+            [key: string]: unknown;
+        };
+        menuPins?: Array<'tasks' | 'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning'>;
         nmbrsApiMode?: string | null;
         nmbrsClientId?: string | null;
         nmbrsClientSecret?: string | null;

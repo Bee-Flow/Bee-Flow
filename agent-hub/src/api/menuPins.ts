@@ -1,21 +1,22 @@
-// The places of More a person keeps in their menu (`menuPins` of /ai/user-settings), the same on every device.
+// A person's own menu (`menuLayout` of /ai/user-settings), the same on every device. `menuPins` is its older form
+// (only places of More, directly in the menu): read once for someone who never arranged anything since.
 import { apiFetch, apiRequest, type ApiBody } from './typedRequest';
 
-type MenuPins = NonNullable<ApiBody<'POST /ai/user-settings'>['menuPins']>;
+type MenuLayoutBody = NonNullable<ApiBody<'POST /ai/user-settings'>['menuLayout']>;
 
-/** What the server stored, or null when it has nothing yet or cannot be read. */
-export async function readMenuPins(): Promise<unknown[] | null> {
+/** What the server stored (`layout` null: never arranged; `pins` null: nothing kept either), or null when it cannot be read. */
+export async function readMenuSettings(): Promise<{ layout: unknown; pins: unknown[] | null } | null> {
     try {
         const res = await apiFetch('GET /ai/user-settings');
         if (!res.ok) return null;
-        const { menuPins } = (await res.json()) as { menuPins?: unknown };
-        return Array.isArray(menuPins) ? menuPins : null;
+        const { menuLayout, menuPins } = (await res.json()) as { menuLayout?: unknown; menuPins?: unknown };
+        return { layout: menuLayout ?? null, pins: Array.isArray(menuPins) ? menuPins : null };
     } catch {
         return null;
     }
 }
 
-/** Store the list; a failed save keeps this browser's copy and is retried with the next change. */
-export function saveMenuPins(pins: MenuPins): Promise<unknown> {
-    return apiRequest('POST /ai/user-settings', { body: { menuPins: pins } }).catch(() => null);
+/** Store the menu; a failed save keeps this browser's copy and is retried with the next change. */
+export function saveMenuLayout(layout: MenuLayoutBody): Promise<unknown> {
+    return apiRequest('POST /ai/user-settings', { body: { menuLayout: layout } }).catch(() => null);
 }

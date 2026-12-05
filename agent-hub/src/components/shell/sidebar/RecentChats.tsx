@@ -11,7 +11,7 @@
 // the sidebar that scrolls, under a heading and a filter that stay put. Pinned
 // is as tall as its rows; only someone who pinned more than PINNED_FREE gets a
 // capped, scrolling Pinned, so the history never loses its room.
-import { ChevronDown, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type React from 'react';
 import ConvRowJs from './ConvRow';
@@ -22,7 +22,8 @@ import { setChatListAgent, useChatListFilter } from './chatListFilter';
 import { agentBadgeFor, conversationActions } from './sidebarConversations';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { SidebarAgent, SidebarConversation } from './sidebarConversations';
-import { SECTION_LBL, readExpanded, writeExpanded } from './sidebarTokens';
+import { SectionHeading, useFold } from './SectionHeading';
+import { SECTION_LBL } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
 
@@ -32,7 +33,7 @@ const ConvRow = ConvRowJs;
 /** How many chats the history draws at first, and how many more each time its end is reached. */
 const HISTORY_PAGE = 40;
 
-/** Up to this many pinned rows the Pinned section never scrolls. */
+/** Up to this many rows the person's own part (their categories and Pinned) never scrolls. */
 const PINNED_FREE = 5;
 
 /** What ConvRow's menu does with a conversation (rename, pin, label, file). */
@@ -49,8 +50,10 @@ export interface RecentChatsProps {
     loading?: boolean;
     /** The element that scrolls (the recent chats): an open nav panel closes when it does. */
     scrollRef?: React.RefObject<HTMLDivElement | null>;
-    /** The pinned projects and favourite agents (PinnedPlaces), above the pinned chats, and how many rows they are. */
+    /** What the person keeps under Pinned besides chats (sidebar/OwnRows), above the pinned chats, and how many rows it is. */
     pinnedPlaces?: { rows: React.ReactNode; count: number } | null;
+    /** The person's own categories (sidebar/OwnRows OwnSections), above Pinned, and how many rows they are. */
+    ownSections?: { sections: React.ReactNode; count: number } | null;
 }
 
 const stamp = (c: SidebarConversation) => {
@@ -63,28 +66,6 @@ function splitSidebarChats(convs: readonly SidebarConversation[]): { pinned: Sid
     const pinned = convs.filter(c => !!c.pinned);
     const recent = convs.filter(c => !c.pinned).sort((a, b) => stamp(b) - stamp(a));
     return { pinned, recent };
-}
-
-function useFold(key: string): [boolean, () => void] {
-    const [open, setOpen] = useState(() => readExpanded(key, true));
-    return [open, () => setOpen(v => { writeExpanded(key, !v); return !v; })];
-}
-
-function SectionHeading({ id, label, open, onToggle }: { id: string; label: string; open: boolean; onToggle: () => void }) {
-    return (
-        <h2 className="m-0 sticky top-0 [z-index:1] bg-[var(--ui-bg-app)]">
-            <button
-                type="button"
-                onClick={onToggle}
-                aria-expanded={open}
-                aria-controls={id}
-                className="w-full flex items-center justify-between px-2.5 h-8 rounded-[var(--ui-radius-md)] select-none hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
-            >
-                <span className={SECTION_LBL}>{label}</span>
-                <ChevronDown aria-hidden="true" className={`w-3.5 h-3.5 text-[var(--ui-text-subtle)] transition-transform ${open ? '' : '-rotate-90'}`} />
-            </button>
-        </h2>
-    );
 }
 
 /**
@@ -144,9 +125,28 @@ function HistoryList({ t, groups, total, shown, loading, scrollRef, onScroll, ro
     );
 }
 
-export default function RecentChats({ t, convs, actions, agents, rowHandlers, loading = false, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
-    const { locale } = useTranslation();
+/** The person's own part of the menu: their categories, then Pinned (what they keep there, then the pinned chats). */
+function OwnPart({ t, ownSections, pinnedPlaces, pinnedChats }: Pick<RecentChatsProps, 't' | 'ownSections' | 'pinnedPlaces'> & { pinnedChats: React.ReactNode[] }) {
     const [pinnedOpen, togglePinned] = useFold('pinned');
+    const pinnedCount = pinnedChats.length + (pinnedPlaces?.count ?? 0);
+    if (pinnedCount === 0 && !ownSections) return null;
+    const long = pinnedCount + (ownSections?.count ?? 0) > PINNED_FREE;
+    return (
+        // As tall as its rows, and only a long one scrolls, so the history keeps its room.
+        <div data-testid="sidebar-own" className={`flex flex-shrink-0 flex-col gap-1 ${long ? 'max-h-[45%] overflow-y-auto custom-scrollbar' : ''}`}>
+            {ownSections?.sections}
+            {pinnedCount > 0 && (
+                <section aria-label={t('shell.pinned', 'Pinned')} data-testid="sidebar-pinned">
+                    <SectionHeading id="sidebar-pinned-list" label={t('shell.pinned', 'Pinned')} open={pinnedOpen} onToggle={togglePinned} />
+                    {pinnedOpen && <div id="sidebar-pinned-list" className="space-y-px">{pinnedPlaces?.rows}{pinnedChats}</div>}
+                </section>
+            )}
+        </div>
+    );
+}
+
+export default function RecentChats({ t, convs, actions, agents, rowHandlers, loading = false, scrollRef, pinnedPlaces = null, ownSections = null }: RecentChatsProps) {
+    const { locale } = useTranslation();
     const filter = useChatListFilter();
     const filtering = !!filter.text.trim() || filter.agent !== ALL_AGENTS;
     const filtered = useMemo(
@@ -163,7 +163,6 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, lo
         const el = e.currentTarget;
         if (drawn < recent.length && el.scrollHeight - el.scrollTop - el.clientHeight < 240) setMore({ filterKey, n: drawn + HISTORY_PAGE });
     };
-    const pinnedCount = pinned.length + (pinnedPlaces?.count ?? 0);
     const row = (c: SidebarConversation) => (
         <ConvRow
             key={c.id}
@@ -178,16 +177,7 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, lo
     );
     return (
         <div className="flex-1 min-h-0 flex flex-col gap-1 px-2">
-            {pinnedCount > 0 && (
-                <section
-                    aria-label={t('shell.pinned', 'Pinned')}
-                    data-testid="sidebar-pinned"
-                    className={`flex-shrink-0 ${pinnedCount > PINNED_FREE ? 'max-h-[40%] overflow-y-auto custom-scrollbar' : ''}`}
-                >
-                    <SectionHeading id="sidebar-pinned-list" label={t('shell.pinned', 'Pinned')} open={pinnedOpen} onToggle={togglePinned} />
-                    {pinnedOpen && <div id="sidebar-pinned-list" className="space-y-px">{pinnedPlaces?.rows}{pinned.map(row)}</div>}
-                </section>
-            )}
+            <OwnPart t={t} ownSections={ownSections} pinnedPlaces={pinnedPlaces} pinnedChats={pinned.map(row)} />
             <section
                 aria-label={t('shell.history.title', 'Chats')}
                 data-testid="sidebar-recent-chats"

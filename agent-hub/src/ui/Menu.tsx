@@ -99,7 +99,7 @@ function MenuRows({ items, onChoose }: { items: readonly MenuItem[]; onChoose: (
             {items.map(({ id, label: text, icon: Icon, leading, hint, title, onSelect, danger, disabled, group, checked }, i) => (
                 <Fragment key={id}>
                     {group && group !== items[i - 1]?.group && (
-                        <div role="presentation" className={cx('mt-1 border-t border-[var(--ui-border)] px-3 pb-1 pt-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{group}</div>
+                        <div role="presentation" className={cx(i > 0 && 'mt-1 border-t border-[var(--ui-border)]', 'px-3 pb-1 pt-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{group}</div>
                     )}
                     <button
                         type="button"

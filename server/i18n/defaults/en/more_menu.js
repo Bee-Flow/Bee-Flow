@@ -15,6 +15,8 @@ module.exports = {
     "more_menu.learning_line": "Short lessons, at your own pace.",
     "more_menu.learning_open": "Open the Learning Center",
     "more_menu.learning_none": "No course matches.",
+    "more_menu.tasks_line": "Your tasks, as a list, a board or a planning.",
+    "more_menu.meetings_line": "Record a meeting, and read back what was said and agreed.",
     "more_menu.approvals_line": "What you decided and what waits for you.",
     "more_menu.empty": "When colleagues publish a form or an application for you, it appears here.",
     "more_menu.settings_line": "Your profile, how Bee Flow looks, and your connections.",

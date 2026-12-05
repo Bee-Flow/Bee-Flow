@@ -49,7 +49,6 @@ function moreLabel(t: TranslateFn, row: Extract<Spot, { menu: 'more' }>['row'], 
 }
 
 function accountLabel(t: TranslateFn, row: Extract<Spot, { menu: 'account' }>['row']): string {
-    if (row === 'admin') return t('sidebar.admin_dashboard', 'Admin dashboard');
     if (row === 'look') return t('settings.appearance.title', 'Appearance');
     return t('sidebar.settings', 'Settings');
 }
@@ -94,7 +93,7 @@ function spotCaption(t: TranslateFn, spot: Spot, access: HelpAccess): string {
 function sidebarRows(t: TranslateFn, access: HelpAccess) {
     return buildPlaces({
         t, onNavigate: noop, selected: null, onOpenAgents: noop, coworkWaiting: 0,
-        showProjects: access.projects, showMeetings: access.meetings,
+        showProjects: access.projects,
     });
 }
 
@@ -142,8 +141,8 @@ function AccountPicture({ t, access }: { t: TranslateFn; access: HelpAccess }) {
     const [ref] = useState(() => createRef<HTMLDivElement>());
     return (
         <div className="relative flex h-[300px] w-[248px] flex-col justify-end">
-            <SidebarFooter isOpen isMobile={access.isMobile} user={access.user} t={t} profileRef={ref} showProfileMenu
-                setShowProfileMenu={noop} _simpleMode={!!access.user?.simpleMode} onNavigate={noop} />
+            <SidebarFooter isOpen user={access.user} t={t} profileRef={ref} showProfileMenu
+                setShowProfileMenu={noop} onNavigate={noop} />
         </div>
     );
 }
