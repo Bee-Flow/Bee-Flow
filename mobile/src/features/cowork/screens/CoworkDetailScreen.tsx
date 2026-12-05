@@ -15,13 +15,14 @@
 
 import { Stack } from 'expo-router';
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import { describeError } from '@/core/api/errors';
 import { useTranslation } from '@/core/i18n';
-import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
+import { useThemedStyles } from '@/core/theme/ThemeProvider';
 import { ErrorState, LoadingState, Screen, ScreenHeader, Section, Text, useToast } from '@/shared/ui';
 
+import { makeContentStyles } from './contentStyles';
 import { DeskSection } from '../components/DeskSection';
 import { FailedRunCard } from '../components/FailedRunCard';
 import { MailDraftsSection } from '../components/MailDraftsSection';
@@ -41,11 +42,6 @@ import { isMailTask } from '../model/mailDrafts';
 import { waitingReview } from '../model/review';
 import { isLiveStatus } from '../model/taskStatus';
 import type { CoworkRun, CoworkSchedule, ReviewAction } from '../model/types';
-
-const makeStyles = (theme: Theme) =>
-    StyleSheet.create({
-        content: { paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.xxxl, gap: theme.spacing.xl },
-    });
 
 /**
  * Stop was pressed and the run it stopped has not ended yet: held per run count, so a run started after it is
@@ -85,7 +81,7 @@ function CoworkDetailBody({
     stopping: boolean;
 }) {
     const t = useTranslation();
-    const styles = useThemedStyles(makeStyles);
+    const styles = useThemedStyles(makeContentStyles);
     const work = stopping ? 'stopping' : null;
     const status = useTaskStatus(schedule, work) ?? 'scheduled';
     return (

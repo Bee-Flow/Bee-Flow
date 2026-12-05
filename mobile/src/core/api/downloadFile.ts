@@ -19,7 +19,7 @@
  */
 
 import { fetch as expoFetch } from 'expo/fetch';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 
 import { authHeaders, errorFromResponse } from './client';
 import { apiUrl } from './server';
@@ -72,6 +72,25 @@ export async function writeBody(
     }
 }
 
+/** Stream the body into `<name>.part`, then move it to `target` once complete; a failed write leaves no `.part`. */
+export async function writeBodyAtomically(
+    dir: Directory,
+    name: string,
+    target: File,
+    res: { body?: unknown; arrayBuffer: () => Promise<ArrayBuffer> },
+): Promise<void> {
+    const part = new File(dir, `${name}.part`);
+    part.create({ overwrite: true, intermediates: true });
+    try {
+        await writeBody(part, res);
+    } catch (err) {
+        if (part.exists) part.delete();
+        throw err;
+    }
+    if (target.exists) target.delete();
+    part.moveSync(target);
+}
+
 export async function downloadToCache(
     path: string,
     fileName: string,
@@ -91,16 +110,7 @@ export async function downloadToCache(
     // A 401 goes to the lock screen, as it would from any other request.
     if (!res.ok) throw await errorFromResponse(path, res);
 
-    const part = new File(dir, `${name}.part`);
-    part.create({ overwrite: true, intermediates: true });
-    try {
-        await writeBody(part, res);
-    } catch (err) {
-        if (part.exists) part.delete();
-        throw err;
-    }
-    if (file.exists) file.delete();
-    part.moveSync(file);
+    await writeBodyAtomically(dir, name, file, res);
     return { uri: file.uri, contentType: res.headers.get('content-type') };
 }
 

@@ -7,21 +7,17 @@
 
 import { Stack } from 'expo-router';
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import { timeAgo, useTranslation } from '@/core/i18n';
-import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
+import { useThemedStyles } from '@/core/theme/ThemeProvider';
 import { ErrorState, ListRow, LoadingState, Screen, ScreenHeader, Section, Text } from '@/shared/ui';
 
+import { makeContentStyles } from './contentStyles';
 import { useSharedItem, useSharedWithMe } from '../hooks/queries';
 import { describeMoment } from '../model/schedule';
 import { sharedFooter, sharedLine } from '../model/shared';
 import type { SharedRun, SharedView } from '../model/types';
-
-const makeStyles = (theme: Theme) =>
-    StyleSheet.create({
-        content: { paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.xxxl, gap: theme.spacing.xl },
-    });
 
 function RunLine({ run }: { run: SharedRun }) {
     const t = useTranslation();
@@ -36,7 +32,7 @@ function RunLine({ run }: { run: SharedRun }) {
 
 function SharedBody({ view, ownerName }: { view: SharedView; ownerName: string | undefined }) {
     const t = useTranslation();
-    const styles = useThemedStyles(makeStyles);
+    const styles = useThemedStyles(makeContentStyles);
     const { item } = view;
     return (
         <ScrollView contentContainerStyle={styles.content}>
