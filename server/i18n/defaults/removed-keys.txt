@@ -4117,3 +4117,17 @@ integ.search_market_optional
 integ.search_set_the_market_for_locale_aware
 integ.search_e_g_nl_nl_en_us_leave_empty_for_auto
 integ.search_get_your_key_from
+
+# Help (2026-12): the one-line part descriptions and the link to the external
+# documentation made way for step-by-step guides with pictures of the menu.
+help_member.intro
+help_member.chat
+help_member.search
+help_member.agents
+help_member.cowork
+help_member.documents
+help_member.projects
+help_member.tasks
+help_member.meetings
+help_member.approvals
+help_member.docs_link

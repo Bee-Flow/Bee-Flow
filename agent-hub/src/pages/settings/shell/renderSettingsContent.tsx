@@ -130,6 +130,7 @@ export function renderSettingsContent(ctx: SettingsContentContext): React.ReactN
                 <HelpPage
                     isSelfHosted={isSelfHosted}
                     canEditContact={canSeeOrg}
+                    isMobile={isMobile}
                 />
             );
             default: return null;
