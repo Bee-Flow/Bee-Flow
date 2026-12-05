@@ -22,7 +22,7 @@ type Props = Partial<ComponentProps<typeof Sidebar>>;
 
 /** Stands in for the dashboard: what it puts in the sidebar's slot. */
 function DashboardMenu() {
-    return <AdminMenuPortal>{(afterSelect) => <nav aria-label="Admin Dashboard"><button type="button" onClick={afterSelect}>People</button></nav>}</AdminMenuPortal>;
+    return <AdminMenuPortal>{(afterSelect, compact) => <nav aria-label="Admin Dashboard" data-compact={compact}><button type="button" onClick={afterSelect}>People</button></nav>}</AdminMenuPortal>;
 }
 
 function renderSidebar(props: Props = {}, { dashboard = false, afterSelect = vi.fn() } = {}) {
@@ -146,16 +146,22 @@ describe('the panel on an admin page', () => {
         expect(onOpenSearch).toHaveBeenCalled();
     });
 
-    it('collapsed, leaves the rail Studio leaves: the switch with Admin lit, Search, the bell and the account, no places', () => {
+    it('collapsed, leaves a rail with the switch (Admin lit), Search, and the admin menu as icons: the dashboard draws it compact in the rail\'s slot', () => {
         renderSidebar({ currentPage: 'admin', isOpen: false }, { dashboard: true });
         const rail = within(screen.getByTestId('shell-rail'));
         expect(rail.getByTestId('workspace-switch')).toHaveAttribute('data-layout', 'rail');
         expect(rail.getByTestId('workspace-switch-admin')).toHaveAttribute('aria-current', 'page');
         expect(rail.getByTestId('sidebar-search')).toBeInTheDocument();
         expect(rail.queryByTestId('sidebar-new-chat')).toBeNull();
-        expect(rail.queryByTestId('shell-rail-places')).toBeNull();
-        // No slot while the panel is shut: the dashboard's menu is nowhere.
-        expect(screen.queryByRole('navigation', { name: 'Admin Dashboard' })).toBeNull();
+        const menu = within(rail.getByTestId('shell-rail-places')).getByRole('navigation', { name: 'Admin Dashboard' });
+        expect(menu).toHaveAttribute('data-compact', 'true');
+        // No skeleton of rows on the rail.
+        expect(rail.queryByTestId('skeleton')).toBeNull();
+    });
+
+    it('open, hands the dashboard a slot that is not compact', () => {
+        renderSidebar({ currentPage: 'admin' }, { dashboard: true });
+        expect(within(screen.getByTestId('admin-rail')).getByRole('navigation', { name: 'Admin Dashboard' })).toHaveAttribute('data-compact', 'false');
     });
 
     it('keeps the Chat panel for someone the dashboard refuses: the refusal stands beside the menu they know', () => {

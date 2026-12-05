@@ -4,6 +4,7 @@
     "more_menu.admin_line": "Mensen, beveiliging en instellingen van je organisatie.",
     "more_menu.all": "Alles tonen",
     "more_menu.app_not_in_group": "De app is gepubliceerd voor bepaalde groepen in je organisatie en daar zit jij niet in. Vraag de eigenaar van de app of je beheerder om hem met jouw groep te delen.",
+    "more_menu.tasks_line": "Je taken, als lijst, bord of planning.",
     "more_menu.approvals_line": "Wat je besloot en wat op je wacht.",
     "more_menu.apps_empty": "Als een collega een toepassing voor je publiceert, staat die hier.",
     "more_menu.back_to_bee_flow": "Terug naar Bee Flow",
@@ -50,7 +51,8 @@
     "more_menu.tour_done": "Dat was de basis, en het telt meteen als je eerste les. Ga verder via Meer → Leercentrum: korte, praktische cursussen met badges en certificaten.",
     "more_menu.unpin": "{name} uit het menu halen",
     "more_menu.work": "Voor je werk",
-    "more_menu.tour_done_plain": "Dat was de basis. Vraag het Bee in een chat wanneer je wilt weten hoe iets werkt."
+    "more_menu.tour_done_plain": "Dat was de basis. Vraag het Bee in een chat wanneer je wilt weten hoe iets werkt.",
+    "more_menu.meetings_line": "Neem een vergadering op en lees terug wat er is gezegd en afgesproken."
   },
   "sameAsEnglish": [
     "more_menu.search_studio_apps"

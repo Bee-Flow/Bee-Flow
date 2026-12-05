@@ -2,9 +2,9 @@
  * The drawer's Projects section — the web Sidebar's ProjectsSection: a
  * collapsible PROJECTS heading, each project you own or are a member of (its
  * own icon — the stored emoji or Lucide name, 📁 when it has none — on a small
- * tile tinted in its colour, and "Shared" when it is someone else's), then
- * Tasks (my tasks across them) and "All projects". At most DRAWER_LIST_CAP
- * projects above those two: the drawer's header is not windowed.
+ * tile tinted in its colour, and "Shared" when it is someone else's), and
+ * "All projects". At most DRAWER_LIST_CAP of them above "All projects": the
+ * drawer's header is not windowed.
  *
  * Mounted only where the projects licence and switch allow and Simple Mode is
  * off; it renders nothing without a project (the web's "New project" entry
@@ -21,7 +21,7 @@ import { useProjects } from '@/features/projects';
 import { AppIcon, Badge, NavRow, SectionLabel, tint } from '@/shared/ui';
 
 import { useDrawerActions } from '../hooks/drawerActions';
-import { DRAWER_LIST_CAP, secondarySpec } from '../model/nav';
+import { DRAWER_LIST_CAP } from '../model/nav';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 /** The web's default project colour. */
@@ -46,7 +46,6 @@ export function ProjectsSection() {
     const projects = useProjects({ staleTime: 60_000 }).data ?? [];
     const [expanded, setExpanded] = useState(true);
     if (projects.length === 0) return null;
-    const tasks = secondarySpec('tasks');
     return (
         <View style={styles.section}>
             <SectionLabel
@@ -71,12 +70,6 @@ export function ProjectsSection() {
                             testID={`drawer-project-${project.id}`}
                         />
                     ))}
-                    <NavRow
-                        label={t(tasks.labelKey, tasks.labelFallback)}
-                        icon={tasks.icon}
-                        onPress={() => push(tasks.href)}
-                        testID="drawer-my-tasks"
-                    />
                     <NavRow
                         label={t('sidebar.all_projects', 'All projects')}
                         icon="FolderOpen"

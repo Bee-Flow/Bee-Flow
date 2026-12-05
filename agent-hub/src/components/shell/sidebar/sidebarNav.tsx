@@ -2,10 +2,9 @@
  * The sidebar's nav rows as data, each a descriptor NavRow / FlyoutRow render: the places, what this person keeps
  * of More among them, and the way into Studio.
  */
-import { Bot, CheckSquare, FileText, FolderOpen, Handshake, Mic } from 'lucide-react';
+import { Bot, FileText, FolderOpen, Handshake } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
-import type { MoreId, MorePlace } from '@/authedApp/morePlaces';
 import { isStudioBuilder, studioLanding } from '../../admin/Studio/studioNav';
 import type { StudioNavUser } from '../../admin/Studio/studioNav';
 import type { StudioNavDescriptor } from '../../admin/Studio/studioGates';
@@ -81,8 +80,6 @@ export interface PlacesOptions {
     coworkWaiting: number;
     /** Projects' gate (licence and the person's feature flag). */
     showProjects: boolean;
-    /** Meetings' gate (licence and right) and not the person's own Simple Mode. */
-    showMeetings: boolean;
 }
 
 /**
@@ -100,15 +97,8 @@ export function buildPlaces(o: PlacesOptions): NavRowItem[] {
         place('cowork', t('shell.places.cowork', 'Cowork'), Handshake, go(onNavigate, 'cowork'), o.coworkWaiting),
         place('documents', t('shell.places.documents', 'Documents'), FileText, go(onNavigate, 'documents')),
         ...(o.showProjects ? [place('projects', t('shell.places.projects', 'Projects'), FolderOpen, go(onNavigate, 'projects'))] : []),
-        // My tasks live in the projects, so they share its licence; they are their own place so you find your work in one click.
-        ...(o.showProjects ? [place('tasks', t('my_work.title', 'Tasks'), CheckSquare, go(onNavigate, 'tasks'))] : []),
-        ...(o.showMeetings ? [place('meetings', t('shell.places.meetings', 'Meetings'), Mic, go(onNavigate, 'meetings'))] : []),
+        // Tasks and Meetings are places of More: in the menu for whoever keeps them there (sidebar/menuLayout).
     ];
-}
-
-/** What this person keeps of More, as rows under the places. */
-export function buildKeptRows(kept: readonly MorePlace[], lit: MoreId | null, onNavigate: Navigate): NavRowItem[] {
-    return kept.map(({ id, label, Icon, page }) => ({ key: id, label, icon: Icon, onClick: go(onNavigate, page), active: lit === id }));
 }
 
 export interface StudioEntryOptions {

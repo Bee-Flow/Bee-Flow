@@ -1,25 +1,27 @@
 /**
  * The per-person view choices kept with /ai/user-settings that only steer how
  * the app opens: the Cowork view after its introduction (./coworkViewSetting),
- * the last chat opened (./lastUsedChatSetting) and the places kept in the menu
- * (./menuPinsSetting). One schema fragment, one
+ * the last chat opened (./lastUsedChatSetting), the places kept in the menu
+ * (./menuPinsSetting) and the person's own menu (./menuLayoutSetting). One schema fragment, one
  * read and one write, so the route carries each as a single line.
  */
 
 import { coworkViewField, coworkViewKey, coworkViewOf } from './coworkViewSetting.mts';
 import { lastUsedChatField, lastUsedChatKey, lastUsedChatOf, lastUsedChatValue } from './lastUsedChatSetting.mts';
+import { menuLayoutField, menuLayoutKey, menuLayoutOf, menuLayoutValue, type MenuLayout } from './menuLayoutSetting.mts';
 import { menuPinsField, menuPinsKey, menuPinsOf } from './menuPinsSetting.mts';
 
 /** The route's configStore (handed in, so the route's own store is the one written). */
 type ConfigStore = { getConfig: (key: string) => Promise<unknown>; setConfig: (key: string, value: unknown) => Promise<unknown> };
 
 /** The schema fields of POST /ai/user-settings. */
-export const personalViewFields = { ...coworkViewField, ...lastUsedChatField, ...menuPinsField };
+export const personalViewFields = { ...coworkViewField, ...lastUsedChatField, ...menuPinsField, ...menuLayoutField };
 
 type ViewBody = {
     coworkView?: Parameters<typeof coworkViewOf>[0];
     lastUsedChat?: Parameters<typeof lastUsedChatValue>[0];
     menuPins?: string[];
+    menuLayout?: MenuLayout;
 };
 
 /** What GET /ai/user-settings answers for them: null where the person has not chosen. */
@@ -28,6 +30,7 @@ export async function readPersonalViews(store: ConfigStore, userId: string) {
         coworkView: coworkViewOf(await store.getConfig(coworkViewKey(userId))), // null until the Cowork introduction played
         lastUsedChat: lastUsedChatOf(await store.getConfig(lastUsedChatKey(userId))), // null: the hub opens the direct chat
         menuPins: menuPinsOf(await store.getConfig(menuPinsKey(userId))), // null: nothing kept in the menu yet
+        menuLayout: menuLayoutOf(await store.getConfig(menuLayoutKey(userId))), // null: the menu was never arranged
     };
 }
 
@@ -36,4 +39,5 @@ export async function writePersonalViews(store: ConfigStore, userId: string, bod
     if (body.coworkView !== undefined) await store.setConfig(coworkViewKey(userId), body.coworkView);
     if (body.lastUsedChat !== undefined) await store.setConfig(lastUsedChatKey(userId), lastUsedChatValue(body.lastUsedChat));
     if (body.menuPins !== undefined) await store.setConfig(menuPinsKey(userId), menuPinsOf(body.menuPins));
+    if (body.menuLayout !== undefined) await store.setConfig(menuLayoutKey(userId), menuLayoutValue(body.menuLayout));
 }

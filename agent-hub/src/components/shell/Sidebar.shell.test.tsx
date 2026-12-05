@@ -97,8 +97,8 @@ describe('Sidebar — menus close like menus', () => {
     });
 });
 
-// Agents, Cowork, Documents, Projects, Tasks and Meetings; everything else is under More.
-const PLACES = ['agents', 'cowork', 'documents', 'projects', 'tasks', 'meetings'];
+// Agents, Cowork, Documents and Projects; everything else (Tasks and Meetings too) is under More, or in the menu for whoever keeps it there.
+const PLACES = ['agents', 'cowork', 'documents', 'projects'];
 
 describe('Sidebar — one shell: New chat, Search, the places', () => {
     const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
@@ -132,7 +132,16 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
     });
 
-    it('lights Meetings, and only Meetings, on the meetings page', () => {
+    it('has no Tasks and no Meetings row of its own: they are under More, which is lit on their page', () => {
+        renderSidebar({ currentPage: 'meetings' });
+        expect(screen.queryByTestId('nav-meetings')).toBeNull();
+        expect(screen.queryByTestId('nav-tasks')).toBeNull();
+        const lit = [...screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]:not([data-testid^="workspace-switch-"])')].map(el => el.getAttribute('data-testid'));
+        expect(lit).toEqual(['nav-more']);
+    });
+
+    it('lights Meetings, and only Meetings, on the meetings page for someone who keeps it in the menu', () => {
+        storeMock.data.sidebar_menu_layout = JSON.stringify({ top: [{ kind: 'place', id: 'meetings' }], pinned: [], groups: [] });
         renderSidebar({ currentPage: 'meetings' });
         const lit = [...screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]:not([data-testid^="workspace-switch-"])')].map(el => el.getAttribute('data-testid'));
         expect(lit).toEqual(['nav-meetings']);
@@ -262,15 +271,32 @@ describe('Sidebar — the shut menu', () => {
         await waitFor(() => expect(rail.getByTestId('nav-cowork')).toHaveTextContent('2'));
         await userEvent.click(rail.getByTestId('nav-documents'));
         expect(onNavigate).toHaveBeenCalledWith('documents');
-        expect(rail.getByTestId('nav-meetings')).toBeTruthy();
         await userEvent.click(rail.getByTestId('nav-more'));
         await userEvent.click(screen.getByTestId('more-learning'));
         expect(onNavigate).toHaveBeenCalledWith('learn');
     });
 
-    it('in Studio shows no places: the switch is the way out', () => {
-        renderSidebar({ isOpen: false, currentPage: 'studio', studioRoute: { section: 'agents' } });
-        expect(screen.queryByTestId('shell-rail-places')).toBeNull();
+    it('shows what the person keeps in the menu as icons, what is in their categories too', async () => {
+        storeMock.data.sidebar_menu_layout = JSON.stringify({
+            top: [{ kind: 'place', id: 'learning' }], pinned: [],
+            groups: [{ id: 'g1', label: 'Handy', items: [{ kind: 'place', id: 'meetings' }] }],
+        });
+        const onNavigate = vi.fn();
+        renderSidebar({ isOpen: false, onNavigate });
+        const rail = within(screen.getByTestId('shell-rail-places'));
+        expect(rail.getByTestId('nav-meetings')).toHaveAccessibleName('Meetings');
+        await userEvent.click(rail.getByTestId('nav-learning'));
+        expect(onNavigate).toHaveBeenCalledWith('learn');
+    });
+
+    it('in Studio shows Studio\'s sections as icons, the one on screen lit; the switch is the way out', async () => {
+        const onNavigate = vi.fn();
+        renderSidebar({ isOpen: false, currentPage: 'studio', studioRoute: { section: 'agents' }, onNavigate });
+        const rail = within(screen.getByTestId('shell-rail-places'));
+        expect(rail.queryByTestId('nav-agents')).toBeNull();
+        expect(rail.getByTestId('rail-icon-agents')).toHaveAttribute('aria-current', 'page');
+        await userEvent.click(rail.getByTestId('rail-icon-start'));
+        expect(onNavigate).toHaveBeenCalledWith('studio/start');
         expect(screen.getByTestId('workspace-switch-chats')).toBeTruthy();
     });
 });
@@ -308,7 +334,7 @@ describe('Sidebar — More', () => {
         expect(screen.queryByTestId('more-panel')).toBeNull();
         const more = await openMore();
         expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-expanded', 'true');
-        expect(lines()).toEqual(['more-learning', 'more-settings', 'more-all']);
+        expect(lines()).toEqual(['more-tasks', 'more-meetings', 'more-learning', 'more-settings', 'more-all']);
         expect(more.getByTestId('more-learning')).toHaveAttribute('href', '/app/learn');
         await userEvent.click(more.getByTestId('more-learning'));
         expect(onNavigate).toHaveBeenCalledWith('learn');
@@ -356,7 +382,7 @@ describe('Sidebar — More', () => {
         expect(screen.queryByTestId('more-panel')).toBeNull();
         expect(screen.getByTestId('nav-more')).toHaveFocus();
         const again = await openMore();
-        again.getByTestId('more-learning').focus();
+        again.getByTestId('more-tasks').focus();
         await user.tab({ shift: true });
         expect(screen.queryByTestId('more-panel')).toBeNull();
         expect(screen.getByTestId('nav-more')).toHaveFocus();
@@ -646,8 +672,9 @@ describe('Sidebar — pinned projects and favourite agents (LOSS-AUDIT 2.3, 2.5)
         const user = userEvent.setup();
         const onToggleFavorite = vi.fn();
         renderSidebar({ agents: AGENTS, favorites: ['a1'], onToggleFavorite });
-        // The translation stub leaves {name} in place.
-        await user.click(screen.getByRole('button', { name: /from favourite agents/ }));
+        // The row's own menu; the translation stub leaves {name} in place.
+        await user.click(within(screen.getByTestId('own-menu-agent-a1')).getByRole('button'));
+        await user.click(screen.getByRole('menuitem', { name: /from favourite agents/ }));
         expect(onToggleFavorite).toHaveBeenCalledWith('a1');
     });
 

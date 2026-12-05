@@ -928,6 +928,9 @@ describe('every stream event the server emits', () => {
         // sent from server/automation/patterns/ideation.js now, outside the
         // tree this test reads, so they are no longer listed here.
         'model',
+        // An ask_user card (core/conversation/askForm.mts): offered only to a client that sends askFormUi, which
+        // the phone does not yet, so it never arrives here.
+        'ask_form',
         // Agent-runtime telemetry: which test-mode the turn ran in and what
         // the sandbox withheld. Studio surface with no mobile screen behind
         // it. (How the prompt tokenised, the raw answer, the persona rule

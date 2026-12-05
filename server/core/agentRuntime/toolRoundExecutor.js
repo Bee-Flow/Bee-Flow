@@ -296,6 +296,8 @@ async function executeToolRound({
     // is the one the user can act on.
     if (_shouldBailOnLoop) return 'repeated_failure';
     if (rc.pendingLoopDetected) return 'pending_confirmation';
+    // An ask_user card is up: the person answers first (core/conversation/askForm.mts).
+    if (messageMetadata?._askForm) return 'ask_form';
     return null;
 }
 

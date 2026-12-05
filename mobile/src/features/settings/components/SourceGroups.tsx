@@ -8,7 +8,7 @@ import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { Group, Icon, NoteRow, SettingRow, Text } from '@/shared/ui';
 
-const DOCS_URL = 'https://docs.beeflow.ai/';
+const DOCS_URL = 'https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs';
 const REPO_URL = 'https://github.com/Bee-Flow/Bee-Flow';
 const LICENSE_URL = 'https://github.com/Bee-Flow/Bee-Flow/blob/main/LICENSE.md';
 

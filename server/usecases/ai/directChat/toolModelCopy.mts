@@ -17,12 +17,15 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 const { truncateToolContent } = nodeRequire('../../../core/agentRuntime/toolRound/toolContent') as { truncateToolContent: (s: string) => string };
+const { askFormModelCopy } = nodeRequire('../../../core/conversation/askForm.mts') as typeof import('../../../core/conversation/askForm.mts');
 
 type ToolResult = Record<string, unknown>;
 
 export function compactToolResultForLLM(toolResult: unknown): unknown {
     if (typeof toolResult !== 'object' || !toolResult) return toolResult;
     const result = toolResult as ToolResult;
+    // ask_user: the model reads that the card is up, never the form (core/conversation/askForm.mts).
+    if (result._action === 'ask_form') return askFormModelCopy(result);
     if (result._action === 'workspace_update' && result.message) return { action: 'notebook_updated', message: result.message };
     const file = result.file as { officeOf?: unknown } | null | undefined;
     if (file && typeof file === 'object' && file.officeOf) {

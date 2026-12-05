@@ -24,6 +24,7 @@ import type { CoworkMode } from '../components/cowork/CoworkModeSwitch';
 import type { AgentLike, HubUser, IdRef } from './useAgentHubData';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { setChatListAgent } from '../components/shell/sidebar/chatListFilter';
+import type { FormReply } from '../hooks/useChatEngine';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -66,6 +67,8 @@ interface AgentChatViewProps {
     setChatInput: Dispatch<SetStateAction<string>>;
     // The composer passes its parent-message ref as the third argument and false as the fourth (kept as in the JavaScript original).
     sendMessage(text: string, attachments: ChatAttachment[], isHidden?: boolean | { id: string }, historyOverride?: null | false): void;
+    /** Sends the answers of an AI's ask_user card (useChatEngine.answerForm). */
+    answerForm?: (reply: FormReply) => void;
     stopGenerating: () => void;
     isLoading?: boolean;
     activeSkillIds: string[];
@@ -103,7 +106,7 @@ const AgentChatView = ({
     messages, chatInput, setChatInput, sendMessage, stopGenerating, isLoading,
     activeSkillIds, agentAttachedSkillIds, handleToggleSkill,
     handleVoiceTurnComplete, coworkComposer,
-    currentConversation, retryMessage, editAndRegenerate, modelTiers,
+    currentConversation, retryMessage, editAndRegenerate, answerForm, modelTiers,
     renderSidePanels,
     activeProject = null, onOpenActiveProject, onLeaveActiveProject,
     // useChatSignals() from useAgentHubData: the chat-signals notice for the
@@ -317,6 +320,8 @@ const AgentChatView = ({
                                                     onEditMessage={editAndRegenerate}
                                                     modelTiers={(incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers}
                                                     incognito={incognito}
+                                                    onAnswerForm={answerForm && !isReadOnlySharedChat(currentConversation) ? (reply) => { shouldForceScrollRef.current = true; answerForm(reply); } : null}
+                                                    chatBusy={!!isLoading}
                                                 />
                                             ))}
                                             <div ref={messagesEndRef} />

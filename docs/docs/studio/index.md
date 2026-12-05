@@ -40,8 +40,9 @@ Studio
 Approvals            its own row under the groups, for someone who takes part in an approval
 ```
 
-Meetings are not a Studio section: **Meetings** is a place of its own in the app sidebar
-(`/app/meetings`), and the old Studio addresses forward there. Approvals have no row in the
+Meetings are not a Studio section: **Meetings** is a place of its own under **More** in the app
+sidebar (`/app/meetings`; anyone can keep it in their own menu), and the old Studio addresses
+forward there. Approvals have no row in the
 app sidebar either: a request waits under **Needs you** in Cowork and in the bell, and
 `/app/approvals` opens the full queue.
 

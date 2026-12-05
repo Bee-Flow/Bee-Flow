@@ -1,16 +1,15 @@
-import { ChevronsUpDown, LogOut, Monitor, Moon, Settings, Shield, Sun } from 'lucide-react';
+import { ChevronsUpDown, LogOut, Monitor, Moon, Settings, Sun } from 'lucide-react';
 import React from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import type { ActivePlace } from '@/authedApp/morePlaces';
-import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { useTheme } from '@/components/appearance/ThemeContext';
 import { API_BASE } from '@/utils/helpers';
 import { useReturnFocus } from '@/ui/useReturnFocus';
 import NavLink from '../NavLink';
 
 /* ── Account: the avatar row and the menu it opens (GUI review 2026-11-30). The menu starts with who is
-   signed in, then Settings (Help is a section of it), how Bee Flow looks (Light, Dark, System), the admin dashboard for who may
-   open it, and Sign out in ordinary ink. The menu state and the outside-click ref stay in Sidebar and
+   signed in, then Settings (Help is a section of it), how Bee Flow looks (Light, Dark, System), and Sign out in
+   ordinary ink. The admin dashboard is not here: it is a side of the switch in the menu's header (sidebar/ShellRail). The menu state and the outside-click ref stay in Sidebar and
    arrive here as props.
    The trigger is a disclosure (aria-expanded + aria-controls), not a menu button: the popup holds links
    and buttons, with no arrow-key menu behind it, and aria-haspopup="menu" promised one.
@@ -37,14 +36,11 @@ interface FooterUser {
 interface SidebarFooterProps {
     /** In the open panel (a row with the name); false on the icon rail (the avatar alone). */
     isOpen: boolean;
-    isMobile?: boolean;
     user?: FooterUser | null;
     t: Translate;
     profileRef: React.RefObject<HTMLDivElement | null>;
     showProfileMenu: boolean;
     setShowProfileMenu: React.Dispatch<React.SetStateAction<boolean>>;
-    _simpleMode?: boolean;
-    currentPage?: string;
     showSettings?: boolean;
     /** The place of More on screen: the Learning Center is More's, not the account's. */
     activeMore?: ActivePlace | null;
@@ -113,15 +109,11 @@ function LookSwitch({ t }: { t: Translate }) {
 }
 
 const SidebarFooter = ({
-    isOpen, isMobile, user, t,
+    isOpen, user, t,
     profileRef, showProfileMenu, setShowProfileMenu,
-    _simpleMode, currentPage, showSettings, activeMore = null,
+    showSettings, activeMore = null,
     onNavigate, onLogout, trailing,
 }: SidebarFooterProps) => {
-    // The dashboard link: for whoever can open at least one dashboard tab (an
-    // organisation admin, a DPO, an ISMS auditor, a user manager), by the gates
-    // the dashboard itself applies.
-    const { canOpenDashboard } = useAdminTabAccess(user);
     // Escape inside the menu gives the focus back to the account button, not to <body>.
     useReturnFocus(showProfileMenu);
     const name = nameOf(user);
@@ -182,9 +174,7 @@ const SidebarFooter = ({
                                 </span>
                             </div>
                             <div className="p-1.5">
-                                {/* Settings is an allowed mobile page (user settings only —
-                                    trimmed inside AdvancedSettings), so show it on phones too.
-                                    The admin dashboard below stays desktop-only. */}
+                                {/* Settings is an allowed mobile page (user settings only, trimmed inside AdvancedSettings), so it shows on phones too. */}
                                 <NavLink
                                     href={PAGE_ROUTES.settings}
                                     onClick={() => setShowProfileMenu(false)}
@@ -195,18 +185,6 @@ const SidebarFooter = ({
                                     <Settings className={MENU_ICON} strokeWidth={1.75} />
                                     <span>{t('sidebar.settings')}</span>
                                 </NavLink>
-                                {!_simpleMode && !isMobile && canOpenDashboard && (
-                                    <NavLink
-                                        href={PAGE_ROUTES.admin}
-                                        onClick={() => setShowProfileMenu(false)}
-                                        onNavigate={() => { setShowProfileMenu(false); onNavigate('admin'); }}
-                                        className={`${MENU_ROW} ${currentPage === 'admin' ? 'bg-[var(--ui-bg-selected)] font-medium' : 'hover:bg-[var(--ui-bg-hover)]'}`}
-                                        data-testid="profile-menu-admin"
-                                    >
-                                        <Shield className={MENU_ICON} strokeWidth={1.75} />
-                                        <span>{t('sidebar.admin_dashboard')}</span>
-                                    </NavLink>
-                                )}
                                 <LookSwitch t={t} />
                             </div>
 

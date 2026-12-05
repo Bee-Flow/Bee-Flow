@@ -27,7 +27,7 @@ export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     'sidebar-chats': { selector: '[data-tour="sidebar-chats"]', owner: 'shell/sidebar/RecentChats.tsx', reveal: { sidebar: true } },
     'nav-projects': { selector: '[data-tour="nav-projects"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
     // Meetings is under More (shell/sidebar/MorePanel.tsx): its own row when the person keeps it in the menu, else More.
-    'nav-meetings': { selector: '[data-tour="nav-meetings"]', elsewhere: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
+    'nav-meetings': { selector: '[data-tour="nav-meetings"]', elsewhere: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/OwnRows.tsx', reveal: { sidebar: true } },
     // More: the applications, the forms, the webpages and the rest.
     'nav-toolbox': { selector: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/MorePanel.tsx', reveal: { sidebar: true } },
     'account': { selector: '[data-tour="account"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },

@@ -28,8 +28,8 @@ RELEASES_URL="https://github.com/$REPOSITORY/releases"
 API_BASE="${BEEFLOW_API_BASE:-https://api.github.com}"
 DOWNLOAD_BASE="${BEEFLOW_DOWNLOAD_BASE:-$RELEASES_URL/download}"
 RAW_BASE="${BEEFLOW_RAW_BASE:-https://raw.githubusercontent.com}"
-DOCS_UPGRADES='https://docs.beeflow.ai/self-hosting/upgrades'
-MULTI_STACK_DOCS='https://docs.beeflow.ai/self-hosting/multi-stack'
+DOCS_UPGRADES='https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/upgrades.md'
+MULTI_STACK_DOCS='https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/multi-stack.md'
 RELEASE_FILES='selfhost.sh docker-compose.from-registry.yml .env.selfhost.example'
 # The first release published with SHA256SUMS. From it on, a release whose
 # checksums cannot be downloaded is not installed; an older one is, with a

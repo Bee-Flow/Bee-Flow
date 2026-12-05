@@ -57,6 +57,8 @@ const UNSET = /** @type {never} */ (/** @type {unknown} */ (undefined));
  *   createImage?: boolean | null,
  *   browseWebEnabled?: boolean | null,
  *   fileSelection?: import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null,
+ *   askFormUi?: boolean,
+ *   formAnswers?: unknown,
  *   incognito?: boolean }} TurnInput
  */
 
@@ -69,7 +71,7 @@ function createTurnState({
     disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
     sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
     requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito = false,
-    createImage = null, browseWebEnabled, fileSelection = null,
+    createImage = null, browseWebEnabled, fileSelection = null, askFormUi = false, formAnswers = null,
 }) {
     return {
         // ── The request and its SSE side channel ──────────────────────
@@ -78,6 +80,8 @@ function createTurnState({
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
         sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
         requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
+        // ask_user (core/conversation/askForm.mts): whether the client draws the card, and the answers this message carries.
+        askFormUi, formAnswers: require('../../../core/conversation/askForm.mts').sanitizeFormAnswers(formAnswers),
         // Incognito (core/conversation/incognito.mts): no conversation row is
         // ever created, so `convId` stays null for the whole turn.
         incognito,
@@ -201,6 +205,8 @@ function createTurnState({
         // Set by propose_webpage_plan: the loops stop after the current round
         // so the user can approve before any file is touched.
         webpagePlanProposedThisTurn: false,
+        // Set by ask_user: the form the person answers next; the loops stop like after a plan.
+        askForm: /** @type {import('../../../core/conversation/askForm.mts').AskForm | null} */ (null),
         notebookWriteCommitted: false,
         generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string, ref?: string, filename?: string }>} */ ([]),
         // Uploads of streamed images still running: their storage keys (usecases/ai/directChat/streamedImageUploads.mts).

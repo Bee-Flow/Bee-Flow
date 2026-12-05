@@ -82,10 +82,11 @@ beforeEach(() => {
 describe('MyTasksScreen', () => {
     it('lists my open tasks across my team projects, with what is due and what waits for me on top', async () => {
         await renderScreen();
+        // Each project's tasks and the approvals are answers of their own: wait for every one.
         expect(await screen.findByText('Plan the trip')).toBeTruthy();
-        expect(screen.getAllByText('Send the offer').length).toBe(2);
-        expect(screen.getByText('Tasks due this week · 1')).toBeTruthy();
-        expect(screen.getByText('Waiting for your decision · 1')).toBeTruthy();
+        await waitFor(() => expect(screen.getAllByText('Send the offer').length).toBe(2));
+        expect(await screen.findByText('Tasks due this week · 1')).toBeTruthy();
+        expect(await screen.findByText('Waiting for your decision · 1')).toBeTruthy();
         expect(screen.queryByText('Colleague work')).toBeNull();
         expect(api.get).not.toHaveBeenCalledWith('/api/projects/sol/tasks', expect.anything());
         expect(api.get).not.toHaveBeenCalledWith('/api/projects/old/tasks', expect.anything());
@@ -99,7 +100,7 @@ describe('MyTasksScreen', () => {
         mockMeetingsOpen = true;
         await renderScreen();
         expect(await screen.findByText('Weekly sync')).toBeTruthy();
-        expect(screen.getByText('Meetings in the next 7 days · 1')).toBeTruthy();
+        expect(await screen.findByText('Meetings in the next 7 days · 1')).toBeTruthy();
     });
 
     it('ticks a task done and keeps it in view; a viewer’s task has no tick', async () => {

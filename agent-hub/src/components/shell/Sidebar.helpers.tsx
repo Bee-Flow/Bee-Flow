@@ -3,9 +3,12 @@ import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
 import MoreMenu from './sidebar/MorePanel';
+import { TOP } from './sidebar/menuLayout';
+import type { DrawnLeaf } from './sidebar/menuView';
+import { OwnRowList, type OwnRowsContext } from './sidebar/OwnRows';
 import { WorkspaceSwitch, type Workspace, type WorkspaceSide } from './sidebar/ShellRail';
 import { selectedPlace } from './sidebar/navSelection';
-import { buildKeptRows, buildPlaces, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
+import { buildPlaces, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
@@ -87,14 +90,11 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
         <SidebarFooter
             isOpen={inPanel}
             trailing={trailing}
-            isMobile={p.isMobile}
             user={p.user}
             t={s.t}
             profileRef={profileRef}
             showProfileMenu={s.showProfileMenu}
             setShowProfileMenu={s.setShowProfileMenu}
-            _simpleMode={s.simpleMode}
-            currentPage={p.currentPage}
             showSettings={p.showSettings}
             activeMore={s.more.active}
             onNavigate={p.onNavigate}
@@ -135,33 +135,47 @@ function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { footer?:
 }
 
 /**
- * The nav rows, as data (sidebar/sidebarNav.tsx): the places (Agents, Cowork, Documents, Projects) and what this
- * person keeps of More. The same for everyone; exactly one is lit, or More (MoreMenu, which follows them). Approvals
- * is a place under More: lit as its own row when kept, else as More. Cowork's count includes what waits there.
+ * The fixed places of the menu, as data (sidebar/sidebarNav.tsx): Agents, Cowork, Documents, Projects. The same for
+ * everyone. Exactly one thing is lit: a place, a row of the person's own (a kept place of More, or one thing of it),
+ * or More. Cowork's count includes what waits there.
  */
 function sidebarNav(p: ResolvedSidebarProps, s: SidebarState): NavRowItem[] {
-    const { kept, lit } = s.more;
-    return [
-        ...buildPlaces({
-            t: s.t, onNavigate: p.onNavigate, selected: lit.pinned ? null : selectedPlace({ ...p, pathname: s.pathname }),
-            onOpenAgents: p.onOpenMarketplace,
-            coworkWaiting: s.workCounts.waiting,
-            showProjects: s.showProjects,
-            showMeetings: s.showMeetings,
-        }),
-        ...buildKeptRows(kept, lit.pinned, p.onNavigate),
-    ];
+    return buildPlaces({
+        t: s.t, onNavigate: p.onNavigate, selected: s.own.view.ownPlaceLit ? null : selectedPlace({ ...p, pathname: s.pathname }),
+        onOpenAgents: p.onOpenMarketplace,
+        coworkWaiting: s.workCounts.waiting,
+        showProjects: s.showProjects,
+    });
 }
 
-/** The places and More, as rows of the open menu or icons of the rail (by `p.isOpen`). */
+/** What the rows of the person's own menu need: how each kind opens (on a phone the drawer closes first). */
+export function ownRowsContext(p: ResolvedSidebarProps, s: SidebarState): OwnRowsContext {
+    const closeDrawer = () => { if (p.isMobile) p.onClose?.(); };
+    const onNavigate = (page: string) => { closeDrawer(); p.onNavigate(page); };
+    const onOpen = (leaf: DrawnLeaf) => {
+        if (leaf.project) { closeDrawer(); p.onOpenProject?.(leaf.project); }
+        else if (leaf.agent) { closeDrawer(); p.onSelectAgent(leaf.agent); }
+        else if (leaf.page) onNavigate(leaf.page);
+    };
+    return { t: s.t, own: s.own, isMobile: p.isMobile, onOpen, onNavigate };
+}
+
+/**
+ * The places, what the person keeps directly in the menu, and More: rows of the open menu or icons of the rail (by
+ * `p.isOpen`). The rail also shows what is in the person's categories (it has no headings to fold them under).
+ */
 export function menuRows(p: ResolvedSidebarProps, s: SidebarState): React.ReactNode {
     const { places, pins, togglePin, lit, active } = s.more;
+    const { view } = s.own;
+    const ctx = ownRowsContext(p, s);
     return (
         <>
             {sidebarNav(p, s).map(navRowRenderer(p, s))}
+            <OwnRowList ctx={ctx} leaves={view.top} isOpen={p.isOpen} />
+            {!p.isOpen && view.groups.map((group) => <OwnRowList key={group.id} ctx={ctx} leaves={group.items} isOpen={false} />)}
             {/* Nothing behind it (Help is in the account menu): no More. */}
             {places.length > 0 && <MoreMenu t={s.t} places={places} pins={pins} onTogglePin={togglePin} onNavigate={p.onNavigate}
-                lit={lit.more} active={active} isOpen={p.isOpen} isMobile={p.isMobile} />}
+                onAddToMenu={() => s.own.setAdding(TOP)} lit={lit} active={active} isOpen={p.isOpen} isMobile={p.isMobile} />}
         </>
     );
 }

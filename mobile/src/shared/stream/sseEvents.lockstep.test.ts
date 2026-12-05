@@ -39,6 +39,7 @@ const SURFACES: Record<string, FrameAdapter<never>> = {
 /** Web events no mobile surface handles, each with the reason. */
 const IGNORED: Record<string, string> = {
     test_chat: 'Agent Studio test chat; the phone never opens a test session.',
+    ask_form: 'An ask_user card: offered only to a client that sends askFormUi, which the phone does not yet.',
     browser_session_queued: 'Browser-automation viewport: a desktop side panel.',
     browser_session_start: 'Browser-automation viewport: a desktop side panel.',
     browser_frame: 'Browser-automation viewport: a desktop side panel.',

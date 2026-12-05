@@ -22,7 +22,7 @@ describe('SelfHelpGroup', () => {
     it('opens the documentation in the in-app browser, returning to this screen', async () => {
         await renderWithProviders(<SelfHelpGroup />);
         await fireEvent.press(screen.getByText('Documentation'));
-        expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://docs.beeflow.ai/', { createTask: false });
+        expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs', { createTask: false });
     });
 
     it('opens the native release notes for what changed recently', async () => {

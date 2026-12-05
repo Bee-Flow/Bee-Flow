@@ -132,6 +132,10 @@ const DirectTurnBody = orEmpty(z.object({
     // Incognito: nothing of the conversation is stored, the client sends the
     // whole history every turn (core/conversation/incognito.mts).
     incognito: onOff('incognito').nullish(),
+    // The client can draw the ask_user card (core/conversation/askForm.mts); without it the tool is not offered.
+    askFormUi: onOff('askFormUi').nullish(),
+    // The answers of an ask_user card this message carries, for the chat to draw; shaped by sanitizeFormAnswers.
+    formAnswers: z.unknown().optional(),
 }, { error: typeError({ invalid: 'A chat turn is a JSON object.' }) }).passthrough());
 
 /**

@@ -331,7 +331,7 @@ const AgentHub = ({
     });
     // The chat core: engine, voice turns, scroll, opening conversations.
     const {
-        messages, setMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate,
+        messages, setMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate, answerForm,
         incognito, setIncognito, leaveIncognito, turnConversation, chatSignals,
         conversationStarted, handleVoiceTurnComplete,
         agentAttachedSkillIds,
@@ -637,7 +637,7 @@ const AgentHub = ({
                         webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
                         messagesContainerRef, messagesEndRef, shouldForceScrollRef, messages, chatInput, setChatInput,
                         sendMessage, stopGenerating, isLoading, activeSkillIds, agentAttachedSkillIds, handleToggleSkill,
-                        handleVoiceTurnComplete, coworkComposer, currentConversation, retryMessage, editAndRegenerate,
+                        handleVoiceTurnComplete, coworkComposer, currentConversation, retryMessage, editAndRegenerate, answerForm,
                         modelTiers, selectedTier, setSelectedTier, renderSidePanels, activeProjectLive, openActiveProject, chatSignals,
                         directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
                         currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,

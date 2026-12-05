@@ -39,7 +39,7 @@
 # and, to let those stacks share ONE guard / classifier / Ollama run by
 # ./selfhost-sidecars.sh instead of running their own:
 #   SHARED_SIDECARS="guard classify" STACK_NAME=internal ./selfhost.sh
-# Docs: https://docs.beeflow.ai/self-hosting/multi-stack
+# Docs: https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/multi-stack.md
 #
 # Docker socket — OFF by default (whoever holds the socket holds the host).
 # Only the guard installer, the browser-runner fallback and Docker-backed Hub
@@ -60,7 +60,7 @@
 # documented in docker-compose.from-registry.yml itself.
 #
 # Upgrading? Pin TAG in .env to an immutable tag first — details and backup
-# steps: https://docs.beeflow.ai/self-hosting/upgrades
+# steps: https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/upgrades.md
 #
 # After it's up, connect your Nextcloud from:
 #   Nextcloud → Settings → Administration → AI → Bee Flow
@@ -72,7 +72,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 COMPOSE_FILE="$SCRIPT_DIR/docker-compose.from-registry.yml"
 ENV_FILE="$SCRIPT_DIR/.env"
 ENV_TEMPLATE="$SCRIPT_DIR/.env.selfhost.example"
-DOCS_UPGRADES="https://docs.beeflow.ai/self-hosting/upgrades"
+DOCS_UPGRADES="https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/upgrades.md"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; CYAN='\033[0;36m'; YELLOW='\033[1;33m'; BOLD='\033[1m'; NC='\033[0m'
 log()  { echo -e "${CYAN}[selfhost]${NC} $1"; }

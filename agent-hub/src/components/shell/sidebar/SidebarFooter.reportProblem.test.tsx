@@ -13,9 +13,9 @@ function Harness() {
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     return (
         <SidebarFooter
-            isOpen isMobile={false} user={{ id: 'u1', displayName: 'Mia' }} t={t} profileRef={profileRef}
-            showProfileMenu={showProfileMenu} setShowProfileMenu={setShowProfileMenu} _simpleMode={false}
-            currentPage="agents" showSettings={false} onNavigate={vi.fn()} onLogout={vi.fn()}
+            isOpen user={{ id: 'u1', displayName: 'Mia' }} t={t} profileRef={profileRef}
+            showProfileMenu={showProfileMenu} setShowProfileMenu={setShowProfileMenu}
+            showSettings={false} onNavigate={vi.fn()} onLogout={vi.fn()}
         />
     );
 }

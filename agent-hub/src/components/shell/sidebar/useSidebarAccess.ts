@@ -70,12 +70,14 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
     const studioSections = studioNavSections([...STUDIO_APPS, ...data.runtimeStudioApps], gateCtx);
     const canSeeStudio = studioSurface && canSeeStudioFor({ user, sections: studioSections });
 
-    const { access: more } = useMoreAccess({ user, hasPermission, isMobile, currentPage });
+    const { access: more, lists: moreLists } = useMoreAccess({ user, hasPermission, isMobile, currentPage });
 
     return {
         hasLicenseFeature, deploymentMode, hasPermission, canUseCapability,
         studioSections, canSeeStudio, data,
         /** What of More this person has. */
         more,
+        /** The apps, forms and webpages behind it (null while a list has not answered). */
+        moreLists,
     };
 }

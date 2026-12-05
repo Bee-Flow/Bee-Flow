@@ -186,11 +186,13 @@ export interface ApiOperations {
         activeSkillIds?: Array<string>;
         agentId?: unknown;
         asGroup?: unknown;
+        askFormUi?: boolean;
         attachments?: Array<unknown>;
         chatSignalsNotice?: string;
         chatSignalsOptOut?: boolean;
         conversationId?: string | null;
         ephemeral?: boolean;
+        formAnswers?: unknown;
         history?: Array<{
             content?: string | Array<unknown> | null;
             [key: string]: unknown;
@@ -327,6 +329,7 @@ export interface ApiOperations {
     'POST /ai/chat/direct/stream': Op<NoParams, UndeclaredQuery, {
         activatedSessionSkillIds?: Array<unknown> | null;
         activeSkillIds?: Array<unknown> | null;
+        askFormUi?: boolean | null;
         attachments?: Array<Record<string, unknown>> | null;
         browseWebEnabled?: boolean | null;
         chatSignalsNotice?: string | null;
@@ -349,6 +352,7 @@ export interface ApiOperations {
             pageCount?: number | null;
             version: number;
         } | null;
+        formAnswers?: unknown;
         history?: Array<unknown> | null;
         imageGenSettings?: Record<string, unknown> | null;
         incognito?: boolean | null;
@@ -997,7 +1001,51 @@ export interface ApiOperations {
         learningProgressReset?: boolean;
         memoryEnabled?: boolean;
         memorySensitiveOptIn?: boolean;
-        menuPins?: Array<'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning'>;
+        menuLayout?: {
+            groups: Array<{
+                id: string;
+                items: Array<{
+                    id: string;
+                    items?: Array<{
+                        id: string;
+                        kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                        label?: string;
+                        [key: string]: unknown;
+                    }>;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                label: string;
+                [key: string]: unknown;
+            }>;
+            pinned: Array<{
+                id: string;
+                items?: Array<{
+                    id: string;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
+                label?: string;
+                [key: string]: unknown;
+            }>;
+            top: Array<{
+                id: string;
+                items?: Array<{
+                    id: string;
+                    kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin';
+                    label?: string;
+                    [key: string]: unknown;
+                }>;
+                kind: 'place' | 'project' | 'agent' | 'app' | 'form' | 'webpage' | 'meeting' | 'studio' | 'admin' | 'menu';
+                label?: string;
+                [key: string]: unknown;
+            }>;
+            [key: string]: unknown;
+        };
+        menuPins?: Array<'tasks' | 'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning'>;
         nmbrsApiMode?: string | null;
         nmbrsClientId?: string | null;
         nmbrsClientSecret?: string | null;

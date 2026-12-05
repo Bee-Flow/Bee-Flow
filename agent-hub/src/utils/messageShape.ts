@@ -97,6 +97,8 @@ const RENDERABLE_PAYLOAD_KEYS = [
     'sheetsResults', 'sheetsDrafts', 'sheetsReports',
     'emailDrafts', 'calendarDrafts', 'contactsDrafts',
     'linkedInDrafts', 'keepDrafts',
+    // An ask_user card (components/chat/askForm): an answer that only asks still has to show.
+    'askForm',
 ];
 
 export function hasRenderableContent(msg: ShapedMessage | null | undefined) {
