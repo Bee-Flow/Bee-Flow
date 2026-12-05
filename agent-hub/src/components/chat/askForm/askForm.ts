@@ -7,12 +7,13 @@
  *
  *   initialValues(form)            what the card starts with (the AI's own guesses filled in)
  *   problemsOf(form, values)       per field, why it cannot be sent yet
- *   isQuickReply(form)             one choice or yes/no: buttons that send at once
+ *   pickSends(form)                one question with buttons: a click sends at once
+ *   hasSendButton(form)            whether anything is left to send by hand
  *   buildReply(form, values, …)    the message text and the answers for the chat
  *   formStateOf(msg, all)          pending, answered (with the answers) or skipped
  */
 
-export type FieldType = 'choice' | 'multi_choice' | 'yes_no' | 'text' | 'long_text' | 'number' | 'date';
+type FieldType = 'choice' | 'multi_choice' | 'yes_no' | 'text' | 'long_text' | 'number' | 'date' | 'time';
 
 export interface AskFormField {
     id: string;
@@ -21,7 +22,10 @@ export interface AskFormField {
     required?: boolean;
     help?: string;
     placeholder?: string;
+    /** choice/multi_choice: the answers. text/number/time: suggestions to click; the person may type another. */
     options?: string[];
+    /** choice: a box for an answer of the person's own next to the options. */
+    allowOther?: boolean;
     yesLabel?: string;
     noLabel?: string;
     min?: number;
@@ -38,7 +42,7 @@ export interface AskForm {
     fields: AskFormField[];
 }
 
-export interface FormAnswer {
+interface FormAnswer {
     id: string;
     label: string;
     type: FieldType;
@@ -56,11 +60,12 @@ export interface FormAnswers {
 export type FieldValue = string | string[] | boolean | null;
 export type FormValues = Record<string, FieldValue>;
 
-export type FieldProblem = 'required' | 'not_a_number' | 'too_low' | 'too_high' | 'not_a_date';
+export type FieldProblem = 'required' | 'not_a_number' | 'too_low' | 'too_high' | 'not_a_date' | 'not_a_time';
 
 type Translate = (key: string, fallback: string, params?: Record<string, unknown>) => string;
 
-const TYPES: readonly FieldType[] = ['choice', 'multi_choice', 'yes_no', 'text', 'long_text', 'number', 'date'];
+const TYPES: readonly FieldType[] = ['choice', 'multi_choice', 'yes_no', 'text', 'long_text', 'number', 'date', 'time'];
+const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** A form as it came from the server (an SSE event, a stored message), or null when it is not one. */
 export function readAskForm(raw: unknown): AskForm | null {
@@ -98,7 +103,7 @@ export function initialValues(form: AskForm): FormValues {
         if (f.type === 'multi_choice') values[f.id] = Array.isArray(d) ? d.filter(o => f.options?.includes(o)) : [];
         else if (f.type === 'yes_no') values[f.id] = typeof d === 'boolean' ? d : null;
         else if (f.type === 'number') values[f.id] = typeof d === 'number' ? String(d) : '';
-        else if (f.type === 'choice') values[f.id] = typeof d === 'string' && f.options?.includes(d) ? d : null;
+        else if (f.type === 'choice') values[f.id] = typeof d === 'string' && (f.options?.includes(d) || f.allowOther) ? d : null;
         else values[f.id] = typeof d === 'string' ? d : '';
     }
     return values;
@@ -154,13 +159,26 @@ export function problemsOf(form: AskForm, values: FormValues): Record<string, Fi
             if (p) out[f.id] = p;
         }
         if (f.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) out[f.id] = 'not_a_date';
+        if (f.type === 'time' && !CLOCK_TIME.test(String(v))) out[f.id] = 'not_a_time';
     }
     return out;
 }
 
-/** One question with two to eight fixed answers: buttons that send at once, no Send button. */
-export function isQuickReply(form: AskForm): boolean {
-    return form.fields.length === 1 && (form.fields[0].type === 'choice' || form.fields[0].type === 'yes_no');
+/** The buttons a field offers to click: its options, the two answers of a yes/no, or suggestions. */
+function hasButtons(f: AskFormField): boolean {
+    return f.type === 'yes_no' || (f.options?.length ?? 0) > 0;
+}
+
+/** One question with buttons: a click on one sends the answer at once. */
+export function pickSends(form: AskForm): boolean {
+    return form.fields.length === 1 && hasButtons(form.fields[0]);
+}
+
+/** Whether the card needs a Send button: not for one question whose only answers are its buttons. */
+export function hasSendButton(form: AskForm): boolean {
+    if (form.fields.length !== 1) return true;
+    const f = form.fields[0];
+    return !(f.type === 'yes_no' || (f.type === 'choice' && !f.allowOther));
 }
 
 function dateDisplay(iso: string, locale: string): string {
@@ -192,6 +210,7 @@ export function displayOf(f: AskFormField, value: FieldValue | undefined, locale
     if (f.type === 'yes_no') return value === true ? yesNoLabels(f, t).yes : yesNoLabels(f, t).no;
     if (f.type === 'multi_choice') return (value as string[]).join(', ');
     if (f.type === 'date') return dateDisplay(String(value), locale);
+    if (f.type === 'time') return String(value);
     if (f.type === 'number') {
         const n = parseNumber(String(value));
         return n === null ? String(value) : numberDisplay(n, f.unit, locale);
@@ -222,7 +241,11 @@ export function buildReply(form: AskForm, values: FormValues, locale: string, t:
         return { id: f.id, label: f.label, type: f.type, display, ...(display ? {} : { skipped: true }) };
     });
     const formAnswers: FormAnswers = { formId: form.id, ...(form.title ? { title: form.title } : {}), answers };
-    if (isQuickReply(form)) return { text: answers[0].display, formAnswers };
+    // One question: the answer alone is the message, as if the person had typed it.
+    if (form.fields.length === 1) {
+        const f = form.fields[0];
+        return { text: answers[0].display ? modelValueOf(f, values[f.id], answers[0].display) : '', formAnswers };
+    }
     const notAnswered = t('chat_ask_form.model_not_answered', '(not answered)');
     const lines = form.fields.map((f, i) => {
         const a = answers[i];

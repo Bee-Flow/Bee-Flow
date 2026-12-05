@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-    buildReply, formStateOf, initialValues, isQuickReply, parseNumber, problemsOf, readAskForm, type AskForm,
+    buildReply, formStateOf, hasSendButton, initialValues, parseNumber, pickSends, problemsOf, readAskForm, type AskForm,
 } from './askForm';
 
 const t = (_key: string, fallback: string, params?: Record<string, unknown>) =>
@@ -75,9 +75,23 @@ describe('the ask_user card model', () => {
 
     it('one choice is a quick reply: the answer alone is the message', () => {
         const quick: AskForm = { id: 'f_2', fields: [{ id: 'ok', type: 'yes_no', label: 'Shall I send it?', yesLabel: 'Yes, send it', noLabel: 'No, keep the draft' }] };
-        expect(isQuickReply(quick)).toBe(true);
-        expect(isQuickReply(TRIP)).toBe(false);
+        expect(pickSends(quick)).toBe(true);
+        expect(hasSendButton(quick)).toBe(false);
+        expect(pickSends(TRIP)).toBe(false);
         expect(buildReply(quick, { ok: true }, 'en', t).text).toBe('Yes, send it');
+    });
+
+    it('one question with suggestions sends at a click, and keeps a Send button for an answer typed by hand', () => {
+        const until: AskForm = { id: 'f_3', fields: [{ id: 'until', type: 'time', label: 'Until when?', options: ['21:00', '22:00'] }] };
+        expect(pickSends(until)).toBe(true);
+        expect(hasSendButton(until)).toBe(true);
+        expect(buildReply(until, { until: '22:30' }, 'en', t).text).toBe('22:30');
+        expect(problemsOf(until, { until: '25:00' })).toEqual({ until: 'not_a_time' });
+        const people: AskForm = { id: 'f_4', fields: [{ id: 'n', type: 'number', label: 'How many?', unit: 'people', options: ['4', '6'] }] };
+        expect(buildReply(people, { n: '7' }, 'en', t).text).toBe('7 people');
+        const room: AskForm = { id: 'f_5', fields: [{ id: 'r', type: 'choice', label: 'Which room?', options: ['Small'], allowOther: true, default: 'The attic' }] };
+        expect(hasSendButton(room)).toBe(true);
+        expect(initialValues(room)).toEqual({ r: 'The attic' });
     });
 
     it('knows whether its card was answered, passed by or is still open', () => {

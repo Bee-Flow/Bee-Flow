@@ -62,6 +62,36 @@ describe('the ask_user card', () => {
         expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ text: 'The second' }));
     });
 
+    it('suggestions fill the box with one click, and the box still takes anything else', async () => {
+        const user = userEvent.setup();
+        const onAnswer = vi.fn();
+        const form: AskForm = { id: 'f_s', title: 'Room', fields: [
+            { id: 'from', type: 'time', label: 'From', options: ['18:00', '19:00'] },
+            { id: 'people', type: 'number', label: 'People', unit: 'people', options: ['4', '6'] },
+            { id: 'room', type: 'choice', label: 'Which room?', options: ['Small', 'Large'], allowOther: true },
+        ] };
+        render(<AskFormCard form={form} state={{ kind: 'pending' }} onAnswer={onAnswer} />);
+        expect(screen.getByLabelText('From')).toHaveAttribute('type', 'time');
+        await user.click(screen.getByRole('radio', { name: '19:00' }));
+        expect(screen.getByLabelText('From')).toHaveValue('19:00');
+        await user.click(screen.getByRole('radio', { name: '6 people' }));
+        await user.clear(screen.getByLabelText('People'));
+        await user.type(screen.getByLabelText('People'), '7');
+        expect(screen.getByRole('radio', { name: '6 people' })).toHaveAttribute('aria-checked', 'false');
+        await user.type(screen.getByLabelText('Which room?: something else'), 'The attic');
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+        expect(onAnswer.mock.calls[0][0].formAnswers.answers.map((a: { display: string }) => a.display)).toEqual(['19:00', '7 people', 'The attic']);
+    });
+
+    it('a follow-up with one question and suggestions sends at the click of one', async () => {
+        const onAnswer = vi.fn();
+        const form: AskForm = { id: 'f_u', fields: [{ id: 'until', type: 'time', label: 'Until when?', options: ['21:00', '22:00'] }] };
+        render(<AskFormCard form={form} state={{ kind: 'pending' }} onAnswer={onAnswer} />);
+        expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('radio', { name: '22:00' }));
+        expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ text: '22:00' }));
+    });
+
     it('waits while a turn runs, and only shows where nothing can be sent', async () => {
         const onAnswer = vi.fn();
         const { rerender } = render(<AskFormCard form={FORM} state={{ kind: 'pending' }} onAnswer={onAnswer} busy />);

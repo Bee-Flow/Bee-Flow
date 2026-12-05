@@ -10,14 +10,18 @@
     "chat_ask_form.no": "Nee",
     "chat_ask_form.optional": "(optioneel)",
     "chat_ask_form.or_type": "Of typ je antwoord gewoon in de chat",
+    "chat_ask_form.other": "iets anders",
+    "chat_ask_form.other_placeholder": "Iets anders, namelijk…",
     "chat_ask_form.problem_date": "Kies een datum.",
     "chat_ask_form.problem_number": "Vul een getal in.",
     "chat_ask_form.problem_pick": "Kies een antwoord.",
     "chat_ask_form.problem_required": "Vul dit in.",
+    "chat_ask_form.problem_time": "Kies een tijd.",
     "chat_ask_form.problem_too_high": "Maximaal {max}.",
     "chat_ask_form.problem_too_low": "Minimaal {min}.",
     "chat_ask_form.send": "Versturen",
     "chat_ask_form.skipped": "niet ingevuld",
+    "chat_ask_form.suggestions": "suggesties",
     "chat_ask_form.yes": "Ja"
   },
   "sameAsEnglish": []

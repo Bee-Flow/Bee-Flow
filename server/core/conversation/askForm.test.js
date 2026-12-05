@@ -127,3 +127,24 @@ test('answers are bounded and shaped for the stored message', () => {
     assert.equal(sanitizeFormAnswers({ formId: 'f', answers: [{ display: 'no label' }] }), null);
     assert.equal(sanitizeFormAnswers('x'), null);
 });
+
+test('times, suggestions to click and an answer of the person\'s own', () => {
+    const out = normalizeAskForm({
+        fields: [
+            { id: 'from', type: 'time', label: 'From', options: ['18:00', '9.30', '25:00', '19u'], default: '20' },
+            { id: 'people', type: 'number', label: 'People', min: 1, max: 10, options: [4, '6', 12, 'many'], default: 7 },
+            { id: 'room', type: 'choice', label: 'Room', options: ['Small', 'Large'], allowOther: true, default: 'The attic' },
+            { id: 'fixed', type: 'choice', label: 'Fixed', options: ['A', 'B'], default: 'C' },
+        ],
+    }, () => 'f');
+    assert.ok('form' in out);
+    const [from, people, room, fixed] = out.form.fields;
+    assert.deepEqual(from.options, ['18:00', '09:30', '19:00']);
+    assert.equal(from.default, '20:00');
+    assert.deepEqual(people.options, ['4', '6'], 'only suggestions that are numbers within min and max');
+    assert.equal(people.default, 7);
+    assert.equal(room.allowOther, true);
+    assert.equal(room.default, 'The attic', 'an own answer is a fine guess where the choice allows one');
+    assert.equal(fixed.allowOther, undefined);
+    assert.equal(fixed.default, undefined);
+});

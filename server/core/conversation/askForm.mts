@@ -18,7 +18,7 @@ import { randomBytes } from 'node:crypto';
 
 export const ASK_FORM_TOOL_NAME = 'ask_user';
 
-export const FIELD_TYPES = ['choice', 'multi_choice', 'yes_no', 'text', 'long_text', 'number', 'date'] as const;
+export const FIELD_TYPES = ['choice', 'multi_choice', 'yes_no', 'text', 'long_text', 'number', 'date', 'time'] as const;
 export type FieldType = typeof FIELD_TYPES[number];
 
 export const ASK_FORM_LIMITS = Object.freeze({
@@ -33,7 +33,10 @@ export interface AskFormField {
     required: boolean;
     help?: string;
     placeholder?: string;
+    /** choice/multi_choice: the answers. text/number/time: suggestions to click, the person may type another. */
     options?: string[];
+    /** choice: besides the options, a box for an answer of the person's own. */
+    allowOther?: boolean;
     yesLabel?: string;
     noLabel?: string;
     min?: number;
@@ -52,6 +55,16 @@ export interface AskForm {
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** "9:30", "09.30", "21u" as HH:MM, or undefined. */
+function clockTime(raw: unknown): string | undefined {
+    if (typeof raw !== 'string' && typeof raw !== 'number') return undefined;
+    const m = String(raw).trim().toLowerCase().match(/^(\d{1,2})(?:[:.h](\d{2}))?\s*(?:u|uur|h)?$/);
+    if (!m) return undefined;
+    const text = `${m[1].padStart(2, '0')}:${m[2] ?? '00'}`;
+    return CLOCK_TIME.test(text) ? text : undefined;
+}
 
 export function askFormToolDef() {
     return {
@@ -59,17 +72,21 @@ export function askFormToolDef() {
         function: {
             name: ASK_FORM_TOOL_NAME,
             description: [
-                'Ask the user for information with buttons or a small form instead of a list of questions in your text.',
-                'Use it when you need a few specific facts or choices before you can do the task well: a choice between',
-                'options (buttons), a date, an amount or number, a yes or no, or a short text. Ask everything you need in',
-                'ONE call (at most 8 fields), only what you cannot find out or reasonably assume yourself, and never for',
-                'something the user already told you. Do not use it for small talk or a single open question that is',
-                'easier to just ask in words. Write every label, option and yes/no label in the user\'s language and in',
-                'their words: a yes_no field gets labels that say what each answer means ("Yes, with my partner" /',
-                '"No, just me"), not a bare yes and no where that would be unclear. Fill in `default` when you can',
-                'already make a good guess, so the user only has to confirm it. After calling it you stop: write at most',
-                'one short sentence, do not repeat the questions in your text, and wait. The user answers in the form, or',
-                'in their own words in the chat; both are fine.',
+                'Ask the user for information with buttons or a small form instead of asking in your text. Use it EVERY',
+                'time you need something from the user before you can go on, also for a follow-up with just one or two',
+                'questions: a choice between options, a time, a date, an amount or number of people, a yes or no, or a',
+                'short text. Do not end your answer with a question in plain text when the user could click the answer.',
+                'Ask everything you need in ONE call (at most 8 fields), only what you cannot find out or reasonably',
+                'assume yourself, and never for something the user already told you. Make answering a matter of clicks:',
+                'give a choice its options, and give a number, time or text field `options` with the likely answers as',
+                'suggestions (e.g. 4, 6, 8, 10 people; 17:00, 18:00, 19:00) - the user can still type another. Set',
+                '`allowOther` on a choice when the user may want an answer that is not in the list. For a period use two',
+                'time (or date) fields, "from" and "until". Write every label, option and yes/no label in the user\'s',
+                'language and in their words: a yes_no field gets labels that say what each answer means ("Yes, with my',
+                'partner" / "No, just me"), not a bare yes and no where that would be unclear. Fill in `default` when you',
+                'can already make a good guess, so the user only has to confirm it. After calling it you stop: write at',
+                'most one short sentence, do not repeat the questions in your text, and wait. The user answers in the',
+                'form, or in their own words in the chat; both are fine.',
             ].join(' '),
             parameters: {
                 type: 'object',
@@ -78,16 +95,17 @@ export function askFormToolDef() {
                     submitLabel: { type: 'string', description: 'The text on the send button, e.g. "Plan my trip". Optional.' },
                     fields: {
                         type: 'array',
-                        description: 'The questions, in the order the user should answer them. One field with type choice is shown as quick-reply buttons.',
+                        description: 'The questions, in the order the user should answer them. A single field with options is shown as quick-reply buttons that send at once.',
                         items: {
                             type: 'object',
                             properties: {
                                 id: { type: 'string', description: 'A short key for this field, e.g. "departure".' },
-                                type: { type: 'string', enum: [...FIELD_TYPES], description: 'choice: pick one option (buttons). multi_choice: pick any. yes_no: two answers with your own labels. text: one line. long_text: a few lines. number: a number (min/max/unit). date: a calendar date.' },
+                                type: { type: 'string', enum: [...FIELD_TYPES], description: 'choice: pick one option (buttons). multi_choice: pick any. yes_no: two answers with your own labels. text: one line. long_text: a few lines. number: a number (min/max/unit). date: a calendar date. time: a time of day (HH:MM).' },
                                 label: { type: 'string', description: 'The question, short and plain.' },
                                 help: { type: 'string', description: 'Optional one-line explanation under the question.' },
                                 required: { type: 'boolean', description: 'Whether the user must answer it. Default true.' },
-                                options: { type: 'array', items: { type: 'string' }, description: 'For choice and multi_choice: 2 to 8 options, the most likely first.' },
+                                options: { type: 'array', items: { type: 'string' }, description: 'For choice and multi_choice: 2 to 8 options, the most likely first. For number, time and text: up to 8 suggested answers to click (numbers as "6", times as "18:00"); the user can still type another.' },
+                                allowOther: { type: 'boolean', description: 'For choice: also offer a box for an answer of the user\'s own.' },
                                 yesLabel: { type: 'string', description: 'For yes_no: what the yes answer says, e.g. "Yes, send it".' },
                                 noLabel: { type: 'string', description: 'For yes_no: what the no answer says, e.g. "No, keep it as a draft".' },
                                 placeholder: { type: 'string', description: 'For text, long_text and number: an example answer.' },
@@ -95,7 +113,7 @@ export function askFormToolDef() {
                                 max: { type: 'number', description: 'For number: the highest value.' },
                                 step: { type: 'number', description: 'For number: the step, e.g. 1 for whole numbers or 0.01 for money.' },
                                 unit: { type: 'string', description: 'For number: the unit shown next to it, e.g. "EUR", "km", "people".' },
-                                default: { description: 'Your best guess, already filled in: an option text, a list of options (multi_choice), true/false (yes_no), a number, text, or a date as YYYY-MM-DD.' },
+                                default: { description: 'Your best guess, already filled in: an option text, a list of options (multi_choice), true/false (yes_no), a number, text, a date as YYYY-MM-DD or a time as HH:MM.' },
                             },
                             required: ['id', 'type', 'label'],
                         },
@@ -157,60 +175,89 @@ function asBoolean(value: unknown): boolean | undefined {
     return undefined;
 }
 
+function choiceDefault(field: AskFormField, raw: unknown): string | undefined {
+    const text = clip(raw, ASK_FORM_LIMITS.option);
+    return text && (field.options?.includes(text) || field.allowOther) ? text : undefined;
+}
+
+function multiDefault(field: AskFormField, raw: unknown): string[] | undefined {
+    const list = (Array.isArray(raw) ? raw : [raw]).map((o) => clip(o, ASK_FORM_LIMITS.option)).filter((o): o is string => !!o && !!field.options?.includes(o));
+    return list.length ? [...new Set(list)] : undefined;
+}
+
+function numberDefault(field: AskFormField, raw: unknown): number | undefined {
+    const n = finite(raw);
+    if (n === undefined) return undefined;
+    if (field.min !== undefined && n < field.min) return undefined;
+    if (field.max !== undefined && n > field.max) return undefined;
+    return n;
+}
+
+function dateDefault(raw: unknown): string | undefined {
+    const text = typeof raw === 'string' ? raw.trim().slice(0, 10) : '';
+    return ISO_DATE.test(text) && !Number.isNaN(Date.parse(text)) ? text : undefined;
+}
+
+const DEFAULT_OF: Partial<Record<FieldType, (field: AskFormField, raw: unknown) => AskFormField['default']>> = {
+    choice: choiceDefault,
+    multi_choice: multiDefault,
+    yes_no: (_f, raw) => asBoolean(raw),
+    number: numberDefault,
+    date: (_f, raw) => dateDefault(raw),
+    time: (_f, raw) => clockTime(raw),
+    long_text: (_f, raw) => clip(raw, ASK_FORM_LIMITS.answerText),
+};
+
 /** The model's guess, kept only when it fits the field. */
 function cleanDefault(field: AskFormField, raw: unknown): AskFormField['default'] {
     if (raw === undefined || raw === null) return undefined;
-    switch (field.type) {
-        case 'choice': {
-            const text = clip(raw, ASK_FORM_LIMITS.option);
-            return text && field.options?.includes(text) ? text : undefined;
-        }
-        case 'multi_choice': {
-            const list = (Array.isArray(raw) ? raw : [raw]).map((o) => clip(o, ASK_FORM_LIMITS.option)).filter((o): o is string => !!o && !!field.options?.includes(o));
-            return list.length ? [...new Set(list)] : undefined;
-        }
-        case 'yes_no': return asBoolean(raw);
-        case 'number': {
-            const n = finite(raw);
-            if (n === undefined) return undefined;
-            if (field.min !== undefined && n < field.min) return undefined;
-            if (field.max !== undefined && n > field.max) return undefined;
-            return n;
-        }
-        case 'date': {
-            const text = typeof raw === 'string' ? raw.trim().slice(0, 10) : '';
-            return ISO_DATE.test(text) && !Number.isNaN(Date.parse(text)) ? text : undefined;
-        }
-        default: return clip(raw, field.type === 'long_text' ? ASK_FORM_LIMITS.answerText : ASK_FORM_LIMITS.answerText / 4);
-    }
+    const of = DEFAULT_OF[field.type];
+    return of ? of(field, raw) : clip(raw, ASK_FORM_LIMITS.answerText / 4);
 }
 
+/** Suggestions to click on a number, time or text field: only those that fit the field. */
+function suggestionsFor(field: AskFormField, raw: unknown): string[] {
+    if (field.type === 'text') return cleanOptions(raw);
+    if (field.type === 'time') return [...new Set(cleanOptions(raw).map(clockTime).filter((t): t is string => !!t))];
+    if (field.type !== 'number') return [];
+    const fits = (n: number) => (field.min === undefined || n >= field.min) && (field.max === undefined || n <= field.max);
+    return [...new Set(cleanOptions(raw).map(finite).filter((n): n is number => n !== undefined && fits(n)).map(String))];
+}
+
+function yesNoExtras(field: AskFormField, f: Record<string, unknown>): void {
+    const yes = clip(f.yesLabel, ASK_FORM_LIMITS.option);
+    const no = clip(f.noLabel, ASK_FORM_LIMITS.option);
+    if (yes) field.yesLabel = yes;
+    if (no) field.noLabel = no;
+}
+
+function numberExtras(field: AskFormField, f: Record<string, unknown>): void {
+    const min = finite(f.min);
+    const max = finite(f.max);
+    const step = finite(f.step);
+    if (min !== undefined) field.min = min;
+    if (max !== undefined && (min === undefined || max >= min)) field.max = max;
+    if (step !== undefined && step > 0) field.step = step;
+    const unit = clip(f.unit, ASK_FORM_LIMITS.unit);
+    if (unit) field.unit = unit;
+}
+
+/** The type's own settings on `field`; null when a choice has nothing to choose from. */
 function withTypeExtras(field: AskFormField, f: Record<string, unknown>): AskFormField | null {
     if (field.type === 'choice' || field.type === 'multi_choice') {
         const options = cleanOptions(f.options);
         if (options.length < 1) return null;
         field.options = options;
+        if (field.type === 'choice' && f.allowOther === true) field.allowOther = true;
     }
-    if (field.type === 'yes_no') {
-        const yes = clip(f.yesLabel, ASK_FORM_LIMITS.option);
-        const no = clip(f.noLabel, ASK_FORM_LIMITS.option);
-        if (yes) field.yesLabel = yes;
-        if (no) field.noLabel = no;
-    }
-    if (field.type === 'number') {
-        const min = finite(f.min);
-        const max = finite(f.max);
-        const step = finite(f.step);
-        if (min !== undefined) field.min = min;
-        if (max !== undefined && (min === undefined || max >= min)) field.max = max;
-        if (step !== undefined && step > 0) field.step = step;
-        const unit = clip(f.unit, ASK_FORM_LIMITS.unit);
-        if (unit) field.unit = unit;
-    }
+    if (field.type === 'yes_no') yesNoExtras(field, f);
+    if (field.type === 'number') numberExtras(field, f);
     if (field.type === 'text' || field.type === 'long_text' || field.type === 'number') {
         const placeholder = clip(f.placeholder, ASK_FORM_LIMITS.placeholder);
         if (placeholder) field.placeholder = placeholder;
     }
+    const suggestions = suggestionsFor(field, f.options);
+    if (suggestions.length) field.options = suggestions;
     return field;
 }
 
@@ -302,6 +349,17 @@ export interface FormAnswers {
     answers: FormAnswer[];
 }
 
+function cleanAnswer(a: unknown, index: number): FormAnswer | null {
+    if (!a || typeof a !== 'object') return null;
+    const x = a as Record<string, unknown>;
+    const label = clip(x.label, ASK_FORM_LIMITS.label);
+    if (!label) return null;
+    const type = typeof x.type === 'string' && (FIELD_TYPES as readonly string[]).includes(x.type) ? x.type as FieldType : 'text';
+    const display = typeof x.display === 'string' ? x.display.trim().slice(0, ASK_FORM_LIMITS.answerText) : '';
+    const id = typeof x.id === 'string' && x.id.trim() ? x.id.trim().slice(0, ASK_FORM_LIMITS.idLength) : `field_${index + 1}`;
+    return { id, label, type, display, ...(x.skipped === true || !display ? { skipped: true } : {}) };
+}
+
 /**
  * The answers a client sends with the user message (`formAnswers` on the turn body), bounded and shaped for the
  * stored row. Only display text is kept: the model reads the message text, the chat draws these. Null when
@@ -314,14 +372,8 @@ export function sanitizeFormAnswers(raw: unknown): FormAnswers | null {
     if (!formId || !Array.isArray(r.answers)) return null;
     const answers: FormAnswer[] = [];
     for (const a of r.answers.slice(0, ASK_FORM_LIMITS.fields)) {
-        if (!a || typeof a !== 'object') continue;
-        const x = a as Record<string, unknown>;
-        const label = clip(x.label, ASK_FORM_LIMITS.label);
-        const type = typeof x.type === 'string' && (FIELD_TYPES as readonly string[]).includes(x.type) ? x.type as FieldType : 'text';
-        const display = typeof x.display === 'string' ? x.display.trim().slice(0, ASK_FORM_LIMITS.answerText) : '';
-        if (!label) continue;
-        const id = typeof x.id === 'string' && x.id.trim() ? x.id.trim().slice(0, ASK_FORM_LIMITS.idLength) : `field_${answers.length + 1}`;
-        answers.push({ id, label, type, display, ...(x.skipped === true || !display ? { skipped: true } : {}) });
+        const answer = cleanAnswer(a, answers.length);
+        if (answer) answers.push(answer);
     }
     if (answers.length === 0) return null;
     const title = clip(r.title, ASK_FORM_LIMITS.title);

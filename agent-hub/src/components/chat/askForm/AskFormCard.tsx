@@ -1,7 +1,8 @@
 /**
  * The card under an answer in which the AI asks a few things (`ask_user`, server core/conversation/askForm.mts):
- * quick-reply buttons for one choice or a yes/no, else a small form with the right control per field (buttons for
- * a choice, a date picker, a number with its unit, text). The AI's own guesses are filled in already.
+ * quick-reply buttons for one question, else a small form with the right control per field (buttons for a choice, a
+ * date or time picker, a number with its unit, text). Number, time and text fields may carry suggestions to click
+ * above the box, and a choice may take an answer of the person's own. The AI's own guesses are filled in already.
  *
  * Sending is optional: the person may just type in the chat. Once answered the card folds to one line; the answers
  * themselves stand in the person's message below it (FormAnswersBubble). Built from the kit in src/ui.
@@ -13,7 +14,7 @@ import { Button } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { FIELD, TextField } from '@/ui/fields';
 import {
-    buildReply, initialValues, isQuickReply, problemsOf, yesNoLabels,
+    buildReply, displayOf, hasSendButton, initialValues, pickSends, problemsOf, yesNoLabels,
     type AskForm, type AskFormField, type FieldProblem, type FieldValue, type FormState, type FormValues, type Reply,
 } from './askForm';
 
@@ -55,6 +56,7 @@ function problemText(problem: FieldProblem, field: AskFormField, t: Translate): 
     if (problem === 'too_low') return t('chat_ask_form.problem_too_low', 'At least {min}.', { min: field.min });
     if (problem === 'too_high') return t('chat_ask_form.problem_too_high', 'At most {max}.', { max: field.max });
     if (problem === 'not_a_date' || field.type === 'date') return t('chat_ask_form.problem_date', 'Pick a date.');
+    if (problem === 'not_a_time' || field.type === 'time') return t('chat_ask_form.problem_time', 'Pick a time.');
     return field.type === 'choice' || field.type === 'yes_no' || field.type === 'multi_choice'
         ? t('chat_ask_form.problem_pick', 'Pick an answer.')
         : t('chat_ask_form.problem_required', 'Fill this in.');
@@ -66,6 +68,7 @@ interface ControlProps {
     inputId: string;
     disabled: boolean;
     t: Translate;
+    locale: string;
     onChange: (value: FieldValue) => void;
     /** Quick reply: a pick sends at once. */
     onPickSend?: (value: FieldValue) => void;
@@ -93,16 +96,47 @@ function ChoiceControl({ field, value, disabled, t, onChange, onPickSend }: Cont
             </div>
         );
     }
+    const options = field.options ?? [];
+    const own = typeof value === 'string' && !options.includes(value) ? value : '';
     return (
-        <div role="radiogroup" aria-label={field.label} className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2">
+            <div role="radiogroup" aria-label={field.label} className="flex flex-wrap gap-2">
+                {options.map(o => (
+                    <Option key={o} selected={value === o} disabled={disabled} onClick={() => pick(value === o && !onPickSend && field.required === false ? null : o)}>{o}</Option>
+                ))}
+            </div>
+            {field.allowOther && (
+                <TextField value={own} disabled={disabled} aria-label={`${field.label}: ${t('chat_ask_form.other', 'something else')}`}
+                    placeholder={t('chat_ask_form.other_placeholder', 'Something else, namely…')}
+                    onChange={e => onChange(e.target.value || null)} className="w-full" />
+            )}
+        </div>
+    );
+}
+
+/** Likely answers of a number, time or text field to click; the box below stays for anything else. */
+function Suggestions({ field, value, disabled, t, locale, onChange, onPickSend }: ControlProps) {
+    const pick = (v: string) => (onPickSend ? onPickSend(v) : onChange(v));
+    return (
+        <div role="radiogroup" aria-label={`${field.label}: ${t('chat_ask_form.suggestions', 'suggestions')}`} className="flex flex-wrap gap-2">
             {(field.options ?? []).map(o => (
-                <Option key={o} selected={value === o} disabled={disabled} onClick={() => pick(value === o && !onPickSend && field.required === false ? null : o)}>{o}</Option>
+                <Option key={o} selected={value === o} disabled={disabled} onClick={() => pick(o)}>{displayOf(field, o, locale, t)}</Option>
             ))}
         </div>
     );
 }
 
-function InputControl({ field, value, inputId, disabled, onChange }: ControlProps) {
+function InputControl(props: ControlProps) {
+    if (!props.field.options?.length) return <InputBox {...props} />;
+    return (
+        <div className="flex flex-col gap-2">
+            <Suggestions {...props} />
+            <InputBox {...props} />
+        </div>
+    );
+}
+
+function InputBox({ field, value, inputId, disabled, onChange }: ControlProps) {
     const text = typeof value === 'string' ? value : '';
     if (field.type === 'long_text') {
         return (
@@ -122,6 +156,9 @@ function InputControl({ field, value, inputId, disabled, onChange }: ControlProp
     }
     if (field.type === 'date') {
         return <TextField id={inputId} type="date" value={text} disabled={disabled} onChange={e => onChange(e.target.value)} className="w-48" />;
+    }
+    if (field.type === 'time') {
+        return <TextField id={inputId} type="time" value={text} disabled={disabled} onChange={e => onChange(e.target.value)} className="w-36" />;
     }
     return <TextField id={inputId} value={text} disabled={disabled} placeholder={field.placeholder} onChange={e => onChange(e.target.value)} className="w-full" />;
 }
@@ -173,7 +210,8 @@ export default function AskFormCard({ form, state, onAnswer = null, busy = false
     if (state.kind !== 'pending') return <FoldedLine form={form} answered={state.kind === 'answered'} t={t} />;
 
     const canSend = !!onAnswer && !busy && !sent;
-    const quick = isQuickReply(form);
+    const quick = pickSends(form);
+    const sendButton = hasSendButton(form);
     const send = (vals: FormValues) => {
         if (!onAnswer || busy || sent) return;
         if (Object.keys(problemsOf(form, vals)).length > 0) { setTried(true); return; }
@@ -203,6 +241,7 @@ export default function AskFormCard({ form, state, onAnswer = null, busy = false
                     inputId={`${baseId}-${f.id}`}
                     disabled={sent || !onAnswer || (quick && busy)}
                     t={t}
+                    locale={locale}
                     showLabel={showFieldLabel}
                     problem={tried && problems[f.id] ? problemText(problems[f.id], f, t) : undefined}
                     onChange={set(f.id)}
@@ -215,7 +254,7 @@ export default function AskFormCard({ form, state, onAnswer = null, busy = false
                         <CornerDownLeft aria-hidden="true" className="size-3.5" />
                         {t('chat_ask_form.or_type', 'Or just type your answer in the chat')}
                     </span>
-                    {!quick && (
+                    {sendButton && (
                         <Button type="submit" variant="primary" icon={Send} disabled={!canSend} busy={sent}>
                             {form.submitLabel || t('chat_ask_form.send', 'Send')}
                         </Button>
