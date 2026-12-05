@@ -5,38 +5,18 @@
 
 import { fetch as expoFetch } from 'expo/fetch';
 
+import type { FakeFiles } from '@/shared/testing/fakeFileSystem';
+
 import { fetchPdfPreview, previewCacheName } from './previewFile';
 import { setServerUrl } from './server';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 
-const mockFiles = new Map<string, { bytes: number[]; exists: boolean }>();
+const mockFiles: FakeFiles = new Map();
 
-jest.mock('expo-file-system', () => {
-    class Directory {
-        uri = 'file:///cache/session';
-        exists = true;
-        create() {}
-    }
-    class File {
-        uri: string;
-        constructor(dir: { uri: string }, name: string) {
-            this.uri = `${dir.uri}/${name}`;
-        }
-        private get entry() {
-            if (!mockFiles.has(this.uri)) mockFiles.set(this.uri, { bytes: [], exists: false });
-            return mockFiles.get(this.uri)!;
-        }
-        get exists() { return this.entry.exists; }
-        get size() { return this.entry.bytes.length; }
-        create() { this.entry.exists = true; this.entry.bytes = []; }
-        delete() { this.entry.exists = false; this.entry.bytes = []; }
-        write(bytes: Uint8Array) { this.entry.bytes.push(...bytes); }
-        open() { return { writeBytes: (b: Uint8Array) => this.write(b), close: jest.fn() }; }
-        moveSync(to: File) { mockFiles.set(to.uri, { ...this.entry }); mockFiles.delete(this.uri); this.uri = to.uri; }
-    }
-    return { Directory, File, Paths: { cache: 'cache' } };
-});
+jest.mock('expo-file-system', () =>
+    jest.requireActual<typeof import('@/shared/testing/fakeFileSystem')>('@/shared/testing/fakeFileSystem').fakeFileSystem(() => mockFiles),
+);
 
 const fetchMock = expoFetch as unknown as jest.Mock;
 const answer = (status: number, json: unknown = {}, bytes: number[] = []) => ({
