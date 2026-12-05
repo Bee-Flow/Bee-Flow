@@ -139,7 +139,7 @@ describe('TeamsSetupGuide', () => {
         expect(screen.getByText(/Not supported/)).toBeTruthy();
         expect(screen.getByText(/Copilot notes are not supported/)).toBeTruthy();
         const docs = screen.getByRole('link', { name: /Read the full setup guide/ });
-        expect(docs.getAttribute('href')).toBe('https://docs.beeflow.ai/integrations/teams-meeting-notes');
+        expect(docs.getAttribute('href')).toBe('https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/integrations/teams-meeting-notes.md');
         expect(docs.getAttribute('rel')).toContain('noopener');
     });
 

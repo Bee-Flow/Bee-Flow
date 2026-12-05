@@ -13,7 +13,7 @@
 <p align="center">
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#what-you-can-do">Features</a> ·
-  <a href="https://docs.beeflow.ai">Documentation</a> ·
+  <a href="https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs">Documentation</a> ·
   <a href="#security-and-privacy">Security</a> ·
   <a href="https://beeflow.nl">Website</a>
 </p>

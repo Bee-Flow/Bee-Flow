@@ -358,7 +358,7 @@ test('a taken port stops the install before anything is downloaded or started', 
     const [free] = await freePorts(1);
 
     const sidecar = await install(dir, { BEEFLOW_SIDECAR_PORTS: `${free} ${taken}` });
-    stopped(sidecar, `Port ${taken} is already in use`, 'probably another Bee Flow on this machine', '--no-sidecars', 'https://docs.beeflow.ai/self-hosting/multi-stack');
+    stopped(sidecar, `Port ${taken} is already in use`, 'probably another Bee Flow on this machine', '--no-sidecars', 'https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/multi-stack.md');
     const server = await install(dir, { BEEFLOW_SERVER_PORT: taken });
     stopped(server, `Port ${taken} is already in use`);
     for (const res of [sidecar, server]) assert.deepStrictEqual(res.log.filter((line) => !line.startsWith('docker ')), [], 'only the docker checks ran');
@@ -498,7 +498,7 @@ test('update to the newest release sets TAG, keeps the previous files and runs s
     assert.strictEqual(res.status, 0, res.out);
     shows(res,
         `From:           ${OLD}   (server image: ghcr.io/bee-flow/server:${OLD})`, `To:             ${NEW}`,
-        'https://github.com/Bee-Flow/Bee-Flow/releases', 'https://docs.beeflow.ai/self-hosting/upgrades',
+        'https://github.com/Bee-Flow/Bee-Flow/releases', 'https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/upgrades.md',
         `The files match the checksums of release ${NEW}`, `Bee Flow is now on ${NEW}`, 'The Nextcloud connector needs nothing',
         `/${NEW}/beeflow-install.sh`);
     const after = read(dir, 'beeflow', '.env').split('\n').filter(Boolean);

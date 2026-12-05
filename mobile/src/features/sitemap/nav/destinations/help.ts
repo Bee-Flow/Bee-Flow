@@ -30,7 +30,7 @@ export const HELP: Destination[] = [
         label: { i18nKey: 'mobile.sitemap.docs.label', en: 'Documentation' },
         hint: { i18nKey: 'mobile.sitemap.docs.hint', en: 'Guides and reference, in your browser' },
         icon: 'ExternalLink',
-        href: 'https://docs.beeflow.ai/',
+        href: 'https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs',
         group: 'Help',
         external: true,
         keywords: ['docs', 'manual', 'help', 'guide'],

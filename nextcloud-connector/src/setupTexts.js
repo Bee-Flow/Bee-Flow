@@ -8,7 +8,7 @@
 
 // Where the self-hosted card points for running a Bee Flow server: the
 // documentation site the App Store description already links to.
-const SELF_HOSTING_DOCS_URL = 'https://docs.beeflow.ai/self-hosting';
+const SELF_HOSTING_DOCS_URL = 'https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/index.md';
 
 // The texts of the choice itself. The page gets them from GET /setup/status.
 // `{host}` is filled in by the page with the host of the server about to be

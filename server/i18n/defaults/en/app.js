@@ -5,7 +5,7 @@
 module.exports = {
     "app.bootstrap_failed_title": "Bee Flow setup failed",
     "app.bootstrap_next_retry": "Next retry",
-    "app.bootstrap_no_remediation": "See docs.beeflow.ai/connector/troubleshooting for diagnostic commands.",
+    "app.bootstrap_no_remediation": "See github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/connector/troubleshooting.md for diagnostic commands.",
     "app.bootstrap_pending_desc": "A Bee Flow admin needs to approve this Nextcloud as part of an existing organisation. The setup will continue automatically once approved.",
     "app.bootstrap_pending_title": "Setup awaiting approval",
     "app.bootstrap_show_remediation": "How to fix this",

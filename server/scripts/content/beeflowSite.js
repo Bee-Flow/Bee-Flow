@@ -368,7 +368,7 @@ const footer = {
                 { label: 'Community vs Enterprise', link: pageLink('editions') },
                 { label: 'Roadmap', link: pageLink('roadmap') },
                 { label: 'Contact', link: pageLink('contact') },
-                { label: 'Documentation', link: extLink('https://docs.beeflow.ai') },
+                { label: 'Documentation', link: extLink('https://github.com/Bee-Flow/Bee-Flow/tree/main/docs/docs') },
                 { label: 'Source on GitHub', link: extLink('https://github.com/Bee-Flow/Bee-Flow') },
                 { label: 'Sustainable Use License', link: extLink('https://github.com/Bee-Flow/Bee-Flow/blob/main/LICENSE.md') },
             ],
