@@ -5,12 +5,14 @@ import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import { useStudioMenuHidden } from '../../hooks/useStudioChrome';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useLocation } from '../../router/history';
+import { canOpenProjects } from '../../authedApp/projectsAccess';
 import { settingsTabFromPath } from '../../authedApp/settingsRoutes';
-import { activeMore, moreLit, morePlaces, pinnedMore } from '../../authedApp/morePlaces';
-import { useMorePins } from './sidebar/useMorePins';
+import { activeMore, morePlaces, type PinnableId } from '../../authedApp/morePlaces';
+import { TOP, keptPlaceIds } from './sidebar/menuLayout';
+import { chatSurfaceActive } from './sidebar/navSelection';
+import { useOwnMenu } from './sidebar/useOwnMenu';
 import { useTheme } from '../appearance/ThemeContext';
 import { useWorkCounts } from '../cowork/workCounts';
-import { usePinnedPlaces } from './sidebar/usePinnedPlaces';
 import { useAdminTabAccess } from '../admin/dashboard/useAdminTabAccess';
 import type { ResolvedSidebarProps } from './Sidebar.types';
 
@@ -48,30 +50,36 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // Projects as a place: the projects licence, the person's feature flag not
     // off, and not the person's own Simple Mode (removed in a later round;
     // until then it keeps meaning what it meant).
-    const showProjects = !simpleMode && access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
-    // Pinned projects (the person's own pins, read only where Projects is a
-    // place) and favourite agents: the top of the Pinned section.
-    const pinned = usePinnedPlaces({ t, projects: p.projects, favorites: p.favorites, agents: p.agents, showProjects });
-    // More: what this person has behind it, what they keep in the menu, and which of it is on screen. Settings is
-    // one page; the address says whether it is the Learning Center or Help.
+    const showProjects = canOpenProjects({ user: p.user, hasLicenseFeature: access.hasLicenseFeature });
+    // More: what this person has behind it and which of it is on screen. Settings is one page; the address says
+    // whether it is the Learning Center or Help.
     const { pathname } = useLocation();
-    const { pins, toggle: togglePin } = useMorePins();
     const places = morePlaces(t, access.more);
-    const kept = pinnedMore(places, pins);
-    const active = activeMore({ currentPage: p.currentPage, showSettings: p.showSettings, settingsTab: settingsTabFromPath(pathname), studioSection: p.studioRoute?.section });
-    const more = { places, pins, togglePin, kept, active, lit: moreLit(active, kept) };
+    const active = activeMore({ currentPage: p.currentPage, showSettings: p.showSettings, settingsTab: settingsTabFromPath(pathname), studioSection: p.studioRoute?.section, pathname, showMarketplace: p.showMarketplace });
+    // The person's own menu: what they keep directly in it, under Pinned and in their categories (a place of More,
+    // a pinned project, a favourite agent, an app, a form), and every change to it.
+    const own = useOwnMenu({
+        t, places, lists: access.moreLists, showProjects,
+        projects: p.projects, agents: p.agents, favorites: p.favorites, onToggleFavorite: p.onToggleFavorite,
+        activeMore: active, pathname,
+        activeProjectId: p.currentPage === 'projects' ? p.activeProject?.id ?? null : null,
+        activeAgentId: chatSurfaceActive(p) && !p.directChatMode ? p.selectedAgent?.id ?? null : null,
+    });
+    const pins = keptPlaceIds(own.layout);
+    // The pin of a place in More: in the menu, or out of it.
+    const togglePin = (id: PinnableId) => (pins.includes(id) ? own.remove({ kind: 'place', id }) : own.keep({ kind: 'place', id }, TOP));
+    const more = { places, pins, togglePin, active, lit: own.view.moreLit };
     // The refs travel apart from the rest, which render reads freely.
     const s = {
         t, locale, showProfileMenu, setShowProfileMenu, studioMenuHidden, access,
         flyouts,
         workCounts,
-        pinned,
+        own,
         more,
         pathname,
         showProjects,
-        showMeetings: access.more.meetings && !simpleMode,
         // The person's own Simple Mode (until it is removed) hides Projects
-        // (and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
+        // (and Tasks and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).
         simpleMode,
         canOpenDashboard,

@@ -5,7 +5,7 @@ import { matchPlaces, searchPlaces, startPlaces } from './searchPlaces';
 
 /** The search finds the places of the menu: by name, and by the words people look for them by. */
 const t = (_key: string, fallback?: string) => fallback ?? '';
-const MORE: MoreAccess = { meetings: true, apps: true, forms: true, webpages: true, approvals: true, learning: true, simpleMode: false, isMobile: false };
+const MORE: MoreAccess = { meetings: true, tasks: false, apps: true, forms: true, webpages: true, approvals: true, learning: true, simpleMode: false, isMobile: false };
 const ids = (query: string, access = {}) => matchPlaces(searchPlaces(t, access), query).map((p) => p.id);
 
 describe('the places of the menu in the search', () => {

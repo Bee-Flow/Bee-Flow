@@ -1,6 +1,7 @@
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import useTranslation from '@/hooks/useTranslation';
+import { canOpenProjects } from '@/authedApp/projectsAccess';
 import { useMoreAccess } from '@/authedApp/useMoreAccess';
 import { useStudioPage } from '@/authedApp/useStudioPage';
 import { searchPlaces, type SearchPlace } from './searchPlaces';
@@ -20,6 +21,6 @@ export function useSearchPlaces({ user, hasPermission, isMobile, currentPage }: 
     const { access } = useMoreAccess({ user, hasPermission, isMobile, currentPage });
     const studioPage = useStudioPage({ user, hasPermission, isMobile });
     const { canOpenDashboard } = useAdminTabAccess(user);
-    const projects = !access.simpleMode && hasFeature('projects') && user?.featureFlags?.projects !== false;
+    const projects = canOpenProjects({ user, hasLicenseFeature: hasFeature });
     return searchPlaces(t, { more: access, studioPage, projects, admin: canOpenDashboard && !isMobile && !access.simpleMode });
 }

@@ -93,8 +93,9 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
     return (
         <>
             <AdminMenuPortal>
-                {(afterSelect) => (
+                {(afterSelect, compact) => (
                     <AdminMenu
+                        compact={compact}
                         sides={menu.sides}
                         activePageId={menu.page?.id ?? null}
                         overviewActive={menu.overview}

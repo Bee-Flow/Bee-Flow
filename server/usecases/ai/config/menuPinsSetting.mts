@@ -10,7 +10,7 @@ const nodeRequire = createRequire(import.meta.url);
 const { z } = nodeRequire('../../../utils/zod.js') as typeof import('../../../utils/zod.js');
 
 /** The places that can be kept (agent-hub authedApp/morePlaces.ts, the pinnable ones). */
-export const MENU_PIN_IDS = ['meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning'] as const;
+export const MENU_PIN_IDS = ['tasks', 'meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning'] as const;
 type MenuPinId = typeof MENU_PIN_IDS[number];
 
 /** The schema field of POST /ai/user-settings. */

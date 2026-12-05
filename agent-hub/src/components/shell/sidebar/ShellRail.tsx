@@ -44,7 +44,7 @@ export interface ShellRailProps {
     sides: readonly WorkspaceSide[];
     /** What the top of the menu offers (New chat, Search), as icons. */
     actions?: ReactNode;
-    /** The places of the menu and More, as icons; none in Studio. */
+    /** The middle of the rail, as icons: the places of the menu and More, or Studio's or the admin menu's own rows. */
     places?: ReactNode;
     /** Opens the menu again. */
     onExpand?: (() => void) | null;

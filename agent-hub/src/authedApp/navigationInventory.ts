@@ -103,11 +103,11 @@ export const INVENTORY: Row[] = [
     { page: 'cowork', flags: 'initialCoworkId (a page by name)', url: '/app/cowork/preferences', shows: { testId: 'cowork-settings-panel' }, nav: 'cowork/preferences' },
     { page: 'cowork', flags: 'initialCoworkId (legacy)', url: '/app/work', shows: { testId: 'cowork-page' } },
     { page: 'cowork', flags: 'initialCoworkId (legacy Studio tab)', url: '/app/studio/cowork/cw1', shows: { testId: 'cowork-page' } },
-    // ── Meetings (a place of its own; its Studio and older addresses forward) ──
-    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'meetings' },
-    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings/m1', shows: { current: 'nav-meetings' }, nav: 'meetings/m1' },
-    { page: 'meetings', flags: '→ meetings (replace)', url: '/app/studio/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'studio/meeting-notes', navUrl: '/app/meetings' },
-    { page: 'meetingNotes', flags: '→ meetings (replace)', url: '/app/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' } },
+    // ── Meetings (a place of More: More is lit for it, unless the person keeps it in the menu; its Studio and older addresses forward) ──
+    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings', shows: { current: 'nav-more' }, nav: 'meetings' },
+    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings/m1', shows: { current: 'nav-more' }, nav: 'meetings/m1' },
+    { page: 'meetings', flags: '→ meetings (replace)', url: '/app/studio/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-more' }, nav: 'studio/meeting-notes', navUrl: '/app/meetings' },
+    { page: 'meetingNotes', flags: '→ meetings (replace)', url: '/app/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-more' } },
     // ── Chats: no place of their own; the sidebar's list is the whole history and the old address forwards ──
     { page: 'agents', flags: '→ home (replace)', url: '/app/chats', lands: '/app', shows: { testId: 'sidebar-history' } },
     // ── Documents, projects, published apps and forms ─────────────────────

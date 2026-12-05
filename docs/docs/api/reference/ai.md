@@ -1450,11 +1450,23 @@ No request schema.
 | `lastUsedChat` | object |  | no other keys |
 | `lastUsedChat.mode` | one of `"direct-chat"`, `"agent"` | yes |  |
 | `lastUsedChat.agentId` | string or null |  |  |
-| `menuPins` | array of one of `"meetings"`, `"apps"`, `"forms"`, `"webpages"`, `"approvals"`, `"learning"` |  | max items 6 |
+| `menuPins` | array of one of `"tasks"`, `"meetings"`, `"apps"`, `"forms"`, `"webpages"`, `"approvals"`, `"learning"` |  | max items 7 |
+| `menuLayout` | object |  |  |
+| `menuLayout.top` | array of object | yes | max items 100 |
+| `menuLayout.top[].kind` | one of `"place"`, `"project"`, `"agent"`, `"app"`, `"form"`, `"webpage"`, `"meeting"` | yes |  |
+| `menuLayout.top[].id` | string | yes | min length 1; max length 200 |
+| `menuLayout.top[].label` | string |  | max length 200 |
+| `menuLayout.pinned` | array of object | yes | max items 100 |
+| `menuLayout.pinned[].kind` | one of `"place"`, `"project"`, `"agent"`, `"app"`, `"form"`, `"webpage"`, `"meeting"` | yes |  |
+| `menuLayout.pinned[].id` | string | yes | min length 1; max length 200 |
+| `menuLayout.pinned[].label` | string |  | max length 200 |
+| `menuLayout.groups` | array of object | yes | max items 30 |
+| `menuLayout.groups[].id` | string | yes | min length 1; max length 64 |
+| `menuLayout.groups[].label` | string | yes | min length 1; max length 60 |
+| `menuLayout.groups[].items` | array of object | yes | max items 100 |
 | `learningProgress` | object or null |  |  |
-| `learningProgressReset` | boolean |  |  |
-| `learningPath` | one of `"everyday"`, `"builder"`, `"admin"`, `"skipped"`, `""` |  |  |
-| `userEuModeEnabled` | any |  |  |
+
+3 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
 
 ## `voice`
 

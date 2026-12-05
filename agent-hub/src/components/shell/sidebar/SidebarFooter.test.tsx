@@ -1,18 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import SidebarFooter from './SidebarFooter';
-import LicenseContext from '@/components/licensing/LicenseContext';
-
-type LicenseValue = React.ComponentProps<typeof LicenseContext.Provider>['value'];
 
 /**
  * The account footer: the avatar row and the profile menu it opens.
  *
  * Pins three things a click alone does not show:
- *  - the menu's links carry the addresses the app routes on (/app/admin,
- *    /app/settings). A bare /settings fell through to the app home when opened
+ *  - the menu's link carries the address the app routes on (/app/settings).
+ *    A bare /settings fell through to the app home when opened
  *    in a new tab, because pageFromPath knows no such path.
  *  - the name falls back to the username before the internal id, as Settings
  *    does, so the two places never name one person differently.
@@ -38,14 +35,11 @@ function Harness({ user, onNavigate = vi.fn() }: { user: FooterUser; onNavigate?
     return (
         <SidebarFooter
             isOpen
-            isMobile={false}
             user={user}
             t={t}
             profileRef={profileRef}
             showProfileMenu={showProfileMenu}
             setShowProfileMenu={setShowProfileMenu}
-            _simpleMode={false}
-            currentPage="agents"
             showSettings={false}
             onNavigate={onNavigate}
             onLogout={vi.fn()}
@@ -57,7 +51,6 @@ describe('SidebarFooter', () => {
     it('links the profile menu to the /app addresses', async () => {
         render(<Harness user={{ id: 'u1', displayName: 'Jan', isAdmin: true, permissions: ['all'] }} />);
         await userEvent.click(screen.getByTestId('sidebar-profile'));
-        expect(screen.getByTestId('profile-menu-admin')).toHaveAttribute('href', '/app/admin');
         expect(screen.getByTestId('profile-menu-settings')).toHaveAttribute('href', '/app/settings');
     });
 
@@ -106,28 +99,9 @@ describe('SidebarFooter', () => {
         expect(screen.getByTestId('profile-menu')).toHaveAttribute('id', popupId);
     });
 
-    it('shows the admin dashboard link to an organisation admin, not to a member', async () => {
-        const { unmount } = render(<Harness user={{ id: 'u1', displayName: 'Jan', orgRole: 'org_admin' }} />);
-        await userEvent.click(screen.getByTestId('sidebar-profile'));
-        expect(screen.getByTestId('profile-menu-admin')).toHaveAttribute('href', '/app/admin');
-        unmount();
-
-        render(<Harness user={{ id: 'u2', displayName: 'Els', orgRole: 'member' }} />);
+    it('has no admin dashboard row, also for an admin: Admin is a side of the switch in the menu\'s header', async () => {
+        render(<Harness user={{ id: 'u1', displayName: 'Jan', isAdmin: true, orgRole: 'org_admin', permissions: ['all'] }} />);
         await userEvent.click(screen.getByTestId('sidebar-profile'));
         expect(screen.queryByTestId('profile-menu-admin')).not.toBeInTheDocument();
-    });
-
-    it('shows the link to whoever can open a dashboard tab: a DPO or a user manager on Enterprise', async () => {
-        const enterprise = { tier: 'enterprise', deploymentMode: 'cloud', serverOverride: false } as LicenseValue;
-        const open = async (user: FooterUser) => {
-            const view = render(<LicenseContext.Provider value={enterprise}><Harness user={user} /></LicenseContext.Provider>);
-            await userEvent.click(screen.getByTestId('sidebar-profile'));
-            const shown = !!screen.queryByTestId('profile-menu-admin');
-            view.unmount();
-            return shown;
-        };
-        expect(await open({ id: 'dpo', orgRole: 'dpo', permissions: ['admin_compliance'] })).toBe(true);
-        expect(await open({ id: 'um', orgRole: 'member', permissions: ['manage_users'] })).toBe(true);
-        expect(await open({ id: 'm', orgRole: 'member', permissions: ['view_usage'] })).toBe(false);
     });
 });

@@ -1,6 +1,6 @@
 // More: the one row of the menu that holds everything that is not used every day. A click opens a panel beside it
 // with the places this person has, each with a line that says what it is for and a button that keeps it in the menu.
-import { ChevronRight, LayoutGrid, Pin, PinOff, Settings } from 'lucide-react';
+import { ChevronRight, LayoutGrid, Pin, PinOff, Plus, Settings } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,6 +9,7 @@ import { MAIN_ID } from '@/ui/SkipLink';
 import { moreGroups, type ActivePlace, type MorePlace, type PinnableId } from '@/authedApp/morePlaces';
 import NavLink from '../NavLink';
 import RailTooltip from './RailTooltip';
+import { putBeside, useDismiss, useHandBack } from './sidePanel';
 import { RAIL_ITEM, RAIL_ITEM_ACTIVE, RAIL_ITEM_IDLE, ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -21,6 +22,8 @@ export interface MoreMenuProps {
     pins: readonly PinnableId[];
     onTogglePin: (id: PinnableId) => void;
     onNavigate: (page: string) => void;
+    /** Opens "Add to your menu": anything that can be kept, found by name (sidebar/OwnMenuDialogs). */
+    onAddToMenu?: (() => void) | null;
     /** More is where you are: a place behind it that is not kept in the menu, or its own page. */
     lit: boolean;
     /** The place on screen, marked in the panel. */
@@ -80,57 +83,8 @@ function MoreLine({ t, place, active, pinned, onTogglePin, onOpen }: MoreLinePro
     );
 }
 
-/** Beside its row, level with it, and wholly inside the window. */
-function putBeside(panel: HTMLElement, anchor: HTMLElement) {
-    const row = anchor.getBoundingClientRect();
-    panel.style.left = `${Math.round(row.right + 14)}px`;
-    panel.style.top = `${Math.round(Math.max(8, Math.min(row.top, window.innerHeight - panel.offsetHeight - 8)))}px`;
-}
-
-/** Closes on Escape (the focus goes back to More), on a press beside it, and when the focus walks out of it. */
-function useDismiss(panel: RefObject<HTMLElement | null>, anchor: RefObject<HTMLElement | null>, close: () => void) {
-    useEffect(() => {
-        const inside = (n: EventTarget | null) => n instanceof Node && (!!panel.current?.contains(n) || !!anchor.current?.contains(n));
-        const onAway = (event: Event) => { if (!inside(event.target)) close(); };
-        // Ahead of everything else on the page: Escape closes the panel and nothing under it.
-        const onEscape = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
-            event.stopPropagation();
-            close();
-            anchor.current?.focus();
-        };
-        document.addEventListener('mousedown', onAway);
-        document.addEventListener('focusin', onAway);
-        document.addEventListener('keydown', onEscape, true);
-        return () => {
-            document.removeEventListener('mousedown', onAway);
-            document.removeEventListener('focusin', onAway);
-            document.removeEventListener('keydown', onEscape, true);
-        };
-    }, [panel, anchor, close]);
-}
-
-/** The panel hangs at the end of the document, so Tab off its last line (or Shift+Tab off its first) would land on nothing: the focus goes back to More and the panel closes. */
-function useHandBack(panel: RefObject<HTMLElement | null>, anchor: RefObject<HTMLElement | null>, close: () => void) {
-    useEffect(() => {
-        const element = panel.current;
-        if (!element) return undefined;
-        const onTab = (event: KeyboardEvent) => {
-            if (event.key !== 'Tab') return;
-            const stops = Array.from(element.querySelectorAll<HTMLElement>('a[href], button'));
-            const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
-            if (document.activeElement !== edge) return;
-            event.preventDefault();
-            close();
-            anchor.current?.focus();
-        };
-        element.addEventListener('keydown', onTab);
-        return () => element.removeEventListener('keydown', onTab);
-    }, [panel, anchor, close]);
-}
-
 function Panel({ anchor, close, byKeyboard, ...p }: MoreMenuProps & { anchor: RefObject<HTMLButtonElement | null>; close: () => void; byKeyboard: boolean }) {
-    const { t, places, pins, active, onTogglePin, onNavigate } = p;
+    const { t, places, pins, active, onTogglePin, onNavigate, onAddToMenu } = p;
     const ref = useRef<HTMLDivElement>(null);
     useDismiss(ref, anchor, close);
     useHandBack(ref, anchor, close);
@@ -181,6 +135,13 @@ function Panel({ anchor, close, byKeyboard, ...p }: MoreMenuProps & { anchor: Re
                 ))}
             </div>
             <div className="border-t border-[var(--ui-border)] p-1.5">
+                {onAddToMenu && (
+                    <button type="button" onClick={() => { close(); onAddToMenu(); }} data-testid="more-add-to-menu"
+                        className={`flex h-8 w-full items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2.5 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
+                        <Plus className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                        {t('own_menu.add_entry', 'Add to your menu…')}
+                    </button>
+                )}
                 <NavLink href={PAGE_ROUTES.settings} onNavigate={() => open('settings')} data-testid="more-settings"
                     className={`flex h-8 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2.5 text-[length:var(--ui-text-md)] text-[var(--ui-text)] [text-decoration:none]! focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
                     <Settings className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />

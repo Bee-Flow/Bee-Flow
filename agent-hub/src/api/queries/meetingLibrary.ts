@@ -112,3 +112,17 @@ export function useOrgSummaryTemplatesQuery() {
         retry: false,
     });
 }
+
+/** How many meetings the menu's list holds: the newest ones, in one request. */
+const MENU_LIST_SIZE = 50;
+
+/** The newest meetings, for the list that opens beside the menu's Meetings row; read when it opens. */
+export function useNewestMeetingsQuery(enabled: boolean) {
+    return useQuery({
+        queryKey: [...meetingNotesKey, 'newest', MENU_LIST_SIZE],
+        enabled,
+        queryFn: async () => (await api.listTranscriptions({ limit: MENU_LIST_SIZE })) as Array<{ id: string; title?: string | null }>,
+        staleTime: 30_000,
+        retry: false,
+    });
+}

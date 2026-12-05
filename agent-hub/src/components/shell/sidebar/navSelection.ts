@@ -11,7 +11,7 @@
  */
 import { isMyTasksPath } from '@/utils/projectRoutes';
 
-export type Place = 'projects' | 'tasks' | 'documents' | 'meetings' | 'cowork' | 'agents';
+export type Place = 'projects' | 'documents' | 'cowork' | 'agents';
 
 export interface NavSelectionInput {
     currentPage: string;
@@ -41,16 +41,14 @@ function chatIsOpen(p: NavSelectionInput): boolean {
     return !!(p.currentConversation?.id || p.currentDirectConversation?.id);
 }
 
-/** Meetings is a place, so it is selected by its page like Documents (and drawn above the Agents page). */
 const PAGE_PLACES: Readonly<Record<string, Place>> = {
     projects: 'projects',
     documents: 'documents',
-    meetings: 'meetings',
     cowork: 'cowork',
 };
 
 /** The pages of More: drawn above the Agents page too, so it must not stay lit under one. */
-const ABOVE_OVERLAYS: ReadonlySet<string> = new Set(['toolbox', 'apps', 'forms', 'formView', 'webpages']);
+const ABOVE_OVERLAYS: ReadonlySet<string> = new Set(['toolbox', 'apps', 'forms', 'formView', 'webpages', 'meetings']);
 
 /** The one selected place, or null (the home of a new chat, Settings, Studio, a place behind More, Approvals). */
 export function selectedPlace(p: NavSelectionInput): Place | null {
@@ -58,7 +56,8 @@ export function selectedPlace(p: NavSelectionInput): Place | null {
     // The page on screen wins: Documents opened after the Agents page leaves the marketplace flag set
     // underneath (pages are drawn above the overlays), and Agents must not stay lit.
     // Projects is the exception: the Agents page is drawn above it and its address does not change the page.
-    if (p.currentPage === 'projects' && isMyTasksPath(p.pathname) && !p.showMarketplace) return 'tasks';
+    // Tasks is a place of More on the projects page: lit there (authedApp/morePlaces activeMore), not as a place.
+    if (p.currentPage === 'projects' && isMyTasksPath(p.pathname) && !p.showMarketplace) return null;
     const onPage = PAGE_PLACES[p.currentPage];
     if (onPage && !(p.showMarketplace && p.currentPage === 'projects')) return onPage;
     if (p.showMarketplace && !ABOVE_OVERLAYS.has(p.currentPage)) return 'agents';

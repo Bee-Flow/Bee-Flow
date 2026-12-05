@@ -8,7 +8,7 @@ import MoreOverview from './MoreOverview';
 
 /** More as a page: the menu's own list, so a tile never leads to an empty page. */
 const t = (_key: string, fallback?: string) => fallback ?? '';
-const ACCESS: MoreAccess = { meetings: true, apps: false, forms: true, webpages: false, approvals: false, learning: true, simpleMode: false, isMobile: false };
+const ACCESS: MoreAccess = { meetings: true, tasks: false, apps: false, forms: true, webpages: false, approvals: false, learning: true, simpleMode: false, isMobile: false };
 const NOTHING: MoreAccess = { ...ACCESS, meetings: false, forms: false, learning: false };
 
 const renderOverview = (props: Partial<Parameters<typeof MoreOverview>[0]> = {}) => render(withQueryClient(
@@ -20,7 +20,7 @@ describe('MoreOverview', () => {
     it('is headed More and lists what this person has, with their account under it', () => {
         renderOverview();
         expect(screen.getByRole('heading', { level: 1, name: 'More' })).toBeTruthy();
-        expect(tiles()).toEqual(['forms', 'learning', 'settings']);
+        expect(tiles()).toEqual(['meetings', 'forms', 'learning', 'settings']);
         expect(screen.getByTestId('more-tile-forms')).toHaveTextContent('Forms to fill in');
         // Nothing opened yet: no empty "Recently used".
         expect(screen.queryByTestId('more-recent')).toBeNull();
@@ -47,8 +47,8 @@ describe('MoreOverview', () => {
         renderOverview({ onTogglePin });
         await userEvent.click(screen.getByRole('button', { name: 'Keep Forms in the menu' }));
         expect(onTogglePin).toHaveBeenCalledWith('forms');
-        // Meetings has its own row in the menu, so it is no place under More.
-        expect(screen.queryByTestId('more-tile-meetings')).toBeNull();
+        // Meetings is a place under More like any other: in the menu for whoever keeps it there.
+        expect(screen.getByTestId('more-tile-meetings')).toBeInTheDocument();
         expect(screen.queryByTestId('more-tile-help')).toBeNull();
     });
 

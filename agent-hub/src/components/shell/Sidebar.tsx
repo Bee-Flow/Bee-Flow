@@ -1,16 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import PinnedPlaces, { type PinnedPlacesProps } from './sidebar/PinnedPlaces';
+import OwnMenuDialogs from './sidebar/OwnMenuDialogs';
+import { OwnRowList, ownSections } from './sidebar/OwnRows';
 import RecentChats from './sidebar/RecentChats';
 import RunningLine from './sidebar/RunningLine';
 import { PanelHeader, SidebarActions } from './sidebar/SidebarChrome';
-import ShellRail, { workspaceLabel } from './sidebar/ShellRail';
+import ShellRail, { workspaceLabel, type Workspace } from './sidebar/ShellRail';
+import { AdminMenuSlot } from './sidebar/AdminMenuSlot';
+import { isStudioBuilder } from '../admin/Studio/studioNav';
+import StudioRailIcons from '../admin/Studio/StudioRailIcons';
 import NotificationCenter from './NotificationCenter';
 import { chatSurfaceActive } from './sidebar/navSelection';
 import { conversationActions, sidebarConversations } from './sidebar/sidebarConversations';
 import { withDefaults } from './sidebar/sidebarDefaults';
 import type { SidebarProps } from './Sidebar.types';
 import { useSidebarState, type SidebarPanelProps, type SidebarListsProps } from './Sidebar.types2';
-import { accountFooter, currentWorkspace, headerSwitch, menuRows, orgBrandOf, workspacePanel, workspaceSides } from './Sidebar.helpers';
+import { accountFooter, currentWorkspace, headerSwitch, menuRows, orgBrandOf, ownRowsContext, workspacePanel, workspaceSides } from './Sidebar.helpers';
 
 /** True from the moment the menu opens from its collapsed state, false again once it is shut. */
 /**
@@ -27,9 +31,9 @@ function useJustOpened(open: boolean): { just: boolean; played: () => void } {
 /**
  * The one sidebar (proposal 4.1), the same for everyone. Open it is one column: a header with the collapse control
  * and the product's name (for someone who builds the switch Chat | Studio in its place); New chat, Search, the
- * places, what the person keeps of More, More itself; Pinned while something is pinned, the chats in all the height
+ * places, what the person keeps directly in the menu, More itself; the person's own categories and Pinned, the chats in all the height
  * that is left and the running line; and at the foot the account and the bell. In Studio the column is Studio's own,
- * under the same header, and on an admin page the admin menu's (the dashboard fills it, sidebar/AdminMenuSlot). Shut, it is the narrow icon rail with the same places. On a phone it is the drawer the top
+ * under the same header, and on an admin page the admin menu's (the dashboard fills it, sidebar/AdminMenuSlot). Shut, it is the narrow icon rail with the same places (on a Studio or an admin page: that menu's own rows, as icons). On a phone it is the drawer the top
  * bar's menu button opens.
  */
 const Sidebar = (props: SidebarProps) => {
@@ -62,12 +66,14 @@ const Sidebar = (props: SidebarProps) => {
                             onOpenSearch={p.onOpenSearch ?? null}
                         />
                     )}
-                    places={side === 'chats' ? menuRows(p, s) : null}
+                    places={railPlaces(p, s, side)}
                     onExpand={collapse}
                     bell={<NotificationCenter variant="icon" />}
                     account={accountFooter(p, s, profileRef)}
                 />
             )}
+            {/* The dialogs of the person's own menu (a category's name, "Add to your menu"). */}
+            <OwnMenuDialogs t={s.t} own={s.own} />
             {/* The menus' entrance (the account menu, the panel's menus). */}
             <style>{`
                 @keyframes sidebarMenuIn {
@@ -82,6 +88,19 @@ const Sidebar = (props: SidebarProps) => {
     }
     return content;
 };
+
+/**
+ * The middle of the rail (the shut menu): Chat's places and what the person keeps in the menu, the admin menu as
+ * icons (the dashboard puts it in the slot, as it does in the open panel), or Studio's sections.
+ */
+function railPlaces(p: SidebarPanelProps['p'], s: SidebarPanelProps['s'], side: Workspace): ReactNode {
+    if (side === 'chats') return menuRows(p, s);
+    if (side === 'admin') return <AdminMenuSlot compact />;
+    return (
+        <StudioRailIcons sections={s.access.studioSections} activeSection={p.studioRoute?.section || null}
+            showStart={isStudioBuilder(p.user)} onNavigate={p.onNavigate} />
+    );
+}
 
 /** The phone drawer: a scrim, the sidebar, and Escape or a tap beside it closes it. */
 function SidebarDrawer({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
@@ -143,28 +162,15 @@ function SidebarPanel({ p, s, profileRef, scrollRef, slideIn, onSlidIn }: Sideba
     );
 }
 
-/** The pinned projects and favourite agents, opened, unpinned and unfavourited the way their places do it. */
-function pinnedPlacesProps(p: SidebarPanelProps['p'], s: SidebarPanelProps['s']): PinnedPlacesProps {
-    const closeDrawer = () => { if (p.isMobile) p.onClose?.(); };
-    return {
-        t: s.t,
-        projects: s.pinned.projects,
-        agents: s.pinned.agents,
-        activeProjectId: p.currentPage === 'projects' ? p.activeProject?.id ?? null : null,
-        activeAgentId: chatSurfaceActive(p) && !p.directChatMode ? p.selectedAgent?.id ?? null : null,
-        onOpenProject: (project) => { closeDrawer(); p.onOpenProject?.(project); },
-        onUnpinProject: s.pinned.unpinProject,
-        onOpenAgent: (agent) => { closeDrawer(); p.onSelectAgent(agent); },
-        onUnfavoriteAgent: p.onToggleFavorite ?? null,
-    };
-}
-
 function SidebarLists({ p, s, scrollRef }: SidebarListsProps) {
-    const places = pinnedPlacesProps(p, s);
-    const placesCount = places.projects.length + places.agents.length;
+    // The person's own part of the menu: their categories, and under Pinned what they keep there (pinned projects
+    // and favourite agents by default), each opened and taken out the way its own place does it.
+    const ctx = ownRowsContext(p, s);
+    const { pinned } = s.own.view;
     return (
         <RecentChats
-            pinnedPlaces={placesCount > 0 ? { rows: <PinnedPlaces {...places} />, count: placesCount } : null}
+            ownSections={ownSections(ctx)}
+            pinnedPlaces={pinned.length > 0 ? { rows: <OwnRowList ctx={ctx} leaves={pinned} />, count: pinned.length } : null}
             t={s.t}
             scrollRef={scrollRef}
             // Every chat, private and in projects: a chat filed in a project

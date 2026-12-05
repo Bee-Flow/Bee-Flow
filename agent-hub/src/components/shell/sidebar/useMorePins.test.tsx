@@ -3,19 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryWrapper } from '@/test/queryWrapper';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import scopedStorage from '@/utils/scopedStorage';
-import { menuPinsOf, useMorePins } from './useMorePins';
+import { useMenuLayout } from './useMenuLayout';
+import { useMorePins } from './useMorePins';
 
-/** The places a person keeps in their menu: theirs, on every device. */
-let stored: unknown;
+/** A person's own menu, and the places of More in it: theirs, on every device. */
+let stored: { menuPins?: unknown; menuLayout?: unknown };
 let calls: RecordedCall[];
 const saved = () => calls.filter((c) => c.method === 'POST').map((c) => c.body);
 const open = () => renderHook(() => useMorePins(), { wrapper: queryWrapper() });
+const place = (id: string) => ({ kind: 'place', id });
 
 beforeEach(() => {
     localStorage.clear();
     scopedStorage.setCurrentUser('u1');
-    stored = null;
-    calls = stubRecordingFetch(() => jsonResponse({ menuPins: stored }));
+    stored = { menuPins: null, menuLayout: null };
+    calls = stubRecordingFetch(() => jsonResponse(stored));
     return () => vi.unstubAllGlobals();
 });
 
@@ -26,24 +28,31 @@ describe('useMorePins', () => {
         expect(result.current.pins).toEqual([]);
     });
 
-    it('shows what the server holds, also in a browser that never saw it', async () => {
-        stored = ['learning', 'apps'];
+    it('starts someone who never arranged their menu from the places they kept before', async () => {
+        stored = { menuPins: ['learning', 'apps'], menuLayout: null };
         const { result } = open();
         await waitFor(() => expect(result.current.pins).toEqual(['learning', 'apps']));
     });
 
-    it('keeps and takes out at once, and stores it for this person', async () => {
+    it('shows the menu the server holds, wherever a place sits in it, also in a browser that never saw it', async () => {
+        stored = { menuPins: ['forms'], menuLayout: { top: [place('apps')], pinned: [], groups: [{ id: 'g1', label: 'Handy', items: [place('tasks')] }] } };
+        const { result } = open();
+        await waitFor(() => expect(result.current.pins).toEqual(['apps', 'tasks']));
+    });
+
+    it('keeps a place directly in the menu and takes it out at once, and stores the menu for this person', async () => {
         const { result } = open();
         act(() => result.current.toggle('apps'));
         await waitFor(() => expect(result.current.pins).toEqual(['apps']));
-        await waitFor(() => expect(saved()).toEqual([{ menuPins: ['apps'] }]));
+        await waitFor(() => expect(saved()).toEqual([{ menuLayout: { top: [place('apps')], pinned: [], groups: [] } }]));
         act(() => result.current.toggle('apps'));
         await waitFor(() => expect(result.current.pins).toEqual([]));
         await waitFor(() => expect(saved()).toHaveLength(2));
-        expect(saved()[1]).toEqual({ menuPins: [] });
+        expect(saved()[1]).toEqual({ menuLayout: { top: [], pinned: [], groups: [] } });
     });
 
     it('draws this browser\'s copy before the server answered, and keeps it when the server cannot', async () => {
+        // The copy of before the menu could be arranged: only places.
         scopedStorage.setItem('sidebar_more_pins', '["forms"]');
         stubRecordingFetch(() => jsonResponse({ error: 'down' }, 503));
         const { result } = open();
@@ -52,10 +61,11 @@ describe('useMorePins', () => {
         expect(result.current.pins).toEqual(['forms']);
     });
 
-    it('reads a stored list defensively: places that can be kept, each once', () => {
-        expect(menuPinsOf(['apps', 'help', 'admin', 'apps', 3])).toEqual(['apps']);
-        // Meetings is a place of the menu itself now: an old pin of it is simply dropped.
-        expect(menuPinsOf(['meetings', 'forms'])).toEqual(['forms']);
-        expect(menuPinsOf('apps')).toEqual([]);
+    it('shares one menu with every reader: a change made here is seen there', async () => {
+        const wrapper = queryWrapper();
+        const pins = renderHook(() => useMorePins(), { wrapper });
+        const menu = renderHook(() => useMenuLayout(), { wrapper });
+        act(() => pins.result.current.toggle('tasks'));
+        await waitFor(() => expect(menu.result.current.layout.top).toEqual([place('tasks')]));
     });
 });
