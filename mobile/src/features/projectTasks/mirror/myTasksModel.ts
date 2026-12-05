@@ -1,0 +1,114 @@
+// GENERATED from agent-hub/src/components/projects/frame/myTasksModel.ts by scripts/gen-shared-mirror.mjs — do not edit
+// What "My tasks" on the Projects place shows, as data: every open task assigned to me with the project it belongs
+// to, narrowed by the toolbar (words, one project, only what is late) and grouped by project or by when it is due.
+// Kept apart from the page so the order and the groups are tested without rendering.
+
+import type { ProjectTask } from '@/features/projectTasks/model/webTypes';
+import type { Project } from '@/features/projectTasks/model/webTypes';
+import type { TranslateFn } from '@/core/i18n';
+import { priorityRank, todayKey } from './taskText';
+import type { ProjectFacts } from '@/features/projectTasks/model/webTypes';
+
+export interface MyTask {
+    task: ProjectTask;
+    project: Project;
+}
+
+export type MyTasksGrouping = 'project' | 'due';
+
+export interface MyTasksFilters {
+    search: string;
+    /** One project's id, or '' for all of them. */
+    projectId: string;
+    overdueOnly: boolean;
+}
+
+export const NO_MY_TASKS_FILTERS: MyTasksFilters = { search: '', projectId: '', overdueOnly: false };
+
+export interface MyTasksGroup {
+    id: string;
+    title: string;
+    /** Set when the group is one project: its header names it and opens it. */
+    project: Project | null;
+    /** The due groups that ask for attention (late) say so. */
+    tone: 'danger' | null;
+    items: MyTask[];
+}
+
+/**
+ * Every open task of mine in the projects whose tasks are known, with the project it belongs to; `withDone` also the
+ * recently finished ones (the board's Done column).
+ */
+export function collectMyTasks(projects: readonly Project[], facts: Record<string, ProjectFacts>, withDone = false): MyTask[] {
+    return projects.flatMap((project) => ((withDone ? facts[project.id]?.myTasks : facts[project.id]?.myOpenTasks) ?? []).map((task) => ({ task, project })));
+}
+
+/** The earliest due date first, no date last; then the higher priority; then the title. */
+function compareMyTasks(a: MyTask, b: MyTask): number {
+    const due = (a.task.dueDate || '9999-12-31').localeCompare(b.task.dueDate || '9999-12-31');
+    if (due) return due;
+    const rank = priorityRank(a.task.priority) - priorityRank(b.task.priority);
+    return rank || a.task.title.localeCompare(b.task.title);
+}
+
+export function filterMyTasks(items: readonly MyTask[], filters: MyTasksFilters, today = todayKey()): MyTask[] {
+    const needle = filters.search.trim().toLocaleLowerCase();
+    return items.filter(({ task, project }) => {
+        if (filters.projectId && project.id !== filters.projectId) return false;
+        if (filters.overdueOnly && !(task.dueDate && task.dueDate < today)) return false;
+        if (!needle) return true;
+        const words = [task.title, project.name, ...task.labels].join(' ').toLocaleLowerCase();
+        return words.includes(needle);
+    });
+}
+
+/** `YYYY-MM-DD` of the day `days` after `today` (a date key, so no time zone sneaks in). */
+function addDays(today: string, days: number): string {
+    const [y = 1970, m = 1, d = 1] = today.split('-').map(Number);
+    const next = new Date(Date.UTC(y, m - 1, d + days));
+    return next.toISOString().slice(0, 10);
+}
+
+type DueBucket = 'overdue' | 'today' | 'week' | 'later' | 'none';
+
+function bucketOf(dueDate: string | null, today: string, weekEnd: string): DueBucket {
+    if (!dueDate) return 'none';
+    if (dueDate < today) return 'overdue';
+    if (dueDate === today) return 'today';
+    return dueDate <= weekEnd ? 'week' : 'later';
+}
+
+function dueGroups(items: readonly MyTask[], t: TranslateFn, today: string): MyTasksGroup[] {
+    const weekEnd = addDays(today, 7);
+    const titles: Record<DueBucket, string> = {
+        overdue: t('project_frame.my_tasks.due_overdue', 'Overdue'),
+        today: t('project_frame.my_tasks.due_today', 'Today'),
+        week: t('project_frame.my_tasks.due_week', 'Next 7 days'),
+        later: t('project_frame.my_tasks.due_later', 'Later'),
+        none: t('project_frame.my_tasks.due_none', 'No due date'),
+    };
+    const order: DueBucket[] = ['overdue', 'today', 'week', 'later', 'none'];
+    return order
+        .map((bucket) => ({
+            id: `due-${bucket}`, title: titles[bucket], project: null, tone: bucket === 'overdue' ? 'danger' as const : null,
+            items: items.filter(({ task }) => bucketOf(task.dueDate, today, weekEnd) === bucket),
+        }))
+        .filter((group) => group.items.length > 0);
+}
+
+/** The project with the earliest due task first, so what is pressing sits on top either way. */
+function projectGroups(items: readonly MyTask[]): MyTasksGroup[] {
+    const byProject = new Map<string, MyTasksGroup>();
+    for (const item of items) {
+        const group = byProject.get(item.project.id)
+            ?? { id: item.project.id, title: item.project.name, project: item.project, tone: null, items: [] };
+        group.items.push(item);
+        byProject.set(item.project.id, group);
+    }
+    return [...byProject.values()].sort((a, b) => compareMyTasks(a.items[0]!, b.items[0]!) || a.title.localeCompare(b.title));
+}
+
+export function groupMyTasks(items: readonly MyTask[], grouping: MyTasksGrouping, t: TranslateFn, today = todayKey()): MyTasksGroup[] {
+    const sorted = [...items].sort(compareMyTasks);
+    return grouping === 'due' ? dueGroups(sorted, t, today) : projectGroups(sorted);
+}
