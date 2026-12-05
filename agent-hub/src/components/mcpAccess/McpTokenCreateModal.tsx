@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Copy, Loader2 } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useCreateMcpToken, useMcpTokensQuery } from '../../api/queries/mcpAccess';
@@ -6,13 +6,16 @@ import type { McpEligibility, McpLevel, McpServerEligibility, McpScopes, McpServ
 import { useTranslation } from '../../hooks/useTranslation';
 import Modal from '../shared/Modal';
 import toast from '../shared/Toast';
-import Toggle from '../shared/Toggle';
-import { ALERT_ERROR, ALERT_WARNING, HINT, INPUT, LABEL, PRIMARY_BTN, SECONDARY_BTN } from '../shared/adminUi';
+import { HINT, LABEL } from '../shared/adminUi';
 import { MCP_SERVERS, expiryToIso, invalidEntries, parseList, parseToolList, withClientNames } from './mcpAccessLib';
 import McpConnectBlock from './McpConnectBlock';
 import { mcpOrigin } from './mcpConnect';
 import type { ExpiryChoice, McpServerInfo } from './mcpAccessLib';
 import { useServerName } from './serverNames';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Checkbox, FIELD, Select, Switch, TextField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface ServerDraft { on: boolean; level: McpLevel; tools: string }
 
@@ -54,21 +57,17 @@ function Reveal({ created, baseUrl, onDone }: { created: McpTokenCreated; baseUr
             onClose={onDone}
             size="lg"
             title={t('mcp_access.reveal.title', 'Your new token')}
-            footer={<button type="button" className={PRIMARY_BTN} onClick={onDone}>{t('mcp_access.reveal.done', 'Done')}</button>}
+            footer={<Button variant="primary" onClick={onDone}>{t('mcp_access.reveal.done', 'Done')}</Button>}
         >
             <div className="flex flex-col gap-4">
-                <div className={ALERT_WARNING} role="note">
-                    <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" />
-                    <span>{t('mcp_access.reveal.once', 'Copy this token now. It is shown only once and cannot be looked up later.')}</span>
-                </div>
+                <Banner tone="warning" message={t('mcp_access.reveal.once', 'Copy this token now. It is shown only once and cannot be looked up later.')} />
                 <div>
                     <label className={LABEL} htmlFor="mcp-new-token">{t('mcp_access.reveal.token_label', 'Token')}</label>
                     <div className="flex gap-2">
-                        <input id="mcp-new-token" readOnly className={`${INPUT} font-mono`} value={created.token} onFocus={e => e.currentTarget.select()} />
-                        <button type="button" className={SECONDARY_BTN} onClick={copyToken}>
-                            {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                        <TextField id="mcp-new-token" readOnly className="w-full font-mono" value={created.token} onFocus={e => e.currentTarget.select()} />
+                        <Button variant="secondary" icon={copied ? Check : Copy} onClick={copyToken}>
                             {t('mcp_access.reveal.copy', 'Copy')}
-                        </button>
+                        </Button>
                     </div>
                 </div>
                 {enabled.length > 0 && <McpConnectBlock servers={enabled} origin={origin} token={created.token} />}
@@ -104,34 +103,34 @@ function ServerCard({ server, draft, onPatch, publish, onPublish, run, onRun, el
         { level: 'write', label: t('mcp_access.create.level_write', 'Read and write') },
     ];
     return (
-        <div role="group" aria-label={label} className="flex flex-col gap-2 p-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)]">
+        <div role="group" aria-label={label} className="flex flex-col gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-3">
             <div className="flex items-center gap-3">
-                <Toggle size="sm" checked={draft.on && !unavailable} disabled={unavailable} onChange={on => onPatch({ on })} ariaLabel={label} />
-                <span className="text-[13px] font-medium text-[var(--text-primary)]">{label}</span>
-                <code className="ml-auto text-[11px] text-[var(--text-tertiary)]">{server.path}</code>
+                <Switch checked={draft.on && !unavailable} disabled={unavailable} onChange={on => onPatch({ on })} label={label} />
+                <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{label}</span>
+                <code className={cx('ml-auto text-[var(--ui-text-muted)]', TEXT_XS)}>{server.path}</code>
             </div>
             {unavailable && (
                 <p className={`${HINT} mt-0`}>{t('mcp_access.create.no_access', "You don't have access to this yourself, so a token can't either.")}</p>
             )}
             {draft.on && !unavailable && (
                 <div className="flex flex-col gap-2 pl-1">
-                    <div className="flex flex-wrap gap-4 text-[12px] text-[var(--text-primary)]">
+                    <div className={cx('flex flex-wrap gap-4 text-[var(--ui-text)]', TEXT_MD)}>
                         {levels.map(o => (
-                            <label key={o.level} className="inline-flex items-center gap-1.5 cursor-pointer">
-                                <input type="radio" className="accent-[var(--accent-primary)]" name={`${groupId}-level`} checked={draft.level === o.level} disabled={o.level === 'write' && !canWrite} onChange={() => onPatch({ level: o.level })} />
+                            <label key={o.level} className="inline-flex cursor-pointer items-center gap-2">
+                                <input type="radio" className="accent-[var(--ui-primary)]" name={`${groupId}-level`} checked={draft.level === o.level} disabled={o.level === 'write' && !canWrite} onChange={() => onPatch({ level: o.level })} />
                                 {o.label}
                             </label>
                         ))}
                     </div>
-                    <textarea className={`${INPUT} font-mono`} rows={2} spellCheck={false}
+                    <textarea className={cx(FIELD, 'h-auto w-full py-2 font-mono')} rows={2} spellCheck={false}
                         aria-label={t('mcp_access.create.tools', 'Only these tools for {server} (optional)', { server: label })}
                         placeholder={t('mcp_access.create.tools_placeholder', 'tool_one, tool_two')}
                         value={draft.tools} onChange={e => onPatch({ tools: e.target.value })} />
                     <p className={`${HINT} mt-0`}>{t('mcp_access.create.tools_hint', 'Separate names with commas or new lines. Empty means every tool the access level allows.')}</p>
                     {server.id === 'automations' && (
                         <div className="flex flex-col gap-1.5">
-                            <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-primary)] cursor-pointer">
-                                <input type="checkbox" className="accent-[var(--accent-primary)]" checked={run && draft.level === 'write'} disabled={draft.level !== 'write'} onChange={e => onRun(e.target.checked)} />
+                            <label className={cx('inline-flex cursor-pointer items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                                <Checkbox checked={run && draft.level === 'write'} disabled={draft.level !== 'write'} onChange={e => onRun(e.target.checked)} />
                                 {t('mcp_access.create.run', 'May start automation runs')}
                             </label>
                             <p className={`${HINT} mt-0`}>{t('mcp_access.create.run_warn', 'A run really sends mail and writes to real systems. Only automations you have already activated can be started, and the client can never activate one. Leave this off unless the client must start runs. Needs read and write access.')}</p>
@@ -139,8 +138,8 @@ function ServerCard({ server, draft, onPatch, publish, onPublish, run, onRun, el
                     )}
                     {server.id === 'cms' && (
                         <div className="flex flex-col gap-1.5">
-                            <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-primary)] cursor-pointer">
-                                <input type="checkbox" className="accent-[var(--accent-primary)]" checked={publish && canPublish} disabled={!canPublish} onChange={e => onPublish(e.target.checked)} />
+                            <label className={cx('inline-flex cursor-pointer items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                                <Checkbox checked={publish && canPublish} disabled={!canPublish} onChange={e => onPublish(e.target.checked)} />
                                 {t('mcp_access.create.publish', 'May publish the website')}
                             </label>
                             <p className={`${HINT} mt-0`}>{t('mcp_access.create.publish_warn', 'Publishing puts changes on the live website. Leave this off unless the client must go live without you. Needs read and write access.')}</p>
@@ -174,15 +173,15 @@ function ExpiryField({ id, choice, date, bad, onChoice, onDate }: ExpiryProps) {
         <div>
             <label className={LABEL} htmlFor={id}>{t('mcp_access.create.expiry', 'Expires')}</label>
             <div className="flex flex-wrap gap-2">
-                <select id={id} className={`${INPUT} w-auto`} value={choice} onChange={e => onChoice(e.target.value as ExpiryChoice)}>
+                <Select id={id} wrapperClassName="w-auto" value={choice} onChange={e => onChoice(e.target.value as ExpiryChoice)}>
                     {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
+                </Select>
                 {choice === 'date' && (
-                    <input type="date" className={`${INPUT} w-auto`} value={date} onChange={e => onDate(e.target.value)}
+                    <TextField type="date" className="w-auto" value={date} onChange={e => onDate(e.target.value)}
                         aria-label={t('mcp_access.create.expiry_date_label', 'Expiry date')} />
                 )}
             </div>
-            {bad && <p className="m-0 mt-1 text-[11.5px] text-[var(--error-ink)]">{t('mcp_access.create.expiry_past', 'Pick a date in the future.')}</p>}
+            {bad && <p className={cx('m-0 mt-1 text-[var(--ui-danger)]', TEXT_SM)}>{t('mcp_access.create.expiry_past', 'Pick a date in the future.')}</p>}
         </div>
     );
 }
@@ -257,21 +256,20 @@ export default function McpTokenCreateModal({ onClose }: { onClose: () => void }
             title={t('mcp_access.create.title', 'Create an MCP token')}
             footer={(
                 <>
-                    <button type="button" className={SECONDARY_BTN} onClick={onClose}>{t('mcp_access.create.cancel', 'Cancel')}</button>
-                    <button type="submit" form={formId} className={PRIMARY_BTN} disabled={create.isPending}>
-                        {create.isPending && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+                    <Button variant="secondary" onClick={onClose}>{t('mcp_access.create.cancel', 'Cancel')}</Button>
+                    <Button variant="primary" type="submit" form={formId} busy={create.isPending}>
                         {t('mcp_access.create.submit', 'Create token')}
-                    </button>
+                    </Button>
                 </>
             )}
         >
             <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
                 <div>
                     <label className={LABEL} htmlFor={`${formId}-name`}>{t('mcp_access.create.name', 'Name')}</label>
-                    <input id={`${formId}-name`} className={INPUT} value={name} maxLength={80} autoComplete="off"
+                    <TextField id={`${formId}-name`} className="w-full" value={name} maxLength={80} autoComplete="off"
                         placeholder={t('mcp_access.create.name_placeholder', 'Work laptop')}
                         onChange={e => setName(e.target.value)} />
-                    {tried && nameMissing && <p className="m-0 mt-1 text-[11.5px] text-[var(--error-ink)]">{t('mcp_access.create.name_required', 'Give the token a name.')}</p>}
+                    {tried && nameMissing && <p className={cx('m-0 mt-1 text-[var(--ui-danger)]', TEXT_SM)}>{t('mcp_access.create.name_required', 'Give the token a name.')}</p>}
                 </div>
 
                 <fieldset className="m-0 p-0 border-0 flex flex-col gap-2">
@@ -281,21 +279,21 @@ export default function McpTokenCreateModal({ onClose }: { onClose: () => void }
                         <ServerCard key={s.id} server={s} draft={servers[s.id]} publish={publish} onPublish={setPublish} run={run} onRun={setRun} eligibility={eligibility?.[s.id]}
                             onPatch={p => setServers(all => ({ ...all, [s.id]: { ...all[s.id], ...p } }))} />
                     ))}
-                    {tried && !anyOn && <p className="m-0 text-[11.5px] text-[var(--error-ink)]">{t('mcp_access.create.no_server', 'Switch on at least one server.')}</p>}
+                    {tried && !anyOn && <p className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{t('mcp_access.create.no_server', 'Switch on at least one server.')}</p>}
                 </fieldset>
 
                 <div>
                     <label className={LABEL} htmlFor={`${formId}-ips`}>{t('mcp_access.create.ips', 'Allowed IP addresses (optional)')}</label>
-                    <textarea id={`${formId}-ips`} className={`${INPUT} font-mono`} rows={3} spellCheck={false} value={ipText}
+                    <textarea id={`${formId}-ips`} className={cx(FIELD, 'h-auto w-full py-2 font-mono')} rows={3} spellCheck={false} value={ipText}
                         placeholder={t('mcp_access.create.ips_placeholder', '203.0.113.0/24')}
                         onChange={e => setIpText(e.target.value)} />
                     <p className={HINT}>{t('mcp_access.create.ips_hint', 'One address or range (CIDR) per line. Empty means any address your organisation allows.')}</p>
-                    {badIps.length > 0 && <p className="m-0 mt-1 text-[11.5px] text-[var(--error-ink)]">{t('mcp_access.ips_invalid', 'Not a valid address or range: {list}', { list: badIps.join(', ') })}</p>}
+                    {badIps.length > 0 && <p className={cx('m-0 mt-1 text-[var(--ui-danger)]', TEXT_SM)}>{t('mcp_access.ips_invalid', 'Not a valid address or range: {list}', { list: badIps.join(', ') })}</p>}
                 </div>
 
                 <ExpiryField id={`${formId}-expiry`} choice={expiry} date={expiryDate} bad={expiryBad} onChoice={setExpiry} onDate={setExpiryDate} />
 
-                {create.isError && <div role="alert" className={ALERT_ERROR}>{create.error.message}</div>}
+                {create.isError && <Banner tone="danger" message={create.error.message} />}
             </form>
         </Modal>
     );

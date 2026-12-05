@@ -1,4 +1,4 @@
-import { Plus, Play, CheckCircle2 } from 'lucide-react';
+import { Plus, Play, CheckCircle2, ClipboardCheck } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
     AUDIT_STATUS, labelOf, toneOf, userName, fmtDate, ActionButton, Fact, Intro, RegisterLayout,
@@ -7,7 +7,7 @@ import { notRaisedCount } from './isoProcessHelpers';
 import useHeaderPrimary from './useHeaderPrimary';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import SideDrawer, { DrawerSection, DrawerFooter } from '@/components/shared/SideDrawer';
 import RegisterStatePill from '../../shared/RegisterStatePill';
 import useDrawerMode from '../../shared/useDrawerMode';
@@ -15,6 +15,7 @@ import type { OrgUser } from '../accessAuditLabels';
 import type { SetHeaderActions } from './useHeaderPrimary';
 import type { TableColumn } from '@/components/shared/DataTable';
 import { AddFindingSection, AuditCard, AuditFindingsList, AuditPlanFields, type Audit, type AuditDraft, type AuditFindingRow, type FindingDraft } from './AuditsTabParts';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * AuditsTab — internal audits (clause 9.2): planned → in progress → closed,
@@ -147,8 +148,8 @@ export default function AuditsTab({ audit, orgUsers, isMobile = false, focusId =
             );
         }
         return (
-            <div className="flex flex-col gap-2 pt-3 border-t border-[var(--border-default)]" role="group" aria-labelledby={`audit-close-q-${a.id}`} data-testid="audit-close-confirm">
-                <div id={`audit-close-q-${a.id}`} className="text-xs text-[var(--text-primary)]">
+            <div className="flex flex-col gap-3 pt-3 border-t border-[var(--ui-border)]" role="group" aria-labelledby={`audit-close-q-${a.id}`} data-testid="audit-close-confirm">
+                <div id={`audit-close-q-${a.id}`} className={cx('text-[var(--ui-text)]', TEXT_MD)}>
                     {t('compliance.audit_close_confirm', 'Close audit? {n} findings, {m} not raised as NC.', { n: rows.length, m: notRaisedCount(rows) })}
                 </div>
                 <div className="flex items-center gap-2">
@@ -166,7 +167,7 @@ export default function AuditsTab({ audit, orgUsers, isMobile = false, focusId =
     if (creating) {
         drawer = (
             <SideDrawer open onClose={() => setCreating(false)} mode={drawerMode} ariaLabel={planLabel} testId="audit-create-drawer"
-                header={<div className="text-[13px] font-semibold text-[var(--text-primary)]">{planLabel}</div>}
+                header={<div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{planLabel}</div>}
                 footer={(
                     <div className="flex gap-2">
                         <ActionButton variant="primary" disabled={busy || !draft.title.trim()} onClick={submitCreate} data-testid="audit-create-submit">{t('compliance.audit_create', 'Plan audit')}</ActionButton>
@@ -184,13 +185,13 @@ export default function AuditsTab({ audit, orgUsers, isMobile = false, focusId =
             <SideDrawer open onClose={() => { setSelectedId(null); setConfirmCloseId(null); }} mode={drawerMode} ariaLabel={a.title} testId="audit-drawer"
                 header={(
                     <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{a.title}</span>
+                        <span className={cx('font-semibold text-[var(--ui-text)] truncate', TEXT_MD)}>{a.title}</span>
                         <RegisterStatePill state={a.status} testId="audit-drawer-state">{labelOf(t, AUDIT_STATUS, a.status)}</RegisterStatePill>
                     </div>
                 )}
                 footer={transition(a, rows)}>
                 <DrawerSection label={t('compliance.audit_f_scope', 'Scope')}>
-                    <div className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap">{a.scope_note || '—'}</div>
+                    <div className={cx('text-[var(--ui-text-muted)] whitespace-pre-wrap', TEXT_MD)}>{a.scope_note || '—'}</div>
                     <Fact label={t('compliance.audit_f_auditor', 'Auditor')}>{userName(orgUsers, a.auditor_user_id) || '—'}</Fact>
                     <Fact label={t('compliance.audit_planned_on', 'Planned')}>{fmtDate(a.planned_at, resolvedLocale)}</Fact>
                     {a.started_at && <Fact label={t('compliance.audit_started_on', 'Started')}>{fmtDate(a.started_at, resolvedLocale)}</Fact>}
@@ -222,7 +223,7 @@ export default function AuditsTab({ audit, orgUsers, isMobile = false, focusId =
                 rowKey={(a) => a.id}
                 ariaLabel={t('compliance.audit_tab', 'Internal audits')}
                 testId="audits-table"
-                empty={<EmptyState title={t('compliance.audit_empty_title', 'No internal audits yet')} description={t('compliance.audit_empty', 'No internal audits yet. Clause 9.2 expects audits at planned intervals — plan the first one to start the programme.')} />}
+                empty={<EmptyState icon={ClipboardCheck} title={t('compliance.audit_empty_title', 'No internal audits yet')} message={t('compliance.audit_empty', 'No internal audits yet. Clause 9.2 expects audits at planned intervals — plan the first one to start the programme.')} />}
                 renderCard={(a) => (
                     <AuditCard t={t} a={a} findingCount={(findingsByAudit.get(a.id) || []).length} isSelected={!creating && String(selectedId) === String(a.id)}
                         orgUsers={orgUsers} locale={resolvedLocale}
@@ -235,10 +236,10 @@ export default function AuditsTab({ audit, orgUsers, isMobile = false, focusId =
                         <TableRow key={a.id} columns={ctx.columns} accent={toneOf(AUDIT_STATUS, a.status)} selected={isSelected}
                             onClick={() => { setCreating(false); setConfirmCloseId(null); setSelectedId(prev => (String(prev) === String(a.id) ? null : a.id)); }} testId={`audit-row-${a.id}`}>
                             <TableCell column={ctx.columns[0]} className="min-w-0">
-                                <div className="font-semibold text-[var(--text-primary)] truncate">{a.title}</div>
-                                {a.scope_note && <div className="text-[11px] text-[var(--text-tertiary)] truncate">{a.scope_note}</div>}
+                                <div className="font-medium text-[var(--ui-text)] truncate" title={a.title}>{a.title}</div>
+                                {a.scope_note && <div className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_SM)}>{a.scope_note}</div>}
                                 {/* Auditor and planned date while their own columns are folded. */}
-                                <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                                <div className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)}>
                                     <span className={TABLE_FOLDED_ONLY[900]} data-testid={`audit-folded-${a.id}`}>
                                         {t('compliance.audit_auditor_planned', '{auditor} · planned {date}', { auditor: userName(orgUsers, a.auditor_user_id) || '—', date: fmtDate(a.planned_at, resolvedLocale) })}
                                     </span>

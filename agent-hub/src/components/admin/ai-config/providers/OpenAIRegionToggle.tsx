@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ProviderPaneProps } from './types';
-import Toggle from '@/components/shared/Toggle';
+import { Switch } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { aiProvidersKey, useAiProvidersQuery } from '@/api/queries/adminConfigReads';
 import { useTranslation } from '@/hooks/useTranslation';
 import { RefusedError, errorBody } from '@/api/mutate';
@@ -34,6 +35,7 @@ export default function OpenAIRegionToggle({ onMessage }: ProviderPaneProps) {
     const providers = useAiProvidersQuery<OpenAIProvider>().data;
     const provider = providers?.find(p => p.type === 'openai') || null;
     const [saving, setSaving] = useState(false);
+    const titleId = useId();
 
     if (!provider) return null;
 
@@ -69,17 +71,19 @@ export default function OpenAIRegionToggle({ onMessage }: ProviderPaneProps) {
     };
 
     return (
-        <div className="mt-4 border-t border-[var(--border-default)] pt-4">
-            <Toggle
-                checked={isEU}
-                onChange={toggle}
-                disabled={saving}
-                label={t('admin_ai_config.openai_eu_title', 'Process in the EU')}
-                description={isEU
-                    ? t('admin_ai_config.openai_eu_hint_on', 'Requests go to eu.api.openai.com: inference runs inside the EU. Models released since March 2026 cost 10% more on this endpoint.')
-                    : t('admin_ai_config.openai_eu_hint_off', 'Requests go to the default endpoint, where inference runs in the US. Turn this on to keep processing inside the EU (10% surcharge on newer models).')}
-            />
-            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+        <div className="mt-4 border-t border-[var(--ui-border)] pt-4">
+            <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <p id={titleId} className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('admin_ai_config.openai_eu_title', 'Process in the EU')}</p>
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {isEU
+                            ? t('admin_ai_config.openai_eu_hint_on', 'Requests go to eu.api.openai.com: inference runs inside the EU. Models released since March 2026 cost 10% more on this endpoint.')
+                            : t('admin_ai_config.openai_eu_hint_off', 'Requests go to the default endpoint, where inference runs in the US. Turn this on to keep processing inside the EU (10% surcharge on newer models).')}
+                    </p>
+                </div>
+                <Switch checked={isEU} onChange={() => { void toggle(); }} disabled={saving} aria-labelledby={titleId} />
+            </div>
+            <p className={cx('m-0 mt-2 text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('admin_ai_config.openai_eu_note', 'This changes where the model runs, not what is sent to it: the Privacy Shield still decides that.')}
             </p>
         </div>

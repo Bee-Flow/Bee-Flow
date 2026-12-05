@@ -32,6 +32,7 @@ import Slider from '@/components/shared/Slider';
 import { toast } from '@/components/shared/Toast';
 import { errorBody, RefusedError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /** The message count the server summarises from when it sends none (contextPolicy.js). */
 const DEFAULT_THRESHOLD = 16;
@@ -179,7 +180,7 @@ function ContextChoice({ form, server, t }: { form: AiContextForm; server: AiCon
                 disabled={form.saving}
             />
             {server.runsOn && (
-                <p className="m-0 text-xs text-[var(--text-secondary)]" data-testid="ai-context-runs-on">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="ai-context-runs-on">
                     {t('admin_org_ai.context_runs_on', 'Summaries are written by {model}, which the server administrator chooses.', { model: server.runsOn })}
                 </p>
             )}
@@ -219,7 +220,7 @@ function SafetyLimit({ form, server, t }: { form: AiContextForm; server: AiConte
                     disabled={form.saving}
                 />
                 {examples.length > 0 && (
-                    <p className="m-0 text-xs text-[var(--text-muted)]">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {examples.map(ex => t('admin_ai_context.example_line', '{label}: about {tokens} tokens', {
                             label: exampleLabel(ex, t, formatTokens),
                             tokens: formatTokens(ex.contextWindow * form.budgetPercent / 100),

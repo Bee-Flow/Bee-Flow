@@ -16,6 +16,8 @@ export interface SearchPlace {
     page: string;
     /** Words people look for it by, in English and Dutch, next to its label. */
     words: readonly string[];
+    /** The line that says what it is for, in the reader's language; a query of three letters or more matches inside it. */
+    description?: string;
 }
 
 /** What this person has: their More (nothing of it but Help without one), and whether they have the other gated places. */
@@ -98,7 +100,8 @@ export const startPlaces = (places: readonly SearchPlace[]): SearchPlace[] => ST
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 
 /**
- * The places a query names, best first: a label that starts with it, a label that holds it, then one of its words.
+ * The places a query names, best first: a label that starts with it, a label that holds it, then one of its words
+ * or its description.
  * A query of one letter matches nothing: every place would.
  */
 export function matchPlaces(places: readonly SearchPlace[], query: string, limit = 4): SearchPlace[] {
@@ -111,6 +114,7 @@ export function matchPlaces(places: readonly SearchPlace[], query: string, limit
         if (label.startsWith(q)) score = 3;
         else if (label.includes(q)) score = 2;
         else if (place.words.some((w) => norm(w).startsWith(q) || (q.length >= 4 && q.includes(norm(w)) && norm(w).length >= 4))) score = 1;
+        else if (q.length >= 3 && place.description && norm(place.description).includes(q)) score = 1;
         if (score) scored.push({ place, score });
     }
     return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.place);

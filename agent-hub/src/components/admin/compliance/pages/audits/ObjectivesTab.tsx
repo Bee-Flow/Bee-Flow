@@ -1,4 +1,4 @@
-import { Plus, CheckCircle2 } from 'lucide-react';
+import { Plus, CheckCircle2, Target } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
     OBJ_STATUS, labelOf, toneOf, userName, isOverdue,
@@ -13,10 +13,11 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { DataTableContext } from '@/components/shared/DataTable';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
 import DeadlineClock from '@/components/shared/DeadlineClock';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import SideDrawer from '@/components/shared/SideDrawer';
 import RegisterStatePill from '../../shared/RegisterStatePill';
 import useDrawerMode from '../../shared/useDrawerMode';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface ObjectiveDraft {
     title: string;
@@ -101,7 +102,7 @@ export default function ObjectivesTab({ audit, orgUsers, isMobile = false, focus
     if (creating) {
         drawer = (
             <SideDrawer open onClose={() => setCreating(false)} mode={drawerMode} ariaLabel={addLabel} testId="objective-create-drawer"
-                header={<div className="text-[13px] font-semibold text-[var(--text-primary)]">{addLabel}</div>}
+                header={<div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{addLabel}</div>}
                 footer={(
                     <div className="flex gap-2">
                         <ActionButton variant="primary" disabled={busy || !draft.title.trim()} onClick={submit} data-testid="objective-create-submit">{t('compliance.obj_create', 'Add objective')}</ActionButton>
@@ -150,23 +151,23 @@ export default function ObjectivesTab({ audit, orgUsers, isMobile = false, focus
                 rowKey={(o) => o.id}
                 ariaLabel={t('compliance.obj_tab', 'Objectives')}
                 testId="objectives-table"
-                empty={<EmptyState title={t('compliance.obj_empty_title', 'No security objectives yet')} description={t('compliance.obj_empty', 'No security objectives yet. Clause 6.2 asks for measurable objectives with owners and review dates.')} />}
+                empty={<EmptyState icon={Target} title={t('compliance.obj_empty_title', 'No security objectives yet')} message={t('compliance.obj_empty', 'No security objectives yet. Clause 6.2 asks for measurable objectives with owners and review dates.')} />}
                 renderCard={(o: Objective) => {
                     const active = o.status === 'active';
                     return (
                         <div className={`w-full min-w-0 flex flex-col gap-1.5 ${o.status === 'dropped' ? 'opacity-60' : ''}`.trim()} data-testid={`objective-card-${o.id}`}>
                             <span className="flex items-center gap-2 min-w-0">
-                                <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{o.title}</span>
+                                <span className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)} title={o.title}>{o.title}</span>
                                 <RegisterStatePill state={o.status} testId={`objective-card-state-${o.id}`}>{labelOf(t, OBJ_STATUS, o.status)}</RegisterStatePill>
                             </span>
-                            <span className="text-[11px] text-[var(--text-tertiary)] truncate">{measureTarget(o) || '—'}</span>
-                            <span className="flex items-center gap-2 min-w-0 text-[11px] text-[var(--text-secondary)]">
+                            <span className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_SM)}>{measureTarget(o) || '—'}</span>
+                            <span className={cx('flex items-center gap-2 min-w-0 text-[var(--ui-text-muted)]', TEXT_XS)}>
                                 {o.review_due_at
                                     ? <DeadlineClock variant="inline" dueAt={o.review_due_at} doneAt={active ? undefined : (o.updated_at || o.review_due_at)} testId={`objective-clock-card-${o.id}`} />
                                     : <span className="text-[var(--text-tertiary)]">—</span>}
                                 <span className="truncate">{userName(orgUsers, o.owner_user_id) || '—'}</span>
                             </span>
-                            <span className="flex gap-1.5 flex-wrap">
+                            <span className="flex gap-2 flex-wrap">
                                 {active ? (
                                     <>
                                         <ActionButton variant="success" icon={CheckCircle2} disabled={busy} className="min-h-[44px]" onClick={() => updateObjective(o.id, { status: 'achieved' })} data-testid={`objective-achieve-card-${o.id}`}>{t('compliance.obj_mark_achieved', 'Mark achieved')}</ActionButton>
@@ -188,8 +189,8 @@ export default function ObjectivesTab({ audit, orgUsers, isMobile = false, focus
                         <TableRow key={o.id} columns={ctx.columns} accent={overdue ? 'error' : toneOf(OBJ_STATUS, o.status)} className={o.status === 'dropped' ? 'opacity-60' : ''}
                             selected={!creating && String(selectedId) === String(o.id)} onClick={() => toggle(o)} testId={`objective-row-${o.id}`}>
                             <TableCell column={ctx.columns[0]} className="min-w-0">
-                                <div className="font-semibold text-[var(--text-primary)] truncate" title={o.title}>{o.title}</div>
-                                <div className="text-[11px] text-[var(--text-tertiary)] truncate" data-testid={`objective-measure-${o.id}`}>
+                                <div className="font-medium text-[var(--ui-text)] truncate" title={o.title}>{o.title}</div>
+                                <div className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_SM)} data-testid={`objective-measure-${o.id}`}>
                                     {mt}
                                     {/* The owner while the Owner column is folded. */}
                                     {owner && <span className={TABLE_FOLDED_ONLY[900]}>{mt ? ' · ' : ''}{owner}</span>}

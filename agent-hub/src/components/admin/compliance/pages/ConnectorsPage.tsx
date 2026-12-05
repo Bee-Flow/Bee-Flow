@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { PlugZap } from 'lucide-react';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 import StatusPill from '../shared/StatusPill';
 import useDrawerMode from '../shared/useDrawerMode';
 import { Intro, ReadFailed, RegisterLayout } from './audits/auditForms';
@@ -10,6 +13,9 @@ import type { ConnectorRecord } from './connectors/ConnectorDrawer';
 import {
     SWEEP_INTERVAL_HOURS, nextSweepAt, statusLabel, sweepIsLate, sweepText, toneOfConnector,
 } from './connectors/connectorStatus';
+
+/** A section heading inside the page: 16 px semibold. */
+const HEADING = 'm-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]';
 
 /**
  * ConnectorsPage — the ISO evidence connectors (code hosting, cloud, identity,
@@ -92,10 +98,10 @@ export default function ConnectorsPage({ data = {}, isMobile = false, focusId = 
 
     const sweepCell = (c: ConnectorRecord) => {
         const text = sweepText(t, c.config, locale);
-        if (!text) return <span className="text-[var(--text-tertiary)]">—</span>;
+        if (!text) return <span className="text-[var(--ui-text-subtle)]">—</span>;
         const late = sweepIsLate(c.config);
         return (
-            <span className={late ? 'text-[var(--warning-ink)]' : 'text-[var(--text-secondary)]'} data-testid={`connectors-sweep-${c.id}`} data-late={late || undefined}>
+            <span className={late ? 'text-[var(--warning-ink)]' : 'text-[var(--ui-text-muted)]'} data-testid={`connectors-sweep-${c.id}`} data-late={late || undefined}>
                 {text}
             </span>
         );
@@ -121,13 +127,13 @@ export default function ConnectorsPage({ data = {}, isMobile = false, focusId = 
             ) : (
                 <>
                     {!loading && rows.length === 0 && (
-                        <EmptyState title={t('compliance.conn_empty', 'No evidence connectors available')} />
+                        <EmptyState icon={PlugZap} message={t('compliance.conn_empty', 'No evidence connectors available')} />
                     )}
                     {(loading || rows.length > 0) && (
-                        <section className="flex flex-col gap-2" aria-labelledby="connectors-active-title" data-testid="connectors-active">
-                            <h3 id="connectors-active-title" className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+                        <section className="flex flex-col gap-3" aria-labelledby="connectors-active-title" data-testid="connectors-active">
+                            <h2 id="connectors-active-title" className={HEADING}>
                                 {loading ? t('compliance.conn_status_ok', 'Collecting') : t('compliance.conn_group_active', 'Collecting ({n})', { n: active.length })}
-                            </h3>
+                            </h2>
                             <DataTable
                                 columns={columns}
                                 rows={active}
@@ -136,7 +142,7 @@ export default function ConnectorsPage({ data = {}, isMobile = false, focusId = 
                                 cardsBelow={560}
                                 ariaLabel={t('compliance.rail_connectors', 'Evidence connectors')}
                                 testId="connectors-table"
-                                empty={<p className="m-0 text-xs text-[var(--text-tertiary)]">{t('compliance.conn_none_collecting', 'Nothing collects yet. Set up a connector below.')}</p>}
+                                empty={<p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('compliance.conn_none_collecting', 'Nothing collects yet. Set up a connector below.')}</p>}
                                 renderRow={(c, ctx) => {
                                     const tone = toneOfConnector(c.config);
                                     return (
@@ -149,8 +155,8 @@ export default function ConnectorsPage({ data = {}, isMobile = false, focusId = 
                                         >
                                             <TableCell column={ctx.columns[0]}>
                                                 <span className="flex flex-col min-w-0">
-                                                    <span className="font-semibold text-[var(--text-primary)] truncate" title={t(c.titleKey, c.titleKey)}>{t(c.titleKey, c.titleKey)}</span>
-                                                    <span className="text-[11px] text-[var(--text-tertiary)] truncate" title={controlsOf(c) || undefined}>{controlsOf(c) || t(c.descKey, c.descKey)}</span>
+                                                    <span className="font-medium text-[var(--ui-text)] truncate" title={t(c.titleKey, c.titleKey)}>{t(c.titleKey, c.titleKey)}</span>
+                                                    <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)} title={controlsOf(c) || undefined}>{controlsOf(c) || t(c.descKey, c.descKey)}</span>
                                                 </span>
                                             </TableCell>
                                             <TableCell column={ctx.columns[1]}>
@@ -164,14 +170,14 @@ export default function ConnectorsPage({ data = {}, isMobile = false, focusId = 
                                     <button
                                         type="button"
                                         onClick={() => toggleOpen(c.id)}
-                                        className="w-full text-left flex flex-col gap-1"
+                                        className={cx('w-full text-left flex flex-col gap-1 rounded-[var(--ui-radius-md)]', FOCUS_RING)}
                                         data-testid={`connectors-card-${c.id}`}
                                     >
                                         <span className="flex items-center gap-2 min-w-0">
-                                            <span className="flex-1 min-w-0 text-xs font-semibold text-[var(--text-primary)] [overflow-wrap:anywhere]">{t(c.titleKey, c.titleKey)}</span>
+                                            <span className={cx('flex-1 min-w-0 font-medium text-[var(--ui-text)] [overflow-wrap:anywhere]', TEXT_MD)}>{t(c.titleKey, c.titleKey)}</span>
                                             <StatusPill tone={toneOfConnector(c.config)} testId={`connectors-card-status-${c.id}`}>{statusLabel(t, c.config)}</StatusPill>
                                         </span>
-                                        <span className="text-[11px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]">
+                                        <span className={cx('text-[var(--ui-text-muted)] [overflow-wrap:anywhere]', TEXT_SM)}>
                                             {[controlsOf(c), sweepText(t, c.config, locale)].filter(Boolean).join(' · ')}
                                         </span>
                                     </button>
@@ -198,27 +204,27 @@ interface AvailableListProps {
 
 function AvailableList({ connectors, openId, onOpen, t }: AvailableListProps) {
     return (
-        <section className="flex flex-col gap-2" aria-labelledby="connectors-available-title" data-testid="connectors-available">
-            <h3 id="connectors-available-title" className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+        <section className="flex flex-col gap-3" aria-labelledby="connectors-available-title" data-testid="connectors-available">
+            <h2 id="connectors-available-title" className={HEADING}>
                 {t('compliance.conn_group_available', 'Available ({n})', { n: connectors.length })}
-            </h3>
-            <ul className="@container m-0 p-0 list-none rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] overflow-hidden shadow-[var(--shadow-sm)]">
+            </h2>
+            <ul className="@container m-0 p-0 list-none rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] overflow-hidden">
                 {connectors.map(c => {
                     const name = t(c.titleKey, c.titleKey);
                     const current = String(openId) === String(c.id);
                     return (
                         <li
                             key={c.id}
-                            className={`flex items-center gap-3 px-3.5 py-2 border-b border-[var(--border-default)] last:border-b-0 text-xs ${current ? 'bg-[var(--bg-secondary)]' : ''}`}
+                            className={cx('flex items-center gap-3 px-4 py-2.5 border-b border-[var(--ui-border)] last:border-b-0', TEXT_MD, current && 'bg-[var(--ui-bg-selected)]')}
                             data-testid={`connectors-row-${c.id}`}
                             data-selected={current || undefined}
                         >
                             {/* One line on a wide list (name · controls · no credential); on a
                                 narrow one the meta drops under the name, without a leading dot. */}
                             <span className="flex-1 min-w-0 flex flex-col gap-0.5 @[480px]:flex-row @[480px]:flex-wrap @[480px]:items-baseline @[480px]:gap-x-1.5">
-                                <span id={`connectors-name-${c.id}`} className="font-semibold text-[var(--text-primary)] [overflow-wrap:anywhere]">{name}</span>
+                                <span id={`connectors-name-${c.id}`} className="font-medium text-[var(--ui-text)] [overflow-wrap:anywhere]">{name}</span>
                                 {(controlsOf(c) || !c.credential) && (
-                                    <span className="text-[11px] text-[var(--text-tertiary)]">
+                                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                                         <span aria-hidden="true" className="hidden @[480px]:inline">· </span>
                                         {controlsOf(c)}
                                         {!c.credential && (
@@ -229,16 +235,16 @@ function AvailableList({ connectors, openId, onOpen, t }: AvailableListProps) {
                                     </span>
                                 )}
                             </span>
-                            <button
-                                type="button"
+                            <Button
+                                variant="secondary"
+                                size="sm"
                                 onClick={() => onOpen(current ? null : c.id)}
                                 aria-expanded={current}
                                 aria-describedby={`connectors-name-${c.id}`}
-                                className="h-7 px-2.5 shrink-0 inline-flex items-center rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                                 data-testid={`connectors-setup-${c.id}`}
                             >
                                 {t('compliance.conn_setup', 'Set up')}
-                            </button>
+                            </Button>
                         </li>
                     );
                 })}

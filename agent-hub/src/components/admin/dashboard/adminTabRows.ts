@@ -1,11 +1,12 @@
-// The sections of the dashboard's tabs that are rows of the rail themselves
+// The sections of the dashboard's tabs that are rows of the menu themselves
 // (AdminTab.railRows; the Organisation tab's own come from organisation/
-// orgSections): a hub's sections are rail rows or child rows, never a second
-// navigation column inside the pane. Pure data, read by adminTabs.
+// orgSections): a hub's sections are menu rows or the tabs of its page (child
+// rows), never a second navigation column or tab strip inside the pane. Pure
+// data, read by adminTabs.
 
 import {
-    AlertTriangle, BarChart3, BookLock, Bot, Clock, Coins, Database, Globe, KeyRound, Mail, Mic,
-    Package, Palette, Settings, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, ThumbsUp, ToggleLeft, Users,
+    AlertTriangle, BarChart3, BookLock, Bot, Clock, Coins, Crown, Database, Globe, Key, KeyRound, Mail, Mic,
+    Package, Palette, Send, Settings, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Tag, ThumbsUp, ToggleLeft, UserCog, Users,
 } from 'lucide-react';
 import { ADVANCED_PAGES_FEATURE, isPageAllowedFor } from '@/components/admin/monitoring/monitoring.constants';
 import { SUBSCRIPTIONS_SECTIONS } from '@/components/admin/subscriptions/subscriptionsSections';
@@ -16,22 +17,21 @@ type ChildDef = Pick<AdminRailRowDef, 'section' | 'labelKey' | 'labelFallback' |
 /** Where a hub's own row sits: its children sit there too. */
 type Parent = Pick<AdminRailRowDef, 'group' | 'block'>;
 
-/** Child rows: indented under their tab's row while it is open, in the group and block of that row. */
+/** Child rows: the tabs of their tab's page, in the group and block of that tab. */
 function children(parent: Parent, defs: readonly ChildDef[]): AdminRailRowDef[] {
     return defs.map(def => ({ ...def, group: parent.group, block: parent.block, kind: 'child' }));
 }
 
-/** Agents: the organisation's chat agents, and the server-wide system agents in the whole-server block. */
-export const AGENT_RAIL_ROWS: readonly AdminRailRowDef[] = [
-    {
-        section: 'chat', labelKey: 'admin_nav.agents', labelFallback: 'Agents',
-        descriptionKey: 'admin_nav.agents_desc', descriptionFallback: "The organisation's chat agents: what they know, which tools they use and who may use them.",
-        icon: Bot, group: 'ai', block: 'org', kind: 'row', gate: (c) => c.agentSections.includes('chat'),
-    },
+/**
+ * System agents: the server's built-in agents, in the whole-server block. The
+ * agents tab is the platform admin's alone, so the row has no gate of its own.
+ * An organisation's own agents are built in Studio → Agents.
+ */
+export const SYSTEM_AGENT_RAIL_ROWS: readonly AdminRailRowDef[] = [
     {
         section: 'system', labelKey: 'admin_nav.system_agents', labelFallback: 'System agents',
         descriptionKey: 'admin_nav.system_agents_desc', descriptionFallback: 'The built-in agents this server runs for its own tasks.',
-        icon: Settings, group: 'ai', block: 'instance', kind: 'row', gate: (c) => c.agentSections.includes('system'),
+        icon: Settings, group: 'ai', block: 'instance', kind: 'row',
     },
 ];
 
@@ -114,7 +114,7 @@ export const LICENSE_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: '
 
 /** Appearance: the server's look, and the icon packs. */
 export const APPEARANCE_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'platform', block: 'instance' }, [
-    { section: 'look', labelKey: 'admin_nav.look', labelFallback: 'Look', descriptionKey: 'admin_nav.look_desc', descriptionFallback: 'Colours, fonts, logo and name of this server.', icon: Palette },
+    { section: 'look', labelKey: 'admin_nav.look', labelFallback: 'Look', descriptionKey: 'admin_nav.look_desc', descriptionFallback: 'The default theme of this server, and whether people may choose their own.', icon: Palette },
     { section: 'icon-packs', labelKey: 'admin_nav.icon_packs', labelFallback: 'Icon packs', descriptionKey: 'admin_nav.icon_packs_desc', descriptionFallback: 'The icon sets people can choose from.', icon: Package },
 ]);
 
@@ -129,3 +129,31 @@ export const SUBSCRIPTIONS_RAIL_ROWS: readonly AdminRailRowDef[] = children(
     { group: 'operations', block: 'instance' },
     SUBSCRIPTIONS_SECTIONS.map(({ id, icon, labelKey, label }) => ({ section: id, labelKey, labelFallback: label, icon })),
 );
+
+/**
+ * People: the tabs of the users screen that are the organisation's own
+ * (UserManagement renders the one the address names, with no strip of its own).
+ * Users is the tab's own address; Invitations is for whoever manages the
+ * organisation's users, as the screen itself offers it.
+ */
+export const PEOPLE_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'organisation', block: 'org' }, [
+    { section: '', labelKey: 'admin.users_tab_users', labelFallback: 'Users', icon: Users },
+    { section: 'invitations', labelKey: 'admin_org.users_tab_invitations', labelFallback: 'Invitations', icon: Send, gate: (c) => c.isPlatformAdmin || !!c.canManageUsers },
+    { section: 'groups', labelKey: 'admin.users_tab_groups', labelFallback: 'Groups', icon: Shield },
+    { section: 'org-roles', labelKey: 'admin_org.users_tab_org_roles', labelFallback: 'Organisation roles', icon: UserCog },
+]);
+
+/** Roles & permissions (the whole server): the server's roles, and the permission catalogue. */
+export const ROLES_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'identity', block: 'instance' }, [
+    { section: '', labelKey: 'admin_org.users_tab_server_roles', labelFallback: 'Server roles', icon: Tag },
+    { section: 'permissions', labelKey: 'admin.users_tab_permissions', labelFallback: 'Permissions', icon: Key },
+]);
+
+/**
+ * Access: who gets what (the tab's own address, admin/access/grants too), and
+ * what the organisation may use, which only a platform admin changes.
+ */
+export const ACCESS_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'security', block: 'org' }, [
+    { section: '', labelKey: 'admin_access.tab_grants', labelFallback: 'Who gets it', icon: ShieldCheck },
+    { section: 'ceiling', labelKey: 'admin_access.tab_available', labelFallback: 'What the organisation may use', icon: Crown, gate: platformAdminOnly },
+]);

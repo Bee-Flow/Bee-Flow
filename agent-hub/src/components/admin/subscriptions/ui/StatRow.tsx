@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Infinity as InfIcon } from 'lucide-react';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface StatRowProps {
     label: ReactNode;
@@ -11,13 +12,13 @@ interface StatRowProps {
 export function StatRow({ label, value, hint, unit = '' }: StatRowProps) {
     const unlimited = value == null;
     const display = unlimited
-        ? <InfIcon className="inline w-3.5 h-3.5 -mt-px" />
+        ? <InfIcon className="-mt-px inline size-3.5" />
         : (unit === '€' ? `€${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : `${Number(value).toLocaleString()}${unit}`);
     return (
-        <div className="flex items-center justify-between gap-2 text-[12px] py-0.5">
-            <span className="text-[var(--text-tertiary)] truncate">{label}</span>
-            <span className="text-[var(--text-primary)] font-semibold tabular-nums">{display}</span>
-            {hint && <span className="text-[var(--text-tertiary)] text-[10.5px]">{hint}</span>}
+        <div className={cx('flex items-center justify-between gap-2 py-0.5', TEXT_SM)}>
+            <span className="truncate text-[var(--ui-text-muted)]">{label}</span>
+            <span className="font-semibold tabular-nums text-[var(--ui-text)]">{display}</span>
+            {hint && <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{hint}</span>}
         </div>
     );
 }
@@ -28,5 +29,5 @@ interface StatGridProps {
 }
 
 export function StatGrid({ children, className = '' }: StatGridProps) {
-    return <div className={`grid grid-cols-2 gap-x-4 gap-y-0.5 ${className}`}>{children}</div>;
+    return <div className={cx('grid grid-cols-2 gap-x-4 gap-y-0.5', className)}>{children}</div>;
 }

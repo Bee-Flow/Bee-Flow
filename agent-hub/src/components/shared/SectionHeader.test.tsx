@@ -7,7 +7,7 @@ describe('SectionHeader', () => {
     it('renders the title, description and status slot', () => {
         render(<SectionHeader title="Encryption" description="How data is kept" status={<span>Saved</span>} />);
         expect(screen.getByRole('heading', { level: 2, name: 'Encryption' })).toBeInTheDocument();
-        expect(screen.getByText('How data is kept').className).toContain('text-[var(--text-secondary)]');
+        expect(screen.getByText('How data is kept').className).toContain('text-[var(--ui-text-muted)]');
         expect(screen.getByText('Saved')).toBeInTheDocument();
     });
 

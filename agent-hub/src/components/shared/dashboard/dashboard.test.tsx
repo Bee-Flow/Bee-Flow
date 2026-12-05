@@ -19,6 +19,15 @@ describe('dashboard kit', () => {
         expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
         expect(screen.getByText('last 10')).toBeTruthy();
     });
+    it('draws cards and tiles with a border and no shadow or inline style', () => {
+        const { container } = render(<><DashCard title="A">x</DashCard><StatTile label="B" value={1} hint="h" /></>);
+        for (const el of container.querySelectorAll('section, [aria-label]')) {
+            expect(el.getAttribute('style')).toBeNull();
+            expect(el.className).toContain('border-[var(--ui-border)]');
+            expect(el.className).not.toMatch(/shadow/);
+        }
+        expect(screen.getByRole('heading', { name: 'A' }).tagName).toBe('H3');
+    });
     it('a DashSkeleton announces itself as busy', () => {
         render(<DashSkeleton tiles={2} cards={1} />);
         expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');

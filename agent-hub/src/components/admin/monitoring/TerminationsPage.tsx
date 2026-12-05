@@ -9,6 +9,7 @@ import { API, TYPE_META, typeLabel, fetchJson, rangeQuery } from './Terminations
 import { StackedBarChart } from './StackedBarChart';
 import { TerminationsTable } from './terminations/TerminationsTable';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { cx, TEXT_SM } from '@/ui/cx';
 // authFetch, not raw fetch. Both send credentials, but authFetch also sets the
 // no-store handling that exists because the Nextcloud proxy path was replaying
 // stale per-user API responses from the browser cache — and usage figures are
@@ -82,7 +83,7 @@ function AgentTerminationsTable({ byAgent }: { byAgent: AgentTerminations[] }) {
     const { t } = useTranslation();
     const title = t('admin_monitoring.term_by_agent', 'By agent');
     const columns = agentColumns(t);
-    const num = 'tabular-nums text-[var(--text-secondary)]';
+    const num = 'tabular-nums text-[var(--ui-text-muted)]';
     return (
         <TablePanel title={title}>
             <DataTable<AgentTerminations & { id?: string }>
@@ -92,11 +93,11 @@ function AgentTerminationsTable({ byAgent }: { byAgent: AgentTerminations[] }) {
                 rowKey={(a, i) => a.agent_id || `unknown-${i}`}
                 renderRow={(a) => (
                     <TableRow columns={columns}>
-                        <TableCell column={columns[0]} className="truncate text-[var(--text-primary)]">{a.agent_name || a.agent_id || '—'}</TableCell>
-                        <TableCell column={columns[1]} className="font-semibold tabular-nums text-[var(--text-primary)]">{a.total}</TableCell>
+                        <TableCell column={columns[0]} className="truncate text-[var(--ui-text)]">{a.agent_name || a.agent_id || '—'}</TableCell>
+                        <TableCell column={columns[1]} className="font-medium tabular-nums text-[var(--ui-text)]">{a.total}</TableCell>
                         <TableCell column={columns[2]} className={num}>{a.max_tokens || 0}</TableCell>
                         <TableCell column={columns[3]} className={num}>{a.max_iterations || 0}</TableCell>
-                        <TableCell column={columns[4]} className={a.errors ? 'tabular-nums font-semibold text-[var(--error-ink)]' : num}>{a.errors || 0}</TableCell>
+                        <TableCell column={columns[4]} className={a.errors ? 'tabular-nums font-medium text-[var(--ui-danger)]' : num}>{a.errors || 0}</TableCell>
                         <TableCell column={columns[5]} className={num}>{a.aborted || 0}</TableCell>
                     </TableRow>
                 )}
@@ -113,13 +114,13 @@ export function TerminationsPage(props: TerminationsPageProps) {
     if (loading) return <DashSkeleton tiles={6} cards={2} />;
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
             <TerminationKpis summary={summary} largeInputCount={largeInputCount} />
 
             <Card title={t('admin_monitoring.term_over_time', 'Terminations over time')}>
-                <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-[11px] text-[var(--text-secondary)]">
+                <ul className={cx('m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {TYPE_ORDER.map(ty => (
-                        <li key={ty} className="inline-flex items-center gap-1"><SeriesDot color={TYPE_META[ty].color} square />{typeLabel(t, ty)}</li>
+                        <li key={ty} className="inline-flex items-center gap-1.5"><SeriesDot color={TYPE_META[ty].color} square />{typeLabel(t, ty)}</li>
                     ))}
                 </ul>
                 <StackedBarChart data={timeline} />

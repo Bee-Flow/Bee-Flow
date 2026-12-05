@@ -4,6 +4,7 @@ import { CHART_SERIES, chartSeriesVar } from '@/components/shared/charts/chartCh
 import type { InOutBarProps, ModelRowProps } from '../shared.types';
 import { fmt } from './SvgAreaChart';
 import { shortModelName } from '@/utils/modelNames';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 // Costs are amounts in the organisation's currency; the product prices in euro.
 const CURRENCY = '€';
@@ -27,7 +28,7 @@ function InOutBar({ input, output, className = '' }: InOutBarProps) {
     const total = (input || 0) + (output || 0);
     const inputPct = total === 0 ? 0 : ((input || 0) / total) * 100;
     return (
-        <div className={`flex h-1 w-full overflow-hidden rounded-full bg-[var(--bg-tertiary)] ${className}`} aria-hidden="true">
+        <div className={cx('flex h-1 w-full overflow-hidden rounded-full bg-[var(--ui-bg-subtle)]', className)} aria-hidden="true">
             {total > 0 && (
                 <>
                     <div className="h-full bg-[var(--chart-1)]" style={{ width: `${inputPct}%` }} />
@@ -51,22 +52,22 @@ export function ModelRow({ model: m, index, cost, onClick }: ModelRowProps) {
         <button
             type="button"
             onClick={onClick}
-            className="flex w-full items-center gap-2.5 border-b border-[var(--border-default)] py-2.5 text-left last:border-b-0 hover:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+            className={cx('flex w-full items-center gap-3 rounded-[var(--ui-radius-md)] border-b border-[var(--ui-border)] px-2 py-2.5 text-left last:border-b-0 hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
         >
             <SeriesDot color={chartSeriesVar(index)} />
             <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-[var(--text-primary)]">{shortModel(m.model || 'unknown')}</div>
+                <div className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{shortModel(m.model || 'unknown')}</div>
                 <InOutBar input={m.prompt_tokens} output={m.completion_tokens} className="mt-1 max-w-[120px]" />
                 {(cached > 0 || reasoning > 0) && (
-                    <div className="mt-0.5 flex gap-2 text-[10px] text-[var(--text-tertiary)]">
-                        {cached > 0 && <span className="inline-flex items-center gap-0.5" title={t('admin_monitoring.shared_cached_title', 'Cached input tokens')}><Database className="h-2.5 w-2.5" aria-hidden="true" /> {fmt(cached)}</span>}
-                        {reasoning > 0 && <span className="inline-flex items-center gap-0.5" title={t('admin_monitoring.shared_reasoning_title', 'Reasoning / thinking tokens (billed at output rate)')}><Brain className="h-2.5 w-2.5" aria-hidden="true" /> {fmt(reasoning)}</span>}
+                    <div className={cx('mt-0.5 flex gap-2 text-[var(--ui-text-muted)]', TEXT_XS)}>
+                        {cached > 0 && <span className="inline-flex items-center gap-0.5" title={t('admin_monitoring.shared_cached_title', 'Cached input tokens')}><Database className="size-3" aria-hidden="true" /> {fmt(cached)}</span>}
+                        {reasoning > 0 && <span className="inline-flex items-center gap-0.5" title={t('admin_monitoring.shared_reasoning_title', 'Reasoning / thinking tokens (billed at output rate)')}><Brain className="size-3" aria-hidden="true" /> {fmt(reasoning)}</span>}
                     </div>
                 )}
             </div>
             <div className="shrink-0 text-right">
-                <div className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">{fmt(m.total_tokens)}</div>
-                <div className="text-[10px] tabular-nums text-[var(--text-tertiary)]">
+                <div className={cx('font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{fmt(m.total_tokens)}</div>
+                <div className={cx('tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('admin_monitoring.shared_n_calls', '{n} calls', { n: m.calls })}{cost ? ` · ${fmtCost(cost)}` : ''}
                 </div>
             </div>

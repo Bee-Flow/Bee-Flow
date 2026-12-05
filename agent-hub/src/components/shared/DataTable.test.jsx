@@ -66,16 +66,17 @@ function renderTable(props = {}) {
 }
 
 describe('DataTable — card, header, grid', () => {
-    it('is the artboard card: rounded-xl, hairline, card bg, sm shadow, a named container', () => {
+    it('is the kit surface: card radius, 1 px border, surface bg, no shadow, a named container', () => {
         renderTable();
         const t = screen.getByTestId('t');
         expect(t.getAttribute('role')).toBe('table');
         expect(t.className).toMatch(/@container\/ctable/);
-        expect(t.className).toMatch(/\brounded-xl\b/);
-        expect(t.className).toMatch(/border-\[var\(--border-default\)\]/);
-        expect(t.className).toMatch(/bg-\[var\(--bg-card\)\]/);
+        expect(t.className).toContain('rounded-[var(--ui-radius-lg)]');
+        expect(t.className).toContain('border-[var(--ui-border)]');
+        expect(t.className).toContain('bg-[var(--ui-bg-surface)]');
         expect(t.className).toMatch(/\boverflow-hidden\b/);
-        expect(t.style.boxShadow).toBe('var(--shadow-sm)');
+        expect(t.className).not.toMatch(/shadow/);
+        expect(t.style.boxShadow).toBe('');
     });
 
     it('header: 10px uppercase tracked tertiary row with one columnheader per column, grid from the widths', () => {
@@ -83,7 +84,11 @@ describe('DataTable — card, header, grid', () => {
         const head = screen.getByTestId('t-header');
         expect(head.getAttribute('role')).toBe('row');
         expect(head.className).toMatch(/^grid /);
-        expect(head.className).toMatch(/gap-3 px-3\.5 py-2 border-b border-\[var\(--border-default\)\] text-\[10px\] uppercase tracking-\[\.08em\] font-semibold text-\[var\(--text-tertiary\)\]/);
+        // A quiet 12 px header in sentence case: no uppercase, no tracking.
+        expect(head.className).toContain('text-[length:var(--ui-text-xs)]');
+        expect(head.className).toContain('font-medium text-[var(--ui-text-subtle)]');
+        expect(head.className).toContain('border-b border-[var(--ui-border)]');
+        expect(head.className).not.toMatch(/uppercase|tracking-/);
         expect(cols(head)).toBe(TEMPLATE);
         expect(head.className).toContain(TABLE_GRID);
         const cells = within(head).getAllByRole('columnheader');
@@ -205,7 +210,7 @@ describe('TableRow — stripe, selected, expanded, keyboard', () => {
     it('selected: bg-secondary and the kind stripe, whatever the status accent said', () => {
         render(<TableRow columns={COLUMNS} accent="error" selected testId="r" />);
         const r = screen.getByTestId('r');
-        expect(r.className).toMatch(/bg-\[var\(--bg-secondary\)\]/);
+        expect(r.className).toMatch(/bg-\[var\(--ui-bg-subtle\)\]/);
         expect(r.style.boxShadow).toBe('inset 3px 0 0 var(--kind-compliance)');
         expect(r.getAttribute('aria-selected')).toBe('true');
         expect(r.dataset.accent).toBe('kind');
@@ -214,7 +219,7 @@ describe('TableRow — stripe, selected, expanded, keyboard', () => {
     it('expanded: bg-secondary, the status stripe stays, aria-expanded true', () => {
         render(<TableRow columns={COLUMNS} accent="warning" expanded testId="r" />);
         const r = screen.getByTestId('r');
-        expect(r.className).toMatch(/bg-\[var\(--bg-secondary\)\]/);
+        expect(r.className).toMatch(/bg-\[var\(--ui-bg-subtle\)\]/);
         expect(r.style.boxShadow).toBe('inset 3px 0 0 var(--warning)');
         expect(r.getAttribute('aria-expanded')).toBe('true');
     });
@@ -222,8 +227,9 @@ describe('TableRow — stripe, selected, expanded, keyboard', () => {
     it('a plain row is not tinted and has no aria-expanded/selected', () => {
         render(<TableRow columns={COLUMNS} accent="success" testId="r" />);
         const r = screen.getByTestId('r');
-        expect(r.className).not.toMatch(/bg-\[var\(--bg-secondary\)\]/);
-        expect(r.className).toMatch(/\bgrid gap-3 items-center px-3\.5 py-2 border-b border-\[var\(--border-default\)\]/);
+        expect(r.className).not.toMatch(/bg-\[var\(--ui-bg-subtle\)\]/);
+        expect(r.className).toMatch(/\bgrid gap-3 items-center min-h-\[var\(--ui-height-row\)\] px-4 py-2 border-b border-\[var\(--ui-border\)\]/);
+        expect(r.className).toContain('text-[length:var(--ui-text-md)]');
         expect(r.getAttribute('aria-expanded')).toBeNull();
         expect(r.getAttribute('aria-selected')).toBeNull();
         expect(r.getAttribute('tabindex')).toBeNull();
@@ -239,7 +245,8 @@ describe('TableRow — stripe, selected, expanded, keyboard', () => {
         expect(r.getAttribute('aria-expanded')).toBe('false');
         expect(r.className).toMatch(/\bcursor-pointer\b/);
         // An outline, because the stripe's inline box-shadow would hide a ring.
-        expect(r.className).toContain('focus-visible:outline-[var(--focus-ring)]');
+        expect(r.className).toContain('focus-visible:outline-[color:var(--ui-focus)]');
+        expect(r.className).toContain('focus-visible:-outline-offset-2');
         expect(r.className).toContain('focus-visible:-outline-offset-2');
         await user.tab();
         expect(r).toHaveFocus();
@@ -343,7 +350,7 @@ describe('DataTable — loading, empty, footer, cards', () => {
         expect(screen.queryByTestId('row-a')).toBeNull();
         const items = screen.getAllByRole('listitem');
         expect(items.length).toBe(3);
-        expect(items[0].className).toMatch(/min-h-\[44px\]/);
+        expect(items[0].className).toContain('min-h-[var(--ui-height-row)]');
         expect(screen.getByTestId('card-b').textContent).toBe('Sub-processors');
     });
 

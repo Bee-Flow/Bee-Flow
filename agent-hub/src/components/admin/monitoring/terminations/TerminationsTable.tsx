@@ -9,14 +9,15 @@ import { FilterRow, SearchField, SelectField } from '../shared/FilterControls';
 import { TYPE_META, typeLabel, fmtBytes } from '../TerminationsPage.helpers';
 import type { TerminationRow } from '../TerminationsPage.types';
 import { TerminationDetail } from './TerminationDetail';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 function TypeBadge({ type }: { type: string }) {
     const { t } = useTranslation();
     const meta = TYPE_META[type] || { color: 'var(--chart-8)', icon: AlertTriangle };
     const Icon = meta.icon;
     return (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-default)] px-2 py-[3px] text-[11px] font-medium text-[var(--text-primary)]">
-            <Icon className="h-3 w-3 shrink-0" style={{ color: meta.color }} aria-hidden="true" />
+        <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] px-1.5 py-0.5 font-medium text-[var(--ui-text)]', TEXT_XS)}>
+            <Icon className="size-3 shrink-0" style={{ color: meta.color }} aria-hidden="true" />
             {typeLabel(t, type)}
         </span>
     );
@@ -26,7 +27,7 @@ function LargeInputBadge() {
     const { t } = useTranslation();
     return (
         <span className={CHIP_WARNING} title={t('admin_monitoring.term_large_title', 'Prompt or attachment was unusually large, likely cause of the stop')}>
-            <FileWarning className="h-2.5 w-2.5" aria-hidden="true" />
+            <FileWarning className="size-3" aria-hidden="true" />
             {t('admin_monitoring.term_large_input', 'Large input')}
         </span>
     );
@@ -42,33 +43,33 @@ function columnsOf(t: TranslateFn): TableColumn[] {
         { id: 'iter', label: t('admin_monitoring.term_col_iter', 'Iter.'), width: '50px', align: 'right', foldBelow: 900 },
         { id: 'duration', label: t('admin_monitoring.term_col_duration', 'Duration'), width: '70px', align: 'right' },
         { id: 'tokens', label: t('admin_monitoring.col_tokens', 'Tokens'), width: '76px', align: 'right' },
-        { id: 'open', label: '', width: '16px' },
+        { id: 'open', label: '', width: '20px' },
     ];
 }
 
 function EventRow({ r, columns, open, onToggle }: { r: TerminationRow; columns: TableColumn[]; open: boolean; onToggle: () => void }) {
-    const quiet = 'tabular-nums text-[var(--text-secondary)]';
+    const quiet = 'tabular-nums text-[var(--ui-text-muted)]';
     return (
         <TableRow columns={columns} expanded={open} ariaExpanded={open} onClick={onToggle}>
-            <TableCell column={columns[0]} className="text-[11px] text-[var(--text-tertiary)]"><RelativeTime value={r.timestamp} /></TableCell>
-            <TableCell column={columns[1]} className="truncate text-[var(--text-primary)]">{r.agent_name || r.agent_id || <span className="text-[var(--text-tertiary)]">—</span>}</TableCell>
-            <TableCell column={columns[2]} className="truncate text-[var(--text-secondary)]">{shortModel(r.model)}</TableCell>
+            <TableCell column={columns[0]} className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}><RelativeTime value={r.timestamp} /></TableCell>
+            <TableCell column={columns[1]} className="truncate text-[var(--ui-text)]">{r.agent_name || r.agent_id || <span className="text-[var(--ui-text-subtle)]">—</span>}</TableCell>
+            <TableCell column={columns[2]} className="truncate text-[var(--ui-text-muted)]">{shortModel(r.model)}</TableCell>
             <TableCell column={columns[3]}>
                 <span className="flex flex-wrap items-center gap-1"><TypeBadge type={r.termination_type} />{isLargeInput(r) && <LargeInputBadge />}</span>
             </TableCell>
-            <TableCell column={columns[4]} className="truncate text-[11px]">{r.error_code ? <span className={CHIP_ERROR}>{r.error_code}</span> : <span className="text-[var(--text-tertiary)]">—</span>}</TableCell>
+            <TableCell column={columns[4]} className="truncate">{r.error_code ? <span className={CHIP_ERROR}>{r.error_code}</span> : <span className="text-[var(--ui-text-subtle)]">—</span>}</TableCell>
             <TableCell column={columns[5]} className={quiet}>{r.iteration_count || 0}</TableCell>
             <TableCell column={columns[6]} className={quiet}>{fmtDuration(r.duration_ms)}</TableCell>
-            <TableCell column={columns[7]} className={`${quiet} flex items-center gap-1`}>
+            <TableCell column={columns[7]} className={cx(quiet, 'flex items-center gap-1')}>
                 {r.attachment_count > 0 && (
-                    <Paperclip className="h-3 w-3 text-[var(--warning-ink)]">
+                    <Paperclip className="size-3 text-[var(--ui-warning)]">
                         <title>{`${r.attachment_count} attachment${r.attachment_count !== 1 ? 's' : ''} · ${fmtBytes(r.attachment_bytes || 0)}`}</title>
                     </Paperclip>
                 )}
                 {fmt(r.total_tokens)}
             </TableCell>
             <TableCell column={columns[8]}>
-                <ChevronRight className={`h-3.5 w-3.5 text-[var(--text-tertiary)] transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+                <ChevronRight className={cx('size-4 text-[var(--ui-text-subtle)] transition-transform', open && 'rotate-90')} strokeWidth={1.75} aria-hidden="true" />
             </TableCell>
         </TableRow>
     );

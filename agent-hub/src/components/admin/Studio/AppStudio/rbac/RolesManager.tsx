@@ -357,7 +357,7 @@ export default function RolesManager({ appId, definition = null, onCommit = null
                     {directory.groups.length === 0 ? (
                         <p className="text-xs italic text-[var(--text-tertiary)]">
                             {directory.available
-                                ? t('studio_apps_edit.roles.no_groups', 'Your organisation has no groups yet — create them in Organisation settings.')
+                                ? t('studio_apps_edit.roles.no_groups', 'Your organisation has no groups yet — create them in Admin → People → Groups.')
                                 : t('studio_apps_edit.roles.groups_need_admin', 'Group mapping needs organisation-admin access; assign specific people below instead.')}
                         </p>
                     ) : (

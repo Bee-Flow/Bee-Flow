@@ -35,6 +35,8 @@ import SaveFooter from '@/components/shared/SaveFooter';
 import { ALERT_ERROR, ALERT_WARNING } from '@/components/shared/adminUi';
 import { errorBody, RefusedError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /** One entry of `tierOptions` (server stores/encryptionAvailability.js). */
 interface TierOption {
@@ -194,10 +196,10 @@ function TierHeading() {
     const { t } = useTranslation();
     return (
         <div>
-            <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)]">
+            <h2 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                 {t('admin.encryption.choose_tier', 'Encryption level')}
-            </h3>
-            <p className="m-0 mt-0.5 text-xs text-[var(--text-secondary)]">
+            </h2>
+            <p className={cx('mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t(
                     'admin.encryption.intro',
                     'Choose how your organisation’s conversation content is stored. This affects new messages; existing messages are left exactly as they are and stay readable either way.',
@@ -210,8 +212,8 @@ function TierHeading() {
 function ZkSignOutWarning() {
     const { t } = useTranslation();
     return (
-        <div className={ALERT_ERROR} role="alert">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className={cx(ALERT_ERROR, 'font-medium')} role="alert">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
                 {t(
                     'admin.encryption.warn_zk_signout',
@@ -236,13 +238,13 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
     const options = useMemo(() => tierChoiceOptions(server, t), [server, t]);
 
     if (loading) {
-        return <div className="text-sm text-[var(--text-muted)]">{t('common.loading', 'Loading…')}</div>;
+        return <div className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{t('common.loading', 'Loading…')}</div>;
     }
 
     if (loadError) {
         return (
             <div className={ALERT_ERROR} role="alert">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span>{t('admin.encryption.load_failed', 'Could not load encryption settings.')} {loadError}</span>
             </div>
         );
@@ -255,7 +257,7 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
     const managedSelectable = (server?.tierOptions || []).some((o) => o.tier === 'managed' && o.selectable);
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-6">
             {server && <EncryptionStatusLine tier={server.tier} />}
             {server?.tier === 'none' && managedSelectable && (
                 <RecommendManaged onSwitch={() => saveTier('managed')} onEncryptExisting={encryptExisting} busy={saving} />
@@ -272,9 +274,9 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
             />
 
             {hasZk && !showAll && (
-                <button type="button" onClick={() => setMoreOptions(true)} className="text-xs font-medium text-[var(--accent-primary)] underline">
+                <Button variant="ghost" size="sm" onClick={() => setMoreOptions(true)}>
                     {t('admin_encryption.more_options', 'More options: Zero-knowledge (no password recovery)')}
-                </button>
+                </Button>
             )}
 
             {isSelfHosted && (server?.tier === 'managed' || tier === 'managed') && <KeyLocationNote />}
@@ -282,7 +284,7 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
             {/* Advisory, not a blocker — e.g. OPAQUE not configured for zk. */}
             {selected?.warningReason && (
                 <div className={ALERT_WARNING}>
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>{selected.warningReason}</span>
                 </div>
             )}

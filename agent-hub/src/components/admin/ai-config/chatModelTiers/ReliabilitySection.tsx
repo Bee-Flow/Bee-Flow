@@ -5,7 +5,7 @@
 import type { ReliabilitySettingsState } from './useReliabilitySettings';
 import SaveStatus from '@/components/shared/SaveStatus';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { Switch } from '@/ui/fields';
 import { useTranslation } from '@/hooks/useTranslation';
 
 export default function ReliabilitySection({ reliability }: { reliability: ReliabilitySettingsState }) {
@@ -23,11 +23,11 @@ export default function ReliabilitySection({ reliability }: { reliability: Relia
                     hint={t('ai_model_setup.reliability_retry_hint', 'When a Claude model ends a turn with thinking but no text (the thinking used up the whole budget), it is asked once more without thinking, so it writes an answer from what it already worked out. Recommended.')}
                 >
                     <div className="flex justify-end">
-                        <Toggle
+                        <Switch
                             checked={reliability.autoRetry}
                             onChange={(next) => { void reliability.setAutoRetry(next); }}
                             disabled={reliability.saveState === 'saving'}
-                            ariaLabel={label}
+                            label={label}
                         />
                     </div>
                 </SettingRow>

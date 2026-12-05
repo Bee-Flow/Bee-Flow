@@ -1,11 +1,12 @@
-import { AlertTriangle } from 'lucide-react';
 import type React from 'react';
 import { saveTranscriptionConfig } from '@/api/transcriptionConfigApi';
 import { useTranslation } from '@/hooks/useTranslation';
-import { ALERT_WARNING, CHIP } from '@/components/mcpLibrary/ui';
-import { FIELD_INPUT, Field, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { CHIP } from '@/components/mcpLibrary/ui';
+import { Field, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { TranscriptionSectionProps } from './adminPanel.types';
 import { Capabilities, SaveButton } from './ui';
+import { Banner } from '@/ui/Banner';
+import { TextField } from '@/ui/fields';
 
 /** Scaleway Whisper (hybrid: cloud speech-to-text, speakers from the local WhisperX). */
 export default function ScalewayCard({ scalewayApiKey, setScalewayApiKey, hasScalewayKey, setHasScalewayKey, savingScaleway, setSavingScaleway, hasWhisperxUrl, setMessage }: Pick<TranscriptionSectionProps, 'scalewayApiKey' | 'setScalewayApiKey' | 'hasScalewayKey' | 'setHasScalewayKey' | 'savingScaleway' | 'setSavingScaleway' | 'hasWhisperxUrl' | 'setMessage'>) {
@@ -37,16 +38,13 @@ export default function ScalewayCard({ scalewayApiKey, setScalewayApiKey, hasSca
             actions={hasScalewayKey ? <span className={CHIP}>{t('integ.transcription_key_saved', 'Key saved 🔒')}</span> : undefined}
         >
             {!hasWhisperxUrl && (
-                <div className={ALERT_WARNING}>
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t('integ.transcription_no_whisperx_url_configured_scaleway', '⚠️ No WhisperX URL configured. Scaleway will transcribe but every segment will be one speaker until you set the WhisperX/diarizer URL above.')}</span>
-                </div>
+                <Banner tone="warning" message={t('integ.transcription_no_whisperx_url_configured_scaleway', '⚠️ No WhisperX URL configured. Scaleway will transcribe but every segment will be one speaker until you set the WhisperX/diarizer URL above.')} />
             )}
             <SettingsList>
                 <div className="flex flex-col gap-3 px-4 py-3">
                     {/* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- a translated field label or i18n key, not a credential */}
                     <Field htmlFor="scaleway-key" label={t('integ.transcription_secret_key_from_the_scaleway_console', 'Secret key from the Scaleway console → Generative APIs → Generate API key')}>
-                        <input id="scaleway-key" type="password" value={scalewayApiKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setScalewayApiKey(e.target.value)} placeholder={hasScalewayKey ? '••••••••••••••••' : 'Paste your Scaleway secret key'} autoComplete="new-password" className={FIELD_INPUT} />
+                        <TextField id="scaleway-key" type="password" value={scalewayApiKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setScalewayApiKey(e.target.value)} placeholder={hasScalewayKey ? '••••••••••••••••' : 'Paste your Scaleway secret key'} autoComplete="new-password" className="w-full" />
                     </Field>
                     <div>
                         <SaveButton saving={savingScaleway} disabled={!scalewayApiKey.trim()} onClick={save}>

@@ -243,18 +243,6 @@
     --surface-3: var(--bg-tertiary);
 }
 
-/* ── Preview mode (Admin Theme Studio) ──────────────────────────────
-   When the admin's appearance Theme Studio mounts a same-origin iframe
-   with ?themePreview=1, ThemeProvider sets html[data-preview="1"]. Any
-   element tagged [data-preview-hide] is omitted from that view so the
-   preview reflects the chrome the END user sees, without admin-only
-   notifications, install prompts, or upgrade nudges getting in the way.
-   Keep this list short — the goal is a faithful preview, not a stripped one.
-*/
-html[data-preview="1"] [data-preview-hide] {
-    display: none !important;
-}
-
 /* Override the white html background that browsers default to. */
 [data-theme^="glass"] html,
 [data-theme^="glass"] body,

@@ -3,6 +3,7 @@ import { CHART_SERIES } from '@/components/shared/charts/chartChrome';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLocaleFormat, type LocaleFormat } from '@/hooks/useLocaleFormat';
 import type { ChartPoint, EmptyProps, SvgAreaChartProps } from '../shared.types';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 const DAY_PERIOD = /^(\d{4})-(\d{2})-(\d{2})$/;
 const HOUR_PERIOD = /^\d{4}-\d{2}-\d{2}[ T](\d{2}:\d{2})/;
@@ -30,9 +31,9 @@ function SinglePoint({ point, yKey, formatY, color }: { point: ChartPoint; yKey:
     return (
         <div className="flex min-h-[140px] flex-col items-center justify-center gap-1 text-center" data-testid="chart-single-point">
             <svg aria-hidden="true" viewBox="0 0 10 10" className="h-2.5 w-2.5"><circle cx="5" cy="5" r="5" fill={color} /></svg>
-            <span className="text-sm font-semibold tabular-nums text-[var(--text-primary)]">{formatY(point[yKey] || 0)}</span>
-            <span className="text-[11px] text-[var(--text-tertiary)]">{periodLabel(point.period, lf)}</span>
-            <span className="mt-1 max-w-xs text-[11px] text-[var(--text-secondary)]">
+            <span className={cx('font-semibold tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{formatY(point[yKey] || 0)}</span>
+            <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{periodLabel(point.period, lf)}</span>
+            <span className={cx('mt-1 max-w-xs text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {hourly
                     ? t('admin_polish.trend_one_hour', 'One hour of data in this period. The trend appears from two hours on.')
                     : t('admin_polish.trend_one_day', 'One day of data in this period. The trend appears from two days on.')}
@@ -66,7 +67,7 @@ export const SERIES = Object.freeze({
 /** A quiet "nothing here" line inside a card or table. */
 export function Empty({ text }: EmptyProps) {
     return (
-        <div className="rounded-lg border border-dashed border-[var(--border-default)] px-4 py-8 text-center text-xs text-[var(--text-tertiary)]">
+        <div className={cx('rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border)] px-4 py-8 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
             {text}
         </div>
     );
@@ -113,21 +114,21 @@ export function SvgAreaChart({ data, yKey = 'total_tokens', color = SERIES.token
                     />
                 ))}
                 {hovered && (
-                    <circle cx={hovered.x} cy={hovered.y} r="3" fill={color} stroke="var(--bg-card)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                    <circle cx={hovered.x} cy={hovered.y} r="3" fill={color} stroke="var(--ui-bg-surface)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
                 )}
             </svg>
             {hovered && (
                 <div
-                    className="pointer-events-none absolute -top-1.5 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-popover)]"
+                    className={cx('pointer-events-none absolute -top-1.5 z-10 -translate-x-1/2 whitespace-nowrap rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-2.5 py-1 font-semibold text-[var(--ui-text)] shadow-[var(--shadow-popover)]', TEXT_XS)}
                     style={{ left: `${hovered.x}%` }}
                 >
                     <div className="tabular-nums">{formatY(hovered.d[yKey] || 0)}</div>
-                    <div className="mt-px text-[10px] font-normal text-[var(--text-tertiary)]">
+                    <div className="mt-px font-normal text-[var(--ui-text-muted)]">
                         {formatLabel ? formatLabel(hovered.d) : hovered.d.period || ''}
                     </div>
                 </div>
             )}
-            <div className="mt-1.5 flex justify-between text-[10px] text-[var(--text-tertiary)]">
+            <div className={cx('mt-2 flex justify-between text-[var(--ui-text-muted)]', TEXT_XS)}>
                 <span>{periodLabel(data[0]?.period, lf)}</span>
                 <span>{periodLabel(data[data.length - 1]?.period, lf)}</span>
             </div>

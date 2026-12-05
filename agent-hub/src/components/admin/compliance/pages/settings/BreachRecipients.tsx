@@ -1,7 +1,10 @@
 import { useId, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { INPUT_CLASS, LABEL_CLASS } from '../audits/auditForms';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { TextField } from '@/ui/fields';
+import { LABEL_CLASS } from '../audits/auditForms';
 
 /**
  * BreachRecipients: the editor of `breach_recipients`, the addresses alerted
@@ -38,8 +41,7 @@ export function memberSuggestions(orgUsers: OrgMember[] | null | undefined, list
         .filter((u) => typeof u?.email === 'string' && u.email.trim() !== '' && !taken.has(u.email.trim().toLowerCase()));
 }
 
-const CHIP_REMOVE = 'h-4 w-4 inline-flex items-center justify-center rounded-full text-[var(--text-tertiary)] hover:text-[var(--error-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
-const ADD_BUTTON = 'h-7 px-2.5 shrink-0 inline-flex items-center gap-1 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] font-medium text-[var(--text-primary)] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
+const CHIP_REMOVE = cx('inline-flex size-5 items-center justify-center rounded-full text-[var(--ui-text-subtle)] transition-colors hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING);
 
 export default function BreachRecipients({ label, hint = null, value, onChange, orgUsers = null, testId }: BreachRecipientsProps) {
     const { t } = useTranslation();
@@ -58,7 +60,7 @@ export default function BreachRecipients({ label, hint = null, value, onChange, 
     };
 
     return (
-        <div className="flex flex-col gap-1 min-w-0" data-testid={`${testId}-field`}>
+        <div className="flex min-w-0 flex-col gap-1.5" data-testid={`${testId}-field`}>
             <label htmlFor={inputId} className={LABEL_CLASS}>{label}</label>
             <div className="flex flex-col gap-1.5" data-testid={testId}>
                 {list.length > 0 && (
@@ -66,7 +68,7 @@ export default function BreachRecipients({ label, hint = null, value, onChange, 
                         {list.map((r, i) => (
                             <li
                                 key={`${r}-${i}`}
-                                className="inline-flex items-center gap-1 max-w-full rounded-full border border-[var(--border-default)] bg-[var(--bg-tertiary)] pl-2.5 pr-1 py-0.5 text-xs text-[var(--text-primary)]"
+                                className={cx('inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--ui-bg-subtle)] py-0.5 pl-3 pr-1 text-[var(--ui-text)]', TEXT_SM)}
                             >
                                 <span className="min-w-0 truncate" data-testid={`${testId}-item`}>{r}</span>
                                 <button
@@ -77,14 +79,14 @@ export default function BreachRecipients({ label, hint = null, value, onChange, 
                                     className={CHIP_REMOVE}
                                     data-testid={`${testId}-remove-${i}`}
                                 >
-                                    <X size={11} aria-hidden="true" />
+                                    <X className="size-3.5" aria-hidden="true" />
                                 </button>
                             </li>
                         ))}
                     </ul>
                 )}
-                <div className="flex items-center gap-1.5">
-                    <input
+                <div className="flex items-center gap-2">
+                    <TextField
                         id={inputId}
                         type="text"
                         inputMode="email"
@@ -95,13 +97,12 @@ export default function BreachRecipients({ label, hint = null, value, onChange, 
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
                         placeholder={t('compliance.set_recipient_add_ph', 'Add an e-mail or pick a member')}
                         aria-describedby={hint ? hintId : undefined}
-                        className={INPUT_CLASS}
+                        className="w-full"
                         data-testid={`${testId}-input`}
                     />
-                    <button type="button" onClick={add} disabled={!draft.trim()} className={ADD_BUTTON} data-testid={`${testId}-add`}>
-                        <Plus size={12} aria-hidden="true" />
+                    <Button variant="secondary" icon={Plus} onClick={add} disabled={!draft.trim()} data-testid={`${testId}-add`}>
                         {t('compliance.add', 'Add')}
-                    </button>
+                    </Button>
                     <datalist id={listId} data-testid={`${testId}-suggestions`}>
                         {suggestions.map((u) => (
                             <option key={String(u.id)} value={String(u.email).trim()}>{u.displayName || String(u.email)}</option>
@@ -109,7 +110,7 @@ export default function BreachRecipients({ label, hint = null, value, onChange, 
                     </datalist>
                 </div>
             </div>
-            {hint ? <span id={hintId} className="text-[11px] leading-snug text-[var(--text-tertiary)]">{hint}</span> : null}
+            {hint ? <span id={hintId} className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{hint}</span> : null}
         </div>
     );
 }

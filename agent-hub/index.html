@@ -52,11 +52,6 @@
     // Pre-React theme bootstrap — applies the last-resolved theme to <html>
     // synchronously so paint never flashes the wrong background. The React
     // ThemeProvider reconciles with the server on mount.
-    //
-    // Preview mode: when the URL has ?themePreview=1 (admin Theme Studio
-    // iframes), we ignore the localStorage cache and decode the `t=` query
-    // param instead. This paints the iframe with the admin's DRAFT theme on
-    // first frame, then the React provider takes over via postMessage.
     (function () {
       function applyTheme(t, root) {
         if (!t || typeof t !== 'object') return;
@@ -88,19 +83,6 @@
       }
       try {
         var root = document.documentElement;
-        var params = new URLSearchParams(window.location.search);
-        if (params.get('themePreview') === '1') {
-          root.setAttribute('data-preview', '1');
-          var raw = params.get('t');
-          if (raw) {
-            // URL-safe base64 → standard base64.
-            var b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
-            while (b64.length % 4) b64 += '=';
-            var payload = JSON.parse(atob(b64));
-            applyTheme(payload, root);
-          }
-          return;
-        }
         var cached = localStorage.getItem('beeflow:theme:bootstrap');
         // No cache yet (a first visit, a cleared browser): the product's default is Light, and without
         // this the page painted the dark :root colours until React loaded.

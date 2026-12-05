@@ -95,7 +95,7 @@ async function requireMistralConfigured(req, res, next) {
     if (!key) {
         return res.status(409).json({
             error: 'mistral_not_configured',
-            message: 'Voice chat requires a configured Mistral API key. Please add one in Admin → AI Config.',
+            message: 'Voice chat requires a configured Mistral API key. Please add one in Admin → AI configuration → Providers.',
         });
     }
     req._mistralKey = key;

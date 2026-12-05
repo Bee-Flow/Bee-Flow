@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { CalendarCheck, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
     userName, fmtDate, Field, DateInput, TextArea, UserChecklist, ActionButton, Intro, RegisterLayout,
@@ -8,10 +8,11 @@ import useHeaderPrimary from './useHeaderPrimary';
 import type { SetHeaderActions } from './useHeaderPrimary';
 import { useTranslation } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import SideDrawer, { DrawerSection } from '@/components/shared/SideDrawer';
 import useDrawerMode from '../../shared/useDrawerMode';
 import type { OrgUser } from '../accessAuditLabels';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * ReviewsTab — management reviews (clause 9.3). The 9.3.2 inputs are
@@ -36,8 +37,8 @@ function MrInputRows({ inputs, testId, narrow = false }: MrInputRowsProps) {
         <dl className={`m-0 grid gap-x-4 gap-y-2.5 ${narrow ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`} data-testid={testId}>
             {Object.entries(inputs).map(([k, v]) => (
                 <div key={k} className="flex flex-col gap-0.5 min-w-0" data-testid={testId ? `${testId}-${k}` : undefined}>
-                    <dt className="text-[11px] text-[var(--text-tertiary)]">{mrInputLabel(t, k)}</dt>
-                    <dd className="m-0 text-[13px] font-semibold tabular-nums text-[var(--text-primary)] [overflow-wrap:anywhere]">{mrInputValue(k, v, resolvedLocale)}</dd>
+                    <dt className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>{mrInputLabel(t, k)}</dt>
+                    <dd className={cx('m-0 font-semibold tabular-nums text-[var(--ui-text)] [overflow-wrap:anywhere]', TEXT_MD)}>{mrInputValue(k, v, resolvedLocale)}</dd>
                 </div>
             ))}
         </dl>
@@ -125,10 +126,10 @@ export default function ReviewsTab({ audit, orgUsers, isMobile = false, focusId 
     if (creating) {
         drawer = (
             <SideDrawer open onClose={() => setCreating(false)} mode={drawerMode} ariaLabel={recordLabel} testId="review-create-drawer"
-                header={<div className="text-[13px] font-semibold text-[var(--text-primary)]">{recordLabel}</div>}
+                header={<div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{recordLabel}</div>}
                 footer={(
                     <div className="flex flex-col gap-2">
-                        <div className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.mr_minutes_note', 'Minutes are written by a person, never generated — the review is only worth what leadership actually decided.')}</div>
+                        <div className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>{t('compliance.mr_minutes_note', 'Minutes are written by a person, never generated — the review is only worth what leadership actually decided.')}</div>
                         <div className="flex gap-2">
                             <ActionButton variant="primary" disabled={busy || !draft.held_at} onClick={submit} data-testid="review-create-submit">{t('compliance.mr_create', 'Record minutes')}</ActionButton>
                             <ActionButton onClick={() => setCreating(false)}>{t('compliance.audit_cancel', 'Cancel')}</ActionButton>
@@ -151,12 +152,12 @@ export default function ReviewsTab({ audit, orgUsers, isMobile = false, focusId 
         const snapshot = r.inputs && typeof r.inputs === 'object' && Object.keys(r.inputs).length > 0;
         drawer = (
             <SideDrawer open onClose={() => setSelectedId(null)} mode={drawerMode} ariaLabel={`${t('compliance.mr_held_on', 'Held')} ${fmtDate(r.held_at, resolvedLocale)}`} testId="review-drawer"
-                header={<div className="text-[13px] font-semibold text-[var(--text-primary)]">{t('compliance.mr_held_on', 'Held')} {fmtDate(r.held_at, resolvedLocale)}</div>}>
+                header={<div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{t('compliance.mr_held_on', 'Held')} {fmtDate(r.held_at, resolvedLocale)}</div>}>
                 <DrawerSection label={t('compliance.mr_attendees', 'Attendees')}>
-                    <div className="text-xs text-[var(--text-secondary)]">{attendeeNames(r).join(', ') || '—'}</div>
+                    <div className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{attendeeNames(r).join(', ') || '—'}</div>
                 </DrawerSection>
                 <DrawerSection label={t('compliance.mr_decisions', 'Decisions')}>
-                    <div className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap" data-testid="review-decisions">{r.decisions || '—'}</div>
+                    <div className={cx('text-[var(--ui-text-muted)] whitespace-pre-wrap', TEXT_MD)} data-testid="review-decisions">{r.decisions || '—'}</div>
                 </DrawerSection>
                 {snapshot && (
                     <DrawerSection label={t('compliance.mr_show_inputs', 'Inputs snapshot')}>
@@ -175,12 +176,12 @@ export default function ReviewsTab({ audit, orgUsers, isMobile = false, focusId 
                     {!headerHasCreate && <ActionButton variant="primary" icon={Plus} onClick={() => { setSelectedId(null); setCreating(true); }} data-testid="review-record">{recordLabel}</ActionButton>}
                 </>
             )}>
-            <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3.5 flex flex-col gap-2 shadow-[var(--shadow-sm)]" data-testid="mr-inputs">
-                <div className="text-[13px] font-semibold text-[var(--text-primary)]">{t('compliance.mr_inputs_title', 'Review inputs (clause 9.3.2)')}</div>
-                <div className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.mr_inputs_hint', 'Auto-collected from live compliance data — bring this agenda to the meeting. Recording a review snapshots these inputs with the minutes.')}</div>
+            <section className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-col gap-3" data-testid="mr-inputs">
+                <h2 className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{t('compliance.mr_inputs_title', 'Review inputs (clause 9.3.2)')}</h2>
+                <div className={cx('-mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('compliance.mr_inputs_hint', 'Auto-collected from live compliance data — bring this agenda to the meeting. Recording a review snapshots these inputs with the minutes.')}</div>
                 {hasInputs
                     ? <MrInputRows inputs={mrInputs} testId="mr-inputs-grid" />
-                    : <div className="text-xs text-[var(--text-tertiary)]">{t('compliance.mr_no_inputs', 'No inputs collected yet — run the compliance checks first so the review has something to look at.')}</div>}
+                    : <div className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{t('compliance.mr_no_inputs', 'No inputs collected yet — run the compliance checks first so the review has something to look at.')}</div>}
             </section>
             <DataTable
                 columns={columns}
@@ -190,28 +191,28 @@ export default function ReviewsTab({ audit, orgUsers, isMobile = false, focusId 
                 rowKey={(r) => r.id}
                 ariaLabel={t('compliance.mr_tab', 'Management reviews')}
                 testId="reviews-table"
-                empty={<EmptyState title={t('compliance.mr_empty_title', 'No management reviews yet')} description={t('compliance.mr_empty', 'No management reviews recorded yet. Clause 9.3 expects them at planned intervals — most organisations hold at least one per year.')} />}
+                empty={<EmptyState icon={CalendarCheck} title={t('compliance.mr_empty_title', 'No management reviews yet')} message={t('compliance.mr_empty', 'No management reviews recorded yet. Clause 9.3 expects them at planned intervals — most organisations hold at least one per year.')} />}
                 renderCard={(r) => (
                     <button
                         type="button"
                         onClick={() => { setCreating(false); setSelectedId(prev => (String(prev) === String(r.id) ? null : r.id)); }}
                         aria-selected={(!creating && String(selectedId) === String(r.id)) || undefined}
-                        className="w-full text-left min-h-[44px] flex flex-col justify-center gap-1 min-w-0"
+                        className={cx('w-full text-left min-h-[44px] flex flex-col justify-center gap-1 min-w-0 rounded-[var(--ui-radius-md)]', FOCUS_RING)}
                         data-testid={`review-card-${r.id}`}
                     >
-                        <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums">{fmtDate(r.held_at, resolvedLocale)}</span>
-                        <span className="text-[11px] text-[var(--text-secondary)] truncate">{attendeeNames(r).join(', ') || '—'}</span>
-                        <span className="text-[11px] text-[var(--text-tertiary)] truncate">{r.decisions || '—'}</span>
+                        <span className={cx('font-medium text-[var(--ui-text)] tabular-nums', TEXT_MD)}>{fmtDate(r.held_at, resolvedLocale)}</span>
+                        <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)}>{attendeeNames(r).join(', ') || '—'}</span>
+                        <span className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_SM)}>{r.decisions || '—'}</span>
                     </button>
                 )}
                 renderRow={(r, ctx) => (
                     <TableRow key={r.id} columns={ctx.columns} selected={!creating && String(selectedId) === String(r.id)}
                         onClick={() => { setCreating(false); setSelectedId(prev => (String(prev) === String(r.id) ? null : r.id)); }} testId={`review-row-${r.id}`}>
-                        <TableCell column={ctx.columns[0]} className="font-semibold text-[var(--text-primary)] tabular-nums">{fmtDate(r.held_at, resolvedLocale)}</TableCell>
+                        <TableCell column={ctx.columns[0]} className="font-medium text-[var(--ui-text)] tabular-nums">{fmtDate(r.held_at, resolvedLocale)}</TableCell>
                         <TableCell column={ctx.columns[1]} className="min-w-0 text-[var(--text-secondary)]">
                             <div className="truncate" data-testid={`review-attendees-${r.id}`}>{attendeeNames(r).join(', ') || '—'}</div>
                             {/* The decisions' first line while their own column is folded. */}
-                            {r.decisions && <div className="text-[11px] text-[var(--text-tertiary)] truncate"><span className={TABLE_FOLDED_ONLY[900]}>{firstLine(r.decisions)}</span></div>}
+                            {r.decisions && <div className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_SM)}><span className={TABLE_FOLDED_ONLY[900]}>{firstLine(r.decisions)}</span></div>}
                         </TableCell>
                         <TableCell column={ctx.columns[2]} className="truncate text-[var(--text-secondary)]">{r.decisions || '—'}</TableCell>
                     </TableRow>

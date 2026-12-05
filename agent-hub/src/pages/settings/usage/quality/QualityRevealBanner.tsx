@@ -1,10 +1,9 @@
 import { Eye, EyeOff, ShieldAlert } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { localeFormat } from '@/hooks/useLocaleFormat';
+import { Button } from '@/ui/Button';
 import { AlertBanner } from '../kit';
-
-const BOX = 'flex flex-wrap items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-4 py-3';
-const BUTTON = 'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-default,var(--border-subtle))] bg-[var(--bg-primary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:cursor-default disabled:opacity-60';
+import { NOTE_BOX as BOX, NOTE_DETAIL as DETAIL, NOTE_ICON as ICON, NOTE_TITLE as TITLE } from '../kitClasses';
 
 export interface QualityRevealBannerProps {
     /** The admin asked for names (the click is page-local and resets on leaving). */
@@ -46,30 +45,29 @@ export function QualityRevealBanner({ revealed, shown, auditFailed, revealedAt, 
     if (revealed && shown) {
         return (
             <div className={BOX} role="status">
-                <Eye className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+                <Eye className={ICON} strokeWidth={1.75} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                    <p className="m-0 text-[12px] font-semibold text-[var(--text-primary)]">{t('org.quality_people_revealed_title', 'Names shown · recorded in the access audit log')}</p>
-                    <p className="m-0 text-[11px] text-[var(--text-muted)]">
+                    <p className={TITLE}>{t('org.quality_people_revealed_title', 'Names shown · recorded in the access audit log')}</p>
+                    <p className={DETAIL}>
                         {t('org.quality_people_revealed_detail', 'Entry “usage_quality_people_revealed” · you · {time} · {scope}. Names stay visible until you leave this page.', { time: fTime(revealedAt, resolvedLocale), scope: scopeLabel })}
                     </p>
                 </div>
-                <button type="button" onClick={onHide} className={BUTTON}><EyeOff className="h-3.5 w-3.5" aria-hidden="true" />{t('org.quality_people_hide', 'Hide names')}</button>
+                <Button variant="secondary" size="sm" icon={EyeOff} onClick={onHide}>{t('org.quality_people_hide', 'Hide names')}</Button>
             </div>
         );
     }
     return (
         <div className={BOX}>
-            <EyeOff className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+            <EyeOff className={ICON} strokeWidth={1.75} aria-hidden="true" />
             <div className="min-w-0 flex-1">
-                <p className="m-0 text-[12px] font-semibold text-[var(--text-primary)]">{t('org.quality_people_hidden_title', 'Names are hidden')}</p>
-                <p className="m-0 text-[11px] text-[var(--text-muted)]">
+                <p className={TITLE}>{t('org.quality_people_hidden_title', 'Names are hidden')}</p>
+                <p className={DETAIL}>
                     {t('org.quality_people_hidden_detail', 'Each person is a stable pseudonym, the same one the Adoption tab uses. Revealing names is recorded in the access audit log with your name, the time and the period in use.')}
                 </p>
             </div>
-            <button type="button" onClick={onReveal} disabled={revealed && loading} className={BUTTON}>
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            <Button variant="secondary" size="sm" icon={Eye} onClick={onReveal} disabled={revealed && loading}>
                 {revealed && loading ? t('org.quality_people_revealing', 'Revealing…') : t('org.quality_people_reveal', 'Reveal names')}
-            </button>
+            </Button>
         </div>
     );
 }

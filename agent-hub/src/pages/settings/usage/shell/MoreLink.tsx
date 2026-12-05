@@ -1,3 +1,5 @@
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+
 export interface MoreLinkProps {
     label: string;
     onClick: () => void;
@@ -9,7 +11,11 @@ export function MoreLink({ label, onClick }: MoreLinkProps) {
         <button
             type="button"
             onClick={onClick}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] font-medium text-[var(--text-primary)] underline decoration-[var(--border-default)] underline-offset-2 hover:decoration-[var(--text-primary)]"
+            className={cx(
+                'inline-flex min-h-[44px] w-fit cursor-pointer items-center gap-1 rounded-[var(--ui-radius-sm)] border-0 bg-transparent p-0 font-medium text-[var(--ui-text)]',
+                'underline decoration-[var(--ui-border-strong)] underline-offset-2 hover:decoration-[var(--ui-text)]',
+                TEXT_SM, FOCUS_RING,
+            )}
         >
             {label} <span aria-hidden="true">→</span>
         </button>

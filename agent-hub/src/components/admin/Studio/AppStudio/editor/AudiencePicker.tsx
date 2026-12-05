@@ -224,7 +224,7 @@ function GroupPicker({ directory, selectedGroups, onToggle, incomplete }: { dire
             ) : directory.groups.length === 0 ? (
                 <p className="text-xs italic text-[var(--text-tertiary)]">
                     {directory.available
-                        ? t('studio_apps_edit.audience.no_groups', 'Your organization has no groups yet — create them in Organisation settings, or publish to the entire organization.')
+                        ? t('studio_apps_edit.audience.no_groups', 'Your organization has no groups yet — create them in Admin → People → Groups, or publish to the entire organization.')
                         : t('studio_apps_edit.audience.groups_need_admin', 'Choosing groups needs organisation-admin access. Publish to the entire organization instead.')}
                 </p>
             ) : (

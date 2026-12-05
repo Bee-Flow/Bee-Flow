@@ -1,0 +1,21 @@
+{
+  "translations": {
+    "appearance.look_default_theme": "Standaardthema",
+    "appearance.look_default_hint": "Mensen zien dit tot ze zelf een thema kiezen.",
+    "appearance.look_default_hint_locked": "Iedereen ziet dit: mensen kunnen geen eigen thema kiezen.",
+    "appearance.look_allow_own": "Mensen mogen hun eigen thema kiezen",
+    "appearance.look_allow_on": "Mensen kiezen Licht, Donker of Systeem in hun profielmenu, en een kleurthema en Hoog contrast bij Instellingen → Weergave.",
+    "appearance.look_allow_off": "Iedereen ziet het thema dat hier is ingesteld. Wat mensen eerder kozen, blijft bewaard en komt terug als je dit weer aanzet.",
+    "appearance.look_older_theme": "Deze server gebruikt nog het oudere uiterlijk {theme}. Dat kan hier niet meer worden aangepast.",
+    "appearance.look_older_custom": "Deze server gebruikt nog een ouder uiterlijk, met eigen kleuren, lettertype of achtergrond. Dat kan hier niet meer worden aangepast.",
+    "appearance.look_older_theme_custom": "Deze server gebruikt nog het oudere uiterlijk {theme}, met eigen kleuren, lettertype of achtergrond. Dat kan hier niet meer worden aangepast.",
+    "appearance.look_use_standard": "Standaarduiterlijk gebruiken",
+    "appearance.look_replace_title": "Het oudere uiterlijk vervangen?",
+    "appearance.look_replace_body": "Iedereen op deze server krijgt {theme} als standaard, met het kleurthema dat hier is gekozen. Het oudere uiterlijk, met zijn kleuren, lettertype en achtergrond, kan hier niet meer worden teruggezet.",
+    "appearance.look_replace_confirm": "Voor iedereen vervangen",
+    "appearance.look_save_failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw.",
+    "appearance.look_load_failed": "Het uiterlijk van deze server kon niet worden geladen.",
+    "appearance.look_retry": "Opnieuw proberen"
+  },
+  "sameAsEnglish": []
+}

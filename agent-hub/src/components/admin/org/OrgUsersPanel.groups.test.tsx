@@ -152,7 +152,7 @@ describe('OrgUsersPanel — groups section', () => {
         );
         expect(screen.getByText('Bravo Group')).toBeInTheDocument();
         expect(screen.getByText('Bravo Secrets')).toBeInTheDocument();
-        await userEvent.click(within(groupCard('Bravo Secrets')).getByTitle('Delete group'));
+        await userEvent.click(within(groupCard('Bravo Secrets')).getByRole('button', { name: 'Delete group' }));
         await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
         await waitFor(() => expect(writes()).toContainEqual({
             url: '/auth/groups/g_b2', method: 'DELETE', body: undefined,
@@ -165,7 +165,7 @@ describe('OrgUsersPanel — groups section', () => {
         expect(within(card).getByText('System')).toBeInTheDocument();
         expect(within(card).queryByTitle('Edit group settings')).not.toBeInTheDocument();
         expect(within(card).queryByTitle('Delete group')).not.toBeInTheDocument();
-        expect(within(groupCard('Finance')).getByTitle('Delete group')).toBeInTheDocument();
+        expect(within(groupCard('Finance')).getByRole('button', { name: 'Delete group' })).toBeInTheDocument();
     });
 
     it('an Azure-synced group hides Delete but keeps Edit and the role selector (wrat)', async () => {
@@ -176,7 +176,7 @@ describe('OrgUsersPanel — groups section', () => {
         expect(within(card).getByText('Azure AD')).toBeInTheDocument();
         expect(within(card).getByText('Managed')).toBeInTheDocument();
         expect(within(card).queryByTitle('Delete group')).not.toBeInTheDocument();
-        expect(within(card).getByTitle('Edit group settings')).toBeInTheDocument();
+        expect(within(card).getByRole('button', { name: 'Edit group settings' })).toBeInTheDocument();
 
         await userEvent.click(screen.getByText('Azure Sales'));
         const roleSelect = within(groupCard('Azure Sales')).getByDisplayValue('User (default)');
@@ -189,7 +189,7 @@ describe('OrgUsersPanel — groups section', () => {
 
     it('deleting a group asks in the app\'s own dialog and sends nothing when declined', async () => {
         await renderPanel();
-        await userEvent.click(within(groupCard('Finance')).getByTitle('Delete group'));
+        await userEvent.click(within(groupCard('Finance')).getByRole('button', { name: 'Delete group' }));
         const dialog = await screen.findByRole('dialog', { name: 'Delete this group?' });
         expect(within(dialog).getByText('Users will be unassigned.')).toBeInTheDocument();
         expect(confirmSpy).not.toHaveBeenCalled();
@@ -200,7 +200,7 @@ describe('OrgUsersPanel — groups section', () => {
 
     it('deleting a group DELETEs it once confirmed', async () => {
         await renderPanel();
-        await userEvent.click(within(groupCard('Finance')).getByTitle('Delete group'));
+        await userEvent.click(within(groupCard('Finance')).getByRole('button', { name: 'Delete group' }));
         await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
         await waitFor(() => expect(writes()).toContainEqual({
             url: '/auth/groups/g_fin', method: 'DELETE', body: undefined,
@@ -233,7 +233,7 @@ describe('OrgUsersPanel — groups section', () => {
 
     it('renames the group description inline', async () => {
         await renderPanel();
-        await userEvent.click(within(groupCard('Finance')).getByTitle('Edit group settings'));
+        await userEvent.click(within(groupCard('Finance')).getByRole('button', { name: 'Edit group settings' }));
         const input = screen.getByDisplayValue('Finance team');
         fireEvent.change(input, { target: { value: 'All things money' } });
         fireEvent.keyDown(input, { key: 'Enter' });
@@ -352,7 +352,7 @@ describe('OrgUsersPanel — group members', () => {
         await renderPanel();
         await userEvent.click(screen.getByText('Finance'));
         const evaRow = memberRow('Finance', 'Eva Bakker');
-        await userEvent.click(within(evaRow).getByTitle('Remove from group'));
+        await userEvent.click(within(evaRow).getByRole('button', { name: 'Remove from group' }));
         await waitFor(() => expect(writes()).toContainEqual({
             url: '/auth/groups/g_fin/members/u_member', method: 'DELETE', body: undefined,
         }));
@@ -363,7 +363,7 @@ describe('OrgUsersPanel — group members', () => {
         await renderPanel({ write: () => jsonRes({ error: 'Cannot remove the last admin' }, 409) });
         await userEvent.click(screen.getByText('Finance'));
         const evaRow = memberRow('Finance', 'Eva Bakker');
-        await userEvent.click(within(evaRow).getByTitle('Remove from group'));
+        await userEvent.click(within(evaRow).getByRole('button', { name: 'Remove from group' }));
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Cannot remove the last admin'));
         expect(alertSpy).not.toHaveBeenCalled();
     });
@@ -443,7 +443,7 @@ describe('OrgUsersPanel — roles section', () => {
         const dpoRow = buttonOf('Data protection officer');
         const chip = within(dpoRow).getByText('Compliance Center');
         expect(chip.style.color).toBe('');
-        expect(chip.className).toContain('border-[var(--border-default)]');
+        expect(chip.className).toContain('border-[var(--ui-border)]');
         // The role marker id ('dpo') is a permission in the mapping but not a
         // capability to show a person.
         expect(within(dpoRow).queryByText('Dpo')).not.toBeInTheDocument();
@@ -470,7 +470,7 @@ describe('OrgUsersPanel — roles section', () => {
         expect(screen.getByTestId('role-perm-agent_editor-use_webpages')).not.toBeChecked();
         // admin_agents is not editable, so it is listed once, under the lock,
         // and never as a toggle.
-        const fixedBox = screen.getByText('Fixed by this role').closest<HTMLElement>('div.rounded-lg') as HTMLElement;
+        const fixedBox = screen.getByText('Fixed by this role').closest<HTMLElement>('div.overflow-hidden') as HTMLElement;
         expect(within(fixedBox).getByText('All Agents')).toBeInTheDocument();
         expect(screen.queryByTestId('role-perm-agent_editor-admin_agents')).not.toBeInTheDocument();
     });

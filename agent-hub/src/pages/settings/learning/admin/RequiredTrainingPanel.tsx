@@ -8,7 +8,12 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
-import { buttonClass } from '@/components/shared/buttonClasses';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Checkbox, Select } from '@/ui/fields';
+
+/** A card: a border on the surface, no shadow. */
+const CARD = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]';
 
 interface TrainingArea {
     id: string;
@@ -115,8 +120,8 @@ export default function RequiredTrainingPanel() {
     };
 
     if (state.loading) {
-        return <div className="flex items-center gap-2 p-5 text-[13px] text-[var(--text-tertiary)]">
-            <Loader2 className="animate-spin w-[14px] h-[14px]" />{t('common.loading', 'Loading…')}
+        return <div className={cx('flex items-center gap-2 p-5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />{t('common.loading', 'Loading…')}
         </div>;
     }
 
@@ -124,19 +129,19 @@ export default function RequiredTrainingPanel() {
 
     return (
         <div className="flex flex-col gap-4" data-testid="required-training-panel">
-            <div className="flex items-start gap-3 rounded-xl p-4 [background:var(--bg-card)] [border:1px_solid_var(--border-default)]">
-                <div className="w-9 h-9 rounded-lg grid place-items-center flex-shrink-0 bg-[var(--bg-tertiary)]">
-                    <GraduationCap className="w-[18px] h-[18px] [color:var(--text-secondary)]" aria-hidden="true" />
+            <div className="flex items-start gap-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4">
+                <div className="grid size-9 shrink-0 place-items-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-surface)]">
+                    <GraduationCap className="size-[18px] text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                 </div>
-                <div className="min-w-0 flex flex-col gap-1">
-                    <div className="text-[14px] font-semibold">{t('org.training.title', 'Finish the course first')}</div>
-                    <div className="text-[12px] leading-[18px] [color:var(--text-secondary)]! [text-wrap:pretty]!">
+                <div className="flex min-w-0 flex-col gap-1">
+                    <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('org.training.title', 'Finish the course first')}</h3>
+                    <div className={cx('text-pretty text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('org.training.intro', 'Pick the things people should be trained on before they build them. Reading and running are never blocked — someone who has not finished the agents course can still talk to agents and run what colleagues built; they just cannot create or change one yet. Unlike a permission, they can lift this themselves in an afternoon.')}
                     </div>
                 </div>
             </div>
 
-            <div className="rounded-xl overflow-hidden [background:var(--bg-card)] [border:1px_solid_var(--border-default)]">
+            <div className={cx(CARD, 'divide-y divide-[var(--ui-border)] overflow-hidden')}>
                 {state.catalog.map((area: TrainingArea) => (
                     <AreaRow key={area.id} t={t} area={area} courses={state.courses}
                         courseId={draft[area.id] || ''}
@@ -146,22 +151,20 @@ export default function RequiredTrainingPanel() {
             </div>
 
             <div className="flex items-center gap-3">
-                <button type="button" onClick={save} disabled={!dirty || saving}
-                    className={buttonClass('primary', 'md')}>
-                    {saving ? <Loader2 className="animate-spin w-[13px] h-[13px]" /> : <Save className="w-[13px] h-[13px]" aria-hidden="true" />}
+                <Button variant="primary" icon={Save} busy={saving} onClick={save} disabled={!dirty}>
                     {t('common.save', 'Save')}
-                </button>
-                <span className="text-[12px] text-[var(--text-tertiary)]">
+                </Button>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {enabledCount === 0
                         ? t('org.training.none_on', 'Nothing requires training yet.')
                         : t('org.training.n_on', '{n} area(s) require a course.').replace('{n}', String(enabledCount))}
                 </span>
-                {saved && !dirty && <span className="text-[12px] text-[var(--learn-complete-ink)]">{t('common.saved', 'Saved')}</span>}
-                {state.error && <span className="text-[12px] text-[var(--error-ink)]">{state.error}</span>}
+                {saved && !dirty && <span className={cx('text-[var(--ui-success)]', TEXT_SM)}>{t('common.saved', 'Saved')}</span>}
+                {state.error && <span className={cx('text-[var(--ui-danger)]', TEXT_SM)}>{state.error}</span>}
             </div>
 
-            <div className="flex items-start gap-2 text-[11px] leading-[16px] text-[var(--text-tertiary)]">
-                <Info className="w-[12px] h-[12px] [flex-shrink:0] [margin-top:2px]" aria-hidden="true" />
+            <div className={cx('flex items-start gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('org.training.exempt_note', 'Organisation admins are never blocked by these rules, and neither is anyone whose plan no longer includes the Learning Center — a rule nobody can satisfy would stop the workspace instead of teaching anyone.')}</span>
             </div>
         </div>
@@ -178,28 +181,28 @@ function AreaRow({ t, area, courses, courseId, onToggle, onPick }: {
 }) {
     const on = !!courseId;
     return (
-        <div className="flex items-center gap-3 [padding:12px_14px] [border-bottom:1px_solid_var(--border-default)]">
-            <label className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
-                <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)}
+        <div className="flex items-center gap-3 px-4 py-3">
+            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                <Checkbox checked={on} onChange={(e) => onToggle(e.target.checked)}
                     aria-label={t(area.labelKey, area.labelFallback)} />
-                <span className="min-w-0 flex flex-col">
-                    <span className="text-[13px] font-medium truncate">{t(area.labelKey, area.labelFallback)}</span>
-                    {!on && <span className="text-[11px] text-[var(--text-tertiary)]">{t('org.training.open_to_all', 'Open to anyone whose role allows it')}</span>}
+                <span className="flex min-w-0 flex-col">
+                    <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{t(area.labelKey, area.labelFallback)}</span>
+                    {!on && <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{t('org.training.open_to_all', 'Open to anyone whose role allows it')}</span>}
                 </span>
             </label>
             {on ? (
-                <span className="flex items-center gap-2 flex-shrink-0">
-                    <Lock className="w-[12px] h-[12px] [color:var(--text-tertiary)]" aria-hidden="true" />
-                    <span className="text-[11px] text-[var(--text-tertiary)]">{t('org.training.after', 'after')}</span>
-                    <select value={courseId} onChange={(e) => onPick(e.target.value)}
+                <span className="flex shrink-0 items-center gap-2">
+                    <Lock className="size-3.5 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('org.training.after', 'after')}</span>
+                    <Select value={courseId} onChange={(e) => onPick(e.target.value)}
                         aria-label={t('org.training.pick_course', 'Course that unlocks {area}').replace('{area}', t(area.labelKey, area.labelFallback))}
-                        className="text-[12px] rounded-lg px-2 h-8 [background:var(--bg-secondary)] [border:1px_solid_var(--border-default)] [color:var(--text-primary)]! max-w-[280px]">
+                        wrapperClassName="max-w-[280px]">
                         {courses.map((c) => (
                             <option key={c.id} value={c.id}>
                                 {c.title}{c.own ? ` · ${t('org.training.own_course', 'your course')}` : ''} ({t('learn.course.lesson_count', '{n} lessons').replace('{n}', String(c.lessons))})
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </span>
             ) : null}
         </div>

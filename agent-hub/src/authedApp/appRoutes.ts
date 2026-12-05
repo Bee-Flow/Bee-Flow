@@ -147,6 +147,19 @@ export function usesStudioRail(page: string, section: string | null = null): boo
     return section !== 'approvals';
 }
 
+// ── The admin dashboard ─────────────────────────────────────────────
+// The dashboard renders inside the hub (its main column, its menu in the
+// sidebar). The one exception is the product website builder (the tab with
+// `escapesChrome` in components/admin/dashboard/adminTabs.ts): a full-screen
+// route with its own top bar, outside the hub. Decided by the address alone, so
+// the app shell never loads the admin registry to know (appRoutes.test pins the
+// list against the registry).
+export const ADMIN_FULL_SCREEN_PAGES: readonly string[] = ['product-website'];
+
+export function adminOpensFullScreen(adminPath: { seg1?: string } | null | undefined): boolean {
+    return ADMIN_FULL_SCREEN_PAGES.includes(adminPath?.seg1 ?? '');
+}
+
 // Reduce a navigateToPage() argument (which may be a bare key, a 'studio/agents'
 // path form, or an 'agentDesigner:<id>' form) to the canonical page key used by
 // MOBILE_ALLOWED_PAGES. Mirrors the alias handling inside navigateToPage().
@@ -190,6 +203,15 @@ export interface RouteDef {
 export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/', page: 'agents' },
     { pattern: '/app', page: 'agents' },
+    // The organisation's Agents page left the admin dashboard: its agents are built
+    // in Studio → Agents. Its old addresses (the bare tab, its chat section, the
+    // older admin/chat; components/admin/dashboard/adminPathAliases) forward there
+    // for anyone, matched before the dashboard's rule. admin/agents/system stays.
+    ...['/app/admin', '/admin'].flatMap((base): RouteDef[] => [
+        { pattern: `${base}/agents`, page: 'studio', redirect: '/app/studio/agents' },
+        { pattern: `${base}/agents/chat/*`, page: 'studio', redirect: '/app/studio/agents' },
+        { pattern: `${base}/chat/*`, page: 'studio', redirect: '/app/studio/agents' },
+    ]),
     { pattern: '/app/admin/*', page: 'admin', access: 'admin' },
     { pattern: '/admin/*', page: 'admin', access: 'admin' },
     { pattern: '/app/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },

@@ -109,7 +109,7 @@ describe('CheckRow — one check in the framework table', () => {
 
     it('the actions column is narrow and clips instead of running over the Verification column', () => {
         const actions = COLUMNS.find((c) => c.id === 'actions');
-        expect(actions.width).toBe('112px');
+        expect(actions.width).toBe('132px');
         renderRow(base, { onOpenLink: vi.fn() });
         const cell = screen.getByTestId('row-fix').parentElement;
         expect(cell.className).toContain('min-w-0');

@@ -1,14 +1,15 @@
-import { RefreshCw, CheckCircle2, ExternalLink, FileDown } from 'lucide-react';
+import { RefreshCw, CheckCircle2, ExternalLink, FileDown, Server, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { DataTableContext, TableColumn } from '@/components/shared/DataTable';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { DateLike } from '../shared/formatDates';
 import { useDateFormat } from '../shared/formatDates';
 import StatusPill from '../shared/StatusPill';
-import { Fact, ActionButton, ReadFailed, RegisterLayout } from './audits/auditForms';
+import { Fact, ActionButton, PAGE_FRAME, ReadFailed, RegisterLayout } from './audits/auditForms';
 import type { SetHeaderActions } from './audits/useHeaderPrimary';
 import RopaProjects from './ropa/RopaProjects';
 import SccCell from './ropa/RopaScc';
@@ -129,11 +130,11 @@ function ActivityName({ activity, onNavigate, className }: { activity: RopaActiv
         <button
             type="button"
             onClick={() => onNavigate(to)}
-            className={`${className} inline-flex items-center gap-1 text-left hover:underline`}
+            className={cx(className, 'inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] text-left hover:underline', FOCUS_RING)}
             data-testid={`ropa-activity-link-${activity.activity_id}`}
         >
             {activity.name}
-            <ExternalLink className="w-3 h-3 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+            <ExternalLink className="size-3.5 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
         </button>
     );
 }
@@ -199,7 +200,7 @@ export default function RopaPage({ data = {}, isMobile = false, exportsEnabled =
 
     if (failed) {
         return (
-            <div className="p-3.5" data-testid="ropa-page">
+            <div className={PAGE_FRAME} data-testid="ropa-page">
                 <ReadFailed testId="ropa-failed">{t('compliance.ropa_load_failed', 'The processing register could not be built.')}</ReadFailed>
             </div>
         );
@@ -220,17 +221,17 @@ export default function RopaPage({ data = {}, isMobile = false, exportsEnabled =
                 </div>
             )}
         >
-            <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3.5 flex flex-col gap-1.5" data-testid="ropa-controller">
+            <section className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-col gap-2" data-testid="ropa-controller">
                 <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="m-0 text-xs font-bold text-[var(--text-primary)]">{t('compliance.ropa_controller', 'Controller')}</h3>
+                    <h2 className="m-0 font-semibold text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.ropa_controller', 'Controller')}</h2>
                     {pdfUrl && (
                         <a
                             href={pdfUrl}
                             download
-                            className="ml-auto inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded"
+                            className={cx('ml-auto inline-flex items-center gap-1.5 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] hover:underline', TEXT_MD, FOCUS_RING)}
                             data-testid="ropa-pdf"
                         >
-                            <FileDown size={13} aria-hidden="true" /> {t('compliance.ropa_download_pdf', 'Download PDF')}
+                            <FileDown className="size-4" aria-hidden="true" /> {t('compliance.ropa_download_pdf', 'Download PDF')}
                         </a>
                     )}
                 </div>
@@ -241,8 +242,8 @@ export default function RopaPage({ data = {}, isMobile = false, exportsEnabled =
                 <Fact label={t('compliance.settings_legal_bases', 'Legal bases')} testId="ropa-bases">{bases}</Fact>
             </section>
 
-            <section className="flex flex-col gap-2" data-testid="ropa-activities">
-                <h3 className="m-0 text-xs font-bold text-[var(--text-primary)]">{t('compliance.ropa_activities', 'Processing activities')}</h3>
+            <section className="flex flex-col gap-3" data-testid="ropa-activities">
+                <h2 className="m-0 font-semibold text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.ropa_activities', 'Processing activities')}</h2>
                 <DataTable
                     columns={activityColumns}
                     rows={activities}
@@ -251,36 +252,36 @@ export default function RopaPage({ data = {}, isMobile = false, exportsEnabled =
                     isMobile={isMobile}
                     ariaLabel={t('compliance.ropa_activities', 'Processing activities')}
                     testId="ropa-activities-table"
-                    empty={<EmptyState title={t('compliance.ropa_no_activities', 'No processing activities detected yet')} />}
+                    empty={<EmptyState icon={Workflow} message={t('compliance.ropa_no_activities', 'No processing activities detected yet')} />}
                     renderCard={(a: RopaActivity) => (
                         <div className="w-full min-w-0 flex flex-col gap-1" data-testid={`ropa-activity-card-${a.activity_id}`}>
-                            <ActivityName activity={a} onNavigate={onNavigate} className="text-xs font-semibold text-[var(--text-primary)] [overflow-wrap:anywhere]" />
-                            <span className="text-[11px] text-[var(--text-secondary)]">{a.purpose}</span>
-                            <span className="text-[11px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]">{dataLine(a)}</span>
-                            <span className="text-[11px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]">{transfersText(a)}</span>
+                            <ActivityName activity={a} onNavigate={onNavigate} className={cx('font-medium text-[var(--ui-text)] [overflow-wrap:anywhere]', TEXT_MD)} />
+                            <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{a.purpose}</span>
+                            <span className={cx('text-[var(--ui-text-subtle)] [overflow-wrap:anywhere]', TEXT_XS)}>{dataLine(a)}</span>
+                            <span className={cx('text-[var(--ui-text-subtle)] [overflow-wrap:anywhere]', TEXT_XS)}>{transfersText(a)}</span>
                         </div>
                     )}
                     renderRow={(a: RopaActivity, ctx: DataTableContext) => (
                         <TableRow columns={ctx.columns} testId={`ropa-activity-${a.activity_id}`}>
                             <TableCell column={ctx.columns[0]}>
-                                <ActivityName activity={a} onNavigate={onNavigate} className="font-semibold text-[var(--text-primary)] [overflow-wrap:anywhere]" />
+                                <ActivityName activity={a} onNavigate={onNavigate} className="font-medium text-[var(--ui-text)] [overflow-wrap:anywhere]" />
                             </TableCell>
                             <TableCell column={ctx.columns[1]}>
                                 <span className="flex flex-col gap-0.5 min-w-0">
-                                    <span className="text-[var(--text-secondary)]">{a.purpose}</span>
-                                    <span className={`${TABLE_FOLDED_ONLY[900]} text-[11px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]`} data-testid={`ropa-data-line-${a.activity_id}`}>
+                                    <span className="text-[var(--ui-text-muted)]">{a.purpose}</span>
+                                    <span className={cx(TABLE_FOLDED_ONLY[900], 'text-[var(--ui-text-subtle)] [overflow-wrap:anywhere]', TEXT_SM)} data-testid={`ropa-data-line-${a.activity_id}`}>
                                         {dataLine(a)}
                                     </span>
                                 </span>
                             </TableCell>
                             <TableCell column={ctx.columns[2]}>
-                                <span className="text-[var(--text-secondary)]">{dataText(a)}</span>
+                                <span className="text-[var(--ui-text-muted)]">{dataText(a)}</span>
                             </TableCell>
                             <TableCell column={ctx.columns[3]}>
-                                <span className="text-[var(--text-secondary)]">{a.retention || '—'}</span>
+                                <span className="text-[var(--ui-text-muted)]">{a.retention || '—'}</span>
                             </TableCell>
                             <TableCell column={ctx.columns[4]}>
-                                <span className="text-[var(--text-secondary)]">{transfersText(a)}</span>
+                                <span className="text-[var(--ui-text-muted)]">{transfersText(a)}</span>
                             </TableCell>
                         </TableRow>
                     )}
@@ -304,9 +305,9 @@ export default function RopaPage({ data = {}, isMobile = false, exportsEnabled =
 }
 
 function RopaPageSection({ t, processorColumns, processors, loading, isMobile, location, dora, callsLine, isConfirmed, state, number, formatDay }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; processorColumns: TableColumn[]; processors: RopaProcessor[]; loading: boolean; isMobile: boolean; location: (p: RopaProcessor) => string; dora: boolean; callsLine: (p: RopaProcessor) => string | null; isConfirmed: (op: string | null | undefined) => boolean; state: RopaState; number: Intl.NumberFormat; formatDay: (value: DateLike) => string; }) {
-    return <section className="flex flex-col gap-2" data-testid="ropa-processors">
-        <h3 className="m-0 text-xs font-bold text-[var(--text-primary)]">{t('compliance.ropa_processors', 'Processors')}</h3>
-        <p className="m-0 text-xs text-[var(--text-secondary)]">
+    return <section className="flex flex-col gap-3" data-testid="ropa-processors">
+        <h2 className="m-0 font-semibold text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.ropa_processors', 'Processors')}</h2>
+        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
             {t('compliance.ropa_processors_desc', 'Measured from the calls that actually left this installation. A processor outside the EU needs a transfer basis — confirm it per operator.')}
         </p>
         <DataTable
@@ -317,14 +318,14 @@ function RopaPageSection({ t, processorColumns, processors, loading, isMobile, l
             isMobile={isMobile}
             ariaLabel={t('compliance.ropa_processors', 'Processors')}
             testId="ropa-processors-table"
-            empty={<EmptyState title={t('compliance.ropa_no_processors', 'Nothing left this installation yet')} />}
+            empty={<EmptyState icon={Server} message={t('compliance.ropa_no_processors', 'Nothing left this installation yet')} />}
             renderCard={(p: RopaProcessor) => {
                 const key = p.operator || 'unknown';
                 return (
                     <div className="w-full min-w-0 flex items-center gap-2" data-testid={`ropa-processor-card-${key}`}>
                         <div className="flex-1 min-w-0 flex flex-col gap-1">
-                            <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{p.operator || '—'}</span>
-                            <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] min-w-0">
+                            <span className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)}>{p.operator || '—'}</span>
+                            <span className={cx('inline-flex items-center gap-1.5 text-[var(--ui-text-muted)] min-w-0', TEXT_SM)}>
                                 <span className="truncate">{location(p)}</span>
                                 {dora && typeof p.critical === 'boolean' && (
                                     <StatusPill tone={p.critical ? 'warning' : 'neutral'} testId={`ropa-critical-card-${key}`}>
@@ -333,7 +334,7 @@ function RopaPageSection({ t, processorColumns, processors, loading, isMobile, l
                                 )}
                             </span>
                             {callsLine(p) && (
-                                <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums truncate" data-testid={`ropa-calls-card-${key}`}>{callsLine(p)}</span>
+                                <span className={cx('text-[var(--ui-text-subtle)] tabular-nums truncate', TEXT_XS)} data-testid={`ropa-calls-card-${key}`}>{callsLine(p)}</span>
                             )}
                         </div>
                         <SccCell processor={p} attested={isConfirmed(p.operator) || !!p.scc_confirmed} busy={!!state.busy}
@@ -349,18 +350,18 @@ function RopaPageSection({ t, processorColumns, processors, loading, isMobile, l
                     <TableRow columns={ctx.columns} accent={!p.is_eu && !ok ? 'warning' : null} testId={`ropa-processor-${key}`}>
                         <TableCell column={ctx.columns[i++]}>
                             <span className="flex flex-col gap-0.5 min-w-0">
-                                <span className="font-semibold text-[var(--text-primary)] truncate">{p.operator || '—'}</span>
+                                <span className="font-medium text-[var(--ui-text)] truncate">{p.operator || '—'}</span>
                                 {callsLine(p) && (
-                                    <span className={`${TABLE_FOLDED_ONLY[900]} text-[11px] text-[var(--text-tertiary)] tabular-nums truncate`}>{callsLine(p)}</span>
+                                    <span className={cx(TABLE_FOLDED_ONLY[900], 'text-[var(--ui-text-subtle)] tabular-nums truncate', TEXT_SM)}>{callsLine(p)}</span>
                                 )}
                             </span>
                         </TableCell>
                         <TableCell column={ctx.columns[i++]}>
-                            <span className="text-[var(--text-secondary)] truncate" data-testid={`ropa-location-${key}`}>{location(p)}</span>
+                            <span className="text-[var(--ui-text-muted)] truncate" data-testid={`ropa-location-${key}`}>{location(p)}</span>
                         </TableCell>
                         {dora && (
                             <TableCell column={ctx.columns[i++]}>
-                                <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate" data-testid={`ropa-contract-${key}`}>{p.contract_ref || '—'}</span>
+                                <span className={cx('font-mono text-[var(--ui-text-muted)] truncate', TEXT_XS)} data-testid={`ropa-contract-${key}`}>{p.contract_ref || '—'}</span>
                             </TableCell>
                         )}
                         {dora && (
@@ -371,19 +372,19 @@ function RopaPageSection({ t, processorColumns, processors, loading, isMobile, l
                                             {p.critical ? t('compliance.ropa_critical_yes', 'Critical') : t('compliance.ropa_critical_no', 'Not critical')}
                                         </StatusPill>
                                     )
-                                    : <span className="text-[var(--text-tertiary)]">—</span>}
+                                    : <span className="text-[var(--ui-text-subtle)]">—</span>}
                             </TableCell>
                         )}
                         {dora && (
                             <TableCell column={ctx.columns[i++]}>
-                                <span className="text-[var(--text-secondary)]" data-testid={`ropa-country-${key}`}>{p.country || '—'}</span>
+                                <span className="text-[var(--ui-text-muted)]" data-testid={`ropa-country-${key}`}>{p.country || '—'}</span>
                             </TableCell>
                         )}
                         <TableCell column={ctx.columns[i++]} align="right">
-                            <span className="text-[var(--text-secondary)] tabular-nums">{typeof p.calls === 'number' ? number.format(p.calls) : '—'}</span>
+                            <span className="text-[var(--ui-text-muted)] tabular-nums">{typeof p.calls === 'number' ? number.format(p.calls) : '—'}</span>
                         </TableCell>
                         <TableCell column={ctx.columns[i++]}>
-                            <span className="text-[var(--text-secondary)] whitespace-nowrap">{p.last_seen ? formatDay(p.last_seen) : '—'}</span>
+                            <span className="text-[var(--ui-text-muted)] whitespace-nowrap">{p.last_seen ? formatDay(p.last_seen) : '—'}</span>
                         </TableCell>
                         <TableCell column={ctx.columns[i++]}>
                             <SccCell processor={p} attested={ok} busy={!!state.busy} onToggle={state.sccToggle} testKey={key} />

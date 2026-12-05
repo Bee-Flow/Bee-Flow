@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { DetectionStatusPill } from './DetectionStatusPill';
 import type { GuardStatus } from './DetectionStatusPill';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_MD } from '@/ui/cx';
 import { SHIELD_ROW } from '../shieldLayout';
 
 /**
@@ -33,17 +34,17 @@ export function ShieldHeader({
     children?: ReactNode;
 }) {
     return (
-        <div className="shrink-0 bg-[var(--bg-card)] border-b border-[var(--border-default)]">
+        <div className="shrink-0 bg-[var(--ui-bg-surface)] border-b border-[var(--ui-border)]">
             {/* 30px controls + 12px either side = the 54px row; it only grows
                 when a narrow window wraps it. */}
             <div className={`flex items-center flex-wrap gap-x-2.5 gap-y-2 min-h-[54px] py-3 [@media(max-height:780px)]:min-h-[46px] [@media(max-height:780px)]:py-2 px-6 ${SHIELD_ROW}`}>
-                <div className="w-7 h-7 rounded-lg grid place-items-center shrink-0 bg-[color-mix(in_srgb,var(--error)_14%,transparent)] text-[var(--error)]">
-                    <ShieldCheck className="w-[15px] h-[15px]" aria-hidden="true" />
+                <div className="size-7 rounded-[var(--ui-radius-md)] grid place-items-center shrink-0 bg-[var(--ui-danger-soft)] text-[var(--ui-danger)]">
+                    <ShieldCheck className="size-4" aria-hidden="true" />
                 </div>
                 {/* The admin dashboard's page header already says "Privacy Shield":
                     this row names whose shield it is, not the page again. */}
                 {orgName && (
-                    <span className="text-[13px] font-semibold min-w-0 truncate text-[var(--text-primary)]" data-testid="shield-org-name">{orgName}</span>
+                    <span className={cx('font-semibold min-w-0 truncate text-[var(--ui-text)]', TEXT_MD)} data-testid="shield-org-name">{orgName}</span>
                 )}
 
                 <div className="flex-1" />

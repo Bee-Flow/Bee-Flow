@@ -11,6 +11,7 @@ import { useMorePins } from './sidebar/useMorePins';
 import { useTheme } from '../appearance/ThemeContext';
 import { useWorkCounts } from '../cowork/workCounts';
 import { usePinnedPlaces } from './sidebar/usePinnedPlaces';
+import { useAdminTabAccess } from '../admin/dashboard/useAdminTabAccess';
 import type { ResolvedSidebarProps } from './Sidebar.types';
 
 /**
@@ -42,6 +43,8 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // so the two always show the same number.
     const workCounts = useWorkCounts();
     const simpleMode = !!p.user?.simpleMode;
+    // The admin dashboard opens for this person: the gates the dashboard and the profile menu's row apply.
+    const { canOpenDashboard } = useAdminTabAccess(p.user);
     // Projects as a place: the projects licence, the person's feature flag not
     // off, and not the person's own Simple Mode (removed in a later round;
     // until then it keeps meaning what it meant).
@@ -52,11 +55,10 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // More: what this person has behind it, what they keep in the menu, and which of it is on screen. Settings is
     // one page; the address says whether it is the Learning Center or Help.
     const { pathname } = useLocation();
-    const settingsTab = settingsTabFromPath(pathname);
     const { pins, toggle: togglePin } = useMorePins();
     const places = morePlaces(t, access.more);
     const kept = pinnedMore(places, pins);
-    const active = activeMore({ currentPage: p.currentPage, showSettings: p.showSettings, settingsTab, studioSection: p.studioRoute?.section });
+    const active = activeMore({ currentPage: p.currentPage, showSettings: p.showSettings, settingsTab: settingsTabFromPath(pathname), studioSection: p.studioRoute?.section });
     const more = { places, pins, togglePin, kept, active, lit: moreLit(active, kept) };
     // The refs travel apart from the rest, which render reads freely.
     const s = {
@@ -72,6 +74,7 @@ export function useSidebarState(p: ResolvedSidebarProps) {
         // (and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).
         simpleMode,
+        canOpenDashboard,
     };
     return { s, profileRef, scrollRef };
 }

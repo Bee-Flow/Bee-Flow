@@ -6,9 +6,10 @@
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import Button from '@/components/shared/Button';
 import LoadingState from '@/components/shared/LoadingState';
 import { ALERT_ERROR } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface OrgEditorLoadProps {
     /** The first read is out (a refetch after a save keeps the form on screen). */
@@ -26,15 +27,15 @@ export default function OrgEditorLoad({ loading, error, onRetry, children }: Org
             loading={loading}
             error={error || null}
             loadingFallback={(
-                <div role="status" className="flex items-center gap-2 py-2 text-sm text-[var(--text-secondary)]">
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <div role="status" className={cx('flex items-center gap-2 py-2 text-[var(--ui-text-muted)]', TEXT_MD)}>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                     {t('common.loading', 'Loading...')}
                 </div>
             )}
             errorFallback={() => (
                 <div role="alert" className={ALERT_ERROR}>
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="flex-1 text-sm">{error}</span>
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="flex-1">{error}</span>
                     <Button variant="secondary" size="sm" onClick={onRetry}>{t('admin_org_ai.retry', 'Try again')}</Button>
                 </div>
             )}

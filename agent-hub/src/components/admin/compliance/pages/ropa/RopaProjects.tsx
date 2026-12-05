@@ -13,6 +13,10 @@ import useTranslation from '@/hooks/useTranslation';
 import { useDateFormat } from '../../shared/formatDates';
 import StatusPill from '../../shared/StatusPill';
 import { LEGAL_BASES } from '../settings/settingsFields.helpers';
+import { Button } from '@/ui/Button';
+import { Select, TextField } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { INPUT_CLASS, LABEL_CLASS } from '../audits/auditForms';
 
 interface ProjectRecord {
     purpose?: string | null;
@@ -40,9 +44,7 @@ const KIND_FALLBACK: Record<string, string> = {
     health: 'Health data', online_id: 'Online identifiers', supplier: 'Supplier contacts', personal: 'Personal data',
 };
 
-const INPUT = 'w-full rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 text-[12px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]';
-const BTN = 'inline-flex items-center h-7 px-2.5 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] disabled:opacity-60';
-const PRIMARY = 'inline-flex items-center h-7 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-60';
+const NOTE = cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD);
 
 function RecordForm({ row, onSave, onRemove, onClose }: {
     row: RopaProjectRow;
@@ -71,31 +73,31 @@ function RecordForm({ row, onSave, onRemove, onClose }: {
 
     return (
         <form
-            className="flex flex-col gap-1.5 p-2 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-secondary)]"
+            className="flex flex-col gap-2 p-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)]"
             aria-label={t('compliance.ropa_projects.form_aria', 'Processing record for {name}', { name: row.name })}
             onSubmit={(e) => { e.preventDefault(); if (basis) void save(); }}
             data-testid={`ropa-project-form-${row.project_id}`}
         >
-            <label htmlFor={ids.purpose} className="text-[11px] font-medium text-[var(--text-primary)]">{t('compliance.ropa_projects.purpose', 'Purpose')}</label>
-            <textarea id={ids.purpose} rows={2} maxLength={1000} value={purpose} onChange={(e) => setPurpose(e.target.value)} className={`${INPUT} py-1`} />
-            <label htmlFor={ids.basis} className="text-[11px] font-medium text-[var(--text-primary)]">{t('compliance.ropa_projects.lawful_basis', 'Lawful basis')}</label>
-            <select id={ids.basis} value={basis} onChange={(e) => setBasis(e.target.value)} className={`${INPUT} h-7`} required>
+            <label htmlFor={ids.purpose} className={LABEL_CLASS}>{t('compliance.ropa_projects.purpose', 'Purpose')}</label>
+            <textarea id={ids.purpose} rows={2} maxLength={1000} value={purpose} onChange={(e) => setPurpose(e.target.value)} className={cx(INPUT_CLASS, 'resize-y')} />
+            <label htmlFor={ids.basis} className={LABEL_CLASS}>{t('compliance.ropa_projects.lawful_basis', 'Lawful basis')}</label>
+            <Select id={ids.basis} value={basis} onChange={(e) => setBasis(e.target.value)} wrapperClassName="w-full max-w-[360px]" required>
                 <option value="">{t('compliance.ropa_projects.choose_basis', 'Choose a lawful basis')}</option>
                 {LEGAL_BASES.map((b: { value: string; key: string; en: string }) => <option key={b.value} value={b.value}>{t(b.key, b.en)}</option>)}
-            </select>
-            <label htmlFor={ids.days} className="text-[11px] font-medium text-[var(--text-primary)]">{t('compliance.ropa_projects.retention', 'Keep for (days, optional)')}</label>
-            <input id={ids.days} type="number" min={30} max={3650} value={days} onChange={(e) => setDays(e.target.value)} className={`${INPUT} h-7 w-32`} />
+            </Select>
+            <label htmlFor={ids.days} className={LABEL_CLASS}>{t('compliance.ropa_projects.retention', 'Keep for (days, optional)')}</label>
+            <TextField id={ids.days} type="number" min={30} max={3650} value={days} onChange={(e) => setDays(e.target.value)} className="w-32" />
             <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button type="submit" className={PRIMARY} disabled={busy || !basis} data-testid={`ropa-project-save-${row.project_id}`}>
+                <Button type="submit" variant="primary" disabled={busy || !basis} data-testid={`ropa-project-save-${row.project_id}`}>
                     {busy ? t('compliance.ropa_projects.saving', 'Saving…') : t('compliance.ropa_projects.save', 'Save record')}
-                </button>
+                </Button>
                 {reg && onRemove ? (
-                    <button type="button" className={BTN} disabled={busy} onClick={() => run(() => onRemove(row.project_id))} data-testid={`ropa-project-remove-${row.project_id}`}>
+                    <Button variant="secondary" disabled={busy} onClick={() => run(() => onRemove(row.project_id))} data-testid={`ropa-project-remove-${row.project_id}`}>
                         {t('compliance.ropa_projects.remove', 'Remove record')}
-                    </button>
+                    </Button>
                 ) : null}
-                <button type="button" className={BTN} disabled={busy} onClick={onClose}>{t('compliance.ropa_projects.cancel', 'Cancel')}</button>
-                {failed ? <span role="alert" className="text-[11px] text-[var(--text-secondary)]">{t('compliance.ropa_projects.save_failed', 'The record could not be saved.')}</span> : null}
+                <Button variant="ghost" disabled={busy} onClick={onClose}>{t('compliance.ropa_projects.cancel', 'Cancel')}</Button>
+                {failed ? <span role="alert" className={cx('text-[var(--error-ink)]', TEXT_SM)}>{t('compliance.ropa_projects.save_failed', 'The record could not be saved.')}</span> : null}
             </div>
         </form>
     );
@@ -119,34 +121,34 @@ export default function RopaProjects({ body, onSave, onRemove, onNavigate }: {
     };
 
     return (
-        <section className="flex flex-col gap-2" data-testid="ropa-projects">
-            <h3 className="m-0 text-xs font-bold text-[var(--text-primary)]">{t('compliance.ropa_projects.title', 'Collaborative projects')}</h3>
-            <p className="m-0 text-xs text-[var(--text-secondary)]">
+        <section className="flex flex-col gap-3" data-testid="ropa-projects">
+            <h2 className="m-0 font-semibold text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.ropa_projects.title', 'Collaborative projects')}</h2>
+            <p className={NOTE}>
                 {t('compliance.ropa_projects.desc', 'Projects where signals show personal data, and every project with a record. Record the purpose, lawful basis and retention; recorded projects appear in the register above.')}
             </p>
-            {loading ? <p className="m-0 text-xs text-[var(--text-tertiary)]" data-testid="ropa-projects-loading">{t('compliance.ropa_projects.loading', 'Reading projects…')}</p> : null}
-            {failed ? <p className="m-0 text-xs text-[var(--text-tertiary)]" data-testid="ropa-projects-failed">{t('compliance.ropa_projects.failed', 'The projects could not be read.')}</p> : null}
+            {loading ? <p className={NOTE} data-testid="ropa-projects-loading">{t('compliance.ropa_projects.loading', 'Reading projects…')}</p> : null}
+            {failed ? <p className={NOTE} data-testid="ropa-projects-failed">{t('compliance.ropa_projects.failed', 'The projects could not be read.')}</p> : null}
             {!loading && !failed && body.complete === false ? (
-                <p className="m-0 text-xs text-[var(--text-tertiary)]" data-testid="ropa-projects-partial">{t('compliance.ropa_projects.partial', 'Some signals could not be read, so this list may be incomplete.')}</p>
+                <p className={NOTE} data-testid="ropa-projects-partial">{t('compliance.ropa_projects.partial', 'Some signals could not be read, so this list may be incomplete.')}</p>
             ) : null}
             {!loading && !failed && rows.length === 0 ? (
-                <p className="m-0 text-xs text-[var(--text-tertiary)]" data-testid="ropa-projects-empty">{t('compliance.ropa_projects.empty', 'No project holds personal data according to the latest signals.')}</p>
+                <p className={NOTE} data-testid="ropa-projects-empty">{t('compliance.ropa_projects.empty', 'No project holds personal data according to the latest signals.')}</p>
             ) : null}
             {rows.length > 0 ? (
-                <ul className="m-0 p-0 list-none flex flex-col rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)]" data-testid="ropa-projects-list">
+                <ul className="m-0 p-0 list-none flex flex-col rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]" data-testid="ropa-projects-list">
                     {rows.map((row) => (
-                        <li key={row.project_id} className="flex flex-col gap-1.5 px-3 py-2 border-t border-[var(--border-default)] first:border-t-0" data-testid={`ropa-project-${row.project_id}`}>
+                        <li key={row.project_id} className="flex flex-col gap-2 px-4 py-3 border-t border-[var(--ui-border)] first:border-t-0" data-testid={`ropa-project-${row.project_id}`}>
                             <div className="flex flex-wrap items-center gap-2">
                                 {onNavigate ? (
-                                    <button type="button" onClick={() => onNavigate(`projects/${row.project_id}`)} className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-primary)] hover:underline">
-                                        {row.name} <ExternalLink className="w-3 h-3 text-[var(--text-tertiary)]" aria-hidden="true" />
+                                    <button type="button" onClick={() => onNavigate(`projects/${row.project_id}`)} className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] hover:underline', TEXT_MD, FOCUS_RING)}>
+                                        {row.name} <ExternalLink className="size-3.5 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                                     </button>
-                                ) : <span className="text-xs font-semibold text-[var(--text-primary)]">{row.name}</span>}
+                                ) : <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{row.name}</span>}
                                 {row.special ? <StatusPill tone="warning" icon={null} title={undefined} testId={`ropa-project-special-${row.project_id}`}>{t('compliance.ropa_projects.special', 'Special category')}</StatusPill> : null}
-                                <span className="text-[11px] text-[var(--text-secondary)]">
+                                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                                     {row.kinds.map((k) => t(`compliance.pd_kind.${k}`, KIND_FALLBACK[k] || k)).join(', ')}
                                 </span>
-                                <span className="ml-auto text-[11px] text-[var(--text-secondary)]" data-testid={`ropa-project-record-${row.project_id}`}>
+                                <span className={cx('ml-auto text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`ropa-project-record-${row.project_id}`}>
                                     {row.registration?.lawful_basis
                                         ? t('compliance.ropa_projects.confirmed', '{basis} · confirmed {date}', {
                                             basis: basisLabel(row.registration.lawful_basis),
@@ -155,9 +157,9 @@ export default function RopaProjects({ body, onSave, onRemove, onNavigate }: {
                                         : t('compliance.ropa_projects.no_record', 'None yet')}
                                 </span>
                                 {onSave && editing !== row.project_id ? (
-                                    <button type="button" className={BTN} onClick={() => setEditing(row.project_id)} data-testid={`ropa-project-edit-${row.project_id}`}>
+                                    <Button variant="secondary" size="sm" onClick={() => setEditing(row.project_id)} data-testid={`ropa-project-edit-${row.project_id}`}>
                                         {row.registration ? t('compliance.ropa_projects.edit', 'Edit') : t('compliance.ropa_projects.record', 'Record')}
-                                    </button>
+                                    </Button>
                                 ) : null}
                             </div>
                             {onSave && editing === row.project_id ? (

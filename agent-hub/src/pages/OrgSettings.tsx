@@ -11,7 +11,8 @@ import SystemKnowledgeBasesPanel from '../components/knowledge/SystemKnowledgeBa
 import { AGENT_MANAGEMENT_ROLES, USER_MANAGEMENT_ROLES } from '../config/orgRoles';
 import { useTranslation } from '../hooks/useTranslation';
 import { useViewport } from '../hooks/useViewport';
-import { orgSettingsAdminTarget } from '../authedApp/settingsRoutes';
+import { orgSettingsAdminTarget, orgSettingsStudioTarget } from '../authedApp/settingsRoutes';
+import { buildsAgents } from '@/utils/agentRights';
 import { resolveAdminTab } from '@/components/admin/dashboard/adminTabs';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import type { SettingsUser } from './settings/shell/settingsShellTypes';
@@ -76,9 +77,11 @@ const OrgSettings = ({ user, onBack, orgSettingsPath = {}, onNavigate }: OrgSett
     // A desktop opens every tab of this page in the admin dashboard, where each
     // one is a row (ORG_SETTINGS_ADMIN_TARGETS), when the dashboard opens that
     // row for this viewer; a phone, and a viewer the dashboard would refuse it
-    // (an agent editor without an admin tab), keep this page.
+    // (an agent editor without an admin tab), keep this page. The Agents tab is
+    // Studio → Agents on a desktop, for whoever builds agents (Studio's own gate).
     const target = isMobile || !activeTab ? null : orgSettingsAdminTarget(activeTab, orgSettingsPath.seg2);
-    const movedTo = target && dashboardOpens(target, checkTabAccess) ? target : null;
+    const studioTarget = isMobile || !activeTab || !(isSuperAdmin || buildsAgents(hasPermission)) ? null : orgSettingsStudioTarget(activeTab);
+    const movedTo = (target && dashboardOpens(target, checkTabAccess) ? target : null) ?? studioTarget;
     useEffect(() => {
         if (movedTo && onNavigate) onNavigate(movedTo, { replace: true });
     }, [movedTo, onNavigate]);

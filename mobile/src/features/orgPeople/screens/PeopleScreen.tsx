@@ -76,7 +76,7 @@ export function PeopleScreen() {
     const roles = useOrgRoles(isOrgAdmin);
     const refresh = useUserRefresh(() => Promise.all([members.refetch(), groups.refetch(), invitations.refetch()]));
 
-    const title = t('settings.users_groups', 'Users & Groups');
+    const title = t('settings.users_groups', 'People');
     if (!canSeePeople || !orgId) return <LockedScreen title={title} manageUsers />;
 
     const people = members.data ? orgMembers(members.data) : undefined;

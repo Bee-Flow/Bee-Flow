@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
 import RangeControl, { type UsageRange } from '@/components/shared/RangeControl';
 import { useTranslation } from '@/hooks/useTranslation';
+import { IconButton } from '@/ui/IconButton';
 import { RANGES } from './monitoring.constants';
 
 interface RangeControlsProps {
@@ -34,16 +35,13 @@ export function RangeControls({ range, setRange, customStart, setCustomStart, cu
     return (
         <div className="flex flex-wrap items-center justify-end gap-2">
             <RangeControl range={value} onChange={onChange} t={t} presets={PRESETS} />
-            <button
-                type="button"
+            <IconButton
+                icon={RefreshCw}
                 onClick={onRefresh}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                title={t('admin_monitoring.refresh', 'Refresh')}
-                aria-label={t('admin_monitoring.refresh', 'Refresh')}
+                label={t('admin_monitoring.refresh', 'Refresh')}
                 aria-busy={loading || undefined}
-            >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            </button>
+                className={loading ? '[&_svg]:animate-spin' : undefined}
+            />
         </div>
     );
 }

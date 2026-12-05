@@ -1,4 +1,4 @@
-import { Users, UserPlus, Shield, X, AlertCircle } from 'lucide-react';
+import { Users, UserPlus, Shield } from 'lucide-react';
 import { useState } from 'react';
 import OrgCustomTiersPanel from './OrgCustomTiersPanel';
 import GroupsSection from './orgUsers/GroupsSection';
@@ -21,6 +21,7 @@ import ConfirmDialog from '../../shared/ConfirmDialog';
 import Tabs from '../../shared/Tabs';
 import useConfirm from '../../shared/useConfirm';
 import UserListSkeleton from '../../shared/UserListSkeleton';
+import { Banner } from '@/ui/Banner';
 
 // The sub-tabs map to <basePath>/{list|groups|roles}. basePath is the address
 // of the screen that mounts this panel: Settings → Organisation → Users & Groups
@@ -75,10 +76,10 @@ function PanelSkeleton() {
         <div className="max-w-4xl space-y-6">
             <div className="flex gap-2">
                 {[1, 2, 3].map(i => (
-                    <div key={i} className="h-10 w-28 bg-[var(--bg-tertiary)] rounded-xl animate-pulse" />
+                    <div key={i} className="h-9 w-28 animate-pulse rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]" />
                 ))}
             </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
+            <div className="overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                 <UserListSkeleton />
             </div>
         </div>
@@ -92,12 +93,8 @@ function PanelSkeleton() {
  */
 function RoleChangeErrorBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
     return (
-        <div className="flex items-start gap-2 rounded-xl p-3 text-sm bg-[var(--bg-tertiary)] text-[var(--text-primary)]">
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 [color:var(--error)]" />
-            <span>{message}</span>
-            <button type="button" onClick={onDismiss} className="ml-auto shrink-0">
-                <X className="w-4 h-4 text-[var(--text-muted)]" />
-            </button>
+        <div className="overflow-hidden rounded-[var(--ui-radius-lg)]">
+            <Banner tone="danger" message={message} onDismiss={onDismiss} />
         </div>
     );
 }
@@ -199,7 +196,7 @@ const OrgUsersPanel = ({ user, initialSection: _initialSection, basePath = LEGAC
             <Tabs
                 value={activeSection}
                 onChange={setActiveSection}
-                ariaLabel={t('settings.users_groups', 'Users & Groups')}
+                ariaLabel={t('settings.users_groups', 'People')}
                 items={sections}
             />
 

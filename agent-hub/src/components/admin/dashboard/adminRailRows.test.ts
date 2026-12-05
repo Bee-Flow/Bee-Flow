@@ -4,24 +4,19 @@ import { orgFacts } from '@/test/organisationHubKit';
 import { visibleOrgSections } from '@/components/admin/organisation/orgSections';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { ADMIN_TABS, type AdminTab } from './adminTabs';
-import { activeRailRow, adminRailView, adminRowHeading, railRowLabel, railShownTabs, visibleRailRows, type RailGateViewer, type VisibleRailRows } from './adminRailRows';
-import type { AdminOrgChoice } from './useAdminOrg';
+import { activeRailRow, adminRailView, adminRowHeading, canManageUsersOf, railRowLabel, railShownTabs, rowIdOf, visibleRailRows, type RailGateViewer, type VisibleRailRows } from './adminRailRows';
 
 const t = ((key: string, fallback?: string) => fallback ?? key) as TranslateFn;
-const choice = (isPlatformAdmin: boolean): AdminOrgChoice => ({
-    isPlatformAdmin, orgId: null, orgName: null, organizations: [], organizationsLoaded: true, pending: false,
-    homeOrganization: { id: 'org-a', name: 'Org A' }, setOrgId: () => {},
-});
 const viewer = (isPlatformAdmin: boolean, over: Partial<RailGateViewer> = {}): RailGateViewer => ({
-    isPlatformAdmin, isHomeOrgAdmin: true, agentSections: isPlatformAdmin ? ['chat', 'system'] : ['chat'],
+    isPlatformAdmin, isHomeOrgAdmin: true,
     hasFeature: () => true, hasTier: () => true, ...over,
 });
 const tabs = (ids: string[]) => ADMIN_TABS.filter(tab => ids.includes(tab.id));
 const rowsFor = (list: readonly AdminTab[], over = {}, isPlatformAdmin = false): VisibleRailRows =>
     visibleRailRows(list, { org: { sections: visibleOrgSections(orgFacts(over)), facts: orgFacts(over) }, viewer: viewer(isPlatformAdmin) });
 const view = (list: readonly AdminTab[], over = {}, isPlatformAdmin = false) =>
-    adminRailView({ tabs: list, rows: rowsFor(list, over, isPlatformAdmin), isPlatformAdmin, choice: choice(isPlatformAdmin), t });
-const ORG_ADMIN_TABS = ['agents', 'organisation', 'people', 'security', 'access', 'compliance', 'monitoring'];
+    adminRailView({ tabs: list, rows: rowsFor(list, over, isPlatformAdmin), isPlatformAdmin, t });
+const ORG_ADMIN_TABS = ['organisation', 'people', 'security', 'access', 'compliance', 'monitoring'];
 
 /** Each group of a block as `group: row ids`. */
 function block(sections: ReturnType<typeof adminRailView>, id: 'org' | 'instance') {
@@ -34,7 +29,7 @@ describe('adminRailView: the Organisation sections as rows of the rail', () => {
         const rail = view(tabs(ORG_ADMIN_TABS), { githubAvailable: true, ncSectionAvailable: true, microsoft365: true });
         expect(block(rail, 'org')).toEqual([
             'organisation: organisation/info organisation/license people organisation/projects organisation/academy monitoring organisation/reports',
-            'ai: agents/chat organisation/models organisation/conversations organisation/memory organisation/meeting-notes organisation/cowork',
+            'ai: organisation/models organisation/conversations organisation/memory organisation/meeting-notes organisation/cowork',
             'security: organisation/auth access security/guardrails organisation/encryption organisation/mcp-access compliance',
             'connections: organisation/integrations organisation/drive-folders organisation/mcp organisation/nextcloud-sync organisation/azure organisation/github-sync organisation/integration-cache',
         ]);
@@ -67,7 +62,8 @@ describe('adminRailView: the Organisation sections as rows of the rail', () => {
 });
 
 describe('adminRailView: the whole-server block', () => {
-    it('has group headings like the organisation block, none over a group of one row', () => {
+    // Changed on purpose (admin redesign): the menu names every group, a group of one page too.
+    it('names every group, like the organisation side', () => {
         const rail = view(ADMIN_TABS, { isPlatformAdmin: true }, true);
         const server = rail.find(s => s.id === 'instance');
         const headings = Object.fromEntries((server?.groups ?? []).map(g => [g.id, g.label]));
@@ -76,6 +72,7 @@ describe('adminRailView: the whole-server block', () => {
         expect(headings.platform).toBe('Platform');
         expect(headings.operations).toBe('Operations');
         expect(headings.website).toBe('Website');
+        expect(headings.connections).toBe('Connections');
     });
 
     it('draws the whole-server block of the target tree, the hubs with their child rows', () => {
@@ -117,10 +114,34 @@ describe('adminRailView: the whole-server block', () => {
         // Changed on purpose (wave 3): Connected apps holds the Maps key every tier uses; Email stays Enterprise.
         expect(rows.integrations.map(r => r.section)).toEqual(['defaults', 'connected-apps']);
         expect(rows.security.map(r => r.section)).toEqual([]);
-        expect(rows.agents.map(r => r.section)).toEqual(['chat']);
+        // Changed on purpose: the agents tab is System agents alone (the tab itself is the platform admin's).
+        expect(rows.agents.map(r => r.section)).toEqual(['system']);
         const homeAdmin = visibleRailRows(ADMIN_TABS, { org: { sections: [], facts: null }, viewer: viewer(false) });
         expect(homeAdmin.monitoring.map(r => r.section)).toContain('feedback');
         expect(homeAdmin.security.map(r => r.section)).toEqual(['guardrails']);
+    });
+
+    it('gives People, Roles & permissions and Access their tabs, the first one the tab\'s own address', () => {
+        const rows = view(ADMIN_TABS, { isPlatformAdmin: true }, true).flatMap(s => s.groups).flatMap(g => g.tabs);
+        expect(rows.find(r => r.id === 'people')?.children?.map(c => c.id)).toEqual(['people', 'people/invitations', 'people/groups', 'people/org-roles']);
+        expect(rows.find(r => r.id === 'roles')?.children?.map(c => c.id)).toEqual(['roles', 'roles/permissions']);
+        expect(rows.find(r => r.id === 'access')?.children?.map(c => c.id)).toEqual(['access', 'access/ceiling']);
+        // The row keeps its own description; its first tab is named as the users screen names it.
+        expect(rows.find(r => r.id === 'people')?.description).toBe("The organisation's members, invitations, groups and roles.");
+        expect(rows.find(r => r.id === 'people')?.children?.[0].label).toBe('Users');
+    });
+
+    it('offers Invitations to whoever manages the users, and the access ceiling to the platform admin only', () => {
+        const orgAdmin = visibleRailRows(ADMIN_TABS, { org: { sections: [], facts: null }, viewer: viewer(false, { canManageUsers: true }) });
+        expect(orgAdmin.people.map(r => r.section)).toEqual(['', 'invitations', 'groups', 'org-roles']);
+        expect(orgAdmin.access.map(r => r.section)).toEqual(['']);
+        const reader = visibleRailRows(ADMIN_TABS, { org: { sections: [], facts: null }, viewer: viewer(false, { canManageUsers: false }) });
+        expect(reader.people.map(r => r.section)).toEqual(['', 'groups', 'org-roles']);
+        expect(canManageUsersOf({ permissions: ['org_admin'] })).toBe(false);
+        expect(canManageUsersOf({ permissions: ['manage_users'] })).toBe(true);
+        expect(canManageUsersOf({ permissions: [], isAdmin: true })).toBe(true);
+        expect(rowIdOf('people', '')).toBe('people');
+        expect(rowIdOf('people', 'groups')).toBe('people/groups');
     });
 
     it('marks a row that leaves the dashboard chrome', () => {
@@ -142,7 +163,7 @@ describe('rows by section scope: a tab of its own with section rows', () => {
 
     it('keeps the hub row with its children under it, places a top-level row by its block and gates the rest', () => {
         const rows = visibleRailRows([HUB], { org: { sections: [], facts: null }, viewer: viewer(true) });
-        const rail = adminRailView({ tabs: [HUB], rows, isPlatformAdmin: true, choice: choice(true), t });
+        const rail = adminRailView({ tabs: [HUB], rows, isPlatformAdmin: true, t });
         expect(block(rail, 'org')).toEqual(['security: hub/own']);
         const hub = rail.find(s => s.id === 'instance')?.groups[0].tabs[0];
         expect(hub?.id).toBe('hub');
@@ -160,9 +181,9 @@ describe('rows by section scope: a tab of its own with section rows', () => {
         expect(activeRailRow('hub', 'gone', rows, [HUB])).toBe('hub/one');
     });
 
-    it('names a child row for the narrow top bar', () => {
+    it('names a child row', () => {
         const rows = visibleRailRows([HUB], { org: { sections: [], facts: null }, viewer: viewer(true) });
-        const rail = adminRailView({ tabs: [HUB], rows, isPlatformAdmin: true, choice: choice(true), t });
+        const rail = adminRailView({ tabs: [HUB], rows, isPlatformAdmin: true, t });
         expect(railRowLabel(rail, 'hub/one')).toBe('One');
     });
 });
@@ -170,9 +191,15 @@ describe('rows by section scope: a tab of its own with section rows', () => {
 describe('activeRailRow and railRowLabel', () => {
     it('is the tab, or for a tab that gave way to its rows the section it opens (the first visible one without a section)', () => {
         const rows = rowsFor(ADMIN_TABS);
-        expect(activeRailRow('agents', 'chat', rows)).toBe('agents/chat');
-        expect(activeRailRow('agents', undefined, rows)).toBe('agents/chat');
-        expect(activeRailRow('people', 'groups', rows)).toBe('people');
+        expect(activeRailRow('agents', 'system', rows)).toBe('agents/system');
+        expect(activeRailRow('agents', undefined, rows)).toBe('agents/system');
+        // Changed on purpose (admin redesign): People's sections are its page's tabs; Users is the tab's own address.
+        expect(activeRailRow('people', 'groups', rows)).toBe('people/groups');
+        expect(activeRailRow('people', 'users', rows)).toBe('people');
+        expect(activeRailRow('people', undefined, rows)).toBe('people');
+        expect(activeRailRow('roles', 'permissions', rows)).toBe('roles/permissions');
+        expect(activeRailRow('roles', 'roles', rows)).toBe('roles');
+        expect(activeRailRow('access', 'grants', rows)).toBe('access');
         expect(activeRailRow('organisation', 'encryption', rows)).toBe('organisation/encryption');
         expect(activeRailRow('organisation', undefined, rows)).toBe('organisation/info');
         // Changed on purpose (wave 3): a section the viewer does not get stays the current address (the tab says
@@ -189,7 +216,7 @@ describe('activeRailRow and railRowLabel', () => {
         expect(activeRailRow('subscriptions', 'settings', rows)).toBe('subscriptions/settings');
     });
 
-    it('names the current row for the narrow top bar', () => {
+    it('names the current row', () => {
         const rail = view(tabs(ORG_ADMIN_TABS));
         expect(railRowLabel(rail, 'organisation/encryption')).toBe('Encryption');
         expect(railRowLabel(rail, 'nowhere')).toBeUndefined();

@@ -11,8 +11,6 @@ export default {
     "platform_panels.translate_tier": "Model tier for AI translation",
     "platform_panels.email_variables": "Variables:",
     "platform_panels.locale_actions": "Actions for {name}",
-    "platform_panels.access_on": "People see a theme switcher in the sidebar and a section in their settings.",
-    "platform_panels.access_off": "Everyone sees the theme for this server, whatever they picked on their own device.",
     "platform_panels.icon_packs_in_use": "In use by you",
     "platform_panels.icon_packs_count": "{n} custom icons",
     "platform_panels.icon_packs_choose_hint": "Packs are yours. Pick the one you use in Settings > Appearance.",

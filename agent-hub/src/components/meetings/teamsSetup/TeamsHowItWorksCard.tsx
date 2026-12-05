@@ -39,24 +39,24 @@ export default function TeamsHowItWorksCard() {
     ];
     return (
         <section
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-5 py-4"
+            className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-5 py-4"
             aria-labelledby="teams-how-title" data-testid="teams-how-it-works"
         >
-            <h4 id="teams-how-title" className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
-                <Workflow className="w-4 h-4 text-[var(--accent-secondary)]" aria-hidden="true" />
+            <h4 id="teams-how-title" className="flex items-center gap-2 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">
+                <Workflow className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                 {t('teams_setup.how.title')}
             </h4>
-            <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-[12px] text-[var(--text-secondary)]">
+            <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                 <li>
-                    <span className="font-semibold text-[var(--text-primary)]">{t('teams_setup.how.record_title')}.</span> {t('teams_setup.how.record')}
+                    <span className="font-semibold text-[var(--ui-text)]">{t('teams_setup.how.record_title')}.</span> {t('teams_setup.how.record')}
                 </li>
                 <li>
-                    <span className="font-semibold text-[var(--text-primary)]">{t('teams_setup.how.text_title')}.</span>
+                    <span className="font-semibold text-[var(--ui-text)]">{t('teams_setup.how.text_title')}.</span>
                     <ul className="mt-1.5 flex list-none flex-col gap-2 pl-0">
                         {ways.map(({ way, title, text }) => (
-                            <li key={way} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2" data-way={way}>
+                            <li key={way} className="rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2" data-way={way}>
                                 <span className="flex flex-wrap items-center gap-2">
-                                    <span className="font-semibold text-[var(--text-primary)]">{title}</span>
+                                    <span className="font-semibold text-[var(--ui-text)]">{title}</span>
                                     <SourceMark way={way} chosen={chosen} />
                                 </span>
                                 <span className="mt-0.5 block">{text}</span>
@@ -65,7 +65,7 @@ export default function TeamsHowItWorksCard() {
                     </ul>
                 </li>
                 <li>
-                    <span className="font-semibold text-[var(--text-primary)]">{t('teams_setup.how.summarise_title')}.</span> {t('teams_setup.how.summarise')}
+                    <span className="font-semibold text-[var(--ui-text)]">{t('teams_setup.how.summarise_title')}.</span> {t('teams_setup.how.summarise')}
                 </li>
             </ol>
             <p className={`mt-3 ${ALERT_INFO}`} data-testid="teams-how-way-back">{t('teams_setup.how.way_back')}</p>

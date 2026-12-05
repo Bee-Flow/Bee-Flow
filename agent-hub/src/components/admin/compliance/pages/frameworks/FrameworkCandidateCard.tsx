@@ -3,8 +3,9 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { frameworkIcon } from './frameworkIcons';
 import { useTranslation } from '@/hooks/useTranslation';
-import { TONES, type Tone } from '@/components/shared/statusTone';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import type { Tone } from '@/components/shared/statusTone';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { daysUntil, formatCalDate, parseDay, SOON_DAYS } from '../../shared/calendarMath';
 
 /**
@@ -101,18 +102,20 @@ const AFFECTS_NOUN: Readonly<Record<string, readonly string[]>> = Object.freeze(
 /** Above this length a description is assumed to need more than three lines when the browser cannot measure (no layout). */
 const CLAMP_CHARS = 160;
 
-const SECONDARY_BUTTON = 'inline-flex items-center gap-1 px-[9px] py-1 rounded-lg border border-[var(--border-default)] text-[12px] font-medium text-[var(--text-primary)] bg-[var(--bg-card)] disabled:opacity-60';
+/** The chip's colours per tone: the soft status tone with its ink, or a hairline when there is no tone. */
+const CHIP_TONE: Readonly<Record<string, string>> = Object.freeze({
+    success: 'bg-[var(--ui-success-soft)] text-[var(--success-ink)]',
+    warning: 'bg-[var(--ui-warning-soft)] text-[var(--warning-ink)]',
+    error: 'bg-[var(--ui-danger-soft)] text-[var(--error-ink)]',
+    neutral: 'border border-[var(--ui-border)] text-[var(--ui-text-muted)]',
+});
 
 function StatusChip({ chip, t, locale }: { chip: StatusChipData | null; t: TranslateFn; locale: string }) {
     if (!chip) return null;
     const date = formatCalDate(chip.date, { locale, year: 'always' });
     const label = t(chip.key, chip.fallback, { date, days: chip.days ?? '' });
-    const toned = chip.tone !== 'neutral';
-    const style = toned
-        ? { background: `color-mix(in srgb, ${TONES[chip.tone].raw} ${chip.tint}%, transparent)`, color: TONES[chip.tone].ink }
-        : { border: '1px solid var(--border-default)', color: 'var(--text-secondary)' };
     return (
-        <span className="ml-auto text-[11px] px-[7px] py-px rounded-full font-semibold whitespace-nowrap" style={style} data-testid="fw-status-chip" data-tone={chip.tone}>
+        <span className={cx('ml-auto px-2 py-0.5 rounded-full font-medium whitespace-nowrap', TEXT_XS, CHIP_TONE[chip.tone] ?? CHIP_TONE.neutral)} data-testid="fw-status-chip" data-tone={chip.tone}>
             {label}
         </span>
     );
@@ -160,28 +163,28 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
     if (locked) {
         footer = (
             <>
-                <span className="inline-flex items-center gap-[5px] text-[11px] text-[var(--text-tertiary)]" data-testid="fw-locked">
-                    <Lock size={12} aria-hidden="true" />
+                <span className={cx('inline-flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="fw-locked">
+                    <Lock size={14} aria-hidden="true" />
                     {framework.locked === 'ceiling'
                         ? t('studio.locked_upgrade', 'Available on a higher plan')
                         : t('studio.locked_not_granted', 'Not switched on for your organisation — ask an admin')}
                 </span>
-                <button type="button" className={`ml-auto ${SECONDARY_BUTTON}`} onClick={() => onViewPlan?.(framework)} data-testid="fw-view-plan">
-                    {t('compliance.fw_view_plan', 'View plan')}<ArrowUpRight size={12} aria-hidden="true" />
-                </button>
+                <Button variant="secondary" size="sm" className="ml-auto gap-1" onClick={() => onViewPlan?.(framework)} data-testid="fw-view-plan">
+                    {t('compliance.fw_view_plan', 'View plan')}<ArrowUpRight aria-hidden="true" className="size-4" />
+                </Button>
             </>
         );
     } else if (framework.enabled) {
         footer = (
             <>
-                <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="fw-enabled-meta">
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="fw-enabled-meta">
                     {checks !== null
                         ? countLabel(t, 'compliance.fw_enabled_checks', checks, 'Enabled · {n} checks', 'Enabled · 1 check')
                         : t('compliance.fw_enabled', 'Enabled')}
                 </span>
-                <button type="button" className={`ml-auto ${SECONDARY_BUTTON}`} disabled={busy} onClick={() => onDisable?.(framework.id)} data-testid="fw-disable">
+                <Button variant="secondary" size="sm" className="ml-auto" disabled={busy} onClick={() => onDisable?.(framework.id)} data-testid="fw-disable">
                     {t('compliance.fw_disable', 'Disable')}
-                </button>
+                </Button>
             </>
         );
     } else {
@@ -189,38 +192,39 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
         footer = (
             <>
                 {gated ? (
-                    <button
-                        type="button"
-                        className={SECONDARY_BUTTON}
-                        style={notRelevant ? { background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' } : { color: 'var(--text-secondary)' }}
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        className="text-[var(--ui-text-muted)] aria-pressed:bg-[var(--ui-bg-selected)]"
                         aria-pressed={notRelevant}
                         disabled={busy}
                         onClick={() => onRelevance?.(framework.id, notRelevant ? 'relevant' : 'not_relevant')}
                         data-testid="fw-relevance"
                     >
                         {t('compliance.fw_not_relevant', 'Not relevant')}
-                    </button>
+                    </Button>
                 ) : (
-                    meta && <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="fw-meta">{meta}</span>
+                    meta && <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="fw-meta">{meta}</span>
                 )}
-                <button
-                    type="button"
-                    className={`ml-auto inline-flex items-center gap-1 px-[9px] py-1 rounded-lg text-[12px] disabled:opacity-60 ${primary ? 'font-semibold' : `font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]`}`}
-                    style={primary ? PRIMARY_ACTION_STYLE : undefined}
+                <Button
+                    variant={primary ? 'primary' : 'secondary'}
+                    size="sm"
+                    icon={Plus}
+                    className="ml-auto"
                     disabled={busy}
                     onClick={() => onEnable?.(framework.id)}
                     data-testid="fw-enable"
                     data-primary={primary ? 'true' : 'false'}
                 >
-                    <Plus size={12} aria-hidden="true" />{t('compliance.fw_enable', 'Enable')}
-                </button>
+                    {t('compliance.fw_enable', 'Enable')}
+                </Button>
             </>
         );
     }
 
     return (
         <article
-            className={`rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] px-3.5 py-3 flex flex-col gap-1.5 text-xs shadow-[var(--shadow-sm)] ${className}`}
+            className={cx('rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] p-4 flex flex-col gap-2 text-[var(--ui-text)]', TEXT_MD, className)}
             data-testid={testId || `fw-card-${framework.id}`}
             data-framework={framework.id}
             data-locked={framework.locked || undefined}
@@ -229,16 +233,16 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
             {/* The name wraps (never "NIS2 · Cybersecuri…"); when it needs the room the status chip moves under it. */}
             <div className="flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0">
                 <span className="flex items-center gap-2 min-w-0">
-                    {React.createElement(Icon, { size: 14, className: "text-[var(--text-secondary)] shrink-0", "aria-hidden": true })}
+                    {React.createElement(Icon, { size: 16, strokeWidth: 1.75, className: "text-[var(--ui-text-muted)] shrink-0", "aria-hidden": true })}
                     <span className="font-semibold" data-testid="fw-name">{t(framework.name_key, framework.name || framework.id)}</span>
                 </span>
                 {recommended && (
                     <span
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-px rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]"
+                        className={cx('inline-flex items-center gap-1 font-medium px-2 py-0.5 rounded-full bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]', TEXT_XS)}
                         title={recommended}
                         data-testid="fw-recommended"
                     >
-                        <Sparkles size={10} aria-hidden="true" />
+                        <Sparkles size={12} aria-hidden="true" />
                         {t('compliance.fw_recommended', 'Recommended')}
                         <span className="sr-only">{`: ${recommended}`}</span>
                     </span>
@@ -249,15 +253,15 @@ export default function FrameworkCandidateCard({ framework, now, busy = false, o
                 <ClampedText text={t(framework.description_key, '')} t={t} testId="fw-desc" />
             )}
             {framework.affects_key && (
-                <div className="text-[11px] text-[var(--text-tertiary)] leading-4">
-                    <b className="text-[var(--text-secondary)] font-semibold">{t('compliance.fw_affects_label', 'Affects you:')}</b>{' '}
+                <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <b className="text-[var(--ui-text)] font-medium">{t('compliance.fw_affects_label', 'Affects you:')}</b>{' '}
                     {t(framework.affects_key, '')}
                     {affects.length > 0 && (
                         <span data-testid="fw-affects-counts">{' · '}{affects.map(([k, v]) => `${v} ${affectsNoun(k, v)}`).join(' · ')}</span>
                     )}
                 </div>
             )}
-            <div className="flex items-center gap-2 mt-auto pt-1">{footer}</div>
+            <div className="flex items-center gap-2 mt-auto pt-2">{footer}</div>
         </article>
     );
 }
@@ -279,17 +283,18 @@ function ClampedText({ text, t, testId }: { text: string; t: TranslateFn; testId
     if (!text) return null;
     return (
         <div className="flex flex-col items-start gap-0.5">
-            <div ref={ref} className={`text-[var(--text-secondary)] leading-4 ${open ? '' : 'line-clamp-3'}`} data-testid={testId} data-clamped={open ? 'false' : 'true'}>{text}</div>
+            <div ref={ref} className={cx('text-[var(--ui-text-muted)]', TEXT_SM, !open && 'line-clamp-3')} data-testid={testId} data-clamped={open ? 'false' : 'true'}>{text}</div>
             {(long || open) && (
-                <button
-                    type="button"
-                    className="text-[11px] font-medium text-[var(--text-tertiary)] underline underline-offset-2 hover:text-[var(--text-primary)]"
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-3 text-[var(--ui-text-muted)]"
                     aria-expanded={open}
                     onClick={() => setOpen(v => !v)}
                     data-testid={`${testId}-toggle`}
                 >
                     {open ? t('compliance.fw_less', 'Less') : t('compliance.fw_more', 'More')}
-                </button>
+                </Button>
             )}
         </div>
     );
@@ -302,11 +307,11 @@ export function OwnFrameworkCard({ onOpen, className = '' }: { onOpen?: () => vo
         <button
             type="button"
             onClick={onOpen}
-            className={`rounded-xl border border-dashed border-[var(--border-default)] px-3.5 py-3 flex flex-col gap-1.5 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] ${className}`}
+            className={cx('rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border-strong)] p-4 flex flex-col gap-2 text-left text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-bg-subtle)]', TEXT_MD, FOCUS_RING, className)}
             data-testid="fw-card-own"
         >
-            <span className="flex items-center gap-2"><Plus size={14} aria-hidden="true" /><span className="font-semibold">{t('compliance.fw_custom_title', 'Own framework')}</span></span>
-            <span className="leading-4">{t('compliance.fw_custom_desc', 'For example a customer\'s NIS2 questionnaire or a sector code: attest checks yourself, with evidence and the same clocks.')}</span>
+            <span className="flex items-center gap-2 text-[var(--ui-text)]"><Plus size={16} aria-hidden="true" /><span className="font-semibold">{t('compliance.fw_custom_title', 'Own framework')}</span></span>
+            <span className={TEXT_SM}>{t('compliance.fw_custom_desc', 'For example a customer\'s NIS2 questionnaire or a sector code: attest checks yourself, with evidence and the same clocks.')}</span>
         </button>
     );
 }

@@ -25,7 +25,7 @@ function N8nCard({ homeOrg }: { homeOrg: boolean }) {
     const { t } = useTranslation();
     return (
         <SettingsGroup title="n8n" description={t('org.integ_n8n_desc')}>
-            <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-4 py-3" data-testid="org-integrations-n8n">
+            <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-4 py-3" data-testid="org-integrations-n8n">
                 <N8nSection diagnostics={homeOrg} />
             </div>
         </SettingsGroup>

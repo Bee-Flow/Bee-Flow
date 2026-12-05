@@ -1,3 +1,4 @@
+import { cx, TEXT_XS } from '@/ui/cx';
 import { EVIDENCE_DAYS, type ShieldEvidence } from '../../activity/useShieldEvidence';
 import LicenceLock from '../../parts/LicenceLock';
 import ToggleCard, { ROW_CLASS, ROW_COLS, ROW_DESC, ROW_TITLE } from '../../parts/ToggleCard';
@@ -21,7 +22,7 @@ function LockedWebGuardRow({ upgradeUrl, t }: { upgradeUrl?: string; t: Translat
             <div className="min-w-0 col-span-full">
                 <p className={`${ROW_TITLE} flex items-center gap-2`}>
                     {t('admin.shield_web_guard', 'Protect web searches')}
-                    <span className="text-[10px] font-semibold px-1.5 py-px rounded-full border border-[var(--border-default)] text-[var(--text-secondary)]">
+                    <span className={cx('font-medium px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]', TEXT_XS)}>
                         {t('license.enterprise', 'Enterprise')}
                     </span>
                 </p>
@@ -39,8 +40,8 @@ function LockedWebGuardRow({ upgradeUrl, t }: { upgradeUrl?: string; t: Translat
 function EuDescription({ t }: { t: TranslateFn }) {
     return (
         <>
-            {t('shield_checks.eu_desc_lead', 'Chats only go to AI models hosted in the EU (set up under AI Config → Chat Models). Covers')}{' '}
-            <strong className="font-semibold text-[var(--text-primary)]">{t('shield_checks.eu_desc_bold', 'models only')}</strong>{' '}
+            {t('shield_checks.eu_desc_lead', 'Chats only go to AI models hosted in the EU (set up under Admin → AI configuration → Models). Covers')}{' '}
+            <strong className="font-semibold text-[var(--ui-text)]">{t('shield_checks.eu_desc_bold', 'models only')}</strong>{' '}
             {t('shield_checks.eu_desc_tail', '— connected apps such as Gmail follow the tool columns.')}
         </>
     );

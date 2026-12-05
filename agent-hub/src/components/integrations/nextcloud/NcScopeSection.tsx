@@ -6,6 +6,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { ScopeMap, ScopeBody } from './NcScopeSection.types';
 import { MODE_ALL, MODE_SELECTED, MODE_OFF, ScopeRow } from './ScopeRow';
 import { apiRequest } from '@/api/typedRequest';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 // ── Folder tree (lazy, one PROPFIND level per expansion) ────────────────────
 
@@ -73,11 +75,11 @@ const NcScopeSection = () => {
         } catch (_) { setSaveState('error'); }
     };
 
-    if (loadError) return <p className="text-[11px] text-[var(--text-muted)]">{loadError}</p>;
+    if (loadError) return <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{loadError}</p>;
     if (!integrations) {
         return (
-            <p className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)]" data-testid="nc-scope-loading">
-                <Loader2 size={12} className="animate-spin" /> {t('nc_scope.loading', 'Loading…')}
+            <p className={cx('m-0 flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="nc-scope-loading">
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" /> {t('nc_scope.loading', 'Loading…')}
             </p>
         );
     }
@@ -87,21 +89,21 @@ const NcScopeSection = () => {
 
     return (
         <div data-testid="nc-scope-section">
-            <div className="flex items-baseline justify-between mb-2">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+            <div className="mb-1 flex items-baseline justify-between gap-3">
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                     {t('nc_scope.title', 'What Bee Flow may access')}
-                </p>
-                <span className="text-[11px]" style={{ color: saveState === 'error' ? 'var(--text-primary)' : 'var(--text-tertiary)' }} data-testid="nc-scope-savestate">
+                </h3>
+                <span className={cx(saveState === 'error' ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="nc-scope-savestate">
                     {saveState === 'saving' ? t('nc_scope.saving', 'Saving…')
                         : saveState === 'saved' ? t('nc_scope.saved', '✓ Saved')
                         : saveState === 'error' ? t('nc_scope.save_error', '⚠ Not saved — try again')
                         : ''}
                 </span>
             </div>
-            <p className="text-[12px] mb-3 text-[var(--text-muted)]">
+            <p className={cx('m-0 mb-3 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('nc_scope.intro', 'Share parts of your Nextcloud with Bee Flow the way you would with a colleague — and take them back any time. Enforced on the server for chats, automations and apps alike.')}
             </p>
-            <div className="rounded-xl overflow-hidden [border:1px_solid_var(--border-subtle)]">
+            <div className="overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
                 {Object.entries(integrations).map(([id, entry], i, arr) => (
                     <ScopeRow
                         key={id}
@@ -115,35 +117,35 @@ const NcScopeSection = () => {
                 ))}
             </div>
             <div className="flex items-center justify-between mt-3">
-                <button
-                    type="button"
+                <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={anyNarrowed ? reset : undefined}
                     disabled={!anyNarrowed}
-                    className="text-[12px] disabled:opacity-40 text-[var(--text-muted)]"
                     data-testid="nc-scope-reset"
                 >
                     {t('nc_scope.reset', 'Reset to default')}
-                </button>
+                </Button>
                 {confirmRevoke ? (
-                    <span className="flex items-center gap-2 text-[12px] text-[var(--text-primary)]">
+                    <span className={cx('flex flex-wrap items-center gap-2 text-[var(--ui-text)]', TEXT_SM)}>
                         {t('nc_scope.revoke_confirm', 'Turn off all Nextcloud access?')}
-                        <button type="button" onClick={revokeAll} className="font-medium text-[var(--text-primary)]" data-testid="nc-scope-revoke-yes">
+                        <Button variant="danger" size="sm" onClick={revokeAll} data-testid="nc-scope-revoke-yes">
                             {t('nc_scope.revoke_yes', 'Yes, revoke')}
-                        </button>
-                        <button type="button" onClick={() => setConfirmRevoke(false)} className="text-[var(--text-muted)]">
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setConfirmRevoke(false)}>
                             {t('nc_scope.revoke_no', 'Keep')}
-                        </button>
+                        </Button>
                     </span>
                 ) : (
-                    <button
-                        type="button"
+                    <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => setConfirmRevoke(true)}
                         disabled={allOff}
-                        className="text-[12px] font-medium disabled:opacity-40 text-[var(--text-primary)]"
                         data-testid="nc-scope-revoke"
                     >
                         {t('nc_scope.revoke', 'Revoke all Nextcloud access')}
-                    </button>
+                    </Button>
                 )}
             </div>
         </div>

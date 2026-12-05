@@ -82,7 +82,7 @@ export default {
     "admin_monitoring.overview_est_cost": "Est. cost",
     "admin_monitoring.overview_model_costs": "Model costs",
     "admin_monitoring.overview_no_agent_data": "No agent data",
-    "admin_monitoring.overview_no_cost_data": "No cost data: configure model pricing in AI Config",
+    "admin_monitoring.overview_no_cost_data": "No cost data: configure model pricing in Admin → AI configuration",
     "admin_monitoring.overview_no_cost_model": "{n} model without cost data",
     "admin_monitoring.overview_no_cost_models": "{n} models without cost data",
     "admin_monitoring.overview_no_model_data": "No model data",

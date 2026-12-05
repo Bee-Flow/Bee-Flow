@@ -17,6 +17,7 @@ import StudioShell from '../shared/StudioShell';
 import Spinner from '@/components/shared/Spinner';
 import { useToastOnMessage } from '@/components/admin/ai-config/ui/useToastOnMessage';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface IntegrationsAdminPanelProps {
     activeSection?: string;
@@ -148,7 +149,7 @@ export default function IntegrationsAdminPanel({ activeSection: activeProp = 'de
 
     if (loading) {
         return (
-            <div className="flex h-full items-center justify-center gap-2 text-sm text-[var(--text-tertiary)]">
+            <div className={cx('flex h-full items-center justify-center gap-2 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 <Spinner size="sm" /> {t('integ.integrations_admin_loading_integrations', 'Loading integrations...')}
             </div>
         );

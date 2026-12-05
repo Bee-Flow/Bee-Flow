@@ -8,8 +8,10 @@ import TierThinkingFields from './TierThinkingFields';
 import type { TierSettings, CatalogModel } from './tierTypes';
 import { getModelDisplayName } from '@/api/modelMeta';
 import SearchableModelSelect from '../../shared/SearchableModelSelect';
-import { FIELD_INPUT, FieldGrid, Field, InlineHint, QUIET_BUTTON } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { FieldGrid, Field, InlineHint } from '@/components/shared/SettingsList';
+import { Button } from '@/ui/Button';
+import { Select, Switch, TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
 export interface TierCardSettingsProps {
@@ -32,12 +34,12 @@ function ClaudeRecommendedHint({ t, tierKey, modelId, onApply }: { t: TranslateF
     return (
         <InlineHint
             action={(
-                <button type="button" onClick={onApply} className={QUIET_BUTTON}>
+                <Button variant="secondary" size="sm" onClick={onApply}>
                     {t('admin_ai_config.claude_apply', 'Apply')}
-                </button>
+                </Button>
             )}
         >
-            <span className="font-medium text-[var(--text-primary)]">{t('admin_ai_config.tier_rec_title', 'Bee Flow recommends')}</span>{' '}
+            <span className="font-medium text-[var(--ui-text)]">{t('admin_ai_config.tier_rec_title', 'Bee Flow recommends')}</span>{' '}
             {t('admin_ai_config.tier_rec_line', '{model} · {tokens} tokens · {effort} effort · {mode}', { model: getModelMeta(modelId)?.name || modelId, tokens: rec.maxTokens.toLocaleString(), effort: rec.reasoningEffort || t('admin_ai_config.tier_rec_no_effort', 'no'), mode: rec.budgetTokens ? t('admin_ai_config.tier_rec_extended', 'extended ({n})', { n: rec.budgetTokens.toLocaleString() }) : t('admin_ai_config.claude_adaptive', 'adaptive') })}
         </InlineHint>
     );
@@ -95,14 +97,14 @@ function ReasoningFields({ tier, tierConfig, updateFn, defaults, stampedEfforts,
                 label={isClaudeReasoning(modelId) ? t('admin_ai_config.tier_thinking_effort', 'Thinking effort') : t('admin_ai_config.tier_reasoning_effort', 'Reasoning effort')}
                 hint={effortHint(t, modelId, !!stampedEfforts, isLocal)}
             >
-                <select
+                <Select
                     value={effortValue}
                     onChange={e => updateFn(tier.key, 'reasoningEffort', e.target.value)}
                     disabled={isGpt5Pro(modelId)}
-                    className={FIELD_INPUT}
+                    wrapperClassName="w-full"
                 >
                     <EffortOptions t={t} modelId={modelId} stamped={stampedEfforts} />
-                </select>
+                </Select>
             </Field>
             {!isClaudeReasoning(modelId) && (
                 <Field
@@ -111,25 +113,24 @@ function ReasoningFields({ tier, tierConfig, updateFn, defaults, stampedEfforts,
                         ? t('admin_ai_config.tier_summary_local', 'Show the model\'s own reasoning. A self-hosted runtime streams its full chain of thought rather than a summary: turn this off to keep it out of the reply.')
                         : t('admin_ai_config.tier_summary_hint', 'Show a summary of the model\'s reasoning process.')}
                 >
-                    <Toggle
-                        size="sm"
+                    <Switch
                         checked={!!tierConfig.reasoningSummary}
                         onChange={next => updateFn(tier.key, 'reasoningSummary', next)}
-                        ariaLabel={t('admin_ai_config.tier_summary', 'Reasoning summary')}
+                        label={t('admin_ai_config.tier_summary', 'Reasoning summary')}
                     />
                 </Field>
             )}
             {isGpt5(modelId) && (
                 <Field label={t('admin_ai_config.tier_verbosity', 'Verbosity')} hint={t('admin_ai_config.tier_verb_hint', 'Output length and level of detail.')}>
-                    <select
+                    <Select
                         value={(tierConfig.verbosity as string | undefined) || defaults.verbosity || 'medium'}
                         onChange={e => updateFn(tier.key, 'verbosity', e.target.value)}
-                        className={FIELD_INPUT}
+                        wrapperClassName="w-full"
                     >
                         <option value="low">{t('admin_ai_config.tier_verb_low', 'Low: concise')}</option>
                         <option value="medium">{t('admin_ai_config.tier_verb_medium', 'Medium: balanced (default)')}</option>
                         <option value="high">{t('admin_ai_config.tier_verb_high', 'High: detailed')}</option>
-                    </select>
+                    </Select>
                 </Field>
             )}
         </>
@@ -171,12 +172,12 @@ function DefaultsFields(props: TierCardSettingsProps & { defaults: TierDefaults 
     return (
                     <>
                         <Field label={t('admin_ai_config.tier_max_tokens', 'Max Tokens')} hint={t('admin_ai_config.tier_max_hint', 'Default: {n}. Thinking models need higher values.', { n: defaults.maxTokens.toLocaleString() })}>
-                            <input
+                            <TextField
                                 type="number"
                                 value={tierConfig.maxTokens !== undefined ? tierConfig.maxTokens : defaults.maxTokens}
                                 onChange={e => updateFn(tier.key, 'maxTokens', parseInt(e.target.value) || defaults.maxTokens)}
                                 min={256} max={131072} step={256}
-                                className={FIELD_INPUT}
+                                className="w-full"
                             />
                         </Field>
                         <Field
@@ -185,13 +186,13 @@ function DefaultsFields(props: TierCardSettingsProps & { defaults: TierDefaults 
                                 ? t('admin_ai_config.tier_temp_rejected', 'This model rejects temperature: thinking depth is set by Effort.')
                                 : t('admin_ai_config.tier_temp_hint', '0 = deterministic, 1 = creative. Default: {n}', { n: defaults.temperature })}
                         >
-                            <input
+                            <TextField
                                 type="number"
                                 value={tierConfig.temperature !== undefined ? tierConfig.temperature : defaults.temperature}
                                 onChange={e => updateFn(tier.key, 'temperature', parseFloat(e.target.value) || defaults.temperature)}
                                 min={0} max={2} step={0.1}
                                 disabled={adaptiveOnly}
-                                className={FIELD_INPUT}
+                                className="w-full"
                             />
                         </Field>
                         {reasoningCapable(modelId) && (
@@ -229,8 +230,8 @@ export default function TierCardSettings(props: TierCardSettingsProps) {
                 {tier.key === 'standard' && <BootstrapField {...props} />}
             </FieldGrid>
             {defaults && adaptiveOnly && (
-                <p className="m-0 text-[11px] text-[var(--text-tertiary)]">
-                    <span className="font-medium text-[var(--text-primary)]">{t('admin_ai_config.tier_adaptive_only_lead', '{model} uses adaptive thinking only.', { model: getModelMeta(modelId)?.name || t('admin_ai_config.tier_this_model', 'This model') })}</span>{' '}
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <span className="font-medium text-[var(--ui-text)]">{t('admin_ai_config.tier_adaptive_only_lead', '{model} uses adaptive thinking only.', { model: getModelMeta(modelId)?.name || t('admin_ai_config.tier_this_model', 'This model') })}</span>{' '}
                     {t('ai_model_setup.tier_adaptive_only_rest', 'The API rejects manual thinking budgets and the temperature setting: the Effort dropdown above controls how deep the model thinks. The empty-answer retry under Reliability, at the bottom of this page, is the safety net for heavy reasoning runs.')}
                 </p>
             )}

@@ -148,7 +148,7 @@ const GoogleWorkspacePickerModal = ({
                         </div>
                         {!status.configured ? (
                             <p className="text-xs px-6 text-center [color:#d93025]!">
-                                {t('chat.picker.sso_missing', 'Google SSO is not configured. Ask your admin to set it up in Security settings.')}
+                                {t('chat.picker.sso_missing', 'Google SSO is not configured. Ask your admin to set it up in Admin → Sign-in & SSO.')}
                             </p>
                         ) : (
                             <button

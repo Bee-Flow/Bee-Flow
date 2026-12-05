@@ -225,14 +225,31 @@ describe('OrgSettings — the tabs that moved to the admin dashboard', () => {
 
     it('keeps a tab here when the dashboard would refuse its row', async () => {
         const OrgSettings = await loadOrgSettings();
-        // The Agents tab of the dashboard is Enterprise; the licence here is not.
+        // An agent editor has no dashboard tab at all: the GitHub Sync tab stays on this page.
         const onNavigate = vi.fn();
-        const view = render(<OrgSettings {...omitted<ComponentProps<typeof OrgSettings>>()} user={adminUser} orgSettingsPath={{ seg1: 'agents' }} onNavigate={onNavigate} />);
-        expect(onNavigate).not.toHaveBeenCalled();
-        view.unmount();
-        // An agent editor has no dashboard tab at all: the page is theirs.
         const editor = { orgRole: 'agent_editor', permissions: ['manage_agents'] };
-        render(<OrgSettings {...omitted<ComponentProps<typeof OrgSettings>>()} user={editor} orgSettingsPath={{ seg1: 'agents' }} onNavigate={onNavigate} />);
+        render(<OrgSettings {...omitted<ComponentProps<typeof OrgSettings>>()} user={editor} orgSettingsPath={{ seg1: 'github-sync' }} onNavigate={onNavigate} />);
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(screen.getByTestId('mock-github-sync')).toBeTruthy();
+    });
+});
+
+// Changed on purpose: the admin dashboard has no Agents page any more; an organisation's agents are built in Studio.
+describe('OrgSettings — the Agents tab is Studio → Agents on a desktop', () => {
+    it('replaces the tab with Studio → Agents for whoever builds agents', async () => {
+        const OrgSettings = await loadOrgSettings();
+        for (const user of [adminUser, { orgRole: 'agent_editor', permissions: ['manage_agents'] }, { permissions: ['create_agents', 'manage_agents'] }]) {
+            const onNavigate = vi.fn();
+            const view = render(<OrgSettings {...omitted<ComponentProps<typeof OrgSettings>>()} user={user} orgSettingsPath={{ seg1: 'agents' }} onNavigate={onNavigate} />);
+            expect(onNavigate, JSON.stringify(user)).toHaveBeenCalledWith('studio/agents', { replace: true });
+            view.unmount();
+        }
+    });
+
+    it('keeps the tab for someone Studio would not let build (an agent role without the permission)', async () => {
+        const OrgSettings = await loadOrgSettings();
+        const onNavigate = vi.fn();
+        render(<OrgSettings {...omitted<ComponentProps<typeof OrgSettings>>()} user={{ orgRole: 'agent_admin', permissions: ['manage_knowledge'] }} orgSettingsPath={{ seg1: 'agents' }} onNavigate={onNavigate} />);
         expect(onNavigate).not.toHaveBeenCalled();
         expect(screen.getByTestId('mock-agent-designer')).toBeTruthy();
     });

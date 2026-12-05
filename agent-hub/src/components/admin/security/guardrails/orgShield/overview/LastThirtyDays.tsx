@@ -1,6 +1,7 @@
 import { Activity, ArrowRight } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { ShieldEvidence } from '../activity/useShieldEvidence';
 import { OUTCOME_TEXT } from '../shieldPalette';
 import { toolGapCount } from '../tabs/checks/checksModel';
@@ -33,11 +34,11 @@ export default function LastThirtyDays({ evidence, t, onGoTo }: Props) {
     return (
         <section
             aria-labelledby="org-shield-last-days"
-            className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] shadow-[var(--shadow-sm)] px-4 py-3.5 flex flex-col gap-2.5"
+            className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] p-4 flex flex-col gap-3"
         >
             <div className="flex items-center gap-2">
-                <Activity className="w-[15px] h-[15px] text-[var(--text-secondary)]" aria-hidden="true" />
-                <h4 id="org-shield-last-days" className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+                <Activity className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <h4 id="org-shield-last-days" className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('shield_overview.last_days', 'Last {days} days', { days: evidence.days })}
                 </h4>
                 <button
@@ -56,8 +57,8 @@ export default function LastThirtyDays({ evidence, t, onGoTo }: Props) {
                     // the pair to the TOP of the cell, so a label that wraps to two
                     // lines no longer pushes its number above the other two.
                     <div key={f.id} className="flex flex-col-reverse justify-end min-w-0">
-                        <dt className="text-[11px] text-[var(--text-secondary)]">{f.label}</dt>
-                        <dd className={`m-0 text-[22px] leading-7 font-bold tabular-nums ${f.n === null ? 'text-[var(--text-tertiary)]' : f.cls}`}>
+                        <dt className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{f.label}</dt>
+                        <dd className={cx('m-0 text-[length:var(--ui-text-2xl)] leading-[var(--ui-leading-2xl)] font-semibold tabular-nums', f.n === null ? 'text-[var(--ui-text-subtle)]' : f.cls)}>
                             {f.n === null ? '—' : f.n.toLocaleString()}
                         </dd>
                     </div>

@@ -1,6 +1,9 @@
 import { UsersRound } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_XS } from '@/ui/cx';
 import { Card, EmptyInline, SectionTitle } from '../kit';
+import { CELL_SUB, TABLE, TD, TD_R, TH, TH_R } from '../kitClasses';
+import { paint, Swatch } from '../shell';
 import type { AdoptionGroups } from './adoption.types';
 import { areaMeta } from './areaMeta';
 import { fInt, fMoney } from './format';
@@ -48,41 +51,40 @@ function linesOf(data: AdoptionGroups, t: T): GroupLine[] {
 
 function AreaCell({ area }: { area: string | null }) {
     const { t } = useTranslation();
-    if (!area) return <span className="text-[var(--text-muted)]">—</span>;
+    if (!area) return <span className="text-[var(--ui-text-muted)]">—</span>;
     const m = areaMeta(area, t);
     return (
-        <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-            <span className="inline-block h-2 w-2 rounded-full" style={{ background: m.color }} aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 text-[var(--ui-text-muted)]">
+            <Swatch color={m.color} className="size-2 rounded-full" />
             {m.label}
         </span>
     );
 }
 
 function GroupRow({ g, currency }: { g: GroupLine; currency: string }) {
-    const cell = 'px-3 py-2.5 text-right tabular-nums text-[12px] text-[var(--text-primary)]';
     const pct = g.adoptionRate == null ? null : Math.round(g.adoptionRate);
-    const dash = <span className="text-[var(--text-muted)]">—</span>;
+    const dash = <span className="text-[var(--ui-text-muted)]">—</span>;
     return (
-        <tr className="border-b border-[var(--border-subtle)] last:border-b-0">
-            <th scope="row" className="px-3 py-2.5 text-left font-normal">
-                <span className="block text-[12px] font-semibold text-[var(--text-primary)]">{g.name}</span>
-                <span className="block text-[10px] text-[var(--text-muted)]">{g.sub}</span>
+        <tr>
+            <th scope="row" className={cx(TD, 'text-left font-normal')}>
+                <span className="block font-medium">{g.name}</span>
+                <span className={CELL_SUB}>{g.sub}</span>
             </th>
-            <td className={cell}>{fInt(g.members)}</td>
-            <td className={cell}>{g.aiActive == null ? dash : fInt(g.aiActive)}</td>
-            <td className="px-3 py-2.5">
+            <td className={TD_R}>{fInt(g.members)}</td>
+            <td className={TD_R}>{g.aiActive == null ? dash : fInt(g.aiActive)}</td>
+            <td className={TD}>
                 {pct == null ? dash : (
                     <span className="flex items-center gap-2">
-                        <span className="h-2 w-24 overflow-hidden rounded-full bg-[var(--bg-tertiary)]" aria-hidden="true">
-                            <span className="block h-full rounded-full bg-[var(--chart-3)]" style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+                        <span className="h-2 w-24 overflow-hidden rounded-full bg-[var(--ui-bg-subtle)]" aria-hidden="true">
+                            <span className="block h-full rounded-full bg-[var(--chart-3)]" ref={el => paint(el, { width: `${Math.min(100, Math.max(0, pct))}%` })} />
                         </span>
-                        <span className="text-[12px] tabular-nums text-[var(--text-primary)]">{`${pct}%`}</span>
+                        <span className="tabular-nums">{`${pct}%`}</span>
                     </span>
                 )}
             </td>
-            <td className={cell}>{g.makers == null ? dash : fInt(g.makers)}</td>
-            <td className={cell}>{g.cost == null ? dash : fMoney(g.cost, currency)}</td>
-            <td className="px-3 py-2.5"><AreaCell area={g.topArea} /></td>
+            <td className={TD_R}>{g.makers == null ? dash : fInt(g.makers)}</td>
+            <td className={TD_R}>{g.cost == null ? dash : fMoney(g.cost, currency)}</td>
+            <td className={TD}><AreaCell area={g.topArea} /></td>
         </tr>
     );
 }
@@ -102,15 +104,15 @@ export default function GroupsTable({ data, currency }: { data: AdoptionGroups; 
     ];
     return (
         <div>
-            <SectionTitle icon={UsersRound} right={<span className="text-[11px] text-[var(--text-muted)]">{t('adoption.groups_fold_note', 'groups with fewer than 5 members are folded into “Other groups”')}</span>}>
+            <SectionTitle icon={UsersRound} right={<span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{t('adoption.groups_fold_note', 'groups with fewer than 5 members are folded into “Other groups”')}</span>}>
                 {t('adoption.groups_title', 'Adoption by group')}
             </SectionTitle>
             <Card>
                 {lines.length === 0 ? <EmptyInline text={t('adoption.groups_empty', 'No groups in this organisation yet.')} /> : (
                     <div className="overflow-x-auto">
-                        <table className="w-full border-collapse bg-[var(--bg-primary)]">
-                            <thead><tr className="border-b border-[var(--border-subtle)]">{cols.map((c, i) => (
-                                <th key={c} scope="col" className={`px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)] ${i === 0 || i >= 6 || i === 3 ? 'text-left' : 'text-right'}`}>{c}</th>
+                        <table className={TABLE}>
+                            <thead><tr>{cols.map((c, i) => (
+                                <th key={c} scope="col" className={i === 0 || i >= 6 || i === 3 ? TH : TH_R}>{c}</th>
                             ))}</tr></thead>
                             <tbody>{lines.map(g => <GroupRow key={g.key} g={g} currency={currency} />)}</tbody>
                         </table>

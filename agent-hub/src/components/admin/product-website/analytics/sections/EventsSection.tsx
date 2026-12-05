@@ -17,6 +17,8 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { blockLabel } from '../heatmap/model';
 import { foldEventData, ctaLeaderboard, blockLeaderboard } from '../model';
 import { SERIES, Empty, StatGrid, StatTile, fmt } from '../ui';
+import { DRILL_ROW, META, ROW_LABEL, ROW_VALUE } from '../text';
+import { cx, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import { Card, ErrorNote, Skeleton } from '../AsyncCard';
 import { ACCENT, ShareBar, maxOf } from '../BarList';
 import type { SectionProps } from '../ui.types';
@@ -47,7 +49,7 @@ export default function EventsSection({ scope, onDrill }: SectionProps) {
     const blocks = useMemo(() => blockLeaderboard(events), [events]);
 
     if (names.loading) {
-        return <div className="flex flex-col gap-3.5"><Skeleton height={120} /><Skeleton height={280} /></div>;
+        return <div className="flex flex-col gap-4"><Skeleton height={120} /><Skeleton height={280} /></div>;
     }
     if (names.error) return <ErrorNote message={names.error} onRetry={names.reload} />;
 
@@ -60,7 +62,7 @@ export default function EventsSection({ scope, onDrill }: SectionProps) {
     }
 
     return (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
             <StatGrid min={200}>
                 {nameRows.slice(0, 4).map((r, i) => (
                     <StatTile
@@ -74,7 +76,7 @@ export default function EventsSection({ scope, onDrill }: SectionProps) {
             </StatGrid>
 
             <Card title={t('cms_site.analytics.events.clicked', 'What visitors clicked')} icon={MousePointerClick} action={
-                <span className="text-[10px] text-[var(--text-tertiary)]">
+                <span className={META}>
                     {t('cms_site.analytics.events.interactions', '{n} interactions', { n: fmt(total) })}
                 </span>
             }>
@@ -85,9 +87,9 @@ export default function EventsSection({ scope, onDrill }: SectionProps) {
                     ) : <CtaTable rows={ctas} />}
             </Card>
 
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
                 <Card title={t('cms_site.analytics.events.blocks', 'Which blocks earn the clicks')} icon={Layers} action={
-                    <span className="text-[10px] text-[var(--text-tertiary)]">{t('cms_site.analytics.events.blocks_hint', 'across every page')}</span>
+                    <span className={META}>{t('cms_site.analytics.events.blocks_hint', 'across every page')}</span>
                 }>
                     {detail.loading ? <Skeleton height={200} />
                         : blocks.length === 0 ? <Empty text={t('cms_site.analytics.events.no_blocks', 'No block attribution available for these events.')} />
@@ -95,16 +97,16 @@ export default function EventsSection({ scope, onDrill }: SectionProps) {
                 </Card>
 
                 <Card title={t('cms_site.analytics.events.types', 'Event types')} icon={Zap}>
-                    <div className="flex flex-col gap-[9px]">
+                    <div className="flex flex-col gap-2">
                         {nameRows.map((r, i) => (
                             <button key={r.x} onClick={() => onDrill('event', r.x)}
                                 title={t('cms_site.analytics.events.filter_by', 'Filter the dashboard by {value}', { value: r.x })}
-                                className="block w-[100%] text-left p-0 bg-transparent border-0 cursor-pointer">
-                                <div className="flex justify-between gap-2.5 mb-[3px]">
-                                    <span className="text-xs text-[var(--text-primary)]">
+                                type="button" className={DRILL_ROW}>
+                                <div className="mb-1 flex justify-between gap-3">
+                                    <span className={ROW_LABEL}>
                                         {eventLabel(r.x, t)}
                                     </span>
-                                    <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">{fmt(r.y || 0)}</span>
+                                    <span className={ROW_VALUE}>{fmt(r.y || 0)}</span>
                                 </div>
                                 <ShareBar value={r.y || 0} of={total} />
                             </button>
@@ -137,26 +139,26 @@ function CtaTable({ rows }: { rows: CtaRow[] }) {
     const { t } = useTranslation();
     const peak = maxOf(rows.map(r => r.count));
     return (
-        <div className="flex flex-col gap-[11px]">
+        <div className="flex flex-col gap-3">
             {rows.slice(0, 20).map(r => (
                 <div key={r.key}>
-                    <div className="flex justify-between gap-2.5 mb-1 items-baseline">
-                        <span className="flex gap-2 items-baseline min-w-[0]">
-                            <span className="text-[13px] font-semibold text-[var(--text-primary)] overflow-hidden text-ellipsis whitespace-nowrap">{r.label}</span>
+                    <div className="mb-1 flex items-baseline justify-between gap-3">
+                        <span className="flex min-w-0 items-baseline gap-2">
+                            <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{r.label}</span>
                             {r.href && (
-                                <span className="inline-flex items-center gap-[3px] shrink-0 text-[10px] text-[var(--text-tertiary)]">
-                                    <ExternalLink className="w-[9px] h-[9px]" />
+                                <span className={cx(META, 'inline-flex shrink-0 items-center gap-1')}>
+                                    <ExternalLink className="size-3" aria-hidden="true" />
                                     {shortHref(r.href)}
                                 </span>
                             )}
                         </span>
-                        <span className="shrink-0 text-[13px] font-semibold tabular-nums text-[var(--text-primary)]">{fmt(r.count)}</span>
+                        <span className={ROW_VALUE}>{fmt(r.count)}</span>
                     </div>
                     <ShareBar value={r.count} of={peak} />
                     {r.placements.length > 0 && (
-                        <div className="flex gap-1.5 flex-wrap mt-[5px]">
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {r.placements.map(p => (
-                                <span key={p.type} className="text-[10px] py-[1px] px-[7px] rounded bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]">
+                                <span key={p.type} className={cx('rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-1.5 py-px text-[var(--ui-text-muted)]', TEXT_XS)}>
                                     {blockLabel(p.type, t)} · {fmt(p.count)}
                                 </span>
                             ))}
@@ -172,16 +174,16 @@ function BlockTable({ rows }: { rows: BlockRow[] }) {
     const { t } = useTranslation();
     const peak = maxOf(rows.map(r => r.count));
     return (
-        <div className="flex flex-col gap-[9px]">
+        <div className="flex flex-col gap-2">
             {rows.map(r => (
                 <div key={r.type}>
-                    <div className="flex justify-between gap-2.5 mb-[3px]">
-                        <span className="text-xs text-[var(--text-primary)]">{blockLabel(r.type, t)}</span>
-                        <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">{fmt(r.count)}</span>
+                    <div className="mb-1 flex justify-between gap-3">
+                        <span className={ROW_LABEL}>{blockLabel(r.type, t)}</span>
+                        <span className={ROW_VALUE}>{fmt(r.count)}</span>
                     </div>
                     <ShareBar value={r.count} of={peak} />
                     {r.labels.length > 0 && (
-                        <div className="text-[10px] text-[var(--text-tertiary)] mt-[3px]">
+                        <div className={cx(META, 'mt-1')}>
                             {r.labels.slice(0, 4).join(' · ')}{r.labels.length > 4 ? ` ${t('cms_site.analytics.events.more', '+{n} more', { n: r.labels.length - 4 })}` : ''}
                         </div>
                     )}

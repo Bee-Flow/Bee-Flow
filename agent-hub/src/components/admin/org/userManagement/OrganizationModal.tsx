@@ -3,18 +3,18 @@ import { ArrowRight, RotateCcw } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { API_BASE } from '@/utils/helpers';
 import Modal from '@/components/shared/Modal';
-import { Button } from '@/components/shared/Button';
-import { buttonClass } from '@/components/shared/buttonClasses';
 import { ALERT_INFO, CHIP } from '@/components/shared/adminUi';
+import { Button, BUTTON_VARIANT_CLASSES } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Checkbox, TextField } from '@/ui/fields';
 import { INTEGRATION_CATALOG } from '@/config/integrationCatalog';
 import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
 import { useShellProps } from '@/authedApp/useShellProps';
 import type { AdminGroup, OrgFormData } from './types';
+import { FIELD_HINT, FIELD_LABEL, LabelledField } from './UserModalParts';
 
 /** Where an organisation's integrations are chosen now: Access > Ceiling > Organisation access. */
 const ACCESS_CEILING_PATH = 'admin/access/ceiling';
-
-const FIELD = 'w-full px-3 py-2 rounded-lg border bg-transparent outline-none focus:border-[var(--accent-primary)] border-[var(--border-default)] text-[var(--text-primary)]';
 
 /** A catalogue integration's name, or its id when the catalogue does not know it. */
 function integrationLabel(id: string): string {
@@ -49,9 +49,9 @@ function LegacyIntegrations({ orgId, list, onReset, onClose, t }: LegacyIntegrat
     const limited = Array.isArray(list);
     return (
         <div data-testid="org-modal-integrations">
-            <label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_integrations', 'Enabled Integrations')}</label>
-            <p className="text-xs mb-2 text-[var(--text-muted)]">
-                {t('admin_platform.org_modal_integrations_hint', 'Which integrations this organisation may use is chosen under Access › Ceiling. An older list kept on the organisation can still narrow that choice.')}
+            <span className={FIELD_LABEL}>{t('admin_org.org_modal_integrations', 'Enabled Integrations')}</span>
+            <p className={cx(FIELD_HINT, 'mb-2 mt-0')}>
+                {t('admin_platform.org_modal_integrations_hint', 'Which integrations this organisation may use is chosen under Admin → Access → What the organisation may use. An older list kept on the organisation can still narrow that choice.')}
             </p>
             <div className={`${ALERT_INFO} flex-col`}>
                 {limited ? (
@@ -76,8 +76,9 @@ function LegacyIntegrations({ orgId, list, onReset, onClose, t }: LegacyIntegrat
                         </Button>
                     ) : null}
                     {onNavigate ? (
-                        <Button variant="ghost" size="sm" iconRight={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />} onClick={openAccess}>
-                            {t('admin_platform.org_modal_integrations_manage', 'Choose in Access › Ceiling')}
+                        <Button variant="ghost" size="sm" onClick={openAccess}>
+                            {t('admin_platform.org_modal_integrations_manage', 'Choose in Admin → Access')}
+                            <ArrowRight className="size-4" aria-hidden="true" />
                         </Button>
                     ) : null}
                 </div>
@@ -101,6 +102,7 @@ export interface OrganizationModalProps {
     t: TranslateFn;
 }
 
+/** A large form (logo, details, groups): stays the shared Modal (the kit's Dialog is for one short decision). */
 export default function OrganizationModal({
     open, onClose, showEditOrg, orgData, setOrgData, groups, isFullAdmin, onSubmitAdd, onSubmitUpdate, onUploadLogo, onRemoveLogo, t,
 }: OrganizationModalProps) {
@@ -124,13 +126,14 @@ export default function OrganizationModal({
             <div className="space-y-4">
                 {/* Company Logo */}
                 <div>
-                    <label className="block text-sm font-medium mb-2 text-[var(--text-primary)]">{t('admin_org.org_modal_logo', 'Company Logo')}</label>
+                    <span className={cx(FIELD_LABEL, 'mb-2')}>{t('admin_org.org_modal_logo', 'Company Logo')}</span>
                     <div className="flex items-center gap-4">
                         {orgData.logo && (
-                            <img src={orgData.logo.startsWith('/') ? `${API_BASE}${orgData.logo}` : orgData.logo} alt={t('admin_org.org_modal_logo_alt', 'Logo')} className="w-16 h-16 object-contain rounded-lg border border-[var(--border-default)]" />
+                            <img src={orgData.logo.startsWith('/') ? `${API_BASE}${orgData.logo}` : orgData.logo} alt={t('admin_org.org_modal_logo_alt', 'Logo')} className="size-16 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] object-contain" />
                         )}
                         <div className="flex items-center gap-2">
-                            <label className={`cursor-pointer ${buttonClass('secondary', 'md')}`}>
+                            {/* The file input stays a native one inside its label (the kit has no upload control). */}
+                            <label className={cx('inline-flex h-[var(--ui-height-control)] cursor-pointer items-center gap-2 rounded-[var(--ui-radius-md)] px-4 font-medium', TEXT_MD, BUTTON_VARIANT_CLASSES.secondary)}>
                                 {t('admin_org.org_modal_upload_logo', 'Upload Logo')}
                                 <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={(e) => {
                                     const file = e.target.files?.[0];
@@ -142,44 +145,44 @@ export default function OrganizationModal({
                             )}
                         </div>
                     </div>
-                    <p className="text-xs mt-1 text-[var(--text-muted)]">{t('admin_org.org_modal_logo_hint', 'Recommended: PNG or SVG, max 500x200px')}</p>
+                    <p className={FIELD_HINT}>{t('admin_org.org_modal_logo_hint', 'Recommended: PNG or SVG, max 500x200px')}</p>
                 </div>
-                <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_company_name', 'Company Name')}</label><input type="text" value={orgData.name} onChange={e => setOrgData(p => ({ ...p, name: e.target.value }))} className={FIELD} placeholder={t('admin_platform.org_modal_name_ph', 'Company name')} /></div>
-                <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_tagline', 'Company Details / Tagline')}</label><input type="text" value={orgData.tagline} onChange={e => setOrgData(p => ({ ...p, tagline: e.target.value }))} className={FIELD} placeholder={t('admin_platform.org_modal_tagline_ph', 'A short line about the organisation')} /></div>
-                <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_description', 'Description')}</label><input type="text" value={orgData.description} onChange={e => setOrgData(p => ({ ...p, description: e.target.value }))} className={FIELD} placeholder={t('admin_platform.org_modal_desc_ph', 'What this organisation is for')} /></div>
-                <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_address', 'Address')}</label><input type="text" value={orgData.address} onChange={e => setOrgData(p => ({ ...p, address: e.target.value }))} className={FIELD} placeholder={t('admin_platform.org_modal_address_ph', 'Street and number, postcode and city')} /></div>
+                <LabelledField label={t('admin_org.org_modal_company_name', 'Company Name')}>{id => <TextField id={id} type="text" value={orgData.name} onChange={e => setOrgData(p => ({ ...p, name: e.target.value }))} className="w-full" placeholder={t('admin_platform.org_modal_name_ph', 'Company name')} />}</LabelledField>
+                <LabelledField label={t('admin_org.org_modal_tagline', 'Company Details / Tagline')}>{id => <TextField id={id} type="text" value={orgData.tagline} onChange={e => setOrgData(p => ({ ...p, tagline: e.target.value }))} className="w-full" placeholder={t('admin_platform.org_modal_tagline_ph', 'A short line about the organisation')} />}</LabelledField>
+                <LabelledField label={t('admin_org.org_modal_description', 'Description')}>{id => <TextField id={id} type="text" value={orgData.description} onChange={e => setOrgData(p => ({ ...p, description: e.target.value }))} className="w-full" placeholder={t('admin_platform.org_modal_desc_ph', 'What this organisation is for')} />}</LabelledField>
+                <LabelledField label={t('admin_org.org_modal_address', 'Address')}>{id => <TextField id={id} type="text" value={orgData.address} onChange={e => setOrgData(p => ({ ...p, address: e.target.value }))} className="w-full" placeholder={t('admin_platform.org_modal_address_ph', 'Street and number, postcode and city')} />}</LabelledField>
                 <div className="grid grid-cols-2 gap-4">
-                    <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_email', 'Email')}</label><input type="email" value={orgData.email} onChange={e => setOrgData(p => ({ ...p, email: e.target.value }))} className={FIELD} placeholder="info@example.com" /></div>
-                    <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_phone', 'Phone')}</label><input type="tel" value={orgData.phone} onChange={e => setOrgData(p => ({ ...p, phone: e.target.value }))} className={FIELD} placeholder="+1 555 123 4567" /></div>
+                    <LabelledField label={t('admin_org.org_modal_email', 'Email')}>{id => <TextField id={id} type="email" value={orgData.email} onChange={e => setOrgData(p => ({ ...p, email: e.target.value }))} className="w-full" placeholder="info@example.com" />}</LabelledField>
+                    <LabelledField label={t('admin_org.org_modal_phone', 'Phone')}>{id => <TextField id={id} type="tel" value={orgData.phone} onChange={e => setOrgData(p => ({ ...p, phone: e.target.value }))} className="w-full" placeholder="+1 555 123 4567" />}</LabelledField>
                 </div>
-                <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_website', 'Website')}</label><input type="url" value={orgData.website} onChange={e => setOrgData(p => ({ ...p, website: e.target.value }))} className={FIELD} placeholder="www.example.com" /></div>
+                <LabelledField label={t('admin_org.org_modal_website', 'Website')}>{id => <TextField id={id} type="url" value={orgData.website} onChange={e => setOrgData(p => ({ ...p, website: e.target.value }))} className="w-full" placeholder="www.example.com" />}</LabelledField>
                 <div className="grid grid-cols-2 gap-4">
-                    <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_kvk', 'Chamber of Commerce')}</label><input type="text" value={orgData.kvk} onChange={e => setOrgData(p => ({ ...p, kvk: e.target.value }))} className={FIELD} placeholder="12345678" /></div>
-                    <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.org_modal_vat', 'VAT Number')}</label><input type="text" value={orgData.vat} onChange={e => setOrgData(p => ({ ...p, vat: e.target.value }))} className={FIELD} placeholder={t('admin_org.org_modal_vat_ph', 'XX123456789')} /></div>
+                    <LabelledField label={t('admin_org.org_modal_kvk', 'Chamber of Commerce')}>{id => <TextField id={id} type="text" value={orgData.kvk} onChange={e => setOrgData(p => ({ ...p, kvk: e.target.value }))} className="w-full" placeholder="12345678" />}</LabelledField>
+                    <LabelledField label={t('admin_org.org_modal_vat', 'VAT Number')}>{id => <TextField id={id} type="text" value={orgData.vat} onChange={e => setOrgData(p => ({ ...p, vat: e.target.value }))} className="w-full" placeholder={t('admin_org.org_modal_vat_ph', 'XX123456789')} />}</LabelledField>
                 </div>
                 <div>
-                    <label className="flex items-center gap-3 cursor-pointer p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)]">
-                        <input type="checkbox" checked={orgData.allowSignup || false} onChange={e => setOrgData(p => ({ ...p, allowSignup: e.target.checked }))} className="accent-[var(--accent-primary)] w-4 h-4" />
-                        <div>
-                            <span className="text-sm font-medium block text-[var(--text-primary)]">{t('admin_org.org_modal_signup', 'Allow Public Signup')}</span>
-                            <span className="text-xs text-[var(--text-muted)]">{t('admin_org.org_modal_signup_hint', 'Users can register themselves for this organisation')}</span>
-                        </div>
+                    <label className="flex cursor-pointer items-center gap-3 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3">
+                        <Checkbox checked={orgData.allowSignup || false} onChange={e => setOrgData(p => ({ ...p, allowSignup: e.target.checked }))} />
+                        <span>
+                            <span className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('admin_org.org_modal_signup', 'Allow Public Signup')}</span>
+                            <span className={cx('block text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_org.org_modal_signup_hint', 'Users can register themselves for this organisation')}</span>
+                        </span>
                     </label>
                 </div>
                 <div>
-                    <label className="block text-sm font-medium mb-2 text-[var(--text-primary)]">{t('admin_org.org_modal_default_groups', 'Default Groups')}</label>
-                    <p className="text-xs mb-2 text-[var(--text-muted)]">{t('admin_org.org_modal_default_groups_hint', 'New users will be automatically assigned to these groups')}</p>
-                    <div className="max-h-40 overflow-auto p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)]">
+                    <span className={FIELD_LABEL}>{t('admin_org.org_modal_default_groups', 'Default Groups')}</span>
+                    <p className={cx(FIELD_HINT, 'mb-2 mt-0')}>{t('admin_org.org_modal_default_groups_hint', 'New users will be automatically assigned to these groups')}</p>
+                    <div className="max-h-40 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-2">
                         {groups.filter(g => !g.organizationId || g.organizationId === orgData.id).map(g => (
-                            <label key={g.id} className="flex items-center gap-2.5 cursor-pointer px-2 py-1.5 rounded-lg hover:bg-[var(--item-hover-bg)] transition-colors">
-                                <input type="checkbox" checked={(orgData.defaultGroups || []).includes(g.id)} onChange={e => setOrgData(prev => ({ ...prev, defaultGroups: e.target.checked ? [...(prev.defaultGroups || []), g.id] : (prev.defaultGroups || []).filter(x => x !== g.id) }))} className="accent-[var(--accent-primary)] w-4 h-4" />
-                                <div className="flex-1 min-w-0">
-                                    <span className="text-sm font-medium block text-[var(--text-primary)]">{g.name}</span>
-                                    {g.description && <span className="text-xs text-[var(--text-muted)]">{g.description}</span>}
-                                </div>
+                            <label key={g.id} className="flex cursor-pointer items-center gap-2.5 rounded-[var(--ui-radius-sm)] px-2 py-1.5 transition-colors hover:bg-[var(--ui-bg-hover)]">
+                                <Checkbox checked={(orgData.defaultGroups || []).includes(g.id)} onChange={e => setOrgData(prev => ({ ...prev, defaultGroups: e.target.checked ? [...(prev.defaultGroups || []), g.id] : (prev.defaultGroups || []).filter(x => x !== g.id) }))} />
+                                <span className="min-w-0 flex-1">
+                                    <span className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>{g.name}</span>
+                                    {g.description && <span className={cx('block text-[var(--ui-text-muted)]', TEXT_SM)}>{g.description}</span>}
+                                </span>
                             </label>
                         ))}
-                        {groups.length === 0 && <p className="text-sm px-2 py-1 text-[var(--text-muted)]">{t('admin_org.org_modal_no_groups', 'No groups available. Create groups first.')}</p>}
+                        {groups.length === 0 && <p className={cx('m-0 px-2 py-1 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_org.org_modal_no_groups', 'No groups available. Create groups first.')}</p>}
                     </div>
                 </div>
                 {/* The older per-organisation integrations list (Super Admin only), read-only. */}

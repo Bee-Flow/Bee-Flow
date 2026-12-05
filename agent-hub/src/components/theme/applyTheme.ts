@@ -70,6 +70,12 @@ export function prefersDarkScheme(view: (Window & typeof globalThis) | null = ty
     }
 }
 
+/** The mode a preset is drawn in on this device: Dark, System on a dark device, otherwise Light (the colour theme previews use it). */
+export function previewModeOf(preset: string): 'light' | 'dark' {
+    if (preset === 'dark') return 'dark';
+    return preset === 'system' && prefersDarkScheme() ? 'dark' : 'light';
+}
+
 /** The colour themes drawn over Light and Dark (src/ui/palettes.css); 'standard' is the plain look. */
 export const PALETTES = ['standard', 'honey', 'fjord', 'sage', 'plum'] as const;
 

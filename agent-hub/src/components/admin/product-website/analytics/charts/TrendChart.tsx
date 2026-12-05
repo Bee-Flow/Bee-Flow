@@ -19,6 +19,7 @@ import { fmt } from '../ui';
 import { ACCENT } from '../BarList';
 import { SeriesDot } from '@/components/admin/monitoring/shared';
 import { CHART_SERIES } from '@/components/shared/charts/chartChrome';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /** A series' own colour, else the first slot for the first series and the third (green) for the next. */
 const seriesColor = (s: { color?: string }, si: number) => s.color || (si === 0 ? ACCENT : CHART_SERIES[2]);
@@ -93,7 +94,7 @@ export default function TrendChart({
 
     if (!n || !series.some(s => s.data.some(v => v != null))) {
         return (
-            <div className="flex items-center justify-center rounded-lg border border-dashed border-[var(--border-default)] text-xs text-[var(--text-tertiary)]" style={{ height }}>
+            <div className={cx('flex items-center justify-center rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border)] text-[var(--ui-text-muted)]', TEXT_SM)} style={{ height }}>
                 {emptyText || tr('cms_site.analytics.common.no_data', 'No data')}
             </div>
         );
@@ -113,7 +114,7 @@ export default function TrendChart({
                 {refLines.map((r, i) => (
                     <g key={i}>
                         <line x1="0" x2="100" y1={scaleY(r.y)} y2={scaleY(r.y)}
-                            stroke={r.color || 'var(--border-default)'}
+                            stroke={r.color || 'var(--ui-border)'}
                             strokeWidth="0.4" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
                     </g>
                 ))}
@@ -151,7 +152,7 @@ export default function TrendChart({
 
                 {hover != null && (
                     <line x1={scaleX(hover)} x2={scaleX(hover)} y1="0" y2="100"
-                        stroke="var(--text-tertiary)" strokeWidth="0.4"
+                        stroke="var(--ui-text-subtle)" strokeWidth="0.4"
                         vectorEffect="non-scaling-stroke" />
                 )}
 
@@ -164,22 +165,22 @@ export default function TrendChart({
                 ))}
             </svg>
 
-            <div className="flex justify-between mt-1 text-[10px] text-[var(--text-tertiary)]">
+            <div className={cx('mt-1 flex justify-between gap-3 text-[var(--ui-text-muted)]', TEXT_XS)}>
                 <span>{label(0)}</span>
                 <span>{label(n - 1)}</span>
             </div>
 
             {hover != null && (
                 <div
-                    className="pointer-events-none absolute top-0 z-[2] -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-[11px] shadow-[var(--shadow-popover)]"
+                    className={cx('pointer-events-none absolute top-0 z-[2] -translate-x-1/2 whitespace-nowrap rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-2 shadow-[var(--shadow-popover)]', TEXT_XS)}
                     style={{ left: `${scaleX(hover)}%` }}
                 >
-                    <div className="text-[var(--text-tertiary)] mb-[3px]">{label(hover)}</div>
+                    <div className="mb-1 text-[var(--ui-text-muted)]">{label(hover)}</div>
                     {series.map((s, si) => (
-                        <div key={s.key || si} className="flex gap-2 items-center">
+                        <div key={s.key || si} className="flex items-center gap-2">
                             <SeriesDot square color={seriesColor(s, si)} />
-                            <span className="text-[var(--text-tertiary)]">{s.label}</span>
-                            <span className="text-[var(--text-primary)] font-semibold ml-auto">
+                            <span className="text-[var(--ui-text-muted)]">{s.label}</span>
+                            <span className="ml-auto font-medium text-[var(--ui-text)]">
                                 {s.data[hover] == null ? 'no data' : formatY(s.data[hover])}
                             </span>
                         </div>
@@ -188,15 +189,15 @@ export default function TrendChart({
             )}
 
             {series.length > 1 && (
-                <div className="flex gap-3.5 mt-1.5 flex-wrap">
+                <div className="mt-2 flex flex-wrap gap-4">
                     {series.map((s, si) => (
-                        <span key={s.key || si} className="inline-flex items-center gap-1.5 text-[11px]">
+                        <span key={s.key || si} className={cx('inline-flex items-center gap-1.5', TEXT_XS)}>
                             <span aria-hidden="true" className={`inline-block h-[3px] w-2.5 rounded-sm ${s.style === 'dashed' ? 'opacity-60' : ''}`} style={{ background: seriesColor(s, si) }} />
-                            <span className="text-[var(--text-tertiary)]">{s.label}</span>
+                            <span className="text-[var(--ui-text-muted)]">{s.label}</span>
                         </span>
                     ))}
                     {partialLast && (
-                        <span className="text-[11px] text-[var(--text-tertiary)]">
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>
                             {tr('cms_site.analytics.trend_chart.partial_legend', 'dashed = period still in progress')}
                         </span>
                     )}

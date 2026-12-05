@@ -9,7 +9,8 @@
  * from here, so the two never drift.
  */
 
-export const CHART_AXIS = { fontSize: 11, stroke: 'var(--text-tertiary)' };
+/** Axis ticks: 12 px, the smallest step of the type scale (a crowded axis shows fewer ticks, never smaller text). */
+export const CHART_AXIS = { fontSize: 12, stroke: 'var(--text-tertiary)' };
 export const CHART_GRID_STROKE = 'var(--border-subtle)';
 export const CHART_TOOLTIP_STYLE = {
     background: 'var(--bg-primary)',

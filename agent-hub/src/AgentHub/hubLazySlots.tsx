@@ -28,6 +28,9 @@ export const MeetingsPage = preloadableLazy(() => import('../pages/meeting-notes
 // same component serves it anonymously at /f/:token — being signed in does not
 // change what the form is, only that the sidebar is still there around it.
 export const PublicFormPage = lazy(() => import('../pages/PublicFormPage'));
+// The admin dashboard, in the main column with the sidebar beside it. Its own chunk: the admin registry's hooks and
+// panels never enter the hub's. Not preloaded with the places: most people never open it.
+export const AdminDashboard = lazy(() => import('../pages/AdminDashboard'));
 
 /**
  * The pages behind the sidebar's rows (and the Chats/Studio switch), loaded quietly once the app is idle, so the

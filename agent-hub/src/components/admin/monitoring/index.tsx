@@ -25,6 +25,7 @@ import { UsageReportPage } from './UsageReportPage';
 import { ConversationsTable } from './usage/ConversationsTable';
 import type { SpendExtraView } from '@/pages/settings/usage/spend/SpendTab';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 /** Change against the previous period, in percent (null where the previous period had none). */
 function usageDeltas(summary: UsageSummary | null, prevSummary: UsageSummary | null): UsageDeltas {
@@ -216,10 +217,10 @@ export default function MonitoringPanel({ activeSection = '', onNavigate: onNavi
         // h-full + overflow: in a frame of fixed height (a 'fill' page) the panel scrolls itself; in one that
         // grows with its content ('wide') the height is auto and the frame scrolls.
         return (
-            <div className="flex h-full min-h-0 flex-col gap-5 overflow-y-auto" data-testid="monitoring-page" data-page={page}>
+            <div className="flex h-full min-h-0 flex-col gap-6 overflow-y-auto" data-testid="monitoring-page" data-page={page}>
                 {/* The onboarding tours' anchor for the usage report (onboarding/tourAnchors 'usage-summary'). */}
                 <div data-tour="usage-summary" className="flex flex-wrap items-end justify-between gap-3">
-                    <p className="m-0 min-w-0 text-xs text-[var(--text-secondary)]" data-testid="monitoring-description">{frameLine}</p>
+                    <p className={cx('m-0 min-w-0 text-[var(--ui-text-muted)]', TEXT_MD)} data-testid="monitoring-description">{frameLine}</p>
                     {rangeControls}
                 </div>
                 {content}

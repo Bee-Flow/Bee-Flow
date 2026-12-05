@@ -1,17 +1,32 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ALERT_ERROR } from '@/components/mcpLibrary/ui';
-import { Card as BaseCard } from '../../monitoring/shared';
+import { Button } from '@/ui/Button';
 import { Empty } from '../../monitoring/shared/SvgAreaChart';
+import { HEADING } from './text';
 import type { AsyncCardProps, CardProps, ErrorNoteProps, SkeletonProps } from './ui.types';
 
 /**
- * Card: the monitor's card (the shared DashCard). The icon prop is accepted
- * for the callers' sake and not drawn: the Studio card carries a title, not
- * a tinted glyph.
+ * Card: a titled block of the dashboard on the surface, a 1 px border and flat
+ * (no drop); its title is a 16 px heading (an h3 under the section's h2). The
+ * icon prop is accepted for the callers' sake and not drawn: the card carries
+ * a title, not a tinted glyph.
  */
 export function Card({ title, children, action }: CardProps) {
-    return <BaseCard title={title} action={action}>{children}</BaseCard>;
+    return (
+        <section
+            aria-label={typeof title === 'string' ? title : undefined}
+            className="flex min-w-0 flex-col gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4"
+        >
+            {(title || action) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    {title && <h3 className={`${HEADING} min-w-0 flex-1 truncate`}>{title}</h3>}
+                    {action && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>}
+                </div>
+            )}
+            {children}
+        </section>
+    );
 }
 
 /**
@@ -24,18 +39,20 @@ export function Card({ title, children, action }: CardProps) {
 export function ErrorNote({ message, onRetry, compact = false }: ErrorNoteProps) {
     const { t } = useTranslation();
     return (
-        <div role="alert" className={`${ALERT_ERROR} ${compact ? '' : 'px-3.5 py-2.5'}`}>
-            <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="flex-1 break-words">{message}</span>
+        <div role="alert" className={`${ALERT_ERROR} ${compact ? '' : 'px-4 py-3'}`}>
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1 self-center break-words">{message}</span>
             {onRetry && (
-                <button
-                    type="button"
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={RefreshCw}
                     onClick={onRetry}
                     title={t('cms_site.analytics.common.retry', 'Retry')}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[color-mix(in_srgb,var(--error)_40%,transparent)] px-2 py-0.5 text-[11px] font-semibold hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"
+                    className="shrink-0 text-[var(--ui-danger)]"
                 >
-                    <RefreshCw className="h-3 w-3" aria-hidden="true" /> {t('cms_site.analytics.common.retry', 'Retry')}
-                </button>
+                    {t('cms_site.analytics.common.retry', 'Retry')}
+                </Button>
             )}
         </div>
     );
@@ -43,7 +60,7 @@ export function ErrorNote({ message, onRetry, compact = false }: ErrorNoteProps)
 
 /** A pulsing placeholder of the given height (the height is the layout's, hence inline). */
 export function Skeleton({ height = 80 }: SkeletonProps) {
-    return <div aria-hidden="true" className="animate-pulse rounded-xl bg-[var(--bg-secondary)]" style={{ height }} />;
+    return <div aria-hidden="true" className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] motion-safe:animate-pulse" style={{ height }} />;
 }
 
 /**

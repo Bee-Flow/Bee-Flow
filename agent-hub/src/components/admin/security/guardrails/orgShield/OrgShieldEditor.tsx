@@ -19,7 +19,10 @@ import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import { useUrlQueryParam } from '@/hooks/useUrlTab';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import { toast } from '@/components/shared/Toast';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
+import { Select } from '@/ui/fields';
 import { ShieldOrg, GuardStatus } from './useShieldEnvironment';
 import { navigate } from '@/router/history';
 import { newTabAddress } from '@/router/inAppLinks';
@@ -159,7 +162,7 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
     };
 
     if (loading) {
-        return <div className="text-sm p-4 text-[var(--text-muted)]">{t('admin.shield_loading')}</div>;
+        return <div className={cx('p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin.shield_loading')}</div>;
     }
 
     // The path strip, each step carrying its own read-out (orgShieldStrip.ts).
@@ -205,16 +208,16 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
             {/* The empty state must not paint over a PINNED org: when the caller
                 supplies an id we never fetch the org list, so it stays empty. */}
             {noOrgs ? (
-                <div className="p-8 m-6 rounded-xl border text-center bg-[var(--bg-secondary)] border-[var(--border-default)]">
-                    <Building2 className="w-8 h-8 mx-auto mb-3 text-[var(--text-muted)]" aria-hidden="true" />
-                    <p className="text-sm text-[var(--text-muted)]">
-                        {t('admin.shield_no_orgs', 'No organisations found. Create one under Whole server > Organisations first.')}
-                    </p>
+                <div className="m-6">
+                    <EmptyState
+                        icon={Building2}
+                        message={t('admin.shield_no_orgs', 'No organisations found. Create one under Admin → Organisations first.')}
+                    />
                 </div>
             ) : loadError ? (
                 <ShieldLoadError status={loadError.status} t={t} />
             ) : shieldLoading ? (
-                <div className="text-sm text-[var(--text-muted)] py-8 text-center">{t('admin.shield_loading')}</div>
+                <div className={cx('py-8 text-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin.shield_loading')}</div>
             ) : (
                 <>
                     {message?.type === 'warning' && (
@@ -286,16 +289,15 @@ function OrgShieldEditorShieldHeader({ orgList, selectedOrgId, guardStatus, guar
         {orgList.length > 1 && allowOrgPicker && !orgId && (
             <>
                 <label htmlFor="org-shield-org" className="sr-only">{t('admin.shield_org_label')}</label>
-                <select
+                <Select
                     id="org-shield-org"
                     value={selectedOrgId}
                     onChange={e => selectOrg(e.target.value)}
-                    className="h-[30px] px-2.5 rounded-[9px] text-xs border border-[var(--border-default)] text-[var(--text-primary)] bg-[var(--bg-card)]"
                 >
                     {orgList.map(org => (
                         <option key={org.id} value={org.id}>{org.name}</option>
                     ))}
-                </select>
+                </Select>
             </>
         )}
         {/* Opens IN the app. It used to be a link to docs.beeflow.nl,

@@ -16,8 +16,8 @@ test('an upstream response body never reaches the note, the status does', () => 
 });
 
 test('a message meant for the user passes through', () => {
-    assert.strictEqual(failureSummary(new Error('Mistral API key not configured. Go to Admin → AI Config → API Keys.')),
-        'Transcription failed: Mistral API key not configured. Go to Admin → AI Config → API Keys.');
+    assert.strictEqual(failureSummary(new Error('Mistral API key not configured. Go to Admin → AI configuration → Providers.')),
+        'Transcription failed: Mistral API key not configured. Go to Admin → AI configuration → Providers.');
     assert.strictEqual(failureReason(new Error('Transcription returned no segments.')), 'Transcription returned no segments.');
 });
 

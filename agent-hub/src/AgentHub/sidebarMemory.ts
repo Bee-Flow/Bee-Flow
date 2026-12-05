@@ -29,13 +29,11 @@ export function rememberSidebarOpen(userId: string | null | undefined, open: boo
 
 /**
  * The hub's sidebar state: open on every width that has a rail (768 px and
- * up) unless the person collapsed it last time or a preview asks for it
- * collapsed; phones start closed. Only an explicit toggle is remembered, not
+ * up) unless the person collapsed it last time; phones start closed. Only an explicit toggle is remembered, not
  * the automatic collapse while Studio or a project rail is on screen.
  */
-export function useRememberedSidebar(userId: string | null | undefined, previewCollapsed: boolean) {
-    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && !previewCollapsed
-        && rememberedSidebarOpen(userId, true));
+export function useRememberedSidebar(userId: string | null | undefined) {
+    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && rememberedSidebarOpen(userId, true));
     const toggleSidebar = useCallback(() => {
         setSidebarOpen((open) => {
             if (window.innerWidth >= 768) rememberSidebarOpen(userId, !open);

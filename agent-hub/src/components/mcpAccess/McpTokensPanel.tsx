@@ -4,12 +4,16 @@ import { useMcpTokensQuery, useRevokeMcpToken, useSetMcpTokenEnabled } from '../
 import type { McpEligibility, McpTokenRecord } from '../../api/queries/mcpAccess';
 import { useTranslation } from '../../hooks/useTranslation';
 import toast from '../shared/Toast';
-import Toggle from '../shared/Toggle';
 import useConfirm from '../shared/useConfirm';
-import { ALERT_ERROR, ALERT_INFO, ALERT_WARNING, CHIP, CHIP_ERROR, CHIP_WARNING, DANGER_BTN, HINT, PRIMARY_BTN, SECONDARY_BTN } from '../mcpLibrary/ui';
+import { ALERT_INFO, CHIP, CHIP_ERROR, CHIP_WARNING, HINT } from '../mcpLibrary/ui';
 import McpTokenCreateModal from './McpTokenCreateModal';
 import { MCP_SERVERS } from './mcpAccessLib';
 import { useServerName } from './serverNames';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { Switch } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString();
 
@@ -41,20 +45,20 @@ function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProp
     return (
         <li className={`flex flex-col gap-2 px-4 py-3 ${revoked || expired || off ? 'opacity-70' : ''}`}>
             <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13px] font-medium text-[var(--text-primary)] break-all">{token.name}</span>
+                <span className={cx('break-all font-medium text-[var(--ui-text)]', TEXT_MD)}>{token.name}</span>
                 {revoked && <span className={CHIP_ERROR}>{t('mcp_access.tokens.revoked', 'Revoked')}</span>}
                 {off && <span className={CHIP}>{t('mcp_access.tokens.disabled', 'Switched off')}</span>}
                 {expired && <span className={CHIP_WARNING}>{t('mcp_access.tokens.expired', 'Expired')}</span>}
                 <div className="flex-1" />
                 {!revoked && (
-                    <Toggle size="sm" checked={!off} onChange={on => onToggle(token, on)}
-                        ariaLabel={t('mcp_access.tokens.switch_named', 'Token {name} on or off', { name: token.name })} />
+                    <Switch checked={!off} onChange={on => onToggle(token, on)}
+                        label={t('mcp_access.tokens.switch_named', 'Token {name} on or off', { name: token.name })} />
                 )}
                 {!revoked && (
-                    <button type="button" className={DANGER_BTN} disabled={busy} onClick={() => onRevoke(token)}
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRevoke(token)}
                         aria-label={t('mcp_access.tokens.revoke_named', 'Revoke {name}', { name: token.name })}>
                         {t('mcp_access.tokens.revoke', 'Revoke')}
-                    </button>
+                    </Button>
                 )}
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -71,7 +75,7 @@ function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProp
                 {granted.length === 0 && <span className={CHIP}>{t('mcp_access.tokens.no_servers', 'No servers')}</span>}
             </div>
             {lost.map(s => (
-                <p key={s.id} className="m-0 text-[11.5px] text-[var(--warning-ink)]">
+                <p key={s.id} className={cx('m-0 text-[var(--warning-ink)]', TEXT_SM)}>
                     {t('mcp_access.tokens.lost_access', 'You no longer have access to {server}, so this token cannot use it.', { server: serverName(s.id) })}
                 </p>
             ))}
@@ -103,9 +107,7 @@ function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProp
 function PolicyNotice() {
     const { t } = useTranslation();
     return (
-        <div className={ALERT_WARNING} role="note">
-            <span>{t('mcp_access.tokens.policy_blocked', 'Your organisation does not allow you to use MCP, so you cannot create tokens.')}</span>
-        </div>
+        <Banner tone="warning" message={t('mcp_access.tokens.policy_blocked', 'Your organisation does not allow you to use MCP, so you cannot create tokens.')} />
     );
 }
 
@@ -145,19 +147,18 @@ export default function McpTokensPanel() {
     const policyBlocked = eligibility?.policy.allowed === false;
 
     return (
-        <section aria-labelledby="mcp-tokens-title" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 flex flex-col gap-4">
+        <section aria-labelledby="mcp-tokens-title" className="flex flex-col gap-4">
             <div className="flex items-start gap-3">
-                <KeyRound className="w-5 h-5 mt-0.5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+                <KeyRound className="mt-0.5 size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                    <h3 id="mcp-tokens-title" className="m-0 text-sm font-semibold text-[var(--text-primary)]">{t('mcp_access.tokens.title', 'MCP tokens')}</h3>
-                    <p className="m-0 mt-1 text-xs text-[var(--text-secondary)]">
+                    <h3 id="mcp-tokens-title" className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_access.tokens.title', 'MCP tokens')}</h3>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('mcp_access.tokens.intro', 'Give each MCP client, such as a desktop assistant, a code editor or a command-line agent, its own token, limited to the servers and tools you choose. Each token can be revoked on its own.')}
                     </p>
                 </div>
-                <button type="button" className={PRIMARY_BTN} disabled={policyBlocked} onClick={() => setCreating(true)}>
-                    <Plus size={13} aria-hidden="true" />
+                <Button variant="primary" icon={Plus} disabled={policyBlocked} onClick={() => setCreating(true)}>
                     {t('mcp_access.tokens.create', 'Create token')}
-                </button>
+                </Button>
             </div>
 
             {policyBlocked && <PolicyNotice />}
@@ -173,30 +174,31 @@ export default function McpTokensPanel() {
             )}
 
             {query.isPending && (
-                <div role="status" className="flex items-center gap-2 text-[12px] text-[var(--text-tertiary)]">
-                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                <div role="status" className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                     {t('mcp_access.tokens.loading', 'Loading your MCP tokens…')}
                 </div>
             )}
 
             {query.isError && (
-                <div role="alert" className={ALERT_ERROR}>
-                    <span className="flex-1">{query.error.message}</span>
-                    <button type="button" className={SECONDARY_BTN} onClick={() => query.refetch()}>{t('mcp_access.tokens.retry', 'Try again')}</button>
-                </div>
+                <Banner
+                    tone="danger"
+                    message={query.error.message}
+                    action={<Button variant="secondary" size="sm" onClick={() => query.refetch()}>{t('mcp_access.tokens.retry', 'Try again')}</Button>}
+                />
             )}
 
             {query.isSuccess && tokens.length === 0 && (
-                <p className="m-0 text-[12px] text-[var(--text-tertiary)]">{t('mcp_access.tokens.empty', 'You have no MCP tokens yet.')}</p>
+                <EmptyState icon={KeyRound} message={t('mcp_access.tokens.empty', 'You have no MCP tokens yet.')} />
             )}
 
             {tokens.length > 0 && (
-                <ul className="m-0 p-0 list-none rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] divide-y divide-[var(--border-subtle)]">
+                <ul className="m-0 list-none divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0">
                     {tokens.map(tok => <TokenRow key={tok.id} token={tok} onRevoke={onRevoke} onToggle={onToggle} busy={revoke.isPending} eligibility={eligibility} />)}
                 </ul>
             )}
 
-            {revoke.isError && <div role="alert" className={ALERT_ERROR}>{revoke.error.message}</div>}
+            {revoke.isError && <Banner tone="danger" message={revoke.error.message} />}
 
             {creating && <McpTokenCreateModal onClose={() => setCreating(false)} />}
             {confirmDialog}

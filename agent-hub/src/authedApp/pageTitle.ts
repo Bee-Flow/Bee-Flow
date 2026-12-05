@@ -51,8 +51,11 @@ const PAGES: Readonly<Record<string, Label>> = {
     search: (t) => t('page_shell.title.search', 'Search'),
 };
 
-/** Pages that set the title themselves (a running app names itself), or null for any other. */
-const OWN_TITLE = new Set(['appRun', 'formView']);
+/**
+ * Pages that set the title themselves: a running app names itself, the admin dashboard names the page on screen
+ * (useAdminPageTitle), which only its lazy chunk knows.
+ */
+const OWN_TITLE = new Set(['appRun', 'formView', 'admin']);
 
 /** What the tab says, or null for a page that names itself. */
 export function pageTitle(input: PageTitleInput, t: TranslateFn): string | null {
@@ -92,6 +95,18 @@ export function usePageTitle(input: PageTitleInput, t: TranslateFn): void {
     useEffect(() => {
         if (title !== null) document.title = title;
     }, [title]);
+}
+
+/** The admin dashboard's title: the page on screen ("People - Admin dashboard - Bee Flow"), or the dashboard on its overview. */
+export function adminPageTitle(pageName: string | null, t: TranslateFn): string {
+    const dashboard = PAGES.admin(t);
+    return pageName ? `${pageName} - ${dashboard} - ${PRODUCT}` : `${dashboard} - ${PRODUCT}`;
+}
+
+/** Keeps document.title on the admin page on screen (the hub leaves the admin pages to it, OWN_TITLE). */
+export function useAdminPageTitle(pageName: string | null, t: TranslateFn): void {
+    const title = adminPageTitle(pageName, t);
+    useEffect(() => { document.title = title; }, [title]);
 }
 
 /** What the hub knows when it names the tab: the page, the open chat by id among the chats, the open project by id. */

@@ -3,9 +3,10 @@
 // capabilities granted to it (said as "{n} granted" to a screen reader and
 // on hover, so it never reads as a member count). The current scope carries aria-current.
 
-import { Search, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { EYEBROW } from '@/components/shared/adminUi';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { SearchField } from '@/ui/fields';
 
 interface ScopeButtonProps {
     label: string;
@@ -18,19 +19,24 @@ function ScopeButton({ label, count, active, onSelect }: ScopeButtonProps) {
     const { t } = useTranslation();
     // The number is of features and integrations granted, not of people: it says so.
     const countLabel = t('admin_platform.access_granted_count', '{count} granted', { count });
+    // A menu row of the dialect (selected = a fill, nothing else): stays a button, with aria-current.
     return (
         <button
             type="button"
             onClick={onSelect}
             aria-current={active ? 'true' : undefined}
-            className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors ${active
-                ? 'bg-[var(--item-active-bg)] font-medium text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)]'}`}
+            className={cx(
+                'flex min-h-[34px] w-full items-center gap-2.5 rounded-[var(--ui-radius-md)] px-3 py-1.5 text-left transition-colors',
+                active
+                    ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]'
+                    : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]',
+                TEXT_MD, FOCUS_RING,
+            )}
         >
-            <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
+            <Users className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
             {count > 0 ? (
-                <span className="shrink-0 rounded-full bg-[var(--bg-secondary)] px-1.5 py-0.5 text-[11px] text-[var(--text-tertiary)]" title={countLabel} data-testid="grant-count">
+                <span className={cx('shrink-0 whitespace-nowrap rounded-full bg-[var(--ui-bg-subtle)] px-1.5 py-0.5 text-[var(--ui-text-muted)]', TEXT_XS)} title={countLabel} data-testid="grant-count">
                     {countLabel}
                 </span>
             ) : null}
@@ -52,25 +58,22 @@ interface GrantScopeListProps {
 export default function GrantScopeList({ everyoneId, scope, onSelect, groups, filteredGroups, query, onQuery, grantCount }: GrantScopeListProps) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-col gap-0.5 md:w-56 md:shrink-0">
+        <div className="flex flex-col gap-0.5 md:w-60 md:shrink-0">
             <ScopeButton label={t('admin_org.access_matrix_all_members', 'All members')} count={grantCount(everyoneId)} active={scope === everyoneId} onSelect={() => onSelect(everyoneId)} />
-            <p className={`${EYEBROW} px-3 pb-1 pt-3`}>
+            <p className={cx('m-0 px-3 pb-1 pt-3 font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>
                 {t('admin_org.access_matrix_groups', 'Groups')} <span className="font-normal">({groups.length})</span>
             </p>
             {groups.length > 6 ? (
-                <div className="relative mb-1">
-                    <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />
-                    <input
-                        value={query}
-                        onChange={e => onQuery(e.target.value)}
-                        placeholder={t('admin_org.access_matrix_search_groups', 'Search groups…')}
-                        className="w-full rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] py-1.5 pl-8 pr-2 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-primary)]"
-                    />
-                </div>
+                <SearchField
+                    value={query}
+                    onChange={onQuery}
+                    label={t('admin_org.access_matrix_search_groups', 'Search groups…')}
+                    wrapperClassName="mb-1"
+                />
             ) : null}
             {groups.length === 0 ? (
-                <p className="m-0 px-3 py-2 text-xs text-[var(--text-tertiary)]">
-                    {t('admin_org.access_matrix_no_groups_a', 'No groups yet. Create groups under')} <strong>{t('admin_org.access_matrix_users_groups', 'Users & Groups')}</strong> {t('admin_org.access_matrix_no_groups_b', 'to grant capabilities per team.')}
+                <p className={cx('m-0 px-3 py-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    {t('admin_org.access_matrix_no_groups_a', 'No groups yet. Create groups under')} <strong>{t('admin_org.access_matrix_users_groups', 'Admin → People → Groups')}</strong> {t('admin_org.access_matrix_no_groups_b', 'to grant capabilities per team.')}
                 </p>
             ) : (
                 <div className="flex flex-col gap-0.5 md:max-h-[460px] md:overflow-y-auto">
@@ -78,7 +81,7 @@ export default function GrantScopeList({ everyoneId, scope, onSelect, groups, fi
                         <ScopeButton key={g.id} label={g.name} count={grantCount(g.id)} active={scope === g.id} onSelect={() => onSelect(g.id)} />
                     ))}
                     {filteredGroups.length === 0
-                        ? <p className="m-0 px-3 py-2 text-xs text-[var(--text-tertiary)]">{t('admin_org.access_matrix_no_groups_match', 'No groups match “{query}”.', { query })}</p>
+                        ? <p className={cx('m-0 px-3 py-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_org.access_matrix_no_groups_match', 'No groups match “{query}”.', { query })}</p>
                         : null}
                 </div>
             )}

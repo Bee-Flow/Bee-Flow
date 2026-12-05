@@ -44,11 +44,11 @@ module.exports = {
 
     'compliance.checks.iso_access_control.title': 'Access control centrally defined',
     'compliance.checks.iso_access_control.desc': 'Every API route must map to a declared access rule. Bee Flow keeps a machine-readable route registry plus role definitions, and a drift test verifies the declarations against the real route gates.',
-    'compliance.checks.iso_access_control.fix': 'Restore the access registry, its drift test and the role definitions shipped with the server, then review who holds admin roles under Admin dashboard → Workspace → People.',
+    'compliance.checks.iso_access_control.fix': 'Restore the access registry, its drift test and the role definitions shipped with the server, then review who holds admin roles under Admin → People.',
 
     'compliance.checks.iso_secure_auth.title': 'Secure sign-in protections',
     'compliance.checks.iso_secure_auth.desc': 'Sign-in must resist guessing and stale sessions: repeated failed unlocks trigger escalating lockouts, every request re-checks that the account still exists, and SSO keeps identities centrally managed.',
-    'compliance.checks.iso_secure_auth.fix': 'Enable a single sign-on provider (Google, Microsoft or Nextcloud) under Admin dashboard → Whole server → Sign-in & SSO, and keep the built-in lockout, session and password-policy modules unmodified.',
+    'compliance.checks.iso_secure_auth.fix': 'Enable a single sign-on provider (Google, Microsoft or Nextcloud) under Admin → Sign-in & SSO, and keep the built-in lockout, session and password-policy modules unmodified.',
 
     'compliance.checks.iso_cryptography.title': 'Strong encryption in use',
     'compliance.checks.iso_cryptography.desc': 'User data is protected with envelope encryption: AES-256-GCM for content and Argon2id for key derivation, so the server never holds a usable copy of a user\'s keys.',
@@ -56,7 +56,7 @@ module.exports = {
 
     'compliance.checks.iso_logging.title': 'Security event logging live',
     'compliance.checks.iso_logging.desc': 'A.8.15/8.16: the sign-in, integration-activity and guardrail ledgers must keep receiving events — security-relevant actions can only be monitored if they are actually recorded, and A.8.15 names successful and rejected access attempts first.',
-    'compliance.checks.iso_logging.fix': 'Open Admin dashboard → Workspace → Usage & monitoring → Activity and confirm new events keep appearing. If the ledgers stay empty while people are working, check that the Privacy Shield and integration logging are switched on. Sign-ins are recorded automatically; an empty sign-in ledger on a workspace people are using means the authentication events are not reaching the database.',
+    'compliance.checks.iso_logging.fix': 'Open Admin → Usage & monitoring → Activity and confirm new events keep appearing. If the ledgers stay empty while people are working, check that the Privacy Shield and integration logging are switched on. Sign-ins are recorded automatically; an empty sign-in ledger on a workspace people are using means the authentication events are not reaching the database.',
 
     'compliance.checks.iso_deletion.title': 'Data deletion enforced',
     'compliance.checks.iso_deletion.desc': 'A.8.10: data past its retention window must actually disappear — the retention job runs daily and erasure requests are completed within their deadline.',
@@ -64,7 +64,7 @@ module.exports = {
 
     'compliance.checks.iso_dlp.title': 'Data masking & leak prevention',
     'compliance.checks.iso_dlp.desc': 'A.8.11/8.12: PII masking and outbound guardrails keep sensitive data from reaching external models — and the guardrail log should show them firing on real traffic.',
-    'compliance.checks.iso_dlp.fix': 'Open Admin dashboard → Whole server → Guardrail library and enable both regex collections and PII detection. Once traffic flows, confirm guardrail events (redactions/blocks) appear in the log.',
+    'compliance.checks.iso_dlp.fix': 'Open Admin → Guardrail library and enable both regex collections and PII detection. Once traffic flows, confirm guardrail events (redactions/blocks) appear in the log.',
 
     'compliance.checks.iso_incident_mgmt.title': 'Security incident management',
     'compliance.checks.iso_incident_mgmt.desc': 'A live incident register demonstrates that the incident process works: events are recorded, assessed and resolved before their notification deadline, with recipients ready to be alerted.',
@@ -906,7 +906,7 @@ module.exports = {
     // Check titles / descriptions / fixes
     'compliance.checks.gdpr_art32_ear.title': 'Encryption at rest',
     'compliance.checks.gdpr_art32_ear.desc': 'GDPR Art. 32 requires appropriate technical measures. Bee-Flow encrypts message bodies at rest with AES-256-GCM envelope encryption when the organisation’s encryption level is Managed or Zero-knowledge, using key material from MASTER_ENCRYPTION_KEY and SESSION_SECRET. New organisations start on Managed, unless the server administrator set another default. An organisation still on Off stores message bodies in plaintext.',
-    'compliance.checks.gdpr_art32_ear.fix': 'Set the MASTER_ENCRYPTION_KEY and SESSION_SECRET environment variables on your server and restart. Then choose the Managed or Zero-knowledge encryption level in the organisation’s admin settings, under Encryption.',
+    'compliance.checks.gdpr_art32_ear.fix': 'Set the MASTER_ENCRYPTION_KEY and SESSION_SECRET environment variables on your server and restart. Then choose the Managed or Zero-knowledge encryption level in Admin → Security → Encryption.',
 
     'compliance.checks.gdpr_art32_eit.title': 'Encryption in transit (TLS)',
     'compliance.checks.gdpr_art32_eit.desc': 'All data between users and Bee-Flow must travel over TLS (HTTPS).',
@@ -914,7 +914,7 @@ module.exports = {
 
     'compliance.checks.gdpr_art32_dlp.title': 'Data Loss Prevention active',
     'compliance.checks.gdpr_art32_dlp.desc': 'PII detection, regex guardrails and content moderation reduce the risk that sensitive data leaks to external models.',
-    'compliance.checks.gdpr_art32_dlp.fix': 'Open Admin dashboard → Whole server → Guardrail library and turn on regex collections, PII detection and moderation.',
+    'compliance.checks.gdpr_art32_dlp.fix': 'Open Admin → Guardrail library and turn on regex collections, PII detection and moderation.',
 
     'compliance.checks.gdpr_art32_log.title': 'Access / guardrail logging',
     'compliance.checks.gdpr_art32_log.desc': 'GDPR Art. 32 expects ongoing monitoring. The guardrail_events log shows what was blocked, redacted or allowed.',
@@ -944,7 +944,7 @@ module.exports = {
     'compliance.checks.aia_art13.title': 'Transparency: agent described',
     // Art. 13 is a high-risk duty towards deployers (Annex III from 2 Dec 2027); AI disclosure is Art. 50(1)
     'compliance.checks.aia_art13.desc': "Art. 13 (high-risk AI systems; Annex III from 2 Dec 2027): the instructions for use must let deployers understand the system's provider, intended purpose, capabilities and limitations. For other agents a clear description is good practice; telling people they are talking to an AI is Art. 50(1).",
-    'compliance.checks.aia_art13.fix': 'Fill in a meaningful description (30+ characters) for each agent under Admin dashboard → AI & agents → Agents.',
+    'compliance.checks.aia_art13.fix': 'Fill in a meaningful description (30+ characters) for each agent under Studio → Agents.',
 
     'compliance.checks.gdpr_art5_1_e.title': 'Storage limitation enforced',
     'compliance.checks.gdpr_art5_1_e.desc': 'Art. 5(1)(e) — personal data may only be kept as long as needed. A retention window plus an active cleanup job proves data is not kept forever.',
@@ -980,7 +980,7 @@ module.exports = {
 
     'compliance.checks.gdpr_art32_eff.title': 'DLP effectiveness',
     'compliance.checks.gdpr_art32_eff.desc': "Art. 32(1)(d) requires regularly testing that security measures actually work. DLP that is switched on but never produces a single guardrail event under real traffic is usually not in the request path.",
-    'compliance.checks.gdpr_art32_eff.fix': "Open Admin dashboard → Security & access → Privacy Shield and verify the shield's scope and services; send a test message containing dummy PII and confirm an event is logged.",
+    'compliance.checks.gdpr_art32_eff.fix': "Open Admin → Privacy Shield and verify the shield's scope and services; send a test message containing dummy PII and confirm an event is logged.",
 
     'compliance.checks.aia_art4.title': 'AI literacy programme',
     'compliance.checks.aia_art4.desc': 'EU AI Act Art. 4 (in force since Feb 2025, amended in July 2026): providers and deployers take measures that support the AI literacy of staff operating AI systems, such as training or guidelines. No specific level has to be guaranteed, but the measures must be demonstrable.',

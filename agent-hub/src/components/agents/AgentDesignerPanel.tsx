@@ -15,7 +15,9 @@ import { apiRequest } from '@/api/typedRequest';
 import { panelFormFromAgent } from './agentDesignerPanelForm';
 import { panelConfigForSave } from './agentDesignerPanelSave';
 import { storedConfig } from './AgentDesigner/storedFlag';
-import { QUIET_BTN } from '@/components/shared/adminUi';
+import { PencilLine, X } from 'lucide-react';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /** GET /agents/:id answers with the published copy of a published agent unless asked for the editor's draft. */
 const DRAFT = { draft: '1' } as const;
@@ -262,7 +264,7 @@ const AgentDesignerPanel = ({
     };
 
     return (
-        <div className="flex flex-col h-full bg-[var(--bg-primary)]" data-testid="agent-designer-panel">
+        <div className="flex flex-col h-full bg-[var(--ui-bg-surface)]" data-testid="agent-designer-panel">
             {/* Header */}
             <AgentDesignerPanelSection2 agent={agent} t={t} formData={formData} onClose={onClose} />
 
@@ -298,31 +300,21 @@ function AgentDesignerPanelSection3({ formData, handleFieldChange, availableMode
 }
 
 function AgentDesignerPanelSection2({ agent, t, formData, onClose }: { agent: PanelAgent | null | undefined; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; formData: AgentFormData; onClose: React.MouseEventHandler<HTMLButtonElement>; }) {
-    return <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]">
-        <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent-primary)]">
-                <svg className="w-4 h-4 text-[var(--accent-primary-fg)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-            </div>
-            <div>
-                <h2 className="text-base font-semibold text-[var(--text-primary)]">
+    return <div className="flex items-center justify-between gap-3 border-b border-[var(--ui-border)] px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]">
+                <PencilLine className="size-4" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+                <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                     {agent ? t('agent.edit_agent') : t('agent.create_agent')}
                 </h2>
-                <p className="text-xs text-[var(--text-muted)]">
+                <p className={cx('m-0 truncate text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {formData.name || t('agent.new_agent')}
                 </p>
             </div>
         </div>
-        <button
-            onClick={onClose}
-            className={QUIET_BTN}
-            title={t('agent.back_to_chat')}
-        >
-            <svg className="w-5 h-5 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-        </button>
+        <IconButton icon={X} onClick={onClose} label={t('agent.back_to_chat')} />
     </div>;
 }
 

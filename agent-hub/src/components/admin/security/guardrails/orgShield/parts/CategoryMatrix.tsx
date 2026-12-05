@@ -2,6 +2,8 @@ import { Lock, TriangleAlert } from 'lucide-react';
 import { useId, useMemo } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { MatrixColumn, MatrixExceptions, MatrixKind, MatrixToolPolicy } from './categoryMatrixModel';
 import { columnCounts, groupsOf, halfOpen, selectionOf } from './categoryMatrixModel';
 import MatrixGroup from './MatrixGroup';
@@ -48,19 +50,16 @@ interface CategoryMatrixProps {
     t: TranslateFn;
 }
 
-const BULK = 'h-full px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 disabled:hover:bg-transparent';
-
 /** "All" / "None" for the look-for column, where the design has its search box. */
 function BulkButtons({ onSet, readOnly, t }: { onSet: (on: boolean) => void; readOnly: boolean; t: TranslateFn }) {
     return (
-        <div className="inline-flex items-stretch h-[30px] rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] overflow-hidden shrink-0">
-            <button type="button" disabled={readOnly} onClick={() => onSet(true)} className={BULK}>
+        <div className="inline-flex items-center gap-1 shrink-0">
+            <Button size="sm" disabled={readOnly} onClick={() => onSet(true)}>
                 {t('common.all', 'All')}
-            </button>
-            <span aria-hidden="true" className="w-px bg-[var(--border-default)]" />
-            <button type="button" disabled={readOnly} onClick={() => onSet(false)} className={BULK}>
+            </Button>
+            <Button size="sm" disabled={readOnly} onClick={() => onSet(false)}>
                 {t('common.none', 'None')}
-            </button>
+            </Button>
         </div>
     );
 }
@@ -68,15 +67,15 @@ function BulkButtons({ onSet, readOnly, t }: { onSet: (on: boolean) => void; rea
 /** The finding one table makes visible: looked for, but no tool holds it back. */
 function HalfOpenStrip({ kinds, t }: { kinds: MatrixKind[]; t: TranslateFn }) {
     return (
-        <div className="flex gap-2.5 items-start px-[18px] py-3 border-t border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)]">
-            <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--warning-ink)]" aria-hidden="true" />
-            <p className="text-xs leading-[17px] m-0 text-[var(--text-secondary)]">
-                <strong className="font-semibold text-[var(--text-primary)]">
+        <div className="flex gap-2.5 items-start px-4 py-3 border-t border-[var(--ui-border)] bg-[var(--ui-warning-soft)]">
+            <TriangleAlert className="size-4 shrink-0 mt-0.5 text-[var(--warning-ink)]" aria-hidden="true" />
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <strong className="font-semibold text-[var(--ui-text)]">
                     {t('admin.shield_matrix_half_open_title', '{n} kinds are only half protected:', { n: kinds.length })}
                 </strong>{' '}
                 {t('admin.shield_matrix_half_open_desc',
                     'you look for them, but no tool holds them back — so a connected app may still carry them out of your organisation.')}{' '}
-                <span className="text-[var(--text-tertiary)]">
+                <span className="text-[var(--ui-text-subtle)]">
                     {kinds.slice(0, 4).map(c => c.label).join(' · ')}
                     {kinds.length > 4 ? ' …' : ''}
                 </span>
@@ -101,12 +100,12 @@ function CategoryMatrix({
     };
 
     return (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-[var(--shadow-sm)] overflow-hidden">
-            <div className="flex items-center gap-2.5 flex-wrap px-[18px] py-3.5">
-                <h4 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+        <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] overflow-hidden">
+            <div className="flex items-center gap-2.5 flex-wrap px-4 py-3">
+                <h4 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('admin.shield_pii_categories', 'Kinds of personal data')}
                 </h4>
-                <span className="text-xs text-[var(--text-tertiary)]">
+                <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>
                     {t('shield_look.matrix_hint', '{n} kinds · one row each', { n: categories.length })}
                 </span>
                 <span className="flex-1" />
@@ -161,8 +160,8 @@ function CategoryMatrix({
             {/* The Enterprise story for the outside-tools column, once, at the
                 bottom, instead of 21 lock icons explaining themselves. */}
             {!canBlockExternal && (
-                <p className="flex items-start gap-2 m-0 px-[18px] py-3 border-t border-[var(--border-subtle)] text-xs leading-[17px] text-[var(--text-secondary)]">
-                    <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--text-tertiary)]" aria-hidden="true" />
+                <p className={cx('flex items-start gap-2 m-0 px-4 py-3 border-t border-[var(--ui-border)] text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <Lock className="size-3.5 shrink-0 mt-0.5 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                     <span>{t('admin.shield_tool_block_locked', 'Holding data back from outside tools is an Enterprise feature.')}</span>
                 </p>
             )}

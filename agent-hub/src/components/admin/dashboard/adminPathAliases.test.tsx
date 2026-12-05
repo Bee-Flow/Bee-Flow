@@ -7,9 +7,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_ROUTES, matchAppRoute } from '@/authedApp/appRoutes';
 import {
     ORG_SETTINGS_ADMIN_TARGETS, ORG_USERS_TAB_TO_SECURITY, SETTINGS_ORG_ADMIN_TARGETS, USAGE_REPORT_TO_MONITORING, settingsOrgAdminTarget,
 } from '@/authedApp/settingsRoutes';
@@ -18,6 +19,7 @@ import { NAV_SURFACE_GATES } from '@/components/onboarding/surfaceGates';
 import EntitlementsContext, { type EntitlementsValue } from '@/components/licensing/EntitlementsContext';
 import LicenseContext from '@/components/licensing/LicenseContext';
 import AdminDashboard from '@/pages/AdminDashboard';
+import { withAdminMenuSlot } from '@/test/adminMenuSlotKit';
 import { withQueryClient } from '@/test/queryWrapper';
 import { ADMIN_PATH_ALIASES, ORG_SECTION_ALIASES, orgSectionAlias, resolveAdminPath, type ResolvedAdminPath } from './adminPathAliases';
 import { ADMIN_TABS, type AdminTab } from './adminTabs';
@@ -53,8 +55,9 @@ const ROW_PARTS: Readonly<Record<string, readonly string[]>> = {
 function knownSections(tab: AdminTab): ((section: string, part: string) => boolean) | null {
     const partOk = (section: string, part: string) => !part || !Object.hasOwn(ROW_PARTS, `${tab.id}/${section}`) || ROW_PARTS[`${tab.id}/${section}`].includes(part);
     if (tab.railRows?.length) {
-        // A tab's rail rows (top-level or child rows) are its sections.
-        const ids = tab.railRows.map(row => row.section);
+        // A tab's rail rows (top-level or child rows) are its sections; a page's own address names its first
+        // tab by the panel's name for it too (admin/people/users, admin/roles/roles, admin/access/grants).
+        const ids = [...tab.railRows.map(row => row.section), ...(Object.hasOwn(IN_PAGE_SECTIONS, tab.id) ? IN_PAGE_SECTIONS[tab.id] : [])];
         return (section, part) => ids.includes(tab.id === 'organisation' ? orgSectionAlias(section) ?? section : section) && partOk(section, part);
     }
     if (tab.id === 'compliance') return (section) => section === DEFAULT_SECTION || resolveSection(section) !== DEFAULT_SECTION;
@@ -114,7 +117,7 @@ describe('the alias table', () => {
 
     // Changed on purpose (wave 2): the AI configuration and Users moves are real aliases now.
     it('keeps the segments after the matched key, the most specific key first', () => {
-        expect(resolveAdminPath({ seg1: 'chat', seg2: 'x' })).toEqual({ seg1: 'agents', seg2: 'chat', seg3: 'x' });
+        expect(resolveAdminPath({ seg1: 'system', seg2: 'x' })).toEqual({ seg1: 'agents', seg2: 'system', seg3: 'x' });
         expect(resolveAdminPath({ seg1: 'ai-config', seg2: 'webSearchInference' })).toEqual({ seg1: 'ai-config', seg2: 'retrieval', seg3: '' });
         expect(resolveAdminPath({ seg1: 'security', seg2: 'users', seg3: 'roles' })).toEqual({ seg1: 'roles', seg2: '', seg3: '' });
         expect(resolveAdminPath({ seg1: 'security', seg2: 'users', seg3: 'groups' })).toEqual({ seg1: 'people', seg2: 'groups', seg3: '' });
@@ -155,11 +158,34 @@ describe('the alias table', () => {
         ['organisation/ai-context', 'organisation/conversations'],
         ['organisation/meeting-templates', 'organisation/meeting-notes'],
         ['organisation/mcp/server', 'mcp-servers'],
-        ['chat', 'agents/chat'],
         ['system', 'agents/system'],
     ])('admin/%s opens admin/%s', (from, to) => {
         expect(resolveAdminPath(segmentsOf(`admin/${from}`))).toEqual(segmentsOf(`admin/${to}`));
         expect(landingProblem(`admin/${to}`)).toBeNull();
+    });
+});
+
+// The organisation's Agents page left the dashboard (its agents are built in Studio): its old addresses
+// forward to Studio → Agents in the route table, with replace, and for anyone (no admin gate on the way).
+describe('the addresses of the Agents page that left the dashboard', () => {
+    it.each([
+        '/app/admin/agents', '/app/admin/agents/', '/app/admin/agents/chat', '/app/admin/agents/chat/x',
+        '/app/admin/chat', '/app/admin/chat/x', '/admin/agents', '/admin/agents/chat', '/admin/chat',
+    ])('%s opens Studio → Agents', (address) => {
+        const route = matchAppRoute(address, '?org=acme');
+        expect(route).toMatchObject({ page: 'studio', redirect: '/app/studio/agents' });
+        expect(APP_ROUTES.find(r => r.page === route.page && r.redirect === route.redirect)?.access).toBeUndefined();
+    });
+
+    it('opens no dashboard page of its own any more: no alias leads there and no row is named so', () => {
+        expect(Object.hasOwn(ADMIN_PATH_ALIASES, 'chat')).toBe(false);
+        expect(tabById('agents')?.railRows?.map(row => row.section)).toEqual(['system']);
+    });
+
+    it.each(['/app/admin/agents/system', '/app/admin/system', '/admin/agents/system', '/app/admin/agents/system/x'])('%s stays the dashboard\'s System agents', (address) => {
+        expect(matchAppRoute(address)).toMatchObject({ page: 'admin', redirect: null });
+        expect(resolveAdminPath(segmentsOf(address)).seg1).toBe('agents');
+        expect(resolveAdminPath(segmentsOf(address)).seg2).toBe('system');
     });
 });
 
@@ -223,7 +249,7 @@ describe('a tab that exists but is not the viewer\'s', () => {
         render(withQueryClient(
             <EntitlementsContext.Provider value={entitlements}>
                 <LicenseContext.Provider value={license}>
-                    <AdminDashboard user={securityAdmin as never} onBack={vi.fn()} onNavigate={vi.fn()} adminPath={adminPath} />
+                    {withAdminMenuSlot(<AdminDashboard user={securityAdmin as never} onBack={vi.fn()} onNavigate={vi.fn()} adminPath={adminPath} />)}
                 </LicenseContext.Provider>
             </EntitlementsContext.Provider>,
         ));
@@ -233,19 +259,21 @@ describe('a tab that exists but is not the viewer\'s', () => {
         renderAt({ seg1: 'modules' });
         expect(screen.getByTestId('admin-access-denied-section')).toBeInTheDocument();
         expect(screen.queryByTestId('admin-tab-people')).not.toBeInTheDocument();
-        expect(screen.getByTestId('admin-rail')).toBeInTheDocument();
+        expect(within(screen.getByTestId('admin-rail')).getByTestId('admin-menu')).toBeInTheDocument();
     });
 
     it('an old address of a refused tab is refused too', () => {
-        renderAt({ seg1: 'chat' });
+        renderAt({ seg1: 'system' });
         expect(screen.getByTestId('admin-access-denied-section')).toBeInTheDocument();
     });
 
-    // Changed on purpose (wave 2): People (admin_security) is the first tab of this viewer in registry order now.
-    it('a name no tab has opens the first tab this viewer may open', () => {
+    // Changed on purpose (admin in the one shell): a name no tab has is read as the bare address, so a
+    // mistyped or retired address lands on the overview and not on whichever tab is first in the registry.
+    it('a name no tab has opens the overview', () => {
         renderAt({ seg1: 'no-such-tab' });
         expect(screen.queryByTestId('admin-access-denied-section')).not.toBeInTheDocument();
-        expect(screen.getByTestId('admin-tab-people')).toBeInTheDocument();
+        expect(screen.queryByTestId('admin-tab-people')).not.toBeInTheDocument();
+        expect(screen.getByTestId('admin-overview')).toBeInTheDocument();
     });
 
     it('the old bare Security address (the people list) opens People, not an empty Security pane', () => {

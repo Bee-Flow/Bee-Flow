@@ -7,6 +7,7 @@ import SupportMailboxBanner from './SupportMailboxBanner';
 import SupportThreadDetail from './SupportThreadDetail';
 import SupportThreadList from './SupportThreadList';
 import useConfirm from '../shared/useConfirm';
+import { Button } from '@/ui/Button';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useShellProps } from '@/authedApp/useShellProps';
@@ -74,7 +75,7 @@ export default function SupportInboxPanel(props: SupportInboxPanelProps) {
     const activeTotal = counter('open') + counter('ai_responding') + counter('awaiting_user') + counter('awaiting_agent');
 
     return (
-        <div className="flex h-full flex-col bg-[var(--bg-primary)]">
+        <div className="flex h-full flex-col gap-4">
             <SupportInboxHeader activeTotal={activeTotal} resolved={counter('resolved')} view={view} setView={openView} loading={loading} onRefresh={fetchThreads} />
 
             {/* A mailbox is feeding this inbox: offer a way out of it. */}
@@ -93,10 +94,10 @@ export default function SupportInboxPanel(props: SupportInboxPanelProps) {
                 </div>
             )}
             {view === 'inbox' && (
-                // The tickets beside the open one; below md one at a time, the open ticket with a way back to the list.
-                <div className="flex min-h-0 flex-1">
+                // The tickets beside the open one, in one bordered box; below md one at a time, the open ticket with a way back to the list.
+                <div className="flex min-h-0 flex-1 overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                     <aside
-                        className={`${selectedId ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col border-[var(--border-subtle)] md:w-80 md:border-r lg:w-96`}
+                        className={`${selectedId ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col border-[var(--ui-border)] md:w-80 md:border-r lg:w-96`}
                         aria-label={t('support.inbox_tickets', 'Tickets')}
                     >
                         <SupportThreadList
@@ -106,14 +107,10 @@ export default function SupportInboxPanel(props: SupportInboxPanelProps) {
                     </aside>
                     <div className={`${selectedId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col overflow-y-auto`}>
                         {selectedId && (
-                            <div className="shrink-0 border-b border-[var(--border-subtle)] px-3 py-2 md:hidden">
-                                <button
-                                    type="button"
-                                    onClick={() => openThread(null)}
-                                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                                >
-                                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> {t('support.inbox_back_to_list', 'All tickets')}
-                                </button>
+                            <div className="shrink-0 border-b border-[var(--ui-border)] px-3 py-2 md:hidden">
+                                <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => openThread(null)}>
+                                    {t('support.inbox_back_to_list', 'All tickets')}
+                                </Button>
                             </div>
                         )}
                         <div className="min-h-0 flex-1">

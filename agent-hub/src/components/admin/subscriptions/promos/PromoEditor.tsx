@@ -1,12 +1,12 @@
 import { ArrowLeft, Percent, Euro, Save } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { toast } from '@/components/shared/Toast';
 import { apiJson } from '../hooks/useApi';
 import { Banner } from '../ui/Banner';
 import ChoiceCards from '@/components/shared/ChoiceCards';
-import IconButton from '@/components/shared/IconButton';
+import { IconButton } from '@/ui/IconButton';
 import { Field, Input, Select, NumberInput } from '../ui/Input';
 import { Toggle } from '../ui/Toggle';
 
@@ -78,14 +78,14 @@ export function PromoEditor({ onBack, onCreated }: PromoEditorProps) {
     };
 
     return (
-        <div className="absolute inset-0 flex flex-col bg-[var(--bg-primary)]">
-            <header className="shrink-0 flex items-center gap-3 px-6 py-3 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]">
-                <IconButton size="sm" onClick={onBack} ariaLabel={t('admin_subscriptions.promos_back', 'Back to promo codes')}><ArrowLeft /></IconButton>
+        <div className="absolute inset-0 flex flex-col bg-[var(--ui-bg-surface)]">
+            <header className="shrink-0 flex items-center gap-3 px-6 py-3 border-b border-[var(--ui-border)]">
+                <IconButton icon={ArrowLeft} size="sm" onClick={onBack} label={t('admin_subscriptions.promos_back', 'Back to promo codes')} />
                 <div className="min-w-0">
-                    <div className="text-[11px] uppercase tracking-wider text-[var(--text-tertiary)] font-semibold">{t('admin_subscriptions.promos_new', 'New promotion code')}</div>
-                    <h1 className="text-[16px] font-bold text-[var(--text-primary)] truncate">
+                    <div className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.promos_new', 'New promotion code')}</div>
+                    <h2 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] truncate">
                         {form.code || t('admin_subscriptions.promos_untitled', 'Untitled code')}
-                    </h1>
+                    </h2>
                 </div>
             </header>
 
@@ -99,7 +99,7 @@ export function PromoEditor({ onBack, onCreated }: PromoEditorProps) {
                                 value={form.code}
                                 onChange={e => update('code', e.target.value.toUpperCase().replace(/\s+/g, ''))}
                                 placeholder={t('admin_subscriptions.promos_code_placeholder', 'e.g. LAUNCH20')}
-                                className="font-mono font-bold tracking-widest"
+                                className="font-mono font-semibold"
                                 autoFocus
                             />
                         </Field>
@@ -188,9 +188,9 @@ export function PromoEditor({ onBack, onCreated }: PromoEditorProps) {
                 </div>
             </div>
 
-            <footer className="shrink-0 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] px-6 py-3 flex items-center justify-end gap-2">
+            <footer className="shrink-0 border-t border-[var(--ui-border)] px-6 py-3 flex items-center justify-end gap-2">
                 <Button variant="ghost" onClick={onBack}>{t('admin_subscriptions.promos_cancel', 'Cancel')}</Button>
-                <Button variant="success" icon={Save} onClick={handleCreate} busy={saving}>
+                <Button variant="primary" icon={Save} onClick={handleCreate} busy={saving}>
                     {saving ? t('admin_subscriptions.promos_creating', 'Creating…') : t('admin_subscriptions.promos_create', 'Create code')}
                 </Button>
             </footer>

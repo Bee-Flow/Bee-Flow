@@ -1,4 +1,6 @@
-import { Search } from 'lucide-react';
+import { Button } from '@/ui/Button';
+import { SearchField, Select } from '@/ui/fields';
+import { TEXT_XS } from '@/ui/cx';
 import { ORG_ROLES } from '@/config/orgRoles';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ORG_NONE } from '@/hooks/useUserFilters';
@@ -15,10 +17,10 @@ import type { UserFilters, UseUserFiltersReturn } from '@/hooks/useUserFilters';
  * The `organizations` and `showVia` props are additive: pass them and the extra
  * selects appear. OrgUsersPanel is already scoped to one org, so it passes
  * neither and renders exactly the four controls it always had.
+ *
+ * Drawn with the kit: the one search box (SearchField), native selects in the
+ * kit's shape (Select), and Clear as a small ghost Button.
  */
-const selectClass =
-    'px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] ' +
-    'text-[var(--text-primary)] text-xs outline-none disabled:opacity-50';
 
 interface NamedOption {
     id: string;
@@ -55,96 +57,88 @@ export default function UserFilterBar({
 
     return (
         <div
-            className="px-5 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)]/95 backdrop-blur-sm flex flex-wrap items-center gap-2"
+            className="px-4 py-3 border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)] flex flex-wrap items-center gap-2"
             data-testid="user-filter-bar"
         >
-            <div className="relative flex-1 min-w-[200px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-muted)]" />
-                <input
-                    type="text"
-                    value={filters.search}
-                    onChange={(e) => setFilter('search', e.target.value)}
-                    placeholder={t('admin.org_search_users', 'Search by name or email…')}
-                    aria-label={t('admin.org_search_users', 'Search by name or email…')}
-                    className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-xs outline-none focus:border-[var(--accent-primary)] transition-colors"
-                />
-            </div>
+            <SearchField
+                value={filters.search}
+                onChange={(value) => setFilter('search', value)}
+                label={t('admin.org_search_users', 'Search by name or email…')}
+                wrapperClassName="flex-1 min-w-[200px]"
+            />
 
             {organizations && (
-                <select
+                <Select
                     value={filters.org}
                     onChange={(e) => setFilter('org', e.target.value)}
                     aria-label={t('admin.org_all_orgs', 'All organisations')}
-                    className={`${selectClass} max-w-[200px]`}
+                    wrapperClassName="max-w-[200px]"
                 >
                     <option value="all">{t('admin.org_all_orgs', 'All organisations')}</option>
                     {organizations.map((o) => (
                         <option key={o.id} value={o.id}>{o.name}</option>
                     ))}
                     <option value={ORG_NONE}>{t('admin.org_org_none', 'No organisation')}</option>
-                </select>
+                </Select>
             )}
 
-            <select
+            <Select
                 value={filters.role}
                 onChange={(e) => setFilter('role', e.target.value)}
                 aria-label={t('admin.org_all_roles')}
-                className={selectClass}
             >
                 <option value="all">{t('admin.org_all_roles')}</option>
                 <option value="user">{t('admin.org_role_user')}</option>
                 {ORG_ROLES.map((r) => (
                     <option key={r.id} value={r.id}>{r.name}</option>
                 ))}
-            </select>
+            </Select>
 
-            <select
+            <Select
                 value={filters.group}
                 onChange={(e) => setFilter('group', e.target.value)}
                 disabled={groups.length === 0}
                 aria-label={t('admin.org_all_groups')}
-                className={`${selectClass} max-w-[200px]`}
+                wrapperClassName="max-w-[200px]"
             >
                 <option value="all">{t('admin.org_all_groups')}</option>
                 {groups.map((g) => (
                     <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
-            </select>
+            </Select>
 
-            <select
+            <Select
                 value={filters.status}
                 onChange={(e) => setFilter('status', e.target.value)}
                 aria-label={t('admin.org_all_statuses')}
-                className={selectClass}
             >
                 <option value="all">{t('admin.org_all_statuses')}</option>
                 <option value="active">{t('admin.org_status_active')}</option>
                 <option value="pending">{t('admin.org_status_pending')}</option>
-            </select>
+            </Select>
 
             {showVia && (
-                <select
+                <Select
                     value={filters.via}
                     onChange={(e) => setFilter('via', e.target.value)}
                     aria-label={t('admin.org_all_via', 'Any membership')}
-                    className={selectClass}
                 >
                     <option value="all">{t('admin.org_all_via', 'Any membership')}</option>
                     <option value="direct">{t('admin.org_via_direct', 'Direct member')}</option>
                     <option value="group">{t('admin.org_via_group', 'Via a group')}</option>
-                </select>
+                </Select>
             )}
 
-            <span className="text-[11px] text-[var(--text-muted)] ml-auto whitespace-nowrap">
+            <span className={`ml-auto whitespace-nowrap text-[var(--ui-text-subtle)] ${TEXT_XS}`}>
                 {countLabel
                     ? countLabel(shownCount, totalCount)
                     : t('admin.org_showing_count', { count: shownCount, total: totalCount })}
             </span>
 
             {active && (
-                <button onClick={clear} className="text-[11px] text-[var(--accent-primary)] hover:underline">
+                <Button variant="ghost" size="sm" onClick={clear}>
                     {t('admin.org_clear_filters', 'Clear')}
-                </button>
+                </Button>
             )}
         </div>
     );

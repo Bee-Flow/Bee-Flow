@@ -5,7 +5,10 @@ import { clampToEfforts, getModelMeta, isClaudeAdaptiveOnly, isClaudeReasoning, 
 import TierThinkingFields from './TierThinkingFields';
 import type { CustomTier } from './tierTypes';
 import type { CustomTiersState } from './useCustomTiers';
-import { FIELD_INPUT, FieldGrid, Field } from '@/components/shared/SettingsList';
+import { FieldGrid, Field } from '@/components/shared/SettingsList';
+import { Select, TextField } from '@/ui/fields';
+import { FilterChip } from '@/ui/FilterChip';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
 interface CustomTierSettingsProps {
@@ -52,7 +55,7 @@ function CustomReasoningFields({ tier, stampedEfforts, updateCustomTier }: Pick<
     return (
         <>
             <Field label={isClaudeReasoning(tier.modelId) ? t('admin_ai_config.tier_thinking_effort', 'Thinking effort') : t('admin_ai_config.tier_reasoning_effort', 'Reasoning effort')}>
-                <select
+                <Select
                     value={isGpt5Pro(tier.modelId)
                         ? 'high'
                         // Unset reaches the Mistral adapter as nothing, which it sends as 'none'.
@@ -66,22 +69,22 @@ function CustomReasoningFields({ tier, stampedEfforts, updateCustomTier }: Pick<
                         reasoningEffort: stampedEfforts || e.target.value !== 'none' ? e.target.value : undefined,
                     })}
                     disabled={isGpt5Pro(tier.modelId)}
-                    className={FIELD_INPUT}
+                    wrapperClassName="w-full"
                 >
                     <CustomEffortOptions tier={tier} stampedEfforts={stampedEfforts} />
-                </select>
+                </Select>
             </Field>
             {isGpt5(tier.modelId) && (
                 <Field label={t('admin_ai_config.tier_verbosity', 'Verbosity')}>
-                    <select
+                    <Select
                         value={tier.verbosity || 'medium'}
                         onChange={e => updateCustomTier(tier.id, { verbosity: e.target.value })}
-                        className={FIELD_INPUT}
+                        wrapperClassName="w-full"
                     >
                         <option value="low">{t('admin_ai_config.tier_verb_low', 'Low: concise')}</option>
                         <option value="medium">{t('admin_ai_config.tier_verb_medium_custom', 'Medium: balanced')}</option>
                         <option value="high">{t('admin_ai_config.tier_verb_high', 'High: detailed')}</option>
-                    </select>
+                    </Select>
                 </Field>
             )}
         </>
@@ -92,25 +95,18 @@ function CustomReasoningFields({ tier, stampedEfforts, updateCustomTier }: Pick<
 function TaskTypeChips({ tier, toggleCustomTaskType }: Pick<CustomTierSettingsProps, 'tier' | 'toggleCustomTaskType'>) {
     const { t } = useTranslation();
     const taskTypes = new Set(tier.allowedTaskTypes || []);
+    const label = t('admin_ai_config.custom_available_for', 'Available for');
     return (
-        <Field label={t('admin_ai_config.custom_available_for', 'Available for')}>
-            <div className="flex flex-wrap gap-1.5">
-                {TASK_TYPES.map(tt => {
-                    const active = taskTypes.has(tt.key);
-                    return (
-                        <button
-                            key={tt.key}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => toggleCustomTaskType(tier.id, tt.key)}
-                            className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${active
-                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
-                                : 'border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
-                        >
-                            {active ? '✓ ' : ''}{tt.label}
-                        </button>
-                    );
-                })}
+        <Field label={label}>
+            <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+                {TASK_TYPES.map(tt => (
+                    <FilterChip
+                        key={tt.key}
+                        label={tt.label}
+                        selected={taskTypes.has(tt.key)}
+                        onChange={() => toggleCustomTaskType(tier.id, tt.key)}
+                    />
+                ))}
             </div>
         </Field>
     );
@@ -124,21 +120,21 @@ export default function CustomTierSettings({ tier, stampedEfforts, reasoningCapa
             <TaskTypeChips tier={tier} toggleCustomTaskType={toggleCustomTaskType} />
             <FieldGrid>
                 <Field label={t('admin_ai_config.tier_max_tokens', 'Max Tokens')}>
-                    <input
+                    <TextField
                         type="number"
                         value={tier.maxTokens !== undefined ? tier.maxTokens : CUSTOM_TIER_DEFAULTS.maxTokens}
                         onChange={e => updateCustomTier(tier.id, { maxTokens: parseInt(e.target.value) || CUSTOM_TIER_DEFAULTS.maxTokens })}
                         min={256} max={131072} step={256}
-                        className={FIELD_INPUT}
+                        className="w-full"
                     />
                 </Field>
                 <Field label={t('admin_ai_config.tier_temperature', 'Temperature')}>
-                    <input
+                    <TextField
                         type="number"
                         value={tier.temperature !== undefined ? tier.temperature : CUSTOM_TIER_DEFAULTS.temperature}
                         onChange={e => updateCustomTier(tier.id, { temperature: parseFloat(e.target.value) || CUSTOM_TIER_DEFAULTS.temperature })}
                         min={0} max={2} step={0.1}
-                        className={FIELD_INPUT}
+                        className="w-full"
                     />
                 </Field>
                 {reasoningCapable(tier.modelId) && <CustomReasoningFields tier={tier} stampedEfforts={stampedEfforts} updateCustomTier={updateCustomTier} />}
@@ -155,7 +151,7 @@ export default function CustomTierSettings({ tier, stampedEfforts, reasoningCapa
                 )}
             </FieldGrid>
             {adaptiveOnly && (
-                <p className="m-0 text-[11px] text-[var(--text-tertiary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('admin_ai_config.tier_adaptive_only', '{model} uses adaptive thinking only: the Effort dropdown controls how deep the model thinks. Manual thinking budgets and the temperature setting are not supported.', { model: getModelMeta(tier.modelId)?.name || t('admin_ai_config.tier_this_model', 'This model') })}
                 </p>
             )}

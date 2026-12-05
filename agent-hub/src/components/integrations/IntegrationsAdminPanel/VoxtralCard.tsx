@@ -1,8 +1,12 @@
 import { ExternalLink } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { BUTTON_VARIANT_CLASSES } from '@/ui/Button';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import { Capabilities } from './ui';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
+
+/** A link that leaves for another site, drawn as the kit's secondary button. */
+const LINK_BUTTON = cx('inline-flex h-[var(--ui-height-control)] items-center gap-2 whitespace-nowrap rounded-[var(--ui-radius-md)] px-4 font-medium transition-colors', TEXT_MD, BUTTON_VARIANT_CLASSES.secondary, FOCUS_RING);
 
 /** Voxtral (Mistral cloud). Nothing to configure here; it reuses the Mistral API key. */
 export default function VoxtralCard() {
@@ -19,12 +23,12 @@ export default function VoxtralCard() {
                     hint={<>
                         {t('integ.transcription_voxtral_uses_your_existing_mistral_api', 'Voxtral uses your existing Mistral API key configured in')}{' '}
                         {/* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- a translated field label or i18n key, not a credential */}
-                        <strong>{t('integ.transcription_admin_ai_config_api_keys_mistral', 'Admin dashboard → Whole server → AI configuration → Providers → Mistral')}</strong>{t('integ.transcription_no_additional_setup_needed_here', '. No additional setup needed here.')}
+                        <strong>{t('integ.transcription_admin_ai_config_api_keys_mistral', 'Admin → AI configuration → Providers → Mistral')}</strong>{t('integ.transcription_no_additional_setup_needed_here', '. No additional setup needed here.')}
                     </>}
                 >
                     <div className="flex @[40rem]/srow:justify-end">
-                        <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer" className={SECONDARY_BTN}>
-                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /> {t('integ.transcription_open_mistral_console', 'Open Mistral Console')}
+                        <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer" className={LINK_BUTTON}>
+                            <ExternalLink className="size-4" aria-hidden="true" /> {t('integ.transcription_open_mistral_console', 'Open Mistral Console')}
                         </a>
                     </div>
                 </SettingRow>

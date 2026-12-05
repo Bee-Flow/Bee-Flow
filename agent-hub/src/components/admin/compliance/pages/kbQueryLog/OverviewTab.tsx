@@ -1,12 +1,13 @@
-import { History } from 'lucide-react';
+import { Database, History } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, type TableColumn } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import StatusPill from '../../shared/StatusPill';
 import { useKbQueryLogOverviewQuery } from '@/api/queries/complianceReads';
 import { KQL_AUDIT_ACTIONS, type KqlKbRow } from '@/api/kbQueryLog.types';
 import { presetAccessAuditActions } from '../../data/accessAuditPreset';
-import { ActionButton, Intro, ReadFailed, RegisterLayout, fmtStamp, labelOf } from '../audits/auditForms';
+import { ActionButton, Intro, PAGE_FRAME, ReadFailed, RegisterLayout, fmtStamp, labelOf } from '../audits/auditForms';
 import { KQL_OUTCOME, KQL_STATUS } from './labels';
 import KbAttestation from './KbAttestation';
 
@@ -26,7 +27,7 @@ function OpenSearchLog({ k, onNavigate }: { k: KqlKbRow; onNavigate?: ((path: st
     return (
         <button
             type="button"
-            className="self-start text-[11px] underline text-[var(--accent-primary)]"
+            className={cx('self-start rounded-[var(--ui-radius-sm)] text-left underline underline-offset-2 text-[var(--ui-accent-ink)] hover:text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}
             onClick={() => onNavigate(`studio/knowledge/${encodeURIComponent(k.id)}/search-log`)}
             data-testid={`kql-open-kb-${k.id}`}
         >
@@ -38,9 +39,9 @@ function OpenSearchLog({ k, onNavigate }: { k: KqlKbRow; onNavigate?: ((path: st
 function CountList({ counts, table }: { counts: Record<string, number>; table: typeof KQL_OUTCOME }) {
     const { t } = useTranslation();
     const entries = Object.entries(counts).filter(([, n]) => n > 0);
-    if (!entries.length) return <span className="text-[var(--text-tertiary)]">—</span>;
+    if (!entries.length) return <span className="text-[var(--ui-text-subtle)]">—</span>;
     return (
-        <span className="flex flex-col gap-0.5 text-[11px] text-[var(--text-secondary)] tabular-nums">
+        <span className="flex flex-col gap-0.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] tabular-nums">
             {entries.map(([k, n]) => <span key={k}>{labelOf(t, table, k)}: {n}</span>)}
         </span>
     );
@@ -88,9 +89,9 @@ function KbRow({ k, columns, onNavigate }: { k: KqlKbRow; columns: TableColumn[]
                 </span>
             </TableCell>
             <TableCell column={columns[1]}>{f.pill}</TableCell>
-            <TableCell column={columns[2]}><span className="text-[var(--text-secondary)]">{f.retention}</span></TableCell>
-            <TableCell column={columns[3]}><span className="text-[var(--text-secondary)] [overflow-wrap:anywhere]">{f.changed}</span></TableCell>
-            <TableCell column={columns[4]}><span className="text-[var(--text-secondary)] [overflow-wrap:anywhere]">{f.managers}</span></TableCell>
+            <TableCell column={columns[2]}><span className="text-[var(--ui-text-muted)]">{f.retention}</span></TableCell>
+            <TableCell column={columns[3]}><span className="text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{f.changed}</span></TableCell>
+            <TableCell column={columns[4]}><span className="text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{f.managers}</span></TableCell>
             <TableCell column={columns[5]}><KbAttestation t={f.t} k={k} locale={f.locale} /></TableCell>
             <TableCell column={columns[6]}>
                 <span className="tabular-nums" data-testid={`kql-ack-${k.id}`}>{f.t('compliance.kql_ack_users', '{n} users', { n: k.acknowledgedUsers })}</span>
@@ -110,12 +111,12 @@ function KbCard({ k, onNavigate }: { k: KqlKbRow; onNavigate?: ((path: string) =
     const f = useKbFacts(k);
     return (
         <div className="flex flex-col gap-1 min-w-0" data-testid={`kql-kb-card-${k.id}`}>
-            <span className="flex items-center gap-2"><span className="text-xs font-semibold truncate">{k.name}</span>{f.pill}</span>
-            <span className="text-[11px] text-[var(--text-secondary)]">{f.retention} · {f.changed}</span>
-            <span className="text-[11px] text-[var(--text-secondary)]">{f.t('compliance.kql_col_managers', 'Managers')}: {f.managers}</span>
+            <span className="flex items-center gap-2"><span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)] truncate">{k.name}</span>{f.pill}</span>
+            <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{f.retention} · {f.changed}</span>
+            <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{f.t('compliance.kql_col_managers', 'Managers')}: {f.managers}</span>
             <KbAttestation t={f.t} k={k} locale={f.locale} />
-            <span className="text-[11px] tabular-nums">{f.t('compliance.kql_ack_users', '{n} users', { n: k.acknowledgedUsers })}</span>
-            <span className="text-[11px] tabular-nums">{f.t('compliance.kql_entries_count', '{n} entries', { n: k.total })}</span>
+            <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] tabular-nums">{f.t('compliance.kql_ack_users', '{n} users', { n: k.acknowledgedUsers })}</span>
+            <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] tabular-nums">{f.t('compliance.kql_entries_count', '{n} entries', { n: k.total })}</span>
             <CountList counts={k.byOutcome} table={KQL_OUTCOME} />
             <CountList counts={k.byStatus} table={KQL_STATUS} />
             <OpenSearchLog k={k} onNavigate={onNavigate} />
@@ -136,7 +137,7 @@ export default function OverviewTab({ isMobile = false, navigate, onNavigate }: 
 
     if (q.isError) {
         return (
-            <div className="p-3.5" data-testid="kql-overview-failed">
+            <div className={PAGE_FRAME} data-testid="kql-overview-failed">
                 <ReadFailed>{t('compliance.kql_read_failed', 'The query log overview could not be read.')}</ReadFailed>
             </div>
         );
@@ -173,8 +174,9 @@ export default function OverviewTab({ isMobile = false, navigate, onNavigate }: 
                 testId="kql-overview-table"
                 empty={(
                     <EmptyState
+                        icon={Database}
                         title={t('compliance.kql_overview_empty_title', 'No knowledge base logs searches')}
-                        description={t('compliance.kql_overview_empty_sub', 'A knowledge base manager can switch the log on in the knowledge base settings. Until then nothing is recorded.')}
+                        message={t('compliance.kql_overview_empty_sub', 'A knowledge base manager can switch the log on in the knowledge base settings. Until then nothing is recorded.')}
                     />
                 )}
                 renderRow={(k: KqlKbRow, ctx) => <KbRow k={k} columns={ctx.columns} onNavigate={onNavigate} />}

@@ -4,7 +4,10 @@ import {
 } from '@/api/queries/usageAdoption';
 import { useTranslation } from '@/hooks/useTranslation';
 import { USAGE_ALL_DAYS, type RangeParams } from '@/utils/usageHelpers';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { Select } from '@/ui/fields';
 import { AlertBanner, EmptyInline } from '../kit';
+import { HINT, SKELETON } from '../kitClasses';
 import { SubTabs } from '../shell';
 import { formatDateRange } from '../format';
 import type { AdoptionAreas, AdoptionGroups, AdoptionPerson, AdoptionStudio, AdoptionSummary } from './adoption.types';
@@ -63,13 +66,12 @@ function useAdoptionData(baseQs: string, qs: string, reveal: boolean) {
 function GroupSelect({ value, onChange, options, total }: { value: string; onChange: (v: string) => void; options: AdoptionGroups | null; total: number | null }) {
     const { t } = useTranslation();
     return (
-        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+        <label className={cx('flex items-center gap-2 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
             {t('adoption.group_label', 'Group')}
-            <select value={value} onChange={(e) => onChange(e.target.value)}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2 py-1.5 text-[12px] font-normal text-[var(--text-primary)]">
+            <Select value={value} onChange={(e) => onChange(e.target.value)} wrapperClassName="min-w-[220px]">
                 <option value="">{total != null ? t('adoption.group_all_n', 'All groups ({n} members)', { n: total }) : t('adoption.group_all', 'All groups')}</option>
                 {(options?.groups || []).map(g => <option key={g.id} value={g.id}>{`${g.name} (${g.members})`}</option>)}
-            </select>
+            </Select>
         </label>
     );
 }
@@ -77,8 +79,8 @@ function GroupSelect({ value, onChange, options, total }: { value: string; onCha
 function Skeleton() {
     return (
         <div className="flex flex-col gap-3" aria-hidden="true">
-            <div className="h-[180px] animate-pulse rounded-[14px] bg-[var(--bg-tertiary)]" />
-            <div className="h-[220px] animate-pulse rounded-xl bg-[var(--bg-tertiary)]" />
+            <div className={`h-[180px] ${SKELETON}`} />
+            <div className={`h-[220px] ${SKELETON}`} />
         </div>
     );
 }
@@ -183,7 +185,7 @@ export default function AdoptionTab(props: AdoptionTabProps) {
                 <div className="flex flex-wrap items-center gap-2">
                     <GroupSelect value={group} onChange={setGroup} options={d.groupOptions.data ?? null} total={group ? null : summary?.members.total ?? null} />
                 </div>
-                <p className="m-0 text-xs text-[var(--text-muted)]">{t('adoption.header_note', 'Names are pseudonymous (Member · K7Q2) until you reveal them; a reveal is written to the audit log.')}</p>
+                <p className={HINT}>{t('adoption.header_note', 'Names are pseudonymous (Member · K7Q2) until you reveal them; a reveal is written to the audit log.')}</p>
             </div>
             {d.summary.isLoading ? <Skeleton /> : <AdoptionBody sub={sub} setSub={setSub} d={d} props={props} qs={qs} scopeLabel={scopeLabel} reveal={reveal} setReveal={setReveal} />}
         </div>

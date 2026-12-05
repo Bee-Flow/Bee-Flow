@@ -16,8 +16,8 @@ export function TrialSection({ form, update }: PlanSectionProps) {
     return (
         <div className="space-y-5">
             <div>
-                <h3 className="text-[15px] font-bold text-[var(--text-primary)] mb-1">{t('admin_subscriptions.trial_section_title', 'Trial')}</h3>
-                <p className="text-[12px] text-[var(--text-tertiary)]">{t('admin_subscriptions.trial_section_desc', 'Offer a free trial period that converts to the paid plan when it ends.')}</p>
+                <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] mb-1">{t('admin_subscriptions.trial_section_title', 'Trial')}</h3>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.trial_section_desc', 'Offer a free trial period that converts to the paid plan when it ends.')}</p>
             </div>
 
             <Banner tone="teal" icon={CalendarPlus}>
@@ -52,7 +52,7 @@ export function TrialSection({ form, update }: PlanSectionProps) {
                     </Field>
 
                     <Card className="!p-4">
-                        <div className="text-[12px] font-bold text-[var(--text-secondary)] mb-2">{t('admin_subscriptions.trial_section_limits', 'Limits during trial (inherited)')}</div>
+                        <div className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-semibold text-[var(--ui-text-muted)] mb-2">{t('admin_subscriptions.trial_section_limits', 'Limits during trial (inherited)')}</div>
                         <StatGrid>
                             {LIMIT_FIELDS.map(f => (
                                 <StatRow
@@ -63,12 +63,12 @@ export function TrialSection({ form, update }: PlanSectionProps) {
                                 />
                             ))}
                         </StatGrid>
-                        <div className="mt-3 text-[11px] text-[var(--text-tertiary)]">
+                        <div className="mt-3 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                             {t('admin_subscriptions.trial_section_change', 'To change these, jump to the Pricing section.')}
                         </div>
                     </Card>
 
-                    <p className="text-[11px] text-[var(--text-tertiary)] leading-relaxed">
+                    <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                         {form.plan_type === 'consumer'
                             ? t('admin_subscriptions.trial_section_auto_consumer', 'To auto-grant this trial on every new personal account signup, pick this plan in the Trial offers panel on the Plans list. Each user can only use a trial once.')
                             : t('admin_subscriptions.trial_section_auto_org', 'To auto-grant this trial on every new organization signup, pick this plan in the Trial offers panel on the Plans list. Each org can only use a trial once.')}

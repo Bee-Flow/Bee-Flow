@@ -6,6 +6,7 @@ import { fmt, fmtCost, fmtDuration, rowCost, SeriesDot } from '../shared';
 import { CHIP } from '@/components/mcpLibrary/ui';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { agentTypeName, callName } from '../shared/callLabels';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface StatsProps {
     type: DetailType;
@@ -15,9 +16,9 @@ interface StatsProps {
 
 function Stat({ value, label }: { value: ReactNode; label: ReactNode }) {
     return (
-        <div className="min-w-0 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-2.5">
-            <div className="truncate text-lg font-semibold tabular-nums text-[var(--text-primary)]">{value}</div>
-            <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">{label}</div>
+        <div className="min-w-0 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5">
+            <div className="truncate text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold tabular-nums text-[var(--ui-text)]">{value}</div>
+            <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{label}</div>
         </div>
     );
 }
@@ -41,9 +42,9 @@ export function DrawerStats({ type, data, costPerModel }: StatsProps) {
 
 function Line({ label, children }: { label: ReactNode; children: ReactNode }) {
     return (
-        <div className="flex items-center justify-between gap-3 text-xs">
-            <span className="text-[var(--text-secondary)]">{label}</span>
-            <span className="font-semibold tabular-nums text-[var(--text-primary)]">{children}</span>
+        <div className={cx('flex items-center justify-between gap-3', TEXT_SM)}>
+            <span className="text-[var(--ui-text-muted)]">{label}</span>
+            <span className="font-medium tabular-nums text-[var(--ui-text)]">{children}</span>
         </div>
     );
 }
@@ -60,12 +61,12 @@ export function DrawerBreakdown({ type, data, modelCosts }: BreakdownProps) {
     const rate = type === 'model' ? modelCosts[data.model as string] : undefined;
     return (
         <DrawerSection label={t('admin_monitoring.drawer_breakdown', 'Breakdown')}>
-            <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-default)] p-3">
+            <div className="flex flex-col gap-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-3">
                 <Line label={<span className="inline-flex items-center gap-1.5"><SeriesDot color="var(--chart-1)" square />{t('admin_monitoring.drawer_input_tokens', 'Input tokens')}</span>}>{fmt(data.prompt_tokens || 0)}</Line>
                 <Line label={<span className="inline-flex items-center gap-1.5"><SeriesDot color="var(--chart-4)" square />{t('admin_monitoring.drawer_output_tokens', 'Output tokens')}</span>}>{fmt(data.completion_tokens || 0)}</Line>
                 {rate && (
                     <>
-                        <div className="h-px bg-[var(--border-default)]" />
+                        <div className="h-px bg-[var(--ui-border)]" />
                         <Line label={t('admin_monitoring.drawer_input_rate', 'Input rate')}>{t('admin_monitoring.drawer_rate_in', '{price}/1M tokens', { price: `€${rate.input}` })}</Line>
                         <Line label={t('admin_monitoring.drawer_output_rate', 'Output rate')}>{t('admin_monitoring.drawer_rate_out', '{price}/1M tokens', { price: `€${rate.output}` })}</Line>
                     </>
@@ -83,17 +84,17 @@ function CallCard({ call: r, type, rate }: { call: UsageRow; type: DetailType; r
     const lf = useLocaleFormat();
     const cost = rowCost(r, rate);
     return (
-        <li className="rounded-lg border border-[var(--border-default)] px-3 py-2 text-[11px]">
+        <li className={cx('rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] px-3 py-2', TEXT_SM)}>
             <div className="mb-1 flex justify-between gap-3">
-                <span className="text-[var(--text-tertiary)]" title={lf.dateTime(r.timestamp)}>{lf.relative(r.timestamp) || '—'}</span>
-                <span className="font-semibold tabular-nums text-[var(--text-primary)]">{cost != null ? fmtCost(cost) : '—'}</span>
+                <span className="text-[var(--ui-text-muted)]" title={lf.dateTime(r.timestamp)}>{lf.relative(r.timestamp) || '—'}</span>
+                <span className="font-medium tabular-nums text-[var(--ui-text)]">{cost != null ? fmtCost(cost) : '—'}</span>
             </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums text-[var(--text-secondary)]">
+            <div className={cx('flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>
                 {type !== 'model' && <span>{r.model || '—'}</span>}
                 {type !== 'agent' && <span>{callName(r, t)}</span>}
                 <span>{t('admin_monitoring.drawer_in_n', '{n} in', { n: fmt(r.prompt_tokens) })}</span>
                 <span>{t('admin_monitoring.drawer_out_n', '{n} out', { n: fmt(r.completion_tokens) })}</span>
-                <span className="text-[var(--text-tertiary)]">{fmtDuration(r.duration_ms)}</span>
+                <span className="text-[var(--ui-text-subtle)]">{fmtDuration(r.duration_ms)}</span>
             </div>
         </li>
     );
@@ -111,9 +112,9 @@ export function RelatedCalls({ type, calls, modelCosts }: RelatedCallsProps) {
     return (
         <DrawerSection label={t('admin_monitoring.drawer_recent_calls', 'Recent calls ({n})', { n: calls.length })}>
             {calls.length === 0 ? (
-                <p className="m-0 py-4 text-center text-xs text-[var(--text-tertiary)]">{t('admin_monitoring.drawer_no_recent', 'No recent calls found')}</p>
+                <p className={cx('m-0 py-4 text-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_monitoring.drawer_no_recent', 'No recent calls found')}</p>
             ) : (
-                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                <ul className="m-0 flex list-none flex-col gap-2 p-0">
                     {calls.map((r, i) => <CallCard key={i} call={r} type={type} rate={modelCosts[r.model as string]} />)}
                 </ul>
             )}

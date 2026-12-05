@@ -2,6 +2,7 @@ import { Building2, ChevronDown, ChevronRight, Users as UsersIcon } from 'lucide
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { nOf } from '@/utils/plural';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import PeopleRow from './PeopleRow';
 import type { PeopleRowProps, PeopleUser } from './PeopleRow';
 
@@ -16,12 +17,12 @@ import type { PeopleRowProps, PeopleUser } from './PeopleRow';
  * vocabulary, so it gets its own two-entry map. 'active' is the norm and shows
  * no chip at all.
  *
- * Separators use `--border-default`, not `--border-subtle`: the subtle token is
+ * Separators use `--ui-border`, not `--border-subtle`: the subtle token is
  * rgba(255,255,255,.06) and effectively vanishes in the high-contrast theme.
  */
 const ORG_STATUS_CHIP: Record<string, string> = {
-    suspended: 'bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning-ink)] border border-[color-mix(in_srgb,var(--warning)_40%,transparent)]',
-    archived: 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] border border-[var(--border-default)]',
+    suspended: 'bg-[var(--ui-warning-soft)] text-[var(--ui-text)]',
+    archived: 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
 };
 
 interface PeopleSectionBase {
@@ -34,6 +35,12 @@ interface PeopleSectionBase {
     users: PeopleUser[];
     subsections?: PeopleSection[];
 }
+
+/** The quiet chip of a section header (Global, Unknown organisation, a lifecycle). */
+const SECTION_CHIP = cx('shrink-0 rounded-full px-2 py-0.5', TEXT_XS);
+
+/** Sections nest one level (an organisation's groups): the inner header steps in. */
+const DEPTH_INDENT = ['pl-5', 'pl-9', 'pl-[3.25rem]'];
 
 /** An organisation section; only these carry a lifecycle status. */
 interface OrgSection extends PeopleSectionBase {
@@ -80,39 +87,43 @@ export default function PeopleGroupSection({
         : null;
 
     return (
-        <div className="border-b border-[var(--border-default)] last:border-b-0" role="group" aria-labelledby={headingId}>
+        <div className="border-b border-[var(--ui-border)] last:border-b-0" role="group" aria-labelledby={headingId}>
             <button
+                type="button"
                 onClick={() => setOpen((o) => !o)}
                 aria-expanded={open}
-                className="w-full px-5 py-2.5 flex items-center gap-2 hover:bg-[var(--bg-card-hover)] transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[var(--accent-primary)]"
-                style={{ paddingLeft: `${1.25 + depth * 1}rem` }}
+                className={cx(
+                    'flex w-full items-center gap-2 bg-[var(--ui-bg-subtle)] py-2.5 pr-5 text-left transition-colors hover:bg-[var(--ui-bg-hover)]',
+                    DEPTH_INDENT[Math.min(depth, DEPTH_INDENT.length - 1)],
+                    FOCUS_RING_INSET,
+                )}
             >
-                <Chevron className="w-4 h-4 text-[var(--text-muted)] flex-shrink-0" aria-hidden="true" />
-                <Icon className="w-4 h-4 text-[var(--text-muted)] flex-shrink-0" aria-hidden="true" />
+                <Chevron className="size-4 shrink-0 text-[var(--ui-text-subtle)]" strokeWidth={1.75} aria-hidden="true" />
+                <Icon className="size-4 shrink-0 text-[var(--ui-text-subtle)]" strokeWidth={1.75} aria-hidden="true" />
 
-                <h3 id={headingId} className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                <h3 id={headingId} className={cx('m-0 truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {section.title}
                 </h3>
 
                 {section.subtitle && (
-                    <span className="text-xs text-[var(--text-muted)] truncate">· {section.subtitle}</span>
+                    <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_SM)}>· {section.subtitle}</span>
                 )}
                 {section.isGlobal && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
+                    <span className={cx(SECTION_CHIP, 'bg-[var(--ui-bg-surface)] text-[var(--ui-text-muted)]')}>
                         {t('admin.sec_people_global_group', 'Global')}
                     </span>
                 )}
                 {section.orphaned && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
+                    <span className={cx(SECTION_CHIP, 'bg-[var(--ui-bg-surface)] text-[var(--ui-text-muted)]')}>
                         {t('admin.sec_people_unknown_org', 'Unknown organisation')}
                     </span>
                 )}
 
-                <span className="ml-auto flex items-center gap-2 flex-shrink-0">
+                <span className="ml-auto flex shrink-0 items-center gap-2">
                     {statusChip && (
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full ${statusChip}`}>{statusLabel}</span>
+                        <span className={cx(SECTION_CHIP, statusChip)}>{statusLabel}</span>
                     )}
-                    <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                    <span className={cx('tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {nOf(t, 'admin_people.summary_people', section.count, '{count} person', '{count} people')}
                     </span>
                 </span>

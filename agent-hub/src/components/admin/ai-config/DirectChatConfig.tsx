@@ -9,7 +9,9 @@ import { useDirectChatPrompt } from '@/api/queries/orgAdminReads';
 import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 import SaveFooter from '@/components/shared/SaveFooter';
-import { FIELD_INPUT, Field, SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Field, SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { FIELD, TextField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import toast from '@/components/shared/Toast';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { logger } from '@/utils/logger';
@@ -37,9 +39,9 @@ function SurfaceDefaults({ t, defaults }: { t: TranslateFn; defaults: RoundsRead
         <Field label={t('admin_ai_config.limits_surface_title', 'Per-surface defaults (when empty)')}>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                 {known.map(s => (
-                    <div key={s.id} className="rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] px-3 py-2 text-xs">
-                        <div className="text-[var(--text-tertiary)]">{s.name}</div>
-                        <div className="mt-0.5 font-semibold text-[var(--text-primary)]">{defaults?.[s.id]} {t('admin_ai_config.limits_rounds_unit', 'rounds')}</div>
+                    <div key={s.id} className="rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2">
+                        <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{s.name}</div>
+                        <div className={cx('mt-0.5 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{defaults?.[s.id]} {t('admin_ai_config.limits_rounds_unit', 'rounds')}</div>
                     </div>
                 ))}
             </div>
@@ -57,7 +59,7 @@ function ToolRoundsRow({ value, onChange, defaults }: { value: string; onChange:
             hint={t('ai_model_setup.direct_rounds_hint', 'How many rounds of tool calls a turn may take before the model must answer. The cap also applies to notebook chat, webpage chat and the native streaming loop. Leave empty for each one\'s default.')}
             expanded={<SurfaceDefaults t={t} defaults={defaults} />}
         >
-            <input
+            <TextField
                 id="direct-chat-rounds"
                 type="number"
                 min="1"
@@ -66,7 +68,7 @@ function ToolRoundsRow({ value, onChange, defaults }: { value: string; onChange:
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
                 placeholder={t('admin_ai_config.limits_rounds_placeholder', 'Use per-surface defaults')}
                 title={t('admin_ai_config.limits_rounds_range', 'Range 1 to 50. Leave empty to use per-surface defaults.')}
-                className={FIELD_INPUT}
+                className="w-full"
             />
         </SettingRow>
     );
@@ -128,7 +130,7 @@ const DirectChatConfig = () => {
         }
     };
 
-    if (loading || aiConfig.isPending) return <div className="p-4 text-sm text-[var(--text-tertiary)]">{t('admin_ai_config.loading', 'Loading...')}</div>;
+    if (loading || aiConfig.isPending) return <div className={cx('p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_ai_config.loading', 'Loading...')}</div>;
 
     return (
         <div className="flex flex-col gap-8">
@@ -145,7 +147,7 @@ const DirectChatConfig = () => {
                             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setPromptDraft(e.target.value)}
                             placeholder={t('admin_ai_config.direct_prompt_placeholder', 'You are a helpful AI assistant. Respond thoughtfully and concisely.')}
                             rows={8}
-                            className={`${FIELD_INPUT} min-h-[120px] resize-y font-mono leading-relaxed`}
+                            className={cx(FIELD, 'h-auto min-h-[120px] w-full resize-y py-2 font-mono')}
                         />
                     </SettingBlock>
                     <ToolRoundsRow value={rounds} onChange={setRoundsDraft} defaults={aiConfig.data?.config?.toolRoundDefaults} />

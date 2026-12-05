@@ -2139,7 +2139,7 @@
    "[UserStore] erasure step 'certificate lookups' failed for user 'fault-1' (57014)"
   ],
   "statements": 280,
-  "trace": "af7801bd36e5dce6cd64630e1f998ce0635102a31c6ea0f9def2637373fa1550",
+  "trace": "c7121c8851bad8671511a79bfd52fec387666c903338ac5911ad689bde05d27b",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2167,7 +2167,7 @@
    "[UserStore] erasure step 'config keys' failed for user 'fault-2' (57014)"
   ],
   "statements": 272,
-  "trace": "9a4e5ee1ab7d5b677b1c5503a5eba26f073dfaa56e44f669ec18fc7206200ff6",
+  "trace": "0f2065702a73c63cc36a19e404417c8e83a78081d7187786a6d3a8f802b6dbbf",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2196,7 +2196,7 @@
    "[UserStore] erasure step 'sessions' failed for user 'fault-3' (57014)"
   ],
   "statements": 281,
-  "trace": "c6d752ee2473a5cfd39ac6090b9ec3c19df8e1e2776d12c124cfc3e6fbcfc718",
+  "trace": "b7bccb37586d0a6e1a4b4fc27011a652f7de741385a0cda5134a23b7d1e53c5c",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2224,7 +2224,7 @@
    "[UserStore] erasure step 'mcp_tokens' failed for user 'fault-4' (57014)"
   ],
   "statements": 281,
-  "trace": "38d8c0ae3bc25403bdff96e6da4d213d69fb032238b97fc6354548b85ca61f74",
+  "trace": "22501c3ea3907afbb7d0f5326ea5be4ea47a461a88cf1eea06b023b2c82bbb95",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2252,7 +2252,7 @@
    "[UserStore] erasure step 'mcp credentials' failed for user 'fault-5' (57014)"
   ],
   "statements": 279,
-  "trace": "3a0acec06592a9fababc83e1f82372e95638440b8bb88888f4fabb80e2a80e4c",
+  "trace": "84761efc784cce1f0277b6b9596bb28112ec4fc325841192ff7d7d5d5a0a6a0a",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2279,14 +2279,14 @@
   "errorLines": [
    "[UserStore] erasure step 'cms upload tickets' failed for user 'fault-6' (57014)"
   ],
-  "statements": 280,
-  "trace": "8c57ec1054351772332aaf339b6fbf74dbffefb58e7fcacafc24d48b658fba23",
+  "statements": 279,
+  "trace": "55a1c1a9d8600617962ea6fb8ef78de57d2a75b4c4024c17bc52172a3214c030",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "5aa966948cfd6f93e243cf1848b3ee1ebdd11bbe2f0cd27ebbfadbc05dda72c6",
+   "trace": "97728d8dbd2cdea4ad6f471086247938d44b8b52d3e74f0aa2d9e890b88077bb",
    "left": 0
   }
  },
@@ -2536,7 +2536,7 @@
    "[UserStore] erasure step 'ai_usage_log' failed for user 'fault-15' (57014)"
   ],
   "statements": 281,
-  "trace": "f851f534914de92faee8e5adf28ec4a000c487d9effa39b1ebc41bd53a8a0c59",
+  "trace": "e1a9b2249ed0d38b902fc04ec02bf4ca9371d6680ddf045f5293dd44abec5177",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2564,7 +2564,7 @@
    "[UserStore] erasure step 'chat_signal_objections' failed for user 'fault-16' (57014)"
   ],
   "statements": 281,
-  "trace": "9d14c0d3ef875f53d2fad5b4a8dd534348a1d8b67159c26f7bcf12ce2d17251d",
+  "trace": "6b8e1bab1ea2488b4a0a076c7d65deecc09b517bfa5757ff683b5c219a0e196d",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2592,7 +2592,7 @@
    "[UserStore] erasure step 'kb_query_log' failed for user 'fault-17' (57014)"
   ],
   "statements": 280,
-  "trace": "efb95513eeae447c3d3ea04fbe0c4746c7533be66c1f5d63b47a4f44e9d58df4",
+  "trace": "386cb07b03a29efc507441d04c6e91169527319cd9e6d2fa5ba270cb68ef3bea",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2620,7 +2620,7 @@
    "[UserStore] erasure step 'suggestion traces' failed for user 'fault-18' (57014)"
   ],
   "statements": 281,
-  "trace": "4b4089fe786ba802361cd0b1be016f8be2292b87758158c0d06d0f0fa4dd671d",
+  "trace": "f65aad20a43f4adcc4f828a9d768ff0aa81d058cca7a15ed595ff84ff71481be",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2648,7 +2648,7 @@
    "[UserStore] erasure step 'automation_credentials' failed for user 'fault-19' (57014)"
   ],
   "statements": 281,
-  "trace": "850362fb261e984ef69f9867c8a81510b1215f2cddafe1bf8c5b3822798eecd9",
+  "trace": "bc4f1bcafcb6ad2ab8c7938c5e075b806a8e97d90f9ee2e35434cdb1e0aeed04",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2676,7 +2676,7 @@
    "[UserStore] erasure step 'integration cache' failed for user 'fault-20' (57014)"
   ],
   "statements": 281,
-  "trace": "5f3e73199ff00682a1dded16c3ac68d75c85bca62d5b5a7b943dc34a149adf62",
+  "trace": "f090f7b4c78bfa43d3980dd8a337eee7907c3011914ad43d9f0fdfef077b08e3",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2706,7 +2706,7 @@
    "[UserStore] erasure step 'integration_connections' failed for user 'fault-21' (57014)"
   ],
   "statements": 281,
-  "trace": "94fca376f23edf03e6900438fcf4660357b207eaee49b13d4041a18ffbbda142",
+  "trace": "7d19f962e8e6a80d07f8b1575d2754eaeb2616cc75596cffd1c7c3ed47d3b4d6",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2734,7 +2734,7 @@
    "[UserStore] erasure step 'integration_connections' failed for user 'fault-22' (57014)"
   ],
   "statements": 281,
-  "trace": "612c134f26fcd868d08487a79116b939c54188abbcb5c40d86e34ee0c1c01a8c",
+  "trace": "f0c3638dda403cfdb1b0a3be5e7ab3f015352832494035e1e20b3913a0aef17f",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2762,7 +2762,7 @@
    "[UserStore] erasure step 'voiceprints' failed for user 'fault-23' (57014)"
   ],
   "statements": 281,
-  "trace": "dffb8893a6a725b92a4ff50b5d3c39927328a1b8c2785bc7dfb1e18026c3e665",
+  "trace": "7465fa542ede12d6c76fc7110910873ef49148ff09851352f4af260124a9cb51",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2790,7 +2790,7 @@
    "[UserStore] deleting owned project p-fault-24 failed: teardown refused"
   ],
   "statements": 281,
-  "trace": "b6a8a3eb63ac880a902d1eeee20ed2e7f0c946f8aeecf3aeff9476e83a08dd89",
+  "trace": "f72015f4c8384957ceadb3fe40a5b5c8dad09629330af9e9e25e0305515dfbf6",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2820,7 +2820,7 @@
    "[UserStore] erasure step 'project_shares' failed for user 'fault-25' (57014)"
   ],
   "statements": 280,
-  "trace": "e29decda88f01682b29f20483ec22bb29ead0a71e43e8e4475533809ab360542",
+  "trace": "5ea6651f7b4ab6a042f32ff49dc1f08ddbb338c514ef1f880d0a23b2d26c7429",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2848,7 +2848,7 @@
    "[UserStore] erasing comments failed: canceling statement due to statement timeout"
   ],
   "statements": 280,
-  "trace": "4715d0868644d07a3eb7c764c10b20584133a1edb2d657bcbdc042af44600661",
+  "trace": "1eb6d078cd63559efdaeca279c018aafd732a116eb0e8cba98855438b40ffc6d",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2876,7 +2876,7 @@
    "[UserStore] erasure step 'agents' failed for user 'fault-27' (57014)"
   ],
   "statements": 281,
-  "trace": "96a6bd0fd9964e685fba1f5170b373724a922386a2033ef48ab6a7168169e7b7",
+  "trace": "93376ffffa76d186c2e3aa918c5bd97ca9cb8a8ea0b74de6b8f3b9d024276fbc",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2904,7 +2904,7 @@
    "[UserStore] erasure step 'reminders' failed for user 'fault-28' (57014)"
   ],
   "statements": 281,
-  "trace": "2e219431b82535504e36c49a158830adacc03bd15d78d4caa8b63e0ccfd6792b",
+  "trace": "592795cf3558cbad74e32688f01cc5cd9425825fe64a28a5d4154a0ab037eb6f",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2932,7 +2932,7 @@
    "[UserStore] erasure step 'datatables' failed for user 'fault-29' (57014)"
   ],
   "statements": 279,
-  "trace": "86e4ae44cbd734c9d5a1aa7ed6ca306a364a1a117c7d46bb65c7a4ca9c6581f4",
+  "trace": "3f918a032a0ee4d6bb354d976425d434a220650a75e5bd49a6e00ba2066a63b5",
   "accountKept": 1,
   "retry": {
    "outcome": {
@@ -2960,7 +2960,7 @@
    "[UserStore] erasure step 'notifications' failed for user 'fault-30' (57014)"
   ],
   "statements": 281,
-  "trace": "eaa90af2793f7338e1356b0817731ba3d4e33da22ace11149f92769379f1e731",
+  "trace": "ca2391ae0a0c90623f216d6e7edcd8d57188470c3375cf631360db48f2c747f4",
   "accountKept": 1,
   "retry": {
    "outcome": {

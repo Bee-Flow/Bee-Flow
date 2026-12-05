@@ -203,12 +203,25 @@ export function settingsOrgAdminTarget(tabId: string, deep: { seg1?: string; seg
 // row (an agent editor without an admin tab, pages/OrgSettings).
 export const ORG_SETTINGS_ADMIN_TARGETS: Record<string, string> = {
     organisation: 'admin/organisation/info',
-    agents: 'admin/agents',
     'knowledge-bases': 'admin/organisation/knowledge-bases',
     'github-sync': 'admin/organisation/github-sync',
     'nextcloud-sync': 'admin/organisation/nextcloud-sync',
     users: 'admin/people',
 };
+
+/**
+ * The tabs of the old /app/org-settings/<tab> page that are Studio's on a
+ * desktop: the organisation's agents are built in Studio → Agents (the admin
+ * dashboard has no Agents page any more).
+ */
+const ORG_SETTINGS_STUDIO_TARGETS: Record<string, string> = {
+    agents: 'studio/agents',
+};
+
+/** The Studio place an /app/org-settings/<seg1> tab opens on a desktop, or null. */
+export function orgSettingsStudioTarget(seg1: string | undefined): string | null {
+    return seg1 && Object.hasOwn(ORG_SETTINGS_STUDIO_TARGETS, seg1) ? ORG_SETTINGS_STUDIO_TARGETS[seg1] : null;
+}
 
 /** The dashboard page an /app/org-settings/<seg1>[/<seg2>] address moved to, or null. */
 export function orgSettingsAdminTarget(seg1: string | undefined, seg2?: string): string | null {

@@ -5,8 +5,9 @@
 
 import React, { useState } from 'react';
 import { testRuntime } from '@/api/localRuntimeApi';
-import { buttonClass } from '@/components/shared/buttonClasses';
-import { FIELD_INPUT } from '@/components/shared/SettingsList';
+import { Button } from '@/ui/Button';
+import { Select, TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
 import ProbeResult from './ProbeResult';
 import type { RuntimeInfo, ProbeData, ConnectRequest } from '@/api/runtimeTypes';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -53,60 +54,54 @@ const AddRuntimeForm = ({ runtimes, saving, onConnect }: AddRuntimeFormProps) =>
     };
 
     return (
-        <div className="p-3 rounded-lg border space-y-2 bg-[var(--bg-secondary)] border-[var(--border-default)]">
+        <div className="space-y-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                <select
+                <Select
                     value={form.type}
                     onChange={(e: React.ChangeEvent<HTMLSelectElement>) => changeType(e.target.value)}
-                    className={FIELD_INPUT}
+                    wrapperClassName="w-full"
                 >
                     {runtimes.map((r: RuntimeInfo) => <option key={r.type} value={r.type}>{r.label}</option>)}
-                </select>
-                <input
+                </Select>
+                <TextField
                     type="text"
                     value={form.name}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, name: e.target.value }))}
                     placeholder={t('admin_ai_config.add_name_placeholder', 'Display name (e.g. GPU box)')}
-                    className={FIELD_INPUT}
+                    className="w-full"
                 />
             </div>
 
-            <p className="text-xs text-[var(--text-tertiary)]">{current.description}</p>
+            <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{current.description}</p>
 
-            <input
+            <TextField
                 type="text"
                 value={form.url}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, url: e.target.value }))}
                 placeholder={current.defaultUrl || 'http://localhost:8000/v1'}
-                className={FIELD_INPUT}
+                className="w-full"
             />
-            <input
+            <TextField
                 type="password"
                 value={form.apiKey}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, apiKey: e.target.value }))}
                 placeholder={t('admin_ai_config.add_key_placeholder', 'API key: only if you started the server with one (optional)')}
-                className={FIELD_INPUT}
+                className="w-full"
             />
 
             <div className="flex gap-2 items-center flex-wrap">
-                <button
-                    type="button"
-                    className={buttonClass('secondary', 'sm')}
-                    disabled={!form.url.trim() || testing}
-                    onClick={runTest}
-                >
+                <Button variant="secondary" disabled={!form.url.trim() || testing} onClick={runTest}>
                     {testing ? t('admin_ai_config.testing', 'Testing…') : t('admin_ai_config.add_test', 'Test connection')}
-                </button>
-                <button
-                    type="button"
-                    className={buttonClass('primary', 'sm')}
+                </Button>
+                <Button
+                    variant="primary"
                     disabled={!form.url.trim() || saving}
                     onClick={() => onConnect({ ...form, url: form.url.trim(), name: form.name || current.label || form.type })}
                 >
                     {saving ? t('admin_ai_config.add_connecting', 'Connecting…') : t('admin_ai_config.local_connect', 'Connect')}
-                </button>
+                </Button>
                 {current.docsUrl && (
-                    <a href={current.docsUrl} target="_blank" rel="noreferrer" className="text-xs underline text-[var(--text-tertiary)]">
+                    <a href={current.docsUrl} target="_blank" rel="noreferrer" className={cx('underline text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]', TEXT_SM)}>
                         {t('admin_ai_config.add_docs', '{label} docs', { label: current.label })}
                     </a>
                 )}

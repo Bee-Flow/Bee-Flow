@@ -10,7 +10,7 @@ import type { ProviderKeyConfig } from '../ProviderCards/providerKeyConfig';
 import type { ProviderTexts } from './providerTexts';
 import type { ProviderPaneProps } from './types';
 import Section from '@/components/shared/Section';
-import { PRIMARY_BTN } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
 import useProviderConfig from '@/hooks/useProviderConfig';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -59,7 +59,7 @@ export default function ApiKeyDetail({ provider, texts, onMessage, children }: A
             title={t('admin_ai_config.provider_key_section', 'API key')}
             description={hasKey ? t('admin_ai_config.provider_key_replace_hint', 'A key is stored. Enter a new one to replace it.') : undefined}
         >
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
                 <SecretInput
                     value={apiKey}
                     onChange={setApiKey}
@@ -68,14 +68,9 @@ export default function ApiKeyDetail({ provider, texts, onMessage, children }: A
                     show={showKey}
                     onToggleShow={setShowKey}
                 />
-                <button
-                    type="button"
-                    onClick={handleSave}
-                    disabled={saving || !apiKey.trim()}
-                    className={PRIMARY_BTN}
-                >
+                <Button variant="primary" onClick={handleSave} disabled={saving || !apiKey.trim()}>
                     {saving ? t('admin_ai_config.saving_ellipsis', 'Saving…') : hasKey ? t('admin_ai_config.provider_key_replace', 'Replace key') : t('admin_ai_config.save', 'Save')}
-                </button>
+                </Button>
                 {/* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- a translated field label or i18n key, not a credential */}
                 {hasKey && <DeleteConfirmButtons onConfirm={handleDelete} title={t('admin_ai_config.apikey_delete_title', 'Delete API key')} />}
             </div>

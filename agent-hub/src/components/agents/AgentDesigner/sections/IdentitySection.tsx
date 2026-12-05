@@ -3,7 +3,9 @@ import { Plus, X } from 'lucide-react';
 import ModelTierSelector from '@/components/licensing/ModelTierSelector';
 import SectionHeader from '@/components/shared/SectionHeader';
 import { FIELD_INPUT, SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import { PRIMARY_BTN, QUIET_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { Select } from '@/ui/fields';
 import VersionHistory from '../../VersionHistory';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { DesignerSectionProps } from './sectionProps';
@@ -11,10 +13,10 @@ import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 import AvatarPicker from './AvatarPicker';
 
-type CategoryProps = Pick<DesignerSectionProps, 'categoryId' | 'setCategoryId' | 'agentCategories' | 'setAgentCategories' | 'adminOrgId'>;
+type CategoryProps = Pick<DesignerSectionProps, 'categoryId' | 'setCategoryId' | 'agentCategories' | 'setAgentCategories'>;
 
 /** The category select with a + to create one inline; without any categories, only the + as a quiet button. */
-function CategoryControl({ categoryId, setCategoryId, agentCategories, setAgentCategories, adminOrgId }: CategoryProps) {
+function CategoryControl({ categoryId, setCategoryId, agentCategories, setAgentCategories }: CategoryProps) {
   const { t } = useTranslation();
   const [showNewCategory, setShowNewCategory] = useLocalState(false);
   const [newCategoryName, setNewCategoryName] = useLocalState('');
@@ -22,9 +24,7 @@ function CategoryControl({ categoryId, setCategoryId, agentCategories, setAgentC
   const handleCreateCategory = async () => {
     if (!newCategoryName.trim()) return;
     try {
-      // In the admin dashboard with one organisation chosen, the category is created in it (the list shows only its categories).
       const res = await apiRequest('POST /agents/categories', {
-        query: adminOrgId ? { orgId: adminOrgId } : undefined,
         body: { name: newCategoryName.trim() },
       }).catch((err: unknown) => {
           if (err instanceof ApiError) return null;
@@ -52,45 +52,34 @@ function CategoryControl({ categoryId, setCategoryId, agentCategories, setAgentC
           placeholder={t('agent_studio.identity_category_name', 'Category name...')}
           autoFocus
         />
-        <button type="button" onClick={handleCreateCategory} disabled={!newCategoryName.trim()} className={PRIMARY_BTN}>
+        <Button variant="secondary" onClick={handleCreateCategory} disabled={!newCategoryName.trim()}>
           {t('agent_studio.identity_create', 'Create')}
-        </button>
-        <button type="button" onClick={() => { setShowNewCategory(false); setNewCategoryName(''); }} className={QUIET_BTN} aria-label={t('common.cancel', 'Cancel')}>
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
+        <IconButton icon={X} onClick={() => { setShowNewCategory(false); setNewCategoryName(''); }} label={t('common.cancel', 'Cancel')} />
       </div>
     );
   }
   if (!agentCategories || agentCategories.length === 0) {
     return (
-      <button type="button" onClick={() => setShowNewCategory(true)} className={QUIET_BTN}>
-        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+      <Button variant="ghost" size="sm" icon={Plus} onClick={() => setShowNewCategory(true)}>
         {t('agent_studio.identity_add_to_category', 'Add to category')}
-      </button>
+      </Button>
     );
   }
   return (
     <div className="flex items-center gap-2">
-      <select
+      <Select
         id="agent-category"
         value={categoryId || ''}
         onChange={(e) => setCategoryId(e.target.value || null)}
-        className={`${FIELD_INPUT} flex-1`}
+        wrapperClassName="flex-1"
       >
         <option value="">{t('agent_studio.identity_no_category', 'No category')}</option>
         {agentCategories.map(c => (
           <option key={c.id} value={c.id}>{c.name}</option>
         ))}
-      </select>
-      <button
-        type="button"
-        onClick={() => setShowNewCategory(true)}
-        className={`${SECONDARY_BTN} px-2`}
-        title={t('agent_studio.identity_create_new_category', 'Create new category')}
-        aria-label={t('agent_studio.identity_create_new_category', 'Create new category')}
-      >
-        <Plus className="h-4 w-4" aria-hidden="true" />
-      </button>
+      </Select>
+      <IconButton icon={Plus} onClick={() => setShowNewCategory(true)} label={t('agent_studio.identity_create_new_category', 'Create new category')} />
     </div>
   );
 }

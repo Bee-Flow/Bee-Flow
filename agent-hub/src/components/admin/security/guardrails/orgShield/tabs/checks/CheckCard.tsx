@@ -1,5 +1,7 @@
 import React, { useId } from 'react';
 
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+
 /**
  * A numbered check: the dark number, a title with a one-line subtitle, and
  * the check's settings as flush rows beneath a hairline.
@@ -20,18 +22,18 @@ export function CheckCard({
     return (
         <section
             aria-labelledby={headingId}
-            className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] shadow-[var(--shadow-sm)] overflow-hidden"
+            className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] overflow-hidden"
         >
-            <header className="flex items-center gap-2.5 px-[18px] py-3.5 border-b border-[var(--border-subtle)]">
+            <header className="flex items-center gap-3 px-4 py-3 border-b border-[var(--ui-border)]">
                 <span
                     aria-hidden="true"
-                    className="w-[22px] h-[22px] rounded-full grid place-items-center shrink-0 text-[11px] font-bold bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)]"
+                    className={cx('size-6 rounded-full grid place-items-center shrink-0 font-semibold tabular-nums border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]', TEXT_XS)}
                 >
                     {n}
                 </span>
                 <div className="min-w-0">
-                    <h3 id={headingId} className="m-0 text-sm font-semibold leading-5 text-[var(--text-primary)]">{title}</h3>
-                    <p className="m-0 text-xs leading-4 text-[var(--text-tertiary)]">{subtitle}</p>
+                    <h3 id={headingId} className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{title}</h3>
+                    <p className={cx('m-0 text-[var(--ui-text-subtle)]', TEXT_SM)}>{subtitle}</p>
                 </div>
             </header>
             <div>{children}</div>

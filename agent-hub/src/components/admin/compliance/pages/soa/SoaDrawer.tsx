@@ -1,18 +1,21 @@
 import { ArrowUpRight, CircleCheck, CircleDashed, CircleX, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import RadioCards from './RadioCards';
-import { ownerName, type SoaControl } from './SoaTable';
+import { INK, ownerName, type SoaControl } from './SoaTable';
 import { approvedBlocked, draftOf, justificationMissing, liveCheckOf, patchOf, DECISIONS } from './soaThemes';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import SideDrawer, { DrawerSection, DrawerFooter } from '@/components/shared/SideDrawer';
 import type { SideDrawerMode } from '@/components/shared/SideDrawer';
-import { TONES, toneOfCheckStatus } from '@/components/shared/statusTone';
+import { toneOfCheckStatus } from '@/components/shared/statusTone';
 import Tooltip from '@/components/shared/Tooltip';
 import { sectionForRegulation } from '../../sections';
 import ArticleRef, { formatArticleRef } from '../../shared/ArticleRef';
 import { useDateFormat, type DateLike } from '../../shared/formatDates';
 import UserPicker from '../../shared/UserPicker';
 import type { OrgUser } from '../../shared/UserPicker';
+import { IconButton } from '@/ui/IconButton';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { INPUT_CLASS } from '../audits/auditForms';
 
 /**
  * SoaDrawer — one Annex A row, editable (artboard 1d right pane).
@@ -93,7 +96,7 @@ export default function SoaDrawer({ control, checksById, orgUsers, busy = false,
     const header = (
         <div className="flex items-center gap-2 min-w-0">
             <ArticleRef>{control.ref}</ArticleRef>
-            <div className="min-w-0 truncate text-[13px] font-semibold text-[var(--text-primary)]" title={control.titleKey ? t(control.titleKey, control.ref) : control.ref}>
+            <div className={cx('min-w-0 truncate font-semibold text-[var(--ui-text)]', TEXT_MD)} title={control.titleKey ? t(control.titleKey, control.ref) : control.ref}>
                 {control.titleKey ? t(control.titleKey, control.ref) : control.ref}
             </div>
         </div>
@@ -113,7 +116,7 @@ export default function SoaDrawer({ control, checksById, orgUsers, busy = false,
     return (
         <SideDrawer open onClose={onClose} header={header} footer={footer} mode={mode} ariaLabel={t('compliance.soa_drawer_aria', 'SoA control')} testId={testId}>
             {control.objectiveKey && (
-                <p className="text-[11px] text-[var(--text-secondary)] m-0">{t(control.objectiveKey, '')}</p>
+                <p className={cx('text-[var(--ui-text-muted)] m-0', TEXT_SM)}>{t(control.objectiveKey, '')}</p>
             )}
 
             <LinkedCheckBox live={live} navigate={navigate} t={t} formatDayTime={dates.formatDayTime} testId={`${testId}-check`} />
@@ -127,7 +130,7 @@ export default function SoaDrawer({ control, checksById, orgUsers, busy = false,
                     testId={`${testId}-decision`}
                 />
                 {blocked && (
-                    <p className="m-0 text-[11px]" style={{ color: TONES.warning.ink }} data-testid={`${testId}-approved-hint`}>
+                    <p className={cx('m-0 text-[var(--warning-ink)]', TEXT_SM)} data-testid={`${testId}-approved-hint`}>
                         {t('compliance.soa_approved_blocked', APPROVED_BLOCKED_EN)}
                     </p>
                 )}
@@ -140,21 +143,18 @@ export default function SoaDrawer({ control, checksById, orgUsers, busy = false,
                     onChange={e => patch({ how_met: e.target.value })}
                     placeholder={t('compliance.soa_how_met_ph', 'How this control is satisfied — the sentence an auditor reads…')}
                     className={TEXTAREA}
+                    aria-label={t('compliance.soa_how_met', 'How met')}
                     data-testid={`${testId}-how-met`}
                 />
             </DrawerSection>
 
             <DrawerSection label={t('compliance.soa_col_owner', 'Owner')}>
-                <div className="flex items-center gap-2 text-xs">
-                    <span className={owner ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-tertiary)]'} data-testid={`${testId}-owner`}>
+                <div className={cx('flex items-center gap-2', TEXT_MD)}>
+                    <span className={owner ? 'text-[var(--ui-text)] font-medium' : 'text-[var(--ui-text-subtle)]'} data-testid={`${testId}-owner`}>
                         {owner || t('compliance.soa_owner_none', 'No owner assigned')}
                     </span>
                     {draft.owner_user_id && (
-                        <button type="button" onClick={() => patch({ owner_user_id: '' })}
-                            className="inline-flex items-center gap-1 text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-                            aria-label={t('compliance.soa_owner_clear', 'Remove owner')}>
-                            <X size={11} aria-hidden="true" />
-                        </button>
+                        <IconButton icon={X} size="sm" onClick={() => patch({ owner_user_id: '' })} label={t('compliance.soa_owner_clear', 'Remove owner')} />
                     )}
                 </div>
                 <UserPicker
@@ -176,12 +176,13 @@ export default function SoaDrawer({ control, checksById, orgUsers, busy = false,
                     rows={3}
                     onChange={e => patch({ justification: e.target.value })}
                     placeholder={t('compliance.soa_justification_ph2', 'Why this control does or does not apply to you…')}
-                    className={`${TEXTAREA} border-dashed`}
+                    className={cx(TEXTAREA, 'border-dashed')}
+                    aria-label={t('compliance.soa_justification', 'Justification')}
                     aria-invalid={missingJustification || undefined}
                     data-testid={`${testId}-justification`}
                 />
                 {missingJustification && (
-                    <p className="m-0 text-[11px]" style={{ color: TONES.warning.ink }} data-testid={`${testId}-justification-hint`}>
+                    <p className={cx('m-0 text-[var(--warning-ink)]', TEXT_SM)} data-testid={`${testId}-justification-hint`}>
                         {t('compliance.soa_justification_missing', 'Write down why this control is excluded before saving.')}
                     </p>
                 )}
@@ -193,7 +194,9 @@ export default function SoaDrawer({ control, checksById, orgUsers, busy = false,
 const DECISION_FALLBACK: Readonly<Record<string, string>> = Object.freeze({ todo: 'To review', reviewed: 'Reviewed', approved: 'Approved', excluded: 'Excluded' });
 const APPROVED_BLOCKED_EN = '"Approved" is not possible while the linked check needs attention — resolve the finding first, or justify why it does not count.';
 
-const TEXTAREA = 'w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-2 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y';
+const TEXTAREA = cx(INPUT_CLASS, 'py-2 resize-y');
+
+const QUIET_BOX = cx('rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text-muted)]', TEXT_SM);
 
 const CHECK_GLYPH: Record<string, LucideIcon> = { pass: CircleCheck, warn: TriangleAlert, fail: CircleX };
 
@@ -218,15 +221,15 @@ interface LinkedCheckBoxProps {
 function LinkedCheckBox({ live, navigate, t, formatDayTime, testId }: LinkedCheckBoxProps) {
     if (!live || live.kind === 'none') {
         return (
-            <div className="rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-2 text-[11px] text-[var(--text-tertiary)]" data-testid={testId}>
+            <div className={QUIET_BOX} data-testid={testId}>
                 {t('compliance.soa_no_live_check', 'no live check')}
             </div>
         );
     }
     if (live.kind === 'pending') {
         return (
-            <div className="rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-2 text-[11px] text-[var(--text-tertiary)] inline-flex items-center gap-1.5" data-testid={testId}>
-                <CircleDashed size={13} aria-hidden="true" />
+            <div className={cx(QUIET_BOX, 'inline-flex items-center gap-1.5')} data-testid={testId}>
+                <CircleDashed className="size-4" aria-hidden="true" />
                 {t('compliance.soa_not_checked', 'not yet checked')}
                 <span className="font-mono">· {live.ids.join(', ')}</span>
             </div>
@@ -241,13 +244,13 @@ function LinkedCheckBox({ live, navigate, t, formatDayTime, testId }: LinkedChec
     const alsoRefs = (others || []).map((o: { regulation?: string; article?: string }) => formatArticleRef(o.regulation, o.article, t)).filter(Boolean);
     const target = sectionForRegulation(check.regulation);
     return (
-        <div className="rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-2 flex items-start gap-2" data-testid={testId} data-status={status}>
-            <Glyph size={14} aria-hidden="true" className="shrink-0 mt-0.5" style={{ color: TONES[tone].ink }} />
+        <div className={cx('rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 flex items-start gap-2', TEXT_SM)} data-testid={testId} data-status={status}>
+            <Glyph aria-hidden="true" className={cx('size-4 shrink-0 mt-0.5', INK[tone])} />
             <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold" style={{ color: TONES[tone].ink }}>
+                <div className={cx('font-medium', INK[tone])}>
                     {t('compliance.soa_linked_check', 'Linked live check · {status}', { status: statusWord })}
                 </div>
-                <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                <div className="text-[var(--ui-text-muted)] truncate" title={title}>
                     {title}
                     {runAt && formatDayTime(runAt) && <> · {t('compliance.soa_check_run', 'run {time}', { time: formatDayTime(runAt) })}</>}
                     {alsoRefs.length > 0 && <> · {t('compliance.soa_check_also', 'also {refs}', { refs: alsoRefs.join(', ') })}</>}
@@ -256,10 +259,10 @@ function LinkedCheckBox({ live, navigate, t, formatDayTime, testId }: LinkedChec
             <button
                 type="button"
                 onClick={() => navigate?.(target, check.check_id)}
-                className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className={cx('shrink-0 inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]', FOCUS_RING)}
                 data-testid={`${testId}-open`}
             >
-                {t('compliance.soa_check_open', 'Check')} <ArrowUpRight size={11} aria-hidden="true" />
+                {t('compliance.soa_check_open', 'Check')} <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </button>
         </div>
     );
@@ -303,9 +306,9 @@ function StampNote({ entry, orgUsers, t, formatDay, testId }: StampNoteProps) {
                 </span>
             )}
         >
-            <button type="button" className="flex w-full min-w-0 items-center gap-1 text-left text-[11px] text-[var(--text-tertiary)] cursor-default rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" data-testid={testId}>
+            <button type="button" className={cx('flex w-full min-w-0 items-center gap-1 text-left text-[var(--ui-text-muted)] cursor-default rounded-[var(--ui-radius-sm)]', TEXT_SM, FOCUS_RING)} data-testid={testId}>
                 <span className="truncate min-w-0">{line}</span>
-                <Info size={11} aria-hidden="true" className="shrink-0" />
+                <Info className="size-3.5 shrink-0" aria-hidden="true" />
             </button>
         </Tooltip>
     );

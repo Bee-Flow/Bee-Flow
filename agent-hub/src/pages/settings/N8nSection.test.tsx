@@ -1,5 +1,5 @@
 // Settings → Organisation → Integrations → n8n. Pinned: the three sections
-// are real tabs, and the Permissions tab's link to Users & Groups is an app
+// are real tabs, and the Permissions tab's link to the Groups place is an app
 // address (the server's old bare /settings/... value opened the app home).
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -28,13 +28,13 @@ async function openPermissions() {
     expect(tabs.map(tab => tab.textContent)).toEqual(['Connection', 'Workflows', 'Permissions']);
     expect(screen.getByRole('tab', { name: 'Connection' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('tab', { name: 'Permissions' }));
-    return screen.findByRole('link', { name: /Users & Groups/ });
+    return screen.findByRole('link', { name: /Admin → People → Groups/ });
 }
 
 describe('N8nSection', () => {
     beforeEach(() => { authFetch.mockReset(); });
 
-    it('links Users & Groups to the settings address when the server sends a bare path', async () => {
+    it('links the Groups place to the settings address when the server sends a bare path', async () => {
         serve({ modify_n8n_workflows: [], availableGroups: [], orgAdminAlways: true, editUrl: '/settings/organisation/users' });
         expect(await openPermissions()).toHaveAttribute('href', '/app/admin/security/users');
     });
@@ -70,7 +70,7 @@ describe('N8nSection', () => {
         render(<AdminOrgScopeProvider value="org-b"><N8nSection diagnostics={false} /></AdminOrgScopeProvider>);
         expect(await screen.findByDisplayValue('https://n8n.example.test')).toBeTruthy();
         await user.click(screen.getByRole('tab', { name: 'Permissions' }));
-        await screen.findByRole('link', { name: /Users & Groups/ });
+        await screen.findByRole('link', { name: /Admin → People → Groups/ });
         const asked = authFetch.mock.calls.map(([u]) => String(u));
         expect(asked).toContain('/ai/n8n/permissions?orgId=org-b');
         expect(asked.some(u => u.includes('/ai/n8n/diagnostics'))).toBe(false);

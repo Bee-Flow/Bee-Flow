@@ -12,7 +12,11 @@ import { useAccessRead } from '@/api/queries/accessEditorRead';
 import { useGroupAccessRead } from '@/api/queries/orgAdminReads';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import Spinner from '@/components/shared/Spinner';
-import Toggle from '@/components/shared/Toggle';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Switch } from '@/ui/fields';
+
+/** A text link inside a note line: an inline button with the dialect's focus ring. */
+const INLINE_LINK = cx('rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] underline underline-offset-2', FOCUS_RING);
 
 /**
  * OrgAccessEditor — the super-admin "Organisation access" menu: which
@@ -53,10 +57,10 @@ function ReachNote({ reach, onGiveOut }: { reach: Reach; onGiveOut?: () => void 
     else if (reach.kind === 'groups') text = reach.count === 1 ? t('admin_access.reach_one_group', 'On for 1 group') : t('admin_access.reach_groups', 'On for {count} groups', { count: reach.count });
     else text = t('admin_access.reach_nobody', 'Allowed, given to nobody yet');
     return (
-        <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-tertiary)]" data-testid="access-reach">
+        <p className={cx('m-0 flex flex-wrap items-center gap-x-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="access-reach">
             <span>{text}</span>
             {reach.kind === 'nobody' && onGiveOut && (
-                <button type="button" className="font-medium text-[var(--accent-primary)] underline" onClick={(e) => { e.stopPropagation(); onGiveOut(); }}>
+                <button type="button" className={INLINE_LINK} onClick={(e) => { e.stopPropagation(); onGiveOut(); }}>
                     {t('admin_access.give_out', 'Give it out')}
                 </button>
             )}
@@ -69,9 +73,9 @@ function FoldedAccess({ onRestrict }: { onRestrict: () => void }) {
     const { t } = useTranslation();
     return (
         <SettingsGroup title={t('admin_org.ceiling_org_access_title', 'Organisation access')}>
-            <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-[var(--text-secondary)]" data-testid="org-access-folded">
+            <p className={cx('m-0 flex flex-wrap items-center gap-x-2 text-[var(--ui-text-muted)]', TEXT_MD)} data-testid="org-access-folded">
                 <span>{t('admin_access.single_org_unrestricted', 'This organisation may use everything the licence includes.')}</span>
-                <button type="button" className="text-sm font-medium text-[var(--accent-primary)] underline" onClick={onRestrict}>
+                <button type="button" className={INLINE_LINK} onClick={onRestrict}>
                     {t('admin_access.restrict', 'Restrict…')}
                 </button>
             </p>
@@ -193,7 +197,7 @@ export default function OrgAccessEditor({ orgId, onChanged, foldWhenUnrestricted
                     hint={t('admin_org.ceiling_allow_all_hint', 'Turn off to restrict this organisation to a subset.')}
                 >
                     <div className="flex @[40rem]/srow:justify-end">
-                        <Toggle size="sm" checked={unrestricted} onChange={setUnrestrictedMode} ariaLabel={allowAllLabel} />
+                        <Switch checked={unrestricted} onChange={setUnrestrictedMode} label={allowAllLabel} />
                     </div>
                 </SettingRow>
             </SettingsList>
@@ -206,13 +210,13 @@ export default function OrgAccessEditor({ orgId, onChanged, foldWhenUnrestricted
                     <CapabilityRow
                         key={cap.id}
                         cap={cap}
-                        icon={cap.kind === 'integration' ? getIntegrationIcon(cap.id) : <SectionIcon className="h-4 w-4" />}
+                        icon={cap.kind === 'integration' ? getIntegrationIcon(cap.id) : <SectionIcon className="size-4" />}
                         notSetUp={notSetUpOnServer(data, cap.id)}
                         note={reachNoteFor(cap.id)}
                         onActivate={unrestricted ? undefined : () => toggle(cap.id)}
                         trailing={unrestricted
-                            ? <Lock className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden="true" />
-                            : <Toggle size="sm" checked={available.has(cap.id)} ariaLabel={cap.name} onChange={() => toggle(cap.id)} />}
+                            ? <Lock className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                            : <Switch checked={available.has(cap.id)} label={cap.name} onChange={() => toggle(cap.id)} />}
                     />
                 );
                 const integrations = section.kind === 'integration';

@@ -3,16 +3,20 @@
 // Agent Search defaults. Shown on AI configuration > Search & retrieval
 // (ai-config/WebSearchProviderConfig, which reads the state itself) and, until
 // the integrations panel drops its Search section, there. The bindings are
-// threaded in as props.
+// threaded in as props. One primary per view: "Save defaults" is the page's,
+// so the Save beside a key field is secondary.
 import type React from 'react';
+import { Check } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { ALERT_INFO } from '@/components/shared/adminUi';
-import { FIELD_INPUT, Field, FieldGrid, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { Field, FieldGrid, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { SearchSectionProps } from './adminPanel.types';
 import { HINT_LINK, SaveButton, StatusChip } from './ui';
 import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { Select, Switch, TextField } from '@/ui/fields';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 const MASK = '••••••••••••••••';
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
@@ -66,11 +70,11 @@ function ProviderRow({ searchProvider, setSearchProvider, setMessage }: Pick<Sea
             label={t('integ.search_search_provider', 'Search Provider')}
             hint={t('integ.search_choose_which_search_provider_powers', 'Choose which search provider powers web search for AI agents. Select "Disabled" to turn off web search entirely.')}
         >
-            <select id="search-provider" value={searchProvider} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { void change(e.target.value); }} className={FIELD_INPUT}>
+            <Select id="search-provider" value={searchProvider} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { void change(e.target.value); }} wrapperClassName="w-full">
                 <option value="agent-search">{t('integ.search_self_hosted_agent_search_serper', 'Self-hosted (Agent Search + Serper)')}</option>
                 <option value="node-search">{t('integ.search_cloud_only_serper_provider_apis', 'Cloud-only (Serper + provider APIs)')}</option>
                 <option value="disabled">{t('integ.search_disabled', 'Disabled')}</option>
-            </select>
+            </Select>
         </SettingRow>
     );
 }
@@ -99,8 +103,8 @@ function SerperRow(p: SearchSectionProps) {
             hint={<>{t('integ.search_get_your_api_key_from', 'Get your API key from')} <a href="https://serper.dev" target="_blank" rel="noopener noreferrer" className={HINT_LINK}>serper.dev</a>{t('integ.search_used_by_the_search_service_for_google', '. Used by the search service for Google web search results.')}</>}
         >
             <div className="flex gap-2">
-                <input type="password" value={p.serperApiKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setSerperApiKey(e.target.value)} placeholder={p.hasSerperKey ? MASK : t('ai_model_setup.search_serper_placeholder', 'Serper.dev API key')} className={FIELD_INPUT} />
-                <SaveButton saving={p.savingSerperKey} onClick={save}>{t('integ.search_save', 'Save')}</SaveButton>
+                <TextField type="password" value={p.serperApiKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setSerperApiKey(e.target.value)} placeholder={p.hasSerperKey ? MASK : t('ai_model_setup.search_serper_placeholder', 'Serper.dev API key')} className="w-full" />
+                <Button variant="secondary" icon={Check} busy={p.savingSerperKey} onClick={save}>{t('integ.search_save', 'Save')}</Button>
             </div>
         </SettingRow>
     );
@@ -109,11 +113,11 @@ function SerperRow(p: SearchSectionProps) {
 function DetailSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
     const { t } = useTranslation();
     return (
-        <select id={id} value={value} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)} className={FIELD_INPUT}>
+        <Select id={id} value={value} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)} wrapperClassName="w-full">
             <option value="basic">{t('integ.search_basic_compact', 'Basic (compact)')}</option>
             <option value="detailed">{t('integ.search_detailed_default', 'Detailed (default)')}</option>
             <option value="highly_detailed">{t('integ.search_highly_detailed', 'Highly Detailed')}</option>
-        </select>
+        </Select>
     );
 }
 
@@ -121,7 +125,7 @@ function DetailSelect({ id, value, onChange }: { id: string; value: string; onCh
 function NumberField({ id, label, min, max, step, value, onChange }: { id: string; label: string; min: string; max: string; step?: string; value: number; onChange: (v: string) => void }) {
     return (
         <Field label={label} htmlFor={id}>
-            <input id={id} type="number" min={min} max={max} step={step} value={value} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)} className={FIELD_INPUT} />
+            <TextField id={id} type="number" min={min} max={max} step={step} value={value} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)} className="w-full" />
         </Field>
     );
 }
@@ -143,20 +147,20 @@ function DefaultsGroup({ agentSearchDefaults: d, setAgentSearchDefaults: set, sa
         <SettingsGroup title={t('integ.search_agent_search_default_options', 'Agent Search Default Options')}>
             <SettingsList>
                 <SettingRow htmlFor="search-default-mode" label={t('integ.search_default_mode', 'Default Mode')}>
-                    <select id="search-default-mode" value={d.mode} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => set(p => ({ ...p, mode: e.target.value }))} className={FIELD_INPUT}>
+                    <Select id="search-default-mode" value={d.mode} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => set(p => ({ ...p, mode: e.target.value }))} wrapperClassName="w-full">
                         <option value="web">{t('integ.search_web_full_pages_reranking', 'Web (full pages + reranking)')}</option>
                         <option value="web_fast">{t('integ.search_web_fast_snippets_only', 'Web Fast (snippets only)')}</option>
                         <option value="kb">{t('integ.search_knowledge_base', 'Knowledge Base')}</option>
                         <option value="auto">{t('integ.search_auto_kb_web_fallback', 'Auto (KB + web fallback)')}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow inline label={t('integ.search_include_citations', 'Include citations')}>
                     <div className="flex justify-end">
-                        <Toggle checked={d.include_citations} onChange={(next) => set(p => ({ ...p, include_citations: next }))} ariaLabel={t('integ.search_include_citations', 'Include citations')} />
+                        <Switch checked={d.include_citations} onChange={(next) => set(p => ({ ...p, include_citations: next }))} label={t('integ.search_include_citations', 'Include citations')} />
                     </div>
                 </SettingRow>
                 <SettingRow
-                    label={t('integ.search_web_mode', '🌐 Web Mode')}
+                    label={t('integ.search_web_mode', 'Web Mode')}
                     hint={t('integ.search_full_page_content_reranking', '— full page content + reranking')}
                     expanded={(
                         <FieldGrid>
@@ -170,7 +174,7 @@ function DefaultsGroup({ agentSearchDefaults: d, setAgentSearchDefaults: set, sa
                     )}
                 />
                 <SettingRow
-                    label={t('integ.search_web_fast_mode', '⚡ Web Fast Mode')}
+                    label={t('integ.search_web_fast_mode', 'Web Fast Mode')}
                     hint={t('integ.search_snippets_ai_synthesis', '— snippets + AI synthesis')}
                     expanded={(
                         <FieldGrid>
@@ -207,16 +211,14 @@ export default function SearchSection(props: SearchSectionProps) {
                             label={<span className="flex items-center gap-2">{t('integ.search_agent_search_service_url', 'Agent Search Service URL')}{hasAgentSearchUrl && <StatusChip>{t('integ.search_configured', 'Configured')}</StatusChip>}</span>}
                             hint={<>{t('integ.search_controlled_by_the', 'Controlled by the')} <code>SEARCH_SERVICE_URL</code> {t('integ.search_environment_variable_on_the_server', 'environment variable on the server.')}</>}
                         >
-                            <div className="truncate rounded-md border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-1.5 text-[13px] text-[var(--text-secondary)]">
-                                {agentSearchUrl || <span className="text-[var(--text-tertiary)]">{t('integ.search_not_configured_set_search_service_url', 'Not configured — set SEARCH_SERVICE_URL env var')}</span>}
+                            <div className={cx('truncate rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text-muted)]', TEXT_MD)}>
+                                {agentSearchUrl || <span className="text-[var(--ui-text-subtle)]">{t('integ.search_not_configured_set_search_service_url', 'Not configured — set SEARCH_SERVICE_URL env var')}</span>}
                             </div>
                         </SettingRow>
                     )}
                     {searchProvider === 'node-search' && (
                         <div className="px-4 py-3">
-                            <p className={`m-0 ${ALERT_INFO}`}>
-                                {t('ai_model_setup.search_cloud_note', 'No GPU service needed: the search loop (results, page fetch, embeddings, rerank, cleanup) runs in this server, with the models set under Web search inference on this page.')}
-                            </p>
+                            <Banner message={t('ai_model_setup.search_cloud_note', 'No GPU service needed: the search loop (results, page fetch, embeddings, rerank, cleanup) runs in this server, with the models set under Web search inference on this page.')} />
                         </div>
                     )}
                     {serperBased && <SerperRow {...props} />}

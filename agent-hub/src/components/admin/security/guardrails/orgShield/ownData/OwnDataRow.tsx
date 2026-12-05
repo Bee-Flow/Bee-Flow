@@ -2,11 +2,13 @@ import { ChevronRight } from 'lucide-react';
 import React, { useState } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { methodLine, statusLine } from './ownDataCopy';
 import type { CustomDataType, SwitchCol } from './ownDataModel';
 import { statusFor } from './ownDataModel';
 import {
-    CheckCell, LinkButton, PlaceholderChip, Tag,
+    CheckCell, PlaceholderChip, Tag,
 } from './ui';
 
 /**
@@ -46,19 +48,19 @@ const STATUS_TONE: Record<string, string> = {
     invalid: 'text-[var(--error-ink)]',
     paused: 'text-[var(--warning-ink)]',
     stale: 'text-[var(--warning-ink)]',
-    untested: 'text-[var(--text-tertiary)]',
-    tested: 'text-[var(--text-secondary)]',
+    untested: 'text-[var(--ui-text-subtle)]',
+    tested: 'text-[var(--ui-text-muted)]',
 };
 
 function TypeDetails({ type, t }: { type: CustomDataType; t: TranslateFn }) {
     if (type.method === 'pattern') {
-        return <code className="block mt-1 text-[11px] font-mono break-all text-[var(--text-secondary)]">{type.pattern?.source}</code>;
+        return <code className={cx('block mt-1 font-mono break-all text-[var(--ui-text-muted)]', TEXT_XS)}>{type.pattern?.source}</code>;
     }
     if (type.method === 'words') {
         return (
             <ul className="mt-1 flex flex-wrap gap-1 list-none p-0 m-0" aria-label={t('shield_data.locked_words_label', 'The words')}>
                 {(type.words?.values || []).map(v => (
-                    <li key={v} className="text-[11px] px-1.5 py-px rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">{v}</li>
+                    <li key={v} className={cx('px-1.5 py-px rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]', TEXT_XS)}>{v}</li>
                 ))}
             </ul>
         );
@@ -70,12 +72,12 @@ function NameCell({ type, error, t }: { type: CustomDataType; error?: string | n
     return (
         <th scope="row" className="text-left font-normal px-3 py-2 align-top min-w-[180px]">
             <span className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[13px] font-medium text-[var(--text-primary)]">{type.name}</span>
+                <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{type.name}</span>
                 <PlaceholderChip tokenKey={type.tokenKey} />
                 {type.origin === 'migrated' && <Tag>{t('shield_data.from_old_list', 'From your old list')}</Tag>}
             </span>
             {error && (
-                <span role="alert" className="block mt-1 text-[11px] text-[var(--error-ink)]">
+                <span role="alert" className={cx('block mt-1 text-[var(--error-ink)]', TEXT_SM)}>
                     {t('shield_data.row_not_saved', 'Not saved: {error}', { error })}
                 </span>
             )}
@@ -87,15 +89,15 @@ function MethodCell({ type, expandable, result, t }: { type: CustomDataType; exp
     const [open, setOpen] = useState(false);
     const canUnfold = expandable && type.method !== 'ai';
     return (
-        <td className="px-3 py-2 align-top text-[12px] text-[var(--text-secondary)]">
+        <td className={cx('px-3 py-2 align-top text-[var(--ui-text-muted)]', TEXT_SM)}>
             {canUnfold ? (
                 <button
                     type="button"
                     aria-expanded={open}
                     onClick={() => setOpen(v => !v)}
-                    className="inline-flex items-center gap-1 text-left hover:underline"
+                    className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] text-left hover:underline', FOCUS_RING)}
                 >
-                    <ChevronRight className={`w-3 h-3 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+                    <ChevronRight className={cx('size-3.5 shrink-0 transition-transform', open && 'rotate-90')} aria-hidden="true" />
                     {methodLine(type, t)}
                 </button>
             ) : methodLine(type, t)}
@@ -108,21 +110,22 @@ function MethodCell({ type, expandable, result, t }: { type: CustomDataType; exp
 function ActionsCell({ type, actions, t }: { type: CustomDataType; actions: RowActions; t: TranslateFn }) {
     return (
         <td className="px-3 py-2 align-top">
-            <span className="flex gap-3 justify-end @max-[999px]/pane:flex-col @max-[999px]/pane:items-end @max-[999px]/pane:gap-1">
+            <span className="flex gap-1 justify-end @max-[999px]/pane:flex-col @max-[999px]/pane:items-end">
                 {actions.onTest && (
-                    <LinkButton onClick={actions.onTest} ariaLabel={t('shield_data.row_test_aria', 'Test and tune {name}', { name: type.name })}>
+                    <Button variant="ghost" size="sm" onClick={actions.onTest} aria-label={t('shield_data.row_test_aria', 'Test and tune {name}', { name: type.name })}>
                         {t('shield_data.row_test', 'Test and tune')}
-                    </LinkButton>
+                    </Button>
                 )}
                 {actions.onEdit && (
-                    <LinkButton onClick={actions.onEdit} ariaLabel={t('shield_data.row_edit_aria', 'Edit {name}', { name: type.name })}>
+                    <Button variant="ghost" size="sm" onClick={actions.onEdit} aria-label={t('shield_data.row_edit_aria', 'Edit {name}', { name: type.name })}>
                         {t('shield_data.row_edit', 'Edit')}
-                    </LinkButton>
+                    </Button>
                 )}
                 {actions.onRemove && (
-                    <LinkButton danger onClick={actions.onRemove} ariaLabel={t('shield_data.row_remove_aria', 'Remove {name}', { name: type.name })}>
+                    // Removing asks first (useConfirm in OwnDataTab), so the row's own button stays quiet, in the danger ink.
+                    <Button variant="ghost" size="sm" className="text-[var(--error-ink)]" onClick={actions.onRemove} aria-label={t('shield_data.row_remove_aria', 'Remove {name}', { name: type.name })}>
                         {t('shield_data.row_remove', 'Remove')}
-                    </LinkButton>
+                    </Button>
                 )}
             </span>
         </td>
@@ -134,7 +137,7 @@ function OwnDataRow({
 }: OwnDataRowProps) {
     const status = statusFor(type, { licensed });
     return (
-        <tr className="border-t border-[var(--border-subtle)]">
+        <tr className="border-t border-[var(--ui-border)]">
             <NameCell type={type} error={error} t={t} />
             <MethodCell
                 type={type}
@@ -143,7 +146,7 @@ function OwnDataRow({
                 result={<span className={`block mt-1 @min-[1000px]/pane:hidden ${STATUS_TONE[status.kind]}`}>{statusLine(status, t)}</span>}
                 t={t}
             />
-            <td className={`px-3 py-2 align-top text-[12px] @max-[999px]/pane:hidden ${STATUS_TONE[status.kind]}`}>{statusLine(status, t)}</td>
+            <td className={cx('px-3 py-2 align-top @max-[999px]/pane:hidden', TEXT_SM, STATUS_TONE[status.kind])}>{statusLine(status, t)}</td>
             {SWITCH_COLS.map(({ col, labelKey, fallback }) => (
                 <td key={col} className="px-1 py-2 align-top text-center">
                     <CheckCell

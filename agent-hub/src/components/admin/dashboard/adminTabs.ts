@@ -3,8 +3,8 @@
 // functions, so the gating can be tested without rendering a single panel.
 
 import {
-    Activity, BadgeCheck, BarChart3, Bot, Building, Building2, Cloud, CreditCard, Globe, KeyRound, Languages, LifeBuoy,
-    Newspaper, Package, Palette, Plug, Scale, Shield, Sparkles, Tag, Users,
+    Activity, BadgeCheck, BarChart3, Building, Building2, Cloud, CreditCard, Globe, KeyRound, Languages, LifeBuoy,
+    Newspaper, Package, Palette, Plug, Scale, Settings, Shield, Sparkles, Tag, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { TIER_RANK } from '@/components/licensing/licenseTiers';
@@ -12,8 +12,8 @@ import { ORG_HUB_SECTIONS } from '@/components/admin/organisation/orgSections';
 import { BARE_TAB_FALLBACKS, resolveAdminPath, type AdminPath, type ResolvedAdminPath } from './adminPathAliases';
 import type { AdminRailBlock, AdminRailGateContext, AdminRailRowDef } from './adminRailRowDef';
 import {
-    AGENT_RAIL_ROWS, AI_CONFIG_RAIL_ROWS, APPEARANCE_RAIL_ROWS, LICENSE_RAIL_ROWS, MONITORING_RAIL_ROWS,
-    PLATFORM_SERVICES_RAIL_ROWS, SECURITY_RAIL_ROWS, SUBSCRIPTIONS_RAIL_ROWS,
+    ACCESS_RAIL_ROWS, AI_CONFIG_RAIL_ROWS, APPEARANCE_RAIL_ROWS, LICENSE_RAIL_ROWS, MONITORING_RAIL_ROWS,
+    PEOPLE_RAIL_ROWS, PLATFORM_SERVICES_RAIL_ROWS, ROLES_RAIL_ROWS, SECURITY_RAIL_ROWS, SUBSCRIPTIONS_RAIL_ROWS, SYSTEM_AGENT_RAIL_ROWS,
 } from './adminTabRows';
 
 export type AdminTabGroupId = 'organisation' | 'ai' | 'identity' | 'security' | 'connections' | 'platform' | 'operations' | 'website';
@@ -54,7 +54,7 @@ export interface AdminTab {
     capability?: string;
     cloudOnly?: boolean;
     selfHostedOnly?: boolean;
-    /** Sections that are rows of the rail (AdminRailRowDef); a row id is `tab/section`. */
+    /** Sections that are rows of the menu or tabs of the tab's page (AdminRailRowDef); a row id is `tab/section`, or `tab` for section ''. */
     railRows?: readonly AdminRailRowDef[];
     /**
      * The tab's own row is drawn only when this answers true (the tab still
@@ -86,7 +86,7 @@ export const ADMIN_TAB_GROUPS: readonly { id: AdminTabGroupId; labelKey: string;
 export const ADMIN_RAIL_ORDER: readonly string[] = [
     // The organisation block.
     'organisation/info', 'organisation/license', 'people', 'organisation/projects', 'organisation/academy', 'monitoring', 'organisation/reports',
-    'agents/chat', 'organisation/knowledge-bases', 'organisation/models', 'organisation/conversations', 'organisation/memory', 'organisation/meeting-notes', 'organisation/cowork',
+    'organisation/knowledge-bases', 'organisation/models', 'organisation/conversations', 'organisation/memory', 'organisation/meeting-notes', 'organisation/cowork',
     'organisation/auth', 'access', 'security/guardrails', 'organisation/encryption', 'organisation/mcp-access', 'compliance',
     'organisation/integrations', 'organisation/drive-folders', 'organisation/mcp', 'organisation/nextcloud-sync', 'organisation/azure', 'organisation/github-sync', 'organisation/integration-cache',
     // The whole-server block.
@@ -96,11 +96,10 @@ export const ADMIN_RAIL_ORDER: readonly string[] = [
 ];
 
 // Tab definitions — each tab requires its page-level permission
-// 'agents' tab accepts admin_agents (catch-all) OR any granular admin_agents_* permission
 //
 // The ORDER of this list decides the fallback tab (the first one a user may
-// open), so it is the order the dashboard has always had; the rail groups
-// the tabs by `group` and keeps this order inside a group.
+// open: Organisation for whoever administers one); the menu orders its rows
+// by ADMIN_RAIL_ORDER.
 //
 // minTier: 'enterprise' marks a tab as part of the paid admin surface. The
 // Community tier only exposes AI Config, Security, Integrations, Server
@@ -166,23 +165,25 @@ export function fixedOrgViewOf(tabId: string, section?: string, part?: string): 
 }
 
 export const ADMIN_TABS: readonly AdminTab[] = [
-    // Agents: its sections are rows (the organisation's agents, the server's system agents).
-    { id: 'agents', labelKey: 'admin_nav.agents', labelFallback: 'Agents', icon: Bot, group: 'ai', perm: ['admin_agents', 'admin_agents_chat', 'admin_agents_system'], scope: 'mixed', sections: { system: 'instance' }, superAdminOnly: false, minTier: 'enterprise', railRows: AGENT_RAIL_ROWS },
     // The organisation's own settings, opened by whoever administers an organisation
-    // (org_admin, or an organisation-admin role; dashboard/useAdminTabAccess). Placed after
-    // Agents so the fallback tab stays Agents. Each section is a row in its own group, and every
+    // (org_admin, or an organisation-admin role; dashboard/useAdminTabAccess). First, so it
+    // is the fallback tab. Each section is a row in its own group, and every
     // one is the organisation the dashboard works on (the Google Maps key is Platform services').
     { id: 'organisation', labelKey: 'settings.organisation', labelFallback: 'Organisation', icon: Building2, group: 'organisation', perm: ['org_admin'], scope: 'mixed', superAdminOnly: false, railRows: ORGANISATION_RAIL_ROWS },
     // People: the organisation's users, invitations, groups and roles (the old Security > Users).
-    { id: 'people', labelKey: 'admin_nav.people', labelFallback: 'People', descriptionKey: 'admin_nav.people_desc', descriptionFallback: "The organisation's members, invitations, groups and roles.", icon: Users, group: 'organisation', perm: ['admin_security', 'org_admin', 'manage_users'], scope: 'mixed', sections: PEOPLE_SCOPES, superAdminOnly: false },
+    { id: 'people', labelKey: 'admin_nav.people', labelFallback: 'People', descriptionKey: 'admin_nav.people_desc', descriptionFallback: "The organisation's members, invitations, groups and roles.", icon: Users, group: 'organisation', perm: ['admin_security', 'org_admin', 'manage_users'], scope: 'mixed', sections: PEOPLE_SCOPES, superAdminOnly: false, railRows: PEOPLE_RAIL_ROWS },
     { id: 'ai-config', labelKey: 'admin_nav.ai_config', labelFallback: 'AI configuration', icon: Sparkles, group: 'ai', perm: ['admin_ai_config'], scope: 'instance', superAdminOnly: true, railRows: AI_CONFIG_RAIL_ROWS },
+    // System agents (admin/agents/system), the server's own: the tab's one section, a row of the
+    // whole-server block. An organisation's agents are built in Studio → Agents, and the old
+    // addresses of the organisation's Agents page forward there (authedApp/appRoutes).
+    { id: 'agents', labelKey: 'admin_nav.system_agents', labelFallback: 'System agents', icon: Settings, group: 'ai', perm: ['admin_agents', 'admin_agents_system'], scope: 'instance', superAdminOnly: true, minTier: 'enterprise', railRows: SYSTEM_AGENT_RAIL_ROWS },
     // Security: the Privacy Shield, the sign-in providers and the guardrail console, each a row.
     { id: 'security', labelKey: 'admin.tab_security', icon: Shield, group: 'security', perm: ['admin_security'], scope: 'mixed', sections: SECURITY_SCOPES, superAdminOnly: false, railRows: SECURITY_RAIL_ROWS },
     { id: 'integrations', labelKey: 'admin_nav.platform_services', labelFallback: 'Platform services', icon: Plug, group: 'connections', perm: ['admin_security'], scope: 'instance', superAdminOnly: true, railRows: PLATFORM_SERVICES_RAIL_ROWS },
     // Access & Permissions: grant features and integrations to all members or per
     // group, within the plan/licence ceiling. Org admins manage their own org; a
     // platform admin works on the organisation chosen in the dashboard.
-    { id: 'access', labelKey: 'admin_nav.access', labelFallback: 'Access', descriptionKey: 'admin_nav.access_desc', descriptionFallback: "Which features and integrations members and groups get, within what the organisation's plan allows.", icon: KeyRound, group: 'security', perm: ['admin_security', 'org_admin', 'manage_users'], scope: 'mixed', sections: ACCESS_SCOPES, superAdminOnly: false },
+    { id: 'access', labelKey: 'admin_nav.access', labelFallback: 'Access', descriptionKey: 'admin_nav.access_desc', descriptionFallback: "Which features and integrations members and groups get, within what the organisation's plan allows.", icon: KeyRound, group: 'security', perm: ['admin_security', 'org_admin', 'manage_users'], scope: 'mixed', sections: ACCESS_SCOPES, superAdminOnly: false, railRows: ACCESS_RAIL_ROWS },
     // No minTier: Overview is open to every admin of the tab, the other pages need the
     // `advanced_usage_monitoring` capability (monitoring/monitoring.constants.ts). An
     // organisation admin by role gets the tab through `org_admin`, like Access.
@@ -204,7 +205,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     // The whole server's organisations, roles and permission catalogue, MCP servers and Nextcloud instances
     // (its row only once some organisation is bound to a Nextcloud or came in through the connector).
     { id: 'organisations', labelKey: 'admin_nav.organisations', labelFallback: 'Organisations', descriptionKey: 'admin_nav.organisations_desc', descriptionFallback: 'Every organisation on this server.', icon: Building, group: 'identity', perm: ['admin_security'], scope: 'instance', superAdminOnly: true },
-    { id: 'roles', labelKey: 'admin_nav.roles', labelFallback: 'Roles & permissions', descriptionKey: 'admin_nav.roles_desc', descriptionFallback: 'The roles of this server, and the permissions they grant.', icon: Tag, group: 'identity', perm: ['admin_security'], scope: 'instance', superAdminOnly: true },
+    { id: 'roles', labelKey: 'admin_nav.roles', labelFallback: 'Roles & permissions', descriptionKey: 'admin_nav.roles_desc', descriptionFallback: 'The roles of this server, and the permissions they grant.', icon: Tag, group: 'identity', perm: ['admin_security'], scope: 'instance', superAdminOnly: true, railRows: ROLES_RAIL_ROWS },
     { id: 'mcp-servers', labelKey: 'admin_nav.mcp_servers', labelFallback: 'MCP servers', descriptionKey: 'admin_nav.mcp_servers_desc', descriptionFallback: 'MCP servers installed for every organisation, and what organisations may add themselves.', icon: Plug, group: 'connections', perm: ['admin_security'], scope: 'instance', superAdminOnly: true },
     { id: 'nextcloud-instances', labelKey: 'admin_nav.nextcloud_instances', labelFallback: 'Nextcloud instances', descriptionKey: 'admin_nav.nextcloud_instances_desc', descriptionFallback: 'The Nextclouds connected to this server, and how their connectors are doing.', icon: Cloud, group: 'connections', perm: ['admin_security'], scope: 'instance', superAdminOnly: true, railGate: (c) => c.hasNextcloudInstances !== false },
     // The Website CMS surface (product website builder, analytics, release notes): cloud,
@@ -316,7 +317,6 @@ export function shownAdminScope({ tab, override, section, hasHomeOrg }: ShownSco
 
 export interface ResolvedAdminTab {
     activeTab: string;
-    agentSection: string;
     /** The address after the aliases (adminPathAliases): what every part of the dashboard reads. */
     path: ResolvedAdminPath;
     /** The first tab this user may open, in ADMIN_TABS order. */
@@ -344,7 +344,7 @@ export function resolveAdminTab(adminPath: AdminPath, allowed: (tab: AdminTab | 
     const requested = bareTabFallback(ADMIN_TABS.find(tab => tab.id === resolved.seg1), resolved, allowed);
     const path = requested ? { ...resolved, seg1: requested.id } : { seg1: firstAllowedTab?.id ?? resolved.seg1, seg2: '', seg3: '' };
     const isTabAllowed = requested ? allowed(requested) : !!firstAllowedTab;
-    return { activeTab: path.seg1, agentSection: path.seg1 === 'agents' ? path.seg2 : '', path, firstAllowedTab, isTabAllowed };
+    return { activeTab: path.seg1, path, firstAllowedTab, isTabAllowed };
 }
 
 /** The two top-level groups of the rail: the viewer's organisation, and the whole server (platform admin only). */

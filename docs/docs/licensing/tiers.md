@@ -40,9 +40,9 @@ webpage creation, meeting notes, notebooks), the
 advanced Privacy Shield modes, guardrail DLP, the compliance hub (GDPR + AI
 Act) — **the remaining beta features also require Enterprise** (the automation
 builder + scheduled agent runs are the exception: they are GA features free in
-Community). Enterprise also unlocks the paid **admin-dashboard surfaces** (Agents,
-Monitoring, Compliance, Support, Appearance/branding, Product Website) — see
-[Admin dashboard by tier](#admin-dashboard-by-tier) below. **Full** layers
+Community). Enterprise also unlocks the paid **Admin pages** (System agents,
+Usage & monitoring, Compliance, Support inbox, Appearance/branding, Product Website) — see
+[Admin pages by tier](#admin-pages-by-tier) below. **Full** layers
 white-label branding and sub-licence issuance on top for resellers.
 
 Source of truth: [`server/license/tiers.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/license/tiers.js).
@@ -94,48 +94,49 @@ may move at any time.
 | Privacy Shield — block PII | ✅ | ✅ | ✅ |
 | Privacy Shield — Tokenize & round-trip PII | — | ✅ | ✅ |
 | Web Search Guard (block PII in outbound search) | — | ✅ | ✅ |
-| **Admin dashboard** (full breakdown in [Admin dashboard by tier](#admin-dashboard-by-tier)) |
-| AI Config / Security / Integrations / Server licence / Languages tabs | ✅ | ✅ | ✅ |
-| User & group management (Security tab) | ✅ | ✅ | ✅ |
-| Agents / Monitoring / Compliance / Support / Appearance / Product Website tabs | — | ✅ | ✅ |
+| **Admin** (full breakdown in [Admin pages by tier](#admin-pages-by-tier)) |
+| AI configuration / Security / Platform services / Licence & features / Languages pages | ✅ | ✅ | ✅ |
+| User & group management (People page) | ✅ | ✅ | ✅ |
+| System agents / Usage & monitoring / Compliance / Support inbox / Appearance / Product Website pages | — | ✅ | ✅ |
 | Beta features | — | ✅ | ✅ |
-| Theme picker (per user/org) | ✅ | ✅ | ✅ |
+| Theme choice per person (Light, Dark, System, colour theme) | ✅ | ✅ | ✅ |
 
 Legend: ✅ available · — not available
 
 The **MCP Server Marketplace** is an Enterprise beta and a *later
 implementation* — treat it as on the roadmap rather than fully stabilised. It
-lives under **Admin dashboard → Connections → MCP servers**; a server administrator
+lives under **Admin → MCP → MCP servers**; a server administrator
 also gets its **Server-wide** tab there.
 
-## Admin dashboard by tier
+## Admin pages by tier
 
-Admin dashboard tabs are gated by the install's **resolved tier**. The gate
+Admin pages are gated by the install's **resolved tier**. The gate
 reads the real tier (there is no super-admin elevation in
 `LicenseContext.hasTier`), so a Community install shows the limited set even to
-its own operator. Tabs above the tier are **hidden** from the rail on the left
-of the dashboard — not shown locked.
+its own operator. Pages above the tier are **hidden** from the Admin menu — not
+shown locked.
 
-| Admin tab | Community | Enterprise+ |
+| Admin page | Community | Enterprise+ |
 |-----------|:---------:|:-----------:|
-| AI Config | ✅ | ✅ |
-| Security (incl. user & group management) | ✅ | ✅ |
-| Access (grants per organisation and group) | ✅ | ✅ |
-| Integrations (Features · Integrations · Search; Email and Services on Enterprise; Transcription with the `meeting_notes` feature) | ✅ | ✅ |
+| AI configuration | ✅ | ✅ |
+| People (users and groups), Security, Privacy Shield, Sign-in & SSO | ✅ | ✅ |
+| Access (Who gets it, What the organisation may use) | ✅ | ✅ |
+| Platform services (Defaults for new organisations, Connected apps; Email on Enterprise; Transcription with the `meeting_notes` feature) | ✅ | ✅ |
 | Modules | ✅ | ✅ |
-| Server licence | ✅ | ✅ |
+| Licence & features (Server licence, Feature switches) | ✅ | ✅ |
 | Languages | ✅ | ✅ |
-| Agents | — | ✅ |
-| Monitoring (Usage & Monitoring) | — | ✅ |
+| System agents (the server's built-in agents; an organisation's agents are built in Studio → Agents) | — | ✅ |
+| Guardrail library | — | ✅ |
+| Usage & monitoring (Overview on every tier; the other tabs need `advanced_usage_monitoring`) | Overview | ✅ |
 | Compliance | — | ✅ |
-| Support (Bee Flow inbox) | — | ✅ |
-| Appearance (branding studio) | — | ✅ |
+| Support inbox | — | ✅ |
+| Appearance (default theme, icon packs) | — | ✅ |
 | Product Website, Website Analytics, Release Notes (cloud only) | — | ✅ |
 
 **Subscriptions** is a Bee Flow Cloud operator surface — it's cloud-only and
 never appears on a self-hosted install, so it carries no tier flag.
 
-Community keeps the **Integrations** tab on purpose: an operator needs it to
+Community keeps the **Platform services** page on purpose: an operator needs it to
 wire up OAuth credentials — without it the free built-in integrations couldn't
 be configured. The gate lives in
 [`agent-hub/src/components/admin/dashboard/adminTabs.ts`](https://github.com/Bee-Flow/Bee-Flow/blob/main/agent-hub/src/components/admin/dashboard/adminTabs.ts)
@@ -218,7 +219,7 @@ Counters reset on the first day of each calendar month at 00:00 UTC.
 | Need | Suggested tier |
 |------|----------------|
 | Free self-hosted core — chat, KB, agents, skills, **all built-in integrations**, the **no-code automation builder + scheduled agent runs (Cowork)** (personal use), and the Nextcloud connector (incl. signing in from the NC App Store app) | Community |
-| Team that wants **collaboration** on top of the free builder (sharing automations across a team, **Projects** team workspaces), the MCP Server Marketplace, the rest of Studio (voice, webpage creation, notebooks, meeting notes), the advanced Privacy Shield modes (tokenize PII, web-search guard), the paid admin tabs (Agents, Monitoring, Compliance, Support, Appearance, Product Website), the remaining beta features, or compliance (SSO, GDPR/AI-Act) | Enterprise |
+| Team that wants **collaboration** on top of the free builder (sharing automations across a team, **Projects** team workspaces), the MCP Server Marketplace, the rest of Studio (voice, webpage creation, notebooks, meeting notes), the advanced Privacy Shield modes (tokenize PII, web-search guard), the paid admin tabs (System agents, Monitoring, Compliance, Support, Appearance, Product Website), the remaining beta features, or compliance (SSO, GDPR/AI-Act) | Enterprise |
 | Reseller / private-label deployment | Full |
 
 Custom plans (e.g. capped seats, specific feature sets) are available —

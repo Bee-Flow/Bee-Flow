@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ADMIN_RAIL_ORDER, ADMIN_TAB_GROUPS, ADMIN_TABS, adminRailBlockOf, adminScopeOf, adminSectionScope, buildAdminRailSections, canOpenAdminTab, fixedOrgViewOf, groupAdminTabs, isAdminSectionVisible, isAdminSectionVisibleTo, resolveAdminTab, shownAdminScope } from './adminTabs';
 import type { AdminAccess, AdminTab } from './adminTabs';
+import { ADMIN_FULL_SCREEN_PAGES, adminOpensFullScreen } from '@/authedApp/appRoutes';
 
 const access = (over: Partial<AdminAccess> = {}): AdminAccess => ({
     isCloud: true, isSelfHosted: false, tier: 'enterprise', serverOverride: false, isSuperAdmin: true, hasPermission: () => true, ...over,
@@ -26,15 +27,25 @@ describe('canOpenAdminTab', () => {
         expect(canOpenAdminTab(tab('modules'), access({ isSuperAdmin: false }))).toBe(false);
         expect(canOpenAdminTab(tab('security'), access({ isSuperAdmin: false, hasPermission: p => p === 'admin_security' }))).toBe(true);
     });
+
+    // Changed on purpose: the organisation's Agents page left the dashboard; the agents tab is System agents alone.
+    it('keeps the agents tab (System agents) for the platform admin; the agent permissions open no tab for anyone else', () => {
+        expect(canOpenAdminTab(tab('agents'), access())).toBe(true);
+        for (const perms of [['admin_agents_chat'], ['admin_agents', 'admin_agents_chat', 'admin_agents_system']]) {
+            const viewer = access({ isSuperAdmin: false, hasPermission: p => perms.includes(p) });
+            expect(ADMIN_TABS.filter(t => canOpenAdminTab(t, viewer)).map(t => t.id), perms.join()).toEqual([]);
+        }
+    });
 });
 
 describe('the Organisation tab', () => {
-    it('sits right after Agents in the registry, so the fallback tab stays Agents, and heads the rail by its group', () => {
-        expect(ADMIN_TABS.map(t => t.id).slice(0, 2)).toEqual(['agents', 'organisation']);
+    // Changed on purpose: the organisation's Agents page left the dashboard, so Organisation is first and the fallback tab.
+    it('heads the registry, so it is the fallback tab, and heads the rail by its group', () => {
+        expect(ADMIN_TABS[0].id).toBe('organisation');
         expect(ADMIN_TAB_GROUPS[0].id).toBe('organisation');
         // Changed on purpose (wave 2): Identity & access heads the whole server's organisations, roles and sign-in.
         expect(ADMIN_TAB_GROUPS.map(g => g.id)).toEqual(['organisation', 'ai', 'identity', 'security', 'connections', 'platform', 'operations', 'website']);
-        expect(resolveAdminTab({}, () => true).activeTab).toBe('agents');
+        expect(resolveAdminTab({}, () => true).activeTab).toBe('organisation');
         expect(groupAdminTabs([tab('agents'), tab('organisation')]).map(g => g.id)).toEqual(['organisation', 'ai']);
     });
 
@@ -76,10 +87,10 @@ describe('resolveAdminTab', () => {
         expect(resolveAdminTab({}, allowed([])).isTabAllowed).toBe(false);
     });
 
-    it('maps /admin/chat and /admin/system onto the agents tab', () => {
+    // Changed on purpose: /admin/chat (the organisation's agents) is Studio's now (authedApp/appRoutes forwards it).
+    it('maps /admin/system onto the agents tab, which is System agents', () => {
         const r = resolveAdminTab({ seg1: 'system' }, allowed(['agents']));
         expect(r.activeTab).toBe('agents');
-        expect(r.agentSection).toBe('system');
         expect(r.path).toEqual({ seg1: 'agents', seg2: 'system', seg3: '' });
         expect(resolveAdminTab({}, allowed(['agents'])).activeTab).toBe('agents');
     });
@@ -90,10 +101,6 @@ describe('resolveAdminTab', () => {
             .toEqual({ seg1: 'ai-config', seg2: 'models', seg3: 'p1' });
         expect(resolveAdminTab({ seg1: 'ai-config', seg2: 'limits' }, allowed(['ai-config'])).path)
             .toEqual({ seg1: 'ai-config', seg2: 'limits', seg3: '' });
-    });
-
-    it('gives only the agents tab an agent section', () => {
-        expect(resolveAdminTab({ seg1: 'security', seg2: 'sso' }, allowed(['security'])).agentSection).toBe('');
     });
 
     // Changed on purpose (review of wave 2): the old bare Security address was the people list for
@@ -154,7 +161,7 @@ describe('scope', () => {
 
     it('a sub-section overrides the tab scope only where it is listed', () => {
         expect(adminScopeOf(tab('agents'), 'system')).toBe('instance');
-        expect(adminScopeOf(tab('agents'), 'chat')).toBe('mixed');
+        expect(adminScopeOf(tab('access'), 'ceiling')).toBe('mixed');
         expect(adminScopeOf(tab('monitoring'))).toBe('mixed');
         expect(adminScopeOf(tab('monitoring'), 'feedback')).toBe('mixed');
         expect(adminScopeOf(tab('security'), 'constructor')).toBe('mixed');
@@ -188,7 +195,7 @@ describe('scope', () => {
         // Changed on purpose (wave 2): the Privacy Shield row follows the organisation choice (it asks for one under "All").
         expect(fixedOrgViewOf('security', 'guardrails', 'organisations')).toBeNull();
         expect(fixedOrgViewOf('security', 'guardrail-library', 'patterns')).toBeNull();
-        expect(fixedOrgViewOf('agents', 'chat')).toBeNull();
+        expect(fixedOrgViewOf('people', 'groups')).toBeNull();
         expect(fixedOrgViewOf('monitoring')).toBeNull();
     });
 
@@ -213,7 +220,7 @@ describe('server-wide scope', () => {
     it('a section is visible to a platform admin always, to anyone else unless it is server-wide', () => {
         expect(isAdminSectionVisible('agents', false, 'system')).toBe(false);
         expect(isAdminSectionVisible('agents', true, 'system')).toBe(true);
-        expect(isAdminSectionVisible('agents', false, 'chat')).toBe(true);
+        expect(isAdminSectionVisible('people', false, 'groups')).toBe(true);
         for (const s of ['sso', 'guardrail-library']) expect(isAdminSectionVisible('security', false, s)).toBe(false);
         expect(isAdminSectionVisible('security', false, 'guardrails')).toBe(true);
     });
@@ -250,7 +257,9 @@ describe('buildAdminRailSections', () => {
         const ids = (s: typeof org) => s.groups.flatMap(g => g.tabs.map(t => t.id));
         expect(ids(server).every(id => tab(id).scope === 'instance')).toBe(true);
         expect(ids(org).every(id => tab(id).scope !== 'instance')).toBe(true);
-        expect(ids(org)).toEqual(expect.arrayContaining(['organisation', 'agents', 'people', 'security', 'access', 'monitoring', 'compliance']));
+        expect(ids(org)).toEqual(expect.arrayContaining(['organisation', 'people', 'security', 'access', 'monitoring', 'compliance']));
+        // System agents is the whole server's (the organisation's agents are built in Studio).
+        expect(ids(server)).toContain('agents');
         // Changed on purpose (wave 2): inside Workspace, People comes before Usage & monitoring (ADMIN_RAIL_ORDER).
         expect(ids(org).slice(0, 2)).toEqual(['people', 'monitoring']);
         expect(ids(org).length + ids(server).length).toBe(all.length);
@@ -262,8 +271,18 @@ describe('buildAdminRailSections', () => {
     });
 
     it('keeps the sub-groups in rail order and drops the empty ones', () => {
-        const [org] = buildAdminRailSections([tab('security'), tab('agents')], false);
-        expect(org.groups.map(g => g.id)).toEqual(['ai', 'security']);
+        const [org] = buildAdminRailSections([tab('security'), tab('monitoring')], false);
+        expect(org.groups.map(g => g.id)).toEqual(['organisation', 'security']);
         expect(buildAdminRailSections([], true)).toEqual([]);
+    });
+});
+
+describe('the tabs that open full screen', () => {
+    // AuthedApp routes these addresses outside the hub by the address alone (it never loads this registry).
+    it('are exactly the addresses AuthedApp keeps outside the hub', () => {
+        expect(ADMIN_TABS.filter(t => t.escapesChrome).map(t => t.id)).toEqual([...ADMIN_FULL_SCREEN_PAGES]);
+        expect(adminOpensFullScreen({ seg1: 'product-website' })).toBe(true);
+        expect(adminOpensFullScreen({ seg1: 'people' })).toBe(false);
+        expect(adminOpensFullScreen(null)).toBe(false);
     });
 });

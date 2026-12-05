@@ -8,6 +8,7 @@ import React from 'react';
 import { useAiConfigQuery } from '@/api/queries/aiConfigRead';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 
 interface LimitsConfigProps {
     /** Go to another section of AI configuration (its URL id). */
@@ -33,13 +34,13 @@ function StatusRow({ label, value, onClick }: StatusRowProps) {
     return (
         <SettingRow label={label}>
             {onClick
-                ? <button type="button" onClick={onClick} className="w-full rounded-md px-2 py-1 text-left text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] md:text-right">{value}</button>
-                : <div className="px-2 text-[13px] font-medium text-[var(--text-primary)] md:text-right">{value}</div>}
+                ? <button type="button" onClick={onClick} className={cx('w-full rounded-[var(--ui-radius-md)] px-2 py-1 text-left font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] md:text-right', TEXT_MD, FOCUS_RING)}>{value}</button>
+                : <div className={cx('px-2 font-medium text-[var(--ui-text)] md:text-right', TEXT_MD)}>{value}</div>}
         </SettingRow>
     );
 }
 
-const WARN = 'text-[var(--warning-ink)]';
+const WARN = 'text-[var(--ui-warning)]';
 
 function searchLabel(t: TranslateFn, provider: string): string {
     if (provider === 'node-search') return t('admin_ai_config.limits_search_cloud', 'Cloud-only (Serper + provider APIs)');
@@ -104,7 +105,7 @@ function LimitsStatus({ t, stored, go }: { t: TranslateFn; stored: LimitsConfigD
 const LimitsConfig = ({ onNavigateToTab }: LimitsConfigProps) => {
     const { t } = useTranslation();
     const aiConfig = useAiConfigQuery<LimitsConfigData>();
-    if (aiConfig.isPending) return <div className="p-4 text-sm text-[var(--text-tertiary)]">{t('admin_ai_config.loading_ellipsis', 'Loading…')}</div>;
+    if (aiConfig.isPending) return <div className={cx('p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_ai_config.loading_ellipsis', 'Loading…')}</div>;
     return <LimitsStatus t={t} stored={aiConfig.data?.config ?? {}} go={(section) => onNavigateToTab?.(section)} />;
 };
 

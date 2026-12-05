@@ -178,7 +178,7 @@ async function _resolveModel({ orgId, userId }) {
     } catch (_) {
         modelId = FALLBACK_MODEL;
         try { provider = await getProviderForModel(modelId); }
-        catch (_2) { return { error: 'no_provider_for_model: browse_web needs a configured model provider (Admin → AI Config).' }; }
+        catch (_2) { return { error: 'no_provider_for_model: browse_web needs a configured model provider (Admin → AI configuration → Providers).' }; }
     }
     if (!provider || (!provider.apiKey && !provider.serviceAccountKey)) {
         return { error: 'provider_api_key_not_configured: browse_web requires a model provider with credentials.' };

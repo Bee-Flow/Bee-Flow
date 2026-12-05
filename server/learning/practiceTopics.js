@@ -197,7 +197,7 @@ const LEGACY_PRACTICE_TOPICS = {
         title: 'Usage & monitoring',
         summary: 'Admins track activity and spend per user, agent and model over time.',
         facts: [
-            'Settings → Organisation → Usage & Monitoring breaks down requests, tokens and cost by source and model over a date range.',
+            'Admin → Usage & monitoring breaks down requests, tokens and cost by source and model over a date range.',
             'A sudden spend spike usually means a runaway automation or an unusually heavy workflow — diagnose before acting.',
         ],
     },

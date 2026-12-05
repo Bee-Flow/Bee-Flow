@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { Building2, Loader2, Stethoscope } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import Toggle from '@/components/shared/Toggle';
+import { Button } from '@/ui/Button';
+import { Checkbox, Select, Switch } from '@/ui/fields';
 import useConfirm from '@/components/shared/useConfirm';
 import { isDiagnosticsRateLimited, useTeamsOrgOverview } from '@/api/queries/teamsSetup';
 import {
@@ -16,9 +17,9 @@ import { useOrgAutoImport } from './useOrgAutoImport';
 /** The members list comes with the overview; the same window as its default shares the cache. */
 const OVERVIEW_DAYS = 7;
 
-const BOX = 'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]';
-const BADGE = 'inline-block rounded-full px-2 py-0.5 text-[10px] font-medium bg-[var(--bg-tertiary)] text-[var(--text-muted)]';
-const BUTTON_SECONDARY = 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[13px] font-medium border disabled:opacity-40 border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)]';
+const BOX = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]';
+const BADGE = 'inline-block rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-1.5 py-0.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] font-medium text-[var(--ui-text-muted)]';
+const TEXT_MD = 'text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)]';
 
 type Availability = TeamsAppImportState['availability']['reason'];
 
@@ -46,13 +47,13 @@ function UnavailableNotice({ reason }: { reason: Availability }) {
     const { t } = useTranslation();
     const why = UNAVAILABLE[reason];
     return (
-        <div role="status" className="px-4 py-3 rounded-xl border text-[12px] border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_8%,var(--bg-secondary))]">
-            <p className="font-medium text-[var(--warning-ink)]">{t('teams_setup.app_import.unavailable')}</p>
+        <div role="status" className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-warning-soft)] px-4 py-3 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)]">
+            <p className="font-medium text-[var(--ui-warning)]">{t('teams_setup.app_import.unavailable')}</p>
             {why && (
                 <>
-                    <p className="mt-1 text-[var(--text-secondary)]">{codeText(t, why.code)}</p>
-                    <p className="mt-1 text-[var(--text-primary)]">{fixText(t, why.fix)}</p>
-                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    <p className="mt-1 text-[var(--ui-text-muted)]">{codeText(t, why.code)}</p>
+                    <p className="mt-1 text-[var(--ui-text)]">{fixText(t, why.fix)}</p>
+                    <p className="mt-0.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-text-muted)]">
                         <span className="font-medium">{t('teams_setup.ui.who_fixes')}:</span> {fixerText(t, 'platform_admin')}
                     </p>
                 </>
@@ -75,15 +76,15 @@ function MemberPicker({ members, selected, disabled, onChange }: MemberPickerPro
     const toggle = (id: string, on: boolean) => onChange(on ? [...selected, id] : selected.filter((s) => s !== id));
     return (
         <fieldset className={`${BOX} px-4 py-3`} disabled={disabled}>
-            <legend className="px-1 text-[12px] font-medium text-[var(--text-primary)]">{t('teams_setup.app_import.select_members')}</legend>
+            <legend className="px-1 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)]">{t('teams_setup.app_import.select_members')}</legend>
             {members.length === 0 ? (
-                <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.members.empty')}</p>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.members.empty')}</p>
             ) : (
                 <ul className="max-h-64 overflow-y-auto flex flex-col gap-1.5">
                     {members.map((m) => (
                         <li key={m.userId}>
-                            <label className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-primary)]">
-                                <input type="checkbox" checked={chosen.has(m.userId)} onChange={(e) => toggle(m.userId, e.target.checked)} />
+                            <label className={`flex cursor-pointer flex-wrap items-center gap-2 text-[var(--ui-text)] ${TEXT_MD}`}>
+                                <Checkbox checked={chosen.has(m.userId)} onChange={(e) => toggle(m.userId, e.target.checked)} />
                                 <span>{memberName(m)}</span>
                                 {!m.verifiedMicrosoftIdentity && <span className={BADGE}>{t('teams_setup.members.no_identity')}</span>}
                                 {!m.meetingNotesAccess && <span className={BADGE}>{t('teams_setup.members.no_access')}</span>}
@@ -100,17 +101,43 @@ function CoverageChoice({ value, disabled, onChange }: { value: AppImportBody['c
     const { t } = useTranslation();
     const name = useId();
     const option = (v: AppImportBody['coverage'], label: string) => (
-        <label className="flex items-center gap-2 text-[12px] text-[var(--text-primary)]">
-            <input type="radio" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />
+        <label className={`flex cursor-pointer items-center gap-2 text-[var(--ui-text)] ${TEXT_MD}`}>
+            <input type="radio" className="size-4 accent-[var(--ui-primary)]" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />
             {label}
         </label>
     );
     return (
         <fieldset className="flex flex-col gap-1.5" disabled={disabled}>
-            <legend className="mb-1 text-[12px] font-medium text-[var(--text-primary)]">{t('teams_setup.app_import.coverage')}</legend>
+            <legend className="mb-1 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)]">{t('teams_setup.app_import.coverage')}</legend>
             {option('all', t('teams_setup.app_import.coverage_all'))}
             {option('selected', t('teams_setup.app_import.coverage_selected'))}
         </fieldset>
+    );
+}
+
+interface SwitchRowProps {
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+    disabled: boolean;
+    label: string;
+    description: string;
+}
+
+/**
+ * An on/off row: the name (14) and what it does (13) on the left, the switch (named by the name) on the right.
+ * The whole row is the label, so a click on the words moves the switch, as in mcpLibrary/SwitchRow and OrgSwitchRow.
+ */
+function SwitchRow({ checked, onChange, disabled, label, description }: SwitchRowProps) {
+    const id = useId();
+    const switchId = useId();
+    return (
+        <label htmlFor={switchId} className={`flex items-start justify-between gap-4 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+            <span className="min-w-0">
+                <span id={id} className={`block font-medium text-[var(--ui-text)] ${TEXT_MD}`}>{label}</span>
+                <span className="mt-0.5 block text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{description}</span>
+            </span>
+            <Switch id={switchId} checked={checked} onChange={onChange} disabled={disabled} aria-labelledby={id} />
+        </label>
     );
 }
 
@@ -120,14 +147,11 @@ function SaveRow({ busy, blocked, message, onSave }: { busy: boolean; blocked: b
     const { t } = useTranslation();
     return (
         <div className="flex items-center gap-3">
-            <button
-                type="button" onClick={onSave} disabled={busy || blocked}
-                className="px-4 py-1.5 rounded-lg text-[13px] font-medium disabled:opacity-40 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-            >
+            <Button variant="primary" onClick={onSave} disabled={busy || blocked}>
                 {busy ? t('teams_setup.app_import.saving') : t('teams_setup.app_import.save')}
-            </button>
+            </Button>
             {message && (
-                <span role={message.type === 'error' ? 'alert' : undefined} className={`text-[12px] font-medium ${message.type === 'success' ? 'text-[var(--success-ink)]' : 'text-[var(--error-ink)]'}`}>
+                <span role={message.type === 'error' ? 'alert' : undefined} className={`text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium ${message.type === 'success' ? 'text-[var(--ui-success)]' : 'text-[var(--ui-danger)]'}`}>
                     {message.text}
                 </span>
             )}
@@ -155,8 +179,8 @@ interface AppImportFormProps {
  */
 function AutoImportHint({ orgAutoImport }: { orgAutoImport: boolean | null | undefined }) {
     const { t } = useTranslation();
-    if (orgAutoImport === false) return <p className="text-[12px] text-[var(--warning-ink)]">{t('teams_setup.app_import.auto_import_off_hint')}</p>;
-    if (orgAutoImport === null) return <p className="text-[12px] text-[var(--warning-ink)]">{t('teams_setup.app_import.auto_import_members_decide_note')}</p>;
+    if (orgAutoImport === false) return <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-warning)]">{t('teams_setup.app_import.auto_import_off_hint')}</p>;
+    if (orgAutoImport === null) return <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-warning)]">{t('teams_setup.app_import.auto_import_members_decide_note')}</p>;
     return null;
 }
 
@@ -206,16 +230,16 @@ function AppImportForm({ state, members, orgAutoImport, orgId = null }: AppImpor
         <div className="flex flex-col gap-3">
             {!available && <UnavailableNotice reason={availability.reason} />}
             {available && availability.tenantId && (
-                <p className="text-[12px] text-[var(--text-secondary)]">{t('teams_setup.app_import.tenant', { tenantId: availability.tenantId })}</p>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.app_import.tenant', { tenantId: availability.tenantId })}</p>
             )}
-            <Toggle
+            <SwitchRow
                 checked={form.enabled} onChange={(v) => update({ enabled: v })}
                 // Switching off stays possible when the server can no longer offer it.
                 disabled={busy || (!available && !form.enabled)}
                 label={t('teams_setup.app_import.enable')} description={t('teams_setup.app_import.audit_note')}
             />
             {form.enabled && auto.available && (
-                <Toggle
+                <SwitchRow
                     checked={auto.value} onChange={(v) => { setMessage(null); auto.set(v); }} disabled={busy}
                     label={t('teams_setup.app_import.auto_import_toggle')} description={t('teams_setup.app_import.auto_import_toggle_desc')}
                 />
@@ -225,7 +249,7 @@ function AppImportForm({ state, members, orgAutoImport, orgId = null }: AppImpor
             {form.coverage === 'selected' && (
                 <MemberPicker members={members} selected={form.selectedUserIds} disabled={busy} onChange={(ids) => update({ selectedUserIds: ids })} />
             )}
-            <p className="text-[12px] text-[var(--text-secondary)]" data-testid="teams-app-import-counts">{t('teams_setup.app_import.counts', { ...counts })}</p>
+            <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid="teams-app-import-counts">{t('teams_setup.app_import.counts', { ...counts })}</p>
             <SaveRow busy={busy} blocked={form.enabled && !available} message={message} onSave={onSave} />
             {confirmDialog}
         </div>
@@ -251,21 +275,17 @@ function AppImportTest({ members }: { members: TeamsMemberRow[] }) {
         <div className="flex flex-col gap-3" data-testid="teams-app-import-test">
             <div className="flex flex-wrap items-center gap-3">
                 {covered.length > 0 && (
-                    <label htmlFor={selectId} className="flex items-center gap-2 text-[12px] text-[var(--text-primary)]">
+                    <label htmlFor={selectId} className="flex items-center gap-2 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text)]">
                         {t('teams_setup.app_import.probe_user')}
-                        <select
-                            id={selectId} value={probeUserId} onChange={(e) => setProbe(e.target.value)} disabled={busy}
-                            className="px-3 py-1.5 rounded-lg border outline-none text-[13px] bg-[var(--bg-primary)] border-[var(--border-default)] text-[var(--text-primary)]"
-                        >
+                        <Select id={selectId} value={probeUserId} onChange={(e) => setProbe(e.target.value)} disabled={busy}>
                             {covered.map((m) => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}
-                        </select>
+                        </Select>
                     </label>
                 )}
-                <button type="button" onClick={() => run.mutate(probeUserId ? { probeUserId } : {})} disabled={busy} className={BUTTON_SECONDARY}>
-                    {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />}
+                <Button variant="secondary" icon={Stethoscope} busy={busy} onClick={() => run.mutate(probeUserId ? { probeUserId } : {})}>
                     {busy ? t('teams_setup.ui.testing') : t('teams_setup.app_import.test')}
-                </button>
-                {error && <span role="alert" className="text-[12px] font-medium text-[var(--error-ink)]">{error}</span>}
+                </Button>
+                {error && <span role="alert" className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium text-[var(--ui-danger)]">{error}</span>}
             </div>
             {run.data && <DiagnosticsChecklist checks={run.data.checks} overall={run.data.overall} ranAt={run.data.ranAt} />}
         </div>
@@ -296,20 +316,20 @@ export default function TeamsAppImportPanel({ embedded = false, orgId = null }: 
         <section className="flex flex-col gap-3" aria-label={t('teams_setup.app_import.title')} data-testid="teams-app-import">
             {!embedded && (
                 <div>
-                    <h4 className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
-                        <Building2 className="w-4 h-4 text-[var(--accent-secondary)]" aria-hidden="true" />
+                    <h4 className="flex items-center gap-2 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">
+                        <Building2 className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                         {t('teams_setup.app_import.title')}
                     </h4>
-                    <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.app_import.intro')}</p>
+                    <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.app_import.intro')}</p>
                 </div>
             )}
             {state.isLoading && (
                 <div className={`flex items-center gap-2 px-4 py-3 ${BOX}`}>
-                    <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-secondary)]" aria-hidden="true" />
-                    <span className="text-[13px] text-[var(--text-muted)]">{t('common.loading', 'Loading…')}</span>
+                    <Loader2 className="size-4 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('common.loading', 'Loading…')}</span>
                 </div>
             )}
-            {state.isError && <p className={`px-4 py-3 text-[13px] text-[var(--text-muted)] ${BOX}`}>{t('teams_setup.app_import.unavailable')}</p>}
+            {state.isError && <p className={`px-4 py-3 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] ${BOX}`}>{t('teams_setup.app_import.unavailable')}</p>}
             {state.data && (
                 <>
                     <AppImportForm state={state.data} members={members} orgId={orgId} orgAutoImport={overview.data ? (overview.data.settings?.autoImport ?? null) : undefined} />

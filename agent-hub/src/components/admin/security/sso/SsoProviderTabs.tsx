@@ -1,9 +1,11 @@
 import {
-    CARD, CODE, INPUT, LABEL,
+    CARD, CODE, LABEL,
     ClientIdField, ClientSecretField, ProviderActions, ProviderHeader, SetupInstructions,
 } from './SsoFormParts';
 import type { SsoProvidersState } from './useSsoProviders';
+import { useId } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { TextField } from '@/ui/fields';
 
 interface TabProps {
     sso: SsoProvidersState;
@@ -12,8 +14,9 @@ interface TabProps {
 export function NextcloudSsoTab({ sso }: TabProps) {
     const { t } = useTranslation();
     const { providers, updateProviderField, redirectBase } = sso;
+    const urlId = useId();
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
             <div className={CARD}>
                 <ProviderHeader
                     logo={(
@@ -28,13 +31,14 @@ export function NextcloudSsoTab({ sso }: TabProps) {
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <div className="lg:col-span-2">
-                        <label className={LABEL}>{t('admin_security.sso_nc_url', 'Nextcloud URL')}</label>
-                        <input
+                        <label htmlFor={urlId} className={LABEL}>{t('admin_security.sso_nc_url', 'Nextcloud URL')}</label>
+                        <TextField
+                            id={urlId}
                             type="url"
                             value={providers.nextcloud.url}
                             onChange={(e) => updateProviderField('nextcloud', 'url', e.target.value)}
                             placeholder="https://your-nextcloud.com"
-                            className={INPUT}
+                            className="w-full"
                         />
                     </div>
                     <ClientIdField provider="nextcloud" sso={sso} label={t('admin.sso_client_id')} placeholder={t('admin_security.sso_nc_client_id_ph', 'OAuth Client ID')} />
@@ -58,7 +62,7 @@ export function GoogleSsoTab({ sso }: TabProps) {
     const { t } = useTranslation();
     const { providers, redirectBase } = sso;
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
             <div className={CARD}>
                 <ProviderHeader
                     logo={(

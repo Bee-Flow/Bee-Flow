@@ -1398,7 +1398,7 @@ export const CHECK_DEFS = [
         "titleKey": "compliance.checks.aia_art13.title",
         "descriptionKey": "compliance.checks.aia_art13.desc",
         "remediationKey": "compliance.checks.aia_art13.fix",
-        "remediationLink": "admin/agents",
+        "remediationLink": "studio/agents",
         "autoFixId": null
     },
     {
@@ -1490,7 +1490,7 @@ export const CHECK_DEFS = [
         "titleKey": "compliance.checks.aia_art50.title",
         "descriptionKey": "compliance.checks.aia_art50.desc",
         "remediationKey": "compliance.checks.aia_art50.fix",
-        "remediationLink": "admin/agents",
+        "remediationLink": "studio/agents",
         "autoFixId": "aia_art50_inject_disclosure"
     },
     {

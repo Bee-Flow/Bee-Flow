@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import SaveStatus from '@/components/shared/SaveStatus';
 import useTranslation from '@/hooks/useTranslation';
 
@@ -39,8 +39,8 @@ function SaveButton({ onSave, saving, blocked, label }: { onSave: () => void; sa
 /**
  * The footer of a text form: the save status on the left, Cancel and Save on
  * the right. The one shape for "type, then save" (toggles and list edits
- * autosave instead and show only a SaveStatus). Save is the shared Button's
- * primary, so it follows the theme accent.
+ * autosave instead and show only a SaveStatus). Save is ui/Button's primary
+ * (the dark fill), Cancel its secondary, both at the control height.
  */
 export default function SaveFooter({
     onSave,
@@ -58,7 +58,7 @@ export default function SaveFooter({
 }: SaveFooterProps) {
     const { t } = useTranslation();
     const state: SaveState = saveState ?? (saving ? 'saving' : 'idle');
-    const frame = divider ? 'border-t border-[var(--border-subtle)] pt-4' : '';
+    const frame = divider ? 'border-t border-[var(--ui-border)] pt-4' : '';
     return (
         <div className={`flex flex-wrap items-center justify-end gap-2 ${frame} ${className}`}>
             <SaveStatus saveState={state} lastSavedAt={lastSavedAt} onRetry={onRetry} showWhenIdle className="mr-auto" size={12} />

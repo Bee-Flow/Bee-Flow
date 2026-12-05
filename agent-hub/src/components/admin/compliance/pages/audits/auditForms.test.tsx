@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
     Field as FieldJs, INPUT_CLASS, PAGE_FRAME, RegisterLayout as RegisterLayoutJs, fmtDate, fmtStamp,
 } from './auditForms';
+import { FOCUS_RING, TEXT_SM } from '@/ui/cx';
 
 /**
  * The form atoms and the register frame every register page shares. Pinned:
@@ -23,13 +24,13 @@ const RegisterLayout = RegisterLayoutJs as unknown as React.ComponentType<{
 }>;
 
 describe('Field', () => {
-    it('the hint is helper text under the control, not appended to the uppercase label', () => {
+    it('the hint is helper text under the control, not appended to the label', () => {
         render(<Field label="Repeat (months)" hint="Leave empty for a one-off" testId="f"><input /></Field>);
         const input = screen.getByRole('textbox', { name: 'Repeat (months)' });
         const hint = screen.getByTestId('f-hint');
         expect(hint.textContent).toBe('Leave empty for a one-off');
-        expect(hint.className).toContain('text-[11px]');
-        expect(hint.className).toContain('text-[var(--text-tertiary)]');
+        expect(hint.className).toContain(TEXT_SM);
+        expect(hint.className).toContain('text-[var(--ui-text-muted)]');
         expect(input).toHaveAccessibleDescription('Leave empty for a one-off');
         // After the control in the field's own order.
         expect(input.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -43,14 +44,14 @@ describe('Field', () => {
 });
 
 describe('INPUT_CLASS and PAGE_FRAME', () => {
-    it('inputs ring with the theme focus token, not the grey accent', () => {
-        expect(INPUT_CLASS).toContain('focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]');
-        expect(INPUT_CLASS).toContain('focus:border-[var(--text-secondary)]');
+    it('inputs draw the kit\'s focus ring, not the grey accent', () => {
+        expect(INPUT_CLASS).toContain(FOCUS_RING);
+        expect(INPUT_CLASS).toContain('border-[var(--ui-border-strong)]');
         expect(INPUT_CLASS).not.toContain('accent-primary');
     });
 
     it('the page frame is one literal', () => {
-        expect(PAGE_FRAME).toBe('p-3.5 @[1100px]/cpage:px-5 @[1100px]/cpage:py-4 flex flex-col gap-3.5 text-xs');
+        expect(PAGE_FRAME).toBe('p-4 @[1100px]/cpage:px-6 @[1100px]/cpage:py-4 flex flex-col gap-4 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)]');
     });
 });
 

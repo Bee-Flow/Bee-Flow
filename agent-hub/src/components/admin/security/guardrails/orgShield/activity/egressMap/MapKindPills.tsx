@@ -10,23 +10,25 @@
  */
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { fNum } from '@/pages/settings/usage/format';
 import type { EgressMapFilters, KindCount } from './egressMapContract';
 
 const TOP = 4;
 
-const PILL = 'shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium leading-4 whitespace-nowrap';
-const OFF = 'border-[var(--border-default)] bg-[color-mix(in_srgb,var(--bg-card)_95%,transparent)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
-const ON = 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)]';
+// Chips over the map: the filter-chip look (selected = a fill), one step smaller so they cover less of it.
+const PILL = cx('shrink-0 inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 font-medium whitespace-nowrap transition-colors', TEXT_XS, FOCUS_RING);
+const OFF = 'border-[var(--ui-border)] bg-[color-mix(in_srgb,var(--ui-bg-surface)_95%,transparent)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]';
+const ON = 'border-transparent bg-[var(--ui-bg-selected)] text-[var(--ui-text)]';
 
 function Pill({ on, label, n, onClick }: { on: boolean; label: string; n?: number; onClick: () => void }) {
     return (
         <button type="button" aria-pressed={on} onClick={onClick} className={`${PILL} ${on ? ON : OFF}`}>
             {label}
             {n !== undefined && (
-                <b className={`font-semibold tabular-nums ${on ? 'text-[color-mix(in_srgb,rgb(from_var(--bg-card)_r_g_b_/_1)_70%,var(--text-primary))]' : 'text-[var(--text-tertiary)]'}`}>
+                <span className={cx('font-semibold tabular-nums', on ? 'text-[var(--ui-text-muted)]' : 'text-[var(--ui-text-subtle)]')}>
                     {fNum(n)}
-                </b>
+                </span>
             )}
         </button>
     );

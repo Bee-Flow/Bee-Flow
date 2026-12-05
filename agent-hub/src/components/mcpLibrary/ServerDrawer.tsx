@@ -1,8 +1,6 @@
-import { BadgeCheck, ExternalLink, KeyRound, Loader2, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { BadgeCheck, ExternalLink, KeyRound, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
-import Modal from '../shared/Modal';
-import Toggle from '../shared/Toggle';
 import useConfirm from '../shared/useConfirm';
 import toast from '../shared/Toast';
 import { useRefreshMcpServer, useSetSharedMcpKey, useUninstallMcpServer, useUpdateMcpServer } from '../../api/queries/mcpLibrary';
@@ -14,14 +12,19 @@ import { InstalledStatus } from './LibraryCards';
 import { blockedText, errorText } from './libraryText';
 import ServerLogo from './ServerLogo';
 import ToolPicker from './ToolPicker';
-import { ALERT_ERROR, ALERT_WARNING, CHIP_SUCCESS, DANGER_BTN, EYEBROW, HINT, INPUT, PRIMARY_BTN, QUIET_BTN, SECONDARY_BTN } from './ui';
+import { ALERT_ERROR, ALERT_WARNING, CHIP_SUCCESS, HINT } from './ui';
+import SwitchRow from './SwitchRow';
+import { Drawer } from '@/ui/Drawer';
 import { UseMutationResult } from '@tanstack/react-query';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
     return (
-        <section className="flex flex-col gap-2 py-4 border-b border-[var(--border-subtle)] last:border-b-0">
-            <div className="flex items-center gap-2">
-                <h3 className={EYEBROW}>{title}</h3>
+        <section className="flex flex-col gap-2 border-b border-[var(--ui-border)] py-4 last:border-b-0">
+            <div className="flex min-h-[var(--ui-height-control-sm)] items-center gap-2">
+                <h3 className={cx('m-0 font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{title}</h3>
                 {aside && <span className="ml-auto">{aside}</span>}
             </div>
             {children}
@@ -109,20 +112,12 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
     const mutationError = update.error || refresh.error || setKey.error || uninstall.error;
 
     return (
-        <Modal
-            open
-            onClose={onClose}
-            placement="right"
-            size="md"
-            title={(
-                <span className="flex items-center gap-2.5 min-w-0">
+        <Drawer open onClose={onClose} size="wide" title={server.name}>
+            <div className="flex flex-col">
+                <div className="flex items-center gap-3 pb-2">
                     <ServerLogo server={{ id: server.catalogId, name: server.name, repository: catalog?.repository, homepage: catalog?.homepage }} />
-                    <span className="truncate">{server.name}</span>
-                </span>
-            )}
-            description={<InstalledStatus server={server} />}
-        >
-            <div className="flex flex-col -my-4">
+                    <InstalledStatus server={server} />
+                </div>
                 {server.blockedByPolicy && (
                     <div className={`${ALERT_WARNING} mt-4`}>
                         <TriangleAlert size={14} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
@@ -134,14 +129,13 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
                 )}
 
                 <Section title={t('mcp_library.drawer.status', 'Status')}>
-                    <Toggle
+                    <SwitchRow
                         checked={server.status === 'active'}
                         onChange={toggleRunning}
                         // Blocked by policy: switching it ON is refused, but
                         // switching it OFF must stay possible, or it would start
                         // running again by itself once the policy is relaxed.
                         disabled={anyBusy || (server.blockedByPolicy && server.status !== 'active')}
-                        size="sm"
                         label={t('mcp_library.drawer.running', 'Running')}
                         description={t('mcp_library.drawer.running_desc', 'Switched off, agents lose its tools but the settings and keys stay.')}
                     />
@@ -149,20 +143,20 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
 
                 <Section title={t('mcp_library.drawer.connection', 'Connection')}>
                     <div className="flex flex-wrap items-center gap-2">
-                        <code className="text-[12px] text-[var(--text-primary)] break-all">{server.url}</code>
+                        <code className={cx('break-all text-[var(--ui-text)]', TEXT_SM)}>{server.url}</code>
                         {server.official && <span className={CHIP_SUCCESS}><BadgeCheck size={11} aria-hidden="true" />{t('mcp_library.official', 'Official')}</span>}
                     </div>
                     {server.docsUrl && (
-                        <a href={server.docsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1 text-[12px] text-[var(--accent-primary)] hover:underline">
-                            {t('mcp_library.wizard.vendor_docs', 'Vendor documentation')}<ExternalLink size={11} aria-hidden="true" />
+                        <a href={server.docsUrl} target="_blank" rel="noopener noreferrer" className={cx('inline-flex w-fit items-center gap-1 text-[var(--ui-text)] underline underline-offset-2', TEXT_SM, FOCUS_RING)}>
+                            {t('mcp_library.wizard.vendor_docs', 'Vendor documentation')}<ExternalLink size={12} aria-hidden="true" />
                         </a>
                     )}
                 </Section>
 
                 {server.credentialMode !== 'none' && (
                     <Section title={t('mcp_library.drawer.key', 'Key')}>
-                        <p className="m-0 flex items-center gap-1.5 text-[12.5px] text-[var(--text-primary)]">
-                            <KeyRound size={13} className="text-[var(--text-tertiary)]" aria-hidden="true" />
+                        <p className={cx('m-0 flex items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                            <KeyRound className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                             {server.credentialMode === 'shared'
                                 ? t('mcp_library.key.shared', 'One key for everyone')
                                 : t('mcp_library.key.personal', 'Everyone uses their own key')}
@@ -175,29 +169,28 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
                         {keyOpen ? (
                             <div className="flex flex-col gap-2">
                                 <label htmlFor={keyId} className="sr-only">{server.credential?.label || t('mcp_library.wizard.key', 'API key or token')}</label>
-                                <input id={keyId} type="password" className={`${INPUT} font-mono`} value={keyValue} autoComplete="new-password" spellCheck={false}
+                                <TextField id={keyId} type="password" className="w-full font-mono" value={keyValue} autoComplete="new-password" spellCheck={false}
                                     onChange={e => setKeyValue(e.target.value)} placeholder={server.credential?.label || t('mcp_library.wizard.key_placeholder', 'Paste the key')} />
                                 <div className="flex gap-2">
-                                    <button type="button" className={PRIMARY_BTN} onClick={saveKey} disabled={!keyValue.trim() || anyBusy}>
-                                        {setKey.isPending && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+                                    <Button variant="primary" busy={setKey.isPending} onClick={saveKey} disabled={!keyValue.trim() || anyBusy}>
                                         {t('mcp_library.drawer.check_and_save', 'Check and save')}
-                                    </button>
-                                    <button type="button" className={SECONDARY_BTN} onClick={() => { setKeyOpen(false); setKeyValue(''); }}>
+                                    </Button>
+                                    <Button variant="secondary" onClick={() => { setKeyOpen(false); setKeyValue(''); }}>
                                         {t('mcp_library.drawer.cancel', 'Cancel')}
-                                    </button>
+                                    </Button>
                                 </div>
                             </div>
                         ) : (
                             <div className="flex flex-wrap gap-2">
-                                <button type="button" className={SECONDARY_BTN} onClick={() => setKeyOpen(true)} disabled={anyBusy}>
+                                <Button variant="secondary" onClick={() => setKeyOpen(true)} disabled={anyBusy}>
                                     {server.credentialMode === 'shared'
                                         ? t('mcp_library.drawer.replace_key', 'Replace key')
                                         : t('mcp_library.drawer.share_a_key', 'Use one key for everyone')}
-                                </button>
+                                </Button>
                                 {server.credentialMode === 'shared' && (
-                                    <button type="button" className={QUIET_BTN} onClick={usePersonalKeys} disabled={anyBusy}>
+                                    <Button variant="ghost" onClick={usePersonalKeys} disabled={anyBusy}>
                                         {t('mcp_library.drawer.personal_confirm', 'Switch to own keys')}
-                                    </button>
+                                    </Button>
                                 )}
                             </div>
                         )}
@@ -208,9 +201,9 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
                     <AccessPicker value={access} onChange={setAccess} groups={groups} disabled={anyBusy} />
                     {accessDirty && (
                         <div>
-                            <button type="button" className={PRIMARY_BTN} onClick={saveAccess} disabled={!accessReady || anyBusy}>
+                            <Button variant="primary" onClick={saveAccess} disabled={!accessReady || anyBusy}>
                                 {t('mcp_library.drawer.save_access', 'Save access')}
-                            </button>
+                            </Button>
                         </div>
                     )}
                 </Section>
@@ -218,19 +211,18 @@ export default function ServerDrawer({ server, catalog, groups, onClose }: Serve
                 <ServerDrawerSection t={t} checkForNew={checkForNew} anyBusy={anyBusy} server={server} refresh={refresh} newTools={newTools} tools={tools} setTools={setTools} toolsDirty={toolsDirty} saveTools={saveTools} update={update} />
 
                 <Section title={t('mcp_library.drawer.danger', 'Remove')}>
-                    <p className="m-0 text-[12px] leading-snug text-[var(--text-tertiary)]">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('mcp_library.drawer.remove_hint', 'Removes the server for the whole organisation and deletes every key stored for it.')}
                     </p>
                     <div>
-                        <button type="button" className={DANGER_BTN} onClick={remove} disabled={anyBusy}>
-                            <Trash2 size={13} aria-hidden="true" />
+                        <Button variant="secondary" icon={Trash2} onClick={remove} disabled={anyBusy}>
                             {t('mcp_library.drawer.remove_button', 'Remove server')}
-                        </button>
+                        </Button>
                     </div>
                 </Section>
             </div>
             {confirmDialog}
-        </Modal>
+        </Drawer>
     );
 }
 
@@ -238,24 +230,23 @@ function ServerDrawerSection({ t, checkForNew, anyBusy, server, refresh, newTool
     return <Section
         title={t('mcp_library.review.tools', 'Tools')}
         aside={(
-            <button type="button" className={QUIET_BTN} onClick={checkForNew} disabled={anyBusy || server.blockedByPolicy}>
-                <RefreshCw size={12} className={refresh.isPending ? 'animate-spin' : ''} aria-hidden="true" />
+            <Button variant="ghost" size="sm" onClick={checkForNew} disabled={anyBusy || server.blockedByPolicy}>
+                <RefreshCw className={cx('size-4', refresh.isPending && 'animate-spin')} aria-hidden="true" />
                 {t('mcp_library.drawer.check_new', 'Check for new tools')}
-            </button>
+            </Button>
         )}
     >
         {newTools.length > 0 && (
-            <p className="m-0 text-[12px] text-[var(--info-ink)]">
+            <p className={cx('m-0 text-[var(--info-ink)]', TEXT_SM)}>
                 {t('mcp_library.drawer.new_tools', 'The server has new tools. They stay off until you switch them on.')}
             </p>
         )}
         <ToolPicker tools={server.tools} selected={tools} onChange={setTools} disabled={anyBusy} newTools={newTools} />
         {toolsDirty && (
             <div>
-                <button type="button" className={PRIMARY_BTN} onClick={saveTools} disabled={tools.length === 0 || anyBusy}>
-                    {update.isPending && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+                <Button variant="primary" busy={update.isPending} onClick={saveTools} disabled={tools.length === 0 || anyBusy}>
                     {t('mcp_library.drawer.save_tools', 'Save tools')}
-                </button>
+                </Button>
             </div>
         )}
     </Section>;

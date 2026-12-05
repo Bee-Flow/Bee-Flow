@@ -6,7 +6,8 @@ import AddRuntimeForm from '../ProviderCards/local/AddRuntimeForm';
 import { ProviderStatusPill } from '../ProviderCards/shared/ProviderCardShell';
 import type { ProviderPaneProps } from './types';
 import Section from '@/components/shared/Section';
-import { PRIMARY_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { detectRuntimes, connectRuntime } from '@/api/localRuntimeApi';
 import type { ConnectRequest, DetectResult, RuntimeInfo } from '@/api/runtimeTypes';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -31,28 +32,28 @@ interface DetectedRuntimesProps {
 function DetectedRuntimes({ detected, saving, onConnect }: DetectedRuntimesProps) {
     const { t } = useTranslation();
     return (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
             {detected.found.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">
+                <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('admin_ai_config.local_none_found', 'Nothing found on the {count} usual addresses. Start a runtime (for example ollama serve) and scan again, or add its address manually. If Bee Flow itself runs in Docker, the runtime has to be reachable from inside that container: use host.docker.internal rather than localhost.', { count: detected.probed })}
                 </p>
             ) : detected.found.map(f => (
-                <div key={f.url} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] p-2.5">
-                    <span className="text-sm text-[var(--text-primary)]">{f.label}</span>
-                    <span className="font-mono text-xs text-[var(--text-muted)]">{f.url}</span>
+                <div key={f.url} className="flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-3">
+                    <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{f.label}</span>
+                    <span className={cx('font-mono text-[var(--ui-text-muted)]', TEXT_SM)}>{f.url}</span>
                     <ProviderStatusPill tone="info">{f.modelCount === 1 ? t('admin_ai_config.model_count_one', '1 model') : t('admin_ai_config.model_count_other', '{count} models', { count: f.modelCount })}</ProviderStatusPill>
                     <div className="flex-1" />
                     {f.alreadyConfigured ? (
-                        <span className="text-xs text-[var(--text-muted)]">{t('admin_ai_config.local_already', 'Already connected')}</span>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_ai_config.local_already', 'Already connected')}</span>
                     ) : (
-                        <button
-                            type="button"
-                            className={PRIMARY_BTN}
+                        <Button
+                            variant="secondary"
+                            size="sm"
                             disabled={saving}
                             onClick={() => onConnect({ type: f.type, name: f.label, url: f.url, apiKey: '' })}
                         >
                             {t('admin_ai_config.local_connect', 'Connect')}
-                        </button>
+                        </Button>
                     )}
                 </div>
             ))}
@@ -100,19 +101,19 @@ export default function AddRuntimePane({ runtimes, unsupported, connectedCount, 
             title={t('admin_ai_config.local_add_title', 'Connect a local runtime')}
             description={t('admin_ai_config.local_subtitle', 'Ollama, vLLM, llama.cpp, LM Studio and other OpenAI-compatible runtimes: nothing leaves your infrastructure, and there is no per-token cost')}
         >
-            <div className="space-y-3">
+            <div className="space-y-4">
                 {unsupported ? (
-                    <p className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] p-2.5 text-xs text-[var(--text-muted)]">
+                    <p className={cx('rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {unsupported}
                     </p>
                 ) : (
                     <div className="flex flex-wrap gap-2">
-                        <button type="button" className={PRIMARY_BTN} disabled={detecting} onClick={handleDetect}>
+                        <Button variant="primary" disabled={detecting} onClick={handleDetect}>
                             {detecting ? t('admin_ai_config.local_scanning', 'Scanning…') : t('admin_ai_config.local_find', 'Find running runtimes')}
-                        </button>
-                        <button type="button" className={SECONDARY_BTN} onClick={() => setShowAdd(s => !s)}>
+                        </Button>
+                        <Button variant="secondary" onClick={() => setShowAdd(s => !s)}>
                             {showAdd ? t('admin_ai_config.cancel', 'Cancel') : t('admin_ai_config.local_add_manual', '+ Add manually')}
-                        </button>
+                        </Button>
                     </div>
                 )}
 
@@ -121,7 +122,7 @@ export default function AddRuntimePane({ runtimes, unsupported, connectedCount, 
                 {showAdd && <AddRuntimeForm runtimes={runtimes} saving={saving} onConnect={handleConnect} />}
 
                 {!showAdd && !detected && !unsupported && connectedCount === 0 && (
-                    <p className="text-xs text-[var(--text-muted)]">
+                    <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('admin_ai_config.local_empty', 'Nothing connected yet. Models served this way run on your own hardware and are billed at €0: connect a runtime here, then assign its models to tiers under Chat Models.')}
                     </p>
                 )}

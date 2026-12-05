@@ -2,8 +2,8 @@ import { KeyRound, Plus, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { GrantWizard } from './GrantWizard';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
-import EmptyState from '@/components/shared/EmptyState';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
 import { toast } from '@/components/shared/Toast';
 import { TIER_PRESETS } from '../constants';
 import { useResource, apiJson } from '../hooks/useApi';
@@ -119,7 +119,7 @@ export function GrantsView() {
                 status={
                     <div className="flex items-center gap-2">
                         <Button variant="secondary" icon={Upload} onClick={() => setImporting(true)}>{t('admin_subscriptions.grants_import', 'Import blob')}</Button>
-                        <Button icon={Plus} onClick={() => setIssuing(true)}>{t('admin_subscriptions.grants_issue', 'Issue license')}</Button>
+                        <Button variant="primary" icon={Plus} onClick={() => setIssuing(true)}>{t('admin_subscriptions.grants_issue', 'Issue license')}</Button>
                     </div>
                 }
             />
@@ -128,10 +128,10 @@ export function GrantsView() {
                 <div className="flex justify-center py-12"><Spinner label={t('admin_subscriptions.grants_loading', 'Loading grants…')} /></div>
             ) : grants.length === 0 ? (
                 <EmptyState
-                    icon={<KeyRound className="w-6 h-6" />}
+                    icon={KeyRound}
                     title={t('admin_subscriptions.grants_empty', 'No admin grants yet')}
-                    description={t('admin_subscriptions.grants_empty_desc', 'Issue your first license to an organization.')}
-                    action={<Button icon={Plus} onClick={() => setIssuing(true)}>{t('admin_subscriptions.grants_issue', 'Issue license')}</Button>}
+                    message={t('admin_subscriptions.grants_empty_desc', 'Issue your first license to an organization.')}
+                    action={<Button variant="primary" icon={Plus} onClick={() => setIssuing(true)}>{t('admin_subscriptions.grants_issue', 'Issue license')}</Button>}
                 />
             ) : (
                 <GrantsTable grants={grants} onCopy={copyBlob} onExtend={(id, expiresAt) => setExtending({ id, expiresAt })} onRevoke={setRevoking} />

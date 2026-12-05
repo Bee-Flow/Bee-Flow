@@ -1,6 +1,7 @@
 import { RefreshCw, Upload, Clock, ChevronRight } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import type { GitHubSyncOverview } from './githubSync.types';
 
 interface GitHubSyncActionsProps {
@@ -32,21 +33,16 @@ export function GitHubSyncActions({ syncing, canPush = true, overview, lastFullS
             </div>
 
             {lastFullSync && (
-                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                    <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                <div className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <Clock className="size-4" aria-hidden="true" />
                     {t('integ.git_hub_sync_last_full_sync', 'Last full sync: {when}', { when: new Date(lastFullSync).toLocaleString() })}
                 </div>
             )}
 
-            <button
-                type="button"
-                onClick={onToggleDetails}
-                aria-expanded={showDetails}
-                className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-            >
-                <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showDetails ? 'rotate-90' : ''}`} aria-hidden="true" />
+            <Button variant="ghost" size="sm" onClick={onToggleDetails} aria-expanded={showDetails} className="self-start">
+                <ChevronRight className={cx('size-4 transition-transform', showDetails && 'rotate-90')} aria-hidden="true" />
                 {showDetails ? t('admin_connections.gh_hide_details', 'Hide sync details') : t('admin_connections.gh_show_details', 'Show sync details')}
-            </button>
+            </Button>
         </>
     );
 }

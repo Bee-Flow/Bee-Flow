@@ -2,9 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileCheck2, History, Paperclip, PenLine, Trash2 } from 'lucide-react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import SideDrawer, { DrawerSection, DrawerId, type SideDrawerMode } from '@/components/shared/SideDrawer';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
-import { TONES } from '@/components/shared/statusTone';
 import { API, fetchJson } from '@/api/complianceApi';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { FIELD } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
+import { SECONDARY_BUTTON } from './FrameworkParts';
 
 /**
  * AttestDrawer — "I declare this item, and here is the evidence".
@@ -76,7 +79,14 @@ async function uploadEvidence(file: string | Blob, { checkId = null, subjectId =
     return evidenceRef(body);
 }
 
-const SECONDARY_BUTTON = 'inline-flex items-center gap-1 px-[9px] py-1 rounded-lg border border-[var(--border-default)] text-[12px] font-medium text-[var(--text-primary)] bg-[var(--bg-card)] disabled:opacity-60';
+/** A chosen outcome in its tone: the tone's line, its soft fill and its ink. */
+const OPTION_ACTIVE: Readonly<Record<string, string>> = Object.freeze({
+    success: 'border-[var(--success)] bg-[var(--ui-success-soft)] text-[var(--success-ink)]',
+    warning: 'border-[var(--warning)] bg-[var(--ui-warning-soft)] text-[var(--warning-ink)]',
+    error: 'border-[var(--error)] bg-[var(--ui-danger-soft)] text-[var(--error-ink)]',
+});
+const OPTION_ACTIVE_PLAIN = 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-selected)] text-[var(--ui-text)]';
+const OPTION_IDLE = 'border-[var(--ui-border)] bg-transparent text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]';
 
 /** Error codes the two attest routes answer with → the sentence the drawer shows. */
 const ATTEST_ERRORS: Readonly<Record<string, { key: string; fallback: string }>> = Object.freeze({
@@ -217,41 +227,39 @@ export default function AttestDrawer({
             ariaLabel={t('compliance.custom_attest_title', 'Record an attestation')}
             header={(
                 <div className="flex flex-col gap-0.5 min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        <PenLine size={13} className="text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
-                        <span className="font-semibold text-[13px] truncate" data-testid={`${testId}-title`}>{title}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <PenLine size={16} className="text-[var(--ui-text-muted)] shrink-0" aria-hidden="true" />
+                        <span className={cx('font-semibold text-[var(--ui-text)] truncate', TEXT_MD)} title={title} data-testid={`${testId}-title`}>{title}</span>
                     </div>
-                    {subtitle && <span className="text-[11px] text-[var(--text-secondary)] leading-4">{subtitle}</span>}
+                    {subtitle && <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{subtitle}</span>}
                     {reference && <DrawerId testId={`${testId}-ref`}>{reference}</DrawerId>}
                 </div>
             )}
             footer={(
                 <div className="flex items-center gap-2">
                     {error && (
-                        <span className="text-[11px] font-medium" style={{ color: TONES.error.ink }} data-testid={`${testId}-error`}>{error}</span>
+                        <span className={cx('font-medium text-[var(--error-ink)]', TEXT_SM)} data-testid={`${testId}-error`}>{error}</span>
                     )}
-                    <button type="button" className={`ml-auto ${SECONDARY_BUTTON}`} onClick={onClose} disabled={saving}>
+                    <Button variant="ghost" className="ml-auto" onClick={onClose} disabled={saving}>
                         {t('common.cancel', 'Cancel')}
-                    </button>
-                    <button
-                        type="button"
-                        className="inline-flex items-center gap-1 px-[9px] py-1 rounded-lg text-[12px] font-semibold disabled:opacity-60"
-                        style={PRIMARY_ACTION_STYLE}
+                    </Button>
+                    <Button
+                        variant="primary"
+                        icon={FileCheck2}
                         disabled={blocked || working}
                         onClick={submit}
                         data-testid={`${testId}-submit`}
                     >
-                        <FileCheck2 size={12} aria-hidden="true" />
                         {t('compliance.custom_attest_save', 'Record attestation')}
-                    </button>
+                    </Button>
                 </div>
             )}
         >
             <DrawerSection label={outcomeLabel || t('compliance.custom_attest_outcome', 'Outcome')}>
-                <div role="radiogroup" aria-label={outcomeLabel || t('compliance.custom_attest_outcome', 'Outcome')} className="flex flex-col gap-1">
+                <div role="radiogroup" aria-label={outcomeLabel || t('compliance.custom_attest_outcome', 'Outcome')} className="flex flex-col gap-2">
                     {options.map(opt => {
                         const active = outcome === opt.value;
-                        const tone = opt.tone && TONES[opt.tone] ? TONES[opt.tone] : null;
+                        const activeLook = (opt.tone && OPTION_ACTIVE[opt.tone]) || OPTION_ACTIVE_PLAIN;
                         return (
                             <button
                                 key={opt.value}
@@ -259,20 +267,13 @@ export default function AttestDrawer({
                                 role="radio"
                                 aria-checked={active}
                                 onClick={() => setOutcome(opt.value)}
-                                className="text-left px-2.5 py-1.5 rounded-lg border text-[12px] flex flex-col gap-0.5"
-                                style={{
-                                    borderColor: active && tone ? tone.raw : 'var(--border-default)',
-                                    background: active
-                                        ? (tone ? `color-mix(in srgb, ${tone.raw} 14%, transparent)` : 'var(--bg-secondary)')
-                                        : 'transparent',
-                                    color: active && tone ? tone.ink : 'var(--text-primary)',
-                                }}
+                                className={cx('text-left px-3 py-2 rounded-[var(--ui-radius-md)] border flex flex-col gap-0.5 transition-colors', TEXT_MD, FOCUS_RING, active ? activeLook : OPTION_IDLE)}
                                 data-testid={`${testId}-option`}
                                 data-value={opt.value}
                                 data-active={active ? 'true' : 'false'}
                             >
                                 <span className="font-medium">{t(opt.labelKey, opt.fallback)}</span>
-                                {opt.hintKey && <span className="text-[11px] text-[var(--text-secondary)] leading-4">{t(opt.hintKey, opt.hintFallback || '')}</span>}
+                                {opt.hintKey && <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t(opt.hintKey, opt.hintFallback || '')}</span>}
                             </button>
                         );
                     })}
@@ -284,7 +285,7 @@ export default function AttestDrawer({
                     value={statement}
                     onChange={(e) => setStatement(e.target.value)}
                     rows={4}
-                    className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-1.5 text-[12px] leading-4 text-[var(--text-primary)]"
+                    className={cx(FIELD, 'h-auto w-full py-2 resize-y')}
                     placeholder={t('compliance.custom_attest_statement_ph', 'For example: reviewed the supplier contract on 3 September; clause 8 covers the notification term.')}
                     data-testid={`${testId}-statement`}
                 />
@@ -294,25 +295,25 @@ export default function AttestDrawer({
 
             <DrawerSection label={t('compliance.custom_attest_history', 'Earlier attestations')}>
                 {historyFailed ? (
-                    <span className="text-[11px] text-[var(--text-tertiary)]" data-testid={`${testId}-history-failed`}>
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-history-failed`}>
                         {t('compliance.custom_history_failed', 'The history could not be read.')}
                     </span>
                 ) : historyRows === null ? (
-                    <span className="text-[11px] text-[var(--text-tertiary)] animate-pulse">{t('common.loading', 'Loading...')}</span>
+                    <span className={cx('text-[var(--ui-text-muted)] animate-pulse', TEXT_SM)}>{t('common.loading', 'Loading...')}</span>
                 ) : historyRows.length === 0 ? (
-                    <span className="text-[11px] text-[var(--text-tertiary)]" data-testid={`${testId}-history-empty`}>
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-history-empty`}>
                         {t('compliance.custom_history_empty', 'Nothing recorded yet.')}
                     </span>
                 ) : (
-                    <ul className="flex flex-col gap-1">
+                    <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
                         {historyRows.map(h => {
                             const value = h.classification || h.outcome || null;
                             const opt = options.find(o => o.value === value) || null;
                             return (
-                                <li key={h.id} className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-history-row`}>
-                                    <History size={11} className="text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />
+                                <li key={h.id} className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-history-row`}>
+                                    <History size={14} className="text-[var(--ui-text-subtle)] shrink-0" aria-hidden="true" />
                                     <span className="font-medium" data-value={value || undefined}>{opt ? t(opt.labelKey, opt.fallback) : (value || '—')}</span>
-                                    <span className="ml-auto tabular-nums text-[var(--text-tertiary)]">{formatStamp(h.attested_at)}</span>
+                                    <span className={cx('ml-auto tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)}>{formatStamp(h.attested_at)}</span>
                                 </li>
                             );
                         })}
@@ -328,29 +329,28 @@ function AttestDrawerDrawerSection({ t, evidenceRequired, refs, testId, removeRe
         label={t('compliance.custom_attest_evidence', 'Evidence')}
         hint={evidenceRequired ? t('compliance.custom_attest_evidence_required', 'required for this item') : t('compliance.custom_attest_evidence_optional', 'optional')}
     >
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
             {refs.map(r => (
-                <div key={r.sha256} className="flex items-center gap-2 text-[11px] rounded-lg border border-[var(--border-default)] px-2 py-1" data-testid={`${testId}-ref-row`}>
-                    <Paperclip size={12} className="text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
-                    <span className="truncate">{r.filename || t('compliance.custom_attest_evidence_file', 'file')}</span>
-                    <span className="font-mono text-[10px] text-[var(--text-tertiary)] truncate">{r.sha256.slice(0, 12)}</span>
-                    <button
-                        type="button"
-                        className="ml-auto text-[var(--text-tertiary)]"
-                        aria-label={t('common.remove', 'Remove')}
+                <div key={r.sha256} className={cx('flex items-center gap-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] pl-3 pr-1 py-1', TEXT_SM)} data-testid={`${testId}-ref-row`}>
+                    <Paperclip size={14} className="text-[var(--ui-text-muted)] shrink-0" aria-hidden="true" />
+                    <span className="truncate" title={r.filename || undefined}>{r.filename || t('compliance.custom_attest_evidence_file', 'file')}</span>
+                    <span className={cx('font-mono text-[var(--ui-text-subtle)] truncate', TEXT_XS)}>{r.sha256.slice(0, 12)}</span>
+                    <IconButton
+                        icon={Trash2}
+                        size="sm"
+                        className="ml-auto"
+                        label={t('common.remove', 'Remove')}
                         onClick={() => removeRef(r.sha256)}
                         data-testid={`${testId}-ref-remove`}
-                    >
-                        <Trash2 size={12} aria-hidden="true" />
-                    </button>
+                    />
                 </div>
             ))}
             <label
-                className={`${SECONDARY_BUTTON} w-fit ${uploadsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+                className={cx(SECONDARY_BUTTON, 'w-fit', uploadsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50')}
                 title={uploadsEnabled ? undefined : t('compliance.custom_attest_upload_unavailable', 'Attaching a file is not available here.')}
                 data-testid={`${testId}-upload-label`}
             >
-                <Paperclip size={12} aria-hidden="true" />
+                <Paperclip aria-hidden="true" />
                 {uploading ? t('compliance.custom_attest_uploading', 'Uploading…') : t('compliance.custom_attest_upload', 'Attach evidence')}
                 <input
                     type="file"
@@ -360,12 +360,12 @@ function AttestDrawerDrawerSection({ t, evidenceRequired, refs, testId, removeRe
                     data-testid={`${testId}-upload`} />
             </label>
             {!uploadsEnabled && (
-                <span className="text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-upload-unavailable`}>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-upload-unavailable`}>
                     {t('compliance.custom_attest_upload_unavailable', 'Attaching a file is not available here.')}
                 </span>
             )}
             {evidenceRequired && refs.length === 0 && (
-                <span className="text-[11px]" style={{ color: TONES.warning.ink }} data-testid={`${testId}-evidence-warning`}>
+                <span className={cx('text-[var(--warning-ink)]', TEXT_SM)} data-testid={`${testId}-evidence-warning`}>
                     {t('compliance.custom_err_evidence_required', 'This item needs at least one piece of evidence.')}
                 </span>
             )}

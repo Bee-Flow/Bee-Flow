@@ -1,11 +1,14 @@
 // The rows and notes of ServerLicensePanel that hold no state: the facts of
 // the applied licence, the field for a new key and the override semantics.
 
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import React from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { SettingBlock, SettingRow } from '../shared/SettingsList';
-import { ALERT_WARNING, INPUT, PRIMARY_BTN, QUIET_BTN } from '../mcpLibrary/ui';
+import { ALERT_WARNING } from '../mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { cx } from '@/ui/cx';
+import { FIELD } from '@/ui/fields';
 
 interface LicenceFacts {
     issuer?: string;
@@ -26,7 +29,7 @@ function daysUntil(s: string | null | undefined) {
     return Math.ceil(ms / 86400000);
 }
 
-const VALUE = 'text-[13px] text-[var(--text-secondary)] md:text-right';
+const VALUE = 'text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-muted)] md:text-right';
 
 /** Issuer, expiry and billing of the applied server-wide licence, one row each. */
 export function ServerLicenseFacts({ licence }: { licence: LicenceFacts }) {
@@ -66,17 +69,17 @@ export function ServerLicenseToken({ value, onChange, busy, onCancel, onActivate
                 value={value}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)}
                 placeholder={t('admin.server_license.token_placeholder', 'Paste licence JWT or admin blob (beeflow-admin-v1.…)')}
-                className={`${INPUT} h-24 font-mono text-xs`}
+                className={cx(FIELD, 'h-24 w-full resize-y py-2 font-mono')}
             />
             <div className="flex items-center justify-end gap-2">
-                <button type="button" onClick={onCancel} className={QUIET_BTN} disabled={!!busy}>
+                <Button variant="ghost" onClick={onCancel} disabled={!!busy}>
                     {t('common.cancel', 'Cancel')}
-                </button>
-                <button type="button" onClick={onActivate} disabled={!value.trim() || busy === 'activate'} className={PRIMARY_BTN}>
+                </Button>
+                <Button variant="primary" onClick={onActivate} disabled={!value.trim()} busy={busy === 'activate'}>
                     {busy === 'activate'
-                        ? (<><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t('admin.server_license.activating', 'Activating…')}</>)
-                        : (t('admin.server_license.activate_confirm', 'Activate server-wide'))}
-                </button>
+                        ? t('admin.server_license.activating', 'Activating…')
+                        : t('admin.server_license.activate_confirm', 'Activate server-wide')}
+                </Button>
             </div>
         </SettingBlock>
     );
@@ -94,7 +97,7 @@ export function ServerLicenseWarning() {
                 </div>
                 <ul className="m-0 list-disc space-y-0.5 pl-4">
                     <li>{t('admin.server_license.warn_override', 'Every organisation on this install will resolve to the server-wide tier.')}</li>
-                    <li>{t('admin.server_license.warn_per_org_hidden', 'Per-organisation activation is disabled in Org Settings while a server-wide licence is active.')}</li>
+                    <li>{t('admin.server_license.warn_per_org_hidden', 'Per-organisation activation is disabled under Admin → Organisation → Licence & usage while a server-wide licence is active.')}</li>
                     <li>{t('admin.server_license.warn_rollback', 'Per-organisation licences are preserved — deactivating restores them.')}</li>
                     <li>{t('admin.server_license.warn_tier_min', 'Community-tier licences are rejected: Community is the default floor already.')}</li>
                 </ul>

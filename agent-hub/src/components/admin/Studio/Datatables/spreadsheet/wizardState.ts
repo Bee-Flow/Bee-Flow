@@ -367,7 +367,7 @@ export function ssReasonText(t: TranslateFn, { provider, reason }: { provider?: 
         case 'needs_reauth':
             return t('datatables.ss_reason_needs_reauth', 'The {source} connection has expired. Renew it under Settings → Connections.', { source });
         case 'integration_off':
-            return t('datatables.ss_reason_integration_off', '{source} is switched off for this organisation. An administrator can switch it on under Organisation → Integrations.', { source });
+            return t('datatables.ss_reason_integration_off', '{source} is switched off for this organisation. An administrator can switch it on under Admin → Integrations.', { source });
         case 'nc_scope_denied':
             return t('datatables.ss_reason_nc_scope_off', 'Bee Flow may not read this account’s Nextcloud files yet. Choose folders under Settings → Connections → Nextcloud.');
         case 'not_nc_org':

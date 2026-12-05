@@ -6,8 +6,8 @@
 // organisation's integration availability.
 
 import { Lock } from 'lucide-react';
-import EmptyState from '@/components/shared/EmptyState';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { EmptyState } from '@/ui/EmptyState';
 import { availabilityReasonText } from '@/utils/integrationAvailability';
 import type { OrgSectionUnavailableReason } from './orgSections';
 
@@ -27,13 +27,9 @@ export default function OrgSectionUnavailable({ section, reason }: { section: st
     return (
         <div data-testid={`org-section-unavailable-${section}`} data-reason={reason}>
             <EmptyState
-                icon={(
-                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--bg-secondary)] text-[var(--text-secondary)]">
-                        <Lock className="h-7 w-7" strokeWidth={2} aria-hidden="true" />
-                    </span>
-                )}
-                title={<h3 className="m-0 text-base font-semibold">{t('admin_nav.unavailable_title', 'Not available for this organisation')}</h3>}
-                description={orgSectionReasonText(t, reason)}
+                icon={Lock}
+                title={t('admin_nav.unavailable_title', 'Not available for this organisation')}
+                message={orgSectionReasonText(t, reason)}
             />
         </div>
     );

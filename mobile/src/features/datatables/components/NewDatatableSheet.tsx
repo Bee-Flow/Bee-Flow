@@ -125,7 +125,7 @@ export function NewDatatableSheet({
                     />
                     <Text variant="caption" tone="tertiary">
                         {!canManage
-                            ? t('datatables.scope_org_not_permitted', 'Making one for the whole organisation needs a permission this account does not have — an administrator grants it under Organisation → Roles.')
+                            ? t('datatables.scope_org_not_permitted', 'Making one for the whole organisation needs a permission this account does not have — an administrator grants it under Admin → People → Organisation roles.')
                             : form.values.placement === 'personal'
                               ? t('datatables.scope_personal_blurb', 'Only this account can see the rows — not colleagues, not administrators. It cannot be shared later.')
                               : t('datatables.scope_org_blurb', 'You decide afterwards who may read or change the rows. Automations your colleagues own can use it.')}

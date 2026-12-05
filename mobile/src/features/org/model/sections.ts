@@ -65,7 +65,7 @@ export const WEB_ORG_SECTIONS: readonly OrgSection[] = [
     { id: 'info', labelKey: 'settings.org_info', labelFallback: 'Organisation Info', icon: 'Info', color: '#14b8a6', href: '/org/info' },
     { id: 'org_usage', labelKey: 'settings.usage_monitoring', labelFallback: 'Usage & Monitoring', icon: 'BarChart3', color: '#f59e0b', href: '/org/usage' },
     { id: 'org_compliance', labelKey: 'settings.compliance', labelFallback: 'Compliance', icon: 'Scale', color: 'compliance', href: '/org/compliance' },
-    { id: 'org_users', labelKey: 'settings.users_groups', labelFallback: 'Users & Groups', icon: 'Users', color: '#3b82f6', href: '/org/people' },
+    { id: 'org_users', labelKey: 'settings.users_groups', labelFallback: 'People', icon: 'Users', color: '#3b82f6', href: '/org/people' },
     { id: 'org_academy', labelKey: 'settings.academy', labelFallback: 'Academy', icon: 'GraduationCap', color: '#059669', href: '/org/academy' },
     { id: 'org_integrations', labelKey: 'settings.integrations', labelFallback: 'Integrations', icon: 'Link2', color: '#0ea5e9', href: '/org/integrations' },
     { id: 'org_github_sync', labelKey: 'settings.github_sync', labelFallback: 'GitHub Sync', icon: 'FolderGit2', color: '#8b5cf6', href: '/org/github-sync' },

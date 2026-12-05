@@ -30,7 +30,7 @@ describe('TeamsRequirementsCard', () => {
         const beeflow = screen.getByTestId('teams-needs-beeflow');
         expect(within(beeflow).getByText('In Bee Flow')).toBeTruthy();
         expect(within(beeflow).getByText(/A plan that includes Meetings\./)).toBeTruthy();
-        expect(within(beeflow).getByText(/Every member has it, unless you limited Meetings to certain groups under Admin, Access\./)).toBeTruthy();
+        expect(within(beeflow).getByText(/Every member has it, unless you limited Meetings to certain groups under Admin → Access\./)).toBeTruthy();
         expect(within(beeflow).getByText(/No admin role\./)).toBeTruthy();
     });
 

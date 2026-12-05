@@ -16,6 +16,7 @@
 
 import type { LucideIcon } from 'lucide-react';
 
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { RankBar } from './miniCharts';
 import { Panel, PanelHead } from './Panel';
 
@@ -43,14 +44,14 @@ interface Props {
     fmt: (n: number) => string;
 }
 
-const ROW = '-mx-2 flex flex-col gap-[5px] rounded-lg px-2 py-1.5 text-left text-xs text-[var(--text-primary)]';
+const ROW = cx('-mx-2 flex flex-col gap-1.5 rounded-[var(--ui-radius-md)] px-2 py-1.5 text-left text-[var(--ui-text)]', TEXT_MD);
 
 function RowBody({ item, on, top, fmt }: { item: RankItem; on: boolean; top: number; fmt: (n: number) => string }) {
     return (
         <>
             <span className="flex w-full justify-between gap-2">
                 <span className="min-w-0 truncate">{item.label}</span>
-                <b className="tabular-nums">{fmt(item.count)}</b>
+                <span className="font-semibold tabular-nums">{fmt(item.count)}</span>
             </span>
             <RankBar share={item.count / top} active={on} />
         </>
@@ -60,9 +61,9 @@ function RowBody({ item, on, top, fmt }: { item: RankItem; on: boolean; top: num
 export function RankCard({ icon, title, hint, items, active, onPick, pickLabel, empty, note, totalOnlyNote, fmt }: Props) {
     const top = Math.max(1, ...items.map(i => i.count));
     return (
-        <Panel className="flex flex-col gap-1 px-4 py-3.5" label={title}>
-            <PanelHead icon={icon} title={title} hint={hint} className="pb-1.5" />
-            {items.length === 0 && <p className="m-0 py-1 text-[11px] text-[var(--text-tertiary)]">{empty}</p>}
+        <Panel className="flex flex-col gap-1 p-4" label={title}>
+            <PanelHead icon={icon} title={title} hint={hint} className="pb-2" />
+            {items.length === 0 && <p className={cx('m-0 py-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{empty}</p>}
             {items.map(item => {
                 if (item.totalOnly) {
                     return (
@@ -79,16 +80,14 @@ export function RankCard({ icon, title, hint, items, active, onPick, pickLabel, 
                         aria-pressed={on}
                         aria-label={pickLabel(item)}
                         onClick={() => onPick(item.value)}
-                        className={`${ROW} ${
-                            on ? 'bg-[color-mix(in_srgb,var(--info-ink)_8%,transparent)]' : 'hover:bg-[var(--bg-secondary)]'
-                        }`}
+                        className={cx(ROW, on ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
                     >
                         <RowBody item={item} on={on} top={top} fmt={fmt} />
                     </button>
                 );
             })}
-            {note && items.length > 0 && <p className="m-0 pt-1 text-[11px] text-[var(--text-tertiary)]">{note}</p>}
-            {totalOnlyNote && <p className="m-0 pt-1 text-[11px] text-[var(--text-tertiary)]">{totalOnlyNote}</p>}
+            {note && items.length > 0 && <p className={cx('m-0 pt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{note}</p>}
+            {totalOnlyNote && <p className={cx('m-0 pt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{totalOnlyNote}</p>}
         </Panel>
     );
 }

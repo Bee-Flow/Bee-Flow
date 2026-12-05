@@ -60,10 +60,13 @@ export const INVENTORY: Row[] = [
     // The hub's sections are rows of the dashboard rail (no section column of its own).
     { page: 'admin', flags: 'adminPath', url: '/app/admin/ai-config', shows: { testId: 'admin-tab-ai-config' }, nav: 'admin/ai-config' },
     { page: 'admin', flags: 'adminPath (legacy bare path)', url: '/admin', shows: { nav: 'Admin Dashboard' } },
+    // The organisation's Agents page left the dashboard: its addresses forward to Studio → Agents (replace).
+    { page: 'studio', flags: '→ studio/agents (replace)', url: '/app/admin/agents', lands: '/app/studio/agents', shows: { current: 'rail-agents' }, nav: 'admin/agents' },
+    { page: 'studio', flags: '→ studio/agents (replace)', url: '/app/admin/agents/chat', lands: '/app/studio/agents', shows: { current: 'rail-agents' } },
     // A desktop opens each tab of the old organisation settings page in the dashboard when the
-    // dashboard opens that row for the viewer (pages/OrgSettings); a phone keeps the page.
+    // dashboard opens that row for the viewer (pages/OrgSettings), the Agents tab in Studio; a phone keeps the page.
     { page: 'orgSettings', flags: 'orgSettingsPath', url: '/app/org-settings', lands: '/app/admin/organisation/info', shows: { testId: 'admin-tab-organisation' }, nav: 'orgSettings' },
-    { page: 'orgSettings', flags: 'orgSettingsPath', url: '/app/org-settings/agents', lands: '/app/admin/agents', shows: { testId: 'admin-tab-agents' }, nav: 'org-settings/agents' },
+    { page: 'orgSettings', flags: 'orgSettingsPath', url: '/app/org-settings/agents', lands: '/app/studio/agents', shows: { current: 'rail-agents' }, nav: 'org-settings/agents' },
     { page: 'orgSettings', flags: 'orgSettingsPath (legacy bare path)', url: '/org-settings', lands: '/app/admin/organisation/info', shows: { testId: 'admin-tab-organisation' } },
     { page: 'billing', flags: '→ the organisation licence page (replace)', url: '/app/billing', lands: '/app/admin/organisation/license', shows: { nav: 'Admin Dashboard' }, nav: 'billing' },
     // ── Agent editors ─────────────────────────────────────────────────────

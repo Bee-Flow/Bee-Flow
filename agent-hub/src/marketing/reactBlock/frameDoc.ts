@@ -92,7 +92,7 @@ const BASE_CSS = [
  * The helper classes of a sealed frame (App Studio's react_block): a button, an input, a card,
  * a pill, muted text and a screen-reader-only line, drawn only from the `--bf-*` variables the
  * app hands the frame (AppReactBlock.tsx). Every selector sits inside :where(), so it weighs
- * nothing: any rule of the block's own stylesheet or a style attribute wins. The `bf-` prefix
+ * nothing: a rule of the block's own stylesheet or a style attribute always wins. The `bf-` prefix
  * keeps them off the class names a block already uses. A website frame (policy 'site') does not
  * get them: its theme has no --bf-border, --bf-shadow or --bf-space to draw them with.
  */

@@ -2,7 +2,7 @@
 // English GUI defaults — namespace "platform_panels": every key whose part before the first "." is "platform_panels".
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `npm run i18n:gen`.
-// The whole-server Platform panels of the admin dashboard (Languages, Modules, Appearance)
+// The whole-server Platform panels of the admin dashboard (Languages, Modules, Appearance's Icon packs)
 // and the personal icon-pack choice in Settings > Appearance.
 module.exports = {
     // Languages: the language new accounts start in (one value for the whole server).
@@ -13,9 +13,6 @@ module.exports = {
     "platform_panels.email_variables": "Variables:",
     // Languages: the locale list.
     "platform_panels.locale_actions": "Actions for {name}",
-    // Appearance > Look > Member access.
-    "platform_panels.access_on": "People see a theme switcher in the sidebar and a section in their settings.",
-    "platform_panels.access_off": "Everyone sees the theme for this server, whatever they picked on their own device.",
     // Appearance > Icon packs: the pack list.
     "platform_panels.icon_packs_in_use": "In use by you",
     "platform_panels.icon_packs_count": "{n} custom icons",

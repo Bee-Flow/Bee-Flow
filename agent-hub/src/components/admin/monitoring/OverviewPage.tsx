@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { Info, Settings2 } from 'lucide-react';
 import StatGrid from '@/components/shared/dashboard/StatGrid';
-import { CHIP, QUIET_BTN } from '@/components/mcpLibrary/ui';
+import { CHIP } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { fmtDuration, MetricTile, Card, AgentRow, type ChartPoint, type ModelUsage, type ToolUsage, type UsageRecord, type UsageSummary } from './shared';
 import { DonutChart } from './shared/DonutChart';
 import { fmtCost, MODEL_COLORS, ModelRow, shortModel } from './shared/ModelRow';
@@ -117,7 +119,7 @@ function donutItemsOf(byModel: ModelUsage[], costPerModel: Record<string, number
         color: MODEL_COLORS[i % MODEL_COLORS.length],
     }));
     const otherCost = sorted.slice(5).reduce((s, m) => s + (costPerModel[m.model] || 0), 0);
-    if (otherCost > 0) items.push({ label: t('admin_monitoring.overview_other', 'Other'), value: otherCost, color: 'var(--text-tertiary)' });
+    if (otherCost > 0) items.push({ label: t('admin_monitoring.overview_other', 'Other'), value: otherCost, color: 'var(--ui-text-subtle)' });
     return items;
 }
 
@@ -129,21 +131,21 @@ function CostBreakdown({ byModel, costPerModel, totalCost, onOpenModelPrices }: 
         <Card
             title={t('admin_monitoring.overview_cost_breakdown', 'Cost breakdown')}
             action={onOpenModelPrices && (
-                <button type="button" onClick={onOpenModelPrices} className={QUIET_BTN}>
-                    <Settings2 className="h-3.5 w-3.5" aria-hidden="true" /> {t('admin_monitoring.overview_model_costs', 'Model costs')}
-                </button>
+                <Button variant="ghost" size="sm" icon={Settings2} onClick={onOpenModelPrices}>
+                    {t('admin_monitoring.overview_model_costs', 'Model costs')}
+                </Button>
             )}
         >
             {donutItems.length === 0 ? (
                 <Empty text={onOpenModelPrices
-                    ? t('admin_monitoring.overview_no_cost_data', 'No cost data: configure model pricing in AI Config')
+                    ? t('admin_monitoring.overview_no_cost_data', 'No cost data: configure model pricing in Admin → AI configuration')
                     : t('admin_monitoring.overview_no_cost_data_ask', 'No cost data yet: ask your platform administrator to set the model prices.')} />
             ) : (
                 <div className="flex flex-col gap-3">
                     <DonutChart items={donutItems} centerLabel={t('admin_monitoring.overview_total', 'Total')} centerValue={fmtCost(totalCost)} />
                     {missing > 0 && (
-                        <p className="m-0 flex items-center gap-1.5 text-[11px] text-[var(--text-tertiary)]">
-                            <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <p className={cx('m-0 flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                            <Info className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                             {missing > 1 ? t('admin_monitoring.overview_no_cost_models', '{n} models without cost data', { n: missing }) : t('admin_monitoring.overview_no_cost_model', '{n} model without cost data', { n: missing })}
                         </p>
                     )}
@@ -192,8 +194,8 @@ export function OverviewPage({
                         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
                             {tools.slice(0, 15).map((tool, i) => (
                                 <li key={i} className={CHIP}>
-                                    <span className="font-semibold text-[var(--text-primary)]">{tool.tool_name}</span>
-                                    <span className="tabular-nums text-[var(--text-tertiary)]">{tool.calls}×</span>
+                                    <span className="font-medium text-[var(--ui-text)]">{tool.tool_name}</span>
+                                    <span className="tabular-nums text-[var(--ui-text-muted)]">{tool.calls}×</span>
                                 </li>
                             ))}
                         </ul>

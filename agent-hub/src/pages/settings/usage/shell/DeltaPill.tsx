@@ -1,4 +1,5 @@
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_XS } from '@/ui/cx';
 import { formatDelta, type DeltaUnit } from './delta';
 
 export interface DeltaProps {
@@ -14,9 +15,9 @@ export interface DeltaPillProps extends DeltaProps {
 }
 
 const TONE = {
-    good: 'bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success)]',
-    bad: 'bg-[color-mix(in_srgb,var(--error)_14%,transparent)] text-[var(--error)]',
-    neutral: 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]',
+    good: 'bg-[var(--ui-success-soft)] text-[var(--ui-success)]',
+    bad: 'bg-[var(--ui-danger-soft)] text-[var(--ui-danger)]',
+    neutral: 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
 };
 
 export function DeltaPill({ delta, unit, goodWhenDown = false, compare }: DeltaPillProps) {
@@ -27,7 +28,7 @@ export function DeltaPill({ delta, unit, goodWhenDown = false, compare }: DeltaP
     const { direction, text } = formatted;
     const tone = direction === 'same' ? TONE.neutral : (direction === 'down') === goodWhenDown ? TONE.good : TONE.bad;
     return (
-        <span data-testid="delta-pill" className={`inline-flex items-center gap-1 rounded-md px-[7px] py-[3px] text-xs font-semibold ${tone}`}>
+        <span data-testid="delta-pill" className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] px-2 py-0.5 font-medium tabular-nums', TEXT_XS, tone)}>
             {text}
         </span>
     );

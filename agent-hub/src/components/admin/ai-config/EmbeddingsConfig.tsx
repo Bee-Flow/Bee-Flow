@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import SaveFooter from '@/components/shared/SaveFooter';
-import { FIELD_INPUT, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Select, TextField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { useToastOnMessage } from './ui/useToastOnMessage';
 import { footerSaveState } from './ui/footerSaveState';
 import { useAiConfigQuery } from '@/api/queries/aiConfigRead';
@@ -44,7 +46,7 @@ function IndexLimitWarning({ models, choice, saved }: { models: EmbeddingModel[]
     const dims = expectedEmbeddingDims(model, isSaved ? (saved?.embeddingDimensions ?? null) : undefined);
     if (!exceedsVectorIndex(dims)) return null;
     return (
-        <p role="status" className="m-0 mt-2 text-xs text-[var(--warning-ink)]">
+        <p role="status" className={cx('m-0 mt-2 text-[var(--ui-warning)]', TEXT_SM)}>
             {t('admin_ai_config.embed_dims_no_index', 'This model returns vectors of {dims} dimensions, more than the 2000 the fast vector index takes. Searches on this model cannot use the fast index, so knowledge-base search gets slower as your knowledge bases grow.', { dims })}
         </p>
     );
@@ -71,19 +73,19 @@ function ProviderSelect({ providers, allModels, value, savedId, onChange }: Prov
     const choices = embeddingProviders(providers, allModels, [savedId, value]);
     return (
         <SettingRow htmlFor="embed-provider" label={t('admin_ai_config.embed_provider', 'Embedding Provider')}>
-            <select
+            <Select
                 id="embed-provider"
                 value={value}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
-                className={FIELD_INPUT}
+                wrapperClassName="w-full"
             >
                 <option value="">{t('admin_ai_config.embed_select_provider', 'Select Provider...')}</option>
                 {choices.map((p: EmbeddingProvider) => (
                     <option key={p.id} value={p.id}>{p.name} ({p.type})</option>
                 ))}
-            </select>
+            </Select>
             {choices.length === 0 && providers.length > 0 && (
-                <p role="note" className="m-0 mt-2 text-xs text-[var(--text-tertiary)]">
+                <p role="note" className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('ai_model_setup.embed_no_providers', 'No connected provider offers embedding models. Connect one under Providers.')}
                 </p>
             )}
@@ -166,7 +168,7 @@ const EmbeddingsConfig = ({ providers, allModels, fetchAllModels }: EmbeddingsCo
     const useModelDropdown = providerModels.length > 0 && !isAzure;
 
     useToastOnMessage(message);
-    if (loading) return <div className="p-4 text-sm text-[var(--text-tertiary)]">{t('admin_ai_config.embed_loading', 'Loading settings...')}</div>;
+    if (loading) return <div className={cx('p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_ai_config.embed_loading', 'Loading settings...')}</div>;
 
     return (
         <SettingsGroup
@@ -187,25 +189,25 @@ const EmbeddingsConfig = ({ providers, allModels, fetchAllModels }: EmbeddingsCo
                     hint={modelHint(t, providerType)}
                 >
                     {useModelDropdown ? (
-                        <select
+                        <Select
                             id="embed-model"
                             value={config.embeddingModel}
                             onChange={(e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => patchConfig({ embeddingModel: e.target.value })}
-                            className={FIELD_INPUT}
+                            wrapperClassName="w-full"
                         >
                             <option value="">{t('admin_ai_config.embed_select_model', 'Select Model...')}</option>
                             {modelChoices.map((m: EmbeddingModel) => (
                                 <option key={m.id} value={m.id}>{m.name}</option>
                             ))}
-                        </select>
+                        </Select>
                     ) : (
-                        <input
+                        <TextField
                             id="embed-model"
                             type="text"
                             value={config.embeddingModel}
                             onChange={(e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => patchConfig({ embeddingModel: e.target.value })}
                             placeholder={isAzure ? t('admin_ai_config.embed_azure_placeholder', 'Your Azure deployment name, e.g. text-embedding-3-small') : t('admin_ai_config.embed_model_placeholder', 'The model id as your provider names it')}
-                            className={FIELD_INPUT}
+                            className="w-full"
                         />
                     )}
                     <IndexLimitWarning models={providerModels} choice={config} saved={stored} />

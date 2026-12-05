@@ -20,7 +20,7 @@ const DATA = require(path.join(__dirname, 'data', 'admin-studio-2-2026-11-nl.jso
  * migration when THIS FILE's checksum changes and knows nothing about the data
  * file, so the data's hash is pinned here; the test fails until it is updated.
  */
-const DATA_SHA256 = '47f89ffa34994aa9950fa5bc0d3e064c62e33181dc6ac59f41d3bb18519e329b';
+const DATA_SHA256 = '5a16fb115c7fd3114cf8621a47202f53ea6d2f9d0a2e7435b2267023fab7da60';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

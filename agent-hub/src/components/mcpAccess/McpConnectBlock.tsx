@@ -1,16 +1,17 @@
 import { Check, Copy } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
-import Tabs from '../shared/Tabs';
 import toast from '../shared/Toast';
-import { LABEL, QUIET_BTN } from '../shared/adminUi';
 import { claudeAddCommand, type McpServerInfo } from './mcpAccessLib';
 import { authHeader, clientConfigJson, serverUrl } from './mcpConnect';
 import { useServerName } from './serverNames';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 type ConnectTab = 'any' | 'cli';
 
-const CODE = 'm-0 mt-1 px-3 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] text-[11.5px] font-mono whitespace-pre-wrap break-all text-[var(--text-primary)]';
+const CODE = cx('m-0 mt-1 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 font-mono whitespace-pre-wrap break-all text-[var(--ui-text)]', TEXT_XS);
 
 async function copyText(text: string): Promise<boolean> {
     try {
@@ -27,12 +28,10 @@ function CopyRow({ id, label, text, copied, onCopy }: { id: string; label: strin
     return (
         <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-                <div className="text-[11.5px] text-[var(--text-tertiary)]">{label}</div>
+                <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</div>
                 <pre className={CODE}>{text}</pre>
             </div>
-            <button type="button" className={QUIET_BTN} aria-label={t('admin_connections.mcp_copy', 'Copy: {what}', { what: label })} onClick={() => onCopy(id, text)}>
-                {copied === id ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-            </button>
+            <IconButton size="sm" icon={copied === id ? Check : Copy} label={t('admin_connections.mcp_copy', 'Copy: {what}', { what: label })} onClick={() => onCopy(id, text)} />
         </div>
     );
 }
@@ -57,6 +56,7 @@ export default function McpConnectBlock({ servers, origin, token, heading = true
     const serverName = useServerName();
     const [tab, setTab] = useState<ConnectTab>('any');
     const [copied, setCopied] = useState<string | null>(null);
+    const idPrefix = useId();
 
     const copy = async (what: string, text: string) => {
         if (await copyText(text)) {
@@ -69,20 +69,20 @@ export default function McpConnectBlock({ servers, origin, token, heading = true
 
     return (
         <div className="flex flex-col gap-3" data-testid="mcp-connect-block">
-            {heading && <p className={`${LABEL} mb-0`}>{t('admin_connections.mcp_connect_title', 'Connect an MCP client')}</p>}
+            {heading && <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('admin_connections.mcp_connect_title', 'Connect an MCP client')}</p>}
             <Tabs
                 value={tab}
                 onChange={setTab}
-                size="sm"
-                ariaLabel={t('admin_connections.mcp_connect_title', 'Connect an MCP client')}
+                idPrefix={idPrefix}
+                label={t('admin_connections.mcp_connect_title', 'Connect an MCP client')}
                 items={[
                     { id: 'any' as const, label: t('admin_connections.mcp_tab_any', 'Any MCP client') },
                     { id: 'cli' as const, label: t('mcp_access.reveal.commands', 'Command-line client') },
                 ]}
             />
             {tab === 'any' ? (
-                <div className="flex flex-col gap-2">
-                    <p className="m-0 text-[12px] text-[var(--text-secondary)]">
+                <div role="tabpanel" id={tabPanelId(idPrefix, tab)} aria-labelledby={tabId(idPrefix, tab)} className="flex flex-col gap-2">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('admin_connections.mcp_any_hint', 'Add each server to your client as a remote (HTTP) MCP server, and send the token in the Authorization header.')}
                     </p>
                     {servers.map(s => (
@@ -92,8 +92,8 @@ export default function McpConnectBlock({ servers, origin, token, heading = true
                     <CopyRow id="json" label={t('admin_connections.mcp_config_file', 'Configuration file (JSON)')} text={clientConfigJson(servers, origin, token)} copied={copied} onCopy={copy} />
                 </div>
             ) : (
-                <div className="flex flex-col gap-2">
-                    <p className="m-0 text-[12px] text-[var(--text-secondary)]">
+                <div role="tabpanel" id={tabPanelId(idPrefix, tab)} aria-labelledby={tabId(idPrefix, tab)} className="flex flex-col gap-2">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('security_access.mcp_cli_hint', 'A ready-made command per server for a command-line client. The format is that of Claude Code; another client takes the same address and header.')}
                     </p>
                     {servers.map(s => (

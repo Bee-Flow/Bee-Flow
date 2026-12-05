@@ -7,6 +7,8 @@
 import { ArrowRight, Check, ListFilter, MapPinOff, ScanSearch, TriangleAlert } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { isShowing, type Finding, type FindingAction, type FindingId, type FindingTone } from '../shieldFindings';
 import { findingCopy } from './findingCopy';
 import { Eyebrow } from './Panel';
@@ -41,35 +43,25 @@ function FindingCard({ finding, showing, onShow, onGoTo, fmt, t }: Omit<Props, '
     const Icon = ICON[finding.id];
     const { action } = finding;
     return (
-        <li className="grid grid-cols-[22px_minmax(0,1fr)] gap-2.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2.5">
-            <span aria-hidden="true" className={`grid h-[22px] w-[22px] place-items-center rounded-md ${TILE[finding.tone]}`}>
-                <Icon className="h-[13px] w-[13px]" aria-hidden="true" />
+        <li className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3">
+            <span aria-hidden="true" className={`grid size-6 place-items-center rounded-[var(--ui-radius-sm)] ${TILE[finding.tone]}`}>
+                <Icon className="size-3.5" aria-hidden="true" />
             </span>
-            <div className="flex min-w-0 flex-col gap-[3px]">
-                <p className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{title}</p>
-                {body && <p className="m-0 text-xs leading-[17px] text-[var(--text-secondary)] [text-wrap:pretty]">{body}</p>}
+            <div className="flex min-w-0 flex-col gap-1">
+                <p className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{title}</p>
+                {body && <p className={cx('m-0 text-[var(--ui-text-muted)] [text-wrap:pretty]', TEXT_SM)}>{body}</p>}
                 {(action || (finding.link && onGoTo)) && (
-                    <div className="mt-[3px] flex flex-wrap gap-3 text-xs font-semibold">
+                    <div className="mt-1 flex flex-wrap gap-2">
                         {action && (
-                            <button
-                                type="button"
-                                aria-pressed={showing}
-                                onClick={() => onShow(action)}
-                                className="inline-flex items-center gap-1 text-[var(--text-primary)] hover:underline"
-                            >
-                                <ListFilter className="h-3 w-3" aria-hidden="true" />
+                            <Button variant="secondary" size="sm" icon={ListFilter} aria-pressed={showing} onClick={() => onShow(action)}>
                                 {showing ? t('shield_activity.showing_these', 'Showing these') : t('shield_activity.show_these', 'Show these')}
-                            </button>
+                            </Button>
                         )}
                         {finding.link && onGoTo && (
-                            <button
-                                type="button"
-                                onClick={() => onGoTo(finding.link as string)}
-                                className="inline-flex items-center gap-1 text-[var(--info-ink)] hover:underline"
-                            >
+                            <Button variant="ghost" size="sm" onClick={() => onGoTo(finding.link as string)}>
                                 {t('shield_activity.fix_tools_link', 'Hold kinds back from tools')}
-                                <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                            </button>
+                                <ArrowRight className="size-4" aria-hidden="true" />
+                            </Button>
                         )}
                     </div>
                 )}
@@ -80,10 +72,10 @@ function FindingCard({ finding, showing, onShow, onGoTo, fmt, t }: Omit<Props, '
 
 export function WorthALook({ findings, filters, onShow, onGoTo, fmt, t }: Props) {
     return (
-        <div className="flex flex-col gap-2 px-[18px] py-4">
+        <div className="flex flex-col gap-2 p-4">
             <div className="flex items-center gap-2">
                 <Eyebrow>{t('shield_activity.worth_a_look', 'Worth a look')}</Eyebrow>
-                <span className="text-[11px] text-[var(--text-tertiary)]">
+                <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>
                     {findings.length === 1
                         ? t('shield_activity.findings_one', '1 finding')
                         : t('shield_activity.findings_many', '{n} findings', { n: findings.length })}

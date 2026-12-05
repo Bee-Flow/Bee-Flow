@@ -22,7 +22,7 @@ describe('compliance actions — every emitted path is admin/compliance/<canonic
         expect(complianceActionPath({ type: 'navigate', target: '/app/admin/compliance/ropa' })).toBe('admin/compliance/ropa');
         expect(complianceActionPath({ type: 'open_fix', target: 'admin/security/guardrails' })).toBe('admin/security/guardrails');
         expect(complianceActionPath({ type: 'navigate', target: '/app/settings/organisation/compliance/soa/A.5.20' })).toBe('admin/compliance/soa/A.5.20');
-        expect(complianceActionPath('admin/agents')).toBe('admin/agents');
+        expect(complianceActionPath('studio/agents')).toBe('studio/agents');
         expect(complianceActionPath({ type: 'auto_fix' })).toBeNull();
         expect(complianceActionPath({ type: 'navigate', target: 'https://evil.example/x' })).toBeNull();
         expect(complianceActionPath(null)).toBeNull();
@@ -64,7 +64,7 @@ describe('compliance actions — every emitted path is admin/compliance/<canonic
         expect(resolveTarget('admin/compliance/dsr/req%2F1')).toEqual({ section: 'dsr', id: 'req/1' });
         expect(resolveTarget('admin/compliance/audits?tab=ncs')).toEqual({ section: 'audits', tab: 'ncs' });
         expect(resolveTarget('admin/compliance')).toEqual({ section: 'overview' });
-        expect(resolveTarget('admin/agents')).toBeNull();
+        expect(resolveTarget('studio/agents')).toBeNull();
         expect(resolveTarget('')).toBeNull();
     });
 });

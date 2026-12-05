@@ -326,7 +326,7 @@ router.post('/tools/search', validate({ body: SearchBody }), async (req, res) =>
     // Web modes: Serper.dev snippets
     const serperKey = await resolveSerperKey(req);
     if (!serperKey) {
-        throw new HttpError(503, 'serper_not_configured', 'serper_api_key not configured (set via Admin → AI Config or SERPER_API_KEY env)');
+        throw new HttpError(503, 'serper_not_configured', 'serper_api_key not configured (set via Admin → AI configuration → Search & retrieval or SERPER_API_KEY env)');
     }
     const found = await webSearch(body, req, serperKey);
     return res.json({ query, mode_used: mode === 'auto' ? 'web' : mode, ...found });

@@ -4,8 +4,8 @@ import { OrgEditor } from './OrgEditor';
 import { QuickAssignDialog } from './QuickAssignDialog';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { errorBodyRecord, messageOf } from '@/utils/caughtError';
-import { Button } from '@/components/shared/Button';
-import EmptyState from '@/components/shared/EmptyState';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
 import { toast } from '@/components/shared/Toast';
 import { useResource, apiJson } from '../hooks/useApi';
 import type { OrgListPayload } from '../hooks/useApi';
@@ -15,7 +15,7 @@ import { ConfirmModal } from '../ui/Modal';
 import { SearchInput } from '../ui/SearchInput';
 import ViewHeader from '../ui/ViewHeader';
 import Spinner from '@/components/shared/Spinner';
-import FilterPills from '@/components/shared/FilterPills';
+import { FilterChip } from '@/ui/FilterChip';
 
 /** An organization from `GET /auth/organizations`, as the unsubscribed list shows it. */
 interface OrgRow {
@@ -162,35 +162,34 @@ export function OrgsView() {
                     {/* Active subscriptions */}
                     <div className="mb-8">
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
-                            <h3 className="text-[14px] font-bold text-[var(--text-primary)]">
+                            <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                                 {t('admin_subscriptions.orgs_active_title', 'Active subscriptions')}
-                                <span className="ml-2 text-[var(--text-tertiary)] font-normal">{filteredSubs.length}{filteredSubs.length !== subs.length ? ` / ${subs.length}` : ''}</span>
+                                <span className="ml-2 text-[var(--ui-text-muted)] font-normal">{filteredSubs.length}{filteredSubs.length !== subs.length ? ` / ${subs.length}` : ''}</span>
                             </h3>
                             <div className="flex items-center gap-2">
                                 <SearchInput value={query} onChange={setQuery} placeholder={t('admin_subscriptions.orgs_search', 'Search organizations…')} className="w-56" />
                             </div>
                         </div>
-                        <FilterPills
-                            value={statusFilter ?? undefined}
-                            onChange={v => setStatusFilter(v === statusFilter ? null : v)}
-                            className="mb-3"
-                            options={[
+                        <div role="group" aria-label={t('admin_subscriptions.orgs_col_status', 'Status')} className="mb-3 flex flex-wrap gap-1">
+                            {[
                                 { value: 'active', label: t('admin_subscriptions.orgs_status_active', 'Active') },
                                 { value: 'trialing', label: t('admin_subscriptions.orgs_status_trialing', 'Trialing') },
                                 { value: 'suspended', label: t('admin_subscriptions.orgs_status_suspended', 'Suspended') },
                                 { value: 'manual_action_required', label: t('admin_subscriptions.orgs_status_manual_action_required', 'Action required') },
                                 { value: 'cancelled', label: t('admin_subscriptions.orgs_status_cancelled', 'Cancelled') },
-                            ]}
-                        />
+                            ].map(o => (
+                                <FilterChip key={o.value} label={o.label} selected={statusFilter === o.value} onChange={on => setStatusFilter(on ? o.value : null)} />
+                            ))}
+                        </div>
 
                         <SubscriptionsTable
                             subs={filteredSubs}
                             onOpen={setEditing}
                             empty={(
                                 <EmptyState
-                                    icon={<Building2 className="w-6 h-6" />}
+                                    icon={Building2}
                                     title={subs.length === 0 ? t('admin_subscriptions.orgs_empty_title', 'No active subscriptions') : t('admin_subscriptions.orgs_no_matches', 'No matches')}
-                                    description={subs.length === 0
+                                    message={subs.length === 0
                                         ? t('admin_subscriptions.orgs_empty_desc', 'Assign a plan to an organization to see it here.')
                                         : t('admin_subscriptions.orgs_no_matches_desc', 'Adjust the search or status filter.')}
                                 />
@@ -203,9 +202,9 @@ export function OrgsView() {
 
                     {orgs.length === 0 && subs.length === 0 && (
                         <EmptyState
-                            icon={<Building2 className="w-6 h-6" />}
+                            icon={Building2}
                             title={t('admin_subscriptions.orgs_none_title', 'No organizations yet')}
-                            description={t('admin_subscriptions.orgs_none_desc', 'Create organizations in Security → Users first, then come back here to assign subscriptions.')}
+                            message={t('admin_subscriptions.orgs_none_desc', 'Create organisations in Admin → Organisations first, then come back here to assign subscriptions.')}
                         />
                     )}
                 </>
@@ -230,20 +229,20 @@ export function OrgsView() {
 function UnsubscribedOrgs({ t, orgs, onAssign }: { t: TranslateFn; orgs: OrgRow[]; onAssign: (org: OrgRow) => void }) {
     return (
         <div>
-            <h3 className="text-[14px] font-bold text-[var(--text-secondary)] mb-3">
+            <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] mb-3">
                 {t('admin_subscriptions.orgs_unsubscribed_title', 'Unsubscribed organizations')}
-                <span className="ml-2 text-[var(--text-tertiary)] font-normal">{orgs.length}</span>
+                <span className="ml-2 text-[var(--ui-text-muted)] font-normal">{orgs.length}</span>
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                 {orgs.map(org => (
-                    <div key={org.id} className="flex items-center justify-between p-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)]">
+                    <div key={org.id} className="flex items-center justify-between p-4 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] gap-3">
                         <div className="min-w-0">
-                            <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{org.name}</div>
-                            <div className="text-[11px] text-[var(--text-tertiary)]">
+                            <div className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] truncate">{org.name}</div>
+                            <div className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                                 {t('admin_subscriptions.orgs_calls_cost', '{calls} calls · €{cost}', { calls: (org.total_calls || 0).toLocaleString(), cost: (org.estimated_cost || 0).toFixed(4) })}
                             </div>
                         </div>
-                        <Button size="sm" icon={Plus} onClick={() => onAssign(org)}>{t('admin_subscriptions.orgs_assign', 'Assign')}</Button>
+                        <Button variant="secondary" size="sm" icon={Plus} onClick={() => onAssign(org)}>{t('admin_subscriptions.orgs_assign', 'Assign')}</Button>
                     </div>
                 ))}
             </div>

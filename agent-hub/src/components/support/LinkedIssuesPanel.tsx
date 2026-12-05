@@ -7,7 +7,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { YouTrackStatus } from '../../api/queries/supportPanels';
 import useConfirm from '../shared/useConfirm';
 import { useTranslation, type TranslateFn } from '../../hooks/useTranslation';
-import { ALERT_ERROR, ALERT_WARNING, QUIET_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { ALERT_ERROR, ALERT_WARNING } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS, cx } from '@/ui/cx';
 import { errorMessage } from '../../utils/caughtError';
 import { logger } from '../../utils/logger';
 import { ApiError, RefusedError, errorBody } from '../../api/mutate';
@@ -63,7 +66,7 @@ function ConnectionNotice({ status }: { status: YouTrackStatus | null }) {
     if (!status) return null;
     if (!status.configured) {
         return (
-            <div className="mb-2 text-xs text-[var(--text-tertiary)]">
+            <div className={cx('mb-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('support.linked_issues_youtrack_is_not_connected_yet_an_admin', 'YouTrack is not connected yet. An admin can set it up in the Connections tab.')}
             </div>
         );
@@ -71,7 +74,7 @@ function ConnectionNotice({ status }: { status: YouTrackStatus | null }) {
     if (!status.ok) {
         return (
             <div className={`${ALERT_WARNING} mb-2`}>
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span>{t('support.linked_issues_can_t_reach_youtrack_host', 'Can\'t reach YouTrack ({host}):', { host: status.host })} {status.error}</span>
             </div>
         );
@@ -85,7 +88,7 @@ function SyncNote({ issue }: { issue: LinkedIssue }) {
     if (!issue.syncError) return null;
     const gone = issue.syncError.includes('not found');
     return (
-        <span className="text-[var(--warning-ink)]">
+        <span className="text-[var(--ui-warning)]">
             · {gone ? t('support.linked_issues_no_longer_in_youtrack', 'no longer in YouTrack') : t('support.linked_issues_couldnt_refresh', 'couldn’t refresh')}
             {!gone && issue.syncedAt ? t('support.linked_issues_showing_when', ' — showing {when}', { when: relative(issue.syncedAt, t) }) : ''}
         </span>
@@ -104,33 +107,26 @@ interface IssueRowProps {
 function IssueRow({ issue, threadId, onDetach, onShowReverse, reverseOpen, reverseThreads }: IssueRowProps) {
     const { t } = useTranslation();
     return (
-        <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-2">
-            <div className="flex items-start gap-2">
+        <div className="rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-2">
+            <div className="flex items-center gap-2">
                 <a
                     href={issue.url || '#'}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--text-primary)] underline-offset-2 hover:underline"
+                    className={cx('inline-flex shrink-0 items-center gap-1 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] underline-offset-2 hover:underline', TEXT_SM, FOCUS_RING)}
                 >
-                    {issue.issueId} <ExternalLink className="h-3 w-3 text-[var(--text-tertiary)]" aria-hidden="true" />
+                    {issue.issueId} <ExternalLink className="size-3.5 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                 </a>
-                <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-secondary)]">
+                <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text-muted)]', TEXT_SM)} title={issue.summary || undefined}>
                     {issue.summary || '—'}
                 </span>
                 <StateChip state={issue.state} resolved={issue.resolved} />
-                <button
-                    onClick={() => onDetach(issue.issueId)}
-                    title={t('support.linked_issues_detach_from_this_ticket', 'Detach from this ticket')}
-                    aria-label={t('support.linked_issues_detach_from_this_ticket', 'Detach from this ticket')}
-                    className="shrink-0 rounded p-0.5 text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]"
-                >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                <IconButton icon={X} size="sm" label={t('support.linked_issues_detach_from_this_ticket', 'Detach from this ticket')} onClick={() => onDetach(issue.issueId)} />
             </div>
 
             {issue.lastComment && (
-                <div className="mt-1 border-l-2 border-[var(--border-default)] pl-1.5 text-xs text-[var(--text-secondary)]">
-                    <span className="text-[var(--text-tertiary)]">
+                <div className={cx('mt-1 border-l-2 border-[var(--ui-border)] pl-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <span className="text-[var(--ui-text-subtle)]">
                         {issue.lastComment.author || t('support.linked_issues_someone', 'Someone')} · {relative(issue.lastComment.at, t)}:
                     </span>{' '}
                     {String(issue.lastComment.text).slice(0, 220)}
@@ -138,15 +134,16 @@ function IssueRow({ issue, threadId, onDetach, onShowReverse, reverseOpen, rever
                 </div>
             )}
 
-            <div className="mt-1 flex items-center gap-2 text-xs text-[var(--text-tertiary)]">
+            <div className={cx('mt-1 flex items-center gap-2 text-[var(--ui-text-subtle)]', TEXT_XS)}>
                 {issue.kind !== 'linked' && <span>{issue.kind === 'created' ? t('support.linked_issues_created_here', 'created here') : t('support.linked_issues_escalated', 'escalated')}</span>}
                 {issue.reason && <span className="truncate">· {issue.reason}</span>}
                 {issue.otherTicketCount > 0 && (
                     <button
                         onClick={() => onShowReverse(issue.issueId)}
-                        className="inline-flex items-center gap-1 hover:underline text-[var(--text-secondary)]"
+                        type="button"
+                        className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] text-[var(--ui-text-muted)] hover:underline', FOCUS_RING)}
                     >
-                        <Users className="h-3 w-3" aria-hidden="true" />
+                        <Users className="size-3.5" aria-hidden="true" />
                         {issue.otherTicketCount === 1 ? t('support.linked_issues_other_ticket_one', '{count} other ticket', { count: 1 }) : t('support.linked_issues_other_ticket_other', '{count} other tickets', { count: issue.otherTicketCount })}
                     </button>
                 )}
@@ -154,18 +151,18 @@ function IssueRow({ issue, threadId, onDetach, onShowReverse, reverseOpen, rever
             </div>
 
             {reverseOpen && (
-                <div className="mt-1.5 flex flex-col gap-0.5 border-l-2 border-[var(--border-default)] pl-1.5">
+                <div className="mt-1.5 flex flex-col gap-0.5 border-l-2 border-[var(--ui-border)] pl-2">
                     {reverseThreads.length === 0 && (
-                        <span className="text-xs text-[var(--text-tertiary)]">{t('support.linked_issues_loading', 'Loading…')}</span>
+                        <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>{t('support.linked_issues_loading', 'Loading…')}</span>
                     )}
                     {reverseThreads.filter((t: ReverseThread) => t.id !== threadId).map((t: ReverseThread) => (
                         <a
                             key={t.id}
                             href={`/app/admin/support/${t.id}`}
-                            className="text-xs truncate hover:underline text-[var(--text-secondary)]"
+                            className={cx('truncate rounded-[var(--ui-radius-sm)] text-[var(--ui-text-muted)] hover:underline', TEXT_SM, FOCUS_RING)}
                         >
                             {t.ref || t.id.slice(0, 8)} · {t.subject}{' '}
-                            <span className="text-[var(--text-tertiary)]">({t.status})</span>
+                            <span className="text-[var(--ui-text-subtle)]">({t.status})</span>
                         </a>
                     ))}
                 </div>
@@ -264,36 +261,37 @@ export default function LinkedIssuesPanel({ thread, onChanged }: LinkedIssuesPan
     if (!threadId) return null;
 
     return (
-        <div className="px-4 py-3 border-b border-[var(--border-default)]">
-            <div className="flex items-center justify-between gap-3 mb-2">
-                <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="border-b border-[var(--ui-border)] px-5 py-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
+                <h3 className={cx('m-0 flex items-center gap-2 font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                    <Link2 className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     {t('support.linked_issues_development_issues', 'Development issues')}
                     {issues.length > 0 && (
-                        <span className="rounded-full bg-[var(--bg-tertiary)] px-1.5 py-px text-[11px]">{issues.length}</span>
+                        <span className={cx('rounded-full bg-[var(--ui-bg-subtle)] px-1.5 font-normal text-[var(--ui-text-muted)]', TEXT_XS)}>{issues.length}</span>
                     )}
-                    {oldestSync && <span className="font-normal text-[var(--text-tertiary)]">{t('support.linked_issues_updated', '· updated {when}', { when: relative(oldestSync, t) })}</span>}
-                </div>
+                    {oldestSync && <span className={cx('font-normal text-[var(--ui-text-subtle)]', TEXT_XS)}>{t('support.linked_issues_updated', '· updated {when}', { when: relative(oldestSync, t) })}</span>}
+                </h3>
                 <div className="flex items-center gap-1.5">
                     {issues.length > 0 && (
-                        <button
+                        <IconButton
+                            icon={RefreshCw}
+                            size="sm"
+                            label={t('support.linked_issues_pull_the_latest_state_from_youtrack', 'Pull the latest state from YouTrack')}
                             onClick={refresh}
                             disabled={refreshing}
-                            title={t('support.linked_issues_pull_the_latest_state_from_youtrack', 'Pull the latest state from YouTrack')}
-                            aria-label={t('support.linked_issues_pull_the_latest_state_from_youtrack', 'Pull the latest state from YouTrack')}
-                            className={QUIET_BTN}
-                        >
-                            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-                        </button>
+                            className={refreshing ? '[&_svg]:animate-spin' : undefined}
+                        />
                     )}
-                    <button
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={Plus}
                         onClick={() => setOpen((o: boolean) => !o)}
                         disabled={!connected}
                         title={connected ? t('support.linked_issues_attach_existing', 'Attach an existing issue') : t('support.linked_issues_not_connected', 'YouTrack is not connected')}
-                        className={SECONDARY_BTN}
                     >
-                        <Plus className="h-3 w-3" aria-hidden="true" /> {t('support.linked_issues_attach_issue', 'Attach issue')}
-                    </button>
+                        {t('support.linked_issues_attach_issue', 'Attach issue')}
+                    </Button>
                 </div>
             </div>
 
@@ -301,12 +299,12 @@ export default function LinkedIssuesPanel({ thread, onChanged }: LinkedIssuesPan
 
             {error && (
                 <div className={`${ALERT_ERROR} mb-2`}>
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>{error}</span>
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{error}</span>
                 </div>
             )}
 
             {issues.length === 0 && !loading && !open && (
-                <div className="text-xs text-[var(--text-tertiary)]">
+                <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('support.linked_issues_no_issues_attached_search_before', 'No issues attached. Search before creating one — the bug may already be filed.')}
                 </div>
             )}

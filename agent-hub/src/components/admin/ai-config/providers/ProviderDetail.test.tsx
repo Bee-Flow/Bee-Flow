@@ -47,7 +47,7 @@ describe('ProviderDetail', () => {
         stubApi({ '/ai/config': { hasClaudeKey: true }, '/ai/providers': { providers: [] } });
         const onMessage = renderDetail('claude', { hasClaudeKey: true });
         expect(screen.getByText('Connected')).toBeTruthy();
-        await user.click(await screen.findByTitle('Delete API key'));
+        await user.click(await screen.findByRole('button', { name: 'Delete API key' }));
         expect(callsTo('/ai/config/key/', 'DELETE')).toHaveLength(0);
         await user.click(screen.getByRole('button', { name: 'Confirm' }));
         await waitFor(() => expect(callsTo('/ai/config/key/claude_api_key', 'DELETE')).toHaveLength(1));
@@ -63,10 +63,10 @@ describe('ProviderDetail', () => {
         });
         renderDetail('openai', { hasOpenaiKey: true });
         const toggle = await screen.findByRole('switch', { name: /Process in the EU/ });
-        expect((toggle as HTMLInputElement).checked).toBe(false);
+        expect(toggle.getAttribute('aria-checked')).toBe('false');
         await user.click(toggle);
         await waitFor(() => expect(callsTo('/ai/providers/p-openai/region', 'PUT')).toHaveLength(1));
         expect(JSON.parse(callsTo('/ai/providers/p-openai/region', 'PUT')[0][1].body)).toEqual({ region: 'eu' });
-        await waitFor(() => expect((screen.getByRole('switch', { name: /Process in the EU/ }) as HTMLInputElement).checked).toBe(true));
+        await waitFor(() => expect(screen.getByRole('switch', { name: /Process in the EU/ }).getAttribute('aria-checked')).toBe('true'));
     });
 });

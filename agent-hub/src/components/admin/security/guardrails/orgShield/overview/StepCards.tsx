@@ -3,6 +3,7 @@ import { ListChecks } from 'lucide-react';
 import { STEPS, factsForStep, stepLink, type CopyContext, type Fact, type StepDef } from './overviewCopy';
 import type { GoTo, Posture } from './types';
 import { QUIET_BTN } from '@/components/shared/adminUi';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /**
  * "How things stand": every posture row, grouped into the four steps a
@@ -12,15 +13,15 @@ import { QUIET_BTN } from '@/components/shared/adminUi';
  */
 
 function FactLine({ fact }: { fact: Fact }) {
-    let valueClass = 'font-normal text-[var(--text-primary)]';
+    let valueClass = 'font-normal text-[var(--ui-text)]';
     if (fact.warn) valueClass = 'font-semibold text-[var(--warning-ink)]';
-    else if (fact.strong) valueClass = 'font-semibold text-[var(--text-primary)]';
+    else if (fact.strong) valueClass = 'font-semibold text-[var(--ui-text)]';
     return (
         <>
-            <dt className="text-[var(--text-tertiary)] min-w-0">{fact.label}</dt>
+            <dt className="text-[var(--ui-text-muted)] min-w-0">{fact.label}</dt>
             <dd className="m-0 min-w-0 break-words">
                 <span className={valueClass}>{fact.value}</span>
-                {fact.note && <span className="text-[var(--text-tertiary)]"> {fact.note}</span>}
+                {fact.note && <span className="text-[var(--ui-text-muted)]"> {fact.note}</span>}
             </dd>
         </>
     );
@@ -41,16 +42,16 @@ function StepCard({ step, posture, ctx, onGoTo }: CardProps) {
     return (
         <section
             aria-labelledby={titleId}
-            className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] shadow-[var(--shadow-sm)] overflow-hidden min-w-0"
+            className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] overflow-hidden min-w-0"
         >
-            <div className="flex items-center gap-2 px-4 py-[11px] border-b border-[var(--border-subtle)]">
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--ui-border)]">
                 <span
                     aria-hidden="true"
-                    className="w-[18px] h-[18px] rounded-full bg-[var(--bg-tertiary)] text-[var(--text-primary)] grid place-items-center text-[10px] font-bold shrink-0"
+                    className={cx('size-5 rounded-full bg-[var(--ui-bg-subtle)] text-[var(--ui-text)] grid place-items-center font-semibold shrink-0 tabular-nums', TEXT_XS)}
                 >
                     {step.n}
                 </span>
-                <h4 id={titleId} className="m-0 text-[13px] font-semibold text-[var(--text-primary)] min-w-0 truncate">
+                <h4 id={titleId} title={t(step.titleKey, step.fallback)} className={cx('m-0 font-semibold text-[var(--ui-text)] min-w-0 truncate', TEXT_MD)}>
                     {t(step.titleKey, step.fallback)}
                 </h4>
                 <button
@@ -62,7 +63,7 @@ function StepCard({ step, posture, ctx, onGoTo }: CardProps) {
                     {link.text}
                 </button>
             </div>
-            <dl className="m-0 grid grid-cols-[minmax(0,150px)_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3 text-xs leading-4">
+            <dl className={cx('m-0 grid grid-cols-[minmax(0,160px)_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3', TEXT_SM)}>
                 {facts.map(fact => <FactLine key={fact.id} fact={fact} />)}
             </dl>
         </section>
@@ -79,12 +80,12 @@ export default function StepCards({ posture, ctx, onGoTo }: Props) {
     const { t } = ctx;
     return (
         <>
-            <div className="flex items-center gap-2 flex-wrap pt-1 px-0.5">
-                <ListChecks className="w-[15px] h-[15px] text-[var(--text-secondary)]" aria-hidden="true" />
-                <h3 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+            <div className="flex items-center gap-2 flex-wrap pt-2">
+                <ListChecks className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                     {t('admin.shield_posture_title', 'How things stand')}
                 </h3>
-                <span className="text-xs text-[var(--text-tertiary)]">
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('shield_overview.stand_subtitle', 'in the order a message passes through')}
                 </span>
             </div>

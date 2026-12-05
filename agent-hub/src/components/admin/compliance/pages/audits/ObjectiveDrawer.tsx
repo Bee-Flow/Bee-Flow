@@ -8,6 +8,7 @@ import SideDrawerJs, { DrawerFooter as DrawerFooterJs } from '@/components/share
 import RegisterStatePill from '../../shared/RegisterStatePill';
 import type { DrawerMode } from '../../shared/useDrawerMode';
 import type { OrgUser } from '../accessAuditLabels';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 /**
  * ObjectiveDrawer: one security objective (ISO/IEC 27001 clause 6.2) in the
@@ -76,7 +77,7 @@ export default function ObjectiveDrawer({ objective: o, orgUsers = null, busy = 
         <SideDrawer open onClose={onClose} mode={mode} ariaLabel={o.title} testId="objective-drawer"
             header={(
                 <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[13px] font-semibold leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">{o.title}</span>
+                    <span className={cx('font-semibold text-[var(--ui-text)] [overflow-wrap:anywhere]', TEXT_MD)}>{o.title}</span>
                     <RegisterStatePill state={o.status} testId="objective-drawer-state" className="flex-shrink-0">{statusLabel}</RegisterStatePill>
                 </div>
             )}

@@ -2,6 +2,7 @@ import { Eye, ScanSearch, Tags } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 
 import { useShieldExemptionAppsQuery } from '@/api/queries/shieldExemptionApps';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ShieldEvidence } from '../activity/useShieldEvidence';
 import type { ToolPiiPolicy } from '../orgShieldDoc';
@@ -56,13 +57,13 @@ interface DetectionTabProps {
 
 function IntroCard({ t }: { t: TranslateFn }) {
     return (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-[var(--shadow-sm)] px-[18px] py-4 flex gap-3 min-w-0">
-            <ScanSearch className="w-[18px] h-[18px] shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
-            <div className="flex flex-col gap-1.5 min-w-0">
-                <p className="m-0 text-sm font-semibold text-[var(--text-primary)]">
+        <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-4 py-4 flex gap-3 min-w-0">
+            <ScanSearch className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
+            <div className="flex flex-col gap-1 min-w-0">
+                <p className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('shield_look.intro_title', 'Before a message goes to the AI, Bee Flow reads it and looks for personal details.')}
                 </p>
-                <p className="m-0 text-xs leading-[18px] text-[var(--text-secondary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('shield_look.intro_body', 'Anything found is hidden from the AI. This happens on your own server — nothing is sent elsewhere to be checked.')}
                 </p>
             </div>

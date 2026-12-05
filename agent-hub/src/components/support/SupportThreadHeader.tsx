@@ -1,10 +1,17 @@
-import { CheckCircle2, Shield } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import type React from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { Select, TextField } from '@/ui/fields';
+import { Tag } from '@/ui/Tag';
+import { TEXT_XS, cx } from '@/ui/cx';
 import { CsatStars, SlaBadge, TagChips } from './SupportInboxBadges';
 import type { SupportThread } from './SupportInboxPanel.types';
 import { priorityBadges, roleLabel, statusLabels } from './supportInboxLabels';
 import type { useSupportThreadEdits } from './useSupportInboxActions';
+
+/** A control in the thread's toolbar is 28 high (the kit's small control). */
+const SMALL = 'h-[var(--ui-height-control-sm)]';
 
 interface SupportThreadHeaderProps {
     thread: SupportThread;
@@ -16,58 +23,53 @@ export default function SupportThreadHeader({ thread, edits }: SupportThreadHead
     const { t } = useTranslation();
     const { newTag, setNewTag, patchThread, addTag, removeTag } = edits;
     return (
-        <div className="p-4 border-b border-[var(--border-default)]">
-            <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <h3 className="m-0 mb-1 text-[15px] font-semibold text-[var(--text-primary)]">{thread.subject}</h3>
-                    <div className="text-xs flex flex-wrap items-center gap-3 text-[var(--text-tertiary)]">
+        <div className="border-b border-[var(--ui-border)] px-5 py-4">
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                <div className="min-w-0 flex-1">
+                    <h2 className="m-0 mb-1 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{thread.subject}</h2>
+                    <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
                         <span>From: {thread.requester_name ? `${thread.requester_name} <${thread.requester_email}>` : thread.requester_email}</span>
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
-                            <Shield className="w-3 h-3" /> {roleLabel(thread.requester_org_role, t)}
-                        </span>
+                        <Tag label={roleLabel(thread.requester_org_role, t)} />
                         {thread.requester_org_name && (
-                            <span>{t('support.support_inbox_at', 'at')} <strong className="text-[var(--text-primary)]">{thread.requester_org_name}</strong></span>
+                            <span>{t('support.support_inbox_at', 'at')} <strong className="font-medium text-[var(--ui-text)]">{thread.requester_org_name}</strong></span>
                         )}
                         <span>Source: {thread.source}</span>
-                        {thread.ai_handled && <span className="text-[var(--info-ink)]">{t('support.support_inbox_ai_handled', 'AI handled')}</span>}
-                        {thread.ai_escalated_reason && <span className="text-[var(--warning-ink)]">Escalated: {thread.ai_escalated_reason}</span>}
+                        {thread.ai_handled && <span className="text-[var(--ui-info)]">{t('support.support_inbox_ai_handled', 'AI handled')}</span>}
+                        {thread.ai_escalated_reason && <span className="text-[var(--ui-warning)]">Escalated: {thread.ai_escalated_reason}</span>}
                         <SlaBadge thread={thread} />
                         {thread.csat_score && <CsatStars score={thread.csat_score} />}
-                        {thread.category && <span className="px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">{thread.category}</span>}
+                        {thread.category && <Tag label={thread.category} />}
                     </div>
-                    <div className="mt-2 flex items-center gap-2 flex-wrap">
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                         <TagChips tags={thread.tags} onRemove={removeTag} />
-                        <input
+                        <TextField
                             value={newTag}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewTag(e.target.value)}
                             onKeyDown={(e: React.KeyboardEvent) => e.key === 'Enter' && addTag()}
                             placeholder={t('support.support_inbox_tag', '+ tag')}
-                            className="w-20 rounded-md border px-1.5 py-0.5 text-xs border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                            className={cx(SMALL, 'w-24')}
                         />
                     </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                    <select
+                <div className="flex flex-wrap items-center gap-2">
+                    <Select
                         value={thread.status}
                         onChange={(e: React.ChangeEvent<HTMLSelectElement>) => patchThread({ status: e.target.value })}
-                        className="rounded-md border px-2 py-1 text-xs border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                        className={SMALL}
                     >
                         {Object.entries(statusLabels(t)).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
-                    </select>
-                    <select
+                    </Select>
+                    <Select
                         value={thread.priority}
                         onChange={(e: React.ChangeEvent<HTMLSelectElement>) => patchThread({ priority: e.target.value })}
-                        className="rounded-md border px-2 py-1 text-xs border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                        className={SMALL}
                     >
                         {Object.entries(priorityBadges(t)).map(([k, v]) => (<option key={k} value={k}>{v.label}</option>))}
-                    </select>
+                    </Select>
                     {thread.status !== 'resolved' && (
-                        <button
-                            onClick={() => patchThread({ status: 'resolved' })}
-                            className="flex items-center gap-1 rounded-md border border-[color-mix(in_srgb,var(--success)_35%,transparent)] bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-2 py-1 text-xs font-medium text-[var(--success-ink)]"
-                        >
-                            <CheckCircle2 className="w-3.5 h-3.5" /> {t('support.support_inbox_resolve', 'Resolve')}
-                        </button>
+                        <Button variant="secondary" size="sm" icon={CheckCircle2} onClick={() => patchThread({ status: 'resolved' })}>
+                            {t('support.support_inbox_resolve', 'Resolve')}
+                        </Button>
                     )}
                 </div>
             </div>

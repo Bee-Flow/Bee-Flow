@@ -2,10 +2,11 @@
 // panel: a status chip, a save button with its spinner, a "what it can do"
 // list and a quiet note. Colours come from the theme tokens only.
 
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CHIP, CHIP_SUCCESS, HINT } from '@/components/mcpLibrary/ui';
-import { SAVE_BUTTON } from '@/components/shared/SettingsList';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /** A small chip: green when `on`, neutral otherwise. */
 export function StatusChip({ on = true, children }: { on?: boolean; children: ReactNode }) {
@@ -25,10 +26,10 @@ interface SaveButtonProps {
 /** The primary action of a group: a spinner while it runs. */
 export function SaveButton({ saving, disabled, onClick, children, icon, id }: SaveButtonProps) {
     return (
-        <button type="button" id={id} onClick={onClick} disabled={saving || disabled} className={`${SAVE_BUTTON} shrink-0 gap-1.5`}>
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : (icon ?? <Check className="h-3.5 w-3.5" aria-hidden="true" />)}
+        <Button variant="primary" id={id} onClick={onClick} busy={saving} disabled={disabled}>
+            {saving ? null : (icon ?? <Check className="size-4" aria-hidden="true" />)}
             {children}
-        </button>
+        </Button>
     );
 }
 
@@ -36,8 +37,8 @@ export function SaveButton({ saving, disabled, onClick, children, icon, id }: Sa
 export function Capabilities({ title, children }: { title: ReactNode; children: ReactNode }) {
     return (
         <div className="px-4 py-3">
-            <h4 className="m-0 mb-1.5 text-[13px] font-medium text-[var(--text-primary)]">{title}</h4>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-xs text-[var(--text-secondary)]">{children}</ul>
+            <h4 className={cx('m-0 mb-1 font-medium text-[var(--ui-text)]', TEXT_MD)}>{title}</h4>
+            <ul className={cx('m-0 flex list-none flex-col gap-1 p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{children}</ul>
         </div>
     );
 }
@@ -48,4 +49,4 @@ export function Hint({ children }: { children: ReactNode }) {
 }
 
 /** Link class for an external console or docs page inside a hint. */
-export const HINT_LINK = 'underline hover:text-[var(--accent-primary)]';
+export const HINT_LINK = 'underline hover:text-[var(--ui-text)]';

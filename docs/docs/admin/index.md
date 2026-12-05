@@ -4,7 +4,7 @@ title: Admin
 
 # Admin
 
-Org-admin operations live in the admin dashboard in the SPA. Its rail is the only navigation: the organisation's own pages (people, settings, grants, usage and compliance) in one block, and for a platform admin the pages of the whole server in a second block. A platform admin picks the organisation to work on at the top of the dashboard; an organisation admin always works on their own. This section is the reference for what each panel does.
+Org-admin operations live in **Admin**, the third workspace of the app next to Chat and Studio (the switch in the header). It has two sides: **Organisation**, the organisation's own pages (people, settings, access, usage and compliance), and for a platform admin **Server**, the pages of the whole server. A platform admin picks the organisation to work on at the top of Admin; an organisation admin always works on their own. This section is the reference for what each panel does.
 
 URL inside Bee Flow: `/app/admin`. The former Settings addresses (`/app/settings/organisation/…`, `/app/org-settings/…`) forward to the matching admin page.
 
@@ -15,7 +15,7 @@ There are two admin levels, the same on Bee Flow Cloud and on a self-hosted serv
 | Level | What they can do | How someone becomes one |
 |-------|------------------|-------------------------|
 | **Organisation admin** | Manage their organisation: its settings, users, groups, access and audit. | Their **Organisation Role** is Organisation Admin in their own organisation, set under [Users & groups](users-and-groups.md). Whoever signs up and creates an organisation becomes its organisation admin. A group of an organisation can also carry admin rights; its members administer that organisation. |
-| **Platform admin** | Everything that applies to the whole server: AI configuration and provider keys, integrations, modules, appearance, languages, the server licence, and every organisation on it. | The operator account `admin`, created at first setup (the setup page, or `INIT_ADMIN_PASSWORD`), is one. A platform admin makes another account one under **Admin dashboard → Workspace → People**: edit (or add) the person and turn on **Platform administrator**. |
+| **Platform admin** | Everything that applies to the whole server: AI configuration and provider keys, integrations, modules, appearance, languages, the server licence, and every organisation on it. | The operator account `admin`, created at first setup (the setup page, or `INIT_ADMIN_PASSWORD`), is one. A platform admin makes another account one under **Admin → People**: edit (or add) the person and turn on **Platform administrator**. |
 
 An organisation admin is never a platform admin, also not on a self-hosted server with a single
 organisation, and administers only their own organisation (or one whose admin group they are in).
@@ -23,7 +23,7 @@ Being an ordinary member of a group of another organisation gives no admin right
 
 ### Appointing a platform admin
 
-Under **Admin dashboard → Workspace → People**, a platform admin edits the person and turns on
+Under **Admin → People**, a platform admin edits the person and turns on
 **Platform administrator**, in the section **Whole server** of the form, below the organisation
 role. The form asks for confirmation and names the person; the change applies when you save.
 Only a platform admin sees this switch: an organisation admin cannot set or clear the platform
@@ -43,53 +43,56 @@ the role away from, suspend or delete that account, and the panel shows why.
 The same through the API: `PUT /auth/users/<id>` with `{"role": "admin"}` (or `{"role": "user"}`
 to withdraw it), as a platform admin.
 
-## The admin dashboard
+## The Admin workspace
 
-`/app/admin` opens the admin dashboard. The rail on the left is the only navigation: every
-page is a row of it, and a page with parts of its own shows them as rows indented under it
-while it is open. The rail has two blocks.
+`/app/admin` opens Admin. Its menu lists **pages**, on two sides: **Organisation** and, for a
+platform admin, **Server**. Each side is one flat list of pages under a few headings; a page
+with several parts shows them as **tabs** at the top of the page.
 
-**Your organisation** (headed with the organisation's name), in four groups:
+**Organisation**:
 
-| Group | Rows |
-|-------|------|
-| **Workspace** | Organisation info, Licence & usage, People, Projects, Learning Center, Usage & monitoring |
-| **AI & agents** | Agents, Knowledge bases, Models, Conversations, Memory, Meeting notes |
-| **Security & access** | Preferred sign-in method, Access, Privacy Shield, Encryption, MCP client access, Compliance |
-| **Connections** | Integration status, MCP servers, Nextcloud, Microsoft 365, GitHub sync, Automations |
+| Heading | Pages (tabs) |
+|---------|--------------|
+| **Workspace** | Organisation (Organisation info, Licence & usage), People (Users, Invitations, Groups, Organisation roles), Projects, Learning Center, Usage & monitoring (Overview, Adoption, Spend, Feedback, Activity, Terminations, Reported problems) |
+| **AI & agents** | Knowledge bases, Chat & models (Models, Conversations, Memory), Meetings, Cowork |
+| **Security & access** | Access (Who gets it, What the organisation may use), Security (Preferred sign-in method, Encryption), Privacy Shield, Compliance |
+| **Connections** | Integrations (Integration status, Folders from OneDrive and Nextcloud, Automations), MCP (MCP servers, MCP client access), Nextcloud, Microsoft 365, GitHub sync |
 
-**Whole server**, for a platform admin only:
+**Server**, for a platform admin only:
 
-| Group | Rows |
-|-------|------|
+| Heading | Pages (tabs) |
+|---------|--------------|
 | **AI & agents** | AI configuration (Providers, Models, Search & retrieval, Direct chat, Setup status), System agents |
-| **Identity & access** | Organisations, Roles & permissions, Sign-in & SSO, Guardrail library |
-| **Connections** | Platform services (Defaults for new organisations, Email, Transcription, Connected apps), MCP servers, Nextcloud instances |
+| **Identity & access** | Organisations, Roles & permissions (Server roles, Permissions), Sign-in & SSO, Guardrail library |
+| **Connections** | Platform services (Defaults for new organisations, Email, Transcription, Connected apps, Sanctions lists), MCP servers, Nextcloud instances |
 | **Platform** | Licence & features (Server licence, Feature switches), Modules, Appearance (Look, Icon packs), Languages |
-| **Operations** | Support inbox, Subscriptions |
-| **Website** | Product website, Website analytics, Release notes |
+| **Operations** | Support inbox, Subscriptions (Plans, Organisations, Licence grants, Sign-ups, Promos, Stripe, Audit) |
+| **Website** | Product Website, Website Analytics, Release Notes |
 
-You only see the rows you may open and that apply to the organisation: a row for something
-the organisation does not have (no Nextcloud bound, no Microsoft set up on the server, a
-feature outside its plan) is left out, several whole-server rows need an Enterprise
-licence, and Subscriptions and the three Website rows exist on Bee Flow Cloud only. On a
-self-hosted server **Licence & usage** is not an organisation row: the licence is the
-whole server's, under **Licence & features**.
+The organisation's agents are not in Admin: they are built and managed in **Studio → Agents**.
+Only the server's own **System agents** are an Admin page.
 
-The row is in the URL, so every page can be bookmarked or linked:
-`/app/admin/<row>/<part>`, for example `/app/admin/people`,
+You only see the pages and tabs you may open and that apply to the organisation: one for
+something the organisation does not have (no Nextcloud bound, no Microsoft set up on the server,
+a feature outside its plan) is left out, several Server pages need an Enterprise licence, and
+Subscriptions and the three Website pages exist on Bee Flow Cloud only. On a self-hosted server
+**Licence & usage** is not an Organisation tab: the licence is the whole server's, under
+**Licence & features**.
+
+The tab is in the URL, so every page can be bookmarked or linked:
+`/app/admin/<page>/<tab>`, for example `/app/admin/people`,
 `/app/admin/organisation/conversations`, `/app/admin/ai-config/retrieval` or
 `/app/admin/integrations/transcription`. Old addresses (`/app/admin/security/users`,
 `/app/admin/organisation/meeting-templates`, `/app/settings/organisation/…`) still open the
 page they moved to.
 
-On a phone the dashboard is not available; the organisation's settings are in the app's own
+On a phone Admin is not available; the organisation's settings are in the app's own
 Settings there.
 
-In this documentation a path names the rail: **Admin dashboard → Connections → Nextcloud**
-is the Nextcloud row in the Connections group of your organisation, and
-**Admin dashboard → Whole server → Platform services → Transcription** is the Transcription
-row under Platform services in the whole-server block.
+In this documentation a path names the page and the tab as they are labelled:
+**Admin → Nextcloud** is the Nextcloud page, and **Admin → Platform services → Transcription**
+is the Transcription tab of the Platform services page. The side and the heading are not part
+of the path.
 
 ## Pages
 
@@ -131,10 +134,10 @@ row under Platform services in the whole-server block.
 |------|-------|
 | Invite a user | [Users & groups](users-and-groups.md) |
 | Turn off Nextcloud Mail for one Nextcloud group | [NC integrations](nc-integrations.md) |
-| Apply a licence key (self-hosted) | Admin dashboard → Whole server → Licence & features → Server licence ([details](../licensing/apply.md)) |
+| Apply a licence key (self-hosted) | Admin → Licence & features → Server licence ([details](../licensing/apply.md)) |
 | Give a beta feature to one group | [Beta features](beta-features.md) |
 | Export the last 30 days of guardrail events | [Audit & compliance](audit-and-compliance.md) |
-| Set up single sign-on (Google or Microsoft) | Admin dashboard → Whole server → Sign-in & SSO (Enterprise+); the organisation's preference is [Preferred sign-in method](organisation-settings.md#preferred-sign-in-method) |
+| Set up single sign-on (Google or Microsoft) | Admin → Sign-in & SSO (Enterprise+); the organisation's preference is [Preferred sign-in method](organisation-settings.md#preferred-sign-in-method) |
 | Configure a custom domain (white-label) | [Organisation settings](organisation-settings.md) → Branding (Full tier) |
 | Lock Studio so users can't create their own agents | [Organisation settings](organisation-settings.md) → Studio policy |
 | See how many people use AI and where it goes | [Usage & adoption](usage-and-adoption.md) |
@@ -143,7 +146,7 @@ row under Platform services in the whole-server block.
 
 ## Support inbox: AI replies
 
-The company support inbox (**Admin dashboard → Whole server → Operations → Support inbox →
+The company support inbox (**Admin → Support inbox →
 Settings → AI behaviour**) collects the messages from the website contact form and the
 tickets people open in the app. **AI replies** decides what the AI does with them:
 

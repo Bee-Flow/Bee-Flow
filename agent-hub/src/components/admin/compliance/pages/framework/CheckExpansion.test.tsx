@@ -100,7 +100,7 @@ describe('CheckExpansion — What we found · Why · How', () => {
         const found = screen.getByTestId('exp-found');
         expect(found).toHaveTextContent('What we found');
         expect(found).toHaveTextContent(check.details);
-        expect(found.querySelector('p')!.className).toContain('text-[var(--text-primary)]');
+        expect(found.querySelector('p')!.className).toContain('text-[var(--ui-text)]');
         expect(found.querySelector('p')!.className).not.toContain('truncate');
         expect(found.parentElement!.firstElementChild).toBe(found);
         unmount();
@@ -114,8 +114,7 @@ describe('CheckExpansion — What we found · Why · How', () => {
         renderExp({ onOpenLink, loadTrail: vi.fn().mockResolvedValue(trail) });
         expect(screen.getByTestId('exp-weight')).toHaveTextContent('weight 3');
         const primary = screen.getByTestId('exp-primary');
-        expect(primary.style.background).toBe('var(--button-primary-bg)');
-        expect(primary.style.color).toBe('var(--button-primary-fg)');
+        expect(primary.className).toContain('bg-[var(--ui-primary)]'); // the kit's primary Button
         expect(primary).toHaveTextContent('Go to Incidents & breaches');
         await user.click(primary);
         expect(onOpenLink).toHaveBeenCalledWith(expect.objectContaining({ kind: 'section', sectionId: 'incidents' }), check);
@@ -155,7 +154,7 @@ describe('CheckExpansion — Auto-fix asks first, Re-run is always there', () =>
         const onAutoFix = vi.fn();
         renderExp({ check: fixable, onAutoFix });
         const btn = screen.getByTestId('exp-autofix');
-        expect(btn.className).toContain('bg-[var(--accent-primary)]'); // the primary when there is no link
+        expect(btn.className).toContain('bg-[var(--ui-primary)]'); // the primary when there is no link
         await user.click(btn);
         expect(onAutoFix).not.toHaveBeenCalled();
         const confirm = screen.getByRole('group', { name: 'Apply the automatic fix?' });

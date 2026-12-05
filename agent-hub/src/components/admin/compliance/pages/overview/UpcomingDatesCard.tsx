@@ -1,6 +1,8 @@
 import React from 'react';
 import { CalendarDays, ChevronRight } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import RegulatoryCalendar, { type CalendarItem } from '../../shared/RegulatoryCalendar';
 import { formatCalDate } from '../../shared/calendarMath';
 
@@ -37,38 +39,33 @@ export default function UpcomingDatesCard({
 
     return (
         <section
-            className={`flex flex-col rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3.5 ${className} [box-shadow:var(--shadow-sm)]`}
+            className={cx('flex flex-col rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4', className)}
             data-testid={testId}
             aria-label={t('compliance.ovw_upcoming_title', 'Upcoming dates')}
         >
             <header className="flex flex-wrap items-center gap-2">
-                <CalendarDays size={14} className="text-[var(--text-secondary)]" aria-hidden />
-                <h3 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+                <CalendarDays className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden />
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                     {t('compliance.ovw_upcoming_title', 'Upcoming dates')}
                 </h3>
-                <span className="text-[11px] text-[var(--text-tertiary)]" data-testid={`${testId}-today`}>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-today`}>
                     {t('compliance.cal_today_short', 'today {date}', { date: today })}
                 </span>
                 {onOpenCalendar ? (
-                    <button
-                        type="button"
-                        onClick={onOpenCalendar}
-                        className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                        data-testid={`${testId}-open`}
-                    >
-                        {t('compliance.ovw_open_calendar', 'Calendar')} <ChevronRight size={12} aria-hidden />
-                    </button>
+                    <Button variant="ghost" size="sm" onClick={onOpenCalendar} className="-mr-3 ml-auto" data-testid={`${testId}-open`}>
+                        {t('compliance.ovw_open_calendar', 'Calendar')} <ChevronRight className="size-4" aria-hidden />
+                    </Button>
                 ) : null}
             </header>
 
             {milestones === null ? (
-                <p className="mt-3 text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-unavailable`}>
+                <p className={cx('m-0 mt-3 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-unavailable`}>
                     {failed
                         ? t('compliance.ovw_calendar_unavailable', 'Could not read the regulatory calendar right now.')
                         : t('compliance.ovw_calendar_loading', 'Reading the calendar…')}
                 </p>
             ) : (
-                <div className="mt-1">
+                <div className="mt-2">
                     <RegulatoryCalendar
                         variant="compact"
                         milestones={milestones}

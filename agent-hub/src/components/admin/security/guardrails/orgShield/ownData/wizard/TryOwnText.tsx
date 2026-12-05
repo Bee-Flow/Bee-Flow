@@ -1,7 +1,8 @@
 import { FlaskConical, Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import Button from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import Disclosure from '@/components/shared/Disclosure';
 import { customDataErrorCode, useTestMutation } from '@/api/queries/customData';
 import { errorLine } from '../ownDataCopy';
@@ -56,22 +57,22 @@ function TryOwnText({ state, dispatch, ctx, t }: StepProps) {
     return (
         <Disclosure variant="card" title={t('shield_data.try_title', 'Try your own text')}>
             <label htmlFor={id} className={labelClass}>{t('shield_data.try_label', 'Paste a sentence to see what would be hidden.')}</label>
-            <textarea id={id} rows={2} value={text} maxLength={LIMITS.sentence} onChange={e => setText(e.target.value)} className={`${inputClass} resize-y`} />
+            <textarea id={id} rows={2} value={text} maxLength={LIMITS.sentence} onChange={e => setText(e.target.value)} className={cx(inputClass, 'resize-y')} />
             <span className="flex gap-2 mt-2">
                 <Button size="sm" variant="secondary" icon={FlaskConical} onClick={run} disabled={!text.trim() || aiBlocked} busy={test.isPending}>
                     {t('shield_data.try_run', 'Try')}
                 </Button>
             </span>
-            {test.error && <p role="alert" className="m-0 mt-1 text-[11px] text-[var(--error-ink)]">{errorLine(customDataErrorCode(test.error), t)}</p>}
+            {test.error && <p role="alert" className={cx('m-0 mt-1 text-[var(--error-ink)]', TEXT_SM)}>{errorLine(customDataErrorCode(test.error), t)}</p>}
             {result && (
                 <div className="mt-3 flex flex-col gap-2" aria-live="polite">
                     <MarkedText text={result.text} marks={marks} t={t} />
                     {result.degraded && <DegradedNote t={t} />}
                     {marks.length === 0 && <p className={helpClass}>{t('shield_data.try_nothing', 'Nothing in this sentence would be hidden.')}</p>}
                     {result.preview !== null && (
-                        <p className="m-0 text-xs text-[var(--text-secondary)]">
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                             <span className="font-semibold">{t('shield_data.try_ai_sees', 'The AI would see:')}</span>{' '}
-                            <span className="text-[var(--text-primary)]">{result.preview}</span>
+                            <span className="text-[var(--ui-text)]">{result.preview}</span>
                         </p>
                     )}
                     <span>

@@ -4,6 +4,7 @@ import { moduleMediaUrl } from '@/api/queries/modules';
 import type { MarketplaceMediaEntry } from '@/api/queries/modules.types';
 import { useTranslation } from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
+import { cx, FOCUS_RING } from '@/ui/cx';
 
 interface MediaGalleryProps {
     moduleId: string;
@@ -26,12 +27,12 @@ export default function MediaGallery({ moduleId, media }: MediaGalleryProps) {
         <>
             <div className="flex gap-2 overflow-x-auto pb-1" data-testid="media-gallery">
                 {visible.map((m: MarketplaceMediaEntry) => (
-                    <button key={m.media_id} onClick={() => setActive(m.media_id)} className="flex-shrink-0">
+                    <button key={m.media_id} type="button" onClick={() => setActive(m.media_id)} className={cx('shrink-0 rounded-[var(--ui-radius-md)]', FOCUS_RING)}>
                         <img
                             src={moduleMediaUrl(moduleId, m.media_id)}
                             alt=""
                             loading="lazy"
-                            className="h-24 rounded-lg border object-cover border-[var(--border-default)]"
+                            className="h-24 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] object-cover"
                             onError={() => setBroken((s: Set<string>) => new Set(s).add(m.media_id))}
                         />
                     </button>

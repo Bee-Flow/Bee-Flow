@@ -1,12 +1,15 @@
-import { BadgeCheck, CheckCircle2, ExternalLink, Globe, KeyRound, Loader2, PlugZap, ShieldCheck, TriangleAlert, User, Users } from 'lucide-react';
+import { BadgeCheck, CheckCircle2, ExternalLink, Globe, KeyRound, PlugZap, ShieldCheck, TriangleAlert, User, Users } from 'lucide-react';
 import { useId } from 'react';
 import ChoiceCards from '../shared/ChoiceCards';
-import SegmentedControl from '../shared/SegmentedControl';
 import type { AuthStyle, CatalogEntry, McpTool } from '../../api/queries/mcpLibrary';
 import { useTranslation } from '../../hooks/useTranslation';
 import { toolCount } from './libraryText';
 import ServerLogo from './ServerLogo';
-import { ALERT_ERROR, ALERT_INFO, ALERT_SUCCESS, ALERT_WARNING, HINT, INPUT, LABEL, SECONDARY_BTN } from './ui';
+import { ALERT_ERROR, ALERT_INFO, ALERT_SUCCESS, ALERT_WARNING, HINT, LABEL } from './ui';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 export interface ConnectDraft {
     name: string;
@@ -46,11 +49,11 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
                 <div className="flex items-start gap-3">
                     <ServerLogo server={{ id: entry.id, name: entry.name, repository: entry.repository, homepage: entry.homepage }} size={40} />
                     <div className="min-w-0">
-                        <p className="m-0 text-[13px] leading-snug text-[var(--text-secondary)]">{entry.description}</p>
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>{entry.description}</p>
                         {entry.docsUrl && (
-                            <a href={entry.docsUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-[12px] text-[var(--accent-primary)] hover:underline">
+                            <a href={entry.docsUrl} target="_blank" rel="noopener noreferrer" className={cx('mt-1 inline-flex items-center gap-1 text-[var(--ui-text)] underline underline-offset-2', TEXT_SM, FOCUS_RING)}>
                                 {t('mcp_library.wizard.vendor_docs', 'Vendor documentation')}
-                                <ExternalLink size={11} aria-hidden="true" />
+                                <ExternalLink size={12} aria-hidden="true" />
                             </a>
                         )}
                     </div>
@@ -60,7 +63,7 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
             {custom && (
                 <div>
                     <label htmlFor={nameId} className={LABEL}>{t('mcp_library.wizard.name', 'Name')}</label>
-                    <input id={nameId} className={INPUT} value={draft.name} maxLength={120} onChange={e => onDraft({ name: e.target.value })}
+                    <TextField id={nameId} className="w-full" value={draft.name} maxLength={120} onChange={e => onDraft({ name: e.target.value })}
                         placeholder={t('mcp_library.wizard.name_placeholder', 'For example: Our support desk')} />
                 </div>
             )}
@@ -68,7 +71,7 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
             {editableUrl ? (
                 <div>
                     <label htmlFor={urlId} className={LABEL}>{t('mcp_library.wizard.url', 'Server address')}</label>
-                    <input id={urlId} className={`${INPUT} font-mono`} value={draft.url} inputMode="url" autoComplete="off" spellCheck={false}
+                    <TextField id={urlId} className="w-full font-mono" value={draft.url} inputMode="url" autoComplete="off" spellCheck={false}
                         onChange={e => onDraft({ url: e.target.value })}
                         placeholder={entry?.selfHosted ? entry.url : t('mcp_library.wizard.url_example', 'https://mcp.example.com/mcp')} />
                     <p className={HINT}>{t('mcp_library.wizard.url_hint', 'The full https address of the MCP endpoint. Private and internal addresses are always blocked.')}</p>
@@ -87,20 +90,20 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
                 <div className="flex flex-col gap-2">
                     <span className={LABEL}>{t('mcp_library.wizard.auth', 'How the server checks who is calling')}</span>
                     <SegmentedControl
-                        size="sm"
                         value={draft.authStyle}
                         onChange={v => onDraft({ authStyle: v })}
-                        ariaLabel={t('mcp_library.wizard.auth', 'How the server checks who is calling')}
+                        label={t('mcp_library.wizard.auth', 'How the server checks who is calling')}
+                        className="self-start"
                         options={[
-                            { value: 'none', label: t('mcp_library.wizard.auth_none', 'No key') },
-                            { value: 'bearer', label: t('mcp_library.wizard.auth_bearer', 'Bearer token') },
-                            { value: 'header', label: t('mcp_library.wizard.auth_header', 'Key in a header') },
+                            { id: 'none', label: t('mcp_library.wizard.auth_none', 'No key') },
+                            { id: 'bearer', label: t('mcp_library.wizard.auth_bearer', 'Bearer token') },
+                            { id: 'header', label: t('mcp_library.wizard.auth_header', 'Key in a header') },
                         ]}
                     />
                     {draft.authStyle === 'header' && (
                         <div>
                             <label htmlFor={headerId} className={LABEL}>{t('mcp_library.wizard.header_name', 'Header name')}</label>
-                            <input id={headerId} className={`${INPUT} font-mono`} value={draft.header} maxLength={64} onChange={e => onDraft({ header: e.target.value })} placeholder={t('mcp_library.wizard.header_example', 'X-Api-Key')} />
+                            <TextField id={headerId} className="w-full font-mono" value={draft.header} maxLength={64} onChange={e => onDraft({ header: e.target.value })} placeholder={t('mcp_library.wizard.header_example', 'X-Api-Key')} />
                         </div>
                     )}
                 </div>
@@ -133,7 +136,7 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
                         <label htmlFor={keyId} className={LABEL}>
                             {entry?.credential?.label || t('mcp_library.wizard.key', 'API key or token')}
                         </label>
-                        <input id={keyId} type="password" className={`${INPUT} font-mono`} value={draft.credential} autoComplete="new-password" spellCheck={false}
+                        <TextField id={keyId} type="password" className="w-full font-mono" value={draft.credential} autoComplete="new-password" spellCheck={false}
                             onChange={e => onDraft({ credential: e.target.value })}
                             placeholder={t('mcp_library.wizard.key_placeholder', 'Paste the key')} />
                         <p className={HINT}>
@@ -141,8 +144,8 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
                             {entry?.credential?.helpUrl && (
                                 <>
                                     {' '}
-                                    <a href={entry.credential.helpUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[var(--accent-primary)] hover:underline">
-                                        {t('mcp_library.wizard.create_key', 'Create one')}<ExternalLink size={10} aria-hidden="true" />
+                                    <a href={entry.credential.helpUrl} target="_blank" rel="noopener noreferrer" className={cx('inline-flex items-center gap-0.5 text-[var(--ui-text)] underline underline-offset-2', FOCUS_RING)}>
+                                        {t('mcp_library.wizard.create_key', 'Create one')}<ExternalLink size={12} aria-hidden="true" />
                                     </a>
                                 </>
                             )}
@@ -159,12 +162,11 @@ export function ConnectStep({ entry, draft, onDraft, onCheck, checking, checkErr
             )}
 
             <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={SECONDARY_BTN} onClick={onCheck} disabled={checking}>
-                    {checking ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <PlugZap size={13} aria-hidden="true" />}
+                <Button variant="secondary" icon={PlugZap} busy={checking} onClick={onCheck}>
                     {checking ? t('mcp_library.wizard.checking', 'Checking…') : t('mcp_library.wizard.check', 'Check connection')}
-                </button>
+                </Button>
                 {checkedTools && !checking && (
-                    <span role="status" className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--success-ink)]">
+                    <span role="status" className={cx('inline-flex items-center gap-1.5 font-medium text-[var(--success-ink)]', TEXT_SM)}>
                         <CheckCircle2 size={14} aria-hidden="true" />
                         {t('mcp_library.wizard.connected', 'Connected · {tools}', { tools: toolCount(t, checkedTools.length) })}
                     </span>
@@ -199,22 +201,22 @@ interface ReviewProps {
 /** The last look before anything is created: what goes where, with whose key. */
 export function ReviewSummary({ name, host, official, needsKey, credentialMode, selectedTools, accessLine }: ReviewProps) {
     const { t } = useTranslation();
-    const row = 'flex items-start gap-2.5 py-2';
+    const row = 'flex items-start gap-3 py-2';
     return (
         <div className="flex flex-col gap-3">
-            <dl className="m-0 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 divide-y divide-[var(--border-subtle)]">
+            <dl className="m-0 divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] px-4">
                 <div className={row}>
-                    <Globe size={14} className="mt-0.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+                    <Globe size={14} className="mt-0.5 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     <dt className="sr-only">{t('mcp_library.review.server', 'Server')}</dt>
-                    <dd className="m-0 text-[12.5px] text-[var(--text-primary)]">
-                        <strong className="font-semibold">{name}</strong>{' · '}<span className="font-mono text-[12px]">{host}</span>
-                        {official && <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--success-ink)]"><BadgeCheck size={11} aria-hidden="true" />{t('mcp_library.official', 'Official')}</span>}
+                    <dd className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>
+                        <strong className="font-semibold">{name}</strong>{' · '}<span className={cx('font-mono', TEXT_SM)}>{host}</span>
+                        {official && <span className={cx('ml-1.5 inline-flex items-center gap-1 font-medium text-[var(--success-ink)]', TEXT_XS)}><BadgeCheck size={12} aria-hidden="true" />{t('mcp_library.official', 'Official')}</span>}
                     </dd>
                 </div>
                 <div className={row}>
-                    <KeyRound size={14} className="mt-0.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+                    <KeyRound size={14} className="mt-0.5 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     <dt className="sr-only">{t('mcp_library.review.key', 'Key')}</dt>
-                    <dd className="m-0 text-[12.5px] text-[var(--text-primary)]">
+                    <dd className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>
                         {!needsKey
                             ? t('mcp_library.review.no_key', 'No key: the server is public.')
                             : credentialMode === 'shared'
@@ -223,14 +225,14 @@ export function ReviewSummary({ name, host, official, needsKey, credentialMode, 
                     </dd>
                 </div>
                 <div className={row}>
-                    <PlugZap size={14} className="mt-0.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+                    <PlugZap size={14} className="mt-0.5 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     <dt className="sr-only">{t('mcp_library.review.tools', 'Tools')}</dt>
-                    <dd className="m-0 text-[12.5px] text-[var(--text-primary)]">{t('mcp_library.review.tools_on', '{tools} switched on', { tools: toolCount(t, selectedTools) })}</dd>
+                    <dd className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>{t('mcp_library.review.tools_on', '{tools} switched on', { tools: toolCount(t, selectedTools) })}</dd>
                 </div>
                 <div className={row}>
-                    <Users size={14} className="mt-0.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+                    <Users size={14} className="mt-0.5 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     <dt className="sr-only">{t('mcp_library.review.access', 'Who can use it')}</dt>
-                    <dd className="m-0 text-[12.5px] text-[var(--text-primary)]">{accessLine}</dd>
+                    <dd className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>{accessLine}</dd>
                 </div>
             </dl>
             <div className={ALERT_SUCCESS}>

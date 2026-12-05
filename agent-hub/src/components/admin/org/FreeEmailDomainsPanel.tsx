@@ -3,10 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { freeEmailDomainsKey, useFreeEmailDomains, type FreeEmailDomains } from '@/api/queries/orgAdminReads';
 import type { KeyboardEvent } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { ALERT_ERROR, ALERT_SUCCESS, CHIP, PRIMARY_BTN, QUIET_BTN } from '@/components/shared/adminUi';
-import { FIELD_INPUT, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { ALERT_ERROR, ALERT_SUCCESS, CHIP } from '@/components/shared/adminUi';
+import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import Spinner from '@/components/shared/Spinner';
-import { Loader2, Plus, Trash2, AtSign, ChevronDown, ChevronRight, ShieldCheck } from 'lucide-react';
+import { Plus, Trash2, AtSign, ChevronDown, ChevronRight, ShieldCheck } from 'lucide-react';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { TextField } from '@/ui/fields';
 import { errorBody, RefusedError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 
@@ -105,7 +108,7 @@ export default function FreeEmailDomainsPanel() {
 
     if (loading) {
         return (
-            <div className="flex items-center gap-2 p-4 text-sm text-[var(--text-tertiary)]">
+            <div className={cx('flex items-center gap-2 py-4 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 <Spinner size="sm" />
                 {t('admin.fed_loading', 'Loading email domains…')}
             </div>
@@ -114,7 +117,7 @@ export default function FreeEmailDomainsPanel() {
 
     return (
         <div className="flex flex-col gap-6">
-            <p className="m-0 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('admin.fed_desc', 'Users signing in with an address at one of these domains are never automatically added to an organisation by email-domain matching. This stops a shared consumer domain (like gmail.com) from binding a stranger into someone else’s workspace. The built-in list always applies; add any extra domains that every organisation on this server should also treat as public.')}
             </p>
             {message && (
@@ -124,28 +127,27 @@ export default function FreeEmailDomainsPanel() {
             <SettingsGroup title={<>{t('admin.fed_custom', 'Custom domains')} ({extra.length})</>}>
                 <SettingsList>
                     <div className="flex gap-2 px-4 py-3">
-                        <input
+                        <TextField
                             type="text"
                             value={newDomain}
                             onChange={(e) => setNewDomain(e.target.value)}
                             onKeyDown={onKeyDown}
                             placeholder={t('admin.fed_placeholder', 'e.g. proton.me or someone@proton.me')}
                             disabled={saving}
-                            className={FIELD_INPUT}
+                            className="flex-1"
                         />
-                        <button type="button" onClick={addDomain} disabled={saving || !newDomain.trim()} className={`${PRIMARY_BTN} shrink-0`}>
-                            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                        <Button variant="primary" icon={Plus} onClick={() => { void addDomain(); }} busy={saving} disabled={!newDomain.trim()}>
                             {t('admin.fed_add', 'Add')}
-                        </button>
+                        </Button>
                     </div>
                     <div className="px-4 py-3">
                         {extra.length === 0 ? (
-                            <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('admin.fed_none', 'No custom domains added.')}</p>
+                            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin.fed_none', 'No custom domains added.')}</p>
                         ) : (
                             <div className="flex flex-wrap gap-1.5">
                                 {extra.map(domain => (
-                                    <span key={domain} className={`${CHIP} text-[var(--text-primary)]`}>
-                                        <AtSign className="h-3 w-3 text-[var(--text-tertiary)]" aria-hidden="true" />
+                                    <span key={domain} className={cx(CHIP, 'text-[var(--ui-text)]')}>
+                                        <AtSign className="size-3 text-[var(--ui-text-muted)]" aria-hidden="true" />
                                         {domain}
                                         <button
                                             type="button"
@@ -153,9 +155,9 @@ export default function FreeEmailDomainsPanel() {
                                             disabled={saving}
                                             title={t('admin.fed_remove', 'Remove')}
                                             aria-label={`${t('admin.fed_remove', 'Remove')} ${domain}`}
-                                            className="ml-0.5 inline-flex text-[var(--text-tertiary)] hover:text-[var(--error-ink)] disabled:opacity-50"
+                                            className={cx('ml-0.5 inline-flex rounded-[var(--ui-radius-sm)] text-[var(--ui-text-muted)] hover:text-[var(--ui-danger)] disabled:opacity-50', FOCUS_RING)}
                                         >
-                                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                            <Trash2 className="size-3" aria-hidden="true" />
                                         </button>
                                     </span>
                                 ))}
@@ -166,11 +168,10 @@ export default function FreeEmailDomainsPanel() {
             </SettingsGroup>
 
             <section className="flex flex-col gap-2">
-                <button type="button" onClick={() => setShowBuiltin(v => !v)} aria-expanded={showBuiltin} className={`${QUIET_BTN} self-start`}>
-                    {showBuiltin ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <Button variant="ghost" size="sm" icon={showBuiltin ? ChevronDown : ChevronRight} onClick={() => setShowBuiltin(v => !v)} aria-expanded={showBuiltin} className="-ml-3 self-start">
+                    <ShieldCheck className="size-4" aria-hidden="true" />
                     {t('admin.fed_builtin', 'Built-in domains')} ({builtin.length})
-                </button>
+                </Button>
                 {showBuiltin && (
                     <div className="flex flex-wrap gap-1.5">
                         {builtin.map(domain => <span key={domain} className={CHIP}>{domain}</span>)}

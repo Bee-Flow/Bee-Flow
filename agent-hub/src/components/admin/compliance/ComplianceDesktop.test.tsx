@@ -35,10 +35,17 @@ describe('ComplianceDesktop', () => {
         // AdminTabContent frames Compliance as an inset fill page (AdminPage `inset`): padding here would double it.
         expect(frame.className).not.toMatch(/(^| )(md:)?(p|px|py|pt|pb)-\d/);
         expect(frame.className).toMatch(/@container\/chub/);
-        expect(screen.getByTestId('studio-section-title')).toHaveTextContent('Requests (DSR)');
+        expect(screen.getByTestId('compliance-header-title')).toHaveTextContent('Requests (DSR)');
         // The rail carries no "Compliance" title of its own: the dashboard frame already shows it.
         expect(within(screen.getByTestId('compliance-rail')).queryByText('Compliance')).toBeNull();
         expect(screen.getAllByRole('heading')).toHaveLength(1);
+    });
+
+    it('the page is the panel of the section tab it shows', () => {
+        renderDesktop({ active: 'dsr', section: sectionById('dsr'), currentTab: 'public_form' });
+        const panel = screen.getByRole('tabpanel');
+        expect(panel).toContainElement(screen.getByTestId('page'));
+        expect(panel).toHaveAccessibleName(/public_form|form/i);
     });
 
     it('folds the 300px rail into a menu below 48rem of frame width (container query)', () => {
@@ -46,7 +53,9 @@ describe('ComplianceDesktop', () => {
         const column = screen.getByTestId('compliance-rail-column');
         for (const c of RAIL_FOLD.rail.split(' ')) expect(column.className.split(' ')).toContain(c);
         const menu = screen.getByTestId('compliance-section-menu');
-        for (const c of RAIL_FOLD.menu.split(' ')) expect(menu.parentElement!.className.split(' ')).toContain(c);
+        const strip = screen.getByTestId('compliance-section-menu-strip');
+        expect(strip).toContainElement(menu);
+        for (const c of RAIL_FOLD.menu.split(' ')) expect(strip.className.split(' ')).toContain(c);
         expect(menu).toHaveAccessibleName('Compliance sections: Overview');
         expect(menu).toHaveAttribute('aria-expanded', 'false');
     });

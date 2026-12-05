@@ -32,7 +32,7 @@ export default {
     "nc_onboarding.nc_onboarding_wizard_sync_mode": "Sync mode:",
     "nc_onboarding.nc_onboarding_wizard_privacy_shield": "Privacy Shield:",
     "nc_onboarding.nc_onboarding_wizard_your_subscription_is_managed": "Your subscription is managed separately under",
-    "nc_onboarding.nc_onboarding_wizard_settings_organisation_license_usage": "Admin dashboard → Workspace → Licence & usage",
+    "nc_onboarding.nc_onboarding_wizard_settings_organisation_license_usage": "Admin → Organisation → Licence & usage",
     "nc_onboarding.nc_onboarding_wizard_back": "Back",
     "nc_onboarding.nc_onboarding_wizard_next": "Next",
 };
