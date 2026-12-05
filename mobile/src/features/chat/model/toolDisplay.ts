@@ -22,6 +22,10 @@ import { plainStepTitle } from './plainSteps';
 import { steeredLine } from './steeredStep';
 import type { ToolActivity } from './types';
 import { pdfDownloadStep } from '../mirror/pdfDownloadStep';
+import { isPlainObject, str } from '../mirror/stepText';
+import { errorOf, foundNothing, memberSafeError, missingOf } from '../mirror/toolFailure';
+
+export { errorOf };
 
 /** The tool whose calls the thinking panel already narrates; never a row here. */
 const HIDDEN_TOOLS = new Set(['sequentialthinking']);
@@ -61,9 +65,6 @@ export function toolLabel(name: string | undefined): string {
     return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
-
 /** The argument keys worth a place on the row, most telling first. */
 const DETAIL_KEYS = [
     'query', 'q', 'search', 'url', 'path', 'file', 'filename', 'file_path', 'title', 'subject',
@@ -92,107 +93,6 @@ export function detailOf(args: unknown): string {
     if (!value) return '';
     const line = value.replace(/\s+/g, ' ');
     return line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX - 1)}…` : line;
-}
-
-/** The value of `"error":"…"` at the start of a (possibly cut) JSON text, escaped quotes included, or null. */
-function errorInJson(text: string): string | null {
-    const tight = [...text.slice(0, 40)].filter((c) => c.trim() !== '').join('');
-    if (!tight.startsWith('{"error":"')) return null;
-    const open = text.indexOf('"', text.indexOf('"error"') + 7);
-    let out = '';
-    for (let i = open + 1; i < text.length; i += 1) {
-        const c = text[i] as string;
-        if (c === '\\' && i + 1 < text.length) {
-            out += text[i + 1] === 'n' ? ' ' : (text[i + 1] as string);
-            i += 1;
-            continue;
-        }
-        if (c === '"') break;
-        out += c;
-    }
-    return out;
-}
-
-/** Did the tool fail? The reason, or null for a result that reads as success. */
-export function errorOf(result: unknown, preview?: unknown): string | null {
-    if (isPlainObject(result)) {
-        const e = str(result.error);
-        if (e) return e;
-        if (result.ok === false) return str(result.message) || str(result.reason) || JSON.stringify(result).slice(0, 120);
-        return null;
-    }
-    const text = str(result) || str(preview);
-    if (!text) return null;
-    const lower = text.toLowerCase();
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored brackets: linear
-    if (lower.startsWith('[tool blocked') || lower.startsWith('[tool input blocked')) return text.replace(/^\[|\]$/g, '');
-    if (lower.startsWith('error:')) return text;
-    const reason = errorInJson(text);
-    if (reason !== null) return reason;
-    return [...text].filter((c) => c.trim() !== '').join('').startsWith('{"ok":false') ? text.slice(0, 120) : null;
-}
-
-const NOTHING_FOUND = 'search returned 0 results';
-
-/** Text without any white space, for comparing JSON however it was spaced. */
-const squeezed = (text: string): string => [...text].filter((c) => c.trim() !== '').join('');
-
-/** A result that says a search ran and found nothing: that is an answer, not a failure. */
-function foundNothing(result: unknown, preview?: unknown): boolean {
-    if (isPlainObject(result)) return result.noResults === true || (str(result.error) || '').toLowerCase().startsWith(NOTHING_FOUND);
-    const text = str(result) || str(preview);
-    if (!text) return false;
-    const tight = squeezed(text);
-    return tight.startsWith(`{"error":"${squeezed('Search returned 0 results')}`) || tight.includes('"noResults":true');
-}
-
-/** Words that mark a sentence as advice to the model rather than a statement of what happened. */
-const MODEL_ADVICE = /\b(do not|don't|pass|try:|retry|you (should|must|can)|instead)\b/i;
-
-/** A sentence that opens with an instruction to the model ("Say which file: …", "Name the pages …"). */
-const COMMAND_OPENERS = new Set(['say', 'name', 'use', 'choose', 'call', 'leave', 'ask', 'pick', 'give', 'try', 'check', 'send', 'repeat', 'start', 'make', 'put', 'read', 'look']);
-
-/** Text only an engine writes: markup, ids, argument names, numbered operations. */
-function soundsLikeEngine(sentence: string): boolean {
-    if ([...sentence].some((c) => '<>{}@`[]'.includes(c))) return true;
-    if (sentence.split(' ').some((w) => w.length > 2 && w.includes('_') && !w.startsWith('_'))) return true;
-    const words = sentence.toLowerCase().split(' ');
-    const second = words[1] ?? '';
-    if ((words[0] === 'operation' || words[0] === 'operations') && second >= '0' && second[0] !== undefined && second[0] <= '9') return true;
-    return COMMAND_OPENERS.has((words[0] ?? '').replace(/[^a-z]/g, ''));
-}
-
-/**
- * The part of an error a member may read: the first sentence, when it only says what happened. A first sentence
- * that is itself advice, or that an engine wrote, yields null, and the row says it in its own plain words.
- */
-function memberSafeError(error: string | null): string | null {
-    if (!error) return null;
-    const first = (error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0] ?? '').trim();
-    if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160 || soundsLikeEngine(first)) return null;
-    return first;
-}
-
-/** How a tool says a file or thing it was asked for is not there (the web's toolFailure.ts MISSING_SHAPES). */
-const MISSING_SHAPES = ['there is no file', 'there is no such', 'no such file', 'no file called', 'no file named', 'not found', 'does not exist',
-    "doesn't exist", 'could not find', 'cannot find', "can't find", 'is not a file in this conversation', 'is not in this conversation'];
-
-/** The first quoted text in a sentence ("…", “…” or '…'), or null. */
-function quoted(sentence: string): string | null {
-    for (const [open, close] of [['"', '"'], ['“', '”'], ["'", "'"]] as const) {
-        const at = sentence.indexOf(open);
-        const end = at >= 0 ? sentence.indexOf(close, at + 1) : -1;
-        if (end > at + 1) return sentence.slice(at + 1, end).trim() || null;
-    }
-    return null;
-}
-
-/** A tool's "not there" sentence: what it was about (the quoted name, or that it was a file); null for any other error. */
-function missingOf(error: string): { name: string | null; file: boolean } | null {
-    const first = (error.split(/(?<=[.!?])\s+/)[0] ?? '').trim();
-    const lower = first.toLowerCase();
-    if (!MISSING_SHAPES.some((shape) => lower.includes(shape))) return null;
-    return { name: quoted(first), file: lower.includes('file') };
 }
 
 /** The reason a member reads (the web's reasonForMember): a missing file in plain words, a plain statement, else one plain line. */

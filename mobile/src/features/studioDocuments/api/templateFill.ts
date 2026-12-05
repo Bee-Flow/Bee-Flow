@@ -86,6 +86,23 @@ export interface ProjectPeople {
     names: Record<string, string>;
 }
 
+/** The part of the project's member list the shared fill-in model reads. */
+export interface ProjectMembers {
+    ownerId: string;
+    members: { sharedWithType: string; permission: string; sharedWithId: string }[];
+    people: Record<string, { name?: string }>;
+}
+
+/** The project's people as the member list the shared fill-in model reads. */
+export function membersOf(people: ProjectPeople | undefined): ProjectMembers | undefined {
+    if (!people) return undefined;
+    return {
+        ownerId: people.ownerId,
+        members: people.editors.map((id) => ({ sharedWithType: 'user', permission: 'editor', sharedWithId: id })),
+        people: Object.fromEntries(Object.entries(people.names).map(([id, name]) => [id, { name }])),
+    };
+}
+
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => !!v && typeof v === 'object' && !Array.isArray(v);
 

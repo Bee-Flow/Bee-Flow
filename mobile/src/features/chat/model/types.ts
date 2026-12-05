@@ -211,6 +211,9 @@ export interface ChatImage {
     filename?: string;
 }
 
+/** The name the shared image rules (mirror/imagesUsedInFiles) give an image. */
+export type GeneratedImage = ChatImage;
+
 export interface Conversation extends ConversationSummary {
     messages: ChatMessage[];
     workspace_content?: string | null;

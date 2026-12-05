@@ -101,7 +101,7 @@ function addCropSources(images: GeneratedImage[], used: boolean[], crops: Array<
 }
 
 export function splitImagesUsedInFiles(msg: TurnMessage): ImageSplit {
-    const images = (Array.isArray(msg.images) ? msg.images : []).filter(isObject) as GeneratedImage[];
+    const images = (Array.isArray(msg.images) ? msg.images : []).filter(isObject) as unknown as GeneratedImage[];
     const files = Array.isArray(msg.files) ? msg.files : [];
     if (images.length === 0 || !files.some(holdsImages)) return { shown: images, used: [] };
     const builds = historyOf(msg).filter((e) => typeof e.name === 'string' && FILE_BUILDERS.has(e.name) && isObject(e.args));
