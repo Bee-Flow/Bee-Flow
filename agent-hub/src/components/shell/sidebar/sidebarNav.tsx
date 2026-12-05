@@ -86,6 +86,22 @@ export interface PlacesOptions {
 }
 
 /**
+ * Projects (with Tasks) and Meetings as places of the menu: the licence, the person's feature flag not off, the right
+ * to Meetings, and not the person's own Simple Mode. One answer for the sidebar and for Help's pictures of it.
+ */
+export function placeGates(o: {
+    simpleMode: boolean;
+    hasLicenseFeature: (feature: string) => boolean;
+    projectsFlag?: boolean;
+    meetingsRight: boolean;
+}): { showProjects: boolean; showMeetings: boolean } {
+    return {
+        showProjects: !o.simpleMode && o.hasLicenseFeature('projects') && o.projectsFlag !== false,
+        showMeetings: !o.simpleMode && o.meetingsRight,
+    };
+}
+
+/**
  * The places of the Chat side, in this order: the catalogue (Agents), delegation (Cowork), the
  * content members come back for (Documents) and teamwork (Projects). Everything else is under More. New chat and Search are not places:
  * they sit above, as a button and a field. Every place works on a phone (MOBILE_ALLOWED_PAGES).
