@@ -69,7 +69,7 @@ function soundsLikeEngine(sentence: string): boolean {
     if ([...sentence].some(c => '<>{}@`[]'.includes(c))) return true;
     if (sentence.split(' ').some(w => w.length > 2 && w.includes('_') && !w.startsWith('_'))) return true;
     const words = sentence.toLowerCase().split(' ');
-    if ((words[0] === 'operation' || words[0] === 'operations') && words[1] && words[1][0] >= '0' && words[1][0] <= '9') return true;
+    if ((words[0] === 'operation' || words[0] === 'operations') && words[1] && (words[1][0] ?? '') >= '0' && (words[1][0] ?? '') <= '9') return true;
     return COMMAND_OPENERS.has((words[0] ?? '').replace(/[^a-z]/g, ''));
 }
 
@@ -79,7 +79,7 @@ const MISSING_SHAPES = ['there is no file', 'there is no such', 'no such file', 
 
 /** The first quoted text in a sentence ("…", “…” or '…'), or null. */
 function quoted(sentence: string): string | null {
-    for (const [open, close] of [['"', '"'], ['“', '”'], ['\'', '\'']]) {
+    for (const [open = '', close = ''] of [['"', '"'], ['“', '”'], ['\'', '\'']]) {
         const at = sentence.indexOf(open);
         const end = at >= 0 ? sentence.indexOf(close, at + 1) : -1;
         if (end > at + 1) return sentence.slice(at + 1, end).trim() || null;
@@ -93,7 +93,7 @@ function quoted(sentence: string): string | null {
  */
 export function missingOf(error: string | null): { name: string | null; file: boolean } | null {
     if (!error) return null;
-    const first = error.split(/(?<=[.!?])\s+/)[0].trim();
+    const first = (error.split(/(?<=[.!?])\s+/)[0] ?? '').trim();
     const lower = first.toLowerCase();
     if (!MISSING_SHAPES.some((shape) => lower.includes(shape))) return null;
     return { name: quoted(first), file: lower.includes('file') };
@@ -106,7 +106,7 @@ export function missingOf(error: string | null): { name: string | null; file: bo
  */
 export function memberSafeError(error: string | null): string | null {
     if (!error) return null;
-    const first = error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0].trim();
+    const first = (error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0] ?? '').trim();
     if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160 || soundsLikeEngine(first)) return null;
     return first;
 }

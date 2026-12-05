@@ -14,6 +14,9 @@
 // workbook's sheet (a 503 is shown as "no preview").
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { apiFetch, apiJson, apiRequest } from '../typedRequest';
+import { MAX_WAIT_MS, nextPreviewWait } from './previewWait';
+
+export { nextPreviewWait };
 
 /** What can be selected on the pages of a file: per page the objects, boxes as fractions of the page. */
 export type Box = [number, number, number, number];
@@ -46,20 +49,7 @@ export type PreviewAnswer =
     | { kind: 'waiting'; retryAfterMs: number }
     | { kind: 'unavailable' };
 
-const FIRST_WAIT_MS = 500;
-const MAX_WAIT_MS = 3000;
-const WAIT_GROWTH = 1.6;
-
 const waitOf = (raw: unknown): number => (typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : MAX_WAIT_MS);
-
-/**
- * How long to wait before asking again: half a second, growing with each try, never above three
- * seconds; a server that asks for less gets less.
- */
-export function nextPreviewWait(tries: number, serverHint: number): number {
-    const grown = FIRST_WAIT_MS * WAIT_GROWTH ** Math.max(0, tries - 1);
-    return Math.round(Math.min(MAX_WAIT_MS, serverHint, grown));
-}
 
 /** One ask for the PDF of a stored file. A failure other than "no renderer" throws. */
 async function fetchFilePreview(key: string): Promise<PreviewAnswer> {

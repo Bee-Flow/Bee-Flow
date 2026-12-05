@@ -13,6 +13,7 @@
         "mobile/src/features/orgShield/mirror",
         "mobile/src/shared/markdown/mirror",
         "mobile/src/features/chat/mirror",
+        "mobile/src/features/studioDocuments/mirror",
         "guard-service/app/shared",
         "classify-service/app/shared",
         "nextcloud-connector/src/shared"
@@ -404,9 +405,59 @@
             "source": "agent-hub/src/components/chat/MessageItem",
             "target": "mobile/src/features/chat/mirror",
             "transform": "none",
-            "include": ["steeredStep.ts", "stepText.ts", "officeSteps.ts", "officeExcelSteps.ts", "officeWordSteps.ts", "pdfDownloadStep.ts"],
-            "importRewrite": [["@/hooks/useTranslation", "@/core/i18n"]],
-            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version) and the rows of the tools that work on a file (office, PDF pages, pictures): the web's step rows and the phone's say the same; model/steeredStep.ts and model/officeSteps.ts re-export them and toolDisplay.lockstep.test.ts runs both."
+            "include": ["steeredStep.ts", "stepText.ts", "officeSteps.ts", "officeExcelSteps.ts", "officeWordSteps.ts", "pdfDownloadStep.ts", "toolFailure.ts", "toolSteps.ts", "imagesUsedInFiles.ts"],
+            "importRewrite": [["@/hooks/useTranslation", "@/core/i18n"], ["./imageGallery", "../model/types"]],
+            "keep": ["fileVersions.ts", "showFile.ts", "previewWait.ts"],
+            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version), the rows of the tools that work on a file (office, PDF pages, pictures), whether a tool failed and what a member may read of why, the plain sentence of the common steps, and which images of an answer went into a file it built: the web's step rows and the phone's say the same; model/steeredStep.ts, model/officeSteps.ts, model/plainSteps.ts and model/imagesUsed.ts re-export them and toolDisplay.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/components/chat/sideFile/fileVersions.ts",
+            "target": "mobile/src/features/chat/mirror/fileVersions.ts",
+            "transform": "none",
+            "importRewrite": [["@/hooks/useChatEngine/sse/showFile", "./showFile"]],
+            "why": "The versions of a person's file in a chat (upload, each stored copy, the source of a rebuilt file) as its messages carry them: the file panel and the phone's Files list read the same lines; model/fileVersions.ts re-exports it and fileVersions.lockstep.test.ts runs it on the same messages."
+        },
+        {
+            "source": "agent-hub/src/hooks/useChatEngine/sse/showFile.ts",
+            "target": "mobile/src/features/chat/mirror/showFile.ts",
+            "transform": "none",
+            "why": "Whether a file card only asks to show a file (show_file) and is no version of its own; the mirrored fileVersions imports it as ./showFile."
+        },
+        {
+            "source": "agent-hub/src/api/queries/previewWait.ts",
+            "target": "mobile/src/features/chat/mirror/previewWait.ts",
+            "transform": "none",
+            "why": "How long to wait before asking for a rendition of a file again (half a second, growing, never above three seconds): the file panel's polling and the phone's file preview wait the same."
+        },
+        {
+            "source": "agent-hub/src/components/chat/MessageItem/templateFillModel.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillModel.ts",
+            "transform": "none",
+            "importRewrite": [["@/api/templateFillApi", "../api/fillReaders"]],
+            "why": "The pure half of the template fill-in form: where the filling stands from the values alone, what a field sends, what a calculated field comes to. The server checks and coerces what is sent, so neither client keeps a second set of rules; model/fill.ts re-exports it and fill.lockstep.test.ts runs both."
+        },
+        {
+            "source": "agent-hub/src/components/chat/MessageItem/templateFillTypes.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillTypes.ts",
+            "transform": "none",
+            "why": "The shape of one field of a template as the fill-in form renders it; the mirrored templateFillModel imports it as ./templateFillTypes."
+        },
+        {
+            "source": "agent-hub/src/components/chat/MessageItem/templateFillResults.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/templateFillResults.ts",
+            "transform": "none",
+            "why": "Which documents an answer filled in from a template, read off the template-fill tool results or their stored previews; model/fillRefs.ts adapts the phone's tool steps to it."
+        },
+        {
+            "source": "agent-hub/src/components/documents/fill/projectFillModel.ts",
+            "target": "mobile/src/features/studioDocuments/mirror/projectFillModel.ts",
+            "transform": "none",
+            "importRewrite": [
+                ["@/api/queries/projects", "../api/templateFill"],
+                ["@/api/templateFillTeamApi", "../api/fillReaders"],
+                ["@/hooks/useTranslation", "@/core/i18n"]
+            ],
+            "why": "Filling in together, the pure half: who can be asked, the line under each field, which fields are asked of the reader, and the one thing to do next; model/fillTeam.ts adapts the phone's project people to it."
         },
         {
             "source": "python-shared/beeflow_service",

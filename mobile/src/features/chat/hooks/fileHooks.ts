@@ -13,8 +13,8 @@ import { useToast } from '@/shared/ui';
 import { invalidateConversation } from './mutations';
 import { restoreFileVersion, saveChatFile } from '../api/fileEndpoints';
 import { chatKeys, libraryKeys } from '../api/keys';
+import { nextPreviewWait } from '../mirror/previewWait';
 import { fileErrorText } from '../model/fileErrors';
-import { nextPreviewWait } from '../model/previewWait';
 
 /** The PDF of a stored version; `waiting` is asked again after a wait that grows, never past three seconds. */
 export function useChatFilePdf(storageKey: string | null, fileName: string) {

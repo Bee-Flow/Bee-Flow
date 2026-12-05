@@ -1,7 +1,6 @@
 /**
- * Differential: the port and the web's sideFile/fileVersions.ts read the same
- * messages into the same versions. When this fails the web side changed:
- * update fileVersions.ts.
+ * The phone's re-export and the web's sideFile/fileVersions.ts read the same
+ * messages into the same versions.
  */
 
 import { loadWebModule } from '@/shared/testing/webModule';
@@ -40,8 +39,7 @@ const CHATS: { messages: ChatMessage[]; names: string[] }[] = [
 describe.each(CHATS.map((c, i) => [i, c] as const))('chat %i', (_i, { messages, names }) => {
     it.each(names)('lists the versions of %s as the web does', (name) => {
         const mine = fileVersionsOf(messages, name);
-        const theirs = (web.fileVersionsOf(messages, name) as { name: string; version: number; key: string; origin?: string }[])
-            .map(({ name: n, version, key, origin }) => ({ name: n, version, key, ...(origin ? { origin } : {}) }));
+        const theirs = web.fileVersionsOf(messages, name);
         expect(mine).toEqual(theirs);
     });
 });

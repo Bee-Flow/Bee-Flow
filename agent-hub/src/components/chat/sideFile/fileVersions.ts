@@ -76,7 +76,7 @@ export function panelModeOf(name: string): PanelMode | null {
 export function storageKeyOfUrl(url: unknown): string {
     if (typeof url !== 'string' || !url.startsWith(STORAGE_FILE)) return '';
     try {
-        return url.slice(STORAGE_FILE.length).split('?')[0].split('/').map(decodeURIComponent).join('/');
+        return (url.slice(STORAGE_FILE.length).split('?')[0] ?? '').split('/').map(decodeURIComponent).join('/');
     } catch {
         return '';
     }
