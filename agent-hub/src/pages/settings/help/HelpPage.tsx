@@ -14,6 +14,8 @@ interface HelpPageProps {
     isSelfHosted: boolean;
     /** An admin of the organisation: may write the contact its members see. */
     canEditContact: boolean;
+    /** A phone: the guides leave out what a phone does not have. */
+    isMobile?: boolean;
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
@@ -64,7 +66,7 @@ function shortcuts(t: TranslateFn, meetings: boolean): Array<{ keys: string; lab
  * the Bee Flow support inbox (cloud only); keyboard shortcuts; the
  * version.
  */
-export default function HelpPage({ isSelfHosted, canEditContact }: HelpPageProps) {
+export default function HelpPage({ isSelfHosted, canEditContact, isMobile = false }: HelpPageProps) {
     const { t } = useTranslation();
     const contact = useHelpContact();
     const line = contact.data?.contact ?? null;
@@ -90,7 +92,7 @@ export default function HelpPage({ isSelfHosted, canEditContact }: HelpPageProps
                 {canEditContact && !contact.isPending && <ContactEditor key={line ?? ''} current={line} />}
             </section>
 
-            <HelpGuide />
+            <HelpGuide isMobile={isMobile} />
 
             {!isSelfHosted && <HelpSupportSection showLearningLink={false} />}
 

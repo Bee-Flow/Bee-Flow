@@ -83,6 +83,48 @@ function MoreLine({ t, place, active, pinned, onTogglePin, onOpen }: MoreLinePro
     );
 }
 
+/**
+ * What the panel holds: More's places under their headings, then Settings and "Show everything". Help's pictures of
+ * the menu (pages/settings/help/MenuPicture) draw the same body, so they change when the panel does.
+ */
+export function MorePanelBody({ t, places, pins, active, onTogglePin, onAddToMenu, open }: Pick<MoreMenuProps, 't' | 'places' | 'pins' | 'active' | 'onTogglePin' | 'onAddToMenu'> & { open: (page: string) => void }) {
+    return (
+        <>
+            <div className="min-h-0 flex-1 overflow-y-auto p-1.5 custom-scrollbar">
+                {moreGroups(t, places).map((group, i) => (
+                    <section key={group.id} aria-label={group.label} className={i > 0 ? 'mt-2' : undefined} data-testid={`more-group-${group.id}`}>
+                        <div className={`px-2.5 pb-1 pt-1.5 ${SECTION_LBL}`} aria-hidden="true">{group.label}</div>
+                        <ul className="m-0 list-none p-0">
+                            {group.places.map((item) => (
+                                <MoreLine key={item.id} t={t} place={item} active={active === item.id} pinned={pins.some((id) => id === item.id)}
+                                    onTogglePin={onTogglePin} onOpen={() => open(item.page)} />
+                            ))}
+                        </ul>
+                    </section>
+                ))}
+            </div>
+            <div className="border-t border-[var(--ui-border)] p-1.5">
+                {onAddToMenu && (
+                    <button type="button" onClick={onAddToMenu} data-testid="more-add-to-menu"
+                        className={`flex h-8 w-full items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2.5 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
+                        <Plus className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                        {t('own_menu.add_entry', 'Add to your menu…')}
+                    </button>
+                )}
+                <NavLink href={PAGE_ROUTES.settings} onNavigate={() => open('settings')} data-testid="more-settings"
+                    className={`flex h-8 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2.5 text-[length:var(--ui-text-md)] text-[var(--ui-text)] [text-decoration:none]! focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
+                    <Settings className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                    {t('sidebar.settings', 'Settings')}
+                </NavLink>
+                <NavLink href={PAGE_ROUTES.toolbox} onNavigate={() => open('toolbox')} aria-current={active === 'overview' ? 'page' : undefined} data-testid="more-all"
+                    className={`flex h-8 items-center rounded-[var(--ui-radius-md)] px-2.5 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] [text-decoration:none]! hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
+                    {t('more_menu.all', 'Show everything')}
+                </NavLink>
+            </div>
+        </>
+    );
+}
+
 function Panel({ anchor, close, byKeyboard, ...p }: MoreMenuProps & { anchor: RefObject<HTMLButtonElement | null>; close: () => void; byKeyboard: boolean }) {
     const { t, places, pins, active, onTogglePin, onNavigate, onAddToMenu } = p;
     const ref = useRef<HTMLDivElement>(null);
@@ -121,37 +163,8 @@ function Panel({ anchor, close, byKeyboard, ...p }: MoreMenuProps & { anchor: Re
             data-surface="opaque"
             className="fixed z-50 flex max-h-[calc(100vh-16px)] w-80 flex-col outline-none overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] [animation:sidebarMenuIn_var(--ui-motion-base)_var(--ui-ease)]"
         >
-            <div className="min-h-0 flex-1 overflow-y-auto p-1.5 custom-scrollbar">
-                {moreGroups(t, places).map((group, i) => (
-                    <section key={group.id} aria-label={group.label} className={i > 0 ? 'mt-2' : undefined} data-testid={`more-group-${group.id}`}>
-                        <div className={`px-2.5 pb-1 pt-1.5 ${SECTION_LBL}`} aria-hidden="true">{group.label}</div>
-                        <ul className="m-0 list-none p-0">
-                            {group.places.map((item) => (
-                                <MoreLine key={item.id} t={t} place={item} active={active === item.id} pinned={pins.some((id) => id === item.id)}
-                                    onTogglePin={onTogglePin} onOpen={() => open(item.page)} />
-                            ))}
-                        </ul>
-                    </section>
-                ))}
-            </div>
-            <div className="border-t border-[var(--ui-border)] p-1.5">
-                {onAddToMenu && (
-                    <button type="button" onClick={() => { close(); onAddToMenu(); }} data-testid="more-add-to-menu"
-                        className={`flex h-8 w-full items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2.5 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
-                        <Plus className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
-                        {t('own_menu.add_entry', 'Add to your menu…')}
-                    </button>
-                )}
-                <NavLink href={PAGE_ROUTES.settings} onNavigate={() => open('settings')} data-testid="more-settings"
-                    className={`flex h-8 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2.5 text-[length:var(--ui-text-md)] text-[var(--ui-text)] [text-decoration:none]! focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
-                    <Settings className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
-                    {t('sidebar.settings', 'Settings')}
-                </NavLink>
-                <NavLink href={PAGE_ROUTES.toolbox} onNavigate={() => open('toolbox')} aria-current={active === 'overview' ? 'page' : undefined} data-testid="more-all"
-                    className={`flex h-8 items-center rounded-[var(--ui-radius-md)] px-2.5 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] [text-decoration:none]! hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
-                    {t('more_menu.all', 'Show everything')}
-                </NavLink>
-            </div>
+            <MorePanelBody t={t} places={places} pins={pins} active={active} onTogglePin={onTogglePin} open={open}
+                onAddToMenu={onAddToMenu ? () => { close(); onAddToMenu(); } : undefined} />
         </div>,
         document.body,
     );
