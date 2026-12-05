@@ -239,11 +239,12 @@ describe('ProjectDetailScreen', () => {
             (api.put as jest.Mock).mockResolvedValue({ documentId: 'd2', folderId: 'f1' });
             await renderScreen('library');
             expect(await screen.findByText('Offer ACME')).toBeTruthy();
-            expect(screen.getByText('Price list')).toBeTruthy();
-            expect(screen.getByText('Research')).toBeTruthy();
+            // The documents, the notebooks and the folders are three answers: each may land after the first.
+            expect(await screen.findByText('Price list')).toBeTruthy();
+            expect(await screen.findByText('Research')).toBeTruthy();
 
             // A folder lists its documents only; notebooks stay with All documents.
-            await fireEvent.press(screen.getByTestId('folder-f1'));
+            await fireEvent.press(await screen.findByTestId('folder-f1'));
             expect(screen.queryByText('Price list')).toBeNull();
             expect(screen.queryByText('Research')).toBeNull();
             await fireEvent.press(screen.getByTestId('folder-all'));
