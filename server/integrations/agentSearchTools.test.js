@@ -148,3 +148,60 @@ test('an unknown recency is not forwarded', async () => {
     await executeAgentSearchTool('agent_search', { query: 'q', recency: 'decade' });
     assert.strictEqual(seen.headers['X-Search-Recency'], undefined);
 });
+
+/** A fetch answering a picture, for the downloads. @param {Buffer} bytes */
+function pictureFetch(bytes) {
+    /** @type {string[]} */
+    const asked = [];
+    const fetchImpl = async (/** @type {string} */ url) => {
+        asked.push(url);
+        let sent = false;
+        return /** @type {any} */ ({
+            ok: true, status: 200, headers: { get: () => null },
+            body: { getReader: () => ({ read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }) },
+        });
+    };
+    return { fetchImpl, asked };
+}
+
+function memoryStorage() {
+    return {
+        isAvailable: () => true,
+        buildKey: (/** @type {string} */ u, /** @type {string} */ c, /** @type {string} */ f) => `users/${u}/${c}/${f}`,
+        headFile: async () => { throw new Error('none'); },
+        uploadFile: async () => {},
+        buildProxyUrl: (/** @type {string} */ k) => `/api/storage/file/${k}`,
+    };
+}
+
+test('the service path: a hit\'s picture (image or metadata.image) is downloaded for the member and named by its own address', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    globalThis.fetch = /** @type {any} */ (async () => ({
+        ok: true, status: 200, text: async () => '',
+        json: async () => ({
+            mode_used: 'web',
+            knowledge: { title: 'Tulp', text: 'A flower.', image: 'https://kg.test/tulp.png' },
+            results: [
+                { title: 'A', url: 'https://a.example/', markdown: 'a', image: 'https://img.a.example/a.png' },
+                { title: 'B', url: 'https://b.example/', markdown: 'b', metadata: { image: { url: 'https://img.b.example/b.png' } } },
+                { title: 'C', url: 'https://c.example/', markdown: 'c', image: 'http://img.c.example/c.png' },
+            ],
+        }),
+    }));
+    const { fetchImpl, asked } = pictureFetch(PNG);
+    const imageDeps = { fetchImpl, storage: memoryStorage(), measure: async () => null };
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }, { imageOwner: { userId: 'u7' }, imageDeps }));
+    assert.deepStrictEqual(asked.sort(), ['https://img.a.example/a.png', 'https://img.b.example/b.png', 'https://kg.test/tulp.png']);
+    const lines = out.split('\n').filter((l) => l.startsWith('Image: '));
+    assert.strictEqual(lines.length, 3);
+    for (const l of lines) assert.match(l, /^Image: \/api\/storage\/file\/users\/u7\/images\/web-[0-9a-f]{40}\.png \(1 KB, from (img\.a\.example|img\.b\.example|kg\.test)\)$/);
+    assert.ok(!out.includes('https://img.a.example'), 'the third-party picture address is not in the answer');
+    assert.match(out, /Bee Flow copies of the pictures/);
+
+    const { fetchImpl: none, asked: noneAsked } = pictureFetch(PNG);
+    const incognito = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }, { imageOwner: { userId: 'u7', incognito: true }, imageDeps: { ...imageDeps, fetchImpl: none } }));
+    assert.strictEqual(noneAsked.length, 0);
+    assert.ok(!incognito.includes('Image:'));
+    const anonymous = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }));
+    assert.ok(!anonymous.includes('Image:') && !anonymous.includes('img.a.example'));
+});

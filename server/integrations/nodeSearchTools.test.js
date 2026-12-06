@@ -143,3 +143,72 @@ test('settings: detail level sets the excerpt budget; bounds on counts', () => {
     assert.strictEqual(s({ mode: 'web_fast' }).fetchTopN, 0);
     assert.strictEqual(s({}, { web: { max_results: '7', detail_level: 'basic' } }).maxResults, 7);
 });
+
+// ─── Pictures ────────────────────────────────────────────────────
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
+const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+
+function pictureDeps(bodyFor) {
+    const asked = [];
+    const fetchImpl = async (url) => {
+        asked.push(url);
+        const bytes = bodyFor(url);
+        let sent = false;
+        return {
+            ok: true, status: 200, headers: { get: () => null },
+            body: { getReader: () => ({ read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }) },
+        };
+    };
+    const storage = {
+        isAvailable: () => true,
+        buildKey: (u, c, f) => `users/${u}/${c}/${f}`,
+        headFile: async () => { throw new Error('none'); },
+        uploadFile: async () => {},
+        buildProxyUrl: (k) => `/api/storage/file/${k}`,
+    };
+    return { asked, imageDeps: { fetchImpl, storage, measure: async () => ({ width: 800, height: 600 }) } };
+}
+
+test('web: Google\'s picture of a hit, else its page\'s og:image, kept for the member; an SVG is left out', async () => {
+    const { asked, imageDeps } = pictureDeps((url) => (url.includes('svg') ? SVG : PNG));
+    const fetchPage = async (url) => ({ ok: true, url, status: 200, kind: 'html', capped: false, text: 'Tekst over tulpen.', title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '',
+        image: url.includes('site2') ? 'https://site2.nl/og.png' : url.includes('site3') ? 'https://site3.nl/logo.svg' : '' });
+    const search = serp([hit(1, { image: 'https://img.google.test/1.png' }), hit(2, { image: '' }), hit(3, { image: '' })],
+        { knowledge: { title: 'Tulp', text: 'Bloem', url: '', image: 'https://kg.test/tulp.png' } });
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 3 }, { search, fetchPage, now, imageOwner: { userId: 'u9' }, imageDeps });
+    assert.deepStrictEqual(asked.sort(), ['https://img.google.test/1.png', 'https://kg.test/tulp.png', 'https://site2.nl/og.png', 'https://site3.nl/logo.svg']);
+    const lines = out.split('\n').filter((l) => l.startsWith('Image: '));
+    assert.strictEqual(lines.length, 3, 'knowledge panel, hit 1 (Google), hit 2 (og:image); not the SVG');
+    assert.match(lines[0], /^Image: \/api\/storage\/file\/users\/u9\/images\/web-[0-9a-f]{40}\.png \(800×600, 1 KB, from kg\.test\)$/);
+    assert.match(out, /### \[1\. Titel 1\]\(https:\/\/site1\.nl\/p\)\n(?:.*\n)?Image: \/api\/storage\/file\/users\/u9\/.* from img\.google\.test\)/);
+    assert.ok(!out.includes('https://img.google.test'), 'no third-party picture address in the answer');
+    assert.match(out, /Bee Flow copies of the pictures/);
+});
+
+test('web: no member or an incognito turn gives no pictures and no picture address; web_fast fetches none', async () => {
+    for (const imageOwner of [null, { userId: 'u9', incognito: true }]) {
+        _internals.cache.clear();
+        const { asked, imageDeps } = pictureDeps(() => PNG);
+        const out = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, {
+            search: serp([hit(1, { image: 'https://img.google.test/1.png' })]), fetchPage: async () => null, now, imageOwner, imageDeps,
+        });
+        assert.strictEqual(asked.length, 0);
+        assert.ok(!out.includes('Image:') && !out.includes('img.google.test'));
+    }
+    const { asked, imageDeps } = pictureDeps(() => PNG);
+    await executeNodeSearchTool('agent_search', { query: 'tulpen snel', mode: 'web_fast' }, {
+        search: serp([hit(1, { image: 'https://img.google.test/1.png' })]), now, imageOwner: { userId: 'u9' }, imageDeps,
+    });
+    assert.strictEqual(asked.length, 0);
+});
+
+test('the answer cache is per member when pictures are kept', async () => {
+    const { imageDeps } = pictureDeps(() => PNG);
+    const search = serp([hit(1, { image: 'https://img.google.test/1.png' })]);
+    const a = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search, fetchPage: async () => null, now, imageOwner: { userId: 'ua' }, imageDeps });
+    const b = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search, fetchPage: async () => null, now, imageOwner: { userId: 'ub' }, imageDeps });
+    assert.match(a, /users\/ua\//);
+    assert.match(b, /users\/ub\//);
+    assert.ok(!b.includes('users/ua/'));
+});

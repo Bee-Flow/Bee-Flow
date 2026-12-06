@@ -36,6 +36,15 @@ test('an HTML page: its main text and metadata, the final address, a browser-lik
     assert.match(asked().init.headers.Accept, /application\/pdf/);
 });
 
+test('an HTML page carries its og:image, resolved against the final address', async () => {
+    const html = '<html><head><meta property="og:image" content="/media/top.jpg"></head><body><main><p>Tekst.</p></main></body></html>';
+    const { fetchImpl } = respond(Buffer.from(html), { url: 'https://example.org/news/final' });
+    const doc = await fetchPageText('https://example.org/start', { fetchImpl });
+    assert.strictEqual(doc.ok && doc.image, 'https://example.org/media/top.jpg');
+    const text = await fetchPageText('https://example.org/t.txt', { fetchImpl: respond(Buffer.from('plain'), { type: 'text/plain' }).fetchImpl });
+    assert.strictEqual(text.ok && text.image, '');
+});
+
 test('a page over the cap is cut and says so', async () => {
     const { fetchImpl } = respond(Buffer.from(`<p>${'x'.repeat(1_600_000)}</p>`));
     const doc = await fetchPageText('https://example.org/', { fetchImpl });
