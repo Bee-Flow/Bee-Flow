@@ -18,20 +18,34 @@
  *            evaluateChecks         the failing @checks of a component
  *            resolveActionEvent     a Button's action.event with its context resolved
  *            setPointer / getPointer / resolvePath   the data model (JSON Pointer, relative paths in templates)
+ *            evaluateAs             a property's value read as its catalogue kind (boolean coerced, text, number)
+ *            runActionFunction      a Button's action.functionCall (openUrl) as a user gesture
+ *            isAllowedA2uiMediaUrl  whether an Image/Video/AudioPlayer URL may load (https:// or /api/ paths)
+ *
+ * Files: limits (constants), catalog (the basic catalogue as data and the AI's reference), validate +
+ * validateComponents + validateProps + validateValues (the checks), upgrade (v0.9 -> v1.0), state (reducer),
+ * pointer, evaluate + functions + expression (formatString's `${...}`) + regex + regexParse (the regex dialect and
+ * its safety check), action, mcp, util.
  *
  * Not supported, by design: callRendererFunction / callAgentFunction (the AI is the agent; a validation error
  * says so), inline catalogues, other catalogues than the basic one, the MCP catalogue (a surface never calls a
  * tool itself: every tool call goes through the chat, its approvals and its audit).
  */
 
-export { A2UI_VERSION, BASIC_CATALOG_ID, A2UI_MIME_TYPE, A2UI_LIMITS } from './limits.mjs';
-export { BASIC_COMPONENTS, BASIC_FUNCTIONS, a2uiCatalogPrompt } from './catalog.mjs';
-export { validateA2uiMessages, upgradeV09Message } from './validate.mjs';
-export { emptyA2uiState, applyA2uiMessages, foldA2uiHistory } from './state.mjs';
+export { A2UI_VERSION, BASIC_CATALOG_ID, A2UI_MIME_TYPE, A2UI_V09_MIME_TYPE, A2UI_LIMITS } from './limits.mjs';
+export { BASIC_COMPONENTS, BASIC_COMPONENT_NAMES, BASIC_FUNCTIONS, A2UI_ICON_NAMES, a2uiCatalogPrompt } from './catalog.mjs';
+export { validateA2uiMessages } from './validate.mjs';
+export { upgradeV09Message } from './upgrade.mjs';
+export { emptyA2uiState, applyA2uiMessages, foldA2uiHistory, liveSurface } from './state.mjs';
 export { getPointer, setPointer, resolvePath, isJsonPointer } from './pointer.mjs';
-export { evaluateDynamic, evaluateChecks, coerceBoolean, resolveActionEvent } from './evaluate.mjs';
+export {
+    evaluateDynamic, evaluateChecks, coerceBoolean, resolveActionEvent, evaluateAs, runActionFunction, toA2uiText, isValidationResult,
+} from './evaluate.mjs';
+export { checkA2uiRegex } from './regex.mjs';
 export { sanitizeA2uiAction, a2uiActionModelText } from './action.mjs';
 export { a2uiFromMcpResult } from './mcp.mjs';
+export { isAllowedA2uiMediaUrl, isA2uiIdentifier, isSurfaceId } from './util.mjs';
+export { referencesOf as a2uiComponentReferences } from './validateComponents.mjs';
 
 /**
  * One envelope the agent sends (agent_to_renderer.json): `version` and exactly one of the four surface messages.

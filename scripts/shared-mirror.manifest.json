@@ -92,6 +92,12 @@
             "why": "App Studio value formatting (definition.format, formatOptions): the server canonicalizes and validates both shapes with formatClean.mjs, the runtime writes numbers and dates with valueFormat.mjs, so the editor, the canvas and a public page format exactly as the server checks."
         },
         {
+            "source": "server/shared/a2ui",
+            "target": "agent-hub/src/shared/a2ui",
+            "transform": "none",
+            "why": "A2UI in chat (interfaces the AI composes from the basic catalogue): the server validates the AI's messages and folds a conversation's surfaces with the same reducer and catalogue the chat draws them with, so a surface the server accepted is one the browser can show, and an action reads the same on both sides."
+        },
+        {
             "source": "agent-hub/src/components/automation/Builder/mapping",
             "target": "mobile/src/features/flow-editor/bindings/mirror/mapping",
             "transform": "none",
