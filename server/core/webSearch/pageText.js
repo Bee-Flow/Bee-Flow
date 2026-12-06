@@ -10,17 +10,20 @@
  *   decodeHtml(bytes, contentType)       the text of the body, in the charset the
  *                                        page declares (header, byte-order mark or
  *                                        <meta>), UTF-8 when it declares none
- *   pageText(html, { scope })            → { title, description, siteName, published,
- *                                        modified, lang, canonical, text }
+ *   pageText(html, { scope, baseUrl })   → { title, description, siteName, published,
+ *                                        modified, lang, canonical, image, text }
  *       scope 'main' (web search): the main content only, chosen by the page's own
  *       landmarks (<main>, <article>, role=main) or else by where the paragraphs are;
  *       scope 'full' (read_url): the whole body without menus, banners and scripts.
+ *       image: the page's own picture (og:image, else twitter:image), resolved
+ *       against `baseUrl` (the page's address); https only, else ''.
  *
  * Used by integrations/nodeSearchTools.js (the CPU web search) and
  * integrations/readUrlTools.js through ./pageFetch.js.
  */
 
 const cheerio = require('cheerio');
+const { httpsImageUrl } = require('./imageUrl.mts');
 
 /** @typedef {import('domhandler').AnyNode} AnyNode */
 /** @typedef {import('domhandler').Element} Element */
@@ -145,9 +148,9 @@ function oneLine(text) {
 }
 
 /**
- * @param {Doc} $
+ * @param {Doc} $ @param {string} [baseUrl]
  */
-function metadataOf($) {
+function metadataOf($, baseUrl) {
     const title = firstMeta($, ['meta[property="og:title"]', 'meta[name="twitter:title"]'])
         || oneLine($('title').first().text()) || oneLine($('h1').first().text());
     return {
@@ -160,6 +163,8 @@ function metadataOf($) {
             || jsonLdDate($, 'dateModified'),
         lang: ($('html').attr('lang') || '').trim().slice(0, 20),
         canonical: ($('link[rel="canonical"]').attr('href') || '').trim().slice(0, 2000),
+        image: httpsImageUrl(firstMeta($, ['meta[property="og:image:secure_url"]', 'meta[property="og:image"]', 'meta[property="og:image:url"]',
+            'meta[name="twitter:image"]', 'meta[name="twitter:image:src"]', 'meta[property="twitter:image"]']), baseUrl || null),
     };
 }
 
@@ -354,11 +359,11 @@ function tidy(raw) {
 
 /**
  * @param {string} html
- * @param {{ scope?: 'main' | 'full' }} [opts]
+ * @param {{ scope?: 'main' | 'full', baseUrl?: string }} [opts]
  */
-function pageText(html, { scope = 'main' } = {}) {
+function pageText(html, { scope = 'main', baseUrl = '' } = {}) {
     const $ = cheerio.load(html || '');
-    const meta = metadataOf($);
+    const meta = metadataOf($, baseUrl);
     dropBoilerplate($);
     const body = $('body').get(0) || $.root().get(0);
     /** @type {AnyNode | null} */

@@ -494,11 +494,21 @@ CPU inside the server: Google's hits through Serper, the top pages read as text
 use the shared headless browser (`BROWSER_WS_PATH` above), each with its own
 number of places, so a quick screenshot never waits behind a long browse.
 
+The pictures of search results (Google's picture of a hit, else the page's
+`og:image`) are downloaded while the search runs, through the same address guard
+as every fetched page, and kept as png, jpeg, gif, webp or avif (never SVG) in
+the member's own storage, once per picture. The model and the browser only ever
+see that own copy. Nothing is downloaded for an incognito chat, for a run without
+a member, or without object storage.
+
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `AGENT_SEARCH_TIMEOUT_MS` | `30000` | How long one request to the search service (`SEARCH_SERVICE_URL`) may take. `0` = no limit. |
 | `WEB_SEARCH_FETCH_TIMEOUT_MS` | `8000` | How long the CPU web search waits for the pages of one search together; a slower page is answered from its search snippet. |
 | `WEB_SEARCH_CACHE_TTL_MS` | `600000` | How long the CPU web search keeps the answer to a query, so the same search again costs no Serper credit. `0` = no cache. |
+| `WEB_SEARCH_IMAGES_PER_SEARCH` | `6` | Pictures downloaded with the hits of one web search ("web" mode), within the same time budget as the pages, and kept as the member's own files (object storage). `0` = none; at most 20. |
+| `WEB_SEARCH_IMAGE_SEARCH_MAX` | `10` | Pictures of one image search (`agent_search` mode "images", Serper's image endpoint, one credit). 1 to 20. |
+| `WEB_SEARCH_IMAGE_MAX_BYTES` | `4194304` | Largest picture a search keeps (4 MB); a larger one is left out. At most 25 MB. |
 | `BROWSER_SCREENSHOT_MAX_CONCURRENT` | `3` | Screenshots taken at the same time per server process; more wait in line for up to 30 seconds. |
 | `BROWSER_FETCH_MAX_CONCURRENT` | `4` | `browse_web` sessions at the same time per server process; more wait in line. |
 | `BROWSER_FETCH_MAX_QUEUE_WAIT_MS` | `45000` | How long a `browse_web` call waits for a place before it gives up. |

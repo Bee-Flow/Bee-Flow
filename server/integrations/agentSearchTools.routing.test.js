@@ -29,7 +29,7 @@ async function routeOf({ config = {}, secrets = {}, env = {} }) {
         getConfig: async (/** @type {string} */ key) => config[key] ?? null,
         getSecret: async (/** @type {string} */ key) => secrets[key] ?? null,
     });
-    const answer = await executeWebSearch('agent_search', { query: 'q' }, {
+    const answer = await executeWebSearch('agent_search', { query: 'q' }, {}, {
         status: () => webSearchProviderStatus({ configStore, env }),
         inProcessSearch: async () => { ran.push('in-process'); return 'node answer'; },
         serviceSearch: async () => { ran.push('service'); return 'service answer'; },
@@ -57,10 +57,38 @@ test('node-search runs in this process; a stored bing reads as the default', asy
 
 test('a routing failure falls back to the service path', async () => {
     const ran = /** @type {string[]} */ ([]);
-    await executeWebSearch('agent_search', { query: 'q' }, {
+    await executeWebSearch('agent_search', { query: 'q' }, {}, {
         status: async () => { throw new Error('config store down'); },
         inProcessSearch: async () => { ran.push('in-process'); return ''; },
         serviceSearch: async () => { ran.push('service'); return ''; },
     });
     assert.deepStrictEqual(ran, ['service']);
+});
+
+test('mode images runs the image search on any provider, with the member it keeps pictures for', async () => {
+    /** @type {unknown[]} */
+    const seen = [];
+    const owner = { userId: 'u1', incognito: false };
+    const out = await executeWebSearch('agent_search', { query: 'q', mode: 'images' }, { imageOwner: owner }, {
+        status: async () => { throw new Error('not consulted'); },
+        imageSearch: async (args, ctx) => { seen.push(args.mode, ctx.imageOwner); return 'images answer'; },
+        serviceSearch: async () => 'service answer',
+    });
+    assert.equal(out, 'images answer');
+    assert.deepStrictEqual(seen, ['images', owner]);
+});
+
+test('the member reaches the in-process search and the service path', async () => {
+    const owner = { userId: 'u2' };
+    /** @type {unknown[]} */
+    const seen = [];
+    await executeWebSearch('agent_search', { query: 'q' }, { imageOwner: owner }, {
+        status: async () => ({ inProcess: true, available: true, provider: 'node-search', fallbackToNode: false }),
+        inProcessSearch: async (_n, _a, deps) => { seen.push(deps.imageOwner); return ''; },
+    });
+    await executeWebSearch('agent_search', { query: 'q' }, { imageOwner: owner }, {
+        status: async () => ({ inProcess: false, available: true, provider: 'agent-search', fallbackToNode: false }),
+        serviceSearch: async (_n, _a, ctx) => { seen.push(ctx?.imageOwner); return ''; },
+    });
+    assert.deepStrictEqual(seen, [owner, owner]);
 });

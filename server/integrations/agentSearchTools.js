@@ -13,6 +13,7 @@ const { READ_URL_TOOLS } = require('./readUrlTools');
 const { WEB_SCREENSHOT_TOOLS } = require('./webScreenshotTools');
 const { RECENCY_VALUES } = require('./serperSearch');
 const { webSearchProviderStatus } = require('./webSearchAvailability');
+const { keepServiceImages, serviceMarkdown } = require('./searchServiceAnswer.mts');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
@@ -32,6 +33,7 @@ WHEN NOT TO USE: if the user already gave you a specific URL, read that page (or
 MODE SELECTION — pick the right mode for the task:
 • "web" (DEFAULT) — reads the top pages and returns the passages that match your query, reranked, ~2-4s. Best answer quality. Use for most queries.
 • "web_fast" — snippet-only, ~1s. Use ONLY for trivial one-fact lookups: a single date, price, or yes/no answer.
+• "images" — pictures for the query (Google Images), up to 10, each with its title, size and the page it was found on. Use it when the user wants pictures or photos, or when a visual answer needs them (show_ui Image components, a gallery, a product or place shown).
 (For questions about the agent's own uploaded documents / knowledge base, use the dedicated knowledge-search tool when available — NOT this web tool.)
 
 DETAIL LEVEL (web & web_fast modes) — controls how much content is returned:
@@ -48,6 +50,9 @@ QUERY TIPS:
 • If results are poor, retry with different keywords — don't repeat the same query
 • For news, prices, events or anything that changes, set recency ("day", "week", "month" or "year") so old pages are left out
 
+IMAGES:
+• "web" results and "images" results can carry pictures as "Image: /api/storage/file/..." lines. These are Bee Flow copies of the pictures, kept for this user: use them exactly as given (in show_ui Image components or as markdown images ![title](address)), never invent, shorten or rewrite them, and never use a picture address from a web page instead.
+
 CITATION RULES:
 • ALWAYS cite sources from the search results — NEVER invent URLs
 • Use inline citations naturally: "It's 15°C in Amsterdam ([Weeronline](https://weeronline.nl/...))."
@@ -62,12 +67,12 @@ CITATION RULES:
                     },
                     mode: {
                         type: 'string',
-                        enum: ['web', 'web_fast'],
-                        description: 'web = full page content (default, best quality), web_fast = snippets only (only for trivial single-fact lookups)'
+                        enum: ['web', 'web_fast', 'images'],
+                        description: 'web = full page content (default, best quality), web_fast = snippets only (only for trivial single-fact lookups), images = pictures for the query'
                     },
                     max_results: {
                         type: 'integer',
-                        description: 'Number of results to return (1-10). Default 5. Use 3 for quick lookups, 8-10 for thorough research.'
+                        description: 'Number of results to return (1-10). Default 5. Use 3 for quick lookups, 8-10 for thorough research. In "images" mode: the number of pictures (default 10).'
                     },
                     fetch_top_n: {
                         type: 'integer',
@@ -123,64 +128,17 @@ function searchFailure(err, timeoutMs) {
  */
 
 /**
- * @typedef {{ title?: string, url?: string, score?: number, markdown?: string,
- *   metadata?: { published?: string | null, site?: string | null, kind?: string | null } }} ServiceResult
- * @typedef {{ title?: string, text?: string, url?: string }} ServiceAnswer
- * @typedef {{ results?: ServiceResult[], mode_used?: string, answer?: ServiceAnswer | null,
- *   knowledge?: ServiceAnswer | null, related_questions?: string[] }} ServiceResponse
+ * @typedef {import('./searchServiceAnswer.mts').ServiceResponse} ServiceResponse
+ * @typedef {import('./searchServiceAnswer.mts').SearchContext} SearchContext
+ * @typedef {import('../core/webSearch/webImages.mts').ImageOwner} ImageOwner
  */
-
-/** @param {string} label @param {ServiceAnswer | null | undefined} a */
-function answerBlock(label, a) {
-    if (!a || !a.text) return '';
-    const from = a.url ? ` ([source](${a.url}))` : '';
-    return `**${label}${a.title ? `: ${a.title}` : ''}**${from}\n${a.text}`;
-}
-
-/**
- * The service's answer as the markdown the model reads. Google's answer box,
- * knowledge panel, the date and site per hit and related questions come from
- * this server's own search route (routes/search.js); the hosted search service
- * sends only the hits, and then the answer is just those.
- * @param {{ query: string, modeUsed: string, results: ServiceResult[], maxTokens: number, data: ServiceResponse }} answer
- */
-function serviceMarkdown({ query, modeUsed, results, maxTokens, data }) {
-    const featured = [answerBlock('Quick answer (Google)', data.answer), answerBlock('About', data.knowledge)].filter(Boolean);
-    const sections = results.map((r, i) => {
-        const title = r.title || 'Untitled';
-        const url = r.url || '';
-        const score = typeof r.score === 'number' ? Math.round(r.score * 100) : '';
-        const meta = [r.metadata?.site, r.metadata?.published, r.metadata?.kind === 'pdf' ? 'PDF' : ''].filter(Boolean).join(' · ');
-        const content = r.markdown ? r.markdown.substring(0, maxTokens) : '';
-        const header = url ? `### [${i + 1}. ${title}](${url})` : `### ${i + 1}. ${title}`;
-        return `${header}${score ? ` (relevance: ${score}%)` : ''}${meta ? `\n*${meta}*` : ''}\n\n${content}`;
-    });
-    const sourcesList = results.map((r, i) => {
-        const title = r.title || 'Untitled';
-        return r.url ? `[${i + 1}] [${title}](${r.url})` : `[${i + 1}] ${title}`;
-    }).join('\n');
-    const questions = Array.isArray(data.related_questions) ? data.related_questions.filter((q) => typeof q === 'string' && q) : [];
-    const related = questions.length ? `\n\n**People also ask:** ${questions.join(' · ')}` : '';
-    return `# Search Results for: "${query}"
-**Mode:** ${modeUsed} | **Results:** ${results.length}
-
----
-
-${featured.length ? `${featured.join('\n\n')}\n\n---\n\n` : ''}${sections.join('\n\n---\n\n')}
-
----
-
-## Sources
-${sourcesList}${related}
-
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url).`;
-}
 
 /**
  * @param {string} toolName
  * @param {WebSearchArgs} args
+ * @param {SearchContext} [ctx]
  */
-async function executeAgentSearchTool(toolName, args) {
+async function executeAgentSearchTool(toolName, args, ctx = {}) {
     const envUrl = process.env.SEARCH_SERVICE_URL;
     let configUrl = null;
     try {
@@ -305,7 +263,8 @@ async function executeAgentSearchTool(toolName, args) {
             };
         }
 
-        return serviceMarkdown({ query: String(query), modeUsed: data.mode_used || searchMode, results, maxTokens, data });
+        const images = searchMode === 'web' ? await keepServiceImages(results, data, ctx) : new Map();
+        return serviceMarkdown({ query: String(query), modeUsed: data.mode_used || searchMode, results, maxTokens, data, images });
 
     } catch (err) {
         log.error(`[AgentSearch] ERROR: ${/** @type {Error} */ (err).message}`);
@@ -329,19 +288,29 @@ function isAgentSearchTool(toolName) {
  * the service URL is this server's own search route with a Serper key (the
  * self-host default): the full pipeline (pages read, passages, Google's answer
  * box, recency) instead of a round trip to itself. Otherwise the search service.
+ * Mode "images" runs in this process on any provider (integrations/imageSearch.mts):
+ * the search service has no image mode.
+ *
+ * `ctx.imageOwner` is the member the pictures of the results are kept for
+ * (core/webSearch/webImages.mts); without one, or incognito, no pictures.
  * @param {string} toolName
  * @param {WebSearchArgs} args
- * @param {{ status?: typeof webSearchProviderStatus, inProcessSearch?: (toolName: string, args: WebSearchArgs) => Promise<string>, serviceSearch?: typeof executeAgentSearchTool }} [deps]  test seams
+ * @param {SearchContext} [ctx]
+ * @param {{ status?: typeof webSearchProviderStatus, inProcessSearch?: (toolName: string, args: WebSearchArgs, deps: { imageOwner?: ImageOwner | null }) => Promise<unknown>,
+ *   serviceSearch?: typeof executeAgentSearchTool, imageSearch?: (args: WebSearchArgs, ctx: SearchContext) => Promise<unknown> }} [deps]  test seams
  */
-async function executeWebSearch(toolName, args, deps = {}) {
+async function executeWebSearch(toolName, args, ctx = {}, deps = {}) {
+    if (toolName === 'agent_search' && args?.mode === 'images') {
+        return await (deps.imageSearch || require('./imageSearch.mts').executeImageSearch)(args, ctx);
+    }
     let inProcess = false;
     try {
         inProcess = (await (deps.status || webSearchProviderStatus)()).inProcess;
     } catch (cfgErr) {
         log.warn(`[AgentSearch] provider routing failed, using service path: ${/** @type {Error} */ (cfgErr).message}`);
     }
-    if (inProcess) return await (deps.inProcessSearch || require('./nodeSearchTools').executeNodeSearchTool)(toolName, args);
-    return await (deps.serviceSearch || executeAgentSearchTool)(toolName, args);
+    if (inProcess) return await (deps.inProcessSearch || require('./nodeSearchTools').executeNodeSearchTool)(toolName, args, { imageOwner: ctx.imageOwner || null });
+    return await (deps.serviceSearch || executeAgentSearchTool)(toolName, args, ctx);
 }
 
 /** Is a web search set up on this installation? (webSearchAvailability.js, for callers outside integrations/) */
