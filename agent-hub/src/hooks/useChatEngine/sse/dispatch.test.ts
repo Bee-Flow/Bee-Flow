@@ -15,6 +15,8 @@ const SWITCH_EVENTS = [
     'file_pictures',
     // Since the switch: the AI's questions as a card with buttons or a small form (handlers/askForm.ts).
     'ask_form',
+    // Since the switch: an A2UI surface the AI showed or changed (handlers/a2ui.ts).
+    'a2ui',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',

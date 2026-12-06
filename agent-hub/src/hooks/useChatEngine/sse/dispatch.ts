@@ -1,3 +1,4 @@
+import { a2uiHandlers } from './handlers/a2ui';
 import { answerPartHandlers } from './handlers/answerParts';
 import { askFormHandlers } from './handlers/askForm';
 import { attachmentHandlers } from './handlers/attachments';
@@ -50,6 +51,7 @@ export const SSE_HANDLERS = buildHandlerTable([
     coworkHandlers,
     attachmentHandlers,
     askFormHandlers,
+    a2uiHandlers,
 ]);
 
 /**

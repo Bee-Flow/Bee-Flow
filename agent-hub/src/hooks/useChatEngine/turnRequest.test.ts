@@ -169,6 +169,40 @@ describe('buildTurnRequest: incognito', () => {
     });
 });
 
+describe('A2UI on a turn', () => {
+    const surface = [{ version: '1.0', createSurface: { surfaceId: 's1', catalogId: 'basic' } }];
+    const action = { name: 'book', surfaceId: 's1', sourceComponentId: 'go', timestamp: '2026-12-06T10:00:00.000Z', context: {} };
+    const withSurfaces: ChatMessage[] = [
+        { id: '1', role: 'user', content: 'show me' },
+        { id: '2', role: 'assistant', content: '', a2ui: surface },
+        { id: '3', role: 'user', content: 'The user pressed "book".', a2uiAction: action },
+        { id: '4', role: 'assistant', content: 'Booked.', a2ui: [] },
+    ];
+
+    it('keeps an answer\'s a2ui list (even without text) and the action of a person\'s message in the history', () => {
+        expect(toHistory(withSurfaces)).toEqual([
+            { role: 'user', content: 'show me' },
+            { role: 'assistant', content: '', a2ui: surface },
+            { role: 'user', content: 'The user pressed "book".', a2uiAction: action },
+            { role: 'assistant', content: 'Booked.' },
+        ]);
+    });
+
+    it('says the chat draws surfaces, and sends the action a message carries, on both endpoints', () => {
+        for (const isDirectMode of [true, false]) {
+            const { payload } = buildTurnRequest(base({ isDirectMode, directMode: isDirectMode ? {} : null, a2uiUi: true, a2uiAction: action }));
+            expect(payload).toMatchObject({ a2uiUi: true, a2uiAction: action });
+        }
+        expect(buildTurnRequest(base()).payload).not.toHaveProperty('a2uiUi');
+    });
+
+    it('an incognito history carries the surfaces, so a later turn can update them', () => {
+        const { payload } = buildTurnRequest(base({ isDirectMode: true, messages: withSurfaces, incognito: { sessionId: 'x' } }));
+        expect(payload.history).toEqual(toHistory(withSurfaces));
+        expect((payload.history as Array<Record<string, unknown>>)[1].a2ui).toEqual(surface);
+    });
+});
+
 describe('the Browse websites switch on a direct turn', () => {
     it('is on until it was switched off, and says so on every direct turn', () => {
         const payload = () => buildTurnRequest(base({ text: 'news', isDirectMode: true, directMode: {} })).payload;

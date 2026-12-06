@@ -25,6 +25,7 @@ import { useReportFromMessage } from './ReportFromMessage';
 import { CHAT_COLUMN } from '../chatColumn';
 import BubbleText from './BubbleText';
 import type { Reply } from '../askForm/askForm';
+import type { A2uiReply } from '../a2ui/actions';
 
 // C9 — the reading column: messages and composer share ONE measure (CHAT_COLUMN, ../chatColumn.ts), so a
 // conversation sits above its own input. Pinned here in MessageItem.layout.test.jsx, there in InputArea.footer.test.jsx.
@@ -96,10 +97,11 @@ export interface MessageItemProps {
      */
     toolDecisions?: Record<string, string>;
     /**
-     * Sends the person's answers to an `ask_user` card as their next message (../askForm). Without it the card
-     * only shows: a surface that cannot send has no Send button.
+     * Sends the person's answers to an `ask_user` card (../askForm), or the action of an A2UI surface's button
+     * (../a2ui), as their next message. Without it the card only shows: a surface that cannot send has no Send
+     * button, and an A2UI button that would send stays disabled.
      */
-    onAnswerForm?: ((reply: Reply) => void) | null;
+    onAnswerForm?: ((reply: Reply | A2uiReply) => void) | null;
     /** A turn of this chat is running: a card's answers wait until it is done. */
     chatBusy?: boolean;
 }
