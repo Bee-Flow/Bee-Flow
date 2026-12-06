@@ -148,3 +148,10 @@ test('an MCP result is ignored when the turn offers no surfaces, has no A2UI, or
     const failing = { readResource: async () => { throw new Error('boom'); } };
     assert.equal(await a2uiFromMcpCall(mcpResult, failing, turnOf()), null);
 });
+
+test('the description tells the model to show an interface on its own for data, and to keep prose as text', () => {
+    const { description } = showUiToolDef().function;
+    assert.match(description, /on your own initiative, without being asked/);
+    assert.match(description, /weather forecast/);
+    assert.match(description, /most answers\s+stay text/);
+});
