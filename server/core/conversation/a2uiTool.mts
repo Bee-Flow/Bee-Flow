@@ -84,10 +84,9 @@ export function showUiToolDef() {
 }
 
 /** Offer `show_ui` once, when the client can draw surfaces. */
-export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean): void {
-    if (!enabled) return;
-    if (tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) return;
-    tools.push(showUiToolDef());
+export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean): boolean {
+    if (enabled && !tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) tools.push(showUiToolDef());
+    return enabled;
 }
 
 // ── State ───────────────────────────────────────────────────────────────────
@@ -238,6 +237,15 @@ export async function a2uiFromMcpCall(callResult: unknown, client: McpClientLike
         log.debug(`[A2UI] MCP interface not shown: ${(err as Error).message}`);
         return null;
     }
+}
+
+/** What an MCP call needs to hand an interface in its result to the chat: the turn's surfaces and where to send it. */
+export type McpA2uiOptions = { a2ui?: A2uiTurn | null, onA2ui?: (shown: A2uiShown) => void };
+
+/** The A2UI in an MCP call's result, validated and handed to `onA2ui`; nothing when the turn offers no surfaces. */
+export async function offerMcpA2ui(callResult: unknown, client: McpClientLike, opts: McpA2uiOptions = {}): Promise<void> {
+    const shown = await a2uiFromMcpCall(callResult, client, opts.a2ui);
+    if (shown) opts.onA2ui?.(shown);
 }
 
 function createsKnownSurface(template: unknown[], state: A2uiState): boolean {

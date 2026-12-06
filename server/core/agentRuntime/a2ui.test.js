@@ -12,14 +12,6 @@ process.env.NODE_ENV = 'test';
 require('../../boot/featureModules'); // core looks feature modules up by name (core/featureModules.js)
 const test = require('node:test');
 const assert = require('node:assert');
-const { installResolveStub } = require('../../testUtils/stubRequire');
-
-const restore = installResolveStub({
-    '../../stores/agentStore': {},
-    '../memory/memoryPolicy': { async resolveMemoryPolicy() { return { read: false, write: false, reason: 'chat_off' }; } },
-    '../../agents/memory/extractor': { async extractFromConversation() { return []; } },
-});
-test.after(() => restore());
 
 const { emitSideChannels } = require('./toolRound/sideChannels');
 const { finalizeStreamTurn } = require('./finalizeTurn');
@@ -55,7 +47,7 @@ test('the stored answer keeps the messages it showed; an answer that showed none
         _emailDrafts: [], _calendarDrafts: [], _linkedInDrafts: [], _mapEmbeds: [], _audioFiles: [],
         _toolHistory: [], _kbSources: [], _thinkingParts: [], _thinking: '',
         conversation: { id: 'c1' }, messages: [], persistDurable: async () => {},
-        isEphemeral: false, agent: { id: 'a1', organization_id: 'org1', config: {} }, agentId: 'a1', userId: 'u1',
+        memoryPolicy: { read: false, write: false, reason: 'chat_off' }, isEphemeral: false, agent: { id: 'a1', organization_id: 'org1', config: {} }, agentId: 'a1', userId: 'u1',
         guardrailViolation: null, processedUserMessage: 'hi', userMessage: 'hi', userAuth: {},
         extractMemoriesEnabled: false, validProjectId: null, modelToUse: 'm', toolCalls: [],
         _serializeConversationWrite: async (/** @type {unknown} */ _c, /** @type {() => unknown} */ fn) => fn(),

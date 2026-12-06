@@ -224,11 +224,8 @@ async function assembleToolStack({ agent, agentId, userId, userAuth, messageMeta
     const sandboxWithheld = narrowed.sandboxWithheld;
     // ask_user: buttons or a small form, only where a person is there and the client draws it (core/conversation/askForm.mts).
     require('../conversation/askForm.mts').addAskFormTool(tools, messageMetadata?.askFormUi === true && !unattended);
-    // show_ui: an A2UI interface for the person, on the same terms (core/conversation/a2uiTool.mts). The turn remembers
-    // whether it was offered: an MCP result with A2UI is drawn only then.
-    const a2uiOffered = messageMetadata?.a2uiUi === true && !unattended;
-    require('../conversation/a2uiTool.mts').addA2uiTool(tools, a2uiOffered);
-    if (messageMetadata) messageMetadata._a2uiOffered = a2uiOffered;
+    // show_ui (A2UI) on the same terms (core/conversation/a2uiTool.mts); an MCP result's A2UI is drawn only when offered.
+    if (messageMetadata) messageMetadata._a2uiOffered = require('../conversation/a2uiTool.mts').addA2uiTool(tools, messageMetadata.a2uiUi === true && !unattended);
 
     return { tools, disableExternalTools, effectiveTier, isStandardTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld };
 }
