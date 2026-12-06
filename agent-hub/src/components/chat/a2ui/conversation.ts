@@ -26,7 +26,7 @@ interface A2uiMessageHolder {
 const EMPTY_UPDATES: readonly string[] = Object.freeze([]);
 
 /** The A2UI messages an answer carries, or an empty list. */
-export function a2uiListOf(msg: A2uiMessageHolder | null | undefined): A2uiMessage[] {
+function a2uiListOf(msg: A2uiMessageHolder | null | undefined): A2uiMessage[] {
     const list = msg?.a2ui;
     if (!Array.isArray(list)) return [];
     return list.filter((m): m is A2uiMessage => !!m && typeof m === 'object' && !Array.isArray(m));
