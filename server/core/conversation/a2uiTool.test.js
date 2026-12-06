@@ -154,4 +154,5 @@ test('the description tells the model to show an interface on its own for data, 
     assert.match(description, /on your own initiative, without being asked/);
     assert.match(description, /weather forecast/);
     assert.match(description, /most answers\s+stay text/);
+    assert.match(description, /sentence case \(never in capitals\)/);
 });

@@ -1,6 +1,7 @@
 /**
  * The A2UI containers: Row, Column, List, Card, Tabs and Modal. Rows and columns add no padding of their own, only a
- * gap; a Card is a quiet outline (no fill), so a card inside a card still reads as one.
+ * gap; a Card is a quiet outline (no fill), so a card inside a card still reads as one. The root Card is the surface's
+ * own card (./A2uiSurface.tsx), so it draws no second outline.
  */
 import { X } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -36,7 +37,7 @@ function flexClasses(c: NodeProps['c']): string {
 
 export function A2uiRow({ c, at, shell }: NodeProps) {
     return (
-        <div {...shell.aria} data-a2ui="Row" className={cx('flex w-full min-w-0 flex-row flex-wrap gap-2', flexClasses(c), shell.className)}>
+        <div {...shell.aria} data-a2ui="Row" className={cx('flex w-full min-w-0 flex-row flex-wrap gap-x-4 gap-y-2', flexClasses(c), shell.className)}>
             <ChildList value={c.children} at={at} />
         </div>
     );
@@ -72,8 +73,9 @@ export function A2uiList({ c, at, shell }: NodeProps) {
 }
 
 export function A2uiCard({ c, at, shell }: NodeProps) {
+    const outline = c.id === 'root' ? '' : 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-4';
     return (
-        <div {...shell.aria} data-a2ui="Card" className={cx('min-w-0 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-4', shell.className)}>
+        <div {...shell.aria} data-a2ui="Card" className={cx('min-w-0', outline, shell.className)}>
             <Child id={c.child} at={at} />
         </div>
     );

@@ -12,6 +12,7 @@ import { renderA2uiNode } from './A2uiNode';
 import { RenderNodeContext } from './children';
 import { addEdit, effectiveModel, type LocalEdit } from './localModel';
 import { A2uiEnvContext, type A2uiEnv, type NodeAt } from './renderEnv';
+import './a2ui.css';
 
 interface A2uiSurfaceProps {
     surface: A2uiSurface;
@@ -43,16 +44,14 @@ export default function A2uiSurfaceView({ surface, updates, onReply = null, busy
     }, [surface, model, locale, setValue, onReply, busy]);
     const root = surface.components.root;
     if (!root) return null;
-    // A root Card is the outline already: no second one around it.
-    const outlined = root.component !== 'Card';
     return (
         <section
             aria-label={t('chat_a2ui.surface', 'Card from the AI')}
             data-testid="a2ui-surface"
             data-surface-id={surface.surfaceId}
             className={cx(
-                'not-prose my-3 flex w-full min-w-0 max-w-full flex-col text-[var(--ui-text)]',
-                outlined && 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4',
+                'a2ui-surface not-prose my-3 flex w-full min-w-0 max-w-full flex-col text-[var(--ui-text)]',
+                'rounded-[var(--ui-radius-xl)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 shadow-sm',
                 TEXT_MD,
             )}
         >

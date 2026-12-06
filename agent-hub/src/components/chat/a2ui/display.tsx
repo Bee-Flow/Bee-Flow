@@ -87,6 +87,9 @@ function svgPathOf(env: ReturnType<typeof useA2uiEnv>, at: NodeProps['at'], name
     return SVG_PATH.test(d) ? d : null;
 }
 
+/** Icons are quiet: muted, never filled with a colour. */
+const ICON = 'size-5 shrink-0 text-[var(--ui-text-muted)]';
+
 export function A2uiIcon({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
     const labelled = !!shell.aria['aria-label'];
@@ -94,14 +97,14 @@ export function A2uiIcon({ c, at, shell }: NodeProps) {
     const d = svgPathOf(env, at, c.name);
     if (d) {
         return (
-            <svg {...a11y} data-a2ui="Icon" viewBox="0 0 24 24" fill="currentColor" className={cx('size-5 shrink-0', shell.className)}>
+            <svg {...a11y} data-a2ui="Icon" viewBox="0 0 24 24" fill="currentColor" className={cx(ICON, shell.className)}>
                 <path d={d} />
             </svg>
         );
     }
     const Icon = a2uiIcon(evalProp(env, at, c.name));
     if (!Icon) return null;
-    const props: LucideProps & Record<`data-${string}`, string> = { ...a11y, 'data-a2ui': 'Icon', className: cx('size-5 shrink-0', shell.className) };
+    const props: LucideProps & Record<`data-${string}`, string> = { ...a11y, 'data-a2ui': 'Icon', className: cx(ICON, shell.className) };
     return createElement(Icon, props);
 }
 
@@ -144,5 +147,5 @@ export function A2uiDivider({ c, shell }: NodeProps) {
     if (propString(c, 'axis', 'horizontal') === 'vertical') {
         return <div {...shell.aria} role="separator" aria-orientation="vertical" data-a2ui="Divider" className={cx('self-stretch border-l border-[var(--ui-border)]', shell.className)} />;
     }
-    return <hr {...shell.aria} data-a2ui="Divider" className={cx('my-1 w-full border-0 border-t border-[var(--ui-border)]', shell.className)} />;
+    return <hr {...shell.aria} data-a2ui="Divider" className={cx('my-0 w-full border-0 border-t border-[var(--ui-border)] opacity-70', shell.className)} />;
 }
