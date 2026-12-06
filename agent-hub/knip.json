@@ -7,7 +7,6 @@
     "src/**/*.test.{js,jsx,ts,tsx}",
     "src/editor/serialization/index.ts",
     "src/shared/expr/index.mjs",
-    "src/shared/a2ui/index.mjs",
     "src/i18n/en/*.generated.mjs",
     "scripts/*.mjs",
     "vite.config.js",

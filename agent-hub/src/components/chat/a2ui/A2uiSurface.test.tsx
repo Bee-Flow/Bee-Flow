@@ -66,7 +66,7 @@ describe('an A2UI surface under an answer', () => {
         expect(within(surface).getByRole('heading', { name: 'Contact Us' })).toBeInTheDocument();
         expect(screen.getByLabelText('First Name')).toHaveValue('John');
         expect(screen.getByLabelText('Last Name')).toHaveValue('Doe');
-        expect(screen.getByLabelText('Email')).toHaveValue('john.doe@example.com');
+        expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue('john.doe@example.com');
         expect(screen.getByRole('radio', { name: 'Email' })).toBeChecked();
         expect(screen.getByRole('checkbox', { name: 'Subscribe to our newsletter' })).toBeChecked();
         expect(screen.getByRole('button', { name: 'Send Message' })).toBeEnabled();
@@ -87,7 +87,7 @@ describe('an A2UI surface under an answer', () => {
         const onReply = vi.fn();
         const form = [create('contact_form_1', { sendDataModel: true }), ...CONTACT_FORM.slice(1)];
         show([answer('a1', form)], 'a1', { onReply });
-        const email = screen.getByLabelText('Email');
+        const email = screen.getByRole('textbox', { name: 'Email' });
         await user.clear(email);
         await user.type(email, 'jane@example.com');
         await user.click(screen.getByRole('button', { name: 'Send Message' }));
@@ -147,17 +147,18 @@ describe('two-way binding', () => {
 
 describe('templates', () => {
     it('repeats a component per item, with relative paths and @index', async () => {
+        // Not "1. Alice": Text is Markdown, and that would be a numbered list.
         const list = [
             create('s'),
             components('s', [
                 { id: 'root', component: 'List', children: { componentId: 'row', path: '/people' } },
-                { id: 'row', component: 'Text', text: { '@call': 'formatString', args: { value: '${@index(offset: 1)}. ${name} at ${/company}' } } },
+                { id: 'row', component: 'Text', text: { '@call': 'formatString', args: { value: '#${@index(offset: 1)} ${name} at ${/company}' } } },
             ]),
             data('s', '/', { company: 'Acme', people: [{ name: 'Alice' }, { name: 'Bob' }] }),
         ];
         show([answer('a1', list)], 'a1');
-        expect(await screen.findByText('1. Alice at Acme')).toBeInTheDocument();
-        expect(await screen.findByText('2. Bob at Acme')).toBeInTheDocument();
+        expect(await screen.findByText('#1 Alice at Acme')).toBeInTheDocument();
+        expect(await screen.findByText('#2 Bob at Acme')).toBeInTheDocument();
     });
 
     it('a component that contains itself stops there', () => {

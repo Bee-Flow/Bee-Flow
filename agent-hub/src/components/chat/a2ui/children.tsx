@@ -28,7 +28,7 @@ function templateOf(value: unknown): Template | null {
 }
 
 /** The children as [key, id, where] triples, in order. */
-export function useChildEntries(value: unknown, at: NodeAt): Array<[string, string, NodeAt]> {
+function useChildEntries(value: unknown, at: NodeAt): Array<[string, string, NodeAt]> {
     const env = useA2uiEnv();
     if (Array.isArray(value)) {
         return value.filter((id): id is string => typeof id === 'string').map((id, i) => [`${i}:${id}`, id, at]);

@@ -44,7 +44,7 @@ export function evalContext(env: A2uiEnv, at: NodeAt, extra?: Partial<A2uiEvalCo
 }
 
 /** A value as text (protocol "Type conversion": null is '', objects are JSON). */
-export function asText(value: unknown): string {
+function asText(value: unknown): string {
     if (value == null) return '';
     if (typeof value === 'string') return value;
     if (typeof value === 'number' || typeof value === 'boolean') return String(value);
