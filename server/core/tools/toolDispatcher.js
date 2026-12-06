@@ -80,7 +80,7 @@ async function dispatchTool(toolName, toolArgs, context = {}) {
     // ─── Fallback: Component Tools ──────────────────────────────
     // The caller a subworkflow runs for: the asker, not an acting integration identity.
     const caller = context.askerUserId || context.userId || null;
-    return await executeComponentTool(toolName, toolArgs, caller ? { ...(context.userAuth || {}), askerUserId: caller } : context.userAuth, context.fixedParams, context.agentId, context.a2ui);
+    return await executeComponentTool(toolName, toolArgs, caller ? { ...(context.userAuth || {}), askerUserId: caller } : context.userAuth, context.fixedParams, { agentId: context.agentId, a2ui: context.a2ui });
 }
 
 // ─── Agent-Callable Automations (trigger.kind === 'agent_call') ─

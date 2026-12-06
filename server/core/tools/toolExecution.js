@@ -167,10 +167,11 @@ async function runSubworkflowTool(workflowId, args, userAuth, fixedParams) {
 // fixedParams are merged on top of AI-chosen args (fixed params override)
 /**
  * @param {string} toolName
- * @param {string | undefined | null} [agentId]
- * @param {import('../conversation/a2uiTool.mts').A2uiTurn | null} [a2ui] the chat's surfaces: an MCP result with A2UI is shown through it
+ * @param {{ agentId?: string | null, a2ui?: import('../conversation/a2uiTool.mts').A2uiTurn | null }} [caller] the agent
+ *   calling, and the chat's surfaces (an MCP result with A2UI is shown through them)
  */
-async function executeComponentTool(toolName, args, userAuth = {}, fixedParams = null, agentId = null, a2ui = null) {
+async function executeComponentTool(toolName, args, userAuth = {}, fixedParams = null, caller = {}) {
+    const { agentId = null, a2ui = null } = caller;
     // Check for System Tools first
     if (SYSTEM_TOOLS.some(t => t.function.name === toolName)) {
         // The only agent ever allowed these was the removed Component Designer.
