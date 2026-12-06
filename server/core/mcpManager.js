@@ -228,11 +228,14 @@ async function getAllToolsAsOpenAI() {
     return tools;
 }
 
+/** @typedef {{ a2ui?: import('./conversation/a2uiTool.mts').A2uiTurn | null, onA2ui?: (shown: import('./conversation/a2uiTool.mts').A2uiShown) => void }} McpCallOptions */
+
 /**
  * Call an MCP tool by its prefixed name (e.g. "mcp_github_create_issue").
  * Finds the server, spawns/reuses connection with user's env, and calls the tool.
+ * @param {McpCallOptions} [opts]
  */
-async function callToolByPrefixedName(prefixedName, args, userId) {
+async function callToolByPrefixedName(prefixedName, args, userId, opts = {}) {
     // Find which server and tool this belongs to
     const servers = await mcpStore.getEnabledServers();
 
@@ -240,7 +243,7 @@ async function callToolByPrefixedName(prefixedName, args, userId) {
         for (const tool of (server.tools_cache || [])) {
             const expected = `mcp_${server.id}_${tool.name}`.replace(/[^a-zA-Z0-9_]/g, '_');
             if (expected === prefixedName) {
-                return await callTool(server.id, tool.name, args, userId);
+                return await callTool(server.id, tool.name, args, userId, opts);
             }
         }
     }
@@ -250,8 +253,9 @@ async function callToolByPrefixedName(prefixedName, args, userId) {
 
 /**
  * Call a tool on a specific MCP server for a specific user.
+ * @param {McpCallOptions} [opts]
  */
-async function callTool(serverId, toolName, args = {}, userId) {
+async function callTool(serverId, toolName, args = {}, userId, opts = {}) {
     if (!userId) throw new Error('User ID required for MCP tool calls');
 
     const client = await getConnection(serverId, userId);
@@ -273,6 +277,11 @@ async function callTool(serverId, toolName, args = {}, userId) {
     try {
         const result = await client.callTool({ name: toolName, arguments: args });
         _recMcp('ok');
+        // An interface in the result (A2UI): handed to the chat; the text below reaches the model as before.
+        if (opts.a2ui?.enabled) {
+            const shown = await require('./conversation/a2uiTool.mts').a2uiFromMcpCall(result, client, opts.a2ui);
+            if (shown) opts.onA2ui?.(shown);
+        }
         // MCP returns { content: [{ type, text }] } — extract text
         if (result.content && Array.isArray(result.content)) {
             return result.content

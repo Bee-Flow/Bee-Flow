@@ -40,6 +40,7 @@ const SURFACES: Record<string, FrameAdapter<never>> = {
 const IGNORED: Record<string, string> = {
     test_chat: 'Agent Studio test chat; the phone never opens a test session.',
     ask_form: 'An ask_user card: offered only to a client that sends askFormUi, which the phone does not yet.',
+    a2ui: 'An A2UI interface (show_ui): offered only to a client that sends a2uiUi, which the phone does not yet.',
     browser_session_queued: 'Browser-automation viewport: a desktop side panel.',
     browser_session_start: 'Browser-automation viewport: a desktop side panel.',
     browser_frame: 'Browser-automation viewport: a desktop side panel.',

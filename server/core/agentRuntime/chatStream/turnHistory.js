@@ -132,6 +132,10 @@ async function assembleTurnHistory({
         durableMessages.push(...conversation.messages);
     }
 
+    // The rows A2UI surfaces are rebuilt from (core/conversation/a2uiTool.mts): the thread's own rows; for an ephemeral
+    // chat (incognito) the history the client sent, which is all there is.
+    messageMetadata._a2uiRows = isEphemeral && historyOverride ? historyOverride : durableMessages;
+
     // Single point of truth for "what gets persisted". Three call sites that
     // spell this out independently could quietly diverge —
     // and it gives a test one seam to spy on instead of three.
