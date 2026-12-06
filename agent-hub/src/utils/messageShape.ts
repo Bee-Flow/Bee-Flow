@@ -99,6 +99,8 @@ const RENDERABLE_PAYLOAD_KEYS = [
     'linkedInDrafts', 'keepDrafts',
     // An ask_user card (components/chat/askForm): an answer that only asks still has to show.
     'askForm',
+    // An A2UI surface (components/chat/a2ui): an answer that only shows one still has to show.
+    'a2ui',
 ];
 
 export function hasRenderableContent(msg: ShapedMessage | null | undefined) {

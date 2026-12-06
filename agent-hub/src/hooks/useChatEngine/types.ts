@@ -1,4 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { CardFields } from './cardFields';
 import type { ContentFlusher } from './contentFlusher';
 import type { PhaseTrailEntry } from './phaseTrail';
 import type { WorkItem } from './workSummary';
@@ -82,7 +83,7 @@ export interface BrowserPreview {
  * cards), and those travel through the index signature untyped — the component
  * that renders one is where its shape belongs.
  */
-export interface ChatMessage {
+export interface ChatMessage extends CardFields {
     id: string;
     role?: string;
     content?: string;
@@ -110,10 +111,6 @@ export interface ChatMessage {
     toolHistory?: Array<Record<string, unknown>>;
     toolResults?: Array<Record<string, unknown>>;
     pendingToolCalls?: Array<Record<string, unknown>>;
-    /** The AI asked with buttons or a small form (`ask_user`, SSE `ask_form`, persisted on the answer). */
-    askForm?: Record<string, unknown>;
-    /** The answers of such a card this user message carries; the chat draws them in place of the text. */
-    formAnswers?: Record<string, unknown>;
     browserPreview?: BrowserPreview | null;
     // knowledge and skills
     kbSources?: KbSource[];
@@ -244,8 +241,9 @@ export interface SseEventData {
     // ── plans and questions ────────────────────────────────────────────
     planId?: string;
     plan?: unknown;
-    /** ask_form: the card the AI asks with (components/chat/askForm). */
+    /** ask_form: the card the AI asks with (components/chat/askForm); a2ui: the A2UI messages it showed. */
     form?: unknown;
+    messages?: unknown;
     questions?: unknown;
     appliedChoice?: unknown;
 

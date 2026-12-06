@@ -14,6 +14,21 @@ export interface HistoryEntry {
     role: string | undefined;
     content: string | undefined;
     attachments?: HistoryAttachment[];
+    /** An answer's A2UI messages: the server folds them, so a later turn can update an earlier surface. */
+    a2ui?: unknown[];
+    /** The A2UI action a person's message carries. */
+    a2uiAction?: Record<string, unknown>;
+}
+
+function hasA2ui(m: ChatMessage): boolean {
+    return m.role === 'assistant' && Array.isArray(m.a2ui) && m.a2ui.length > 0;
+}
+
+/** The A2UI fields a history entry keeps (components/chat/a2ui). */
+function a2uiHistoryFields(m: ChatMessage): Pick<HistoryEntry, 'a2ui' | 'a2uiAction'> {
+    if (hasA2ui(m)) return { a2ui: m.a2ui };
+    if (m.role === 'user' && m.a2uiAction && typeof m.a2uiAction === 'object') return { a2uiAction: m.a2uiAction };
+    return {};
 }
 
 /** Whether the answer to the user message at `index` is an error bubble. */
@@ -31,15 +46,17 @@ function answeredWithError(messages: ChatMessage[], index: number): boolean {
  * carry. An error bubble is not something the AI said, so it stays out; and
  * the files of the turn that failed never reached the server, so that turn
  * goes without them (the server would otherwise announce files it cannot read).
+ * An answer that only showed an A2UI surface stays in, with its `a2ui` list.
  */
 export function toHistory(messages: ChatMessage[]): HistoryEntry[] {
     return messages
         .map((m, index) => ({ m, failed: m.role === 'user' && answeredWithError(messages, index) }))
-        .filter(({ m }) => (m.role === 'user' || m.role === 'assistant') && !m.isError && m.content?.trim())
+        .filter(({ m }) => (m.role === 'user' || m.role === 'assistant') && !m.isError && (m.content?.trim() || hasA2ui(m)))
         .map(({ m, failed }) => ({
             role: m.role,
             content: m.content,
             ...(!failed && m.attachments && m.attachments.length > 0 ? { attachments: (m.attachments as ChatAttachment[]).map(toHistoryAttachment) } : {}),
+            ...a2uiHistoryFields(m),
         }));
 }
 
@@ -105,13 +122,19 @@ export interface TurnRequestInput {
     askFormUi?: boolean;
     /** The answers of an `ask_user` card this message carries (components/chat/askForm). */
     formAnswers?: Record<string, unknown> | null;
+    /** This chat draws A2UI surfaces (options.a2ui). */
+    a2uiUi?: boolean;
+    /** The A2UI action this message carries: a button of a surface was pressed (components/chat/a2ui). */
+    a2uiAction?: Record<string, unknown> | null;
 }
 
-/** The ask_user fields of a turn body (server core/conversation/askForm.mts). */
+/** The fields of a turn body for the cards under an answer: ask_user (server core/conversation/askForm.mts) and A2UI. */
 function askFormFields(input: TurnRequestInput): Record<string, unknown> {
     return {
         ...(input.askFormUi ? { askFormUi: true } : {}),
         ...(input.formAnswers ? { formAnswers: input.formAnswers } : {}),
+        ...(input.a2uiUi ? { a2uiUi: true } : {}),
+        ...(input.a2uiAction ? { a2uiAction: input.a2uiAction } : {}),
     };
 }
 

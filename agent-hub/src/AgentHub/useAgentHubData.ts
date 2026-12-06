@@ -225,6 +225,8 @@ const useAgentHubData = ({
         incognito: incognitoSession,
         // The hub's chats draw the AI's ask_user cards and send their answers (components/chat/askForm).
         askForms: true,
+        // ... and the AI's A2UI surfaces, whose buttons send actions the same way (components/chat/a2ui).
+        a2ui: true,
     });
 
     // Incognito ends when the chat stops being the active one: see

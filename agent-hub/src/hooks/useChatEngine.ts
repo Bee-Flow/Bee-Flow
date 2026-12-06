@@ -10,7 +10,7 @@ import { markResendImage, takeImageRequest, type ResendOptions } from './useChat
 import { editPlan, retryPlan, takeResent, type ResendPlan } from './useChatEngine/resend';
 import { noteServerClock, openTurn, TAB_QUESTION, turnTarget } from './useChatEngine/turnStart';
 import { closeTurn, readTurnStream } from './useChatEngine/turnStream';
-import { takeFormAnswers, type FormReply } from './useChatEngine/formAnswers';
+import { takeA2uiAction, takeFormAnswers, type FormReply } from './useChatEngine/formAnswers';
 import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
 import useTranslation from './useTranslation';
@@ -64,6 +64,7 @@ export default function useChatEngine({
     incognito = null,
     questionKeeper = TAB_QUESTION,
     askForms = false,
+    a2ui = false,
 }: UseChatEngineOptions) {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -81,6 +82,8 @@ export default function useChatEngine({
     const resentRef = useRef<ChatMessage | null>(null);
     // The answers of an ask_user card, for the send that follows (answerForm).
     const formAnswersRef = useRef<Record<string, unknown> | null>(null);
+    // The action of an A2UI surface's button, for the send that follows (answerForm).
+    const a2uiActionRef = useRef<Record<string, unknown> | null>(null);
 
     // Keep a ref in sync with messages so `sendMessage` can read the current
     // conversation without listing `messages` in its dep array. With `messages`
@@ -269,6 +272,7 @@ export default function useChatEngine({
     ) => {
         const resent = takeResent(resentRef); // the message an edit or a retry sends again, or null
         const formAnswers = takeFormAnswers(formAnswersRef, resent, text);
+        const a2uiAction = takeA2uiAction(a2uiActionRef, resent, text);
         const isDirectMode = !!directMode?.enabled;
         if ((!isDirectMode && !selectedAgent) || isLoading || (!text && attachments.length === 0)) return;
 
@@ -288,7 +292,7 @@ export default function useChatEngine({
             text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
             projectId: chatProjectId, agent: selectedAgent,
             conversationId,
-            serverSkewMs: serverSkewMsRef.current, createImage, extras: { ...directMode?.getUserMessageExtras?.(resent), ...(formAnswers ? { formAnswers } : {}) },
+            serverSkewMs: serverSkewMsRef.current, createImage, extras: { ...directMode?.getUserMessageExtras?.(resent), ...(formAnswers ? { formAnswers } : {}), ...(a2uiAction ? { a2uiAction } : {}) },
             setMessages,
         });
         activeFlusherRef.current = turn.flusher;
@@ -308,7 +312,7 @@ export default function useChatEngine({
                 conversationId: currentConversation?.id, getNotebookPayload,
                 testChat: testChat && { asGroup: testChat.asGroup, sessionId: testSessionIdRef.current, toolDecisions: toolDecisionsRef.current },
                 getChatSignalsPayload: getChatSignalsPayloadRef.current, incognito: incognitoTurn, createImage, resent,
-                askFormUi: askForms, formAnswers,
+                askFormUi: askForms, formAnswers, a2uiUi: a2ui, a2uiAction,
             });
             // The outbox is in the body: sent is consumed. The LEDGER stays, so the clicked card keeps its colour.
             if (testChat && !isDirectMode) toolDecisionsRef.current = {};
@@ -355,7 +359,7 @@ export default function useChatEngine({
         // Deliberately NOT in deps: `messages` (read via messagesRef), `handleSSEEvent`
         // (invoked via handleSSEEventRef). Keeping them here would recreate
         // `sendMessage` on every streamed token and break child memoization.
-    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn, questionKeeper, askForms]);
+    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn, questionKeeper, askForms, a2ui]);
 
     const stopGenerating = useCallback(() => {
         if (abortControllerRef.current) {
@@ -388,10 +392,14 @@ export default function useChatEngine({
         }, 50);
     }, [isLoading, sendMessage]);
 
-    /** Answer an ask_user card: its words go to the AI, its answers stay on the message for the chat to draw. */
+    /**
+     * Answer a card under an answer (an ask_user card, an A2UI surface's button): its words go to the AI, its answers
+     * or its action stay on the message for the chat to draw.
+     */
     const answerForm = useCallback((reply: FormReply) => {
         if (isLoading || !reply?.text) return;
-        formAnswersRef.current = reply.formAnswers as Record<string, unknown>;
+        formAnswersRef.current = (reply.formAnswers as Record<string, unknown> | undefined) ?? null;
+        a2uiActionRef.current = (reply.a2uiAction as Record<string, unknown> | undefined) ?? null;
         sendMessage(reply.text, []);
     }, [isLoading, sendMessage]);
 
