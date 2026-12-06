@@ -15,7 +15,7 @@ const { emitToolResultEvents } = require('./toolResultEvents');
 const { buildAssistantRow, buildUserRow } = require('./finalizeRows');
 const { compactToolResultForLLM } = require('./toolModelCopy.mts');
 const { DirectTurnBody } = require('../../../routes/ai/directChat/turnSchema');
-const { executeShowUi } = require('../../../core/conversation/a2uiTool.mts');
+const { executeShowUi, createA2uiTurn } = require('../../../core/conversation/a2uiTool.mts');
 
 const CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json';
 const messages = [
@@ -27,8 +27,9 @@ test('a show_ui result goes to the client and into the turn, in order, and the t
     /** @type {Array<{ event: string, data: unknown }>} */
     const sent = [];
     const turn = /** @type {any} */ ({ send: (/** @type {string} */ event, /** @type {unknown} */ data) => { sent.push({ event, data }); }, collectedEmailDrafts: [], collectedCalendarDrafts: [], generatedAudio: [], generatedFiles: [], a2uiShown: [], askForm: null });
-    const result = executeShowUi('show_ui', { messages: [messages[0]] }, undefined);
-    const second = executeShowUi('show_ui', { messages: [messages[1]] }, undefined);
+    const context = { a2ui: createA2uiTurn(true, () => []) };
+    const result = executeShowUi('show_ui', { messages: [messages[0]] }, context);
+    const second = executeShowUi('show_ui', { messages: [messages[1]] }, context);
     emitToolResultEvents(turn, [{ _toolName: 'show_ui', _toolResult: /** @type {any} */ (result) }], { streamed: true });
     emitToolResultEvents(turn, [{ _toolName: 'show_ui', _toolResult: /** @type {any} */ (second) }], { streamed: true });
     assert.deepStrictEqual(sent.filter((s) => s.event === 'a2ui').map((s) => s.data), [{ messages: [messages[0]] }, { messages: [messages[1]] }]);
