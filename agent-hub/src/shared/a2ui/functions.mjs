@@ -79,6 +79,7 @@ function required(value) {
 function regex(value, pattern) {
     const re = typeof pattern === 'string' ? compileA2uiRegex(pattern) : null;
     if (!re) return result(false, 'INVALID_PATTERN');
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- the pattern passed checkA2uiRegex (no nested, overlapping or ambiguous unbounded quantifiers) and the text is capped at REGEX_VALUE_CODE_POINTS
     const text = value === null || value === undefined ? '' : String(value);
     if (codePointLength(text) > REGEX_VALUE_CODE_POINTS) return result(false, 'PATTERN_MISMATCH');
     return result(re.test(text), 'PATTERN_MISMATCH');

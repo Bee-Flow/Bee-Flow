@@ -164,6 +164,7 @@ export function checkSpecialString(value, kind, path, c) {
     if (typeof value !== 'string') return;
     if (kind === 'mediaUrl' && !isAllowedA2uiMediaUrl(value)) {
         c.fail(path, 'A media URL must be an https:// URL or a Bee Flow path under /api/ (such as /api/storage/file/...), used exactly as given.');
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- ISO_DATE_TIME is anchored with fixed-width digit groups and one \d+ fraction, no nesting: linear
     } else if (kind === 'dateTime' && value !== '' && !ISO_DATE_TIME.test(value)) {
         c.fail(path, 'Expected an ISO 8601 date, time or date-time such as "2026-03-01" or "2026-03-01T09:30:00Z".');
     }

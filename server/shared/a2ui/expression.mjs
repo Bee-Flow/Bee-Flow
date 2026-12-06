@@ -150,8 +150,10 @@ function readValue(c, depth) {
     }
     const ch = c.peek();
     if (ch === "'" || ch === '"') return readString(c);
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- one-character classes tested against one character: linear
     if (/[+\-.\d]/.test(ch) && /[\d.]/.test(ch === '+' || ch === '-' ? c.peek(1) : ch)) return readNumber(c);
     for (const [word, value] of /** @type {Array<[string, TemplatePart]>} */ ([['true', true], ['false', false], ['null', '']])) {
+        // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- a single \p{XID_Continue} class against one character: linear
         if (c.at(word) && !ID_CONTINUE.test(c.peek(word.length))) {
             c.pos += word.length;
             return value;

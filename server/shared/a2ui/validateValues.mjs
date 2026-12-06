@@ -353,6 +353,7 @@ function checkPattern(value, path, c) {
 function checkUrlArg(value, path, c, opts) {
     if (isDirective(value)) {
         checkDirective(value, path, c, { ...opts, expected: RETURNS_FOR.string, allowOpenUrl: false });
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- OPEN_URL_LITERAL is anchored, one [^\s]+ per branch after a fixed prefix, no nesting: linear
     } else if (typeof value !== 'string' || !OPEN_URL_LITERAL.test(value.trim())) {
         c.fail(path, 'openUrl opens an https://, http:// or mailto: URL.');
     }

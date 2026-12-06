@@ -15,6 +15,7 @@ const TIME = /(?:^|T)(\d{2}:\d{2})/;
 
 /** An ISO 8601 value as the picker of `mode` takes it, or '' when it has none. */
 export function toInputValue(iso: string, mode: DateTimeMode): string {
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- DATE and TIME are fixed-width digit patterns without quantifiers on groups: linear
     const value = iso.trim();
     const date = DATE.exec(value)?.[1] ?? '';
     const time = TIME.exec(value)?.[1] ?? '';

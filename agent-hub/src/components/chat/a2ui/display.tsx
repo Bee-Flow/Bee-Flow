@@ -82,6 +82,7 @@ const SVG_PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]{1,4000}$/;
 
 function svgPathOf(env: ReturnType<typeof useA2uiEnv>, at: NodeProps['at'], name: unknown): string | null {
     if (!name || typeof name !== 'object' || Array.isArray(name) || !('svgPath' in name)) return null;
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- SVG_PATH is one anchored character class with a bounded count (at most 4000): linear
     const d = evalText(env, at, (name as Record<string, unknown>).svgPath);
     return SVG_PATH.test(d) ? d : null;
 }
