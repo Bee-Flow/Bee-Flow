@@ -26,6 +26,8 @@ function createToolContextFactory(turn) {
     officeFiles.message = () => (typeof turn.message === 'string' ? turn.message : '');
     // PDFs made per document this turn (document_download pdf, DOCUMENT_REVIEW_MAX_RENDERS).
     const documentRenders = new Map();
+    // The surfaces of the conversation (core/conversation/a2uiTool.mts): folded from the history rows on first use.
+    const a2ui = require('../../../core/conversation/a2uiTool.mts').createA2uiTurn(turn.a2uiUi === true, () => turn.resolvedHistory, turn.a2uiHeld);
     /** @param {{ userAuth: Awaited<ReturnType<typeof import('../../../utils/routeHelpers').getUserAuth>>, streamed: boolean }} opts */
     return ({ userAuth, streamed }) => ({
         streamed, userAuth,
@@ -42,7 +44,7 @@ function createToolContextFactory(turn) {
         // The earlier files of this conversation (read_file / view_image); view_image's
         // picture goes on this turn's own messages, never on a stored row.
         chatFiles: turn.chatFiles,
-        officeFiles, documentRenders,
+        officeFiles, documentRenders, a2ui,
         onViewImage: turn.adapter?.supportsVision?.(turn.modelId) ? /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
             require('../../../core/documents/chatFilesPrompt.mts').addImageToLatestUserMessage(turn.messages, part, name);
         } : null,

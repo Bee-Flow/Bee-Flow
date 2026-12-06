@@ -59,6 +59,8 @@ const UNSET = /** @type {never} */ (/** @type {unknown} */ (undefined));
  *   fileSelection?: import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null,
  *   askFormUi?: boolean,
  *   formAnswers?: unknown,
+ *   a2uiUi?: boolean,
+ *   a2uiAction?: unknown,
  *   incognito?: boolean }} TurnInput
  */
 
@@ -71,7 +73,7 @@ function createTurnState({
     disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
     sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
     requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito = false,
-    createImage = null, browseWebEnabled, fileSelection = null, askFormUi = false, formAnswers = null,
+    createImage = null, browseWebEnabled, fileSelection = null, askFormUi = false, formAnswers = null, a2uiUi = false, a2uiAction = null,
 }) {
     return {
         // ── The request and its SSE side channel ──────────────────────
@@ -82,6 +84,11 @@ function createTurnState({
         requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
         // ask_user (core/conversation/askForm.mts): whether the client draws the card, and the answers this message carries.
         askFormUi, formAnswers: require('../../../core/conversation/askForm.mts').sanitizeFormAnswers(formAnswers),
+        // show_ui (core/conversation/a2uiTool.mts): whether the client draws A2UI interfaces, the button action this
+        // message carries, the surfaces of the conversation (folded on first use) and the messages this answer showed.
+        a2uiUi, a2uiAction: require('../../../core/conversation/a2uiTool.mts').sanitizeA2uiActionField(a2uiAction),
+        a2uiHeld: /** @type {{ state?: import('../../../shared/a2ui/index.mjs').A2uiState | null }} */ ({}),
+        a2uiShown: /** @type {import('../../../shared/a2ui/index.mjs').A2uiMessage[]} */ ([]),
         // Incognito (core/conversation/incognito.mts): no conversation row is
         // ever created, so `convId` stays null for the whole turn.
         incognito,

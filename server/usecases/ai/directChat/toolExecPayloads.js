@@ -82,6 +82,8 @@ function buildDispatchOptions(ctx, tierOverrides) {
         roundsInCurrentStep: ctx.getRoundsInCurrentStep(),
         timezone: ctx.timezone || 'Europe/Amsterdam',
         onImageGenerated: ctx.onImageGenerated,
+        // The surfaces of the conversation, for show_ui and MCP results with A2UI (core/conversation/a2uiTool.mts).
+        a2ui: ctx.a2ui,
         onSkillsActivated: ctx.onSkillsActivated,
         // The earlier files of this conversation, for read_file / view_image
         // (core/documents/chatFiles.mts). Without them those tools find nothing.

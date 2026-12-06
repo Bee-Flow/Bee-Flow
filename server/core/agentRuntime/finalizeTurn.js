@@ -153,6 +153,8 @@ function buildAssistantMessage(turn, fullResponse) {
     if (_pendingToolCalls.length > 0) assistantMsg.pendingToolCalls = _pendingToolCalls;
     // The ask_user card this answer showed (core/conversation/askForm.mts).
     if (messageMetadata._askForm) assistantMsg.askForm = messageMetadata._askForm;
+    // The A2UI messages this answer showed, in order: later turns rebuild the surfaces from them (core/conversation/a2uiTool.mts).
+    if (Array.isArray(messageMetadata._a2uiShown) && messageMetadata._a2uiShown.length > 0) assistantMsg.a2ui = messageMetadata._a2uiShown;
     if (_toolHistory.length > 0) {
         restoreToolHistoryTokens(_toolHistory, conversation, PRIVACY);
         assistantMsg.toolHistory = _toolHistory;

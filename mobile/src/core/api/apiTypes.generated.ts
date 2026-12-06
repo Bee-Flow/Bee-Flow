@@ -183,6 +183,8 @@ export interface ApiOperations {
         message: string;
     }>;
     'POST /agents/{id}/chat/stream': Op<{ id: string | number }, UndeclaredQuery, {
+        a2uiAction?: unknown;
+        a2uiUi?: boolean;
         activeSkillIds?: Array<string>;
         agentId?: unknown;
         asGroup?: unknown;
@@ -327,6 +329,8 @@ export interface ApiOperations {
         style: 'illustration' | 'pixel' | 'watercolour' | '3d' | 'line';
     }>;
     'POST /ai/chat/direct/stream': Op<NoParams, UndeclaredQuery, {
+        a2uiAction?: unknown;
+        a2uiUi?: boolean | null;
         activatedSessionSkillIds?: Array<unknown> | null;
         activeSkillIds?: Array<unknown> | null;
         askFormUi?: boolean | null;

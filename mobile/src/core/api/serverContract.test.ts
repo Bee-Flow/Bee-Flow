@@ -931,6 +931,9 @@ describe('every stream event the server emits', () => {
         // An ask_user card (core/conversation/askForm.mts): offered only to a client that sends askFormUi, which
         // the phone does not yet, so it never arrives here.
         'ask_form',
+        // An A2UI interface (core/conversation/a2uiTool.mts): offered only to a client that sends a2uiUi, which the
+        // phone does not yet, so it never arrives here.
+        'a2ui',
         // Agent-runtime telemetry: which test-mode the turn ran in and what
         // the sandbox withheld. Studio surface with no mobile screen behind
         // it. (How the prompt tokenised, the raw answer, the persona rule

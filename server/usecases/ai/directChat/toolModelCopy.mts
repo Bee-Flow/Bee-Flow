@@ -26,6 +26,8 @@ export function compactToolResultForLLM(toolResult: unknown): unknown {
     const result = toolResult as ToolResult;
     // ask_user: the model reads that the card is up, never the form (core/conversation/askForm.mts).
     if (result._action === 'ask_form') return askFormModelCopy(result);
+    // show_ui and an MCP result with A2UI: the model reads which surfaces were shown, never the messages (core/conversation/a2uiTool.mts).
+    if (result._action === 'a2ui') return (nodeRequire('../../../core/conversation/a2uiTool.mts') as typeof import('../../../core/conversation/a2uiTool.mts')).a2uiModelCopy(result);
     if (result._action === 'workspace_update' && result.message) return { action: 'notebook_updated', message: result.message };
     const file = result.file as { officeOf?: unknown } | null | undefined;
     if (file && typeof file === 'object' && file.officeOf) {

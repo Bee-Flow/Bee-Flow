@@ -115,6 +115,8 @@ No request schema.
 | `incognito` | boolean |  |  |
 | `askFormUi` | boolean |  |  |
 | `formAnswers` | any |  |  |
+| `a2uiUi` | boolean |  |  |
+| `a2uiAction` | any |  |  |
 
 ### `GET /agents/:id/conversations`
 
