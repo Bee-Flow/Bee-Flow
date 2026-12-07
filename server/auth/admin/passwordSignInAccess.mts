@@ -8,7 +8,7 @@
  * password, and taking the permission away removes the password.
  */
 
-import { isSsoAccount } from '../secondFactorDuty.mts';
+import { isSsoAccount, passwordSignInAllowed } from '../secondFactorDuty.mts';
 import type { AccountRow as Row } from '../secondFactorDuty.mts';
 
 export { isSsoAccount };
@@ -43,7 +43,7 @@ export function passwordSignInPlan(body: Record<string, unknown>, prevUser: Row 
 } {
     const refusal = ssoPasswordSetRefusal(prevUser, password);
     const { updates, removesPassword } = passwordSignInWrites(body, prevUser);
-    const was = !!prevUser?.password_signin_allowed;
+    const was = passwordSignInAllowed(prevUser);
     const changed = updates.passwordSignInAllowed !== undefined && !!updates.passwordSignInAllowed !== was;
     const audit = changed ? { before: { allowed: was }, after: { allowed: !was, passwordRemoved: removesPassword } } : null;
     return { refusal, updates, removesPassword, audit };
@@ -51,12 +51,13 @@ export function passwordSignInPlan(body: Record<string, unknown>, prevUser: Row 
 
 /**
  * The column writes of the field, and whether they take a password away (the
- * sessions of that person then end).
+ * sessions of that person then end). Only taking the permission away does:
+ * the admin form sends the field on every save, also when it is already off.
  */
 export function passwordSignInWrites(body: Record<string, unknown>, prevUser: Row | null | undefined): { updates: Record<string, unknown>; removesPassword: boolean } {
     if (typeof body.passwordSignInAllowed !== 'boolean') return { updates: {}, removesPassword: false };
     const allowed = body.passwordSignInAllowed;
-    const removesPassword = !allowed && isSsoAccount(prevUser) && !!prevUser?.passwordHash;
+    const removesPassword = !allowed && passwordSignInAllowed(prevUser) && isSsoAccount(prevUser) && !!prevUser?.passwordHash;
     return {
         updates: { passwordSignInAllowed: allowed ? 1 : 0, ...(removesPassword ? { passwordHash: null } : {}) },
         removesPassword,

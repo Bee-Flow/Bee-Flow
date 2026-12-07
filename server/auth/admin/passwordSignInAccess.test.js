@@ -41,6 +41,14 @@ test('taking the permission away removes the password and ends the sessions', ()
     assert.deepEqual(plain.updates, { passwordSignInAllowed: 0 }, 'a password account keeps its password');
 });
 
+test('saving an account whose permission was already off takes nothing away and ends no session', () => {
+    // The admin form sends the field on every save (a new display name, say): only a change from on to off counts.
+    const plan = access.passwordSignInPlan({ displayName: 'New name', passwordSignInAllowed: false }, { ...work, password_signin_allowed: 0 }, undefined);
+    assert.deepEqual(plan.updates, { passwordSignInAllowed: 0 });
+    assert.equal(plan.removesPassword, false);
+    assert.equal(plan.audit, null);
+});
+
 test('a work account loses its password with its second factor; a password account does not', () => {
     assert.deepEqual(access.passwordRemovalAfterFactorReset(work), { passwordHash: null });
     assert.deepEqual(access.passwordRemovalAfterFactorReset(local), {});
