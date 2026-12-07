@@ -20,9 +20,9 @@
  * chart) are read and checked by spreadsheetSheetInput.mts; the result's
  * message lists what the file holds, so the reply claims nothing else.
  *
- * EDITING AN UPLOADED WORKBOOK. The model cannot patch a file; it reads the
- * attachment's content from the conversation and rebuilds the whole workbook
- * with the changes, which this tool then hands back as a new download.
+ * EDITING AN UPLOADED WORKBOOK is not this tool: an attached workbook is
+ * changed in place with office_edit, and builderGuard (./builtFileGuard.mts)
+ * refuses a rebuild of it.
  *
  * WHERE THE FILE GOES. This module only builds the .xlsx; a download link,
  * OneDrive (`oneDrivePath`) or Nextcloud (`nextcloudPath`) is
