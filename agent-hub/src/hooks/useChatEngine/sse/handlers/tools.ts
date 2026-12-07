@@ -3,7 +3,7 @@ import type { SseHandlerMap } from '../handlerTypes';
 import type { SseEventData } from '../../types';
 
 /** The status of a step whose call the model is still writing. */
-export const PREPARING = 'preparing';
+const PREPARING = 'preparing';
 
 /** The facts the server sends with a finished step (core/tools/stepFacts.mts), kept on its row as a reload gives them. */
 function stepFactsOf(data: SseEventData): Record<string, unknown> {

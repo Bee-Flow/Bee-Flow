@@ -135,7 +135,8 @@ export function stepFacts(name: unknown, args: unknown, result: unknown, failed 
 }
 
 /** The token restore of a stored row's facts, in place: the person reads real values, as in `resultPreview`. */
-export function restoreStepFacts(row: { sources?: unknown; summary?: unknown }, restore: (text: string) => string): void {
+export function restoreStepFacts(stored: object, restore: (text: string) => string): void {
+    const row = stored as { sources?: unknown; summary?: unknown };
     if (Array.isArray(row.sources)) {
         for (const source of row.sources) {
             if (!isDict(source)) continue;

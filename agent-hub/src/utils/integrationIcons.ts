@@ -14,7 +14,7 @@
 import { useIconPack } from '../hooks/useIconPack';
 import { INTEGRATION_META, type IntegrationMeta } from './integrationMeta';
 
-export { INTEGRATION_META, resolveIntegrationFromTool, type IntegrationMeta } from './integrationMeta';
+export { INTEGRATION_META, resolveIntegrationFromTool } from './integrationMeta';
 
 /** What {@link useIntegrationIcon} resolves to; a letter-mark always has its meta. */
 export type IntegrationIcon =
