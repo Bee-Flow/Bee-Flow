@@ -21,8 +21,8 @@ const log = require('../../../telemetry/log');
  *     to the persisted message rows. This eliminates the class of bugs where
  *     the client's in-memory history drifts from the durable record (e.g.
  *     tool messages stripped, page reload).
- * `loadConversation`: the turn's one read of the stored conversation (./conversationLoad.mts).
- * @param {{ req: import('express').Request, userId: string, conversationId?: string | null, history?: HistoryMessage[], loadConversation?: import('./conversationLoad.mts').ConversationLoader | null }} params
+ * `loadConversation`: the turn's one read of the stored conversation (usecases/ai/directChat/conversationLoad.mts).
+ * @param {{ req: import('express').Request, userId: string, conversationId?: string | null, history?: HistoryMessage[], loadConversation?: import('../../../usecases/ai/directChat/conversationLoad.mts').ConversationLoader | null }} params
  */
 async function resolveHistory({ req, userId, conversationId, history, loadConversation = null }) {
     const readStored = () => /** @type {Promise<any>} */ (loadConversation?.(conversationId)

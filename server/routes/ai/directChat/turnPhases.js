@@ -18,7 +18,7 @@ const { claimSharedThreadTurn } = require('./sharedThreadLock');
 const { swapModelForActiveStage } = require('../../../usecases/ai/directChat/stageModelSwap');
 const { processAttachmentsAndUserMessage } = require('./attachmentIntake');
 const { withholdIncognitoTools, incognitoPromptNote } = require('../../../core/conversation/incognito.mts');
-const { createConversationLoader } = require('./conversationLoad.mts');
+const { createConversationLoader } = require('../../../usecases/ai/directChat/conversationLoad.mts');
 const { encryptionOpts } = require('./shared');
 
 /**
@@ -199,7 +199,7 @@ async function runSetupPhases(turn, body) {
         requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
     } = body;
 
-    // One read of the stored conversation for the whole setup (./conversationLoad.mts).
+    // One read of the stored conversation for the whole setup (usecases/ai/directChat/conversationLoad.mts).
     const loadConversation = createConversationLoader({ conversationId, userId, encryption: encryptionOpts(req) });
     Object.assign(turn, await assembleToolStack({
         loadConversation,

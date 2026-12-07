@@ -31,7 +31,7 @@ const { emitPhase, emitPhaseEnd } = require('../phaseEvents');
  */
 async function underPhase(onEvent, stage, run) {
     // emitPhase skips a missing sink and never lets a failing one break the turn.
-    const send = (/** @type {string} */ event, /** @type {any} */ data) => onEvent?.(event, data);
+    const send = (/** @type {string} */ event, /** @type {Record<string, unknown>} */ data) => onEvent?.(event, data);
     emitPhase(send, stage);
     const t0 = Date.now();
     try {

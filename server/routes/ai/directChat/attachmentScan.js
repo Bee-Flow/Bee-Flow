@@ -294,6 +294,7 @@ function surfaceScanSummaries(summaries, { send, shield, contentParts, modelId, 
 module.exports = {
     resolveAttachmentShield,
     makeAttachmentScanner,
+    scanUnderPhase,
     reportAttachmentBlock,
     auditScanSummaries,
     surfaceScanSummaries,

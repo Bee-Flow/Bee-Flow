@@ -18,14 +18,14 @@ const log = require('../../../telemetry/log');
  * The display name of the colleague whose turn holds the thread, or null.
  * @param {string | null} holderUserId
  * @param {string | null | undefined} readerOrgId
+ * @param {(id: string) => Promise<unknown>} [getUser]
  * @returns {Promise<string | null>}
  */
-async function holderNameOf(holderUserId, readerOrgId) {
+async function holderNameOf(holderUserId, readerOrgId, getUser = (id) => require('../../../stores/userStore').getUser(id)) {
     if (!holderUserId) return null;
     try {
-        const userStore = require('../../../stores/userStore');
         const { describePeople } = require('../../../core/documents/documentPeople');
-        const people = await describePeople([holderUserId], readerOrgId || null, { getUser: (id) => userStore.getUser(id) });
+        const people = await describePeople([holderUserId], readerOrgId || null, { getUser });
         return people[holderUserId]?.name || null;
     } catch (err) {
         log.warn('[DirectChat] turn holder name lookup failed:', /** @type {Error} */ (err).message);
@@ -88,4 +88,4 @@ async function claimSharedThreadTurn(turn) {
     return true;
 }
 
-module.exports = { claimSharedThreadTurn };
+module.exports = { claimSharedThreadTurn, holderNameOf };

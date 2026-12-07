@@ -38,6 +38,16 @@ export function takesLongBody(schema: unknown): boolean {
     });
 }
 
+/**
+ * Claude's fine-grained tool streaming for a tool that takes a long body: its
+ * input arrives as it is written instead of in late, buffered chunks, so the
+ * chat can show it being written. Other tools keep the buffered default.
+ * https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming
+ */
+export function eagerInputStreamingFor(schema: unknown): { eager_input_streaming?: true } {
+    return takesLongBody(schema) ? { eager_input_streaming: true } : {};
+}
+
 /** The content field the partial arguments have most recently started, or undefined. */
 export function contentFieldOf(partial: string): string | undefined {
     let best: string | undefined;

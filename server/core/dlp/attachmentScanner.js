@@ -384,7 +384,7 @@ async function scanAttachmentText({ text, pages, filename, orgShield, conversati
     /** @param {{ done: number, total: number }} p */
     const reportProgress = (p) => {
         if (typeof onProgress !== 'function') return;
-        try { onProgress(p); } catch (err) { log.debug('[AttachmentScanner] progress callback failed', err); }
+        try { onProgress(p); } catch (err) { require('../../utils/bestEffort').bestEffort('core/dlp/attachmentScanner:onProgress', err); }
     };
     if (!text || text.length < 3) {
         return { action: 'pass', text: text || '', findings: [], summary: { count: 0, byCategory: {}, pages: {} }, tokenMap: null };

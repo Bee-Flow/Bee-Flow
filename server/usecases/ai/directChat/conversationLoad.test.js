@@ -6,7 +6,7 @@
  * the session-skill state. Each read is a SELECT *, a key unwrap on `managed`
  * and a decrypt of every message, so the cost grew with the conversation.
  *
- * Run: cd server && node --test routes/ai/directChat/conversationLoad.test.js
+ * Run: cd server && node --test usecases/ai/directChat/conversationLoad.test.js
  */
 
 'use strict';
