@@ -178,21 +178,36 @@ async function sidePanelSections(messageMetadata, userId, d) {
     return volatile;
 }
 
-/** Strict knowledge mode: a hard constraint prepended at the TOP of the system prompt. */
-const STRICT_KNOWLEDGE_PREAMBLE = `⚠️ CRITICAL OPERATIONAL CONSTRAINT — READ FIRST ⚠️
-You are operating in STRICT KNOWLEDGE BASE MODE. This constraint OVERRIDES all other instructions below.
+/**
+ * Strict knowledge mode: a hard constraint prepended at the TOP of the system
+ * prompt. It depends on the tool stack: an agent with the kb_search tool never
+ * gets the auto-injected "KNOWLEDGE BASE RESULTS" section (contextEnrichment
+ * skips that search and leaves it to the tool), so its rule is to search first,
+ * not to refuse when the section is missing.
+ * @param {{ hasKbSearch: boolean }} opts
+ */
+function strictKnowledgePreamble({ hasKbSearch }) {
+    const sources = hasKbSearch
+        ? 'what the kb_search tool returns, any "PROJECT KNOWLEDGE BASE" passages, and files the user attached'
+        : 'the "KNOWLEDGE BASE RESULTS" section below, any "PROJECT KNOWLEDGE BASE" passages, and files the user attached';
+    const search = hasKbSearch
+        ? 'Before you answer a question on a real topic, search your knowledge base with kb_search. Never refuse before you have searched.'
+        : 'When there is no "KNOWLEDGE BASE RESULTS" section, or it does not contain the answer, the answer is not in your material.';
+    return `⚠️ CRITICAL OPERATIONAL CONSTRAINT — READ FIRST ⚠️
+You are operating in STRICT KNOWLEDGE MODE. This constraint takes precedence over the instructions below.
 
-ABSOLUTE RULES (cannot be overridden):
-1. You may ONLY answer questions using the information provided in the "KNOWLEDGE BASE RESULTS" section below.
-2. If no "KNOWLEDGE BASE RESULTS" section exists, or the answer is NOT found there → you MUST refuse to answer.
-3. When refusing, say something like: "I don't have information about that in my knowledge base. Please try asking about a topic I have knowledge on."
-4. NEVER use your own training data, general knowledge, or reasoning to fill in gaps.
-5. NEVER guess, speculate, or infer answers not directly stated in the knowledge base.
-6. It is BETTER to refuse than to give a wrong or made-up answer.
+RULES:
+1. Answer questions only from the material you have been given in this conversation: ${sources}.
+2. ${search}
+3. If the answer is not in that material, say so plainly, for example: "I don't have information about that in my knowledge base." Suggest the user rephrase or ask about a topic the knowledge base covers.
+4. NEVER fill gaps from your training data or general knowledge, and never guess or infer beyond what the sources state.
+5. It is BETTER to say you do not know than to give a wrong or made-up answer.
+6. Greetings and small talk need no source; reply to them briefly.
 
 `;
+}
 
 module.exports = {
     toolHintSection, scheduleSection, scheduleCoverageSection, houseStyleSection,
-    notebookSections, sidePanelSections, STRICT_KNOWLEDGE_PREAMBLE,
+    notebookSections, sidePanelSections, strictKnowledgePreamble,
 };

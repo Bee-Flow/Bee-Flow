@@ -382,10 +382,10 @@ function renderedPromptFor(persona, opts = {}) {
  * is a card saying one thing while Studio says another about the same agent.
  *
  * What that function narrows to, and why it matters here: `config.knowledge_base_ids`
- * ONLY — not datatable grants and not the camelCase spelling. `knowledgeSearch.js`
- * builds the "KNOWLEDGE BASE RESULTS" section from that one key, so those two
- * shapes give an agent zero searched bases, and `strictKnowledge` on an agent
- * with no such section is an order to refuse EVERYTHING (see below). An
+ * ONLY — not datatable grants and not the camelCase spelling. The kb_search
+ * tool and the "KNOWLEDGE BASE RESULTS" section both search that one key, so
+ * those two shapes give an agent zero searched bases, and `strictKnowledge` on
+ * an agent with nothing to search is an order to refuse EVERYTHING (see below). An
  * unreadable config counts as ABSENT, which is the honest reading for this one
  * question: the flag it guards is a behaviour, never a permission, so a config
  * we could not read must not be the thing that silently switches an agent to
@@ -408,13 +408,13 @@ function renderedPromptFor(persona, opts = {}) {
  *             THE KNOWLEDGE CHECK IS NOT A DETAIL. `strictKnowledge` is not a
  *             gentler version of the honest prompt line — `contextBuilder`
  *             turns it into a CRITICAL OPERATIONAL CONSTRAINT that overrides
- *             every other instruction and orders a refusal whenever there is no
- *             "KNOWLEDGE BASE RESULTS" section. On an agent with nothing linked
- *             there never is one, so the flag would not make it honest, it
+ *             every other instruction and allows answers only from the
+ *             knowledge base. On an agent with nothing linked there is nothing
+ *             to answer from, so the flag would not make it honest, it
  *             would make it answer nothing at all — and the wizard creates
  *             exactly that agent: fields, `honest`, no knowledge base yet.
- *             `knowledgeSearch.js` builds that section from
- *             `config.knowledge_base_ids` and nothing else, which is why a
+ *             The kb_search tool and the "KNOWLEDGE BASE RESULTS" section
+ *             search `config.knowledge_base_ids` and nothing else, which is why a
  *             DATATABLE grant does not count as knowledge here even though it
  *             is a real source elsewhere: switching the flag on for a
  *             table-only agent would make it refuse questions its own table

@@ -155,10 +155,10 @@ function groundingOf(config) {
  *
  * THE KB AXIS ALONE, and that is deliberately narrower than `groundingVerdict`. The flag that
  * hangs on this is `strictKnowledge`, and `contextBuilder.js` turns it into a CRITICAL
- * OPERATIONAL CONSTRAINT that overrules every other instruction as soon as there is no
- * "KNOWLEDGE BASE RESULTS" section. That section is built by `knowledgeSearch.js` exclusively
- * from `config.knowledge_base_ids`: a table grant yields none of it, however real that source
- * is otherwise. If a table agent counted here, the honesty setting would set it to refuse —
+ * OPERATIONAL CONSTRAINT that overrules every other instruction and allows answers only from
+ * the knowledge base (the kb_search tool, or the "KNOWLEDGE BASE RESULTS" section when that
+ * tool is absent). Both search `config.knowledge_base_ids` and nothing else: a table grant
+ * yields none of it, however real that source is otherwise. If a table agent counted here, the honesty setting would set it to refuse —
  * also for questions about the table it has just been given.
  *
  * `null` (unreadable) counts here as ABSENT, and that is the honest reading for this one

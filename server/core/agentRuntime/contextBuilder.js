@@ -6,7 +6,7 @@ const log = require('../../telemetry/log');
 const { noteStaticSkills } = require('../cowork/runActivity.mts');
 const {
     toolHintSection, scheduleSection, scheduleCoverageSection, houseStyleSection,
-    notebookSections, sidePanelSections, STRICT_KNOWLEDGE_PREAMBLE,
+    notebookSections, sidePanelSections, strictKnowledgePreamble,
 } = require('./contextSections');
 const { buildToolHint } = require('../integrations/integrationTools');
 
@@ -97,7 +97,10 @@ async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memory
 
     systemPrompt += await injectSkills({ agent, tools, userId, messageMetadata, forceDynamicSkills });
 
-    if (isStrictKnowledge) systemPrompt = STRICT_KNOWLEDGE_PREAMBLE + systemPrompt;
+    if (isStrictKnowledge) {
+        const hasKbSearch = tools.some(t => t.function?.name === 'kb_search');
+        systemPrompt = strictKnowledgePreamble({ hasKbSearch }) + systemPrompt;
+    }
 
     return { stable: systemPrompt, volatile: volatilePrompt };
 }

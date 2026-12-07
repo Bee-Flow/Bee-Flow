@@ -105,6 +105,20 @@ test('strict-knowledge mode still prepends its constraint to the cached half', a
     assert.match(stable, /^⚠️ CRITICAL OPERATIONAL CONSTRAINT/);
 });
 
+test('strict-knowledge mode with kb_search: search first, never refuse because the auto-injected section is missing', async () => {
+    // With kb_search in the stack the "KNOWLEDGE BASE RESULTS" section is never
+    // built (contextEnrichment skips the auto-search), so the rule may not hang on it.
+    const kbSearch = { type: 'function', function: { name: 'kb_search', description: 'search', parameters: {} } };
+    const { stable } = await build({ isStrictKnowledge: true, tools: [kbSearch] });
+    const preamble = stable.slice(0, stable.indexOf('You are Bee Flow'));
+    assert.match(preamble, /kb_search/);
+    assert.match(preamble, /Never refuse before you have searched/);
+    assert.ok(!/If no "KNOWLEDGE BASE RESULTS" section exists/.test(preamble), 'no refusal on a section this agent never gets');
+
+    const { stable: withoutTool } = await build({ isStrictKnowledge: true });
+    assert.ok(!withoutTool.slice(0, withoutTool.indexOf('You are Bee Flow')).includes('kb_search'), 'no tool named that the agent lacks');
+});
+
 test('agent chat carries the reply-language rule in the cached half, whatever the agent prompt says (BFSF-387)', async () => {
     const { stable } = await build({ memoryContext: '[MEMORY]\n- language: Dutch' });
     assert.match(stable, /## Reply language/);
