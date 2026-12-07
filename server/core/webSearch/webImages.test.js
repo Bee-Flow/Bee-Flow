@@ -193,6 +193,27 @@ test('the collector: settle(by) stops waiting before the deadline, for a search 
     assert.ok(Date.now() - started < 1000, 'does not wait for the deadline');
 });
 
+test('the collector: the focal point travels in the address the model reads, so a card crops around the subject', async () => {
+    const focusAt = async () => ({ width: 640, height: 480, focus: { x: 81.4, y: 19.6 } });
+    const c = createImageCollector({ owner: { userId: 'u1' }, max: 2, deadline: Date.now() + 5000, deps: { fetchImpl: respond(PNG_HEAD).fetchImpl, storage: fakeStorage(), measure: focusAt } });
+    c.add('hit', ['https://img.test/a.png']);
+    const one = (await c.settle()).get('hit');
+    assert.match(one.url, /^\/api\/storage\/file\/users\/u1\/images\/web-[0-9a-f]+\.png#focus=81,20$/);
+    assert.deepEqual(one.focus, { x: 81.4, y: 19.6 });
+    assert.ok(imageLine(one).startsWith(`Image: ${one.url} (`));
+});
+
+test('the real measure finds the subject of a picture whose subject is off-centre', async () => {
+    const subject = await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 255, g: 40, b: 0 } } }).png().toBuffer();
+    const jpeg = await sharp({ create: { width: 600, height: 300, channels: 3, background: { r: 120, g: 120, b: 120 } } })
+        .composite([{ input: subject, left: 500, top: 20 }]).jpeg().toBuffer();
+    const c = createImageCollector({ owner: { userId: 'u1' }, max: 1, deadline: Date.now() + 5000, deps: { fetchImpl: respond(jpeg).fetchImpl, storage: fakeStorage() } });
+    c.add('a', ['https://img.test/a.jpg']);
+    const kept = (await c.settle()).get('a');
+    assert.ok(kept.focus && kept.focus.x > 80 && kept.focus.y < 30, JSON.stringify(kept.focus));
+    assert.match(kept.url, /#focus=\d+,\d+$/);
+});
+
 test('WEB_SEARCH_IMAGE_BUDGET_MS: the pictures of a web search get their own short budget', () => {
     assert.equal(webSearchImageBudgetMs(), 2500);
     process.env.WEB_SEARCH_IMAGE_BUDGET_MS = '0';

@@ -210,6 +210,20 @@ async function storeImage(image, owner) {
 }
 
 /**
+ * The stored image's address as the model reads it: with its focal point in the fragment (`#focus=x,y`), so a card
+ * that crops the image keeps its subject in view. The address shown and stored with the message stays plain.
+ * @param {string | null} imageUrl
+ * @param {string} imageBase64
+ * @returns {Promise<string | null>}
+ */
+async function withFocalPoint(imageUrl, imageBase64) {
+    if (!imageUrl || !imageUrl.startsWith('/api/storage/file/')) return imageUrl;
+    const { focalPointOf } = require('../media/focalPoint.mts');
+    const { withImageFocus } = require('../../shared/a2ui/imageFrame.mjs');
+    return withImageFocus(imageUrl, await focalPointOf(Buffer.from(imageBase64, 'base64')));
+}
+
+/**
  * @param {string} key @param {string | null} mimeType
  * @param {{ userId: string | null, orgId: string | null, conversationId: string | null }} owner
  * @returns {Promise<string | null>}
@@ -269,7 +283,7 @@ async function executeImageGenTool(args, send, req, caller = null) {
         const last = i === result.images.length - 1;
         const filename = imageFilename(result.images.length === 1 ? stem : `${stem.slice(0, 66)}-${i + 1}`, image.mimeType, 'generated-image');
         const saved = await storeImage(image, { ...owner, filename });
-        stored.push({ filename, ...saved });
+        stored.push({ filename, ...saved, imageUrl: await withFocalPoint(saved.imageUrl, image.imageBase64) });
         send('image', {
             data: image.imageBase64, mimeType: image.mimeType, filename,
             ...(saved.imageUrl ? { url: saved.imageUrl } : {}),

@@ -26,11 +26,16 @@
  *     users/<id>/images/), so /api/storage/file/... serves it to its owner
  *     only. The name is the content hash: the same picture found twice is one
  *     file. Without object storage nothing is kept.
+ *   - Its focal point (where the subject is, ../media/focalPoint.mts) is
+ *     computed once from the bytes in hand and carried in the address the
+ *     model reads (`#focus=x,y`), so a card that crops it keeps the subject.
  *   - Log lines name hosts, never addresses.
  */
 
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import { withImageFocus } from '../../shared/a2ui/imageFrame.mjs';
+import { focalPointOf, type FocalPoint } from '../media/focalPoint.mts';
 import { envInt } from '../../utils/envNumber.mts';
 import { rasterFormat } from '../../utils/rasterFormat.mts';
 import { httpsImageUrl, imageHost } from './imageUrl.mts';
@@ -236,21 +241,27 @@ export async function storeWebImage(bytes: Buffer, format: WebImageFormat, userI
     return storage.buildProxyUrl(key);
 }
 
-export type Measure = (bytes: Buffer) => Promise<{ width: number; height: number } | null>;
+export type Measure = (bytes: Buffer) => Promise<{ width: number; height: number; focus?: FocalPoint | null } | null>;
 
-/** Width and height from the picture's header (sharp reads no pixels for this); null when unknown. */
-async function measureImage(bytes: Buffer): Promise<{ width: number; height: number } | null> {
+/**
+ * Width and height from the picture's header (sharp reads no pixels for this), and where its subject is
+ * (../media/focalPoint.mts); null when unknown.
+ */
+async function measureImage(bytes: Buffer): Promise<{ width: number; height: number; focus: FocalPoint | null } | null> {
     try {
         const sharp = nodeRequire('sharp') as (b: Buffer) => { metadata: () => Promise<{ width?: number; height?: number }> };
         const meta = await sharp(bytes).metadata();
-        return meta.width && meta.height ? { width: meta.width, height: meta.height } : null;
+        return meta.width && meta.height ? { width: meta.width, height: meta.height, focus: await focalPointOf(bytes) } : null;
     } catch (err) {
         return fallback('core/webSearch/webImages:measure', err, null);
     }
 }
 
 export interface StoredImage {
-    /** The own-origin address of the member's copy. */
+    /**
+     * The own-origin address of the member's copy, with its focal point in the fragment (`#focus=x,y`) when the
+     * subject is off-centre: a card that crops it keeps the subject in view.
+     */
     url: string;
     /** Where it was found, for the caption. */
     host: string;
@@ -258,6 +269,8 @@ export interface StoredImage {
     mimeType: string;
     width: number | null;
     height: number | null;
+    /** Where the subject is, in percent; null when unknown. */
+    focus: FocalPoint | null;
 }
 
 export interface CollectorDeps {
@@ -306,9 +319,10 @@ export function createImageCollector({ owner, max, deadline, deps = {} }: {
             }
             const stored = await storeWebImage(got.bytes, got.format, userId, storage);
             const size = await measure(got.bytes);
+            const focus = size?.focus ?? null;
             kept.set(key, {
-                url: stored, host: imageHost(url), bytes: got.bytes.length, mimeType: got.mimeType,
-                width: size?.width ?? null, height: size?.height ?? null,
+                url: withImageFocus(stored, focus), host: imageHost(url), bytes: got.bytes.length, mimeType: got.mimeType,
+                width: size?.width ?? null, height: size?.height ?? null, focus,
             });
             return;
         }
