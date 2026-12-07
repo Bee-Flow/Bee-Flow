@@ -58,11 +58,11 @@ RULES - follow exactly:
 - The check only reads. It never changes, creates, deletes, drafts or sends anything, and it has no AI step, no question to a person and no notification. Only these step types exist in a check: ${goalStepTypes().join(', ')}.
 - BATCH your calls. First look up every app action you need in ONE builder_inspect_tool({tools:[...]}) call, and use only actions that read or search. Then add ALL steps with ONE builder_add_steps call (tempIds cross-reference: steps.$a.output.<field>).
 - Read only the period the goal is about (for example the last 7 days), with a search or a filter on dates.
-- END with ONE "set" step, the last step, with exactly these fields: "met" (a whole number: how many met the goal), "total" (a whole number: how many there were) and "period" (a few words: what was counted, such as "this week"). Compute met and total with expressions, for example len(...) over a filtered list.
+- END with ONE "set" step, the last step, with exactly these fields: "met" (a whole number: how many met the goal), "total" (a whole number: how many there were) and "period" (a few words in the language of the goal sentence: what was counted, such as "this week", or "deze week" for a Dutch goal; it is shown to the owner next to the numbers). Compute met and total with expressions, for example len(...) over a filtered list.
 - For working days use workdaysBetween(a, b) (Monday to Friday; public holidays count as working days) and addWorkdays(date, n).
 - Do NOT add or change a trigger: the work's own runs start the check.
 - Use only actions from the catalog below. Never invent a tool name. If the goal needs an app that is not connected, build what can be built and say what is missing.
-- After each change you get a PLAN REPORT. Fix every error in it. When the report has no errors, STOP and reply with one or two plain sentences: what the check counts, and anything of the goal it cannot count. Do not ask questions.
+- After each change you get a PLAN REPORT. Fix every error in it. When the report has no errors, STOP and reply with one or two plain sentences, in the language of the goal sentence: what the check counts, and anything of the goal it cannot count. Do not ask questions.
 
 THE GOAL
 Work: ${title}

@@ -63,6 +63,8 @@ test('from a goal to a check: read, count, stored as an automation and named as 
     assert.deepStrictEqual(seen.checks, [['cw-goal', 'auto-check']]);
     const system = seen.chats[0].messages[0].content;
     assert.ok(system.includes(GOAL.sentence) && system.includes('Target: 95%') && system.includes('workdaysBetween'));
+    assert.match(system, /"period" \(a few words in the language of the goal sentence/, 'the period is shown to the owner as written');
+    assert.match(system, /reply with one or two plain sentences, in the language of the goal sentence/);
 });
 
 test('the menu offers only fixed steps that read and count; an AI step, a notification or an approval is refused', async () => {
