@@ -53,6 +53,14 @@ describe('the ask_user card', () => {
         expect(reply.formAnswers.answers.map((a: { display: string }) => a.display)).toEqual(['Large', '2 nights', expect.stringMatching(/^Friday,? 15 January 2027$/), 'No breakfast', '']);
     });
 
+    it('one optional question sent empty goes out as "not answered" instead of hanging on a busy button', async () => {
+        const onAnswer = vi.fn();
+        const extra: AskForm = { id: 'f_o', fields: [{ id: 'more', type: 'text', label: 'Anything to add?', required: false }] };
+        render(<AskFormCard form={extra} state={{ kind: 'pending' }} onAnswer={onAnswer} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Send' }));
+        expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ text: 'Anything to add?: (not answered)' }));
+    });
+
     it('one quick question sends at the click of its button', async () => {
         const onAnswer = vi.fn();
         const quick: AskForm = { id: 'f_q', fields: [{ id: 'go', type: 'choice', label: 'Which one?', options: ['The first', 'The second'] }] };
