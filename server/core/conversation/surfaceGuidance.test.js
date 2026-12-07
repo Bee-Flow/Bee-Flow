@@ -22,7 +22,8 @@ test('the full block is short and leaves the choice to the model: a card, unaske
     assert.ok(SURFACE_GUIDANCE.length <= 2050, `the block is ${SURFACE_GUIDANCE.length} characters`);
     assert.ok(SURFACE_GUIDANCE.startsWith('\n\n## Cards, charts and forms\n'));
     assert.match(SURFACE_GUIDANCE, /Use your own judgement, unasked: show a card instead of text whenever it makes the answer easier to scan, compare, act on or look at, however short the question/);
-    assert.match(SURFACE_GUIDANCE, /In doubt between a card and a list in text: the card/);
+    assert.match(SURFACE_GUIDANCE, /In doubt between a card and a text list of headlines, results or products: the card/);
+    assert.doesNotMatch(SURFACE_GUIDANCE, /a list in text: the card/, 'the tie-breaker is about items, not about every list');
     assert.doesNotMatch(SURFACE_GUIDANCE, /Everything else is text|in this order|\n\d\. /, 'no decision order that ends in text');
     assert.match(SURFACE_GUIDANCE, /ask_user, once, with everything you need/);
     assert.match(SURFACE_GUIDANCE, /An optional next step is a button on a card or one plain sentence, never ask_user/);
@@ -45,8 +46,8 @@ test('the block says what fits which card: headlines and results with their sour
     for (const [name, example] of Object.entries(fits)) assert.match(SURFACE_GUIDANCE, example, name);
 });
 
-test('text keeps what is prose: an explanation, advice, the summary of a text, a draft, code, one fact, what the user will copy', () => {
-    assert.match(SURFACE_GUIDANCE, /Text is for prose: explanations, advice, the summary of a text, drafts, letters, code, one fact \(a date, a yes or no, one number\), anything the user will copy/);
+test('text keeps what is prose: an explanation, steps, arguments, advice, the summary of a text, a draft, code, one fact, what the user will copy', () => {
+    assert.match(SURFACE_GUIDANCE, /Text is for prose: explanations, steps, arguments, advice, the summary of a text, drafts, letters, code, one fact \(a date, a yes or no, one number\), what the user will copy/);
     assert.doesNotMatch(SURFACE_GUIDANCE, /, summaries,/, 'a round-up of headlines is not "a summary" that has to be text');
     assert.doesNotMatch(SURFACE_GUIDANCE, /anything of a few lines/, 'a short answer is not text by its length alone');
 });
@@ -60,7 +61,7 @@ test('every tool the block names exists', () => {
 
 test('a card shows only data that was given, and the sources that do not fit stay in the text', () => {
     assert.match(SURFACE_GUIDANCE, /only data from a tool result, a file or the user's message, never figures from memory/);
-    assert.match(SURFACE_GUIDANCE, /sources go in the card \(an item's url, the card's sources\), and those that do not fit stay as links in the text/);
+    assert.match(SURFACE_GUIDANCE, /sources go in the card \(an item's url, the card's sources\), the rest as text links/);
     assert.match(SURFACE_GUIDANCE, /Never write the JSON or Express of an interface in your answer/);
 });
 
@@ -94,7 +95,7 @@ test('surface tools without ask_user: the rules for cards, and no ask_user in th
 test('the block names only the tools that are offered', () => {
     const small = surfaceGuidanceFor([ASK_FORM_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed));
     assert.doesNotMatch(small, /show_ui/, 'a small model gets the widgets without show_ui');
-    assert.match(small, /pictures \(show_gallery\)\. Add one or two sentences with the conclusion/);
+    assert.match(small, /pictures \(show_gallery\)\. Add a sentence or two with the conclusion/);
     assert.match(small, /show_chart for bar/);
 
     const two = surfaceGuidanceFor(['show_list', 'show_forecast'].map(toolNamed));

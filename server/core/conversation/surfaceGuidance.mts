@@ -44,12 +44,12 @@ const ASK_RULE = (nextStep: string): string => [
 const FREEDOM_RULE = (names: ReadonlySet<string>): string => [
     'Use your own judgement, unasked: show a card instead of text whenever it makes the answer easier to scan, compare, act on or look at, however short the question.',
     `What fits: ${FITS.filter(([tool]) => names.has(tool)).map(([tool, what]) => `${what} (${tool})`).join(', ')}.`,
-    'Add one or two sentences with the conclusion. In doubt between a card and a list in text: the card.',
+    'Add a sentence or two with the conclusion. In doubt between a card and a text list of headlines, results or products: the card.',
 ].join(' ');
 
-const TEXT_RULE = 'Text is for prose: explanations, advice, the summary of a text, drafts, letters, code, one fact (a date, a yes or no, one number), anything the user will copy. A small table inside a longer text stays a markdown table.';
+const TEXT_RULE = 'Text is for prose: explanations, steps, arguments, advice, the summary of a text, drafts, letters, code, one fact (a date, a yes or no, one number), what the user will copy. A small table inside a longer text stays markdown.';
 
-const CARD_RULES = 'A card shows only data from a tool result, a file or the user\'s message, never figures from memory. Do not repeat a card in text; sources go in the card (an item\'s url, the card\'s sources), and those that do not fit stay as links in the text. Never write the JSON or Express of an interface in your answer: when a show_* call fails, fix it once, else answer in text.';
+const CARD_RULES = 'A card shows only data from a tool result, a file or the user\'s message, never figures from memory. Do not repeat a card in text; sources go in the card (an item\'s url, the card\'s sources), the rest as text links. Never write the JSON or Express of an interface in your answer: when a show_* call fails, fix it once, else answer in text.';
 
 const CHART_RULE = 'Charts: show_chart for bar, line, area, pie and donut; a vega-lite block only for other chart types; mermaid for structure and flow, not for numbers.';
 
