@@ -117,6 +117,7 @@ async function assembleTurnPrompt({
         draftWrap._documents = documentRows;
     } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt#2', err); /* prompt renders the empty-state line; the gate stays permissive */ }
 
+    /** @type {'core'|'full'} */
     const toolset = profile.toolset === 'core' ? 'core' : 'full';
     const sys = buildSystemPrompt({
         toolset,
