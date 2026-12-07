@@ -24,6 +24,8 @@ test('inside a Cowork run it records the request on the run context and answers 
     const res = await executeReviewTool(REVIEW_TOOL_NAME, { reason: 'Price is not in the price list', question: 'Which discount applies?', summary: 'Drafted nothing yet.' }, { coworkRun });
     assert.deepStrictEqual(coworkRun.review, { reason: 'Price is not in the price list', question: 'Which discount applies?', summary: 'Drafted nothing yet.' });
     assert.strictEqual(res.ok, true);
+    assert.doesNotMatch(res.message, /To review/, 'the place has another name per client and language: the model names none');
+    assert.match(res.message, /sees it in Cowork, on this task/);
 });
 
 test('outside a Cowork run it refuses and records nothing', async () => {
