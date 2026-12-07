@@ -58,9 +58,9 @@ export const RETIRED_NOTE = `To stay within ${A2UI_LIMITS.surfacesPerConversatio
 
 const DESCRIPTION = [
     'Show the user a small interface built from a fixed catalogue of components (A2UI v1.0) and drawn by the chat.',
-    'Use it only when the answer is data to scan or act on AND no show_* widget fits: a compact dashboard that mixes',
-    'figures and a list, a card with its own layout, a result with inputs next to the data. Not for explanations,',
-    'advice, code, documents or short answers, and not for a plain form: questions go through ask_user. When the user',
+    'Use it whenever the answer has structure the user will scan or act on and no show_* widget fits: a compact',
+    'dashboard that mixes figures and a list, a card with its own layout, a result with inputs next to the data.',
+    'Explanations, advice, code and documents stay text, and a plain form goes through ask_user. When the user',
     'asks to change a surface you showed (a filter, a correction, another day), update that surface; a new question',
     'gets a new one. Add a button for an obvious next step only when it helps. The sources go at the end of the',
     'surface as a small link (Icon link and a borderless Button with openUrl), not as a list in the text.',

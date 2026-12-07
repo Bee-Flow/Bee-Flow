@@ -224,9 +224,9 @@ test('an MCP result is ignored when the turn offers no surfaces, has no A2UI, or
 
 test('the description keeps show_ui for data no widget fits, and sends plain forms to ask_user', () => {
     const description = showUiToolDef().function.description.replace(/\s+/g, ' ');
-    assert.match(description, /only when the answer is data to scan or act on AND no show_\* widget fits/);
-    assert.match(description, /not for a plain form: questions go through ask_user/);
-    assert.match(description, /Not for explanations, advice, code, documents or short answers/);
+    assert.match(description, /a plain form goes through ask_user/);
+    assert.match(description, /Use it whenever the answer has structure the user will scan or act on and no show_\* widget fits/);
+    assert.doesNotMatch(description, /Use it only when|short answers/, 'a short answer can be a card');
     assert.doesNotMatch(description, /on your own initiative|weather forecast \(|Prefer ask_user for one or two/);
     assert.match(description, /sentence case \(never in capitals\)/);
 });

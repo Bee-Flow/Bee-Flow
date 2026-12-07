@@ -63,7 +63,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_table', surface: 'table', build: tableWidget,
-        description: 'Show rows of data as a table card with numbers and dates in the reader\'s locale. Use when the table is the answer: four or more rows, or columns of amounts, dates or percentages the user will scan. Not for two to four options the user is choosing between (show_comparison), not for a small table that supports an explanation (a markdown table in your text), not for more than 100 rows (make a spreadsheet). One array per row, values in the order of the columns.',
+        description: 'Show rows of data as a table card with numbers and dates in the reader\'s locale. Use when rows with the same fields are the answer: amounts, dates, percentages or results the user will scan. Two to four options the user is choosing between read better as show_comparison; a small table inside an explanation stays a markdown table in your text; more than 100 rows is a spreadsheet. One array per row, values in the order of the columns.',
         properties: {
             title: S, caption: text('a note under the table, or null', true),
             columns: arrayOf(strict({ key: text('short unique key'), label: S, align: text('start or end'), format: text('text, number, currency, date or percent (percent values as a fraction: 0.25 = 25%)') }), 12),
@@ -73,7 +73,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_chart', surface: 'chart', build: chartWidget,
-        description: 'Show numbers as a bar, line, area, pie or donut chart. Use when the point is a trend, a ranking or parts of a whole and there are at least three data points. Not for one or two numbers (show_stats or a sentence), and not when the exact values matter more than the shape (show_table). One label per point, one or more series with one value per label.',
+        description: 'Show numbers as a bar, line, area, pie or donut chart. Use when the point is a trend, a ranking or parts of a whole, with three or more data points. One or two numbers are show_stats or a sentence; when the exact values matter more than the shape, show_table. One label per point, one or more series with one value per label.',
         properties: {
             title: S, kind: text('bar, line, area, pie or donut'), labels: arrayOf(S, 120),
             series: arrayOf(strict({ name: S, values: arrayOf({ type: 'number' }, 120) }), 8),
@@ -82,7 +82,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_stats', surface: 'stats', build: statsWidget,
-        description: 'Show two to eight headline figures at a glance, each with an optional unit and change. Use for a status or summary in numbers. Not for a single number (say it in a sentence) and not for a series over time (show_chart).',
+        description: 'Show two to eight headline figures at a glance, each with an optional unit and change. Use for a status or summary in numbers. A single number is a sentence; a series over time is show_chart.',
         properties: {
             title: S,
             stats: arrayOf(strict({ label: S, value: S, unit: SN, delta: text('change, e.g. "+4,2%"', true), trend: text('up, down, flat or null', true) }), 8),
@@ -90,7 +90,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_record', surface: 'record', build: recordWidget,
-        description: 'Show one thing as a card: a person, company, product, place or contact with several facts, labels and links. Use when the user asks about that one thing and you have four or more facts. Not for several things (show_list or show_comparison) and not for one or two facts (a sentence).',
+        description: 'Show one thing as a card: a person, company, product, place or contact with its facts, labels and links. Use when the answer is about that one thing and you have a few facts about it. Several things are show_list or show_comparison.',
         properties: {
             title: S, subtitle: SN, imageUrl: text('https URL or /api/... path exactly as given, or null', true),
             badges: arrayOf(S, 6, 'short labels'), fields: arrayOf(strict({ label: S, value: S }), 20),
@@ -99,15 +99,15 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_list', surface: 'list', build: listWidget,
-        description: 'Show three or more items of the same kind the user will browse or pick from (search results, products, places, files), each with a title and optional details, picture and badge. Not for steps, arguments or points of an explanation (a markdown list), and not when the items are weighed on the same criteria (show_comparison).',
+        description: 'Show items of the same kind as a list card: news headlines, search results, products, places, files, tasks. Use whenever the answer is three or more such items the user will scan, browse or pick from; give each item the `url` of the page it comes from, so every headline or result keeps its source. Steps, arguments and the points of an explanation stay a markdown list; items weighed on the same criteria are show_comparison.',
         properties: {
             title: S,
-            items: arrayOf(strict({ title: S, subtitle: SN, meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN }), 15),
+            items: arrayOf(strict({ title: S, subtitle: SN, meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN, url: text('https URL of the page the item comes from, exactly as given, or null', true) }), 15),
         },
     },
     {
         name: 'show_comparison', surface: 'comparison', build: comparisonWidget,
-        description: 'Compare two to four options side by side when the user is choosing: criteria as rows (one value per option, in the order of the options) and an optional recommendation. More than four options: show_table. Differences that need explaining rather than listing: text.',
+        description: 'Compare two to four options side by side. Use when the user is choosing or weighing them: criteria as rows (one value per option, in the order of the options) and an optional recommendation. More than four options: show_table. Differences that need explaining rather than listing: text.',
         properties: {
             title: S,
             options: arrayOf(strict({ name: S, imageUrl: text('https URL or /api/... path exactly as given, or null', true), subtitle: SN, highlights: arrayOf(S, 5) }), 4),
@@ -117,7 +117,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_timeline', surface: 'timeline', build: timelineWidget,
-        description: 'Show four or more dated or timed events in order: an itinerary, a schedule, an agenda, a history. Not for how-to steps (a numbered list in your text).',
+        description: 'Show dated or timed events in order: an itinerary, a schedule, an agenda, a history. Use when there are three or more. How-to steps stay a numbered list in your text.',
         properties: { title: S, events: arrayOf(strict({ time: S, title: S, detail: SN, icon: text('an icon name or null', true) }), 30) },
     },
     {
