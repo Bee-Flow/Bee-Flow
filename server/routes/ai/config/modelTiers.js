@@ -376,7 +376,8 @@ function normalizeCustomTier(t) {
         // Optional EU-hosted override used when the org's Privacy Shield forces EU mode.
         // Empty string → no override; falls back to the global modelId.
         euModelId: typeof t.euModelId === 'string' ? t.euModelId : '',
-        maxTokens: Number.isFinite(t.maxTokens) ? t.maxTokens : 16384,
+        // 0 is the model's maximum; 32768 matches the editor's default for a new custom tier.
+        maxTokens: Number.isFinite(t.maxTokens) && Number(t.maxTokens) >= 0 ? t.maxTokens : 32768,
         temperature: Number.isFinite(t.temperature) ? t.temperature : 0.7,
         reasoningEffort: typeof t.reasoningEffort === 'string' ? t.reasoningEffort : undefined,
         reasoningSummary: !!t.reasoningSummary,

@@ -36,7 +36,7 @@ const MOCKS = {
         // The real one answers true whatever the id — which is the bug the route works around.
         deleteProvider: async (id) => { touched.push({ what: 'deleteProvider', args: [id] }); return true; },
         setDefaultProvider: async () => true,
-        getModelsForProvider: async (id, force) => { fx.modelCalls.push([id, force]); return []; },
+        getModelsForProvider: async (id, force) => { fx.modelCalls.push([id, force]); return fx.models || []; },
         invalidateModelCache: () => {},
     },
     '../../auth/permissions': { requireAuth: (req, res, next) => next() },
@@ -211,6 +211,19 @@ test('?refresh=true forces the refresh', async () => {
     const res = await dispatch({ method: 'GET', url: '/providers/p1/models', query: { refresh: 'true' } });
     assert.strictEqual(res.statusCode, 200);
     assert.deepStrictEqual(fx.modelCalls, [['p1', true]]);
+});
+
+test('the model list carries each model\'s output ceiling where a catalog knows it', async () => {
+    fx.models = [{ id: 'claude-haiku-4-5' }, { id: 'served-elsewhere', maxOutput: 8192 }, { id: 'unknown-local' }];
+    try {
+        const res = await dispatch({ method: 'GET', url: '/providers/p1/models' });
+        assert.strictEqual(res.statusCode, 200);
+        assert.deepStrictEqual(res.body.models.map((/** @type {any} */ m) => [m.id, m.maxOutput]), [
+            ['claude-haiku-4-5', 64000], ['served-elsewhere', 8192], ['unknown-local', null],
+        ]);
+    } finally {
+        fx.models = undefined;
+    }
 });
 
 test('GET /providers reports the default provider (getProviders calls it defaultProviderId)', async () => {

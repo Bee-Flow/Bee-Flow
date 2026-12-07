@@ -7,6 +7,7 @@ import { TextField } from '@/ui/fields';
 import { IconButton } from '@/ui/IconButton';
 import { cx, TEXT_XS } from '@/ui/cx';
 import CustomTierSettings from './CustomTierSettings';
+import { modelMaxOutput } from './MaxTokensField';
 import type { ModelPickerSource } from './modelPicker.types';
 import type { CustomTier } from './tierTypes';
 import type { CustomTiersState } from './useCustomTiers';
@@ -79,6 +80,7 @@ export default function CustomTierCard({
                 <CustomTierSettings
                     tier={tier}
                     stampedEfforts={stampedEfforts}
+                    modelMax={modelMaxOutput(chatModels, tier.modelId)}
                     reasoningCapable={reasoningCapable}
                     updateCustomTier={updateCustomTier}
                     toggleCustomTaskType={toggleCustomTaskType}

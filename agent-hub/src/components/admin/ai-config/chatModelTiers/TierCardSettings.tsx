@@ -5,6 +5,7 @@ import { CLAUDE_RECOMMENDED, type TierDef, type TierDefaults } from './constants
 import { clampToEfforts, defaultTierEffort, getModelMeta, isClaudeAdaptiveOnly, isClaudeModel, isClaudeReasoning, isGpt5, isGpt5Pro, isGpt56Plus, openAIEffortOptions, stampedEffortOptions } from './modelMeta';
 import { recommendedModelId } from './claudeRecommendations';
 import TierThinkingFields from './TierThinkingFields';
+import MaxTokensField, { modelMaxOutput } from './MaxTokensField';
 import type { TierSettings, CatalogModel } from './tierTypes';
 import { getModelDisplayName } from '@/api/modelMeta';
 import SearchableModelSelect from '../../shared/SearchableModelSelect';
@@ -171,15 +172,12 @@ function DefaultsFields(props: TierCardSettingsProps & { defaults: TierDefaults 
     const adaptiveOnly = isClaudeAdaptiveOnly(modelId);
     return (
                     <>
-                        <Field label={t('admin_ai_config.tier_max_tokens', 'Max Tokens')} hint={t('admin_ai_config.tier_max_hint', 'Default: {n}. Thinking models need higher values.', { n: defaults.maxTokens.toLocaleString() })}>
-                            <TextField
-                                type="number"
-                                value={tierConfig.maxTokens !== undefined ? tierConfig.maxTokens : defaults.maxTokens}
-                                onChange={e => updateFn(tier.key, 'maxTokens', parseInt(e.target.value) || defaults.maxTokens)}
-                                min={256} max={131072} step={256}
-                                className="w-full"
-                            />
-                        </Field>
+                        <MaxTokensField
+                            value={tierConfig.maxTokens}
+                            defaultValue={defaults.maxTokens}
+                            modelMax={modelMaxOutput(chatModels, modelId)}
+                            onChange={n => updateFn(tier.key, 'maxTokens', n)}
+                        />
                         <Field
                             label={t('admin_ai_config.tier_temperature', 'Temperature')}
                             hint={adaptiveOnly

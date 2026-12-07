@@ -3,6 +3,7 @@
 import { CUSTOM_TIER_DEFAULTS, TASK_TYPES } from './constants';
 import { clampToEfforts, getModelMeta, isClaudeAdaptiveOnly, isClaudeReasoning, isGpt5, isGpt5Pro, openAIEffortOptions, stampedEffortOptions } from './modelMeta';
 import TierThinkingFields from './TierThinkingFields';
+import MaxTokensField from './MaxTokensField';
 import type { CustomTier } from './tierTypes';
 import type { CustomTiersState } from './useCustomTiers';
 import { FieldGrid, Field } from '@/components/shared/SettingsList';
@@ -14,6 +15,8 @@ import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 interface CustomTierSettingsProps {
     tier: CustomTier;
     stampedEfforts: string[] | null;
+    /** The selected model's output ceiling, when the server knows it. */
+    modelMax: number | null;
     reasoningCapable: (id: string) => boolean;
     updateCustomTier: CustomTiersState['updateCustomTier'];
     toggleCustomTaskType: CustomTiersState['toggleCustomTaskType'];
@@ -112,22 +115,19 @@ function TaskTypeChips({ tier, toggleCustomTaskType }: Pick<CustomTierSettingsPr
     );
 }
 
-export default function CustomTierSettings({ tier, stampedEfforts, reasoningCapable, updateCustomTier, toggleCustomTaskType }: CustomTierSettingsProps) {
+export default function CustomTierSettings({ tier, stampedEfforts, modelMax, reasoningCapable, updateCustomTier, toggleCustomTaskType }: CustomTierSettingsProps) {
     const { t } = useTranslation();
     const adaptiveOnly = isClaudeAdaptiveOnly(tier.modelId);
     return (
         <div className="flex flex-col gap-3">
             <TaskTypeChips tier={tier} toggleCustomTaskType={toggleCustomTaskType} />
             <FieldGrid>
-                <Field label={t('admin_ai_config.tier_max_tokens', 'Max Tokens')}>
-                    <TextField
-                        type="number"
-                        value={tier.maxTokens !== undefined ? tier.maxTokens : CUSTOM_TIER_DEFAULTS.maxTokens}
-                        onChange={e => updateCustomTier(tier.id, { maxTokens: parseInt(e.target.value) || CUSTOM_TIER_DEFAULTS.maxTokens })}
-                        min={256} max={131072} step={256}
-                        className="w-full"
-                    />
-                </Field>
+                <MaxTokensField
+                    value={tier.maxTokens}
+                    defaultValue={CUSTOM_TIER_DEFAULTS.maxTokens}
+                    modelMax={modelMax}
+                    onChange={n => updateCustomTier(tier.id, { maxTokens: n })}
+                />
                 <Field label={t('admin_ai_config.tier_temperature', 'Temperature')}>
                     <TextField
                         type="number"
