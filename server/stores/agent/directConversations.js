@@ -28,6 +28,7 @@ const log = require('../../telemetry/log');
 const { _restoreTokensInMessages, _displayTokenMap } = require('./tokenDisplay');
 const { searchConversationRows, byUpdatedDesc, DIRECT_SEARCH } = require('../lib/conversationSearch');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
+const { readRowsIfMirrored } = require('./mirroredRows.mts');
 // A shared thread appends what is new, every row with its author.
 const { appendNewMessages, writerOf } = require('./sharedThreadWrite.mts');
 
@@ -713,7 +714,7 @@ async function _readDirectMessages(row, encryptionKey = null, sharedCtx = null) 
 
     // Rows that already mirror the blob (a conversation last written in full before the switch to rows) are read
     // now, not from the next open on: the blob's messages carry no id, and a chat hangs an answer's cards on it.
-    const fromRows = await convMessages.readRowsIfMirrored(row.id, 'direct', messages, ctx)
+    const fromRows = await readRowsIfMirrored(row.id, 'direct', messages, ctx)
         .catch((/** @type {unknown} */ e) => fallback('stores/agent/directConversations:_readDirectMessages', e, null));
     if (fromRows) return fromRows;
 

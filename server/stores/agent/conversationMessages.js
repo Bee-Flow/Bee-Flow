@@ -338,49 +338,6 @@ async function migrateConversationIfNeeded(conversationId, type, messagesArray, 
 }
 
 /**
- * Do the stored rows say what the legacy blob says? Same length, and per position the same role and, where both are
- * text, the same text. Every full write before the switch to rows wrote both copies, so they normally do.
- * @param {ReadonlyArray<{ role?: unknown, content?: unknown }>} rows
- * @param {ReadonlyArray<{ role?: unknown, content?: unknown }>} blob
- */
-function rowsMirrorBlob(rows, blob) {
-    if (rows.length !== blob.length) return false;
-    return rows.every((r, i) => {
-        const b = blob[i];
-        if (!b || r.role !== b.role) return false;
-        return typeof r.content !== 'string' || typeof b.content !== 'string' || r.content === b.content;
-    });
-}
-
-/**
- * A conversation still read from its legacy blob whose rows already mirror it (last written in full before the
- * switch to rows): switch it now and return the rows, so this read already serves messages with an id. A chat draws
- * an answer's cards under the answer with that id; the blob's messages have none. Null when they do not mirror (no
- * rows yet, or a different conversation): the caller reads the blob, and the lazy migration takes it from there.
- * @param {string} conversationId
- * @param {'agent'|'direct'} type
- * @param {ReadonlyArray<{ role?: unknown, content?: unknown }>} blobMessages  the blob, as the reader decoded it
- * @param {CryptoContext | Readonly<CryptoContext>} [ctx]
- */
-async function readRowsIfMirrored(conversationId, type, blobMessages, ctx = PLAINTEXT_CONTEXT) {
-    if (!Array.isArray(blobMessages) || blobMessages.length === 0) return null;
-    const rows = await getMessages(conversationId, ctx);
-    if (!rowsMirrorBlob(rows, blobMessages)) return null;
-    // Under the lock: a write landing between the read and the switch would leave rows this read did not see.
-    const switched = await withTransaction(async (client) => {
-        await _lockConversation(client, type, conversationId);
-        const { rows: counted } = await client.query(
-            'SELECT COUNT(*)::int AS n FROM conversation_messages WHERE conversation_id = $1',
-            [conversationId]
-        );
-        if (Number(counted[0]?.n) !== rows.length) return false;
-        await readFromRows(client, type, conversationId);
-        return true;
-    });
-    return switched ? rows : null;
-}
-
-/**
  * Get all messages for a conversation, in READ_ORDER.
  * Returns raw message objects ready for use by the AI runtime.
  * @param {CryptoContext | Readonly<CryptoContext>} [ctx]
@@ -451,10 +408,8 @@ async function replaceMessages(conversationId, type, messagesArray, ctx = PLAINT
  * @param {string} conversationId
  * @param {'agent'|'direct'} type
  * @param {any[]} messagesArray  messages to APPEND, in order
- * @param {Readonly<import('./messageCrypto').CryptoContext>} ctx  crypto context — for a shared thread this MUST be the
- *                      project context, never the posting user's
- * @param {{ wholeConversation?: boolean }} [opts]  wholeConversation: the stored rows plus these are the caller's whole
- *                      conversation (sharedThreadWrite's appendNewMessages), so readers read the rows from now on
+ * @param {Readonly<import('./messageCrypto').CryptoContext>} ctx  for a shared thread the PROJECT's, never the poster's
+ * @param {{ wholeConversation?: boolean }} [opts]  true: the rows are now the whole conversation, readers read them
  * @returns {Promise<{appended: number, firstSeq: number|null, lastSeq: number|null}>}
  */
 async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTEXT_CONTEXT, { wholeConversation = false } = {}) {
@@ -483,7 +438,6 @@ async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTE
         // A duplicate clientMsgId means "already delivered" — keep the original.
         await _bulkInsert(rows, client, 'ON CONFLICT DO NOTHING');
         if (wholeConversation) await readFromRows(client, type, conversationId);
-
         return {
             appended: rows.length,
             firstSeq: startSeq,
@@ -640,7 +594,7 @@ async function isMigrated(conversationId) {
 module.exports = {
     initMessagesTable,
     migrateConversationIfNeeded,
-    getMessages, replaceMessages, readRowsIfMirrored,
+    getMessages, replaceMessages,
     // Shared threads append; replaceMessages stays for edit/retry/compaction,
     // where rewriting the whole array IS the intent.
     appendMessages,
