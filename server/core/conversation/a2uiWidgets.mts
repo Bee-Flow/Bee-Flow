@@ -174,16 +174,22 @@ export function compileWidget(toolName: string, args: unknown, state: A2uiState)
 /** Alias for loaders that look up tool definitions by name. */
 export const a2uiWidgetToolDefs = widgetToolDefs;
 
-/** The executor of a widget tool: the show_ui result shape on success, `error` (and `errors`) on failure. */
+/**
+ * The executor of a widget tool: the show_ui result shape on success, `error` (and `errors`) on failure. At the
+ * surface cap a new widget retires the oldest surface (`retired`), so a long chat keeps showing widgets.
+ */
 export function executeA2uiWidget(toolName: string, args: unknown, context?: { a2ui?: A2uiTurn | null }) {
     const turn = context?.a2ui;
     const state = turn ? turn.getState() : emptyA2uiState();
     const compiled = compileWidget(toolName, args, state);
     if ('error' in compiled) return { error: compiled.error };
-    const checked = validateA2uiMessages(compiled.messages, { state, allowV09: false });
+    const checked = validateA2uiMessages(compiled.messages, { state, allowV09: false, retireOldest: true });
     if (!checked.ok) {
         return { error: `The interface was not shown: it did not pass validation. Fix the listed paths and call ${toolName} again with the corrected input.`, errors: checked.errors };
     }
     turn?.setState(applyA2uiMessages(state, checked.messages));
-    return { _action: 'a2ui', _messages: checked.messages, shown: true, surfaceIds: [compiled.surfaceId], note: SHOW_UI_NOTE };
+    return {
+        _action: 'a2ui', _messages: checked.messages, shown: true, surfaceIds: [compiled.surfaceId], note: SHOW_UI_NOTE,
+        ...(checked.retired.length ? { retired: checked.retired } : {}),
+    };
 }

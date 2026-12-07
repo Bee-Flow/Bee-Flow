@@ -227,6 +227,30 @@ test('replacing a shown widget updates it and keeps the surface count', () => {
     assert.deepEqual(/** @type {any} */ (a2uiModelCopy(second)).updated, [id]);
 });
 
+test('at the surface cap a new widget retires the oldest surface instead of failing', () => {
+    const { A2UI_LIMITS } = require('../../shared/a2ui/index.mjs');
+    const turn = turnOf();
+    const live = () => turn.getState().order.filter((id) => !turn.getState().surfaces[id].deleted);
+    for (let i = 0; i < A2UI_LIMITS.surfacesPerConversation; i++) executeWidgetTool('show_chart', withCommon('show_chart'), { a2ui: turn });
+    const oldest = live()[0];
+    assert.equal(live().length, A2UI_LIMITS.surfacesPerConversation);
+    const out = /** @type {any} */ (executeWidgetTool('show_chart', withCommon('show_chart'), { a2ui: turn }));
+    assert.equal(out.error, undefined, JSON.stringify(out.errors));
+    assert.equal(out.shown, true);
+    assert.deepEqual(out.retired, [oldest]);
+    // The person's chat folds the delete first, so the old answer keeps its card as an earlier version.
+    assert.deepEqual(out._messages[0], { version: '1.0', deleteSurface: { surfaceId: oldest } });
+    assert.equal(out.surfaceIds.length, 1);
+    assert.notEqual(out.surfaceIds[0], oldest);
+    assert.equal(live().length, A2UI_LIMITS.surfacesPerConversation);
+    assert.equal(turn.getState().surfaces[oldest].deleted, true);
+    const copy = /** @type {any} */ (a2uiModelCopy(out));
+    assert.deepEqual(copy.created, out.surfaceIds);
+    assert.deepEqual(copy.retired, [oldest]);
+    assert.equal(copy.deleted, undefined);
+    assert.match(copy.note, /oldest/);
+});
+
 test('a widget the validator rejects shows nothing and hands the errors back', () => {
     const turn = turnOf();
     const out = /** @type {any} */ (executeWidgetTool('show_forecast', withCommon('show_forecast', { current: { ...INPUTS.show_forecast.current, icon: 'notAnIcon' } }), { a2ui: turn }));

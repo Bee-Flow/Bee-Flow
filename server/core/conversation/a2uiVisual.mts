@@ -139,7 +139,8 @@ function freshSurfaceId(prefix: string, state: A2uiState): string {
 
 /**
  * A new surface whose root is `component` (an HtmlFrame or an McpApp), validated with `allowHtml` against the turn's
- * surfaces and, when good, added to them. `{ errors }` when the core refuses it.
+ * surfaces and, when good, added to them (at the surface cap the oldest surface is retired to make room).
+ * `{ errors }` when the core refuses it.
  */
 export function showHtmlSurface(component: Record<string, unknown>, turn: A2uiTurn, prefix: string): { shown: A2uiShown } | { errors: Array<{ path: string; message: string }> } {
     const state = turn.getState();
@@ -148,10 +149,11 @@ export function showHtmlSurface(component: Record<string, unknown>, turn: A2uiTu
         { version: '1.0', createSurface: { surfaceId, catalogId: BEEFLOW_CATALOG_ID } },
         { version: '1.0', updateComponents: { surfaceId, components: [{ id: 'root', ...component }] } },
     ];
-    const checked = validateA2uiMessages(raw, { state, allowHtml: true });
+    const checked = validateA2uiMessages(raw, { state, allowHtml: true, retireOldest: true });
     if (!checked.ok) return { errors: checked.errors };
     turn.setState(applyA2uiMessages(state, checked.messages));
-    return { shown: { messages: checked.messages as A2uiMessage[], surfaceIds: [surfaceId] } };
+    const retired = checked.retired.length ? { retired: checked.retired } : {};
+    return { shown: { messages: checked.messages as A2uiMessage[], surfaceIds: [surfaceId], ...retired } };
 }
 
 // ── The executor ────────────────────────────────────────────────────────────
@@ -204,6 +206,7 @@ export async function executeShowVisual(_toolName: string, args: unknown, contex
     if ('errors' in out) return { error: 'The visual was not shown: it did not pass validation.', errors: out.errors };
     return {
         _action: 'a2ui', _messages: out.shown.messages, shown: true, surfaceIds: out.shown.surfaceIds, note: SHOW_VISUAL_NOTE,
+        ...(out.shown.retired ? { retired: out.shown.retired } : {}),
         ...(removed ? { result: removed } : {}),
     };
 }

@@ -10,6 +10,16 @@ const create = (id, components, extra = {}) => ({ version: '1.0', createSurface:
 /** @param {string} id @param {object[]} components */
 const update = (id, components) => ({ version: '1.0', updateComponents: { surfaceId: id, components } });
 const text = (id, value = 'Hi') => ({ id, component: 'Text', text: value });
+/** @param {string} id */
+const remove = (id) => ({ version: '1.0', deleteSurface: { surfaceId: id } });
+/** A conversation that already shows the most surfaces allowed: s0 (oldest) to s29. */
+const fullState = () => {
+    let state = emptyA2uiState();
+    for (let i = 0; i < A2UI_LIMITS.surfacesPerConversation; i++) state = applyA2uiMessages(state, [create(`s${i}`, [text('root')])]);
+    return state;
+};
+/** @param {import('./index.mjs').A2uiState} state */
+const liveCount = (state) => state.order.filter((s) => !state.surfaces[s].deleted).length;
 /** One surface with a root Column around the given components. */
 const surfaceWith = (...components) => [create('s1', [{ id: 'root', component: 'Column', children: components.map((c) => c.id) }, ...components])];
 /** @param {unknown} raw @param {object} [opts] */
@@ -324,13 +334,60 @@ test('limits: messages, components, surfaces, strings, data model', () => {
     const grown = firstError([create('s', half), update('s', rest)]);
     assert.match(grown.message, /would hold 301 components/);
     assert.equal(grown.path, '/1/updateComponents');
-    let state = emptyA2uiState();
-    for (let i = 0; i < A2UI_LIMITS.surfacesPerConversation; i++) state = applyA2uiMessages(state, [create(`s${i}`, [text('root')])]);
-    assert.match(firstError(create('one_more', [text('root')]), { state }).message, /most allowed/);
+    assert.match(firstError(create('one_more', [text('root')]), { state: fullState() }).message, /most allowed/);
     const long = firstError(create('s', [text('root', 'x'.repeat(A2UI_LIMITS.stringLength + 1))]));
     assert.equal(long.path, '/0/createSurface/components/0/text');
     assert.match(firstError(create('s', [text('root')], { dataModel: { blob: Array.from({ length: 40 }, () => 'y'.repeat(3000)) } })).message, /bytes/);
     assert.match(firstError(create('x'.repeat(65), [text('root')])).message, /Invalid surfaceId/);
+});
+
+test('at the surface cap the error names the oldest surfaces and the deleteSurface that frees one', () => {
+    const state = fullState();
+    const err = firstError(create('one_more', [text('root')]), { state });
+    assert.equal(err.path, '/0/createSurface/surfaceId');
+    assert.match(err.message, /already shows 30 surfaces/);
+    assert.ok(err.message.includes('{"version":"1.0","deleteSurface":{"surfaceId":"s0"}}'), err.message);
+    assert.ok(err.message.includes('deleteSurface("s0")'), err.message);
+    assert.ok(err.message.includes('"s0", "s1", "s2", "s3", "s4"'), err.message);
+    // Following the error works: the delete first, then the new surface, in one call.
+    const freed = validateA2uiMessages([remove('s0'), create('one_more', [text('root')])], { state });
+    assert.deepEqual(freed.errors, []);
+    assert.deepEqual(freed.retired, []);
+});
+
+test('retireOldest: at the cap the oldest surface is deleted before the new one, and reported', () => {
+    const state = fullState();
+    const result = validateA2uiMessages([create('one_more', [text('root')])], { state, retireOldest: true });
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.retired, ['s0']);
+    assert.deepEqual(result.messages.map((m) => m.deleteSurface?.surfaceId ?? m.createSurface?.surfaceId), ['s0', 'one_more']);
+    assert.ok(result.messages[0].deleteSurface);
+    const after = applyA2uiMessages(state, result.messages);
+    assert.equal(liveCount(after), A2UI_LIMITS.surfacesPerConversation);
+    assert.equal(after.surfaces.s0.deleted, true);
+    // Two new surfaces in one call retire the two oldest.
+    const two = validateA2uiMessages([create('a', [text('root')]), create('b', [text('root')])], { state, retireOldest: true });
+    assert.deepEqual(two.retired, ['s0', 's1']);
+    assert.deepEqual(two.messages.map((m) => m.deleteSurface?.surfaceId ?? m.createSurface?.surfaceId), ['s0', 'a', 's1', 'b']);
+});
+
+test('retireOldest never retires a surface the call itself names, and does nothing below the cap', () => {
+    const state = fullState();
+    const result = validateA2uiMessages([update('s0', [text('root', 'Changed')]), create('one_more', [text('root')])], { state, retireOldest: true });
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.retired, ['s1']);
+    // A call that deletes one itself needs no retirement.
+    const own = validateA2uiMessages([remove('s5'), create('one_more', [text('root')])], { state, retireOldest: true });
+    assert.deepEqual(own.retired, []);
+    assert.equal(own.messages.length, 2);
+    const roomy = validateA2uiMessages([create('first', [text('root')])], { retireOldest: true });
+    assert.deepEqual(roomy.retired, []);
+    assert.equal(roomy.messages.length, 1);
+    // A call that fails retires nothing.
+    const bad = validateA2uiMessages([create('one_more', [{ id: 'root', component: 'Nope' }])], { state, retireOldest: true });
+    assert.equal(bad.ok, false);
+    assert.deepEqual(bad.retired, []);
+    assert.deepEqual(bad.messages, []);
 });
 
 test('errors are capped so the AI gets a short list', () => {

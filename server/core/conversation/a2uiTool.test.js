@@ -129,6 +129,20 @@ test('the surfaces of earlier answers are rebuilt from the stored rows, so a lat
     assert.deepEqual(Object.keys(a2uiStateOfRows(undefined).surfaces), []);
 });
 
+test('a long conversation at the surface cap: show_ui retires the oldest surface it does not touch', () => {
+    const { A2UI_LIMITS } = require('../../shared/a2ui/index.mjs');
+    // Thirty earlier answers with a card each, rebuilt from the stored rows as a later turn sees them.
+    const rows = Array.from({ length: A2UI_LIMITS.surfacesPerConversation }, (_, i) => ({ role: 'assistant', content: `card ${i}`, a2ui: [create(`card_${i}`), components(`card_${i}`, `v${i}`)] }));
+    const turn = turnOf(true, rows);
+    const out = /** @type {any} */ (executeShowUi('show_ui', { messages: [components('card_0', 'changed'), create('new_1'), components('new_1', 'New')] }, { a2ui: turn }));
+    assert.equal(out._action, 'a2ui', JSON.stringify(out.errors ?? out.error));
+    assert.deepEqual(out.retired, ['card_1'], 'card_0 is changed by this call, so the next oldest makes room');
+    assert.deepEqual(out.surfaceIds, ['card_0', 'new_1']);
+    assert.ok(turn.getState().surfaces.card_1.deleted);
+    const copy = /** @type {any} */ (a2uiModelCopy(out));
+    assert.deepEqual([copy.created, copy.updated, copy.retired, copy.deleted], [['new_1'], ['card_0'], ['card_1'], undefined]);
+});
+
 test('a button action is cut to its shape; anything else is dropped', () => {
     const action = sanitizeA2uiActionField({ name: 'book', surfaceId: 'trip_1', sourceComponentId: 'go', timestamp: '2026-12-06T10:00:00Z', context: { room: 'A' }, extra: 'x' });
     assert.ok(action && action.name === 'book' && !('extra' in action));
