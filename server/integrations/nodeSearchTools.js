@@ -23,7 +23,8 @@
  *      the part of the page that matters instead of its first screen.
  *   4. The hits reranked on title, snippet and those passages (cosine, cpu,
  *      provider or disabled, as configured), fused with Google's own order
- *      (./nodeSearchRanking.js).
+ *      (./nodeSearchRanking.js). Steps 3 and 4 share one semantic call for the
+ *      whole search, which fails fast: without scores, BM25 and Google's order.
  *   5. Optionally a cleanup model condenses each page's passages
  *      (web_search_inference_config.cleanup).
  *   6. In "web" mode, for a member who may keep them, the pictures of the hits
@@ -49,10 +50,9 @@ const { envInt } = require('../utils/envNumber.mts');
 const { createTtlCache } = require('../utils/ttlCache');
 const { fetchPageText, PAGE_FETCH_TIMEOUT_MS, PAGE_BYTE_CAP } = require('../core/webSearch/pageFetch');
 const { fetchTopPages, searchDeadlineMs } = require('./nodeSearchPages.mts');
-const { splitPassages, rankPassages, excerpt } = require('../core/webSearch/passages');
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
 const { createImageCollector, canKeepImages, imagesPerSearch, webSearchImageBudgetMs, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
-const { passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
+const { rankSearch, passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
 
 /** Once the text is ready, how much longer the answer waits for pictures still on their way. */
 const IMAGE_GRACE_MS = 300;
@@ -69,23 +69,6 @@ const RECENCY_LABELS = { day: 'past 24 hours', week: 'past week', month: 'past m
  * @typedef {import('../core/llm/webSearchInferenceResolver').InferenceEntry} InferenceEntry
  * @typedef {import('../core/webSearch/passages').SemanticScore} SemanticScore
  */
-
-// ─── Pages and their passages ────────────────────────────────────
-
-/**
- * Each fetched page's passages that answer the query, within `budget` characters.
- * @param {string} query @param {SearchResult[]} results @param {number} budget @param {SemanticScore | null} score
- */
-async function attachExcerpts(query, results, budget, score) {
-    await Promise.all(results.filter((r) => r.content).map(async (r) => {
-        const passages = splitPassages(r.content || '');
-        const ranked = await rankPassages(`${query}`, passages, { score }).catch((err) => {
-            fallback('integrations/nodeSearchTools:rankPassages', err);
-            return passages.map((p) => ({ index: p.index, score: 0 }));
-        });
-        r.excerpt = excerpt(passages, ranked, budget);
-    }));
-}
 
 // ─── Cleanup (passages -> compact markdown via configured chat model) ─
 
@@ -219,9 +202,8 @@ async function enrich(query, hits, settings, targets, deps) {
         await fetchTopPages(results, settings.fetchTopN, deps.fetchPage, { deadline: deps.pageDeadline });
         // A hit without Google's picture gets its page's own, when the page was read in time.
         for (const r of results) if (!r.image && r.pageImage) deps.images.add(r.url, [r.pageImage]);
-        await attachExcerpts(query, results, settings.budget, passageScorer(targets));
     }
-    results = fuseWithSearchOrder(await applyRerank(targets, query, results));
+    results = fuseWithSearchOrder(await rankSearch(targets, query, results, { budget: settings.budget }));
     const cleanupTarget = targets.cleanup;
     if (cleanupTarget?.providerId && cleanupTarget?.modelId && cleanupTarget?.endpoint) {
         await Promise.all(results.filter((r) => r.excerpt || r.content).slice(0, settings.fetchTopN).map(async (r) => {

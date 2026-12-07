@@ -124,6 +124,36 @@ test('cosine rerank, fused with Google\'s order; the query is embedded as a quer
     assert.ok(embedCalls.some((c) => c.opts.kind === 'query' && c.texts.length === 1));
 });
 
+test('one embedding wave per search: the query once, every page\'s passages and every hit in one call, failing fast', async () => {
+    rerank = { method: 'cosine' };
+    const pageOf = (url) => (url.includes('site2')
+        ? `# Prijzen\n\nDe prijs van tulpen is 3 euro per bos.\n\n${filler(20)}`
+        : `# Over\n\n${filler(20)}\n\nTulpen bloeien in april.`);
+    const fetchPage = async (url) => ({ ok: true, url, status: 200, kind: 'html', capped: false, text: pageOf(url), title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '' });
+    // The passage about prices is the one that answers; hit 2 carries it.
+    embed = (texts, opts) => texts.map((t) => (opts.kind === 'query' || t.includes('prijs van tulpen') ? [1, 0] : [0, 1]));
+    const out = await executeNodeSearchTool('agent_search', { query: 'prijs tulpen' }, { search: serp([hit(1), hit(2), hit(3)]), fetchPage, now });
+    assert.strictEqual(embedCalls.length, 2, `one query call and one passage call, not ${embedCalls.length}`);
+    const [query, passages] = [embedCalls.find((c) => c.opts.kind === 'query'), embedCalls.find((c) => c.opts.kind !== 'query')];
+    assert.deepStrictEqual(query.texts, ['prijs tulpen']);
+    assert.ok(passages.texts.some((t) => t.includes('prijs van tulpen')), 'page passages are in the call');
+    assert.ok(passages.texts.some((t) => t.startsWith('Titel 3\nSnippet 3')), 'the hits are in the same call');
+    for (const c of embedCalls) assert.deepStrictEqual([c.opts.retries, c.opts.parallel, c.opts.cpu, c.opts.timeoutMs > 0], [false, true, 'idle', true]);
+    const order = [...out.matchAll(/### \[\d+\. (Titel \d)\]/g)].map((m) => m[1]);
+    assert.strictEqual(order[0], 'Titel 2', 'the hit whose page answers is lifted');
+    assert.match(out, /De prijs van tulpen is 3 euro/);
+});
+
+test('without vectors (the embedder busy or failing) the passages are picked by BM25 and the hits keep Google\'s order', async () => {
+    rerank = { method: 'cosine' };
+    embed = () => [];
+    const fetchPage = async (url) => ({ ok: true, url, status: 200, kind: 'html', capped: false, text: `# A\n\n${filler(30)}\n\nDe prijs van tulpen is 3 euro.`, title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '' });
+    const out = await executeNodeSearchTool('agent_search', { query: 'prijs tulpen' }, { search: serp([hit(1), hit(2), hit(3)]), fetchPage, now });
+    const order = [...out.matchAll(/### \[\d+\. (Titel \d)\]/g)].map((m) => m[1]);
+    assert.deepStrictEqual(order, ['Titel 1', 'Titel 2', 'Titel 3']);
+    assert.match(out, /De prijs van tulpen is 3 euro/);
+});
+
 test('passage scoring follows the rerank method; fusion keeps Google\'s order without scores', () => {
     assert.strictEqual(_internals.passageScorer({ rerank: { method: 'disabled' } }), null);
     assert.strictEqual(typeof _internals.passageScorer({ rerank: { method: 'cpu' } }), 'function');
