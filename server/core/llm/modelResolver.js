@@ -356,6 +356,8 @@ function isReasoningModel(modelId) {
     if (!modelId || typeof modelId !== 'string') return false;
     // A custom-named Azure deployment (`prod-chat`) answers for its model.
     modelId = require('../providers/azureDeployments').azureModelFor(modelId);
+    const hosted = require('../providers/openWeightEffort.mts').hostedOpenWeight(modelId);
+    if (hosted) return hosted.reasoning; // a hosted open-weight catalog answers for its ids
     // OpenAI answers for itself — `^gpt-5` never matched gpt-6, so gpt-6 models
     // silently lost their reasoning summaries (the "thinking" bubbles).
     if (/^gpt-|^o\d/i.test(modelId)) {
@@ -386,17 +388,15 @@ function isReasoningModel(modelId) {
 }
 
 /**
- * The cheapest reasoning tier a model offers that still does some reasoning.
- * `none` is skipped: the fast tier wants speed, not reasoning switched off —
- * turning it off entirely is a separate, explicit choice.
- *
- * Returns null for other models, which keep the generic 'medium' default.
- * OpenAI and Mistral answer from their catalogs; for Mistral that answer is
- * `none` (see mistralModels.cheapestMistralEffort).
+ * The cheapest reasoning tier a model offers that still does some reasoning, or `none` where
+ * thinking is only on or off (see openWeightEffort.mts); null keeps the generic 'medium' default.
  * @param {string} modelId
  */
 function _cheapestEffort(modelId) {
     modelId = require('../providers/azureDeployments').azureModelFor(modelId);
+    const openWeight = require('../providers/openWeightEffort.mts');
+    const hosted = openWeight.hostedOpenWeight(modelId); // a catalog host first: its ids overlap the shapes below
+    if (hosted) return hosted.cheapestEffort;
     // Mistral's switch is none/high: no cheap reasoning level exists, so a
     // speed tier gets `none` rather than the generic 'medium' — which would
     // map to `high`, the slowest setting there is.
@@ -405,11 +405,11 @@ function _cheapestEffort(modelId) {
         return cheapestMistralEffort(modelId);
     }
     if (/gemini-/i.test(modelId || '')) return require('../providers/geminiModels.mts').cheapestGeminiEffort(modelId);
-    if (!/^gpt-|^o\d/i.test(modelId || '')) return null;
-    const { describeOpenAIModel } = require('../providers/openaiModels');
-    const { efforts } = describeOpenAIModel(modelId);
-    if (!efforts) return null;
-    return efforts.find(e => e !== 'none') || null;
+    if (/^gpt-|^o\d/i.test(modelId || '')) {
+        const { efforts } = require('../providers/openaiModels').describeOpenAIModel(modelId);
+        if (efforts) return efforts.find(e => e !== 'none') || null;
+    }
+    return openWeight.cheapestOpenWeightEffort(modelId); // other open weights, gpt-oss included
 }
 
 /**

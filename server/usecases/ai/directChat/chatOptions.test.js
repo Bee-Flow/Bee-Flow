@@ -1,33 +1,49 @@
+// @typecheck
 /**
- * Direct chat's adapter options.
+ * Unit tests: the adapter options a direct-chat turn is made with.
  *
- * Run: node --require ./testUtils/registerFeatures.js --test usecases/ai/directChat/chatOptions.test.js
+ * Run: node --test usecases/ai/directChat/chatOptions.test.js
  */
 
-const { test } = require('node:test');
+const test = require('node:test');
 const assert = require('node:assert');
 
 const { buildChatOptions } = require('./chatOptions');
 
-function turn(overrides = {}) {
-    return {
-        tiers: {}, resolvedTier: 'standard', modelId: 'gpt-5.5', directChatTools: [],
-        persistedAttachments: [], resolvedHistory: [], lastResponseId: null,
-        clientAbort: new AbortController(), requestReasoningEffort: undefined,
-        convId: 'c0ffee', ...overrides,
-    };
+/** @param {Record<string, unknown>} over */
+function makeTurn(over = {}) {
+    return /** @type {any} */ ({
+        tiers: { fast: { maxTokens: 1000 } },
+        resolvedTier: 'fast',
+        modelId: 'mistral-small-latest',
+        directChatTools: [],
+        persistedAttachments: [],
+        resolvedHistory: [],
+        clientAbort: new AbortController(),
+        lastResponseId: null,
+        convId: 'c0ffee00-1111-2222-3333-444455556666',
+        userOrgId: 'org-1',
+        ...over,
+    });
 }
 
-test('the conversation is the prompt-cache routing key, as in the agent runtime', () => {
-    // Before GPT-5.6, OpenAI and Azure route the prompt cache by this key; a
-    // request without one is spread out and misses more often.
-    const t = turn();
-    buildChatOptions(t);
-    assert.strictEqual(t.chatOptions.promptCacheKey, 'conv-c0ffee');
+test('a conversation turn carries its conversation as the prompt-cache key', () => {
+    const turn = makeTurn();
+    buildChatOptions(turn);
+    assert.strictEqual(turn.chatOptions.promptCacheKey, 'conv-c0ffee00-1111-2222-3333-444455556666');
 });
 
-test('no conversation yet: no key, rather than one shared by every new chat', () => {
-    const t = turn({ convId: null });
-    buildChatOptions(t);
-    assert.strictEqual(t.chatOptions.promptCacheKey, undefined);
+test('no conversation: no cache key (never the user id)', () => {
+    const turn = makeTurn({ convId: null });
+    buildChatOptions(turn);
+    assert.strictEqual(turn.chatOptions.promptCacheKey, undefined);
+});
+
+test("the turn's organisation reaches the adapter, which scopes a shared self-hosted cache by it", () => {
+    const turn = makeTurn();
+    buildChatOptions(turn);
+    assert.strictEqual(turn.chatOptions.orgId, 'org-1');
+    const none = makeTurn({ userOrgId: null });
+    buildChatOptions(none);
+    assert.strictEqual(none.chatOptions.orgId, undefined);
 });

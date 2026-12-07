@@ -42,11 +42,13 @@ test('useNativeAdapter includes the self-hosted runtimes', () => {
     assert.match(SRC, /require\('\.\.\/\.\.\/providers\/local'\)/);
 });
 
-test('the SDK list is unchanged — nothing hosted moved branches', () => {
-    // 'eugpt' was added, not moved: EU GPT serves only /v1/responses, so the
-    // raw /chat/completions path could never reach it.
-    assert.match(SRC, /const NATIVE_TYPES = \['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt'\]/);
-    assert.match(SRC, /Raw fetch SSE streaming/, 'the raw path stays for everything else (Scaleway, unknown)');
+test('the typed hosts all take the adapter branch; the raw path is for untyped endpoints', () => {
+    // 'eugpt': EU GPT serves only /v1/responses, so the raw /chat/completions
+    // path could never reach it. 'scaleway' / 'ionos': the raw body dropped the
+    // tier's max_tokens and reasoning effort and joined the per-turn block into
+    // the system prompt, so the history was never a prefix-cache hit.
+    assert.match(SRC, /const NATIVE_TYPES = \['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt', 'scaleway', 'ionos'\]/);
+    assert.match(SRC, /Raw fetch SSE streaming/, 'the raw path stays for untyped endpoints');
 });
 
 test('a local adapter gets the client-abort signal and the stall watchdog', () => {

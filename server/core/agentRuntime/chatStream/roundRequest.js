@@ -155,7 +155,11 @@ async function buildRoundRequest({
     // passed in as adapterOptions.signal / timeoutMs below.
     const providerAdapter = getAdapter(config.providerType, config.url);
     // EU GPT has no /chat/completions at all, so the raw path cannot reach it.
-    const NATIVE_TYPES = ['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt'];
+    // Scaleway and IONOS have an adapter that clamps max_tokens to the model's
+    // cap, sends the tier's reasoning effort in the model's own vocabulary and
+    // folds the per-turn block into the last user turn; the raw body did none
+    // of that. The raw path is for untyped OpenAI-compatible endpoints.
+    const NATIVE_TYPES = ['google', 'openai', 'claude', 'mistral', 'azure', 'google-vertex', 'eugpt', 'scaleway', 'ionos'];
     const _adapterIsLocal = isLocalProviderType(config.providerType) || providerAdapter instanceof LocalProvider;
     const useNativeAdapter = (NATIVE_TYPES.includes(/** @type {string} */ (config.providerType)) || _adapterIsLocal) && typeof providerAdapter?.stream === 'function';
 

@@ -130,8 +130,17 @@ Bee Flow detects open-weight reasoning families (Qwen3, DeepSeek-R1, QwQ, gpt-os
 Magistral, GLM, MiniMax, Nemotron, Phi-4 Reasoning…) and shows the **Reasoning
 Effort** control for them. The setting is translated per runtime:
 
-- **Ollama** → the `think` parameter (`low` / `medium` / `high`, or off).
-- **vLLM / SGLang / llama.cpp** → `chat_template_kwargs.enable_thinking`.
+- **Ollama** → `reasoning_effort` on its OpenAI route (`low` / `medium` / `high`, or `none`).
+- **vLLM / SGLang** → `chat_template_kwargs.enable_thinking`, plus `thinking` (the
+  name DeepSeek-V3.1 and Granite 3.2 read). On vLLM also `reasoning_effort` (the only
+  control gpt-oss reads there) and, when the tier sets a thinking budget,
+  `thinking_token_budget` (needs `--reasoning-parser`).
+- **llama.cpp** → `chat_template_kwargs.enable_thinking`, `reasoning_effort` and
+  `reasoning_budget_tokens`.
+
+The **Fast** tier asks for the cheapest thinking a model has: off for families that
+only switch thinking on or off (Qwen3, GLM, DeepSeek-V3.x, Gemma 4, Nemotron), `low`
+for a family that grades it (gpt-oss). Set an effort on the tier to override this.
 
 Thinking output is separated from the answer either from the model's
 `reasoning_content` field or from in-band `<think>…</think>` tags, so it renders in
@@ -173,18 +182,42 @@ Not every open-weight model supports tool calling, and some runtimes need it ena
 explicitly (`--jinja` on llama.cpp, `--enable-auto-tool-choice --tool-call-parser …`
 on vLLM). Qwen3, Llama 3.1+, Mistral, gpt-oss and Granite are reliable choices.
 
-**Answers get cut off.**
+**Answers get cut off, or the model forgets its instructions in long chats.**
 The tier's max-tokens can exceed the runtime's context window. Raise it on the
 runtime (`OLLAMA_CONTEXT_LENGTH`, vLLM's `--max-model-len`, llama.cpp's `-c`) or
-lower the tier's ceiling.
+lower the tier's ceiling. Bee Flow reads the real window from llama.cpp (`/props`),
+vLLM (`max_model_len` in `/v1/models`) and Ollama (`/api/ps`, once the model is
+loaded) and folds a long conversation before it overflows. Ollama's own default
+window depends on the GPU (4k tokens below 24 GiB of VRAM) and its OpenAI route
+cannot change it: a longer prompt is cut off silently. The server log warns when a
+loaded Ollama model runs with less than 16k tokens; set `OLLAMA_CONTEXT_LENGTH=32768`
+(or more) on the Ollama server.
 
 **Everything is very slow.**
 Check the model actually fits in VRAM — once it spills to system RAM, throughput
 drops by an order of magnitude. Pick a smaller parameter count or a heavier
-quantisation. Setting `OLLAMA_KEEP_ALIVE` keeps weights resident between turns, which
-removes a reload from every request.
+quantisation. Bee Flow asks Ollama to keep a model loaded for 30 minutes after each
+request (`OLLAMA_KEEP_ALIVE_DEFAULT` on the Bee Flow server), so a pause does not cost
+a reload and a cold prompt cache; Ollama's own default is 5 minutes.
+
+**Every turn re-reads the whole conversation.**
+The runtimes keep a prompt cache, and Bee Flow keeps the start of each request
+byte-identical so the cache can be reused. A few server flags make it work better:
+
+- llama.cpp: `--cache-reuse 256` reuses matching chunks after the point where a
+  request differs (off by default), and `--cache-ram 8192` (or more) keeps prompt
+  caches in host memory.
+- Ollama: `OLLAMA_CONTEXT_LENGTH=32768` and `OLLAMA_KEEP_ALIVE=30m` on the Ollama server.
+- vLLM: prefix caching is on by default.
 
 ## Security
+
+When several organisations share one vLLM server, Bee Flow sends a `cache_salt` per
+organisation, so one organisation's requests never reuse (and cannot time) another's
+cached prompts; within an organisation the cache is shared. `LOCAL_VLLM_CACHE_SALT=0`
+switches it off for an old vLLM build (the V0 engine) that refuses the field.
+llama.cpp and Ollama have no equivalent: run one instance per organisation where
+that matters.
 
 These runtimes have no authentication of their own. The bundled Ollama container
 binds to `127.0.0.1` for that reason. If you expose one on a network, put it behind

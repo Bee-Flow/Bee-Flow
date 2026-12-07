@@ -70,6 +70,9 @@ function buildChatOptions(turn) {
         // uses too: before GPT-5.6, OpenAI and Azure route the cache by it
         // (Mistral reads the same `conv-` key). An opaque internal id only.
         promptCacheKey: turn.convId ? `conv-${turn.convId}` : undefined,
+        // Scopes a shared self-hosted prefix cache to the organisation
+        // (providers/localCacheSalt.mts); only the vLLM adapter reads it.
+        orgId: turn.userOrgId || undefined,
     };
 }
 

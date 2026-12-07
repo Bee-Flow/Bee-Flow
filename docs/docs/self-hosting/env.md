@@ -410,6 +410,15 @@ How the server shapes requests to Claude models. The defaults suit most installa
 | `OPENAI_REASONING_HEADROOM_TOKENS` | `8192` | Extra output room for a reasoning model on OpenAI and Azure OpenAI, at medium effort (low gets half, high twice, xhigh three times, max four times). The output limit of a request counts the model's reasoning as well as its answer, so a short task (a one-word classification, a one-line summary) would otherwise spend its whole limit thinking and come back empty. The answer length a feature asks for is kept; this room is added on top, never past the model's own output ceiling. You pay only for the tokens the model really uses. `0` = no extra room. |
 | `OPENAI_RESPONSES_STORE` | off | Set to `1` to let OpenAI store each request and answer (`store: true` on the Responses API), which OpenAI keeps as application state for at least 30 days. Off by default: Bee Flow keeps the conversation itself and sends the history with every request (prompt caching works the same), and the model's encrypted reasoning travels back with the next tool round. On, direct chat chains its turns through OpenAI (`previous_response_id`) and uploads less per turn. Azure OpenAI never stores, whatever this says. |
 
+## Self-hosted model runtimes
+
+How Bee Flow talks to a connected Ollama or vLLM server (see [Local models](../admin/local-models.md)).
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OLLAMA_KEEP_ALIVE_DEFAULT` | `30m` | How long Ollama keeps a model loaded after a request from Bee Flow, sent as `keep_alive` on every request: a duration (`30m`, `2h`) or seconds (`-1` keeps it loaded, `0` unloads it at once). Empty: nothing is sent and the Ollama server's own default (5 minutes, or its `OLLAMA_KEEP_ALIVE`) applies. |
+| `LOCAL_VLLM_CACHE_SALT` | on | A vLLM server gets a `cache_salt` per organisation, so organisations sharing it never reuse each other's cached prompts. `0` switches it off, for an old vLLM build (the V0 engine) that refuses the field. |
+
 ## Per-user spend budgets
 
 Requests per minute one signed-in user may make on the routes that spend money or minutes on every call. Each is an integer with a generous default, counted fleet-wide when Redis is there, and `0` means no limit. A user over the budget gets a `429` with `Retry-After`.

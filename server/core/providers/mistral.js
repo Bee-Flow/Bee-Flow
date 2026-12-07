@@ -112,14 +112,8 @@ function resolveServerUrl(baseUrl) {
     return origin === MISTRAL_DEFAULT_SERVER_URL ? undefined : origin;
 }
 
-/**
- * Only a conversation key goes to Mistral as `prompt_cache_key`. The chat
- * runtime falls back to the user id when there is no conversation yet, and
- * Mistral's docs ask for no personal data in the key.
- */
-function conversationCacheKey(key) {
-    return typeof key === 'string' && key.startsWith('conv-') ? key : undefined;
-}
+// Only an opaque session key goes to Mistral as `prompt_cache_key`.
+const { opaqueSessionCacheKey: conversationCacheKey } = require('./promptCacheKey.mts');
 
 /**
  * Usage in the stack's snake_case shape.

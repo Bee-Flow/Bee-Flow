@@ -155,6 +155,19 @@ function invalidateContextPolicy(orgId) {
 }
 
 /**
+ * The window a hosted open-weight catalog states for an id its registry says
+ * it serves (registered on discovery and resolution), or null: 256k on the
+ * large models, 40k or 22k on small ones, where the 128k default folds the
+ * first too early and lets the second overflow. Registry-gated, so a
+ * self-hosted model with the same id is never sized by a host's window.
+ * @param {string} modelId
+ * @returns {number | null}
+ */
+function catalogHostWindow(modelId) {
+    return require('../providers/openWeightEffort.mts').hostedOpenWeight(modelId)?.context || null;
+}
+
+/**
  * Context window (max INPUT tokens) for a model id.
  *
  * Only used to size the emergency fold, so a wrong guess costs an early or a
@@ -177,6 +190,9 @@ function contextWindowFor(modelId) {
     const { localContextWindowFor } = require('../providers/localModels');
     const reported = localContextWindowFor(effectiveId);
     if (reported) return reported;
+
+    const hosted = catalogHostWindow(String(effectiveId));
+    if (hosted) return hosted;
 
     // Claude windows come from the catalog rather than a regex, for the same
     // reason OpenAI's do below: a regex cannot answer for an id it was not
