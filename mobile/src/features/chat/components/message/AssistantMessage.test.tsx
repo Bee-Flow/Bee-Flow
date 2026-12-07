@@ -47,6 +47,26 @@ it('draws the reasoning, the tools, the answer and its tally', async () => {
     expect(screen.getAllByText('840ms')).toHaveLength(1);
 });
 
+it('says calmly on the line of a finished answer that no search worked', async () => {
+    await show({
+        ...ANSWER,
+        tools: [
+            { id: 's', name: 'agent_search', status: 'done', failed: true, args: { query: 'a' }, startTime: 1_000, endTime: 1_400 },
+            { id: 'r', name: 'read_url', status: 'done', args: { url: 'https://example.org/a' }, startTime: 1_400, endTime: 1_800 },
+        ],
+    });
+    expect(screen.getByText('Could not search the internet')).toBeTruthy();
+    expect(screen.queryByText('1 step did not work')).toBeNull();
+});
+
+it('says on the line of a finished answer which change was not made, beside the count', async () => {
+    await show({
+        ...ANSWER,
+        tools: [{ id: 'e', name: 'office_edit', status: 'done', failed: true, args: { file: { name: 'Budget.xlsx' } }, resultPreview: '{"error":"no sheet"}', startTime: 1_000, endTime: 1_400 }],
+    });
+    expect(screen.getByText('1 change not made · Could not change Budget.xlsx')).toBeTruthy();
+});
+
 it('keeps the steps live above an answer that is being written', async () => {
     const tool = ANSWER.tools?.[0];
     await show({ ...ANSWER, streaming: true, tools: tool ? [{ ...tool, status: 'running', endTime: undefined }] : [] });

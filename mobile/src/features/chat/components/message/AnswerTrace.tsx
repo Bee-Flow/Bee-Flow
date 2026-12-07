@@ -8,7 +8,8 @@
  * The actions are here only when they are handed over (`withSteps`, from
  * stepsPlacement.ts): once the answer is finished they move in from the
  * activity card above it, so they are told once. A change that was not made
- * stands on the line as well.
+ * stands on the line as well, with the first one in words, and a search that
+ * never worked is said there calmly.
  *
  * The steps are this app's addition. The web keeps its phase trail for the
  * builder's trace panel; a phone has no side panel, and "why did that take
@@ -62,6 +63,8 @@ export function AnswerTrace({ message, withSteps = false }: { message: ChatMessa
     const activity = withSteps ? activityOf(message, t) : null;
     const pills = traceSummary(message, { showSources: showSources === true, tiers, t, actions: activity?.tools.length ?? 0 });
     const problems = activity ? problemLabels(activity.problems, t) : [];
+    // The count alone says nothing: the first problem in plain words beside it, as the activity card did.
+    const warning = [problems.join(' · '), activity?.problems.lines[0]].filter(Boolean).join(' · ');
     return (
         <>
             <Pressable onPress={() => setOpen('trace')} accessibilityRole="button" style={styles.line}>
@@ -76,9 +79,14 @@ export function AnswerTrace({ message, withSteps = false }: { message: ChatMessa
                         </Text>
                     </View>
                 ))}
+                {activity?.problems.noSearch ? (
+                    <Text variant="label" tone="tertiary">
+                        {t('chat_steps.problem.no_search', 'Could not search the internet')}
+                    </Text>
+                ) : null}
                 {problems.length > 0 ? (
-                    <Text variant="label" tone="warning">
-                        {problems.join(' · ')}
+                    <Text variant="label" tone="warning" numberOfLines={2}>
+                        {warning}
                     </Text>
                 ) : null}
                 <View style={styles.grow} />
