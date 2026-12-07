@@ -9,7 +9,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { CatalogModel } from './tierTypes';
 
 /** The stored value that means "the model's maximum". */
-export const MODEL_MAX_TOKENS = 0;
+const MODEL_MAX_TOKENS = 0;
 
 /** The upper bound of the input when the model's ceiling is unknown. */
 const FALLBACK_INPUT_MAX = 131072;
