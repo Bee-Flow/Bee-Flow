@@ -16,6 +16,8 @@
  * Every token carries its 1-based line and column (in code points).
  */
 
+const HEX_DIGITS = '0123456789abcdefABCDEF';
+
 /** @typedef {'ident' | 'sys' | 'check' | 'path' | 'string' | 'number' | 'punct' | 'eof'} TokenType */
 /** @typedef {{ type: TokenType, value: string | number, line: number, col: number }} Token */
 /** @typedef {{ line: number, col: number, message: string }} ExpressSyntaxError */
@@ -241,7 +243,7 @@ function readEscape(cur, line, col) {
     if (Object.prototype.hasOwnProperty.call(ESCAPES, esc)) return ESCAPES[esc];
     if (esc === 'u') {
         let hex = '';
-        for (let k = 0; k < 4 && /[0-9a-fA-F]/.test(cur.peek()); k++) hex += cur.next();
+        for (let k = 0; k < 4 && HEX_DIGITS.includes(cur.peek() || ' '); k++) hex += cur.next();
         if (hex.length === 4) return String.fromCharCode(parseInt(hex, 16));
         return `\\u${hex}`;
     }

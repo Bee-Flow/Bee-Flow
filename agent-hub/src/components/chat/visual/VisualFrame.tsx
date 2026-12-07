@@ -42,11 +42,13 @@ function isProxyReady(data: unknown): boolean {
 export default function VisualFrame({ title, doc, height, network = null, onMessage, className }: VisualFrameProps) {
     const ref = useRef<HTMLIFrameElement>(null);
     const proxy = sandboxOrigin();
+    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the frame is sandboxed without allow-same-origin, so its origin is opaque ("null") and no target origin can name it; the message goes to this frame's own contentWindow only and carries nothing the frame does not show anyway
     const post: FramePost = (message) => { ref.current?.contentWindow?.postMessage(message, '*'); };
     const handle = useEffectEvent((event: MessageEvent) => {
         const win = ref.current?.contentWindow;
         if (!win || event.source !== win) return;
         if (proxy && isProxyReady(event.data)) {
+            // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the frame is sandboxed without allow-same-origin, so its origin is opaque ("null") and no target origin can name it; the message goes to this frame's own contentWindow only and carries nothing the frame does not show anyway
             win.postMessage({ jsonrpc: '2.0', method: RESOURCE_READY, params: { html: doc, title, sandbox: FRAME_SANDBOX } }, '*');
             return;
         }
