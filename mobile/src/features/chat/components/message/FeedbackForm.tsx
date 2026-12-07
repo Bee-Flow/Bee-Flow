@@ -40,7 +40,9 @@ export function FeedbackForm({
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
     const { toast } = useToast();
-    const { conversation } = useTranscriptActions();
+    const actions = useTranscriptActions();
+    // Never from an incognito chat: a rating stores what it carries.
+    const conversation = actions.incognito ? undefined : actions.conversation;
     const [comment, setComment] = useState('');
     const [include, setInclude] = useState(false);
 
