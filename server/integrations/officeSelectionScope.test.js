@@ -179,3 +179,57 @@ test('replay: the body text box selected, "maak de titel van deze dia ook korter
     const refused = /** @type {any} */ (await plain.kit.edit(plain.turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], bold: true }] }));
     assert.match(refused.error, /Outside it: #1 format_text s2\/2\./, 'without "this slide" the selected box stays the scope');
 });
+
+/** The bookings workbook in a chat, with one selected item and the person's message. @param {string} item @param {string} role @param {string} message */
+async function bookingsTurn(item, role, message) {
+    const kit = officeKit();
+    const upload = kit.upload('Kwartaaloverzicht.xlsx', await bookings());
+    const turn = kit.turn([{ role: 'user', attachments: [upload] }]);
+    turn.officeFiles.selection = () => ({ name: 'Kwartaaloverzicht.xlsx', version: 1, items: [item], roles: { [item]: role } });
+    turn.officeFiles.message = () => message;
+    return { kit, turn };
+}
+
+const rowEdit = async (/** @type {string} */ item, /** @type {string} */ role, /** @type {string} */ message, /** @type {Record<string, unknown>} */ op, outsideSelection = false) => {
+    const { kit, turn } = await bookingsTurn(item, role, message);
+    return /** @type {any} */ (await kit.edit(turn, { operations: [op], outsideSelection }));
+};
+
+test('replay: a row selected, "voeg hierboven een lege rij toe" / "verwijder deze rij" → a row next to it, or that row deleted, goes through; a row elsewhere stays refused', async () => {
+    assert.equal((await rowEdit('Q3!A5:G5', 'range', 'voeg hierboven een lege rij toe', { op: 'insert_rows', before: 5 })).error, undefined);
+    assert.equal((await rowEdit('Q3!A5:G5', 'range', 'voeg hieronder een rij toe', { op: 'insert_rows', after: 5 })).error, undefined);
+    assert.equal((await rowEdit('Q3!B5', 'cell', 'insert a row above this one', { op: 'insert_rows', before: 5 })).error, undefined);
+    assert.equal((await rowEdit('Q3!A5:G5', 'range', 'verwijder deze rij', { op: 'delete_rows', from: 5 })).error, undefined);
+    assert.equal((await rowEdit('Q3!5:5', 'rows', 'verwijder deze rij', { op: 'delete_rows', from: 5 })).error, undefined);
+    assert.equal((await rowEdit('Q3!A5:G6', 'range', 'verwijder deze rijen', { op: 'delete_rows', from: 5, count: 2 })).error, undefined);
+    const far = await rowEdit('Q3!A5:G5', 'range', 'voeg hierboven een lege rij toe', { op: 'insert_rows', before: 9 }, true);
+    assert.match(far.error, /^The person selected Q3!A5:G5 in Kwartaaloverzicht\.xlsx\. Outside it: #1 insert_rows /);
+    assert.match((await rowEdit('Q3!A5:G5', 'range', 'verwijder deze rij', { op: 'delete_rows', from: 9 }, true)).error, /Outside it: #1 delete_rows /);
+    assert.match((await rowEdit('Q3!A5:G5', 'range', 'verwijder deze rij', { op: 'delete_rows', from: 5, count: 2 }, true)).error, /Outside it: #1 delete_rows /, 'row 6 is not selected');
+    assert.match((await rowEdit('Q3!D:D', 'columns', 'verwijder rij 9', { op: 'delete_rows', from: 9 })).error, /Outside it: #1 delete_rows /, 'a selected column holds no rows to delete');
+});
+
+test('replay: a slide selected, "voeg na deze dia een nieuwe dia toe" / "dupliceer deze dia" → a copy of it next to it goes through; elsewhere, or of another slide, stays refused', async () => {
+    const add = { op: 'add_slide', after: 2, slide: 2, title: 'Nadelen' };
+    for (const items of [['s2/bg'], ['s2/2']]) {
+        const { kit, turn } = await deck(items, 'voeg na deze dia een nieuwe dia toe met de nadelen');
+        const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [add] }));
+        assert.equal(out.error, undefined, `${items[0]}: ${out.error}`);
+    }
+    const copies = [{ op: 'duplicate_slide', slide: 2, after: 2 }, { op: 'duplicate_slide', slide: 2 }, { op: 'duplicate_slide', slide: 2, after: 1 }];
+    for (const op of copies) {
+        const { kit, turn } = await deck(['s2/bg'], 'dupliceer deze dia');
+        const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [op] }));
+        assert.equal(out.error, undefined, `${JSON.stringify(op)}: ${out.error}`);
+    }
+    const refused = [
+        [{ ...add, after: 3 }, 'add_slide a copy of slide 2 after slide 3'],
+        [{ op: 'duplicate_slide', slide: 2, after: 4 }, 'duplicate_slide a copy of slide 2 after slide 4'],
+        [{ op: 'duplicate_slide', slide: 3, after: 2 }, 'duplicate_slide a copy of slide 3 after slide 2'],
+    ];
+    for (const [op, named] of refused) {
+        const { kit, turn } = await deck(['s2/bg'], 'voeg na deze dia een nieuwe dia toe');
+        const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [op], outsideSelection: true }));
+        assert.equal(out.error, `The person selected s2/bg in Geschiedenis-van-AI.pptx. Outside it: #1 ${named}. The person's message names nothing outside it: change only the selection.`);
+    }
+});
