@@ -102,16 +102,20 @@ class GoogleVertexProvider extends GoogleProvider {
      * returns only the well-known models without making an API call.
      */
     async listModels(apiKey, baseUrl, options = {}) {
+        // Current Vertex line-up (checked 2026-12-07 against Google's model
+        // list): no 2.0 ids (shut down) and no dated previews.
         const knownModels = [
+            { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+            { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
+            { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+            { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
+            { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' },
+            { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite' },
+            { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash-Lite' },
+            { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro (preview)' },
             { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
-            { id: 'gemini-2.5-pro-preview-06-05', name: 'Gemini 2.5 Pro Preview' },
             { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-            { id: 'gemini-2.5-flash-preview-05-20', name: 'Gemini 2.5 Flash Preview' },
-            { id: 'gemini-2.5-flash-lite-preview-06-17', name: 'Gemini 2.5 Flash Lite Preview' },
-            { id: 'gemini-2.0-flash-001', name: 'Gemini 2.0 Flash 001' },
-            { id: 'gemini-2.0-flash-lite', name: 'Gemini 2.0 Flash Lite' },
-            { id: 'gemini-2.0-flash-exp', name: 'Gemini 2.0 Flash Experimental' },
-            { id: 'gemini-2.0-flash-thinking-exp', name: 'Gemini 2.0 Flash Thinking' },
+            { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite' },
         ];
 
         // Skip API call if no credentials are available — avoids noisy auth errors

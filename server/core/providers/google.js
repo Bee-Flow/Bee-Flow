@@ -10,7 +10,7 @@
  * - Streaming via SDK
  * - Tool / function calling (OpenAI format ↔ Google functionDeclarations)
  * - Thinking / reasoning mode (thinkingBudget for 2.5, thinkingLevel for 3+)
- * - Image generation (Nano Banana 2 / gemini-3.1-flash-image-preview)
+ * - Image generation (Nano Banana 2 / gemini-3.1-flash-image)
  * - Model listing
  */
 
@@ -498,7 +498,7 @@ class GoogleProvider extends BaseProvider {
     }
 
     /**
-     * Generate an image using Nano Banana 2 (gemini-3.1-flash-image-preview).
+     * Generate an image using Nano Banana 2 (gemini-3.1-flash-image) unless options.model names another.
      * This is a standalone method — not part of the standard chat flow.
      *
      * @param {string} apiKey
@@ -508,7 +508,7 @@ class GoogleProvider extends BaseProvider {
      */
     async generateImage(apiKey, prompt, options = {}) {
         const ai = this.createClient(apiKey, options);
-        const model = options.model || 'gemini-3.1-flash-image-preview';
+        const model = options.model || 'gemini-3.1-flash-image';
 
         log.info(`[${this.name || 'Google'}] Image generation for prompt:`, log.textForLog(prompt));
 
