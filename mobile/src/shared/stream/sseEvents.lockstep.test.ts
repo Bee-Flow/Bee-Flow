@@ -65,7 +65,7 @@ function webFamilies(): { name: string; file: string }[] {
     const dispatch = readEngine('sse/dispatch.ts');
     const table = dispatch.slice(dispatch.indexOf('export const SSE_HANDLERS = buildHandlerTable(['));
     const merged = table.slice(0, table.indexOf(']);'));
-    return [...dispatch.matchAll(/^import \{ ([A-Za-z]+Handlers) \} from '\.\/handlers\/([A-Za-z]+)';$/gm)]
+    return [...dispatch.matchAll(/^import \{ ([A-Za-z0-9]+Handlers) \} from '\.\/handlers\/([A-Za-z0-9]+)';$/gm)]
         .map((m) => ({ name: m[1] as string, file: `sse/handlers/${m[2] as string}.ts` }))
         .filter(({ name }) => new RegExp(`\\b${name},`).test(merged));
 }
@@ -76,7 +76,7 @@ function familyEvents(file: string, name: string): string[] {
     const start = source.indexOf(`export const ${name}: SseHandlerMap = {`);
     if (start < 0) throw new Error(`${name} is gone from ${file}`);
     const body = source.slice(start, source.indexOf('\n};', start));
-    return [...body.matchAll(/^ {4}(?:'([a-z_]+)'|([a-z_]+))\s*(?:\(|:)/gm)].map((m) => (m[1] ?? m[2]) as string);
+    return [...body.matchAll(/^ {4}(?:'([a-z0-9_]+)'|([a-z0-9_]+))\s*(?:\(|:)/gm)].map((m) => (m[1] ?? m[2]) as string);
 }
 
 function webEvents(): string[] {
@@ -96,7 +96,7 @@ describe('the web chat switch and the phone adapters', () => {
         const families = webFamilies();
         expect(families.length).toBeGreaterThanOrEqual(11);
         const dispatch = readEngine('sse/dispatch.ts');
-        expect(dispatch.match(/^import \{ [A-Za-z]+Handlers \} from '\.\/handlers\//gm)?.length).toBe(families.length);
+        expect(dispatch.match(/^import \{ [A-Za-z0-9]+Handlers \} from '\.\/handlers\//gm)?.length).toBe(families.length);
         expect(dispatch).toContain('SSE_HANDLERS.get(event)?.(ctx, data, ids);');
         expect(readEngine('sseEvents.ts')).toContain("export { dispatchSSEEvent } from './sse/dispatch';");
     });
