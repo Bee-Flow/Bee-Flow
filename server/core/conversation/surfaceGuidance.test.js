@@ -41,6 +41,11 @@ test('a card shows only data that was given, and the sources that do not fit sta
     assert.match(SURFACE_GUIDANCE, /Never write the JSON or Express of an interface in your answer/);
 });
 
+test('the weather for a place is a card, however short or quick the question', () => {
+    assert.match(SURFACE_GUIDANCE, /the weather for a place \(show_forecast\), also when asked quickly/);
+    assert.match(SURFACE_GUIDANCE, /a single fact \(not the weather\)/);
+});
+
 test('one chart route per chart type', () => {
     assert.match(SURFACE_GUIDANCE, /show_chart for bar, line, area, pie and donut; a vega-lite block only for other chart types; mermaid for structure and flow, not for numbers/);
 });

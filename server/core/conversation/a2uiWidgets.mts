@@ -50,7 +50,7 @@ interface WidgetSpec {
 const SPECS: WidgetSpec[] = [
     {
         name: 'show_forecast', surface: 'forecast', build: forecastWidget,
-        description: 'Show a weather forecast as a card: current conditions, the next hours and the coming days. Use only with forecast data from a tool result or the user\'s message, never from memory. Give values with their unit as text ("7 °C", "12 km/h").',
+        description: 'Show a weather forecast as a card: current conditions, the next hours and the coming days. Use whenever the answer is the weather for a place, also for a short or quick question, with one sentence beside it. Use only with forecast data from a tool result or the user\'s message, never from memory. Give values with their unit as text ("7 °C", "12 km/h").',
         properties: {
             place: S, updated: text('when the data is from, or null', true),
             current: strict({ temperature: text('only the value with its unit, e.g. "8 °C"'), condition: S, icon: ICON, feelsLike: text('e.g. "Feels like 5 °C"', true), wind: text('e.g. "Wind 12 km/h NW"', true), precipitation: text('e.g. "2 mm"', true) }),

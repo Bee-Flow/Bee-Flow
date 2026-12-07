@@ -91,6 +91,7 @@ test('every widget says when to choose it and when not, without a shared boilerp
     assert.match(of('show_comparison'), /More than four options: show_table/);
     assert.match(of('show_timeline'), /Not for how-to steps/);
     assert.match(of('show_forecast'), /never from memory/);
+    assert.match(of('show_forecast'), /Use whenever the answer is the weather for a place/);
     assert.match(of('show_gallery'), /never invent one/);
     const named = defs.flatMap((d) => d.function.description.match(/\bshow_[a-z]+\b/g) || []);
     for (const name of named) assert.ok(isWidgetTool(name), `${name} is a widget`);
