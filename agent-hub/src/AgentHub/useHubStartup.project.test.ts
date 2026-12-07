@@ -66,3 +66,36 @@ describe('opening an agent that is gone from its address', () => {
         expect(window.location.pathname).toBe('/app');
     });
 });
+
+describe('a stored agent that starts behind a page', () => {
+    afterEach(() => { window.history.replaceState(null, '', '/'); });
+
+    async function startBehind(path: string) {
+        window.history.replaceState(null, '', path);
+        stubRecordingFetch(() => jsonResponse([]));
+        const noop = vi.fn();
+        const loadConversations = vi.fn(async () => undefined);
+        const asyncNoop = vi.fn(async () => undefined);
+        renderHook(() => useHubStartup({
+            initialAgentId: null, initialConversationId: null, initialDirectConvId: null,
+            selectedAgent: { id: 'agent-123456' }, setSelectedAgent: noop, setDirectChatMode: noop,
+            setCurrentConversation: noop, setCurrentDirectConversation: noop, setSelectedTier: noop, setDirectChatKBIds: noop,
+            setMessages: noop, setNotebookContent: noop, setNotebookSelection: noop, setShowNotebook: noop, setNotebookLinkedId: noop,
+            openAtLatest: noop, refreshAgents: vi.fn(async () => []), loadConversations, loadDirectConversations: asyncNoop,
+            loadLabels: asyncNoop, loadModelTiers: asyncNoop, selectConversation: asyncNoop,
+        }));
+        await waitFor(() => expect(loadConversations).toHaveBeenCalledWith('agent-123456'));
+        // The address is written right after the agent's conversations are in.
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+    }
+
+    it.each(['/app/tasks', '/app/tasks/board/t1', '/app/tasks/list/t1', '/app/projects/p1'])('keeps the address %s', async (path) => {
+        await startBehind(path);
+        expect(window.location.pathname).toBe(path);
+    });
+
+    it('puts the agent in the address of the bare hub', async () => {
+        await startBehind('/app');
+        expect(window.location.pathname).toBe('/app/a/agent-12');
+    });
+});
