@@ -38,6 +38,14 @@ const BlockLoading = ({ label }: { label: string }) => (
 export const PreContext = React.createContext(false);
 
 /**
+ * Whether the message around this code is still streaming. MarkdownRenderer
+ * provides it, so the components map it hands react-markdown can stay one
+ * module-level object (a closure over isLoading would be a new component type
+ * on every render, and every code block would remount).
+ */
+export const StreamingContext = React.createContext(false);
+
+/**
  * Renderer for every fenced/inline code span in a message.
  *
  * A real, PascalCase component rather than an inline `code() {}` entry in the
@@ -47,13 +55,16 @@ export const PreContext = React.createContext(false);
  * those entries as components. Hoisting it out makes the hook legal on its own
  * terms instead of asking for an exemption.
  *
- * `isLoading` is threaded in as a prop: while a message is still streaming, a
- * half-written JSON block must show a placeholder rather than fail to parse.
+ * Whether the message is still streaming comes from StreamingContext (an
+ * explicit `isLoading` prop wins): while it streams, a half-written JSON block
+ * must show a placeholder rather than fail to parse.
  */
-export const CodeRenderer = ({ node, className, children, isLoading = false, ...props }: import('./MarkdownRenderer.types').CodeRendererProps) => {
+export const CodeRenderer = ({ node, className, children, isLoading: isLoadingProp, ...props }: import('./MarkdownRenderer.types').CodeRendererProps) => {
     // `pre` wraps fenced/indented code in a PreContext provider, so an absent
     // context means this span is inline.
     const inline = !React.useContext(PreContext);
+    const streaming = React.useContext(StreamingContext);
+    const isLoading = isLoadingProp ?? streaming;
     // Match language tag including hyphens (e.g., html-app)
     const match = /language-([\w-]+)/.exec(className || '');
     const language = match ? match[1] : '';
