@@ -389,6 +389,20 @@ On a self-hosted runtime (Ollama, vLLM, llama.cpp, ...) Auto never moves a conve
 | `AUTO_TIER_DOWNGRADE_IDLE_MS` | `300000` | How long, in milliseconds, a conversation must have been quiet before Auto may move it to a lighter tier (the prompt cache lives about five minutes). A conversation whose prompt is below the model's cache minimum may move down at once. `0` = never move down because of a pause. |
 | `AUTO_TIER_ESCALATE_MIN` | `0.6` | The score (0 to 1) the topic classifier service must give a heavier or different tier before Auto changes a conversation's tier on its word. The AI classifier and the fixed rules are not scored and always count. |
 | `AUTO_TIER_STAGE_SWAP_MIN_PREFIX` | `4000` | Flow: when a stage asks for a lighter tier than the model that is loaded and the conversation's prompt is above this many tokens, the stage stays on the loaded model. A stage that asks for a heavier tier always gets it. `0` = always swap. |
+
+## Claude (Anthropic) requests
+
+How the server shapes requests to Claude models. The defaults suit most installations.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CLAUDE_THINKING_MIN_MAX_TOKENS` | `32768` | The least room a streamed Claude answer with thinking on gets, in tokens (thinking and answer together). A smaller tier or model setting is raised to this, because the thinking counts toward the same limit and a small one cuts the answer short. The room costs nothing by itself: only the tokens the model writes are billed. Never above the model's own output limit. `0` = no raise beyond 16384, the room a call that is not streamed always gets. |
+| `CLAUDE_THINKING_DISPLAY` | `summarized` | `summarized` shows the model's reasoning in the reasoning panel; `omitted` leaves it out (the model still thinks and is billed the same, the first words of the answer come a little sooner). |
+| `CLAUDE_KEEP_THINKING_TURNS` | `all` | How many earlier turns of reasoning the model keeps reading: `all`, a number, or `off` to leave it to the model's default. |
+| `CLAUDE_CONTEXT_EDITING_DISABLED` | unset | `1` turns off Anthropic's context editing (clearing old tool results and reasoning from long conversations on Anthropic's side). |
+| `CLAUDE_CLEAR_TOOL_USES_TRIGGER` | `120000` | From how many input tokens on Anthropic clears old tool results from a request (the five most recent stay, and so do the results of knowledge search and file, document and web page reads, which answers quote from). Each clear makes the next request rebuild its cache from that point, so a later, larger step is cheaper. `0` = never clear tool results. |
+| `CLAUDE_CLEAR_TOOL_USES_AT_LEAST` | `20000` | The least number of tokens one clear must remove; a smaller clear is skipped. `0` = no minimum. |
+
 ## Per-user spend budgets
 
 Requests per minute one signed-in user may make on the routes that spend money or minutes on every call. Each is an integer with a generous default, counted fleet-wide when Redis is there, and `0` means no limit. A user over the budget gets a `429` with `Retry-After`.

@@ -27,7 +27,6 @@ test('claude-opus-5 is adaptive-only and rejects sampling params', () => {
     const d = describeClaudeModel('claude-opus-5');
     assert.strictEqual(d.known, true, 'Opus 5 must be in the catalog');
     assert.strictEqual(d.adaptiveOnly, true);
-    assert.strictEqual(d.temperature, false, 'Opus 5 400s on temperature');
     assert.strictEqual(d.thinking, 'adaptive');
     assert.strictEqual(d.reasoning, true);
 });
@@ -51,8 +50,9 @@ test('claude-opus-5 thinks by default and caps disabled thinking at high', () =>
 // Every catalog model must agree with the adapter's (correct) regex.
 // ─────────────────────────────────────────────────────────────────────────────
 test('catalog vision matches the adapter regex it replaces, for every model', () => {
+    // claude-haiku-5 added with Haiku 5.5 (it takes images; the old regex predates it).
     const ADAPTER_VISION =
-        /claude-3|claude-opus-[45]|claude-sonnet-[45]|claude-haiku-4|claude-fable|claude-mythos/;
+        /claude-3|claude-opus-[45]|claude-sonnet-[45]|claude-haiku-[45]|claude-fable|claude-mythos/;
     for (const id of Object.keys(CLAUDE_MODELS)) {
         assert.strictEqual(
             describeClaudeModel(id).vision,
@@ -80,11 +80,12 @@ test('no capability drifts from the adapter regexes the catalog replaced', () =>
     const OLD_REASONING = (/** @type {string} */ m) => (/^claude-haiku-4-5/.test(m)
         ? false
         : /^claude-(opus|sonnet)-[45]/.test(m) || /^claude-(fable|mythos)/.test(m));
+    // Haiku 5.5 joined after the regexes were retired: images and context editing, no product-driven thinking.
     const OLD_CONTEXT_EDITING = (/** @type {string} */ m) => /^claude-(opus|sonnet)-[45]/.test(m)
-        || /^claude-haiku-4-5/.test(m)
+        || /^claude-haiku-(4|5)-5/.test(m)
         || /^claude-(fable|mythos)/.test(m);
     const OLD_VISION = (/** @type {string} */ m) =>
-        /claude-3|claude-opus-[45]|claude-sonnet-[45]|claude-haiku-4|claude-fable|claude-mythos/.test(m);
+        /claude-3|claude-opus-[45]|claude-sonnet-[45]|claude-haiku-[45]|claude-fable|claude-mythos/.test(m);
 
     const ids = [
         ...Object.keys(CLAUDE_MODELS),
@@ -104,12 +105,11 @@ test('no capability drifts from the adapter regexes the catalog replaced', () =>
     }
 });
 
-test('Claude 3.x takes no thinking param and still accepts temperature', () => {
+test('Claude 3.x takes no thinking param', () => {
     for (const id of ['claude-3-5-sonnet-20241022', 'claude-3-opus-20240229']) {
         const d = describeClaudeModel(id);
         assert.strictEqual(d.reasoning, false, `${id} must not be sent thinking`);
         assert.strictEqual(d.efforts, null, id);
-        assert.strictEqual(d.temperature, true, `${id} still accepts sampling params`);
     }
 });
 
@@ -121,7 +121,6 @@ test('an unreleased Claude id inherits its generation rules, not undefined', () 
     const d = describeClaudeModel('claude-opus-6');
     assert.strictEqual(d.known, false, 'should be a guess, not a catalog hit');
     assert.strictEqual(d.adaptiveOnly, true);
-    assert.strictEqual(d.temperature, false, 'must not send temperature to a gen-6 model');
     assert.ok(Array.isArray(d.efforts) && d.efforts.includes('xhigh'));
     assert.strictEqual(d.context, 1_000_000);
     assert.strictEqual(d.price, null, 'never invent a tariff for a guessed model');
@@ -135,7 +134,6 @@ test('a future Fable keeps forced tool choice disabled', () => {
 test('legacy number-first 3.x ids still parse and keep the old surface', () => {
     const d = describeClaudeModel('claude-3-5-sonnet-20241022');
     assert.strictEqual(d.family, 'sonnet');
-    assert.strictEqual(d.temperature, true, '3.x still accepts temperature');
     assert.strictEqual(d.context, 200_000);
 });
 
@@ -257,7 +255,6 @@ test('the legacy budget_tokens family is exactly Opus 4.6 and Sonnet 4.6', () =>
         .sort();
     assert.deepStrictEqual(budget, ['claude-opus-4-6', 'claude-sonnet-4-6']);
     for (const id of budget) {
-        assert.strictEqual(describeClaudeModel(id).temperature, true);
         assert.strictEqual(describeClaudeModel(id).adaptiveOnly, false);
     }
 });
@@ -277,10 +274,6 @@ test('every catalog entry is internally consistent', () => {
         assert.ok(FAMILY_RANKED.includes(e.family), `${id}: unexpected family ${e.family}`);
         // A model with an effort ladder must name a default on it.
         if (e.efforts) assert.ok(e.efforts.includes(e.defaultEffort), `${id} default effort`);
-        // Adaptive/always models never accept sampling params.
-        if (e.thinking === 'adaptive' || e.thinking === 'always') {
-            assert.strictEqual(e.temperature, false, `${id} must reject temperature`);
-        }
     }
 });
 
@@ -289,4 +282,81 @@ test('listCatalogModels exposes every model with display fields', () => {
     assert.strictEqual(list.length, Object.keys(CLAUDE_MODELS).length);
     const opus5 = list.find((m) => m.id === 'claude-opus-5');
     assert.ok(opus5 && opus5.name === 'Claude Opus 5' && opus5.input === 5.0);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The current generation (verified 2026-12-07 against the pricing page and the
+// thinking docs). Without entries these ran on _guessProfile, which never
+// prices a model and got capability facts wrong.
+// ─────────────────────────────────────────────────────────────────────────────
+test('the current generation is in the catalog with its list prices', () => {
+    const expect = {
+        'claude-opus-5-5': { input: 4.0, cachedInput: 0.20, output: 20.0 },
+        'claude-sonnet-5-5': { input: 2.0, cachedInput: 0.10, output: 10.0 },
+        'claude-fable-5-2': { input: 8.0, cachedInput: 0.20, output: 40.0 },
+        'claude-mythos-5-2': { input: 8.0, cachedInput: 0.20, output: 40.0 },
+    };
+    for (const [id, price] of Object.entries(expect)) {
+        const d = describeClaudeModel(id);
+        assert.strictEqual(d.known, true, `${id} must be in the catalog`);
+        assert.deepStrictEqual(d.price, price, `${id} price`);
+        assert.strictEqual(d.context, 1_000_000, id);
+        assert.strictEqual(d.maxOutput, 128_000, id);
+        assert.strictEqual(d.midConvSystem, true, id);
+        assert.strictEqual(d.forcedToolChoice, false, id);
+        assert.strictEqual(d.cacheMinTokens, 512, id);
+        assert.strictEqual(d.preservedThinking, true, id);
+    }
+    assert.strictEqual(cacheReadDiscount('claude-opus-5-5'), 0.05);
+    assert.strictEqual(cacheReadDiscount('claude-fable-5-2'), 0.025);
+});
+
+test('Haiku 5.5: priced by prompt length, forced tool choice kept, 128K output', () => {
+    const d = describeClaudeModel('claude-haiku-5-5');
+    assert.strictEqual(d.known, true);
+    assert.deepStrictEqual(d.price, {
+        input: 0.10, cachedInput: 0.01, output: 0.50,
+        longCtx: { threshold: 100_000, input: 0.50, cachedInput: 0.05, output: 2.50 },
+    });
+    assert.strictEqual(d.maxOutput, 128_000);
+    assert.strictEqual(d.context, 1_000_000);
+    assert.strictEqual(d.forcedToolChoice, true);
+    assert.strictEqual(d.midConvSystem, true);
+    assert.strictEqual(d.preservedThinking, true);
+    assert.strictEqual(d.reasoning, false, 'still a non-reasoning model for the product');
+    assert.deepStrictEqual(listPricedModels()['claude-haiku-5-5'], {
+        input: 0.10, output: 0.50, cacheRead: 0.01,
+        longCtx: { threshold: 100_000, input: 0.50, output: 2.50, cacheRead: 0.05 },
+    });
+});
+
+test('how each model turns thinking off', () => {
+    assert.strictEqual(describeClaudeModel('claude-opus-5-5').thinkingOff, 'never');
+    assert.strictEqual(describeClaudeModel('claude-fable-5-2').thinkingOff, 'never');
+    assert.strictEqual(describeClaudeModel('claude-fable-5-1').thinkingOff, 'never');
+    assert.strictEqual(describeClaudeModel('claude-sonnet-5-5').thinkingOff, 'between_tools');
+    assert.strictEqual(describeClaudeModel('claude-haiku-5-5').thinkingOff, 'disabled');
+    assert.strictEqual(describeClaudeModel('claude-opus-5').thinkingOff, 'disabled');
+    assert.strictEqual(describeClaudeModel('claude-sonnet-5').thinkingOff, 'omit');
+    assert.strictEqual(describeClaudeModel('claude-opus-5-5').defaultEffort, 'medium');
+    assert.strictEqual(describeClaudeModel('claude-sonnet-5-5').defaultEffort, 'high');
+});
+
+test('the aliases point at the current generation', () => {
+    assert.strictEqual(normalizeClaudeModelId('claude-opus'), 'claude-opus-5-5');
+    assert.strictEqual(normalizeClaudeModelId('claude-sonnet'), 'claude-sonnet-5-5');
+    assert.strictEqual(normalizeClaudeModelId('claude-haiku'), 'claude-haiku-5-5');
+    assert.strictEqual(normalizeClaudeModelId('claude-fable'), 'claude-fable-5-2');
+    assert.strictEqual(normalizeClaudeModelId('claude-mythos'), 'claude-mythos-5-2');
+});
+
+test('a guessed later Sonnet / Haiku keeps mid-conversation system messages and preserved thinking', () => {
+    for (const id of ['claude-sonnet-6', 'claude-haiku-6']) {
+        const d = describeClaudeModel(id);
+        assert.strictEqual(d.known, false, id);
+        assert.strictEqual(d.midConvSystem, true, id);
+        assert.strictEqual(d.preservedThinking, true, id);
+    }
+    assert.strictEqual(describeClaudeModel('claude-haiku-6').maxOutput, 128_000);
+    assert.strictEqual(describeClaudeModel('claude-sonnet-5').preservedThinking, false);
 });

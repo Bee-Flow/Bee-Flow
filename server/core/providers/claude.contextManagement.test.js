@@ -165,3 +165,23 @@ test('chat(): unrelated errors are rethrown, not retried', async () => {
     );
     assert.strictEqual(captured.calls.length, 1, 'no blind retry on unrelated errors');
 });
+
+test('tool results are cleared late and in big steps, and what the answer reads from is kept', () => {
+    // A chat past 30K tokens lost its earlier kb_search and file reads, and
+    // every small clear invalidated the cache from that point.
+    const p = new ClaudeProvider();
+    const tools = ['kb_search', 'read_file', 'agent_search', 'read_url'].map((name) => ({ function: { name, parameters: { type: 'object' } } }));
+    const params = p._buildSdkParams('claude-opus-5-5', MSGS, { tools, reasoningEffort: 'low' });
+    const toolEdit = params.context_management.edits.find(e => e.type === 'clear_tool_uses_20250919');
+    assert.deepStrictEqual(toolEdit.trigger, { type: 'input_tokens', value: 120000 });
+    assert.deepStrictEqual(toolEdit.clear_at_least, { type: 'input_tokens', value: 20000 });
+    assert.deepStrictEqual(toolEdit.exclude_tools, ['kb_search', 'read_file', 'read_url'],
+        'only retrieval/read tools the request actually carries');
+});
+
+test('no exclude_tools when none of the kept tools is in the request', () => {
+    const p = new ClaudeProvider();
+    const params = p._buildSdkParams('claude-sonnet-4-6', MSGS, { tools: TOOLS });
+    const toolEdit = params.context_management.edits.find(e => e.type === 'clear_tool_uses_20250919');
+    assert.strictEqual(toolEdit.exclude_tools, undefined);
+});

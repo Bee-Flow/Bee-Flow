@@ -231,7 +231,8 @@ function getModelPricingDetail(modelId, providerType) {
     const hit = _cachedPricing ? _findEntry(modelId, providerType) : null;
     if (hit) return { ..._extract(hit.entry), source: 'community', key: hit.key, ..._extras(hit.entry) };
     const fallback = _staticFallback(modelId);
-    return fallback ? { ...fallback, source: 'repo', key: null, tiers: {}, longCtx: null } : null;
+    // A snapshot may carry a long-context tier (claudeModels: Haiku 5.5 above 100K prompt tokens).
+    return fallback ? { ...fallback, source: 'repo', key: null, tiers: {}, longCtx: fallback.longCtx || null } : null;
 }
 
 /**

@@ -4,8 +4,8 @@
  *
  * Sonnet 5 is adaptive-thinking-only: it rejects a manual budget_tokens and
  * rejects the temperature/top_p/top_k sampling params (400). These tests lock in
- * that _buildSdkParams never forwards temperature for the adaptive-only family
- * and that budgets are ignored, while legacy 4.6 behaviour is unchanged.
+ * that _buildSdkParams never forwards temperature (on API version 2026-10-21
+ * no model accepts it) and that budgets are ignored on the adaptive-only family.
  *
  * Plain assert-based suite (node --test compatible; also runnable directly).
  * Run: node --test core/providers/claudeSonnet5.test.js
@@ -76,9 +76,9 @@ test('_buildSdkParams: Sonnet 5 omits temperature even when thinking is disabled
     assert.strictEqual(params.thinking, undefined);
 });
 
-test('_buildSdkParams: legacy Sonnet 4.6 keeps caller temperature when thinking is off', () => {
+test('_buildSdkParams: legacy Sonnet 4.6 drops the caller temperature too (2026-10-21 rejects it)', () => {
     const params = p._buildSdkParams('claude-sonnet-4-6', MSGS, { temperature: 0.5, reasoningEffort: 'none' });
-    assert.strictEqual(params.temperature, 0.5);
+    assert.strictEqual(params.temperature, undefined);
     assert.strictEqual(params.thinking, undefined);
 });
 
@@ -99,7 +99,7 @@ test('modern Claude uses native JSON for a closed classification schema', () => 
 test('_buildSdkParams: Haiku 5.x never forwards temperature (it 400s on it)', () => {
     const params = p._buildSdkParams('claude-haiku-5-5', MSGS, { temperature: 0 });
     assert.strictEqual(params.temperature, undefined);
-    assert.strictEqual(p._buildSdkParams('claude-haiku-4-5', MSGS, { temperature: 0 }).temperature, 0, 'Haiku 4.5 still takes it');
+    assert.strictEqual(p._buildSdkParams('claude-haiku-4-5', MSGS, { temperature: 0 }).temperature, undefined, 'nor Haiku 4.5 on 2026-10-21');
 });
 
 test('_buildSdkParams: numeric and length constraints are stripped from a json_schema response format', () => {

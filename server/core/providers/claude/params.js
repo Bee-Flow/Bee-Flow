@@ -3,26 +3,34 @@
  * Claude adapter: building the SDK request params.
  *
  * Thinking config (adaptive / budget, effort, display), message
- * normalisation call, tool choice (forced and its `auto` fallback),
- * server-side context management and structured output. The functions
+ * normalisation call, tool choice (forced and its `auto` fallback) and
+ * structured output; the context-management edits and beta headers are in
+ * ./contextEdits.mts. The functions
  * take the provider instance so subclass / instance overrides of its
  * capability methods keep applying. Split out of core/providers/claude.js,
  * whose methods delegate here.
  */
 
 const { describeClaudeModel, resolveEffort } = require("../claudeModels");
+const { layoutSystemMessages, placeLateSystem } = require("./lateSystem.mts");
+const { envInt } = require('../../../utils/envNumber.mts');
+const {
+    CONTEXT_EDITING_BETA, THINKING_BINDING_BETA, CONTEXT_EDITING_DISABLED, KEEP_THINKING_TURNS,
+    contextManagementFor, requestOptionsFor,
+} = require('./contextEdits.mts');
 
 const DEFAULT_MAX_TOKENS = 8192;
 
-// Server-side context editing (Claude-only): Anthropic clears old tool
-// results from the prompt before the model sees it, once a request crosses
-// the trigger. Applied entirely on Anthropic's side — our own history and
-// persistence are untouched, so it composes with the provider-agnostic
-// watermark compaction in core/compaction.js (that handles cross-turn
-// history; this handles heavy in-turn tool loops). Escape hatch:
-// CLAUDE_CONTEXT_EDITING_DISABLED=1 turns it off without a code change.
-const CONTEXT_EDITING_BETA = 'context-management-2025-06-27';
-const CONTEXT_EDITING_DISABLED = process.env.CLAUDE_CONTEXT_EDITING_DISABLED === '1';
+// Thinking counts toward max_tokens, and max_tokens itself costs nothing (only
+// generated tokens are billed, and the output rate limit counts generated
+// tokens as well). So with thinking on, a caller's small value (a tier's 4096,
+// an admin's model setting) is raised: to 16384 on a non-streamed call (the
+// SDK estimates a time-out from max_tokens there) and to
+// CLAUDE_THINKING_MIN_MAX_TOKENS on a streamed one. Effort, not max_tokens,
+// is the control for how much a turn may think. 0 = no streamed floor beyond
+// the 16384. Never above the model's own output cap.
+const NON_STREAM_THINKING_MIN_MAX_TOKENS = 16384;
+const STREAM_THINKING_MIN_MAX_TOKENS = envInt('CLAUDE_THINKING_MIN_MAX_TOKENS', 32768, { min: 0 });
 
 /**
  * Whether the API returns the reasoning TEXT alongside each thinking block.
@@ -47,24 +55,6 @@ const THINKING_DISPLAY = (() => {
     return raw === 'omitted' ? 'omitted' : 'summarized';
 })();
 
-/**
- * How many assistant turns of thinking the API is asked to preserve.
- *
- * 'all' (default) keeps the model's whole reasoning trail in context, which is
- * the point — on Opus 4.6 / Sonnet 4.6 and earlier the API otherwise keeps
- * only the LAST turn. 'off' omits the edit entirely (falls back to the model
- * default); a positive integer caps it for deployments that would rather pay
- * less than let the model re-read every earlier thought.
- *
- * CLAUDE_KEEP_THINKING_TURNS=all | off | <positive integer>
- */
-const KEEP_THINKING_TURNS = (() => {
-    const raw = String(process.env.CLAUDE_KEEP_THINKING_TURNS || '').trim().toLowerCase();
-    if (raw === 'off' || raw === '0') return 'off';
-    if (raw === 'all' || raw === '') return 'all';
-    const n = Number.parseInt(raw, 10);
-    return Number.isInteger(n) && n > 0 ? n : 'all';
-})();
 
 /**
  * The instruction that stands in for a forced `tool_choice` on the models that
@@ -93,19 +83,43 @@ function stripUnsupportedSchemaKeywords(node) {
     return out;
 }
 
-/** @typedef {{ thinking: { type: string, budget_tokens?: number, display?: string }, effort?: string }} ThinkingConfig */
+/** @typedef {{ thinking: { type: string, budget_tokens?: number, display?: string, block_binding?: { prefix_mismatch_behavior: string } }, effort?: string }} ThinkingConfig */
 /** @type {ThinkingConfig} */
 const THINKING_DISABLED = Object.freeze({ thinking: Object.freeze({ type: 'disabled' }) });
+
+/**
+ * The lowest-cost config for "no thinking", per model (catalog `thinkingOff`).
+ *
+ *   omit           leave `thinking` out (Sonnet 5, Opus 4.x, Haiku 4.5)
+ *   disabled       `{type:'disabled'}`: the API thinks when it is omitted
+ *                  (Opus 5, Haiku 5.5)
+ *   between_tools  Sonnet 5.5, where `disabled` is a 400. It takes no other
+ *                  thinking field and only effort `high` or below.
+ *   never          Opus 5.5, Fable, Mythos: thinking cannot be switched off,
+ *                  so run it at the lowest effort. Leaving the field out would
+ *                  run the model's DEFAULT effort inside a caller's tiny
+ *                  max_tokens (the tier classifier asks for 8), and thinking
+ *                  counts toward max_tokens: no answer at all. The adaptive
+ *                  branch of applyThinking raises max_tokens to fit.
+ * @param {string} model @returns {ThinkingConfig | undefined}
+ */
+function thinkingOffFor(model) {
+    switch (describeClaudeModel(model).thinkingOff) {
+        case 'disabled': return THINKING_DISABLED;
+        case 'between_tools': return { thinking: { type: 'between_tools' }, effort: 'low' };
+        case 'never': return { thinking: { type: 'adaptive', display: THINKING_DISPLAY }, effort: 'low' };
+        default: return undefined;
+    }
+}
 
 /** @param {import('../claude')} provider @param {string} model @param {import('../claude').ClaudeOptions} [options] @returns {ThinkingConfig | undefined} */
 function buildThinking(provider, model, options = {}) {
     const effortRaw = options.reasoningEffort;
-    // Where omitting `thinking` means "adaptive" (Opus 5, Haiku 5.x) the API has
-    // to be told to stay off; this runs before the supportsReasoning gate since
-    // Haiku 5.x is not a reasoning model for the product.
-    if (effortRaw === 'none' && describeClaudeModel(model).thinkingOnByDefault) return THINKING_DISABLED;
-    if (!provider.supportsReasoning(model)) return undefined;
-    if (effortRaw === 'none') return undefined; // Explicitly disabled
+    // A model the product drives no thinking on (Haiku) still has to be told
+    // to stay off where the API thinks by default (Haiku 5.5): otherwise it
+    // thinks, hidden, inside the fast tier's max_tokens.
+    if (!provider.supportsReasoning(model)) return thinkingOffFor(model);
+    if (effortRaw === 'none') return thinkingOffFor(model);
 
     // Adaptive-only models reject manual budget_tokens. Legacy 4.x (Opus 4.6 /
     // Sonnet 4.6) still accept it, though adaptive is recommended.
@@ -197,80 +211,40 @@ function applyTools(provider, params, options, choice) {
     }
 }
 
-/**
- * The server-side context-management edits, or null for none.
- *
- * This is the LOSSLESS half of context handling and, since local
- * compaction is opt-in (core/llm/contextPolicy.js), the one that normally
- * runs. Anthropic edits the request server-side; our stored conversation is
- * never rewritten, so nothing is destroyed for later turns the way a
- * fast-tier summary destroys it.
- *
- * Two edits, and ORDER MATTERS: `clear_thinking_20251015` must come first
- * when combined, per Anthropic's docs.
- *
- *   1. clear_thinking_20251015, `keep: all`. Not a no-op: on Opus 4.6 /
- *      Sonnet 4.6 and earlier the API's DEFAULT is to keep only the last
- *      turn's thinking and silently drop the rest, which is half of "the
- *      model loses its reasoning in long chats". We replay the blocks
- *      (replayThinkingBlocks) and this stops the server from throwing them
- *      away again. Opus 4.5+/Sonnet 4.6+ already default to keeping
- *      everything, so there it just pins the behaviour.
- *      CLAUDE_KEEP_THINKING_TURNS=<n> caps it for cost-sensitive deployments.
- *
- *   2. clear_tool_uses_20250919, only meaningful with tools in play. Fires
- *      on genuinely heavy tool turns, keeps the recent pairs the model is
- *      actively reasoning about, and clears enough per activation to justify
- *      the cache invalidation at the clear point. `clear_tool_inputs` stays
- *      false so the model still sees WHAT it called even once the result is
- *      gone.
- *
- * Native server-side compaction (compact_20260112) is deliberately NOT
- * enabled: its compaction blocks must be replayed verbatim on later
- * requests, and our flattened message persistence cannot round-trip them.
- * @param {import('../claude')} provider @param {string} model @param {import('../claude').ClaudeOptions} options @param {boolean} thinkingActive @param {boolean} hasTools
- * @returns {{ edits: Array<Record<string, unknown>> } | null}
- */
-function contextManagementFor(provider, model, options, thinkingActive, hasTools) {
-    if (CONTEXT_EDITING_DISABLED || options._noContextEditing || !provider.supportsContextEditing(model)) return null;
-    const edits = [];
-    if (thinkingActive && KEEP_THINKING_TURNS !== 'off') {
-        edits.push({
-            type: 'clear_thinking_20251015',
-            keep: KEEP_THINKING_TURNS === 'all'
-                ? { type: 'all' }
-                : { type: 'thinking_turns', value: KEEP_THINKING_TURNS },
-        });
-    }
-    if (hasTools) {
-        edits.push({
-            type: 'clear_tool_uses_20250919',
-            trigger: { type: 'input_tokens', value: 30000 },
-            keep: { type: 'tool_uses', value: 5 },
-            clear_at_least: { type: 'input_tokens', value: 5000 },
-        });
-    }
-    return edits.length > 0 ? { edits } : null;
-}
 
 /**
- * The thinking param and what it implies for temperature, effort and
- * max_tokens.
- * @param {DraftParams} params @param {ThinkingConfig} thinkingConfig @param {boolean} adaptiveOnly @param {boolean} thinkingActive
+ * The thinking param and what it implies for effort and max_tokens.
+ * @param {DraftParams} params @param {ThinkingConfig} thinkingConfig @param {boolean} [stream]
  */
-function applyThinking(params, thinkingConfig, adaptiveOnly, thinkingActive) {
+function applyThinking(params, thinkingConfig, stream = false) {
     params.thinking = thinkingConfig.thinking;
-    // Legacy 4.x require temperature=1 when thinking is enabled; the
-    // adaptive-only family rejects sampling params, so leave it unset.
-    if (!adaptiveOnly && thinkingActive) params.temperature = 1;
-    if (thinkingConfig.thinking.type === 'adaptive') {
+    if (thinkingConfig.thinking.type === 'between_tools') {
+        // Thinking off on Sonnet 5.5: no first-response thinking, so no headroom bump.
+        if (thinkingConfig.effort) params.output_config = { effort: thinkingConfig.effort };
+    } else if (thinkingConfig.thinking.type === 'adaptive') {
         // effort belongs inside output_config per SDK v0.78.0 OutputConfig interface
         if (thinkingConfig.effort) params.output_config = { effort: thinkingConfig.effort };
-        // Enough room for thinking + answer
-        if (params.max_tokens < 16384) params.max_tokens = 16384;
+        // Enough room for thinking + answer (see STREAM_THINKING_MIN_MAX_TOKENS).
+        const floor = stream ? Math.max(NON_STREAM_THINKING_MIN_MAX_TOKENS, STREAM_THINKING_MIN_MAX_TOKENS) : NON_STREAM_THINKING_MIN_MAX_TOKENS;
+        if (params.max_tokens < floor) params.max_tokens = floor;
     } else if (thinkingConfig.thinking.budget_tokens && params.max_tokens < thinkingConfig.thinking.budget_tokens + 1024) {
         // Legacy budget_tokens mode
         params.max_tokens = thinkingConfig.thinking.budget_tokens + 1024;
+    }
+}
+
+/**
+ * After the thinking config: the output cap, and the drop_block binding on
+ * the models with preserved thinking (see THINKING_BINDING_BETA).
+ * @param {DraftParams} params @param {string} model @param {import('../claude').ClaudeOptions} options @param {boolean} keepThinking
+ */
+function finishThinking(params, model, options, keepThinking) {
+    // A max_tokens above the model's output cap is a 400. Not for an id that
+    // is no Claude id at all: its cap is only a conservative guess.
+    const { maxOutput, family, preservedThinking } = describeClaudeModel(model);
+    if (family !== 'other' && maxOutput && params.max_tokens > maxOutput) params.max_tokens = maxOutput;
+    if (keepThinking && !options._noBlockBinding && params.thinking?.type === 'adaptive' && preservedThinking) {
+        params.thinking = { ...params.thinking, block_binding: { prefix_mismatch_behavior: 'drop_block' } };
     }
 }
 
@@ -285,26 +259,35 @@ function buildSdkParams(provider, model, messages, options = {}) {
     const thinkingActive = !!thinkingConfig && thinkingConfig.thinking.type !== 'disabled';
     const keepThinking = thinkingActive && !options._noThinkingReplay;
 
+    // Only the first system message is top-level `system` (cached for 1h);
+    // later ones go after the user turn they precede, so a per-turn block no
+    // longer rewrites the cached history. See claude/lateSystem.mts.
+    const { stable, body } = layoutSystemMessages(messages);
+    const placed = placeLateSystem(provider.normalizeMessages(body, { keepThinking, lateSystem: true }),
+        describeClaudeModel(model).midConvSystem);
     const params = {
         model,
-        messages: provider.normalizeMessages(messages, { keepThinking }),
+        messages: /** @type {SdkParams['messages']} */ (/** @type {unknown} */ (placed.messages)),
         max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
     };
 
-    const system = provider.extractSystem(messages);
+    const system = provider.extractSystem([...stable, ...placed.lifted.map((text) => ({ role: 'system', content: text }))]);
     if (system) params.system = system;
 
-    // The adaptive-only family (Opus 4.7/4.8, Sonnet 5, Fable/Mythos 5) rejects
-    // sampling params with a 400: a caller-supplied temperature is never forwarded.
-    const adaptiveOnly = provider.isAdaptiveOnlyReasoning(model);
-    if (options.temperature !== undefined && !adaptiveOnly && describeClaudeModel(model).temperature) params.temperature = options.temperature;
+    // No sampling params, ever: the SDK sends anthropic-version 2026-10-21,
+    // where `temperature` / `top_p` / `top_k` are a 400 on EVERY model, even at
+    // their default value (the legacy 4.6 / Haiku 4.5 / 3.x models included).
+    // A caller's `options.temperature` is therefore ignored for Claude.
 
     applyTools(provider, params, options, choice);
 
-    const contextManagement = contextManagementFor(provider, model, options, thinkingActive, !!params.tools);
+    // `between_tools` is Sonnet 5.5's off-switch: clear_thinking is an edit for an on-mode.
+    const thinkingOn = thinkingActive && thinkingConfig.thinking.type !== 'between_tools';
+    const contextManagement = contextManagementFor(provider, model, options, thinkingOn, !!params.tools);
     if (contextManagement) params.context_management = contextManagement;
 
-    if (thinkingConfig) applyThinking(params, thinkingConfig, adaptiveOnly, thinkingActive);
+    if (thinkingConfig) applyThinking(params, thinkingConfig, !!options._stream);
+    finishThinking(params, model, options, keepThinking);
 
     if (options.responseFormat?.type === 'json_schema' && options.responseFormat.json_schema?.schema) {
         params.output_config = { ...params.output_config,
@@ -313,22 +296,11 @@ function buildSdkParams(provider, model, messages, options = {}) {
     return params;
 }
 
-/**
- * Per-request headers for beta params attached by _buildSdkParams.
- * Per-request headers REPLACE defaultHeaders with the same name, so in
- * OAuth mode the oauth beta must ride along with the context-management
- * beta (comma-separated list is the documented form).
- * @param {boolean} oauth
- */
-function requestOptionsFor(params, oauth) {
-    if (!params.context_management) return undefined;
-    const betas = oauth ? `oauth-2025-04-20,${CONTEXT_EDITING_BETA}` : CONTEXT_EDITING_BETA;
-    return { headers: { 'anthropic-beta': betas } };
-}
 
 module.exports = {
     DEFAULT_MAX_TOKENS,
     CONTEXT_EDITING_BETA,
+    THINKING_BINDING_BETA,
     CONTEXT_EDITING_DISABLED,
     THINKING_DISPLAY,
     KEEP_THINKING_TURNS,
@@ -353,5 +325,5 @@ module.exports = {
 /**
  * The request while buildSdkParams fills it in.
  * @typedef {{ max_tokens: number, system?: unknown[], tools?: unknown[], tool_choice?: { type: string, name?: string },
- *   temperature?: number, thinking?: ThinkingConfig['thinking'], output_config?: { effort?: string } }} DraftParams
+ *   thinking?: ThinkingConfig['thinking'], output_config?: { effort?: string } }} DraftParams
  */
