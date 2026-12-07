@@ -39,6 +39,7 @@ const {
 const log = require('../../telemetry/log');
 const { normalizeUsage } = require('./usageNormalizer');
 const { newResponsesStreamState, handleResponsesEvent, finishResponsesStream } = require('./openaiResponsesStream.mts');
+const { outputTokenCap } = require('./openaiOutputBudget.mts');
 
 class OpenAIProvider extends BaseProvider {
     constructor() {
@@ -379,7 +380,6 @@ class OpenAIProvider extends BaseProvider {
             });
         }
 
-        if (options.maxTokens !== undefined) params.max_output_tokens = options.maxTokens;
         // Note: the Responses API takes no temperature on reasoning models, and
         // the current generation refuses it outright — see openaiModels.js.
         if (options.temperature !== undefined && supportsTemperature(model)) {
@@ -389,6 +389,8 @@ class OpenAIProvider extends BaseProvider {
         const reasoning = buildReasoningParams(model, options);
         if (reasoning) params.reasoning = reasoning;
         const effort = reasoning?.effort || null;
+        // The cap covers reasoning AND answer: see openaiOutputBudget.mts.
+        if (options.maxTokens !== undefined) params.max_output_tokens = this._outputCap(model, options.maxTokens, effort);
 
         const text = {};
         if (options.verbosity && supportsVerbosity(model)) text.verbosity = options.verbosity;
@@ -421,7 +423,6 @@ class OpenAIProvider extends BaseProvider {
             }),
         };
 
-        if (options.maxTokens !== undefined) params.max_completion_tokens = options.maxTokens;
         if (options.temperature !== undefined && !this.isRestrictedModel(model)) {
             params.temperature = options.temperature;
         }
@@ -432,6 +433,13 @@ class OpenAIProvider extends BaseProvider {
         const effort = clampEffort(model, options.reasoningEffort);
         if (effort && effort !== 'none' && this.supportsReasoning(model)) {
             params.reasoning_effort = effort;
+        }
+        if (options.maxTokens !== undefined) {
+            // No effort sent still means the model reasons at its own default.
+            const effective = this.supportsReasoning(model)
+                ? (effort || describeOpenAIModel(model).defaultEffort || 'medium')
+                : null;
+            params.max_completion_tokens = this._outputCap(model, options.maxTokens, effective);
         }
         // GPT-5 output-length control (low/medium/high). Only sent for models
         // that support it so gpt-4o/o-series requests stay untouched.
@@ -447,6 +455,19 @@ class OpenAIProvider extends BaseProvider {
         this._applyCacheHints(params, options, model);
         if (options.extraBody) Object.assign(params, options.extraBody);
         return params;
+    }
+
+    /**
+     * `maxTokens` read as the answer budget: the floor of 16 the API demands,
+     * plus reasoning headroom when `effort` is in effect, bounded by the
+     * model's output ceiling (openaiOutputBudget.mts). `model` is the
+     * capability model (on Azure the mapped one, not the deployment name).
+     * @param {string} model @param {number} maxTokens @param {string | null} effort
+     */
+    _outputCap(model, maxTokens, effort) {
+        const cap = outputTokenCap({ maxTokens, effort, modelMaxOutput: describeOpenAIModel(model).maxOutput });
+        if (cap !== maxTokens) log.debug(`[${this.name}] output cap ${maxTokens} -> ${cap} (effort ${effort || 'none'}, ${model})`);
+        return cap;
     }
 
     // ─── High-Level API (all SDK) ────────────────────────────────

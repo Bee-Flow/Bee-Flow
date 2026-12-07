@@ -374,6 +374,12 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
 | `CHAT_MADE_DOCUMENTS_LISTED` | `20` | How many of the documents a chat made itself (a page, a deck, the Documents copy of a Word file or workbook it built) each later turn of that chat names to the AI, newest first, so a follow-up changes the same document. `0` = all. |
 
+## OpenAI and Azure OpenAI
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OPENAI_REASONING_HEADROOM_TOKENS` | `8192` | Extra output room for a reasoning model on OpenAI and Azure OpenAI, at medium effort (low gets half, high twice, xhigh three times, max four times). The output limit of a request counts the model's reasoning as well as its answer, so a short task (a one-word classification, a one-line summary) would otherwise spend its whole limit thinking and come back empty. The answer length a feature asks for is kept; this room is added on top, never past the model's own output ceiling. You pay only for the tokens the model really uses. `0` = no extra room. |
+
 ## Per-user spend budgets
 
 Requests per minute one signed-in user may make on the routes that spend money or minutes on every call. Each is an integer with a generous default, counted fleet-wide when Redis is there, and `0` means no limit. A user over the budget gets a `429` with `Retry-After`.

@@ -19,6 +19,8 @@
 
 /** gpt-6: no `none` (400), no `minimal`; `max` is the new ceiling. */
 const EFFORT_GPT6 = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+/** gpt-6 Luna and 6.1 Terra: the gpt-6 ladder plus `none` (OpenAI models page, 2026-12-07). */
+const EFFORT_GPT6_WITH_NONE = Object.freeze(['none', 'low', 'medium', 'high', 'xhigh', 'max']);
 /** gpt-5.6+: `minimal` is gone, `xhigh`/`max` are generally available. */
 const EFFORT_GPT56 = Object.freeze(['none', 'low', 'medium', 'high', 'xhigh', 'max']);
 /** gpt-5.0 … gpt-5.5: has `minimal`, tops out at `high`. */
@@ -67,15 +69,14 @@ const OPENAI_MODELS = {
     },
     // Prices of the three below verified 2026-11-04 against OpenAI's list. No
     // release date is published for them; their training cutoff stands in for
-    // it (see euUpliftApplies). Luna and Terra also accept `none` according to
-    // OpenAI's model pages; they keep the gpt-6 vocabulary here, which rounds
-    // `none` up to `low` instead of risking a 400 on a value we have not seen
-    // a deployment accept.
+    // it (see euUpliftApplies). Luna and Terra accept `none` (OpenAI's models
+    // page lists it for both, re-checked 2026-12-07), so utility calls on them
+    // really skip reasoning instead of being rounded up to `low`.
     'gpt-6-luna': {
         name: 'GPT-6 Luna', cat: 'Reasoning', family: 'gpt-6',
         desc: 'Optimised for cost-sensitive workloads',
         context: 1_050_000, maxInput: 922_000, maxOutput: 128_000,
-        efforts: EFFORT_GPT6, defaultEffort: 'medium',
+        efforts: EFFORT_GPT6_WITH_NONE, defaultEffort: 'medium',
         vision: true, tools: true, toolsRequireResponses: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
@@ -99,7 +100,7 @@ const OPENAI_MODELS = {
         name: 'GPT-6.1 Terra', cat: 'Reasoning', family: 'gpt-6.1',
         desc: 'Balances intelligence and cost',
         context: 1_050_000, maxInput: 922_000, maxOutput: 128_000,
-        efforts: EFFORT_GPT6, defaultEffort: 'medium',
+        efforts: EFFORT_GPT6_WITH_NONE, defaultEffort: 'medium',
         vision: true, tools: true, toolsRequireResponses: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
@@ -289,6 +290,7 @@ const OPENAI_MODELS = {
 module.exports = {
     OPENAI_MODELS,
     EFFORT_GPT6,
+    EFFORT_GPT6_WITH_NONE,
     EFFORT_GPT56,
     EFFORT_GPT5,
     EFFORT_CODEX_MAX,

@@ -54,7 +54,8 @@ test('the Responses path caps output with max_output_tokens', async () => {
     const provider = new OpenAIProvider();
     const captured = capture(provider);
 
-    await provider.chat('k', null, 'gpt-5.6-terra', MSGS, { maxTokens: 4096 });
+    // Reasoning headroom is added on top (see openai.outputBudget.test.js).
+    await provider.chat('k', null, 'gpt-5.6-terra', MSGS, { maxTokens: 4096, reasoningEffort: 'none' });
     assert.strictEqual(captured.responses.max_output_tokens, 4096);
     assert.strictEqual(captured.responses.max_completion_tokens, undefined);
 

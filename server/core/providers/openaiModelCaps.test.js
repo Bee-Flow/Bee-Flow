@@ -165,7 +165,9 @@ t('gpt-6-luna and the gpt-6.1 line follow the gpt-6 rules, by catalog card and b
     // The cards, the alias, a dated snapshot pin, and an id no card lists yet
     // (which must reach the gpt-6 branch of the matcher, not gpt-5's).
     for (const id of ['gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.1', 'gpt-6.1-terra-2026-11-01', 'gpt-6.1-nova']) {
-        assert.strictEqual(clampEffort(id, 'none'), 'low', `${id}: none`);
+        // Luna and Terra accept `none` (OpenAI models page); the rest round it up.
+        const takesNone = /luna|terra/.test(id);
+        assert.strictEqual(clampEffort(id, 'none'), takesNone ? 'none' : 'low', `${id}: none`);
         assert.strictEqual(clampEffort(id, 'minimal'), 'low', `${id}: minimal`);
         assert.strictEqual(clampEffort(id, 'max'), 'max', `${id}: max`);
         assert.strictEqual(supportsTemperature(id), false, `${id}: temperature`);
