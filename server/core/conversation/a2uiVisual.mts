@@ -122,7 +122,7 @@ export function addVisualTool(tools: Array<{ function?: { name?: unknown } }>, o
  * rich visuals are offered on top. What was offered goes on the message metadata for the tool round.
  */
 export async function offerSurfaceTools(tools: Array<{ function?: { name?: unknown } }>, input: VisualOfferInput) {
-    const a2uiOffered = (nodeRequire('./a2uiTool.mts') as typeof import('./a2uiTool.mts')).addA2uiTool(tools, input.a2uiUi === true && input.unattended !== true);
+    const a2uiOffered = (nodeRequire('./a2uiTool.mts') as typeof import('./a2uiTool.mts')).addA2uiTool(tools, input.a2uiUi === true && input.unattended !== true, { tier: input.tier });
     const richVisualsOffered = addVisualTool(tools, await visualToolOffered({ ...input, a2uiUi: a2uiOffered }));
     return { _a2uiOffered: a2uiOffered, _richVisualsOffered: richVisualsOffered };
 }

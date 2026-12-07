@@ -139,6 +139,19 @@ describe('when show_visual is offered', () => {
         assert.match(visual.showVisualToolDef().function.description, /Not for a chart show_chart can draw or a table show_table can show\./);
     });
 
+    test('an agent turn on a widgets-only tier: the widgets, no show_ui', async () => {
+        const before = process.env.A2UI_WIDGETS_ONLY_TIERS;
+        process.env.A2UI_WIDGETS_ONLY_TIERS = 'fast';
+        try {
+            const tools = [];
+            assert.deepStrictEqual(await visual.offerSurfaceTools(tools, { a2uiUi: true, tier: 'fast', orgId: 'o', orgAllows: async () => true }), { _a2uiOffered: true, _richVisualsOffered: false });
+            const names = tools.map((t) => t.function.name);
+            assert.ok(names.includes('show_chart') && !names.includes('show_ui'));
+        } finally {
+            if (before === undefined) delete process.env.A2UI_WIDGETS_ONLY_TIERS; else process.env.A2UI_WIDGETS_ONLY_TIERS = before;
+        }
+    });
+
     test('an agent turn: show_ui when surfaces are drawn, show_visual on top only where rich visuals are offered', async () => {
         const on = async () => true;
         // the widget tools (show_forecast, show_table, ...) come along with show_ui; only the two surface tools matter here

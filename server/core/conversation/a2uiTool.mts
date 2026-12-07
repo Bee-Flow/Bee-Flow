@@ -104,9 +104,23 @@ export function showUiToolDef() {
     };
 }
 
-/** Offer `show_ui` and the widget tools once, when the client can draw surfaces. */
-export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean): boolean {
-    if (enabled && !tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) tools.push(showUiToolDef(), ...widgetToolDefs());
+/**
+ * Whether a turn on `tier` gets the widget tools without show_ui (A2UI_WIDGETS_ONLY_TIERS: tier names separated by
+ * commas, or `*` for every tier; empty by default). show_ui carries the Express grammar, about a quarter of the
+ * surface tools' size, and a small or self-hosted model fills in a widget's flat form more reliably than it writes a
+ * layout. A surface an earlier show_ui call drew stays shown on such a turn, but cannot be updated from it.
+ */
+export function widgetsOnlyTier(tier: unknown): boolean {
+    const listed = (process.env.A2UI_WIDGETS_ONLY_TIERS || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (listed.includes('*')) return true;
+    return typeof tier === 'string' && listed.includes(tier.toLowerCase());
+}
+
+/** Offer `show_ui` and the widget tools once, when the client can draw surfaces; the widgets alone on a widgets-only tier. */
+export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean, options: { tier?: unknown } = {}): boolean {
+    if (enabled && !tools.some((t) => isA2uiToolName(t.function?.name))) {
+        tools.push(...(widgetsOnlyTier(options.tier) ? [] : [showUiToolDef()]), ...widgetToolDefs());
+    }
     return enabled;
 }
 

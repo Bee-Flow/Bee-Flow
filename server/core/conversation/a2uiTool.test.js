@@ -35,6 +35,33 @@ test('the tool is offered once, and only when the client draws surfaces', () => 
     assert.equal(tools[0].function?.name, SHOW_UI_TOOL_NAME);
 });
 
+test('a tier named in A2UI_WIDGETS_ONLY_TIERS gets the widgets without show_ui; without the setting every tier gets both', () => {
+    const before = process.env.A2UI_WIDGETS_ONLY_TIERS;
+    const names = (/** @type {unknown} */ tier) => {
+        /** @type {Array<{ function?: { name?: unknown } }>} */
+        const tools = [];
+        addA2uiTool(tools, true, { tier });
+        addA2uiTool(tools, true, { tier });
+        return tools.map((t) => t.function?.name);
+    };
+    try {
+        delete process.env.A2UI_WIDGETS_ONLY_TIERS;
+        assert.equal(names('fast').length, 10);
+        assert.equal(names('fast')[0], SHOW_UI_TOOL_NAME);
+        process.env.A2UI_WIDGETS_ONLY_TIERS = 'fast, swarm';
+        assert.equal(names('fast').length, 9, 'the nine widgets, once');
+        assert.ok(!names('fast').includes(SHOW_UI_TOOL_NAME));
+        assert.ok(!names('swarm').includes(SHOW_UI_TOOL_NAME));
+        assert.equal(names('thinking').length, 10, 'another tier keeps show_ui');
+        assert.equal(names(undefined).length, 10, 'a turn without a tier keeps show_ui');
+        process.env.A2UI_WIDGETS_ONLY_TIERS = '*';
+        assert.equal(names('thinking').length, 9, '* is every tier');
+        assert.equal(names(undefined).length, 9);
+    } finally {
+        if (before === undefined) delete process.env.A2UI_WIDGETS_ONLY_TIERS; else process.env.A2UI_WIDGETS_ONLY_TIERS = before;
+    }
+});
+
 test('the description says when to use it and carries the catalogue', () => {
     const def = showUiToolDef();
     assert.match(def.function.description, /ask_user/);
