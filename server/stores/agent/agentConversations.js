@@ -20,7 +20,7 @@ const { sealTitle, openTitle, openTitles } = require('./conversationTitle');
 const convMessages = require('./conversationMessages');
 const log = require('../../telemetry/log');
 const { searchConversationRows, byUpdatedDesc, AGENT_SEARCH } = require('../lib/conversationSearch');
-const { bestEffort } = require('../../utils/bestEffort');
+const { bestEffort, fallback } = require('../../utils/bestEffort');
 const { deleteConversationsWhere } = require('./agentConversationsDelete.mts');
 // A Cowork run's conversation (origin 'cowork') is no chat: every chat read below filters on origin IS NULL.
 const { createNewConversation, getConversationOrigin } = require('./conversationOrigin.mts');
@@ -510,6 +510,12 @@ async function _readMessages(row, encryptionKey, sharedCtx = null) {
     // Legacy blob fallback (row not yet migrated, or new-table read failed)
     const messagesJson = decryptMessages(row.messages_json || '[]', encryptionKey, row.id, row.user_id);
     const messages = JSON.parse(messagesJson);
+
+    // Rows that already mirror the blob (a conversation last written in full before the switch to rows) are read
+    // now, not from the next open on: the blob's messages carry no id, and a chat hangs an answer's cards on it.
+    const fromRows = await convMessages.readRowsIfMirrored(row.id, 'agent', messages, ctx)
+        .catch((/** @type {unknown} */ e) => fallback('stores/agent/agentConversations:_readMessages', e, null));
+    if (fromRows) return fromRows;
 
     // Kick off lazy migration in background — does not block the response.
     // Passing ctx matters: without it the migration would copy the decrypted

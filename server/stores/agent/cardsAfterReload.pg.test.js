@@ -124,3 +124,40 @@ test('agent chat: a chat shared into a project before its first turn shows its c
     const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM agent_conversations WHERE id = $1', [conv.id]);
     assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
 });
+
+/**
+ * A conversation last written in full before the switch to rows: its rows mirror its blob, but the flag was never
+ * set. @param {'direct' | 'agent'} type
+ */
+async function writtenBeforeTheSwitch(type) {
+    const table = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
+    const conv = type === 'direct'
+        ? await directConversations.createDirectConversation(USER, 'fast')
+        : await agentConversations.createConversation('agent-1', USER);
+    const messages = [...turnRows('Weather?', 'forecast_1'), ...turnRows('News?', 'list_1')];
+    if (type === 'direct') await directConversations.updateDirectConversation(conv.id, messages, USER);
+    else await agentConversations.updateConversation(conv.id, messages, null, USER);
+    await pg.query(`UPDATE ${table} SET messages_migrated = FALSE, messages_json = $1 WHERE id = $2`, [JSON.stringify(messages), conv.id]);
+    return conv.id;
+}
+
+test('direct chat: an old conversation whose rows mirror its blob shows its cards on the FIRST open', async () => {
+    const id = await writtenBeforeTheSwitch('direct');
+    assertCardsDrawable(/** @type {any} */ (await directConversations.getDirectConversation(id, USER)).messages, ['forecast_1', 'list_1']);
+    const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM direct_conversations WHERE id = $1', [id]);
+    assert.strictEqual(rows[0].messages_migrated, true, 'the read switched it to its rows');
+    assert.strictEqual(rows[0].messages_json, '[]', 'and dropped the plaintext copy');
+});
+
+test('agent chat: an old conversation whose rows mirror its blob shows its cards on the FIRST open', async () => {
+    const id = await writtenBeforeTheSwitch('agent');
+    assertCardsDrawable(/** @type {any} */ (await agentConversations.getConversationById(id)).messages, ['forecast_1', 'list_1']);
+});
+
+test('an old conversation whose rows do NOT mirror its blob is read from the blob, untouched', async () => {
+    const id = await writtenBeforeTheSwitch('direct');
+    const blob = [...turnRows('Weather?', 'forecast_1'), ...turnRows('News?', 'list_1'), ...turnRows('More?', 'list_2')];
+    await pg.query('UPDATE direct_conversations SET messages_json = $1 WHERE id = $2', [JSON.stringify(blob), id]);
+    const loaded = /** @type {any} */ (await directConversations.getDirectConversation(id, USER)).messages;
+    assert.strictEqual(loaded.length, 6, 'the blob is what a reader sees');
+});
