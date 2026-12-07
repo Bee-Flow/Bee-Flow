@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaPath, barPath, linePath, niceTicks, slicePath, valueExtent } from './chartGeometry';
+import { areaPath, barLayout, barPath, linePath, niceTicks, slicePath, valueExtent } from './chartGeometry';
 
 describe('chart geometry', () => {
     it('niceTicks: round steps that cover the range', () => {
@@ -26,6 +26,16 @@ describe('chart geometry', () => {
         const down = barPath(10, 20, 100, 160);
         expect(down.startsWith('M10,100 V156 Q10,160 14,160')).toBe(true);
         expect(barPath(10, 20, 100, 100)).toBe('');
+    });
+
+    it('barLayout: a group fills about 60 % of its band, a bar at most 48 px, a small gap between the bars of a group', () => {
+        expect(barLayout(100, 2, false)).toEqual({ width: 28, gap: 4, group: 60 });
+        expect(barLayout(400, 1, false)).toEqual({ width: 48, gap: 0, group: 48 });
+        expect(barLayout(400, 3, false)).toEqual({ width: 48, gap: 4, group: 152 });
+        expect(barLayout(30, 2, false)).toEqual({ width: 8, gap: 2, group: 18 });
+        // Stacked: one bar per band, whatever the number of series.
+        expect(barLayout(50, 4, true)).toEqual({ width: 30, gap: 0, group: 30 });
+        expect(barLayout(2, 3, false).width).toBe(1);
     });
 
     it('linePath breaks at a gap; areaPath closes each run on its floor', () => {

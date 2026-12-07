@@ -28,21 +28,22 @@ export function ariaOf(env: A2uiEnv, component: A2uiComponent, at: NodeAt): Node
 }
 
 // Static strings, so the stylesheet has them: a weight is a share of the row, 1 to 6.
-const WEIGHT_CLASSES = [
-    '',
-    'min-w-[min(100%,9rem)] grow basis-0',
-    'min-w-[min(100%,9rem)] grow-[2] basis-0',
-    'min-w-[min(100%,9rem)] grow-[3] basis-0',
-    'min-w-[min(100%,9rem)] grow-[4] basis-0',
-    'min-w-[min(100%,9rem)] grow-[5] basis-0',
-    'min-w-[min(100%,9rem)] grow-[6] basis-0',
-];
+const WEIGHT_GROW = ['', 'grow', 'grow-[2]', 'grow-[3]', 'grow-[4]', 'grow-[5]', 'grow-[6]'];
+
+/**
+ * The narrowest a weighted cell gets before the row wraps: room for a word or a figure, or for an icon only the icon
+ * (the sky between the day and the temperatures of a forecast row). The basis is 0, so equal weights in rows of the
+ * same width line up as columns.
+ */
+const TEXT_MIN = 'min-w-[min(100%,9rem)]';
+const ICON_MIN = 'min-w-6';
 
 /** The flex class for a node's `weight`, or ''. */
 export function weightClass(component: A2uiComponent): string {
     const w = component.weight;
     if (typeof w !== 'number' || !Number.isFinite(w) || w <= 0) return '';
-    return WEIGHT_CLASSES[Math.min(6, Math.max(1, Math.round(w)))];
+    const min = component.component === 'Icon' ? ICON_MIN : TEXT_MIN;
+    return `${min} ${WEIGHT_GROW[Math.min(6, Math.max(1, Math.round(w)))]} basis-0`;
 }
 
 /** What a component renderer puts on its outer element. */

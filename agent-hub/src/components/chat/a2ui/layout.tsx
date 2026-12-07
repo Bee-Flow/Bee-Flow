@@ -29,15 +29,26 @@ const ALIGN: Record<string, string> = {
     center: 'items-center',
     end: 'items-end',
     stretch: 'items-stretch',
+    baseline: 'items-baseline',
 };
 
-function flexClasses(c: NodeProps['c']): string {
-    return cx(JUSTIFY[propString(c, 'justify', 'start')] ?? JUSTIFY.start, ALIGN[propString(c, 'align', 'stretch')] ?? ALIGN.stretch);
+function flexClasses(c: NodeProps['c'], align = 'stretch'): string {
+    return cx(JUSTIFY[propString(c, 'justify', 'start')] ?? JUSTIFY.start, ALIGN[propString(c, 'align', align)] ?? ALIGN.stretch);
 }
 
+/** Whether a Row holds nothing but two or more Texts (a low and a high temperature, a label and its value). */
+function textOnly(env: ReturnType<typeof useA2uiEnv>, children: unknown): boolean {
+    if (!Array.isArray(children) || children.length < 2) return false;
+    const { components } = env.surface;
+    return children.every(id => typeof id === 'string' && Object.hasOwn(components, id) && components[id].component === 'Text');
+}
+
+/** A Row of Texts in different sizes lines up on their baseline, unless it asks for another alignment. */
 export function A2uiRow({ c, at, shell }: NodeProps) {
+    const env = useA2uiEnv();
+    const align = textOnly(env, c.children) ? 'baseline' : 'stretch';
     return (
-        <div {...shell.aria} data-a2ui="Row" className={cx('flex w-full min-w-0 flex-row flex-wrap gap-x-4 gap-y-2', flexClasses(c), shell.className)}>
+        <div {...shell.aria} data-a2ui="Row" className={cx('flex w-full min-w-0 flex-row flex-wrap gap-x-4 gap-y-2', flexClasses(c, align), shell.className)}>
             <ChildList value={c.children} at={at} />
         </div>
     );

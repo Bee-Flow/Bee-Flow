@@ -4,14 +4,13 @@
  * colour and a thin outline in it (./tone.ts), and an avatar without a picture is initials in a ring.
  */
 import { CircleAlert, CircleCheck, Info, Minus, TrendingDown, TrendingUp, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
-import { isTrustedImageSource } from '@/components/renderers/remoteImages';
 import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import { mediaUrl } from './display';
 import { toNumber } from './format';
 import { a2uiIcon } from './icons';
+import { a2uiMedia } from './media';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, propString, useA2uiEnv, type A2uiEnv, type NodeAt } from './renderEnv';
 import { TONE_OUTLINE, toneOf, toneText, type A2uiTone } from './tone';
@@ -196,15 +195,22 @@ function initialsOf(name: string): string {
 
 /**
  * A person or organisation: their picture when it comes from this server, else their initials in a ring. A picture
- * on another host is not fetched for something this small.
+ * on another host is not fetched for something this small, and a picture that fails to load gives way to the initials.
  */
 export function A2uiAvatar({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
+    const [failed, setFailed] = useState<string | null>(null);
     const name = evalText(env, at, c.name);
-    const url = mediaUrl(evalText(env, at, c.url));
+    const media = a2uiMedia(evalText(env, at, c.url));
     const label = shell.aria['aria-label'] || name;
-    if (url && isTrustedImageSource(url)) {
-        return <img {...shell.aria} data-a2ui="Avatar" src={url} alt={label} className={cx('size-10 shrink-0 rounded-full object-cover', shell.className)} />;
+    if (media?.trusted && failed !== media.src) {
+        const src = media.src;
+        return (
+            <img
+                {...shell.aria} data-a2ui="Avatar" src={src} alt={label} onError={() => setFailed(src)}
+                className={cx('size-10 shrink-0 rounded-full object-cover', shell.className)}
+            />
+        );
     }
     if (!name) return null;
     return (
