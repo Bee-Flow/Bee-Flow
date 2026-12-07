@@ -179,7 +179,8 @@ async function runPrecheckLoop(turn, loop, persistInterruptedTurn) {
         // Add assistant message with tool calls to history
         turn.messages.push({
             role: 'assistant',
-            content: result.content || null,
+            // null, not an absent key: the shape the adapters send for a tool-call-only message.
+            content: /** @type {string} */ (result.content || null),
             tool_calls: result.toolCalls,
         });
         turn.toolCallRounds++;

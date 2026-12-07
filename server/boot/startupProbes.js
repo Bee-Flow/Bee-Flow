@@ -125,6 +125,12 @@ function startLateWarmups() {
     // Non-blocking; a failure is logged and rating falls back to the repo snapshots.
     require('../core/llm/pricingService').initPricing();
 
+    // Every provider's model list, fetched in parallel in the background, so
+    // the first chat turn after a restart or deploy does not discover them one
+    // by one while the person waits. Readiness never waits on it.
+    require('../core/llm/modelCache').warmModelCache()
+        .catch((/** @type {Error} */ err) => log.warn('[Server] Model cache warm-up failed:', err.message));
+
     // Security-scan drain moved out of core: Security Scan is now a downloadable
     // .bfmod (Hub marketplace). The module ships its own outbox drain + reaper,
     // scheduled by the module runtime at install time — not here.

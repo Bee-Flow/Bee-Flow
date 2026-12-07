@@ -14,7 +14,7 @@
  * What both gates read from the turn (built in inputGates.js).
  * @typedef {{ req: import('express').Request, res: import('express').Response, send: (event: string, data: unknown) => void,
  *   userId: string, convId?: string | null, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[],
- *   modelId?: string | null, config: { providerType?: string, url?: string, providerName?: string },
+ *   modelId?: string | null, config: { providerType?: string | null, url?: string, providerName?: string },
  *   hasAttachments?: boolean, chatSignal?: Parameters<typeof import('./chatSignalsTurn').countDirectTurn>[0]['chatSignal'] | null,
  *   appendVolatile: (text: string) => void, userOrgId?: string | null,
  *   orgShield: import('../../../core/agentRuntime/inputPiiGate').Shield, shieldSource: string }} GateCtx

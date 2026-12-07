@@ -451,6 +451,19 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         return { tier: cached.tier, method: 'cache', reason: cached.reason };
     }
 
+    // The LLM stage sends the RAW message, and it runs before any chat's
+    // Privacy Shield gate. With a shield on, the unmasked text may go to an
+    // in-tenant (local runtime) classifier only; otherwise the heuristic
+    // decides. Decided on the STORED provider type, never a URL guess.
+    // Started now and awaited after the classify-service: the provider lookup
+    // can fetch model lists on a cold cache, and waiting for it after the
+    // service's deadline put both delays end to end before the first token.
+    const llmGate = (async () => {
+        const shieldOn = classifyModel ? await isShieldOn(userOrgId, userId) : false;
+        const classifierIsLocal = shieldOn ? await isLocalModel(classifyModel) : false;
+        return { shieldOn, classifierIsLocal };
+    })();
+
     // Stage 3: classify-service (CPU, a few hundred ms) when it is installed.
     const viaService = await require('./tierClassifierService')
         .classifyTierViaService(msgText, tiers, { heuristic })
@@ -461,12 +474,7 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         return out;
     }
 
-    // The LLM stage sends the RAW message, and it runs before any chat's
-    // Privacy Shield gate. With a shield on, the unmasked text may go to an
-    // in-tenant (local runtime) classifier only; otherwise the heuristic
-    // decides. Decided on the STORED provider type, never a URL guess.
-    const shieldOn = classifyModel ? await isShieldOn(userOrgId, userId) : false;
-    const classifierIsLocal = shieldOn ? await isLocalModel(classifyModel) : false;
+    const { shieldOn, classifierIsLocal } = await llmGate;
     if (!classifyModel || (shieldOn && !classifierIsLocal)) {
         const tier = tiers[heuristic.tier]?.modelId ? heuristic.tier : 'fast';
         log.info(`[Classifier] heuristic (${classifyModel ? 'privacy shield on, external classifier' : 'no classifier model'}): tier="${tier}" (${heuristic.reason})`);

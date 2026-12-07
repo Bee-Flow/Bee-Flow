@@ -1,13 +1,18 @@
 // @typecheck
 /**
- * Direct Chat — per-turn setup that runs BEFORE the SSE handshake:
- * EU-aware tier/model resolution (incl. auto-classification and the vision
- * override), provider/adapter resolution, conversation-ownership check and
- * subscription-limit enforcement. Moved verbatim out of streamTurn.js.
+ * Direct Chat — per-turn setup: EU-aware tier/model resolution (incl.
+ * auto-classification and the vision override), provider/adapter resolution,
+ * conversation-ownership check and subscription-limit enforcement.
  *
- * Every early-exit path in here answers the response itself (a 400 or 403
- * JSON, or an SSE-shaped error) — the caller checks `res.headersSent` after awaiting
- * and stops when a path already responded.
+ * The cheap refusals run first, before the SSE handshake: a tier the person's
+ * groups leave out is still a JSON 403 (the client's httpTurnErrorFrom path),
+ * and ownership and subscription limits are DB reads. Then the stream opens,
+ * so the slow part — auto classification and the provider lookup, which can
+ * fetch model lists — runs under a named phase instead of a silent wait.
+ *
+ * Every early-exit path in here answers the response itself (a 403 JSON, or an
+ * SSE-shaped error) and returns null; otherwise the result carries the open
+ * stream as `sse`.
  */
 
 const {
@@ -20,9 +25,11 @@ const agentStore = require('../../../stores/agentStore');
 const { checkSubscriptionLimits, resolveOrgId } = require('../../../core/entitlements/limits');
 const orgHealth = require('../../../services/orgHealth');
 const log = require('../../../telemetry/log');
-const { HttpError } = require('../../../core/http/errors');
 const { openSse } = require('../../../core/http/sseHelpers');
-const { resolveTurnTier } = require('../../../core/llm/resolveTurnModel');
+const { resolveTurnTier, turnTierRefusal } = require('../../../core/llm/resolveTurnModel');
+const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
+
+const PROVIDER_UNAVAILABLE = 'No AI provider is available for this model. Ask an administrator to check the model configuration.';
 
 async function resolveTurnSetup({ req, res, userId, message, modelTier, conversationId, attachments }) {
     // EU mode + org privacy shield: resolve user's org early.
@@ -87,12 +94,71 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
     // excluded (auto must never spend the cost of a multi-agent swarm without
     // the user asking). Flow (standard) IS eligible for auto, but the
     // classifier is instructed to reserve it for clear multi-stage tasks.
+    const refusal = await turnTierRefusal({ tier: resolvedTier, userId });
+    if (refusal) {
+        log.info(`[DirectChat] Tier "${String(resolvedTier).slice(0, 60)}" is not allowed for this user's groups — refused`);
+        res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
+        return null;
+    }
+
+    // ── Conversation ownership ──
+    // `conversationId` comes straight from the request body and is handed to the
+    // tool dispatcher, where the notebook tools resolve it against BOTH
+    // conversation tables by id alone. A caller must therefore not be able to
+    // name someone else's conversation. An id that doesn't exist anywhere is
+    // fine (a new conversation is created below); one that exists and belongs to
+    // another user is refused.
+    if (conversationId) {
+        try {
+            const ownerId = await agentStore.getConversationOwnerId(conversationId);
+            if (ownerId && ownerId !== userId) {
+                log.warn('[DirectChat] refused foreign conversationId:', { conversationId, caller: userId, owner: ownerId });
+                const sse = openSse(res);
+                sse.send('error', { error: 'Conversation not found' });
+                sse.end();
+                return null;
+            }
+        } catch (e) {
+            // Fail closed: if we can't establish ownership we don't proceed with
+            // a client-supplied conversation id.
+            log.error('[DirectChat] conversation ownership check failed:', e.message);
+            const sse = openSse(res);
+            sse.send('error', { error: 'Could not verify the conversation. Please retry.' });
+            sse.end();
+            return null;
+        }
+    }
+
+    // ── Subscription limit enforcement ──
+    const limitOrgId = await resolveOrgId(req);
+    const limitError = await checkSubscriptionLimits(limitOrgId, 'chat', userId);
+    if (limitError) {
+        const sse = openSse(res);
+        sse.send('error', { error: limitError });
+        sse.end();
+        return null;
+    }
+
+    // From here on the turn will run: open the stream so the client sees the
+    // slow steps as they happen. The keep-alive holds it warm through the NC
+    // AppAPI proxy during long, silent tool loops (BFSF-221).
+    const sse = openSse(res, { heartbeat: true });
+    const isAuto = resolvedTier === 'auto';
+    if (isAuto) emitPhase(sse.send, 'tier_classify');
+    const classifyStart = Date.now();
     const turnTier = await resolveTurnTier({
         modelTier: resolvedTier, message, tiers, userId, userOrgId: userOrgForTiers,
         surface: 'DirectChat',
         autoEligible: (k) => !k.startsWith('custom:') && k !== 'swarm',
     });
-    if (turnTier.refusal) return res.status(turnTier.refusal.status).json({ error: turnTier.refusal.error, code: turnTier.refusal.code });
+    if (isAuto) emitPhaseEnd(sse.send, 'tier_classify', Date.now() - classifyStart);
+    if (turnTier.refusal) {
+        // Unreachable after the refusal above (same rule, same groups); kept so a
+        // change in resolveTurnTier cannot run a refused turn.
+        sse.send('error', { error: turnTier.refusal.error, code: turnTier.refusal.code });
+        sse.end();
+        return null;
+    }
     resolvedTier = turnTier.tier;
 
     // Vision override: images require a vision-capable model
@@ -126,7 +192,10 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
             orgId: userOrgForTiers || null, source: 'directChat', req,
             meta: { modelId, tier: resolvedTier, error: providerErr },
         });
-        throw new HttpError(400, 'provider_unavailable', 'No AI provider is available for this model. Ask an administrator to check the model configuration.');
+        // The stream is already open: the client renders an `error` event.
+        sse.send('error', { error: PROVIDER_UNAVAILABLE, errorType: 'permanent', code: 'provider_unavailable' });
+        sse.end();
+        return null;
     }
     let apiKey = config.apiKey;
     let apiUrl = (config.url || '').replace(/\/+$/, '');
@@ -134,41 +203,7 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
     log.info(`[DirectChat] Provider: ${config.providerName || 'default'} (${adapter.name})`);
     log.info(`[DirectChat] Using model: ${modelId} (tier: ${resolvedTier}${modelTier === 'auto' ? ', auto-selected' : ''})`);
 
-    // ── Conversation ownership ──
-    // `conversationId` comes straight from the request body and is handed to the
-    // tool dispatcher, where the notebook tools resolve it against BOTH
-    // conversation tables by id alone. A caller must therefore not be able to
-    // name someone else's conversation. An id that doesn't exist anywhere is
-    // fine (a new conversation is created below); one that exists and belongs to
-    // another user is refused.
-    if (conversationId) {
-        try {
-            const ownerId = await agentStore.getConversationOwnerId(conversationId);
-            if (ownerId && ownerId !== userId) {
-                log.warn('[DirectChat] refused foreign conversationId:', { conversationId, caller: userId, owner: ownerId });
-                const sse = openSse(res);
-                sse.send('error', { error: 'Conversation not found' });
-                return sse.end();
-            }
-        } catch (e) {
-            // Fail closed: if we can't establish ownership we don't proceed with
-            // a client-supplied conversation id.
-            log.error('[DirectChat] conversation ownership check failed:', e.message);
-            const sse = openSse(res);
-            sse.send('error', { error: 'Could not verify the conversation. Please retry.' });
-            return sse.end();
-        }
-    }
-
-    // ── Subscription limit enforcement ──
-    const limitOrgId = await resolveOrgId(req);
-    const limitError = await checkSubscriptionLimits(limitOrgId, 'chat', userId);
-    if (limitError) {
-        const sse = openSse(res);
-        sse.send('error', { error: limitError });
-        return sse.end();
-    }
-    return { orgIdsForTiers, userOrgForTiers, tiers, disableSearchOnUpload, webSearchGuardPiiCategories, resolvedTier, tier, modelId, config, adapter, apiKey, apiUrl };
+    return { orgIdsForTiers, userOrgForTiers, tiers, disableSearchOnUpload, webSearchGuardPiiCategories, resolvedTier, tier, modelId, config, adapter, apiKey, apiUrl, sse };
 }
 
 module.exports = { resolveTurnSetup };
