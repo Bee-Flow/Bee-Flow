@@ -23,6 +23,8 @@ const streamLimiter = perUserRateLimit({ windowMs: 60_000, max: 60 });
 // enough that any legitimate embed (one page-load = one call) stays well
 // under the limit while still bounding crawl rates.
 const embedLimiter = perUserRateLimit({ windowMs: 60_000, max: 100 });
+// How long the stream stays open after `done` for the chat title (the same bound as direct chat).
+const TITLE_HOLD_MS = 15_000;
 
 require('../../stores/usageStore');
 const { checkSubscriptionLimits: checkSubLimits } = require('../../core/entitlements/limits');
@@ -261,25 +263,35 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
                 incognito: incognitoRules.isIncognito(req.body) }
         );
 
+        // The answer is complete: `done` first, so the composer stops looking
+        // busy at the last token instead of after the title model call below.
+        // Incognito: without the (in-memory) conversation id.
+        sendEvent('done', incognitoRules.isIncognito(req.body) ? incognitoRules.incognitoDonePayload(result) : result);
+
         // Skip all post-stream persistence for ephemeral embed chats — and for
         // a "Test as" preview, which is ephemeral for the same reason.
         if (!isEphemeral) {
-            const conv = await agentStore.getConversationById(result.conversationId, req.session?.encryptionKey);
             // The title after this turn: a model title when one can be made, and
             // otherwise the person's own first message, so the chat is never left
             // as "New Chat" (usecases/agents/agentChatTitle.mts has the rules).
-            const title = await titleAgentConversation({ conv, result, orgId, userId }, {
-                updateConversationTitle: (id, newTitle) => agentStore.updateConversationTitle(id, newTitle),
-                generateChatTitle: (...args) => agentRuntime.generateChatTitle(...args),
-                // The title model is sent the Privacy Shield's tokens, like the chat model.
-                shieldTitleContext: (id, text) => require('../../core/dlp/titleShield.mts').shieldTitleContext(id, text),
-            });
-            // The frontend refetches on `done`; the phone reads this event.
-            if (title) sendEvent('title_generated', { title });
+            // Held on the open stream for a bounded time, as direct chat does: a
+            // slow title model costs the title event, never the answer.
+            const titling = (async () => {
+                const conv = await agentStore.getConversationById(result.conversationId, req.session?.encryptionKey);
+                return titleAgentConversation({ conv, result, orgId, userId }, {
+                    updateConversationTitle: (id, newTitle) => agentStore.updateConversationTitle(id, newTitle),
+                    generateChatTitle: (...args) => agentRuntime.generateChatTitle(...args),
+                    // The title model is sent the Privacy Shield's tokens, like the chat model.
+                    shieldTitleContext: (id, text) => require('../../core/dlp/titleShield.mts').shieldTitleContext(id, text),
+                });
+            })().catch((/** @type {Error} */ e) => { log.warn('[agents] chat title failed:', e.message); return null; });
+            const title = await Promise.race([
+                titling,
+                new Promise((resolve) => { const t = setTimeout(() => resolve(null), TITLE_HOLD_MS); if (t.unref) t.unref(); }),
+            ]);
+            // The web reads the conversation list again on it; the phone reads the title.
+            if (title) sendEvent('title_generated', { title, conversationId: result.conversationId });
         }
-
-        // Send final result. Incognito: without the (in-memory) conversation id.
-        sendEvent('done', incognitoRules.isIncognito(req.body) ? incognitoRules.incognitoDonePayload(result) : result);
         markEnded();
         res.end();
     } catch (error) {

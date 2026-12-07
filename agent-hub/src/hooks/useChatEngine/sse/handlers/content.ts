@@ -157,6 +157,11 @@ export const contentHandlers: SseHandlerMap = {
         }
     },
 
+    // An agent chat's title, sent after `done` on the same stream: the list `done` re-read still had the old name.
+    title_generated(ctx, data) {
+        if (typeof data.conversationId === 'string' && data.conversationId) ctx.onConversationCreated?.(data.conversationId);
+    },
+
     error(ctx, data, ids) {
         const { setMessages, tRef } = ctx;
         const { assistantMsgId, flusher, workRef } = ids;
