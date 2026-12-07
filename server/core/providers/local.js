@@ -70,21 +70,6 @@ const RUNTIME_PROBE_TIMEOUT_MS = 1500;
 // turn.
 const windowProbed = new Set();
 const WINDOW_PROBED_MAX = 500;
-// Ollama's /api/ps lists only the models in memory, so a model asked about
-// before its first turn is a miss that the next turn can still answer. Misses
-// are counted per (root, model) and the asking stops after this many.
-const ollamaWindowMisses = new Map();
-const OLLAMA_WINDOW_MAX_MISSES = 3;
-// Below this, long chats and agent prompts outgrow the window quickly: worth
-// a log line naming the operator's fix.
-const SMALL_CONTEXT_WARN_TOKENS = 16384;
-// How long Ollama keeps a model loaded after a request, when the operator set
-// nothing (OLLAMA_KEEP_ALIVE_DEFAULT). Ollama's own default is 5 minutes: after
-// a short break the next turn pays a model load plus a cold prefill.
-const OLLAMA_KEEP_ALIVE_FALLBACK = '30m';
-// The effort vocabulary every vLLM build accepts (newer ones take more).
-/** @type {Record<string, string>} */
-const VLLM_EFFORT = { minimal: 'low', low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high' };
 // Tool names whose forced object tool_choice has already been narrowed on
 // llama.cpp once — the warning is per name, not per request (see
 // _forceToolChoiceForLlamacpp).
@@ -174,39 +159,9 @@ function declaredCapabilities(entry) {
 // See ./lateSystemFold.mts: the chat template is the only reader here, and
 // some templates refuse any system message that is not the single first one.
 const { foldLateSystemMessages, LATE_SYSTEM_FRAME } = require('./lateSystemFold.mts');
-
-/**
- * The `keep_alive` an Ollama request carries when the caller set none:
- * OLLAMA_KEEP_ALIVE_DEFAULT, 30 minutes when unset, nothing (Ollama's own
- * default) when set empty. A bare number is seconds and goes as a number,
- * because Ollama reads a string as a Go duration ("30m", "2h").
- * @returns {string | number | undefined}
- */
-function ollamaKeepAlive() {
-    const raw = process.env.OLLAMA_KEEP_ALIVE_DEFAULT;
-    if (raw === undefined) return OLLAMA_KEEP_ALIVE_FALLBACK;
-    const value = String(raw).trim();
-    if (!value) return undefined;
-    const n = Number(value);
-    return Number.isInteger(n) ? n : value;
-}
-
-/**
- * The names a tier may use for an Ollama `/api/ps` entry: its `name` and
- * `model`, and for a `:latest` tag also the bare name.
- * @param {{ name?: unknown, model?: unknown }} entry
- * @returns {Set<string>}
- */
-function ollamaTagNames(entry) {
-    /** @type {Set<string>} */
-    const out = new Set();
-    for (const raw of [entry.name, entry.model]) {
-        if (typeof raw !== 'string' || !raw) continue;
-        out.add(raw);
-        if (raw.endsWith(':latest')) out.add(raw.slice(0, -':latest'.length));
-    }
-    return out;
-}
+// Ollama and vLLM specifics: keep_alive, forced tools on Ollama, vLLM's
+// reasoning knobs, Ollama's context window.
+const knobs = require('./localRuntimeKnobs.mts');
 
 class LocalProvider extends BaseProvider {
     /**
@@ -294,9 +249,9 @@ class LocalProvider extends BaseProvider {
             }
             // Keep the model (and its prompt cache) loaded between turns; the
             // /v1 route passes keep_alive through to the scheduler.
-            const keepAlive = options.keepAlive !== undefined ? options.keepAlive : ollamaKeepAlive();
+            const keepAlive = options.keepAlive !== undefined ? options.keepAlive : knobs.ollamaKeepAlive();
             if (keepAlive !== undefined) body.keep_alive = keepAlive;
-            if (options.forcedTool) this._forcedToolAsOllamaFormat(body, options.forcedTool);
+            if (options.forcedTool) knobs.forcedToolAsOllamaFormat(body, options.forcedTool);
         } else if (thinking !== null) {
             // vLLM / SGLang / llama.cpp pass unknown keys into the chat
             // template; `enable_thinking` is the convention Qwen3, GLM and the
@@ -310,7 +265,7 @@ class LocalProvider extends BaseProvider {
                 enable_thinking: on,
                 ...(this.flavor === 'vllm' || this.flavor === 'sglang' ? { thinking: on } : {}),
             };
-            if (this.flavor === 'vllm' && on) this._vllmReasoning(body, options);
+            if (this.flavor === 'vllm' && on) knobs.applyVllmReasoning(body, options);
             // llama-server additionally reads `reasoning_effort` per request.
             // Measured on the demo box (Qwen3.6-35B-A3B, 2026-09-10): 'none'
             // switches thinking off exactly like enable_thinking:false, while
@@ -468,61 +423,6 @@ class LocalProvider extends BaseProvider {
         body.tools = Array.isArray(projected) && projected.length ? projected : [toolDef];
         body.tool_choice = 'none';
         body.response_format = { type: 'json_schema', json_schema: { name: fn.name || 'response', schema } };
-    }
-
-    /**
-     * A FORCED single-tool call on Ollama, answered as schema-constrained JSON.
-     *
-     * Ollama's /v1 route has no `tool_choice` at all (openai/openai.go: the
-     * request struct has no such field), so the object form llmClient sends
-     * is dropped and a forced extraction can come back as prose. What the
-     * route does honour is `response_format: json_schema`, which becomes the
-     * native `format` grammar. The tool leaves the list (a listed tool could
-     * still win over the format), so its name, description and schema go into
-     * the prompt instead — Ollama's own advice, since the grammar shapes the
-     * output but tells the model nothing about what the fields mean. They
-     * ride the LAST user turn, framed as system text, so the cached system
-     * prompt is untouched; after a tool result they become a new user turn.
-     * The answer arrives as JSON in `content`; llmClient.extractForcedResult
-     * reads it there, and falls back to the tool route when nothing parses.
-     */
-    _forcedToolAsOllamaFormat(body, toolDef) {
-        const fn = toolDef && toolDef.function;
-        const schema = fn && fn.parameters && typeof fn.parameters === 'object' ? fn.parameters : null;
-        if (!schema) return;
-        delete body.tools;
-        delete body.tool_choice;
-        body.response_format = { type: 'json_schema', json_schema: { name: fn.name || 'response', schema } };
-        const what = fn.name ? `the \`${fn.name}\` step${fn.description ? ` (${fn.description})` : ''}` : 'this step';
-        const note = `${LATE_SYSTEM_FRAME}\nAnswer with only a JSON object for ${what}, matching this JSON schema:\n${JSON.stringify(schema)}`;
-        const messages = Array.isArray(body.messages) ? body.messages : [];
-        const last = messages[messages.length - 1];
-        if (last && last.role === 'user') {
-            messages[messages.length - 1] = Array.isArray(last.content)
-                ? { ...last, content: [...last.content, { type: 'text', text: note }] }
-                : { ...last, content: `${last.content == null ? '' : String(last.content)}\n\n${note}` };
-        } else {
-            messages.push({ role: 'user', content: note });
-        }
-        body.messages = messages;
-    }
-
-    /**
-     * vLLM's own reasoning knobs on top of the template switch.
-     *
-     * `reasoning_effort` is the only control gpt-oss reads there (it ignores
-     * enable_thinking); vLLM also derives enable_thinking from it, and the
-     * explicit kwarg still wins. Sent only while thinking is on and clamped
-     * to low/medium/high: older vLLM builds accept no other value, and off is
-     * already said by the kwarg. `thinking_token_budget` is vLLM's
-     * per-request reasoning cap, the tier's budgetTokens as an integer.
-     */
-    _vllmReasoning(body, options) {
-        body.reasoning_effort = VLLM_EFFORT[options.reasoningEffort] || 'medium';
-        const budget = options.budgetTokens;
-        if (typeof budget === 'number' && Number.isFinite(budget) && budget >= 1) {
-            body.thinking_token_budget = Math.floor(budget);
-        }
     }
 
     /**
@@ -691,7 +591,11 @@ class LocalProvider extends BaseProvider {
      */
     async _learnContextWindow(apiKey, baseUrl, model, runtime) {
         if (!model) return;
-        if (runtime === 'ollama') return this._learnOllamaWindow(apiKey, baseUrl, String(model));
+        if (runtime === 'ollama') {
+            // /api/ps: the window of each LOADED model (localRuntimeKnobs.mts).
+            const root = this._root(baseUrl);
+            return knobs.learnOllamaWindow(root, String(model), () => this._getJson(`${root}/api/ps`, this.getHeaders(apiKey), RUNTIME_PROBE_TIMEOUT_MS));
+        }
         if (runtime !== "llamacpp") return;
         const root = this._root(baseUrl);
         const key = `${root} ${model}`;
@@ -709,73 +613,6 @@ class LocalProvider extends BaseProvider {
         } catch (e) {
             log.warn(`[LocalProvider] could not read the context window of ${model} on ${root}: ${/** @type {Error} */ (e).message}`);
         }
-    }
-
-    /**
-     * Ask Ollama how big a window `model` was loaded with. Ollama's default
-     * depends on the GPU (4k below 24 GiB of VRAM) and its OpenAI route cannot
-     * change it, so a long prompt is silently truncated: the model loses its
-     * instructions and tools and no 400 ever reaches the emergency fold.
-     * `/api/ps` reports `context_length` per LOADED model, so a model asked
-     * about before its first turn is a miss the next turn answers; misses are
-     * bounded (OLLAMA_WINDOW_MAX_MISSES), a hit is final.
-     * @param {string} apiKey
-     * @param {string} baseUrl
-     * @param {string} model
-     */
-    async _learnOllamaWindow(apiKey, baseUrl, model) {
-        const root = this._root(baseUrl);
-        const key = `${root} ${model}`;
-        if (windowProbed.has(key)) return;
-        const misses = ollamaWindowMisses.get(key) || 0;
-        if (misses >= OLLAMA_WINDOW_MAX_MISSES) return;
-        let found = false;
-        try {
-            const ps = await this._getJson(`${root}/api/ps`, this.getHeaders(apiKey), RUNTIME_PROBE_TIMEOUT_MS);
-            found = this._rememberOllamaWindows(ps, root).has(model);
-        } catch (e) {
-            log.warn(`[LocalProvider] could not read the loaded models on ${root}: ${/** @type {Error} */ (e).message}`);
-        }
-        if (found) {
-            if (windowProbed.size >= WINDOW_PROBED_MAX) windowProbed.delete(windowProbed.values().next().value);
-            windowProbed.add(key);
-            ollamaWindowMisses.delete(key);
-            return;
-        }
-        if (!ollamaWindowMisses.has(key) && ollamaWindowMisses.size >= WINDOW_PROBED_MAX) {
-            ollamaWindowMisses.delete(ollamaWindowMisses.keys().next().value);
-        }
-        ollamaWindowMisses.set(key, misses + 1);
-    }
-
-    /**
-     * Record every `context_length` an Ollama `/api/ps` answer carries, under
-     * the tag as listed and, for a `:latest` tag, the bare name a tier may
-     * use. Returns the names recorded.
-     * @param {unknown} ps
-     * @param {string} root
-     * @returns {Set<string>}
-     */
-    _rememberOllamaWindows(ps, root) {
-        /** @type {Set<string>} */
-        const names = new Set();
-        const list = ps && typeof ps === 'object' ? /** @type {{ models?: unknown }} */ (ps).models : null;
-        const models = /** @type {Array<{ name?: unknown, model?: unknown, context_length?: unknown }>} */ (Array.isArray(list) ? list : []);
-        for (const m of models) {
-            const n = Number(m && m.context_length);
-            if (!Number.isFinite(n) || n <= 0) continue;
-            for (const name of ollamaTagNames(m)) {
-                names.add(name);
-                rememberLocalContextWindow(name, n);
-            }
-            const label = typeof m.name === 'string' ? m.name : String(m.model);
-            if (n < SMALL_CONTEXT_WARN_TOKENS) {
-                log.warn(`[LocalProvider] ${label} on ${root} runs with a ${n}-token context window: long chats and agent prompts will be folded early. Raise it with OLLAMA_CONTEXT_LENGTH on the Ollama server.`);
-            } else {
-                log.info(`[LocalProvider] ${label} on ${root}: context window ${n} tokens`);
-            }
-        }
-        return names;
     }
 
     /**
@@ -942,7 +779,7 @@ class LocalProvider extends BaseProvider {
         const capabilities = await this._fetchOllamaCapabilities(root, headers, entries.slice(0, DETAIL_MAX_MODELS));
         // The windows of the models already in memory, for the emergency fold.
         try {
-            this._rememberOllamaWindows(await this._getJson(`${root}/api/ps`, headers, DETAIL_TIMEOUT_MS), root);
+            knobs.rememberOllamaWindows(await this._getJson(`${root}/api/ps`, headers, DETAIL_TIMEOUT_MS), root);
         } catch (err) { bestEffort('core/providers/local:_listOllamaModels.ps', err); /* the next turn learns it */ }
 
         return entries.map(e => {

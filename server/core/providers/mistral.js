@@ -112,27 +112,8 @@ function resolveServerUrl(baseUrl) {
     return origin === MISTRAL_DEFAULT_SERVER_URL ? undefined : origin;
 }
 
-/**
- * Only an opaque, server-generated session key goes to Mistral as
- * `prompt_cache_key`: a conversation (`conv-`), a builder session (`bs_`, or
- * `mcp_` from an editor), a swarm worker (`swarm-`). Mistral recommends "a
- * stable application-level identifier, such as a conversation ID, session ID,
- * or workflow ID" with no sensitive data in it. The chat runtime falls back to
- * the user id when there is no conversation yet, and that never leaves.
- * Checked with string operations, not a pattern (the key can come from a
- * request body): a known prefix, an id after it, and only id characters.
- */
-const CACHE_KEY_PREFIXES = ['conv-', 'bs_', 'mcp_', 'swarm-'];
-const CACHE_KEY_MAX = 160;
-const CACHE_KEY_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
-
-function conversationCacheKey(key) {
-    if (typeof key !== 'string' || key.length > CACHE_KEY_MAX) return undefined;
-    const prefix = CACHE_KEY_PREFIXES.find(p => key.startsWith(p));
-    if (!prefix || key.length === prefix.length) return undefined;
-    for (const ch of key) if (!CACHE_KEY_CHARS.includes(ch)) return undefined;
-    return key;
-}
+// Only an opaque session key goes to Mistral as `prompt_cache_key`.
+const { opaqueSessionCacheKey: conversationCacheKey } = require('./promptCacheKey.mts');
 
 /**
  * Usage in the stack's snake_case shape.

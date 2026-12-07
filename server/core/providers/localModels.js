@@ -188,35 +188,28 @@ function isPrivateHostUrl(url) {
 // floor and, measured on the demo box, does not loop at the 0.0-0.2 the
 // builder profiles send for stable tool-call JSON — so it has none, and a
 // family without an entry keeps the caller's temperature untouched.
-//
-// `thinkingSwitch` is how a family's chat template reads the reasoning
-// effort: 'onoff' families (Qwen3 hybrids, GLM, DeepSeek-V3.x, Gemma 4,
-// Nemotron hybrids) only switch thinking on or off, so 'low' and 'medium'
-// are both full thinking; a 'graded' family (gpt-oss) really spends less on
-// 'low'. Families without it (DeepSeek-R1, QwQ: always thinking) are left
-// alone. Read by cheapestOpenWeightEffort for the speed tiers.
 const THINKING_FLOOR_QWEN_DEEPSEEK = 0.6;
 const FAMILY_PATTERNS = [
     // ── Reasoning-first families ─────────────────────────────────────────────
     { re: /^deepseek-?r1|deepseek.*\br1\b/, name: 'DeepSeek-R1', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK },
-    { re: /^deepseek-?v3|deepseek-?chat/, name: 'DeepSeek-V3', cat: 'Generalist', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK, thinkingSwitch: 'onoff' },
+    { re: /^deepseek-?v3|deepseek-?chat/, name: 'DeepSeek-V3', cat: 'Generalist', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK },
     { re: /^qwq/, name: 'QwQ', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK },
-    { re: /^qwen3.*(vl|omni)/, name: 'Qwen3-VL', cat: 'Vision', reasoning: true, vision: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK, thinkingSwitch: 'onoff' },
+    { re: /^qwen3.*(vl|omni)/, name: 'Qwen3-VL', cat: 'Vision', reasoning: true, vision: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK },
     { re: /^qwen3.*coder/, name: 'Qwen3 Coder', cat: 'Coding', tools: true },
     { re: /^qwen3.*embed/, name: 'Qwen3 Embedding', cat: 'Embedding', embedding: true },
-    { re: /^qwen3/, name: 'Qwen3', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK, thinkingSwitch: 'onoff' },
+    { re: /^qwen3/, name: 'Qwen3', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK },
     { re: /^qwen2\.5.*(vl|omni)/, name: 'Qwen2.5-VL', cat: 'Vision', vision: true, tools: true },
     { re: /^qwen2\.5.*coder/, name: 'Qwen2.5 Coder', cat: 'Coding', tools: true },
     { re: /^qwen/, name: 'Qwen', cat: 'Generalist', tools: true },
-    { re: /^gpt-?oss/, name: 'gpt-oss', cat: 'Reasoning', reasoning: true, tools: true, thinkingSwitch: 'graded' },
+    { re: /^gpt-?oss/, name: 'gpt-oss', cat: 'Reasoning', reasoning: true, tools: true },
     { re: /^magistral/, name: 'Magistral', cat: 'Reasoning', reasoning: true, tools: true },
     { re: /^phi-?4.*(reasoning|mini-reasoning)/, name: 'Phi-4 Reasoning', cat: 'Reasoning', reasoning: true },
     { re: /^exaone.*deep/, name: 'EXAONE Deep', cat: 'Reasoning', reasoning: true },
     { re: /^seed-?oss/, name: 'Seed-OSS', cat: 'Reasoning', reasoning: true, tools: true },
-    { re: /^glm-?4\.[5-9]|^glm-?[5-9]/, name: 'GLM', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK, thinkingSwitch: 'onoff' },
+    { re: /^glm-?4\.[5-9]|^glm-?[5-9]/, name: 'GLM', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK },
     { re: /^minimax/, name: 'MiniMax', cat: 'Reasoning', reasoning: true, tools: true },
     { re: /^kimi.*(thinking|k2)/, name: 'Kimi K2', cat: 'Reasoning', reasoning: true, tools: true },
-    { re: /nemotron/, name: 'Nemotron', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK, thinkingSwitch: 'onoff' },
+    { re: /nemotron/, name: 'Nemotron', cat: 'Reasoning', reasoning: true, tools: true, thinkingMinTemperature: THINKING_FLOOR_QWEN_DEEPSEEK },
     { re: /^smallthinker|^openthinker|^marco-?o1|^skywork-?o1/, name: 'Open reasoning model', cat: 'Reasoning', reasoning: true },
 
     // ── Vision-first families ────────────────────────────────────────────────
@@ -238,7 +231,7 @@ const FAMILY_PATTERNS = [
     // multimodal, but a llama.cpp deployment without an mmproj file is not,
     // and a runtime that DOES serve vision declares it (capabilities win).
     // No thinkingMinTemperature on purpose — see the note above the table.
-    { re: /^gemma-?4/, name: 'Gemma 4', cat: 'Reasoning', reasoning: true, tools: true, thinkingSwitch: 'onoff' },
+    { re: /^gemma-?4/, name: 'Gemma 4', cat: 'Reasoning', reasoning: true, tools: true },
 
     // ── Coding families ──────────────────────────────────────────────────────
     { re: /^codellama|^codegemma|^starcoder|^deepseek-?coder|^codestral|^devstral|^granite-?code|^opencoder/, name: 'Code model', cat: 'Coding', tools: true },
@@ -336,37 +329,6 @@ function thinkingMinTemperature(modelId) {
 }
 
 /**
- * The cheapest reasoning effort an open-weight model offers that a speed tier
- * should ask for, or null when the family gives no cheap level (it always
- * thinks, or it is not known to reason): the caller keeps its default then.
- *
- * An on/off family answers 'none', the only cheap level it has (the same
- * reasoning as the Mistral switch, mistralModels.cheapestMistralEffort). A
- * graded family answers 'low'. With `allowed` (a hosted catalog's
- * vocabulary), the answer is always a value from that list.
- *
- * @param {string} modelId
- * @param {readonly string[] | null} [allowed] the effort values the host accepts
- * @returns {string | null}
- */
-function cheapestOpenWeightEffort(modelId, allowed = null) {
-    const match = FAMILY_PATTERNS.find(p => p.re.test(normalizeLocalModelId(modelId))) || null;
-    const family = match?.thinkingSwitch || null;
-    if (allowed) {
-        if (!allowed.length) return null;
-        // A graded family spends least on its lowest real level.
-        if (family === 'graded') return allowed.find(e => e !== 'none') || null;
-        // Otherwise the cheapest the host offers: off where it has an off switch
-        // (on/off families, and models the table does not know), else its
-        // lowest level (gpt-oss on Scaleway has no off switch).
-        return allowed.includes('none') ? 'none' : allowed[0];
-    }
-    if (family === 'graded') return 'low';
-    if (family === 'onoff') return 'none';
-    return null;
-}
-
-/**
  * Human-friendly label. We keep the raw id recognisable (admins pick models by
  * the tag they pulled) but append the size/quantisation Ollama reports, which
  * is the thing that actually decides whether it fits in VRAM.
@@ -445,7 +407,6 @@ module.exports = {
     normalizeLocalModelId,
     describeLocalModel,
     thinkingMinTemperature,
-    cheapestOpenWeightEffort,
     registerLocalModel,
     isLocalModel,
     rememberLocalContextWindow,
@@ -476,7 +437,6 @@ module.exports = {
  *   tools?: boolean,
  *   embedding?: boolean,
  *   thinkingMinTemperature?: number,
- *   thinkingSwitch?: 'onoff' | 'graded',
  * }} LocalFamily
  */
 

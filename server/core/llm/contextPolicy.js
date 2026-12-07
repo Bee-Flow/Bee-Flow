@@ -164,11 +164,7 @@ function invalidateContextPolicy(orgId) {
  * @returns {number | null}
  */
 function catalogHostWindow(modelId) {
-    const scaleway = require('../providers/scalewayModels');
-    if (scaleway.isScalewayServedModel(modelId)) return scaleway.describeScalewayModel(modelId).context || null;
-    const ionos = require('../providers/ionosModels');
-    if (ionos.isIonosServedModel(modelId)) return ionos.describeIonosModel(modelId).context || null;
-    return null;
+    return require('../providers/openWeightEffort.mts').hostedOpenWeight(modelId)?.context || null;
 }
 
 /**
