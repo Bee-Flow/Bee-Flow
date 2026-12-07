@@ -89,3 +89,28 @@ test('no member, incognito, no key, nothing downloadable or a Serper failure: an
     assert.equal(failed.error, 'Search failed: Serper HTTP 403');
     assert.deepEqual(await executeImageSearch({ query: '  ' }, { imageOwner: { userId: 'u1' } }, {}), { error: 'query is required' });
 });
+
+test('onResults gets a photos card: the member\'s copies with the page and site they came from, no sources', async () => {
+    const { deps } = images(() => PNG);
+    const cards = [];
+    await executeImageSearch({ query: 'tulpen', max_results: 2 }, { imageOwner: { userId: 'u1' }, onResults: (c) => cards.push(c) }, {
+        apiKey: async () => 'k', serperImages: async () => [found(1), found(2)], images: deps,
+    });
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].mode, 'images');
+    assert.deepEqual(cards[0].sources, []);
+    assert.equal(cards[0].photos.length, 2);
+    assert.match(cards[0].photos[0].url, /^\/api\/storage\/file\/users\/u1\/images\/web-[0-9a-f]{40}\.png$/);
+    assert.equal(cards[0].photos[0].pageUrl, 'https://site1.test/tulp');
+    assert.equal(cards[0].photos[0].host, 'site1.test');
+    assert.ok(!JSON.stringify(cards).includes('img1.test'));
+});
+
+test('no card when no picture was kept or the member may not keep pictures', async () => {
+    const cards = [];
+    const onResults = (c) => cards.push(c);
+    const svgOnly = images(() => SVG);
+    await executeImageSearch({ query: 'x' }, { imageOwner: { userId: 'u1' }, onResults }, { apiKey: async () => 'k', serperImages: async () => [found(1)], images: svgOnly.deps });
+    await executeImageSearch({ query: 'x' }, { imageOwner: { userId: 'u1', incognito: true }, onResults }, { apiKey: async () => 'k', serperImages: async () => [found(1)], images: images(() => PNG).deps });
+    assert.equal(cards.length, 0);
+});

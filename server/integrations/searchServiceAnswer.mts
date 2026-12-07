@@ -19,6 +19,7 @@ import {
     createImageCollector, webSearchImageBudgetMs, imageLine, imagesPerSearch, IMAGE_USE_NOTE,
     type CollectorDeps, type ImageOwner, type StoredImage,
 } from '../core/webSearch/webImages.mts';
+import type { OnWebResults } from '../core/webSearch/searchCard.mts';
 
 export interface ServiceResult {
     title?: string;
@@ -36,8 +37,11 @@ export interface ServiceResponse {
     knowledge?: ServiceAnswer | null;
     related_questions?: string[];
 }
-/** The member the pictures are kept for (none: no pictures), and the download seams of a test. */
-export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps }
+/**
+ * The member the pictures are kept for (none: no pictures), the download seams of a test, and who gets the
+ * web results card of the search (core/webSearch/searchCard.mts; only the chats ask for one).
+ */
+export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps; onResults?: OnWebResults | null }
 
 function answerBlock(label: string, a: ServiceAnswer | null | undefined, image: StoredImage | null = null): string {
     if (!a || !a.text) return '';

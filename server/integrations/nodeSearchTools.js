@@ -35,7 +35,9 @@
  *      A slow or failed picture is left out: once the text is ready the answer
  *      waits at most IMAGE_GRACE_MS for pictures.
  * An answer is kept for a few minutes per query, so a repeated call costs no
- * Serper credit and no fetches.
+ * Serper credit and no fetches. Next to the markdown each search makes the card
+ * the chat draws under "Web results" (core/webSearch/searchCard.mts), handed to
+ * `deps.onResults`; a cached or shared search hands it over too.
  *
  * Result shape mirrors agentSearchTools (markdown with numbered sources), so
  * agents see no difference.
@@ -53,11 +55,16 @@ const { fetchTopPages, searchDeadlineMs } = require('./nodeSearchPages.mts');
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
 const { createImageCollector, canKeepImages, imagesPerSearch, webSearchImageBudgetMs, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
 const { rankSearch, passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
+const { cardFromPipeline, handCard } = require('../core/webSearch/searchCard.mts');
 
 /** Once the text is ready, how much longer the answer waits for pictures still on their way. */
 const IMAGE_GRACE_MS = 300;
 const RESULT_CACHE = createTtlCache({ ttlMs: envInt('WEB_SEARCH_CACHE_TTL_MS', 10 * 60 * 1000, { min: 0 }), max: 200 });
-/** @type {Map<string, Promise<unknown>>} searches under way, by the same key as the cache */
+/**
+ * What one search gives: the result the model reads, and the card the chat draws (none for a failed search).
+ * @typedef {{ result: unknown, card: import('../core/webSearch/searchCard.mts').WebSearchCard | null }} SearchOutcome
+ */
+/** @type {Map<string, Promise<SearchOutcome>>} searches under way, by the same key as the cache */
 const IN_FLIGHT = new Map();
 const RECENCY_LABELS = { day: 'past 24 hours', week: 'past week', month: 'past month', year: 'past year' };
 
@@ -254,8 +261,9 @@ async function serperKey() {
 /**
  * @typedef {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date,
  *   imageOwner?: import('../core/webSearch/webImages.mts').ImageOwner | null,
- *   imageDeps?: import('../core/webSearch/webImages.mts').CollectorDeps }} SearchDeps
- *   test seams, and the member the pictures are kept for (none: no pictures)
+ *   imageDeps?: import('../core/webSearch/webImages.mts').CollectorDeps,
+ *   onResults?: ((card: import('../core/webSearch/searchCard.mts').WebSearchCard) => void) | null }} SearchDeps
+ *   test seams, the member the pictures are kept for (none: no pictures), and who gets the web results card
  * @typedef {{ query: string, maxResults: number, fetchTopN: number, budget: number, recency?: string | null, apiKey?: string }} WebSearchRequest
  */
 
@@ -327,18 +335,24 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
     // The kept pictures are the member's own files: an answer with them is that member's.
     const imageOwner = canKeepImages(deps.imageOwner) ? deps.imageOwner.userId : '-';
     const cacheKey = JSON.stringify([query.toLowerCase(), settings.searchMode, settings.maxResults, settings.fetchTopN, settings.detailLevel, settings.recency, imageOwner]);
-    const cached = RESULT_CACHE.get(cacheKey);
-    if (cached) return cached;
+    /** @param {SearchOutcome} outcome */
+    const delivered = (outcome) => {
+        handCard(deps.onResults, outcome.card);
+        return outcome.result;
+    };
+    const cached = /** @type {SearchOutcome | undefined} */ (RESULT_CACHE.get(cacheKey));
+    if (cached) return delivered(cached);
     // The same search already under way (the model asked it twice in one turn): wait for that one.
     const pending = IN_FLIGHT.get(cacheKey);
-    if (pending) return pending;
+    if (pending) return delivered(await pending);
     const running = searchOnce(query, settings, cacheKey, deps).finally(() => IN_FLIGHT.delete(cacheKey));
     IN_FLIGHT.set(cacheKey, running);
-    return running;
+    return delivered(await running);
 }
 
 /**
  * @param {string} query @param {ReturnType<typeof searchSettings>} settings @param {string} cacheKey @param {SearchDeps} deps
+ * @returns {Promise<SearchOutcome>}
  */
 async function searchOnce(query, settings, cacheKey, deps) {
     log.info(`[NodeSearch] query ${query.length} chars mode=${settings.searchMode} max=${settings.maxResults} fetch=${settings.fetchTopN} detail=${settings.detailLevel} recency=${settings.recency || '-'}`);
@@ -347,11 +361,14 @@ async function searchOnce(query, settings, cacheKey, deps) {
     try {
         found = await runPipeline(query, settings, deps);
     } catch (err) {
-        return `Search failed: ${/** @type {Error} */ (err).message}`;
+        return { result: `Search failed: ${/** @type {Error} */ (err).message}`, card: null };
     }
-    if (found.results.length === 0) return noResults(query, settings.searchMode);
-    const today = (deps.now ? deps.now() : new Date()).toISOString().slice(0, 10);
-    return RESULT_CACHE.set(cacheKey, formatResults({ query, settings, results: found.results, serp: found.serp, today, knowledgeImage: found.knowledgeImage }));
+    if (found.results.length === 0) return { result: noResults(query, settings.searchMode), card: null };
+    const now = deps.now ? deps.now() : new Date();
+    const today = now.toISOString().slice(0, 10);
+    const result = formatResults({ query, settings, results: found.results, serp: found.serp, today, knowledgeImage: found.knowledgeImage });
+    const card = cardFromPipeline({ query, settings, results: found.results, serp: found.serp, knowledgeImage: found.knowledgeImage, now });
+    return RESULT_CACHE.set(cacheKey, { result, card });
 }
 
 module.exports = {

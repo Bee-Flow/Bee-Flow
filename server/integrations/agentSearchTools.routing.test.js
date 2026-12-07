@@ -92,3 +92,18 @@ test('the member reaches the in-process search and the service path', async () =
     });
     assert.deepStrictEqual(seen, [owner, owner]);
 });
+
+test('onResults reaches the in-process search, the service search and the image search', async () => {
+    const onResults = () => {};
+    /** @type {unknown[]} */
+    const seen = [];
+    const deps = {
+        inProcessSearch: async (/** @type {string} */ _n, /** @type {unknown} */ _a, /** @type {any} */ d) => { seen.push(['in-process', d.onResults]); return ''; },
+        serviceSearch: async (/** @type {string} */ _n, /** @type {unknown} */ _a, /** @type {any} */ c) => { seen.push(['service', c.onResults]); return ''; },
+        imageSearch: async (/** @type {unknown} */ _a, /** @type {any} */ c) => { seen.push(['images', c.onResults]); return ''; },
+    };
+    await executeWebSearch('agent_search', { query: 'q' }, { onResults }, { ...deps, status: async () => /** @type {any} */ ({ inProcess: true }) });
+    await executeWebSearch('agent_search', { query: 'q' }, { onResults }, { ...deps, status: async () => /** @type {any} */ ({ inProcess: false }) });
+    await executeWebSearch('agent_search', { query: 'q', mode: 'images' }, { onResults }, deps);
+    assert.deepStrictEqual(seen, [['in-process', onResults], ['service', onResults], ['images', onResults]]);
+});

@@ -351,3 +351,47 @@ test('a slow picture does not hold the answer once the text is ready', async () 
     assert.match(out, /from img\.google\.test\)/, 'the fast picture is kept');
     assert.ok(!out.includes('slow.test'));
 });
+
+// ─── The web results card (core/webSearch/searchCard.mts) ───────
+
+test('onResults gets the card of the search; the markdown the model reads is the same as without it', async () => {
+    const { imageDeps } = pictureDeps(() => PNG);
+    const search = serp([hit(1, { image: 'https://img.google.test/1.png', date: '3 days ago' }), hit(2)]);
+    const plain = await executeNodeSearchTool('agent_search', { query: 'tulpen kaart', fetch_top_n: 1 }, { search, fetchPage: async () => null, now, imageOwner: { userId: 'u9' }, imageDeps });
+    _internals.cache.clear();
+    const cards = [];
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen kaart', fetch_top_n: 1 }, {
+        search, fetchPage: async () => null, now, imageOwner: { userId: 'u9' }, imageDeps, onResults: (card) => cards.push(card),
+    });
+    assert.strictEqual(out, plain, 'the model reads byte for byte what it read before');
+    assert.strictEqual(cards.length, 1);
+    const [card] = cards;
+    assert.strictEqual(card.query, 'tulpen kaart');
+    assert.strictEqual(card.mode, 'web');
+    assert.deepStrictEqual(card.sources.map((s) => s.url), ['https://site1.nl/p', 'https://site2.nl/p']);
+    assert.strictEqual(card.sources[0].date, '2026-12-01');
+    assert.match(card.sources[0].image.url, /^\/api\/storage\/file\/users\/u9\/images\/web-[0-9a-f]{40}\.png$/);
+    assert.ok(!JSON.stringify(card).includes('img.google.test'));
+});
+
+test('a cached search and the same search under way deliver the card too', async () => {
+    const search = async () => { await new Promise((r) => setTimeout(r, 20)); return { hits: [hit(1)], answer: null, knowledge: null, questions: [] }; };
+    const cards = [];
+    const onResults = (card) => cards.push(card);
+    await Promise.all([
+        executeNodeSearchTool('agent_search', { query: 'rozen', mode: 'web_fast' }, { search, now, onResults }),
+        executeNodeSearchTool('agent_search', { query: 'Rozen', mode: 'web_fast' }, { search, now, onResults }),
+    ]);
+    assert.strictEqual(cards.length, 2, 'the waiting call gets the card of the search it waited for');
+    await executeNodeSearchTool('agent_search', { query: 'rozen', mode: 'web_fast' }, { search, now, onResults });
+    assert.strictEqual(cards.length, 3, 'a cache hit delivers the card');
+    assert.strictEqual(cards[2].mode, 'web_fast');
+});
+
+test('no hits or a failed search never calls onResults', async () => {
+    const cards = [];
+    const onResults = (card) => cards.push(card);
+    await executeNodeSearchTool('agent_search', { query: 'niks' }, { search: serp([]), now, onResults });
+    await executeNodeSearchTool('agent_search', { query: 'kapot' }, { search: async () => { throw new Error('quota'); }, now, onResults });
+    assert.strictEqual(cards.length, 0);
+});
