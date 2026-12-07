@@ -356,3 +356,47 @@ test('the tools array: unchanged without a workMode, plus app_ask_questions in E
     assert.equal(spent.workModeState.closed, true);
     assert.match(spent.messages.at(-1).content, /Your last turn asked: 1\) Who\?/);
 });
+
+test('a small model (core menu) in a plan-first mode can call every app_* tool its turn notes name', async () => {
+    require('../../../stores/configStore').getConfig = async () => null;
+    require('../../../stores/automationStore').getAutomationsForUser = async () => [];
+    require('../../../automation/builderDocumentCatalog').buildDocumentCatalogForUser = async () => [];
+    const { assembleTurnPrompt } = require('./promptAssembly');
+    const { emptyDefinition } = require('../../../appStudio/componentSpecs');
+    // Two screens: an EXISTING app, so the plan-first note carries the redesign rule.
+    const existing = () => {
+        const def = emptyDefinition('Orders');
+        def.screens.push({ ...def.screens[0], id: 'scr_second', name: 'Second' });
+        return def;
+    };
+    const run = ({ workMode, def, priorSnapshot = null, message = 'Make the layout more logical' }) => assembleTurnPrompt({
+        send: () => {}, userId: 'u1', modelId: 'claude-haiku-4-5', resolvedTier: 'fast',
+        draftWrap: { def, userId: 'u1' }, priorSnapshot, isApproval: false, planMode: W.asksFirst(workMode) ? 'always' : 'never', workMode,
+        editorContext: null, inboundImages: [], modelSupportsVision: true, effectiveMessage: message,
+    });
+    const approvedPlan = { title: 'Regroup', summary: 'Tidy', screens: [{ name: 'Home', purpose: 'p', contents: 'c', moves: [{ what: 'a', from: 'b', to: 'c' }] }] };
+    const cases = [
+        { workMode: 'plan', def: existing() },
+        { workMode: 'describe', def: existing() },
+        { workMode: 'plan', def: emptyDefinition('New') },
+        { workMode: 'plan', def: existing(), priorSnapshot: { questionsMeta: { round: 1 } } },
+        { workMode: 'plan', def: existing(), priorSnapshot: { reviewQuestions: [{ prompt: 'Who?', options: ['A', 'B'] }] }, message: 'Q: Who?\nA: A' },
+        { workMode: 'build', def: existing(), priorSnapshot: { approvedPlan } },
+        { workMode: 'plan', def: existing(), priorSnapshot: { approvedPlan: { ...approvedPlan, design: { direction: 'calm' } } } },
+    ];
+    for (const c of cases) {
+        const r = await run(c);
+        assert.equal(r.profile.toolset, 'core', 'the case exercises the small-model menu');
+        const notes = String(r.messages.at(-1).content);
+        const named = [...new Set(notes.match(/\bapp_[a-z_]+/g) || [])];
+        const missing = named.filter((n) => !r.toolNameSet.has(n));
+        assert.deepEqual(missing, [], `${c.workMode}: the notes name tools the menu does not offer`);
+    }
+    // The plan tools join on EVERY work-mode turn, so switching mode keeps one cached menu.
+    const menus = new Set();
+    for (const mode of W.WORK_MODES) menus.add(JSON.stringify((await run({ workMode: mode, def: existing() })).tools));
+    assert.equal(menus.size, 1);
+    // Without a work mode the small model keeps its reduced menu.
+    const plain = await run({ workMode: undefined, def: existing() });
+    assert.equal(plain.toolNameSet.has('app_propose_plan'), false);
+});

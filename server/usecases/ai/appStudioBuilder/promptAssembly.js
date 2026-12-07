@@ -23,7 +23,7 @@ const { systemPrefixFingerprint, toolSetFingerprint, toolBytesFingerprint } = re
 const { sanitizeHistory, CONFIRMATION_PREFIX } = require('./turnLoop');
 const { composeAppTurnMessages } = require('./turnMessages');
 const { renderDraftStateNote, renderApprovedPlanNote, renderPlanPolicyNote, renderEditorContextNote, renderWorkModeNote } = require('./turnNotes');
-const { ASK_QUESTIONS_TOOL } = require('./workMode.mts');
+const { ASK_QUESTIONS_TOOL, WORK_MODE_PLAN_TOOL_NAMES } = require('./workMode.mts');
 const { isFreshDraft } = require('../../../appStudio/builderTools/templateTools');
 const { renderBlindImageNote, renderUserImageFraming, renderVisionUnsupportedNotice } = require('./inboundImages');
 const log = require('../../../telemetry/log');
@@ -117,8 +117,9 @@ async function assembleTurnPrompt({
         draftWrap._documents = documentRows;
     } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt#2', err); /* prompt renders the empty-state line; the gate stays permissive */ }
 
+    const toolset = profile.toolset === 'core' ? 'core' : 'full';
     const sys = buildSystemPrompt({
-        toolset: profile.toolset === 'core' ? 'core' : 'full',
+        toolset,
         catalogMode: profile.catalogMode === 'filtered' ? 'filtered' : 'full',
         ownerContext: 'note', // the owner's automations/documents ride the per-turn OWNER CONTEXT note below
     });
@@ -129,8 +130,14 @@ async function assembleTurnPrompt({
     // With a work mode the question card's tool joins the menu, in EVERY mode,
     // so switching mode between turns keeps the cached tools array; discuss is
     // enforced by refusing calls (workMode.mts), not by a smaller menu.
+    // The same holds for the plan tools on the small-band menu: the work-mode,
+    // plan-policy and approved-plan notes name app_propose_plan and
+    // app_mark_phase, which that menu leaves out.
     const baseTools = selectToolMenu(profile, TOOL_SCHEMAS);
-    const tools = [...baseTools, ...imageTools, ...(workMode ? [ASK_QUESTIONS_TOOL] : [])];
+    const planTools = workMode && toolset === 'core'
+        ? TOOL_SCHEMAS.filter((/** @type {{ function: { name: string } }} */ t) => WORK_MODE_PLAN_TOOL_NAMES.has(t.function.name))
+        : [];
+    const tools = [...baseTools, ...planTools, ...imageTools, ...(workMode ? [ASK_QUESTIONS_TOOL] : [])];
     const toolNameSet = new Set(tools.map((/** @type {{ function?: { name?: string }, name?: string }} */ t) => (t && t.function && t.function.name) || t.name).filter(Boolean));
 
     // Prior conversation from the persisted snapshot (server-owned — the
@@ -159,13 +166,13 @@ async function assembleTurnPrompt({
     }
 
     const contextNote = renderEditorContextNote(editorContext);
-    const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn) : null;
+    const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn, { toolset }) : null;
     const planPolicyNote = renderPlanPolicyNote(planMode);
     // The work mode's state for this turn. `closed`: this plan already had its
     // question round (the snapshot's questionsMeta, cleared by a proposed plan,
     // an approval or a finalize).
     const workModeState = workMode
-        ? { mode: workMode, approved: !!approvedPlanForTurn, fresh: isFreshDraft(draftWrap), closed: !!priorSnapshot?.questionsMeta }
+        ? { mode: workMode, approved: !!approvedPlanForTurn, fresh: isFreshDraft(draftWrap), closed: !!priorSnapshot?.questionsMeta, toolset }
         : null;
     const workModeNote = renderWorkModeNote(workModeState, { priorQuestions: priorSnapshot?.reviewQuestions, message: effectiveMessage });
 

@@ -56,6 +56,15 @@ export const ONE_QUESTION_RULE = 'Ask at most ONE question with app_ask_question
 // sees; and a plan without the regrouping in it gets approved for something else (2026-11-16).
 export const REDESIGN_RULE = 'On an EXISTING app asked to change its layout or look ("more logical", "chaotic", "cluttered"), look first: app_screenshot of the screen concerned plus its tree (app_get_draft {screenId}). '
     + 'Then propose the regrouping with app_propose_plan: per screen its `moves` (what is where now → where it goes), one card per task, structure rather than stylesheet.';
+// The small-band menu has neither app_screenshot nor app_get_draft; the draft state note carries the tree.
+export const REDESIGN_RULE_CORE = 'On an EXISTING app asked to change its layout or look ("more logical", "chaotic", "cluttered"), read the screen\'s tree in the DRAFT STATE note first. '
+    + 'Then propose the regrouping with app_propose_plan: per screen its `moves` (what is where now → where it goes), one card per task, structure rather than stylesheet.';
+
+/**
+ * The plan tools the work-mode notes name. The small-band ('core') menu leaves
+ * them out, so a work-mode turn on that menu adds them back (promptAssembly).
+ */
+export const WORK_MODE_PLAN_TOOL_NAMES: ReadonlySet<string> = new Set(['app_propose_plan', 'app_mark_phase']);
 
 export const DESCRIBE_RULE = 'DESCRIBE IT: the person describes in their own words what the app should do and has no technical background. '
     + `Ask at most ${DESCRIBE_QUESTIONS} questions. Talk in their language and in everyday words, in your messages and in the plan alike: no ids, tool names, component type names, bindings, field keys or JSON.`;
@@ -85,10 +94,12 @@ export type DirectiveInput = {
     fresh: boolean;
     /** The question round of this plan is spent. */
     closed: boolean;
+    /** The turn's tool menu ('core' = the small-band subset); the notes name only tools on it. */
+    toolset?: 'core' | 'full';
 };
 
 /** The body of the WORK MODE machine note (turnNotes stamps the prefix). */
-export function workModeDirective({ mode, approved, fresh, closed }: DirectiveInput): string {
+export function workModeDirective({ mode, approved, fresh, closed, toolset }: DirectiveInput): string {
     const everyday = mode === 'describe' ? ` ${DESCRIBE_RULE}` : '';
     // Discuss first: its gate refuses every write, so "build the approved plan" would contradict it.
     if (mode === 'discuss') return DISCUSS_RULE;
@@ -97,7 +108,7 @@ export function workModeDirective({ mode, approved, fresh, closed }: DirectiveIn
         const limit = questionLimit(mode, false);
         const ask = closed
             ? 'Your question round for this plan is spent. Do not ask again: call app_propose_plan now and list what is still open as assumptions in the plan summary.'
-            : `${fresh ? `${ASK_FIRST_RULE} ` : `${REDESIGN_RULE} `}If something essential is unclear, ask ALL your questions in ONE app_ask_questions call (at most ${limit}); you get one question round for this plan. Otherwise go straight to app_propose_plan. ${QUESTIONS_RULE}`;
+            : `${fresh ? `${ASK_FIRST_RULE} ` : `${toolset === 'core' ? REDESIGN_RULE_CORE : REDESIGN_RULE} `}If something essential is unclear, ask ALL your questions in ONE app_ask_questions call (at most ${limit}); you get one question round for this plan. Otherwise go straight to app_propose_plan. ${QUESTIONS_RULE}`;
         return `${mode === 'describe' ? 'DESCRIBE IT, plan first' : 'PLAN FIRST'}. Nothing is built in this turn: read the draft and the catalog if needed, then end the turn with exactly one of app_ask_questions or app_propose_plan. ${ask}${everyday}`;
     }
     return closed
