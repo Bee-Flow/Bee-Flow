@@ -36,9 +36,15 @@ process.env.AUTO_TIER_LLM_DEADLINE_MS = '50';
 // suite never reaches a real service even when CLASSIFY_SERVICE_URL is set.
 let serviceCalls = [];
 let nextServiceVerdict = null;
+/** When set, the service answers only after this promise settles. */
+let serviceWaitsFor = null;
+/** What had happened by the time the service answered. */
+let lookupsWhenServiceAnswered = null;
 mock('./tierClassifierService', {
     classifyTierViaService: async (text, tiers, opts) => {
         serviceCalls.push({ text, tiers, opts });
+        if (serviceWaitsFor) await serviceWaitsFor;
+        lookupsWhenServiceAnswered = providerLookups;
         return nextServiceVerdict;
     },
 });
@@ -50,7 +56,8 @@ let shieldOn = false;
 mock('../privacy/orgShield', { resolveShieldFor: async () => (shieldOn ? { enabled: true } : null) });
 // The classifier model's STORED provider type (only read with a shield on).
 let classifierProviderType = 'anthropic';
-mock('../aiAgent', { getProviderForModel: async () => ({ providerType: classifierProviderType }) });
+let providerLookups = 0;
+mock('../aiAgent', { getProviderForModel: async () => { providerLookups++; return { providerType: classifierProviderType }; } });
 mock('./llmClient', {
     chat: async (modelId, messages, options) => {
         chatCalls.push({ modelId, messages, options });
@@ -254,6 +261,24 @@ test('with a Privacy Shield on, a self-hosted classifier model is still asked', 
     } finally {
         shieldOn = false;
         classifierProviderType = 'anthropic';
+    }
+});
+
+test('with a Privacy Shield on, the classifier-model lookup runs while the classify-service is asked, not after it', async () => {
+    reset({ content: 'thinking' });
+    shieldOn = true;
+    classifierProviderType = 'anthropic';
+    providerLookups = 0;
+    serviceWaitsFor = new Promise((resolve) => setTimeout(resolve, 20));
+    try {
+        const out = await classifyWithLLM(AMBIGUOUS_MSG, TIERS, { userOrgId: 'org-1', userId: 'u1' });
+        assert.strictEqual(lookupsWhenServiceAnswered, 1, 'the provider lookup had already run when the service answered');
+        assert.strictEqual(providerLookups, 1);
+        assert.strictEqual(out.method, 'heuristic');
+        assert.strictEqual(chatCalls.length, 0);
+    } finally {
+        shieldOn = false;
+        serviceWaitsFor = null;
     }
 });
 

@@ -17,6 +17,10 @@ const SWITCH_EVENTS = [
     'ask_form',
     // Since the switch: an A2UI surface the AI showed or changed (handlers/a2ui.ts).
     'a2ui',
+    // Since the switch: a shared project thread busy with a colleague's turn (handlers/content.ts).
+    'turn_busy',
+    // Since the switch: an agent chat's title, after `done` (handlers/content.ts).
+    'title_generated',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',

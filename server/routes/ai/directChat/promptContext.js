@@ -18,6 +18,39 @@ const { resolveMemoryPolicy } = require('../../../core/memory/memoryPolicy');
 const { memoryUsedItems, emitMemoryUsed } = require('../../../core/memory/memoryUsed');
 const { fallback } = require('../../../utils/bestEffort');
 const { registerHandle, handleOf } = require('../../../core/kb/queryLog/hook.mts');
+const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
+
+/**
+ * A knowledge-base search under the `kb_search` phase ("Searching knowledge
+ * base…"), so the activity line names the step while it runs.
+ * @template T
+ * @param {((event: string, data: unknown) => void) | null | undefined} send
+ * @param {() => Promise<T>} run
+ * @returns {Promise<T>}
+ */
+async function underKbSearchPhase(send, run) {
+    emitPhase(send, 'kb_search');
+    const t0 = Date.now();
+    try {
+        return await run();
+    } finally {
+        emitPhaseEnd(send, 'kb_search', Date.now() - t0);
+    }
+}
+
+/**
+ * Resolve the project a request names into the one this person may use, or
+ * null. Cheap (one lookup), so the prompt assembly does it first and runs the
+ * project's KB search and the memory recall (which needs the VALIDATED id)
+ * side by side.
+ * @param {string} userId
+ * @param {string | null | undefined} projectId
+ */
+async function resolveProjectFor(userId, projectId) {
+    if (!projectId) return null;
+    const { resolveRequestedProject } = require('../../../auth/projectAccess');
+    return (await resolveRequestedProject(userId, projectId)) || null;
+}
 
 /**
  * Knowledge-base passages go into the prompt without a tool call, so the
@@ -79,13 +112,13 @@ async function emitKbSources({ send = null, kbSources = null }, passages) {
  * so an unvalidated id would inject any project's memories into the prompt.
  * @param {{ req: any, userId: string, projectId?: string | null, message: string, kbPassagesText: (chunks: any[]) => Promise<string>,
  *   queryLog?: import('../../../core/kb/queryLog/hook.mts').LogOption | null, queryLogs?: object | null,
- *   send?: ((event: string, data: unknown) => void) | null, kbSources?: any[] | null }} p
+ *   send?: ((event: string, data: unknown) => void) | null, kbSources?: any[] | null, resolved?: any }} p
  */
-async function projectContextFor({ req, userId, projectId, message, kbPassagesText, queryLog = null, queryLogs = null, send = null, kbSources = null }) {
+async function projectContextFor({ req, userId, projectId, message, kbPassagesText, queryLog = null, queryLogs = null, send = null, kbSources = null, resolved: preResolved = undefined }) {
     const out = { stable: '', volatile: '', descriptionContext: '', validProjectId: null, extractMemoriesEnabled: false };
     if (!projectId) return out;
-    const { resolveRequestedProject } = require('../../../auth/projectAccess');
-    const resolved = await resolveRequestedProject(userId, projectId);
+    // `resolved`: the caller already ran resolveProjectFor for this projectId (null = not usable).
+    const resolved = preResolved !== undefined ? preResolved : await resolveProjectFor(userId, projectId);
     if (!resolved) return out;
     const project = /** @type {{ extractMemories?: boolean, customInstructions?: string, description?: string, name?: string, knowledgeBaseIds?: string[] }} */ (resolved.project);
     out.validProjectId = resolved.projectId;
@@ -100,7 +133,7 @@ async function projectContextFor({ req, userId, projectId, message, kbPassagesTe
     if (kbIds.length === 0) return out;
     try {
         const { quickKBSearch } = require('../../../core/agentRuntime/knowledgeSearch');
-        const kbResults = await quickKBSearch(userId, kbIds, message, { topK: 6, session: req.session, log: queryLog });
+        const kbResults = await underKbSearchPhase(send, () => quickKBSearch(userId, kbIds, message, { topK: 6, session: req.session, log: queryLog }));
         registerHandle(queryLogs, handleOf(kbResults));
         if (kbResults.length > 0) {
             const kbText = await kbPassagesText(kbResults);
@@ -148,7 +181,7 @@ async function attachedKbContext({ req, userId, message, requestedKbIds, orgIdsF
     if (out.usableKbIds.length === 0) return out;
     try {
         const { quickKBSearch } = require('../../../core/agentRuntime/knowledgeSearch');
-        const kbResults = await quickKBSearch(userId, out.usableKbIds, message, { topK: 6, session: req.session, log: queryLog });
+        const kbResults = await underKbSearchPhase(send, () => quickKBSearch(userId, out.usableKbIds, message, { topK: 6, session: req.session, log: queryLog }));
         registerHandle(queryLogs, handleOf(kbResults));
         if (kbResults.length > 0) {
             const kbText = await kbPassagesText(kbResults);
@@ -175,6 +208,8 @@ async function retrieveMemories({ req, send, userId, message, userOrgForTiers, v
     });
     let memoryContext = '';
     let memoryUsed = [];
+    // "Recalling memory…": ended by the caller once the block is also protected (promptAssembly.js).
+    if (memoryPolicy.read) emitPhase(send, 'memory_lookup');
     if (memoryPolicy.read) try {
         const memoryStore = require('../../../stores/memoryStore');
         // Always pass the project for retrieval (project memories are available
@@ -345,7 +380,7 @@ function capabilityContextFor(directChatTools, { imageSwitchedOff = false, isAdm
 }
 
 module.exports = {
-    makeKbPassagesText, emitKbSources, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
+    makeKbPassagesText, emitKbSources, resolveProjectFor, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
     notebookContextFor, sidePanelContext, skillsContextFor, capabilityContextFor,
 };
 

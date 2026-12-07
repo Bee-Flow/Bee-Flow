@@ -75,6 +75,7 @@ async function streamRawSseRound({
     // `_emitVisibleText` carries the pre-existing regex-guard +
     // content emission so guarded output still cancels the stream.
     const { createThinkTagSplitter } = require('../../providers/thinkTagStream');
+    const { createPendingAnnouncer } = require('../../tools/toolPending.mts');
     const _emitVisibleText = (/** @type {string} */ text) => {
         rs.contentBuffer += text;
         // Real-time Agent Output validation - check as we stream
@@ -102,6 +103,11 @@ async function streamRawSseRound({
         },
     }));
 
+    // The step row of a call the model is still writing: its name only, and only for a tool offered this round.
+    const offeredNames = new Set((tools || []).map((/** @type {{ function?: { name?: string } }} */ t) => t?.function?.name).filter(Boolean));
+    const pending = createPendingAnnouncer(onEvent, (name) => offeredNames.has(name));
+    const reportToolArgs = (/** @type {unknown} */ name, /** @type {unknown} */ partial) => pending.onArgsDelta(name, partial);
+
     while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -116,7 +122,7 @@ async function streamRawSseRound({
             if (data === '[DONE]') continue;
             let verdict;
             try {
-                verdict = applySseFrame(JSON.parse(data), rs, { splitter: sseThinkSplitter, onEvent });
+                verdict = applySseFrame(JSON.parse(data), rs, { splitter: sseThinkSplitter, onEvent, reportToolArgs });
             } catch (e) { fallback('core/agentRuntime/chatStream/rawSseStream:streamRawSseRound', e); /* Skip parse errors */ }
             if (verdict === 'break') break;
         }

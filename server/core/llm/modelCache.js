@@ -283,8 +283,17 @@ async function getProviderForModel(modelId) {
     // cached list already holds it go first, so the usual turn needs no
     // network call at all; the rest keep their configured order.
     const holds = (p) => !!_modelCache.get(p.id)?.models?.some((m) => m?.id === modelId);
-    const ordered = [...providerData.providers.filter(holds), ...providerData.providers.filter((p) => !holds(p))];
-    for (const provider of ordered) {
+    const holders = providerData.providers.filter(holds);
+    const rest = providerData.providers.filter((p) => !holds(p));
+    let prefetched = false;
+    for (const provider of [...holders, ...rest]) {
+        // Past the providers known to hold it: fetch every remaining list at
+        // once, so a cold cache costs the slowest provider, not the sum of all
+        // of them. The loop below then reads them in configured order.
+        if (!prefetched && !holders.includes(provider)) {
+            prefetched = true;
+            await Promise.allSettled(rest.map((p) => getModelsForProvider(p.id)));
+        }
         try {
             const models = await getModelsForProvider(provider.id);
             const modelIds = models.map(m => m.id);
@@ -345,8 +354,27 @@ async function getProviderForModel(modelId) {
     throw new Error(`Model "${modelId}" not found in any configured provider. Check your model tier configuration.`);
 }
 
+/**
+ * Fill every provider's model list at once, in the background of boot, so the
+ * first chat turn after a restart or deploy does not discover them one by one
+ * while the person waits. A provider that fails is remembered as empty for a
+ * short while (EMPTY_CACHE_TTL_MS) like on any other path; nothing throws.
+ * @returns {Promise<void>}
+ */
+async function warmModelCache() {
+    try {
+        const { providers = [] } = await getProviders();
+        const t0 = Date.now();
+        await Promise.allSettled(providers.map((p) => getModelsForProvider(p.id)));
+        if (providers.length) log.info(`[ModelCache] warmed ${providers.length} provider list(s) in ${Date.now() - t0}ms`);
+    } catch (err) {
+        bestEffort('core/llm/modelCache:warmModelCache', err);
+    }
+}
+
 module.exports = {
     MODEL_CACHE_TTL,
+    warmModelCache,
     getModelsForProvider,
     invalidateModelCache,
     getAllCachedModelIds,

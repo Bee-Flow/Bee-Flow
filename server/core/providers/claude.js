@@ -424,13 +424,12 @@ class ClaudeProvider extends BaseProvider {
     // ─── Tool Normalization ──────────────────────────────────────
 
     normalizeTools(tools = []) {
+        // A tool that writes a long body streams its input as it is written (agentRuntime/toolPreparing.mts).
+        const { eagerInputStreamingFor } = require('../agentRuntime/toolPreparing.mts');
         return tools.map((t) => {
             const fn = t.function || t;
-            return {
-                name: fn.name,
-                description: fn.description || "",
-                input_schema: fn.parameters || fn.input_schema || {},
-            };
+            const input_schema = fn.parameters || fn.input_schema || {};
+            return { name: fn.name, description: fn.description || "", input_schema, ...eagerInputStreamingFor(input_schema) };
         });
     }
 

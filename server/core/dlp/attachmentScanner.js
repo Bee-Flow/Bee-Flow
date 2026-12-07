@@ -376,8 +376,16 @@ async function applyAttachmentRedactionChoice({ text, findings, conversationId, 
  *                                            Default false — every non-interactive caller
  *                                            (webpage/template/notebook chat, notebook
  *                                            ingestion) is unaffected by dlpMode:'ask'.
+ * @param {(progress: { done: number, total: number }) => void} [params.onProgress]
+ *                                            Pages (or windows) scanned so far, for a
+ *                                            chat's "part 2/5" line. Never throws into the scan.
  */
-async function scanAttachmentText({ text, pages, filename, orgShield, conversationId, maxPages = MAX_PAGES_DEFAULT, concurrency = SCAN_CONCURRENCY_DEFAULT, maxScanMs = MAX_SCAN_MS_DEFAULT, perPageBudgetMs = PER_PAGE_BUDGET_MS, allowAsk = false }) {
+async function scanAttachmentText({ text, pages, filename, orgShield, conversationId, maxPages = MAX_PAGES_DEFAULT, concurrency = SCAN_CONCURRENCY_DEFAULT, maxScanMs = MAX_SCAN_MS_DEFAULT, perPageBudgetMs = PER_PAGE_BUDGET_MS, allowAsk = false, onProgress = undefined }) {
+    /** @param {{ done: number, total: number }} p */
+    const reportProgress = (p) => {
+        if (typeof onProgress !== 'function') return;
+        try { onProgress(p); } catch (err) { require('../../utils/bestEffort').bestEffort('core/dlp/attachmentScanner:onProgress', err); }
+    };
     if (!text || text.length < 3) {
         return { action: 'pass', text: text || '', findings: [], summary: { count: 0, byCategory: {}, pages: {} }, tokenMap: null };
     }
@@ -481,7 +489,7 @@ async function scanAttachmentText({ text, pages, filename, orgShield, conversati
                 if (i >= scanPages.length) return;
                 const p = scanPages[i];
                 const pageText = (p.text || '').trim();
-                if (!pageText) { scannedPages++; continue; }
+                if (!pageText) { scannedPages++; reportProgress({ done: scannedPages, total: scanPages.length }); continue; }
                 try {
                     const result = await detectPii(pageText, categories, threshold, { priority: 'bulk' });
                     pageEntities[i] = result?.hasPii ? result.entities : [];
@@ -493,6 +501,7 @@ async function scanAttachmentText({ text, pages, filename, orgShield, conversati
                     degradedReason = degradedReason || `scan_error: ${err.message}`;
                 }
                 scannedPages++;
+                reportProgress({ done: scannedPages, total: scanPages.length });
                 // Short-circuit on block-mode so we don't burn cycles on a 50-page
                 // PDF when we already know the message is going to be rejected.
                 if (action === 'block' && pageEntities[i].length > 0) { cancelled = true; return; }
@@ -516,7 +525,7 @@ async function scanAttachmentText({ text, pages, filename, orgShield, conversati
             // it (23/23 passing, then killed on the runner timeout).
             let deadlineTimer = null;
             const result = await Promise.race([
-                detectPii(text, categories, threshold, { priority: 'bulk' }),
+                detectPii(text, categories, threshold, { priority: 'bulk', onProgress: typeof onProgress === 'function' ? onProgress : undefined }),
                 new Promise((resolve) => {
                     deadlineTimer = setTimeout(() => { timedOut = true; resolve(null); }, Math.max(0, deadline - Date.now()));
                 }),

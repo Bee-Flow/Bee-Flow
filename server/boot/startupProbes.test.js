@@ -39,6 +39,7 @@ after(() => { globalThis.fetch = realFetch; });
 
 const pricingService = require('../core/llm/pricingService');
 const orgShield = require('../core/privacy/orgShield');
+const modelCache = require('../core/llm/modelCache');
 const { STARTUP_PHASES } = require('./startupTasks');
 const { startLateWarmups } = require('./startupProbes');
 
@@ -56,6 +57,7 @@ test('requiring the cost registry fetches nothing', async () => {
 test('the late warm-up phase of boot fetches the feed, once, and its prices are then served', async (t) => {
     // The phase's other work, kept off the database.
     t.mock.method(orgShield, 'selfCheckOrgShields', async () => {});
+    t.mock.method(modelCache, 'warmModelCache', async () => {});
     assert.ok(STARTUP_PHASES.includes(startLateWarmups), 'the late warm-ups are a boot phase');
 
     startLateWarmups();
@@ -66,4 +68,16 @@ test('the late warm-up phase of boot fetches the feed, once, and its prices are 
     assert.ok(rates, 'the feed that boot fetched answers an exact-key lookup');
     assert.equal(Math.round(rates.input), 2);
     assert.equal(Math.round(rates.output), 8);
+});
+
+test('the late warm-up phase fills the model cache in the background', async (t) => {
+    t.mock.method(orgShield, 'selfCheckOrgShields', async () => {});
+    /** @type {(() => void) | null} */
+    let release = null;
+    const warm = t.mock.method(modelCache, 'warmModelCache', () => new Promise((resolve) => { release = () => resolve(undefined); }));
+    startLateWarmups();
+    assert.equal(warm.mock.callCount(), 1, 'started by boot');
+    // The phase returned while the warm-up is still running: readiness never waits on it.
+    assert.ok(release, 'still in flight');
+    /** @type {() => void} */ (/** @type {unknown} */ (release))();
 });

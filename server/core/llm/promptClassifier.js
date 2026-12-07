@@ -386,6 +386,11 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         return { tier: cached.tier, method: 'cache', reason: cached.reason, ...(typeof cached.score === 'number' ? { score: cached.score } : {}) };
     }
 
+    // The LLM stage sends the RAW message before any chat's Privacy Shield gate: with a shield on, only to an in-tenant
+    // classifier (STORED provider type, never a URL guess). Asked now, awaited after the classify-service: the waits overlap.
+    const llmGate = (classifyModel ? isShieldOn(userOrgId, userId) : Promise.resolve(false))
+        .then(async (shieldOn) => ({ shieldOn, classifierIsLocal: shieldOn ? await isLocalModel(classifyModel) : false }));
+
     // Stage 3: classify-service (CPU, a few hundred ms) when it is installed.
     const viaService = await require('./tierClassifierService')
         .classifyTierViaService(msgText, tiers, { heuristic })
@@ -396,12 +401,7 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         return out;
     }
 
-    // The LLM stage sends the RAW message, and it runs before any chat's
-    // Privacy Shield gate. With a shield on, the unmasked text may go to an
-    // in-tenant (local runtime) classifier only; otherwise the heuristic
-    // decides. Decided on the STORED provider type, never a URL guess.
-    const shieldOn = classifyModel ? await isShieldOn(userOrgId, userId) : false;
-    const classifierIsLocal = shieldOn ? await isLocalModel(classifyModel) : false;
+    const { shieldOn, classifierIsLocal } = await llmGate;
     if (!classifyModel || (shieldOn && !classifierIsLocal)) {
         const tier = tiers[heuristic.tier]?.modelId ? heuristic.tier : 'fast';
         log.info(`[Classifier] heuristic (${classifyModel ? 'privacy shield on, external classifier' : 'no classifier model'}): tier="${tier}" (${heuristic.reason})`);

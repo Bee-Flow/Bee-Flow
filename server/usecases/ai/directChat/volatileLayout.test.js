@@ -218,14 +218,24 @@ test('the pre-check is skipped for a self-hosted runtime, by stored type and by 
     );
 });
 
-test('the pre-check still runs for a provider that parses no tool calls in its stream', () => {
-    assert.strictEqual(skipToolPrecheck(makeTurn({ providerType: 'scaleway' })), false);
+test('the pre-check is skipped for the OpenAI-compatible and inherited adapters too', () => {
+    // Scaleway and IONOS extend BaseProvider, whose SSE parser accumulates
+    // tool calls; Vertex extends GoogleProvider; Azure extends OpenAIProvider.
+    // Running the pre-check for them generated every answer twice.
+    for (const providerType of ['scaleway', 'ionos', 'google-vertex', 'azure', 'eugpt']) {
+        assert.strictEqual(skipToolPrecheck(makeTurn({ providerType })), true, providerType);
+    }
 });
 
-test('a Responses-API model skips the pre-check whatever its provider type says', () => {
+test('the pre-check runs only for an adapter that declares its stream parses no tool calls', () => {
+    const adapter = { streamParsesToolCalls: false };
+    assert.strictEqual(skipToolPrecheck(makeTurn({ providerType: 'scaleway', adapter })), false);
+});
+
+test('a Responses-API model skips the pre-check whatever its adapter declares', () => {
     const turn = makeTurn({
-        providerType: 'scaleway',
-        adapter: { shouldUseResponsesApi: (modelId) => modelId === 'gpt-5' },
+        providerType: 'custom',
+        adapter: { streamParsesToolCalls: false, shouldUseResponsesApi: (modelId) => modelId === 'gpt-5' },
     });
     assert.strictEqual(skipToolPrecheck(turn), false, 'm1 is not a Responses-API model');
     turn.modelId = 'gpt-5';
@@ -233,8 +243,9 @@ test('a Responses-API model skips the pre-check whatever its provider type says'
 });
 
 test('the decision is taken per round, so a mid-turn swap changes it', () => {
-    const turn = makeTurn({ providerType: 'scaleway' });
+    const turn = makeTurn({ providerType: 'custom', adapter: { streamParsesToolCalls: false } });
     assert.strictEqual(skipToolPrecheck(turn), false);
+    turn.adapter = {};
     turn.config = { providerType: 'claude' };
     assert.strictEqual(skipToolPrecheck(turn), true, 'swapModelForActiveStage can change the answer between rounds');
 });
