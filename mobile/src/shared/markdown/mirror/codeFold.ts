@@ -19,7 +19,7 @@ export const FOLD_AT_LINES = 25;
 /** How many lines a folded block shows on the web. */
 export const VISIBLE_LINES = 20;
 /** A fold must hide at least this many lines, or it is not worth a button. */
-export const MIN_HIDDEN = 6;
+const MIN_HIDDEN = 6;
 
 export type CodeFoldState = 'growing' | 'streaming-tail' | 'folded' | 'expanded';
 
