@@ -24,7 +24,7 @@ interface SideWebpagePanelProps {
 /**
  * Read-only webpage view for the right-hand chat slot. Fetches the webpage
  * once and reuses WebpagePreview for the sandboxed iframe body. Editing
- * lives in the Toolbox (Toolbox › Webpages) — the pencil here jumps there.
+ * lives in Studio › Webpages (Apps only opens a page): the pencil here jumps there.
  */
 export default function SideWebpagePanel({
     webpageId,
@@ -68,12 +68,12 @@ export default function SideWebpagePanel({
 
     const openInEditor = () => {
         if (typeof onNavigate === 'function') {
-            onNavigate(`webpages/${webpageId}`);
+            onNavigate(`studio/webpages/${webpageId}`);
             return;
         }
         // Without the shell's callback: a move of the router itself (no page load, which inside Nextcloud is a page
         // Nextcloud does not have).
-        navigate(`/app/apps/webpages/${webpageId}`);
+        navigate(`/app/studio/webpages/${webpageId}`);
     };
 
     const wp = state.data?.webpage;
