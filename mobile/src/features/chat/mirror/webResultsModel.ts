@@ -11,6 +11,7 @@
  *   sortSources(sources, sort)           relevance (search order), newest, oldest, site A-Z
  *   siteCounts(sources)                  the sites with how many sources each, most first
  *   photosOf(searches)                   every photo once: those of the sources, then those of image searches
+ *   photoSite(photo)                     the site a photo came from (its host, else its page's), or ''
  *   summaryOf(searches)                  the counts and what the controls can offer
  *
  * A picture is only ever the member's own stored copy (/api/storage/file/...); every other address is dropped while
@@ -250,6 +251,16 @@ export function photosOf(searches: readonly WebSearchCard[]): WebSearchPhoto[] {
     }
     for (const card of searches) for (const photo of card.photos ?? []) add(photo);
     return out;
+}
+
+export function photoSite(photo: WebSearchPhoto): string {
+    if (photo.host || !photo.pageUrl) return photo.host ?? '';
+    try {
+        const host = new URL(photo.pageUrl).hostname;
+        return host.startsWith('www.') ? host.slice(4) : host;
+    } catch {
+        return '';
+    }
 }
 
 export function summaryOf(searches: readonly WebSearchCard[]): WebResultsSummary {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-    EMPTY_FILTER, filterSources, isFiltered, mergeSearches, photosOf, readWebSearches, siteCounts, sortSources, summaryOf,
+    EMPTY_FILTER, filterSources, isFiltered, mergeSearches, photoSite, photosOf, readWebSearches, siteCounts, sortSources, summaryOf,
     type WebSearchCard,
 } from './webResultsModel';
 
@@ -134,5 +134,13 @@ describe('photos and the summary', () => {
             hasDates: true, hasPdf: true, hasSourcePhotos: true, answer: first.answer,
         });
         expect(summaryOf([pictures])).toMatchObject({ sources: 0, photos: 1, hasDates: false, hasPdf: false, answer: null });
+    });
+
+    it('photoSite: the photo\'s host, else its page\'s without www, else nothing', () => {
+        const photo = { url: own('p'), title: 'P', width: null, height: null };
+        expect(photoSite({ ...photo, host: 'shop.nl', pageUrl: 'https://other.nl/' })).toBe('shop.nl');
+        expect(photoSite({ ...photo, pageUrl: 'https://www.shop.nl/x' })).toBe('shop.nl');
+        expect(photoSite({ ...photo, pageUrl: 'not a url' })).toBe('');
+        expect(photoSite(photo)).toBe('');
     });
 });

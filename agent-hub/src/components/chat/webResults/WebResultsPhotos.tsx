@@ -14,7 +14,7 @@ import { openableUrl } from '../a2ui/links';
 import ImageGalleryViewer from '../MessageItem/ImageGalleryViewer';
 import { openFileBeside } from '../sideFile/sideFileEvents';
 import { useStoredFileUrl } from '../storedFileScope';
-import type { WebSearchPhoto } from './webResultsModel';
+import { photoSite, type WebSearchPhoto } from './webResultsModel';
 
 /** The address a stored picture loads from: the API base before it, and the shared chat named in it. */
 export function useOwnPictureSrc(): (url: string) => string {
@@ -25,25 +25,15 @@ export function useOwnPictureSrc(): (url: string) => string {
 const STRIP = 6;
 const TILE = cx('block overflow-hidden rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] transition-opacity hover:opacity-90', FOCUS_RING);
 
-function siteOf(photo: WebSearchPhoto): string {
-    if (photo.host || !photo.pageUrl) return photo.host ?? '';
-    try {
-        const host = new URL(photo.pageUrl).hostname;
-        return host.startsWith('www.') ? host.slice(4) : host;
-    } catch {
-        return '';
-    }
-}
-
 /** Opens a photo beside the chat, else in the viewer; the viewer to render. */
 function usePhotoOpener(photos: readonly WebSearchPhoto[]) {
     const src = useOwnPictureSrc();
     const [at, setAt] = useState<number | null>(null);
-    const items = useMemo(() => photos.map((p, index) => ({ img: { url: src(p.url), filename: p.title || siteOf(p) }, src: src(p.url), index })), [photos, src]);
+    const items = useMemo(() => photos.map((p, index) => ({ img: { url: src(p.url), filename: p.title || photoSite(p) }, src: src(p.url), index })), [photos, src]);
     const open = (index: number) => {
         const photo = photos[index];
         if (!photo) return;
-        if (!openFileBeside({ name: photo.title || siteOf(photo), picture: src(photo.url) })) setAt(index);
+        if (!openFileBeside({ name: photo.title || photoSite(photo), picture: src(photo.url) })) setAt(index);
     };
     return { src, open, viewer: <ImageGalleryViewer items={items} at={at} onAt={setAt} /> };
 }
@@ -52,7 +42,7 @@ function PhotoButton({ photo, src, onOpen, className }: { photo: WebSearchPhoto;
     const { t } = useTranslation();
     const [broken, setBroken] = useState(false);
     if (broken) return null;
-    const site = siteOf(photo);
+    const site = photoSite(photo);
     const label = site
         ? t('chat_web_results.open_photo', 'Open photo: {title} ({site})', { title: photo.title, site })
         : t('chat_web_results.open_photo_plain', 'Open photo: {title}', { title: photo.title });
@@ -83,7 +73,7 @@ export const STRIP_SIZE = STRIP;
 
 function Caption({ photo }: { photo: WebSearchPhoto }) {
     const page = openableUrl(photo.pageUrl);
-    const site = siteOf(photo);
+    const site = photoSite(photo);
     return (
         <figcaption className={cx('mt-1 min-w-0', TEXT_XS)}>
             <span className="block truncate text-[var(--ui-text)]" title={photo.title}>{photo.title}</span>
