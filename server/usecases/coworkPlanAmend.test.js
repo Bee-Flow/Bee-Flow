@@ -96,6 +96,7 @@ test('a goal under target is told in numbers; a fixed step is asked for by id', 
     assert.match(fixed, /Make the step "sum" \(titled "Count the late orders"\) a FIXED step/);
     const prompt = amendSystemPrompt({ title: 'T', plan: APPROVED, facts: FAILED, catalog: 'cat', datatables: '' });
     assert.ok(prompt.includes('"id":"orders"') && !prompt.includes('"trigger"'), 'the steps are shown, the trigger is not the model\'s business');
+    assert.match(prompt, /LANGUAGE: write every text the owner reads in the language of the plan as approved/);
 });
 
 test('no model, or an owner the runner would refuse: nothing is worked out', async () => {

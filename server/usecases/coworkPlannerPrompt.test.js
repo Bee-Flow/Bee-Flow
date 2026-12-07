@@ -75,6 +75,13 @@ test('the prompt holds the rules a plan is judged on: fixed before AI, no tools 
     }
 });
 
+test('every text the owner reads is written in the language of the brief: labels, AI-step prompts, the notification, the closing sentences', () => {
+    const prompt = plannerSystemPrompt({ title: 'Mail', brief: 'Vat elke ochtend mijn ongelezen mail samen.', catalog: 'C', datatables: '' });
+    assert.match(prompt, /LANGUAGE: write every text the owner reads in the language the owner wrote the brief in/);
+    for (const part of [/the prompt of every ai_step/, /the notification title and body/, /your final sentences/]) assert.match(prompt, part);
+    assert.match(prompt, /ignore the English lines Cowork adds below it/, 'the apps and recipients lines Cowork adds are not the owner\'s language');
+});
+
 test('the report after a change lists what the builder and Cowork object to; nothing to fix is no report', () => {
     assert.strictEqual(planReport([], []), null);
     const report = planReport(
