@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * The usage rows of an agent turn's rounds carry the turn's tier
  * (messageMetadata.turnTier, set by ./turnSetup), on both stream paths: the

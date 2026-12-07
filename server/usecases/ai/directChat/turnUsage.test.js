@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * The usage row of a direct chat turn carries the tier it ran on and whether
  * `auto` chose it: the next `auto` turn of the conversation starts from that

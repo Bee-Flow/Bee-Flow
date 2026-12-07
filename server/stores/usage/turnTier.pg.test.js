@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * The chat tier on a usage row, and the two reads of it (stores/usage/turnTier.mts):
  * the last turn of a conversation for the sticky `auto` policy, and the report
