@@ -24,7 +24,7 @@ const { standInOutbox } = require('../testUtils/recordOutboxStandIn.testkit');
 const { validateDataModel } = require('./dataModel');
 const { writeRecordBatch } = require('./actionExecutor/records');
 const { importFile, dryRunCounts, WRITE_BATCH } = require('./mailboxFileImportWrite.mts');
-const { readerFor } = require('./mailboxFileImportRun.mts');
+const { readerFor } = require('./mailboxFileImportRead.mts');
 
 const app = { id: 'app-imp', userId: 'owner-1', organizationId: 'org-1' };
 const PRICES = {

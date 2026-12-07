@@ -22,7 +22,8 @@ import {
     DEFAULT_SAMPLE_ROWS, detectColumns, fieldKinds, findHeaderRow, proposeTable, tableNameFrom, type DetectedColumn,
 } from './columnTypeDetect.mts';
 import { attachmentGrainOf, formatOfFile, importCandidates, planColumns, type Candidate, type FileImportConfig, type ImportField } from './mailboxFileImport.mts';
-import { fetchChecked, importCaps, readJson, type ImportDeps } from './mailboxFileImportRun.mts';
+import { fetchChecked, importCaps, type ImportDeps } from './mailboxFileImportRun.mts';
+import { readJson } from './mailboxFileImportRead.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const cells = nodeRequire('../core/dataEngine/sources/spreadsheetFile/cells') as {
