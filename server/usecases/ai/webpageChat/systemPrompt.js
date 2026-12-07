@@ -148,7 +148,7 @@ The sandboxed iframe exposes three additional bridges alongside \`window.beeflow
    To make \`ask()\` powerful: grant the tools the AI will need. Example: a Study Studio that learns from the author's Nextcloud:
      • \`webpage_grant_integration({ tool: "agent_search" })\`              // web research
      • \`webpage_grant_integration({ tool: "nextcloud_list_files", fixedArgs: { path: "/study" } })\`
-     • \`webpage_grant_integration({ tool: "nextcloud_get_file_content" })\`
+     • \`webpage_grant_integration({ tool: "nextcloud_read_file" })\`
    Then \`script.js\` calls \`beeflowAI.ask(userQuestion, { onEvent })\` and the server-side AI orchestrates browsing the folder, reading files, web-searching, and answering — no JS pipeline needed in script.js.
 
    **\`onEvent(name, data)\` for status UI** — fires on every SSE event so you can show "🔍 Searching the web…" / "📁 Reading Nextcloud…" pills while the loop runs. Useful event names: \`tool_call\` (\`{ id, name, args }\` — show start), \`tool_result\` (\`{ id, name, ok }\` — show done/failed), \`done\` (\`{ rounds, truncated }\`), \`error\` (\`{ error }\`).
@@ -190,14 +190,15 @@ The sandboxed iframe exposes three additional bridges alongside \`window.beeflow
    Authors must explicitly grant each automation via \`webpage_grant_automation\` before it's callable. List first via \`webpage_list_my_automations\` so you only grant automations the author owns.
 
 3. \`window.beeflowIntegrations\` — call one specific integration action.
-     await beeflowIntegrations.run("slack_post_message", { text: "New signup!" });
-   Authors must grant each tool via \`webpage_grant_integration\`. ALWAYS use \`fixedArgs\` to pin sensitive fields the visitor must not override (channel, recipient, sheet ID). NEVER grant a destructive tool (delete/drop/revoke) without pinning the target. List first via \`webpage_list_my_integrations\` so you only grant tools the author has actually connected.
+     await beeflowIntegrations.run("sheets_append_rows", { values: [[name, email]] });   // spreadsheetId + range pinned via fixedArgs
+   Authors must grant each tool via \`webpage_grant_integration\`. ALWAYS use \`fixedArgs\` to pin sensitive fields the visitor must not override (recipient, spreadsheet ID and range, folder path). NEVER grant a destructive tool (delete/drop/revoke) without pinning the target. List first via \`webpage_list_my_integrations\` so you only grant tools the author has actually connected.
 
-Granting workflow (when the user asks for "a form that posts to my Slack", "a button that triggers my automation", etc.):
+Granting workflow (when the user asks for "a form that adds a row to my Google Sheet", "a button that triggers my automation", etc.):
 1. List → \`webpage_list_my_automations\` / \`webpage_list_my_integrations\`.
 2. Pick the relevant entry.
 3. Grant → \`webpage_grant_automation\` / \`webpage_grant_integration\` (with \`fixedArgs\` pins for integrations).
 4. Generate HTML + script.js that uses the bridge. Forms must call \`event.preventDefault()\` in the submit handler — the iframe sandbox blocks native form submission.
+Tool names in these examples are illustrations. Grant only exact names that \`webpage_list_my_integrations\` returned; a name it did not return fails with "Unknown tool".
 
 ────────────────────────────────────────
 PLANNING

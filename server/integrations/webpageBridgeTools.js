@@ -101,7 +101,7 @@ const WEBPAGE_BRIDGE_TOOLS = [
         type: 'function',
         function: {
             name: 'webpage_list_my_integrations',
-            description: 'List the page author\'s permitted and connected integration tools (Gmail send, Slack post, Sheets append, …). Call before granting a tool to a page.',
+            description: 'List the page author\'s permitted and connected integration tools (e.g. Nextcloud files, Google Sheets, Gmail, …). Call before granting a tool to a page.',
             parameters: { type: 'object', properties: {} },
         },
     },
@@ -109,12 +109,12 @@ const WEBPAGE_BRIDGE_TOOLS = [
         type: 'function',
         function: {
             name: 'webpage_grant_integration',
-            description: 'Allow the running page to call one specific integration tool via window.beeflowIntegrations.run(). Acts-as-author. ALWAYS use fixedArgs to pin sensitive fields (channel, recipient, sheet ID) the visitor must not be allowed to override.',
+            description: 'Allow the running page to call one specific integration tool via window.beeflowIntegrations.run(). Acts-as-author. ALWAYS use fixedArgs to pin sensitive fields (recipient, spreadsheet ID and range, folder path) the visitor must not be allowed to override.',
             parameters: {
                 type: 'object',
                 properties: {
-                    tool: { type: 'string', description: 'Exact tool name, e.g. "slack_post_message", "gmail_send", "sheets_append_row".' },
-                    fixedArgs: { type: 'object', description: 'Args the author pins server-side. These ALWAYS win over viewer-supplied args at call time. Use for channel, recipient, document/sheet IDs, etc.' },
+                    tool: { type: 'string', description: 'Exact tool name as returned by webpage_list_my_integrations, e.g. "nextcloud_read_file", "sheets_append_rows".' },
+                    fixedArgs: { type: 'object', description: 'Args the author pins server-side. These ALWAYS win over viewer-supplied args at call time. Use for recipient, document/spreadsheet IDs, folder paths, etc.' },
                     label: { type: 'string', description: 'Optional display label.' },
                 },
                 required: ['tool'],
