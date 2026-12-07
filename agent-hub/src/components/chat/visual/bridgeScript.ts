@@ -40,15 +40,16 @@ export function bridgeScript(channel: string, targetOrigin: string): string {
     }
     return out;
   }
+  // The context and the fields share the MAX keys the chat accepts; more and it drops the whole message.
   function fieldsOf(form) {
-    var out = contextOf(form), n = 0;
+    var out = contextOf(form);
     var els = form.elements;
-    for (var i = 0; i < els.length && n < MAX; i++) {
+    for (var i = 0; i < els.length; i++) {
       var f = els[i];
       if (!f.name || f.disabled) continue;
       if ((f.type === 'checkbox' || f.type === 'radio') && !f.checked) continue;
+      if (!Object.prototype.hasOwnProperty.call(out, f.name) && Object.keys(out).length >= MAX) continue;
       out[f.name] = f.type === 'checkbox' && f.value === 'on' ? true : text(f.value);
-      n++;
     }
     return out;
   }

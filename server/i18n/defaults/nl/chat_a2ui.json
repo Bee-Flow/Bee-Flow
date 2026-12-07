@@ -1,6 +1,7 @@
 {
   "translations": {
     "chat_a2ui.action_prefix": "Gekozen:",
+    "chat_a2ui.action_too_large": "Dit is te groot om vanaf de kaart te versturen. Maak het korter, of typ je antwoord in de chat.",
     "chat_a2ui.chart": "Grafiek",
     "chat_a2ui.chart_other": "Overig",
     "chat_a2ui.chart_series": "Reeks",
