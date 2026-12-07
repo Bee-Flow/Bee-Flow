@@ -119,6 +119,21 @@ test('strict-knowledge mode with kb_search: search first, never refuse because t
     assert.ok(!withoutTool.slice(0, withoutTool.indexOf('You are Bee Flow')).includes('kb_search'), 'no tool named that the agent lacks');
 });
 
+test('a hand-off promised in the stored prompt gets a note when this run does not offer the action', async () => {
+    const agent = { system_prompt: 'You are Bee Flow.\n\nWhen you cannot answer a question yourself, hand it over with the "automation_auto_1" action instead of guessing. Tell the user you are handing it over.' };
+    const handoff = { type: 'function', function: { name: 'automation_auto_1', description: 'hand over', parameters: {} } };
+
+    const withheld = await build({ agent, tools: [] });
+    assert.match(withheld.stable, /the "automation_auto_1" hand-off action is not available/);
+    assert.match(withheld.stable, /Do not say that you have handed the question over/);
+
+    const offered = await build({ agent, tools: [handoff] });
+    assert.ok(!offered.stable.includes('hand-off action is not available'), 'no note when the action is there');
+
+    const plain = await build();
+    assert.ok(!plain.stable.includes('hand-off action is not available'), 'no note for an agent without a hand-off');
+});
+
 test('agent chat carries the reply-language rule in the cached half, whatever the agent prompt says (BFSF-387)', async () => {
     const { stable } = await build({ memoryContext: '[MEMORY]\n- language: Dutch' });
     assert.match(stable, /## Reply language/);

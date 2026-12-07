@@ -6,7 +6,7 @@ const log = require('../../telemetry/log');
 const { noteStaticSkills } = require('../cowork/runActivity.mts');
 const {
     toolHintSection, scheduleSection, scheduleCoverageSection, houseStyleSection,
-    notebookSections, sidePanelSections, strictKnowledgePreamble,
+    notebookSections, sidePanelSections, strictKnowledgePreamble, handoffUnavailableSection,
 } = require('./contextSections');
 const { buildToolHint } = require('../integrations/integrationTools');
 
@@ -61,6 +61,7 @@ async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memory
     systemPrompt = processSystemPrompt(systemPrompt, { deferClockTags: true });
 
     systemPrompt += await toolHintSection(tools, userId, SECTION_DEPS);
+    systemPrompt += handoffUnavailableSection(agent.system_prompt, tools);
 
     // Memory is relevance-retrieved against THIS turn's message, so it changes
     // almost every turn — volatile half.

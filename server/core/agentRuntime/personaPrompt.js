@@ -281,6 +281,33 @@ function personaOf(row) {
 
 // ── Rendering ───────────────────────────────────────────────────────
 
+/**
+ * The start of the hand-off line, up to the action's name. `handoffLabelOf`
+ * reads the name back from a stored prompt with it, so the two cannot drift.
+ */
+/** The longest hand-off action name the prompt line carries. */
+const LIMITS_HANDOFF_LABEL = 120;
+const HANDOFF_LEAD = 'When you cannot answer a question yourself, hand it over with the "';
+const HANDOFF_LABEL_END = '" action';
+
+/**
+ * The hand-off action a rendered prompt names, or null. The runtime has only
+ * the stored prompt (no persona), and some runs withhold that action (a public
+ * embed visitor, an unattended run); contextBuilder uses this to notice that.
+ * Plain string search: the line is ours, written by renderSystemPrompt.
+ * @param {unknown} systemPrompt
+ * @returns {string|null}
+ */
+function handoffLabelOf(systemPrompt) {
+    const text = typeof systemPrompt === 'string' ? systemPrompt : '';
+    const at = text.indexOf(HANDOFF_LEAD);
+    if (at < 0) return null;
+    const start = at + HANDOFF_LEAD.length;
+    const end = text.indexOf(HANDOFF_LABEL_END, start);
+    if (end <= start || end - start > LIMITS_HANDOFF_LABEL) return null;
+    return text.slice(start, end);
+}
+
 const UNKNOWN_LINES = Object.freeze({
     honest: 'When you do not know the answer, or it is not in the material you have been given, say so plainly. Never guess, and never invent an answer.',
     web: 'When the answer is not in the material you have been given, search the web for it and name the source you used. If you still cannot find it, say so plainly rather than guessing.',
@@ -317,9 +344,9 @@ function renderSystemPrompt(persona, opts = {}) {
     if (p.does.length > 0) blocks.push(`What you do:\n${p.does.map(d => `- ${d}`).join('\n')}`);
     if (p.doesNot.length > 0) blocks.push(`What you never do:\n${p.doesNot.map(d => `- ${d}`).join('\n')}`);
 
-    const label = _text(opts.handoffLabel, 120);
+    const label = _text(opts.handoffLabel, LIMITS_HANDOFF_LABEL);
     if (p.unknown.mode === 'handoff' && label) {
-        blocks.push(`When you cannot answer a question yourself, hand it over with the "${label}" action instead of guessing. Tell the user you are handing it over.`);
+        blocks.push(`${HANDOFF_LEAD}${label}${HANDOFF_LABEL_END} instead of guessing, and tell the user only after that action has run. If the "${label}" action is not among your tools in this conversation, say plainly that you cannot answer this here and never say you handed the question over.`);
     } else if (p.unknown.mode === 'handoff') {
         // Unverified hand-off ⇒ the narrow line, not a promise.
         blocks.push(UNKNOWN_LINES.honest);
@@ -513,6 +540,7 @@ module.exports = {
     renderSystemPrompt,
     renderedPromptFor,
     applyPersonaToConfig,
+    handoffLabelOf,
 };
 
 /**

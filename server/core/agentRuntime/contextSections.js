@@ -11,6 +11,7 @@
  */
 const houseStyleStore = require('../../stores/houseStyleStore');
 const log = require('../../telemetry/log');
+const { handoffLabelOf } = require('./personaPrompt');
 
 /**
  * @typedef {{ buildToolHint: typeof import('../integrations/integrationTools').buildToolHint, memoryStore: () => typeof import('../../stores/memoryStore'), sidePanelWebpageContext: () => typeof import('../webpages/sidePanelWebpageContext'), sidePanelDocumentContext: () => typeof import('../documents/sidePanelDocumentContext') }} SectionDeps
@@ -179,6 +180,21 @@ async function sidePanelSections(messageMetadata, userId, d) {
 }
 
 /**
+ * A persona with a hand-off renders "hand it over with the <action>" into the
+ * stored prompt, but some runs withhold that action (a public embed visitor, an
+ * unattended run that drops actions needing confirmation). Then the model is
+ * told so, instead of promising a hand-off that never happens. Stable: the tool
+ * set is fixed for the conversation.
+ * @param {string | null | undefined} systemPrompt the agent's stored prompt
+ * @param {ReadonlyArray<{ function?: { name?: string } }>} tools the turn's final tool stack
+ */
+function handoffUnavailableSection(systemPrompt, tools) {
+    const label = handoffLabelOf(systemPrompt);
+    if (!label || tools.some(t => t.function?.name === label)) return '';
+    return `\n\n[HAND-OFF UNAVAILABLE]\nIn this conversation the "${label}" hand-off action is not available. When you cannot answer a question, say plainly that you cannot answer it here and, if you can, how to reach a person. Do not say that you have handed the question over.`;
+}
+
+/**
  * Strict knowledge mode: a hard constraint prepended at the TOP of the system
  * prompt. It depends on the tool stack: an agent with the kb_search tool never
  * gets the auto-injected "KNOWLEDGE BASE RESULTS" section (contextEnrichment
@@ -209,5 +225,5 @@ RULES:
 
 module.exports = {
     toolHintSection, scheduleSection, scheduleCoverageSection, houseStyleSection,
-    notebookSections, sidePanelSections, strictKnowledgePreamble,
+    notebookSections, sidePanelSections, strictKnowledgePreamble, handoffUnavailableSection,
 };
