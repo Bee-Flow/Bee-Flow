@@ -226,6 +226,15 @@ function realDeps() {
             const s = await policy().getOrgMemorySettings(orgId);
             return Number.isFinite(Number(s?.maxPerUser)) ? Number(s.maxPerUser) : DEFAULT_MAX_PER_USER;
         },
+        // Whether the judge reads the texts label-scrubbed: the org's Privacy Shield, or the instance-wide PII
+        // detection, as the memory review job (jobs/memoryConsolidation.js reviewContext) decides it.
+        judgeShield: async (/** @type {{ orgId?: string | null }} */ ctx) => {
+            const shield = ctx.orgId ? await require('../../stores/configStore').getConfig(`org_privacy_shield_${ctx.orgId}`) : null;
+            let scrub = !!shield?.enabled;
+            if (!scrub) { try { scrub = !!(await require('../aiAgent').getAIConfig())?.piiDetectionEnabled; } catch (err) { log.debug('fail open: no scrub flag', err); } }
+            return { scrub, shield };
+        },
+        scrubText: async (/** @type {string} */ text, /** @type {Parameters<typeof import('./scrubMemoryContext').scrubMemoryContext>[1]} */ shield) => (await require('./scrubMemoryContext').scrubMemoryContext(text, shield)).scrubbed,
         // Same model resolution and chat options as the extractor.
         judge: async ({ candidate, neighbours, ctx }) => {
             const { resolveMemoryExtractionModel, EXTRACTION_CHAT_OPTIONS } = require('./extractionModel');
@@ -245,6 +254,22 @@ function realDeps() {
 
 function createMemoryWriter(overrides = {}) {
     const d = { ...realDeps(), ...overrides };
+
+    /**
+     * The note and its neighbours as the relation judge may read them: the judge is a model call, so with the
+     * Privacy Shield on the personal values (restored from the chat's tokens, or in a stored note) are replaced
+     * by labels first. Only the ids and the verdict come back, so nothing needs restoring.
+     * @param {{ content: string }} c
+     * @param {Array<{ id: string, content: string }>} band
+     * @param {{ orgId?: string | null }} ctx
+     */
+    async function forJudge(c, band, ctx) {
+        const { scrub, shield } = await d.judgeShield(ctx);
+        if (!scrub) return { candidate: c, neighbours: band };
+        const clean = (/** @type {unknown} */ text) => d.scrubText(String(text || '').slice(0, 300), shield);
+        const [content, ...neighbourTexts] = await Promise.all([clean(c.content), ...band.map((n) => clean(n.content))]);
+        return { candidate: { ...c, content }, neighbours: band.map((n, i) => ({ ...n, content: neighbourTexts[i] })) };
+    }
 
     async function store(c, ctx, extra = {}) {
         return d.createMemory(
@@ -349,7 +374,7 @@ function createMemoryWriter(overrides = {}) {
                 const band = neighbours.filter((n) => n.similarity >= JUDGE_FROM);
                 let verdict = null;
                 try {
-                    verdict = await d.judge({ candidate: c, neighbours: band, ctx });
+                    verdict = await d.judge({ ...(await forJudge(c, band, ctx)), ctx });
                 } catch (e) {
                     d.log.warn('[MemoryWriter] relation check failed, storing as new:', /** @type {Error} */ (e).message);
                 }

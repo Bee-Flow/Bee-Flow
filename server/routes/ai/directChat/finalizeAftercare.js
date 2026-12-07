@@ -227,7 +227,8 @@ async function scheduleTitle({ conv, savedMessages, moderationViolation, convId,
  * user message as the chat model got it, tokens included. The extractor puts
  * the values back in what it stores (`restore`), so a memory stays meaningful
  * in a DIFFERENT conversation (the token map is per-conversation): the values
- * are in `user_memories`, local storage, and in no model call. The gate was
+ * are in `user_memories`, local storage, and in no model call (the writer's
+ * relation judge reads them label-scrubbed, core/memory/memoryWriter.js). The gate was
  * resolved once in promptAssembly; a moderation violation is applied on top.
  * `deps` (tests): the extractor and the conversation's token map.
  */

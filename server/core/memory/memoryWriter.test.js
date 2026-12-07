@@ -29,6 +29,8 @@ function harness(over = {}) {
         isSensitiveOptInForUser: async () => false,
         getMaxPerUser: async () => 1000,
         judge: async (a) => { calls.judge.push(a); return { decision: 'new', targetId: '' }; },
+        judgeShield: async () => ({ scrub: false, shield: null }),
+        scrubText: async (t) => t,
         ...over,
     };
     return { calls, writer: createMemoryWriter(deps) };
@@ -279,6 +281,35 @@ describe('no key: similarity bands', () => {
         assert.equal(r.conflictsWith, 'm1');
         assert.equal(calls.create[0][11].replacesId, 'm1', 'judge path: no key, the id is persisted on the pending row');
         assert.equal(calls.supersede.length, 0);
+    });
+
+    test('with the Privacy Shield on, the judge reads the new note and its neighbours without their personal values', async () => {
+        const NAME = 'Jan Jansen';
+        const scrubbed = [];
+        const { writer, calls } = harness({
+            findSimilarMemories: async () => [{ id: 'm1', content: `${NAME} is my accountant`, similarity: 0.85, origin: 'inferred' }],
+            judgeShield: async (ctx) => ({ scrub: ctx.orgId === 'o1', shield: { enabled: true } }),
+            scrubText: async (t, shield) => { scrubbed.push(shield); return t.split(NAME).join('[name]'); },
+            judge: async (a) => { calls.judge.push(a); return { decision: 'contradiction', targetId: 'm1' }; },
+        });
+        const r = await writer.writeMemory(fact({ content: `${NAME} also handles the payroll` }), CTX);
+        assert.equal(calls.judge.length, 1);
+        const asked = JSON.stringify(calls.judge[0].candidate) + JSON.stringify(calls.judge[0].neighbours);
+        assert.ok(!asked.includes(NAME), asked);
+        assert.ok(asked.includes('[name] also handles the payroll') && asked.includes('[name] is my accountant'), asked);
+        assert.deepEqual(scrubbed, [{ enabled: true }, { enabled: true }], 'scrubbed with the org shield');
+        assert.deepEqual(r, { action: 'superseded', id: 'new-1', supersededId: 'm1' }, 'the verdict still names the stored row');
+        assert.equal(calls.create[0][3], `${NAME} also handles the payroll`, 'the note itself is stored with its value');
+    });
+
+    test('with the Privacy Shield off, the judge reads the texts as they are', async () => {
+        const { writer, calls } = harness({
+            findSimilarMemories: near(0.85),
+            scrubText: async () => { throw new Error('no scrub without a shield'); },
+        });
+        await writer.writeMemory(fact(), CTX);
+        assert.equal(calls.judge[0].candidate.content, 'Prefers short replies');
+        assert.equal(calls.judge[0].neighbours[0].content, 'Prefers brief answers');
     });
 
     test('the lookup is scoped to the write scope and asks for five', async () => {
