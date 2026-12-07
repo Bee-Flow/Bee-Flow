@@ -14,7 +14,6 @@ const SideFilePanel = lazy(() => import('../components/chat/sideFile/SideFilePan
 import { leaveToDocuments } from '../components/chat/documentsReturn';
 import ResizableSidePanel from './ResizableSidePanel';
 import type { SideFileState } from './useSideFileState';
-import type { ChatMessage } from '../hooks/useChatEngine/types';
 
 interface IdRef { id?: string | null }
 
@@ -57,7 +56,8 @@ interface ChatSidePanelsProps {
     sideFile?: SideFileState | null;
     /** The chat's messages: the file panel reads a file's versions from them, and a restore adds one. */
     messages?: readonly unknown[];
-    setMessages?: Dispatch<SetStateAction<ChatMessage[]>>;
+    /** Adds one message to the chat on screen, leaving a turn still streaming in it alone. */
+    appendMessage?: (message: Record<string, unknown>) => void;
 }
 
 // Right-hand split column shared by the agent-chat and direct-chat layouts.
@@ -78,7 +78,7 @@ const ChatSidePanels = ({
     setSidePanelWebpageFiles, setAttachedWebpageSelection,
     sidePanelReloadKey, onNavigate,
     sidePanelDocumentId, closeDocumentPanel,
-    sideFile = null, messages = [], setMessages,
+    sideFile = null, messages = [], appendMessage,
 }: ChatSidePanelsProps) => {
         const conversationId = mode === 'agent'
             ? currentConversation?.id
@@ -157,11 +157,11 @@ const ChatSidePanels = ({
                 {mode === 'direct' && fileState?.file && !showNotebook && !showGammaPreview && !sidePanelWebpageId && !sidePanelDocumentId && (
                     isMobile ? (
                         <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null} fullScreen
-                            onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
+                            onRestored={(m) => appendMessage?.(m)} />
                     ) : (
                         <ResizableSidePanel className={documentWrapperClass} storageKey="fileViewerWidth" layer>
                             <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null}
-                                onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
+                                onRestored={(m) => appendMessage?.(m)} />
                         </ResizableSidePanel>
                     )
                 )}

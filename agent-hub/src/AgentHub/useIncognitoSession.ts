@@ -64,6 +64,11 @@ interface IncognitoControlsArgs {
  * conversation id never land in the chat that replaced it. The engine's own
  * appends, and the voice turns, keep the raw setter.
  *
+ * `appendMessage`: one message added to the chat on screen from outside the
+ * engine (a file picked from Documents, a restored file version). The chat
+ * stays the same one, so a turn still streaming in it goes on and an
+ * incognito chat stays incognito.
+ *
  * `leaveIncognito`: the chat view unmounted (Settings, Studio, a project page
  * took its place). An incognito chat is gone, its messages with it; a normal
  * chat is left exactly as it was.
@@ -80,6 +85,9 @@ export function useIncognitoControls({
         if (endIncognito()) stopGenerating();
         setMessages(next);
     }, [detachTurn, endIncognito, setMessages, stopGenerating]);
+    const appendMessage = useCallback((message: Record<string, unknown>) => {
+        setMessages((prev) => [...prev, message as ChatMessage]);
+    }, [setMessages]);
     const leaveIncognito = useCallback(() => {
         if (!endIncognito()) return;
         stopGenerating();
@@ -92,7 +100,7 @@ export function useIncognitoControls({
         }
         setIncognitoSession(on);
     }, [setCoworkMode, selectedTier, setSelectedTier, setIncognitoSession]);
-    return { replaceMessages, leaveIncognito, setIncognito };
+    return { replaceMessages, appendMessage, leaveIncognito, setIncognito };
 }
 
 /**

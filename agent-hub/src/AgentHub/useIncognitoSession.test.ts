@@ -16,10 +16,10 @@ const setCoworkMode = vi.fn();
 const setSelectedTier = vi.fn();
 const stopGenerating = vi.fn();
 
-function useHub(selectedTier = 'fast') {
+function useHub(selectedTier = 'fast', detachTurn?: () => void) {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const { incognitoSession, setIncognito: setIncognitoSession, endIncognito } = useIncognitoSession();
-    const controls = useIncognitoControls({ endIncognito, setIncognitoSession, setMessages, stopGenerating, setCoworkMode, selectedTier, setSelectedTier });
+    const controls = useIncognitoControls({ endIncognito, setIncognitoSession, setMessages, stopGenerating, detachTurn, setCoworkMode, selectedTier, setSelectedTier });
     return { messages, setMessages, incognitoSession, ...controls };
 }
 
@@ -84,5 +84,26 @@ describe('useIncognitoSession with the hub controls', () => {
         expect(result.current.incognitoSession).toBeNull();
         act(() => { result.current.setIncognito(true); });
         expect(result.current.incognitoSession?.sessionId).not.toBe(first);
+    });
+});
+
+describe('adding one message to the chat on screen (a file from Documents, a restored version)', () => {
+    it('leaves the turn still streaming in that chat alone, where replacing the chat lets go of it', () => {
+        const detachTurn = vi.fn();
+        const { result } = renderHook(() => useHub('fast', detachTurn));
+        act(() => { result.current.setMessages(TURN); });
+        act(() => { result.current.appendMessage({ id: 'f', role: 'user', content: 'Brief.docx' }); });
+        expect(detachTurn).not.toHaveBeenCalled();
+        expect(result.current.messages.map((m) => m.id)).toEqual(['u', 'a', 'f']);
+        act(() => { result.current.replaceMessages([]); });
+        expect(detachTurn).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not end an incognito chat', () => {
+        stopGenerating.mockClear();
+        const { result } = startIncognitoChat();
+        act(() => { result.current.appendMessage({ id: 'f', role: 'assistant', content: 'v2' }); });
+        expect(result.current.incognitoSession).not.toBeNull();
+        expect(stopGenerating).not.toHaveBeenCalled();
     });
 });

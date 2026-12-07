@@ -331,7 +331,7 @@ const AgentHub = ({
     });
     // The chat core: engine, voice turns, scroll, opening conversations.
     const {
-        messages, setMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate, answerForm,
+        messages, setMessages, appendMessage, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate, answerForm,
         incognito, setIncognito, leaveIncognito, turnConversation, chatSignals,
         conversationStarted, handleVoiceTurnComplete,
         agentAttachedSkillIds,
@@ -542,7 +542,7 @@ const AgentHub = ({
         notebookContent, setNotebookContent, setNotebookSelection, saveNotebook, handleOpenInNotebook, isLoading, selectedAgent,
         sendMessage, user, currentConversation, currentDirectConversation, notebookLinkedId, setNotebookLinkedId, gammaPreview,
         setGammaPreview, sidePanelWebpageId, closeWebpagePanel, setSidePanelWebpage, setSidePanelWebpageFiles,
-        setAttachedWebpageSelection, sidePanelReloadKey, onNavigate, sidePanelDocumentId, closeDocumentPanel, sideFile, messages, setMessages,
+        setAttachedWebpageSelection, sidePanelReloadKey, onNavigate, sidePanelDocumentId, closeDocumentPanel, sideFile, messages, appendMessage,
     };
     const renderSidePanels = (mode: 'agent' | 'direct') => <ChatSidePanels mode={mode} {...sidePanelProps} />;
     return (
@@ -646,7 +646,7 @@ const AgentHub = ({
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,
                         chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
-                        addChatMessage: (m: Record<string, unknown>) => setMessages((prev) => [...prev, m as (typeof prev)[number]]),
+                        addChatMessage: appendMessage,
                     }}
                 />
                 </Suspense>
