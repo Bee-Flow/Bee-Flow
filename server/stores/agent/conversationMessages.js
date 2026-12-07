@@ -356,7 +356,8 @@ async function getMessages(conversationId, ctx = PLAINTEXT_CONTEXT) {
  * Replace all messages for a conversation (mirrors the old updateConversation behaviour).
  * Deletes existing rows and inserts the new full array atomically inside a transaction.
  * This is called by the dual-write shim in agentConversations / directConversations.
- * A failed write leaves the old messages intact (ROLLBACK).
+ * A failed write leaves the old messages intact (ROLLBACK); a write that lands
+ * marks the conversation migrated and empties its legacy blob.
  * @param {string} conversationId
  * @param {string} type
  * @param {Readonly<CryptoContext>} [ctx]
@@ -380,6 +381,14 @@ async function replaceMessages(conversationId, type, messagesArray, ctx = PLAINT
             await _bulkInsert(rows, client);
         }
 
+        // 3. The rows are now the whole conversation, so readers read them: a conversation still on its legacy
+        // blob (every new chat, until this write) would otherwise keep being read from a copy whose messages carry
+        // no id, and a chat draws an answer's cards by that id. The blob goes with it: it is a plaintext copy.
+        const parentTable = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
+        await client.query(
+            `UPDATE ${parentTable} SET messages_migrated = TRUE, messages_json = '[]' WHERE id = $1 AND messages_migrated IS NOT TRUE`,
+            [conversationId]
+        );
     });
 }
 
