@@ -15,7 +15,8 @@ const { AGENT_SEARCH_TOOLS } = require('../../../integrations/agentSearchTools')
 
 const IMAGE_TOOL = { type: 'function', function: { name: 'generate_image', description: 'Make an image', parameters: { type: 'object', properties: {} } } };
 const BROWSE_TOOL = { type: 'function', function: { name: 'browse_web', description: 'Open a site', parameters: { type: 'object', properties: {} } } };
-const searchTools = () => [...AGENT_SEARCH_TOOLS.map(t => ({ ...t })), { ...IMAGE_TOOL }, { ...BROWSE_TOOL }];
+const SCREENSHOT_TOOL = { type: 'function', function: { name: 'web_screenshot', description: 'Photograph a page', parameters: { type: 'object', properties: {} } } };
+const searchTools = () => [...AGENT_SEARCH_TOOLS.map(t => ({ ...t })), { ...IMAGE_TOOL }, { ...BROWSE_TOOL }, { ...SCREENSHOT_TOOL }];
 
 const restore = installResolveStub({
     '../../../stores/agentStore': { getDirectConversation: async () => null, getDirectConversationMeta: async () => null },
@@ -99,4 +100,10 @@ test('the files-attached search policy takes browse_web out with web search', as
     const n = await names({ disableSearchOnUpload: true, attachments: [{ name: 'a.pdf' }], browseWebEnabled: true });
     assert.ok(!n.includes('browse_web'));
     assert.ok((await names({ disableSearchOnUpload: true })).includes('browse_web'), 'no file in the conversation: nothing changes');
+});
+
+test('a web screenshot is internet too: web search off and the files-attached policy take it out', async () => {
+    assert.ok((await names()).includes('web_screenshot'), 'offered by default');
+    assert.ok(!(await names({ webSearchEnabled: false })).includes('web_screenshot'));
+    assert.ok(!(await names({ disableSearchOnUpload: true, attachments: [{ name: 'a.pdf' }] })).includes('web_screenshot'));
 });
