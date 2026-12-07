@@ -36,7 +36,7 @@ function hourStrip(w: Widget, input: unknown): string | null {
 
 /**
  * One row per day, its cells weighted (day 2, icon 1, details 5, temperatures 2) so the columns line up from row
- * to row whatever the length of a day's text. Low muted, high in label weight.
+ * to row whatever the length of a day's text. Low muted, high as body text.
  */
 function dayRows(w: Widget, input: unknown): string | null {
     const days = objList(input, 'days', 14);
@@ -47,7 +47,7 @@ function dayRows(w: Widget, input: unknown): string | null {
             w.column([w.text(str(d.day, 30))], { weight: 2 }),
             w.column([w.add('Icon', { name: str(d.icon, 30) || 'cloud' })], { weight: 1 }),
             w.column([w.caption(details)], { weight: 5 }),
-            w.row([w.caption(str(d.low, 12)), w.text(str(d.high, 12), 'label')], { weight: 2, justify: 'end', align: 'center' }),
+            w.row([w.caption(str(d.low, 12)), w.text(str(d.high, 12))], { weight: 2, justify: 'end', align: 'center' }),
         ], { align: 'center' });
     });
     return w.column(rows);
