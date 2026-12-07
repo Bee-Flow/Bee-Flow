@@ -52,7 +52,8 @@ const BUILTIN_KIND: Record<string, StepKind> = {
 };
 
 export function stepKindOf(step: Pick<ActivityStep, 'name' | 'app' | 'effect'>): StepKind {
-    if (Object.hasOwn(BUILTIN_KIND, step.name)) return BUILTIN_KIND[step.name];
+    const builtin = Object.hasOwn(BUILTIN_KIND, step.name) ? BUILTIN_KIND[step.name] : undefined;
+    if (builtin) return builtin;
     if (!step.app || !step.effect) return 'other';
     return step.effect === 'reads' ? 'read-app' : 'write-app';
 }
@@ -84,7 +85,7 @@ export function settleSteps(steps: readonly ActivityStep[], streaming: boolean):
 }
 
 /** A finished step that did its job (or found nothing): what the summary and the folds count. */
-const went = (status: StepStatus): boolean => status === 'done' || status === 'empty';
+const went = (status: StepStatus | undefined): boolean => status === 'done' || status === 'empty';
 
 export interface Problems {
     /** Changes that were not made: the failed steps that write, make or send. */
@@ -255,9 +256,9 @@ function groupKeyOf(step: ActivityStep): string {
     return `tool|${step.name}`;
 }
 
-function groupTitleOf(first: ActivityStep, members: readonly ActivityStep[], t: TranslateFn | null): string {
-    const count = members.length;
-    if (Object.hasOwn(IMAGE_RUNS, first.name)) return say(t, IMAGE_RUNS[first.name][0], IMAGE_RUNS[first.name][1], { count });
+function groupTitleOf(first: ActivityStep, count: number, t: TranslateFn | null): string {
+    const run = Object.hasOwn(IMAGE_RUNS, first.name) ? IMAGE_RUNS[first.name] : undefined;
+    if (run) return say(t, run[0], run[1], { count });
     const kind = stepKindOf(first);
     let title = first.title;
     if (kind === 'read-file' && first.file) title = startCapital(say(t, 'chat_steps.sum.read_file', 'read {name}', { name: first.file }));
@@ -285,7 +286,7 @@ export function groupSteps(steps: readonly ActivityStep[], statuses: readonly St
         if (indices.length < MIN_GROUP) { out.push({ kind: 'one', index: i }); return; }
         if (placed.has(key)) return;
         placed.add(key);
-        out.push({ kind: 'many', id: key, title: groupTitleOf(step, indices.map(n => steps[n]), t), indices });
+        out.push({ kind: 'many', id: key, title: groupTitleOf(step, indices.length, t), indices });
     });
     return out;
 }
@@ -293,7 +294,8 @@ export function groupSteps(steps: readonly ActivityStep[], statuses: readonly St
 /** What the live line says: the step going on now, and which step of the turn that is. Null between steps. */
 export function currentStep(steps: readonly ActivityStep[]): { index: number; step: ActivityStep } | null {
     for (let i = steps.length - 1; i >= 0; i--) {
-        if (steps[i].status === 'running' || steps[i].status === 'preparing') return { index: i, step: steps[i] };
+        const step = steps[i];
+        if (step && (step.status === 'running' || step.status === 'preparing')) return { index: i, step };
     }
     return null;
 }

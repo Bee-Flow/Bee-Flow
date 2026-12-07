@@ -16,7 +16,7 @@ export {
 } from './chatFrameReducer';
 export { mergeKbSources, toKbSource, toKbSources } from './kbSources';
 export { appendPhase, MAX_TRAIL_STEPS, traceSpanMs } from './phaseTrail';
-export { recordOf, resultPreview } from './handlers';
+export { recordOf, resultPreview, stepFactsOf } from './handlers';
 export { ANSWER_FRAMES, type AnswerTurn } from './answer/frames';
 export { draftKey, readGeneratedFile, readPendingCall } from './answer/media';
 export { readPrivacyAttachment, readTokenMap, scanWarningsOf } from './answer/privacy';

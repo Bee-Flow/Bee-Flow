@@ -37,7 +37,7 @@ const web = loadWebModule<{
     describeChatTool: (e: unknown, ctx: unknown) => { title: string; detail: string; status: string; error: string | null; durationMs: number | null };
     detailPayload: (e: unknown, r: unknown) => { args: unknown; result: unknown };
     visibleToolHistory: (m: unknown) => unknown[];
-    stepFileOf: (e: unknown) => string | null;
+    stepFileName: (e: unknown) => string | null;
 }>('components/chat/MessageItem/chatToolCallDisplay.ts', { getToolLabel: helpers.getToolLabel });
 const timeline = loadWebFunctions<{ formatDurationMs: (ms: unknown) => string | null }>(
     'components/chat/MessageItem/timelineParts.tsx',
@@ -141,7 +141,7 @@ describe('the tool rows match the web', () => {
         const files = calls.map((c) => stepFileOf(c.args));
         expect([...recoveredSteps(names, statuses, files)]).toEqual([...steps.recoveredSteps(names, statuses, files)]);
         expect([...recoveredSteps(names, statuses, files)]).toEqual([0, 2]);
-        expect(calls.map((c) => stepFileOf(c.args))).toEqual(calls.map((c) => web.stepFileOf({ name: c.name, args: c.args })));
+        expect(calls.map((c) => stepFileOf(c.args))).toEqual(calls.map((c) => web.stepFileName({ name: c.name, args: c.args })?.toLowerCase() ?? null));
     });
 
     it('formats durations the same', () => {

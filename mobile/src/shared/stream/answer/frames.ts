@@ -7,7 +7,7 @@
  */
 
 import type { FrameAdapter } from '../chatFrameReducer';
-import { dlpAttachmentPreview, dlpPreview, imageAdded, toolEnded, toolStarted } from '../handlers';
+import { dlpAttachmentPreview, dlpPreview, imageAdded, toolEnded, toolPending, toolPendingCleared, toolStarted } from '../handlers';
 import type { AnswerParts, DlpDecision, TurnImage } from '../types';
 import { audioAdded, draftAdded, fileAdded, kbSourcesMerged, mapEmbedded, toolConfirmed, videoAdded } from './media';
 import {
@@ -35,6 +35,8 @@ export const ANSWER_FRAMES: FrameAdapter<AnswerTurn> = {
     phase: phaseTracked,
     model_selected: modelChosen,
 
+    tool_pending: toolPending,
+    tool_pending_clear: toolPendingCleared,
     tool_start: toolStarted,
     tool_end: toolEnded,
     tool_confirm: toolConfirmed,

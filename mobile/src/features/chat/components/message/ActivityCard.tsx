@@ -1,21 +1,36 @@
 /**
- * What the assistant did for this answer, while it does it (the web's
- * ChatActivity.jsx): a numbered row per tool call — the live one spinning,
- * finished ones ticked, a failure in words — with the total time in the
- * header. A tap on a row opens its raw input and result.
+ * What the assistant did for this answer (the web's ChatActivity.tsx), as ONE
+ * line with the steps behind it: while the turn runs, the step going on now
+ * and which step it is; after it, what was done in a sentence ("Searched the
+ * web · read 2 files · changed Budget.xlsx"). A tap on the line opens the
+ * steps, grouped by what they were about; a tap on a step opens its raw input
+ * and result.
  *
- * The card stays after the turn: the tools are the story of the answer, not
- * debugging output.
+ * The rules are the web's own (mirror/activityModel.ts): a failed look-up the
+ * answer did not need is a quiet detour, a change that was not made is the
+ * warning.
  */
 
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { useTranslation } from '@/core/i18n';
+import { useTranslation, type TranslateFn } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { groupSteps } from '@/features/chat/model/activityGroups';
-import { recoveredSteps, stepFileOf } from '@/features/chat/model/officeSteps';
-import { describeTool, formatDurationMs, visibleTools, type ToolRow } from '@/features/chat/model/toolDisplay';
+import {
+    currentStep,
+    groupSteps,
+    problemLabels,
+    problemsOf,
+    settleSteps,
+    stepKindOf,
+    summaryClauses,
+    webSourcesOf,
+    type ActivityStep,
+    type StepStatus,
+} from '@/features/chat/mirror/activityModel';
+import { appOfTool } from '@/features/chat/mirror/integrationSteps';
+import { isPlainObject, str } from '@/features/chat/mirror/stepText';
+import { describeTool, visibleTools, type ToolRow } from '@/features/chat/model/toolDisplay';
 import type { ChatMessage, ToolActivity } from '@/features/chat/model/types';
 import { Icon, Spinner, Text } from '@/shared/ui';
 
@@ -32,60 +47,127 @@ const makeStyles = (theme: Theme) => ({
         backgroundColor: theme.colors.bgSecondary,
         padding: theme.spacing[2.5],
     },
-    header: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: theme.spacing[1.5], marginBottom: theme.spacing[1.5] },
-    failed: { marginLeft: 'auto' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: theme.spacing.xs },
+    header: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: theme.spacing[1.5], minHeight: 28 },
+    words: { flex: 1 },
+    problems: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: theme.spacing.xs, marginTop: theme.spacing.xs },
+    steps: { marginTop: theme.spacing[1.5] },
 });
+
+/** The file a step read, changed or made, as the person wrote its name (the web's stepFileName). */
+function fileOf(tool: ToolActivity, row: ToolRow): string | null {
+    const a = isPlainObject(tool.args) ? tool.args : {};
+    const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
+    const answered = isPlainObject(tool.result) && isPlainObject(tool.result.file) ? str(tool.result.file.name) : null;
+    const file = named || str(a.name) || str(a.saveAs) || str(tool.filename) || answered;
+    if (file) return file;
+    if (stepKindOf({ name: tool.name, app: null, effect: null }) !== 'make-file') return null;
+    return (isPlainObject(tool.result) ? str(tool.result.filename) : null) || row.detail || null;
+}
+
+/** A failure weighed by what it means for the answer: made good later, still worked around, a detour. */
+function settledRows(described: ToolRow[], statuses: readonly string[], recovered: Set<number>, t: TranslateFn): ToolRow[] {
+    return described.map((row, i) => {
+        const status = statuses[i] as ToolRow['status'];
+        if (recovered.has(i)) return { ...row, status: 'done', error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') };
+        if (status === 'retrying') return { ...row, status, error: null, outcome: t('chat_steps.retrying', 'trying another way') };
+        if (status === 'detour') return { ...row, status, error: null, outcome: t('chat_steps.detour', 'Tried another way') };
+        return row;
+    });
+}
+
+function stepsOf(tools: ToolActivity[], described: ToolRow[], streaming: boolean): ActivityStep[] {
+    return tools.map((tool, i): ActivityStep => {
+        const row = described[i] as ToolRow;
+        return {
+            name: tool.name,
+            status: tool.preparing && streaming ? 'preparing' : row.status,
+            title: row.title,
+            detail: row.detail,
+            error: row.error,
+            file: fileOf(tool, row),
+            app: appOfTool(tool.name),
+            effect: tool.effect ?? null,
+            sources: tool.sources ?? [],
+        };
+    });
+}
+
+/** The one line: while running the step going on and which it is, after the turn the sentence of what was done. */
+function lineOf({ steps, statuses, rows, streaming }: { steps: ActivityStep[]; statuses: StepStatus[]; rows: ToolRow[]; streaming: boolean }, t: TranslateFn): { line: string; beside: string | null } {
+    if (streaming) {
+        const current = currentStep(steps);
+        if (!current) return { line: t('chat.act.working', 'Working'), beside: String(rows.length) };
+        return { line: rows[current.index]?.title ?? t('chat.act.working', 'Working'), beside: t('chat_steps.step_n', 'step {n}', { n: current.index + 1 }) };
+    }
+    const clauses = summaryClauses(steps, statuses, t, webSourcesOf(steps, statuses, '').others.length);
+    return { line: clauses.length > 0 ? clauses.join(' · ') : t('chat_file_steps.title', 'What I did'), beside: null };
+}
 
 export function ActivityCard({ message }: { message: ChatMessage }) {
     const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
-    const [open, setOpen] = useState<ToolActivity | null>(null);
-    const tools = visibleTools(message.tools);
+    const [sheet, setSheet] = useState<ToolActivity | null>(null);
+    const [open, setOpen] = useState(false);
+    const streaming = Boolean(message.streaming);
+    // A call announced while the model wrote it, in a turn that has ended, never ran: there is no step.
+    const tools = visibleTools(message.tools).filter((tool) => streaming || !tool.preparing);
     if (tools.length === 0) return null;
 
-    const streaming = Boolean(message.streaming);
     const described = tools.map((tool) => describeTool(tool, { streaming, t }));
-    // A failed call the assistant then did well (the same tool, or a step on the same file) reads as done, after a second try.
-    const recovered = recoveredSteps(tools.map((tool) => tool.name), described.map((row) => row.status), tools.map((tool) => stepFileOf(tool.args)));
-    const rows: ToolRow[] = described.map((row, i) => (recovered.has(i)
-        ? { ...row, status: 'done', error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') }
-        : row));
-    const failed = rows.filter((row) => row.status === 'failed').length;
-    const total = formatDurationMs(rows.reduce((sum, row) => sum + (row.durationMs ?? 0), 0) || null);
+    const steps = stepsOf(tools, described, streaming);
+    const { statuses, recovered } = settleSteps(steps, streaming);
+    const rows = settledRows(described, statuses, recovered, t);
+    const problems = problemsOf(steps, statuses, t);
+    const labels = streaming ? [] : problemLabels(problems, t);
+    const { line, beside } = lineOf({ steps, statuses, rows, streaming }, t);
+    const warning = [labels.join(' · '), open ? null : problems.lines[0]].filter(Boolean).join(' · ');
 
     return (
         <View style={styles.card}>
-            <View style={styles.header}>
-                {streaming ? <Spinner /> : <Icon name="Wrench" size={13} color={theme.colors.textSecondary} />}
-                <Text variant="caption" tone="secondary" weight="medium">
-                    {streaming ? t('chat.act.working', 'Working') : t('chat.msg.tools_used', 'Tools Used')}
+            <Pressable
+                onPress={() => setOpen((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                accessibilityLabel={line}
+                style={styles.header}
+            >
+                {streaming ? <Spinner /> : <Icon name="ListChecks" size={13} color={theme.colors.textSecondary} />}
+                <Text variant="caption" tone="secondary" weight="medium" numberOfLines={2} style={styles.words}>
+                    {line}
                 </Text>
-                <Text variant="label" tone="tertiary">
-                    {String(rows.length)}
-                </Text>
-                {!streaming && total ? (
+                {beside ? (
                     <Text variant="label" tone="tertiary">
-                        {total}
+                        {beside}
                     </Text>
                 ) : null}
-                {failed > 0 ? (
-                    <View style={styles.failed}>
-                        <Icon name="TriangleAlert" size={11} color={theme.colors.warning} />
-                        <Text variant="label" tone="warning">
-                            {t('chat.act.failed_count', '{n} failed', { n: failed })}
-                        </Text>
-                    </View>
-                ) : null}
-            </View>
-            {groupSteps(tools.map((tool) => tool.name), rows.map((row) => row.status)).map((group) => {
-                if (group.kind === 'run') {
-                    return <ActivityRun key={group.indices[0]} name={group.name} indices={group.indices} rows={rows} onOpen={(i) => setOpen(tools[i] ?? null)} />;
-                }
-                const row = rows[group.index];
-                return row ? <ActivityRow key={tools[group.index]?.id ?? group.index} n={group.index + 1} row={row} onOpen={() => setOpen(tools[group.index] ?? null)} /> : null;
-            })}
-            <ToolOutputSheet tool={open} onClose={() => setOpen(null)} />
+                <Icon name={open ? 'ChevronDown' : 'ChevronRight'} size={13} color={theme.colors.textMuted} />
+            </Pressable>
+            {!streaming && problems.noSearch ? (
+                <Text variant="label" tone="tertiary">
+                    {t('chat_steps.problem.no_search', 'Could not search the internet')}
+                </Text>
+            ) : null}
+            {labels.length > 0 ? (
+                <View style={styles.problems}>
+                    <Icon name="TriangleAlert" size={11} color={theme.colors.warning} />
+                    <Text variant="label" tone="warning" numberOfLines={2} style={styles.words}>
+                        {warning}
+                    </Text>
+                </View>
+            ) : null}
+            {open ? (
+                <View style={styles.steps}>
+                    {groupSteps(steps, statuses, t).map((group) => {
+                        if (group.kind === 'many') {
+                            return <ActivityRun key={group.id} title={group.title} indices={group.indices} rows={rows} onOpen={(i) => setSheet(tools[i] ?? null)} />;
+                        }
+                        const row = rows[group.index];
+                        return row ? <ActivityRow key={tools[group.index]?.id ?? group.index} n={group.index + 1} row={row} onOpen={() => setSheet(tools[group.index] ?? null)} /> : null;
+                    })}
+                </View>
+            ) : null}
+            <ToolOutputSheet tool={sheet} onClose={() => setSheet(null)} />
         </View>
     );
 }

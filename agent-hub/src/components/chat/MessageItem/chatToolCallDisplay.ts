@@ -17,10 +17,9 @@ import type { ToolTimes } from '../answerTrace.types';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolLabel } from '@/utils/helpers';
-import { INTEGRATION_META, resolveIntegrationFromTool } from '@/utils/integrationIcons';
 import { documentFailureLine } from './documentFailures';
 import { documentStepTitle, isDocumentStep, isSkillStep, skillStepTitle } from './documentSteps';
-import { integrationStepTitle } from './integrationSteps';
+import { appOfTool, integrationStepTitle } from './integrationSteps';
 import { isOfficeStep, officeStepRow } from './officeSteps';
 import { pdfDownloadStep } from './pdfDownloadStep';
 import { steeredLine } from './steeredStep';
@@ -29,7 +28,7 @@ import { detailOfWith, startCapital } from './toolDetail';
 import { errorOf, foundNothing, memberSafeError, missingOf } from './toolFailure';
 import { FILL_STEPS, isFillStep, plainStepTitle, visibleToolHistory, type ToolEntry, type ToolMessage } from './toolSteps';
 
-export { errorOf, startCapital, visibleToolHistory };
+export { appOfTool, errorOf, startCapital, visibleToolHistory };
 export type { ToolEntry };
 
 interface DescribeOptions {
@@ -175,13 +174,6 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     else status = error ? 'failed' : 'done';
     const outcome = status === 'empty' ? sayWith(t, 'chat_steps.nothing_found', 'Nothing found') : null;
     return { title, detail, status, error, outcome, durationMs };
-}
-
-/** The app a tool belongs to, by the name people know it ("Nextcloud Calendar"), or null for a tool of no known app. */
-export function appOfTool(name: string | null | undefined): string | null {
-    const id = resolveIntegrationFromTool(name);
-    // "MCP" is a protocol, not an app a person knows: such a tool keeps its own name.
-    return (id && id !== 'mcp' && INTEGRATION_META[id]?.label) || null;
 }
 
 /** The sentence of a step in a connected app that has none of its own (./integrationSteps.ts). */

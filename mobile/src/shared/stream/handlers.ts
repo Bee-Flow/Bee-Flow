@@ -121,16 +121,58 @@ export function resultPreview(result: unknown): string {
  */
 export const toolStarted: FrameHandler<{ tools: ToolActivity[] }> = (turn, d) => {
     const name = str(d.name) || 'Tool';
+    const announcedAt = turn.tools.findIndex((t) => t.preparing && t.name === name);
+    const announced = announcedAt >= 0 ? turn.tools[announcedAt] : undefined;
     const tool: ToolActivity = {
-        id: str(d.id) || `${name}-${turn.tools.length}`,
+        id: announced?.id || str(d.id) || `${name}-${turn.tools.length}`,
         name,
         status: 'running',
         detail: str(d.label) || str(d.summary) || undefined,
         args: recordOf(d.args),
-        startTime: Date.now(),
+        startTime: announced?.startTime ?? Date.now(),
     };
-    turn.tools = [...turn.tools, tool];
+    // A call announced while the model wrote it becomes the running step in its own place.
+    turn.tools = announced ? turn.tools.map((t, i) => (i === announcedAt ? tool : t)) : [...turn.tools, tool];
 };
+
+/**
+ * The model is still WRITING a call: `{ name }`, nothing of its arguments (server core/tools/toolPending.mts). The
+ * step shows at once; one such row per tool at a time, since a retried stream announces it again.
+ */
+export const toolPending: FrameHandler<{ tools: ToolActivity[] }> = (turn, d) => {
+    const name = str(d.name);
+    if (!name || turn.tools.some((t) => t.preparing && t.name === name)) return false;
+    turn.tools = [...turn.tools, { id: `${name}-${turn.tools.length}`, name, status: 'running', preparing: true, startTime: Date.now() }];
+};
+
+/** The call the model was writing turned out unusable: its row goes. */
+export const toolPendingCleared: FrameHandler<{ tools: ToolActivity[] }> = (turn, d) => {
+    const name = str(d.name);
+    if (!turn.tools.some((t) => t.preparing && t.name === name)) return false;
+    turn.tools = turn.tools.filter((t) => !(t.preparing && t.name === name));
+};
+
+const EFFECTS = ['reads', 'writes', 'sends'] as const;
+
+/** The facts the server sends with a finished step, and stores on its row: shape-checked, since the sources are drawn as links. */
+export function stepFactsOf(d: Record<string, unknown>): Pick<ToolActivity, 'effect' | 'sources' | 'summary'> {
+    const out: Pick<ToolActivity, 'effect' | 'sources' | 'summary'> = {};
+    const effect = EFFECTS.find((e) => e === d.effect);
+    if (effect) out.effect = effect;
+    if (Array.isArray(d.sources)) {
+        const sources = d.sources.map(recordOf).flatMap((s) => {
+            const url = s ? str(s.url) : '';
+            return url && (url.toLowerCase().startsWith('https://') || url.toLowerCase().startsWith('http://')) ? [{ title: str(s?.title), url }] : [];
+        });
+        if (sources.length) out.sources = sources;
+    }
+    const summary = recordOf(d.summary);
+    if (summary && Array.isArray(summary.items)) {
+        const items = summary.items.filter((n): n is string => typeof n === 'string' && n !== '');
+        if (items.length) out.summary = { items, total: typeof summary.total === 'number' && summary.total >= items.length ? summary.total : items.length };
+    }
+    return out;
+}
 
 /**
  * A call ended: `{ name, result }`. It closes the call with that id, else the
@@ -150,6 +192,7 @@ export const toolEnded: FrameHandler<{ tools: ToolActivity[] }> = (turn, d) => {
         detail: str(d.summary) || tool.detail,
         endTime: Date.now(),
         ...(d.result !== undefined ? { result: d.result, resultPreview: resultPreview(d.result) } : {}),
+        ...stepFactsOf(d),
     };
     turn.tools = next;
 };

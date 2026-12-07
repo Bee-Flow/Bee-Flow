@@ -8,6 +8,7 @@
  * something, and the other way round. A name no rule reads says only that the app was used.
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { INTEGRATION_META, resolveIntegrationFromTool } from '@/utils/integrationMeta';
 import { say } from './stepText';
 
 type Verb = 'looked' | 'added' | 'changed' | 'removed' | 'sent' | 'used';
@@ -15,7 +16,7 @@ type Verb = 'looked' | 'added' | 'changed' | 'removed' | 'sent' | 'used';
 const VERB_WORDS: Record<Exclude<Verb, 'used'>, readonly string[]> = {
     looked: ['list', 'search', 'get', 'read', 'find', 'query', 'fetch', 'show', 'view', 'check', 'lookup', 'export', 'download', 'status', 'summary'],
     added: ['create', 'add', 'insert', 'upload', 'append', 'new'],
-    changed: ['update', 'set', 'edit', 'move', 'rename', 'assign', 'archive', 'complete', 'restore', 'mark', 'tag', 'untag', 'copy', 'convert', 'close', 'vote'],
+    changed: ['update', 'set', 'edit', 'write', 'patch', 'replace', 'move', 'rename', 'assign', 'archive', 'complete', 'restore', 'mark', 'tag', 'untag', 'copy', 'convert', 'close', 'vote'],
     removed: ['delete', 'remove', 'trash', 'dismiss', 'clear'],
     sent: ['send', 'share', 'reply', 'compose', 'post', 'notify'],
 };
@@ -54,4 +55,11 @@ export function integrationVerb(name: string, effect?: unknown): Verb {
 export function integrationStepTitle(name: string, app: string, t: TranslateFn | null, { running = false, effect }: { running?: boolean; effect?: unknown } = {}): string {
     const [done, doneFallback, doing, doingFallback] = SENTENCES[integrationVerb(name, effect)];
     return running ? say(t, doing, doingFallback, { app }) : say(t, done, doneFallback, { app });
+}
+
+/** The app a tool belongs to, by the name people know it ("Nextcloud Calendar"), or null for a tool of no known app. */
+export function appOfTool(name: string | null | undefined): string | null {
+    const id = resolveIntegrationFromTool(name);
+    // "MCP" is a protocol, not an app a person knows: such a tool keeps its own name.
+    return (id && id !== 'mcp' && INTEGRATION_META[id]?.label) || null;
 }
