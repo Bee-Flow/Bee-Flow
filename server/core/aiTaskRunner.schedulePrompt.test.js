@@ -115,6 +115,18 @@ test('the existing guidance survives the addition', () => {
     assert.match(prompt, /^Now: /m);
 });
 
+test('web search is named only when this run has it; without it the model says what it could not look up', () => {
+    const withSearch = buildTaskSystemPrompt({ ...BASE, repeatInterval: 'daily' }, '', true);
+    assert.match(withSearch, /search the web with agent_search/);
+    assert.doesNotMatch(withSearch, /This run has no web search/);
+
+    const without = buildTaskSystemPrompt({ ...BASE, repeatInterval: 'daily' }, '', false);
+    assert.match(without, /This run has no web search/);
+    assert.match(without, /do not fill it in from memory/);
+    assert.doesNotMatch(without, /agent_search|use the search tool/);
+    assert.match(without, /a data source this run lacks may be named in one line/);
+});
+
 // ── The agent path gets the same treatment ──────────────────
 
 test('scheduled agent runs pass the schedule through to the context builder', async () => {
