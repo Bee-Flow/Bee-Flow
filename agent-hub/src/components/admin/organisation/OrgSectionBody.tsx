@@ -13,6 +13,7 @@ import OrgCollabEditor from '@/components/admin/org/OrgCollabEditor';
 import OrgCustomTiersPanel from '@/components/admin/org/OrgCustomTiersPanel';
 import OrgImageLimitsSection from '@/components/admin/org/imageLimits/OrgImageLimitsSection';
 import OrgMemoryEditor from '@/components/admin/org/OrgMemoryEditor';
+import OrgRichVisualsEditor from '@/components/admin/org/OrgRichVisualsEditor';
 import McpLibraryPage from '@/components/mcpLibrary/McpLibraryPage';
 import { isPlatformAdmin } from '@/utils/adminAccess';
 import SystemKnowledgeBasesPanel from '@/components/knowledge/SystemKnowledgeBasesPanel';
@@ -64,7 +65,13 @@ const DIRECT_PANELS: Readonly<Record<string, (p: OrgSectionBodyProps) => ReactNo
     'drive-folders': (p) => <DriveFoldersAdminPanel orgId={p.orgId} homeOrg={p.homeOrg} />,
     // Microsoft 365: the organisation's Microsoft identity, Teams meeting notes and Entra ID group sync.
     azure: (p) => <Microsoft365Panel user={p.user} orgId={p.orgId} />,
-    conversations: (p) => <OrgAiContextEditor orgId={p.orgId} />,
+    // How long chats keep their context, and whether rich visuals and MCP apps may show in chat.
+    conversations: (p) => (
+        <div className="space-y-8">
+            <OrgAiContextEditor orgId={p.orgId} />
+            <OrgRichVisualsEditor orgId={p.orgId} />
+        </div>
+    ),
     // "Report a problem": what members reported, and the Privacy Shield's timing.
     reports: (p) => <ProblemReportsPanel orgId={p.orgId} />,
     memory: (p) => <OrgMemoryEditor orgId={p.orgId} />,
