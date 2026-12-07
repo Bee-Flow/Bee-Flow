@@ -12,7 +12,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { usePglitePool } = require('../../testUtils/pglitePool');
-const { makeMailFileImportStore, logKeep, LOG_KEEP_DEFAULT, MAIL_IMPORT_DDL } = require('./mailFileImports.mts');
+const { makeMailFileImportStore, logKeep, LOG_KEEP_DEFAULT, MAIL_IMPORT_DDL, fileImportKey } = require('./mailFileImports.mts');
 
 const { pg, close } = usePglitePool();
 
@@ -129,6 +129,47 @@ test('an import that stopped writing long ago shows as interrupted and can be im
     const [row] = await store.list('app-1', 'conn-1', 5);
     assert.deepEqual([row.outcome, row.code, row.canImportAgain], ['skipped', 'interrupted', true]);
     assert.ok(await store.claimRetry('app-1', 'conn-1', id));
+});
+
+test('the files of some messages that the log has as imported are found by message, name and size', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await store.record('app-1', 'conn-1', 'owner-1', [
+        { ...imported('list.xlsx'), ref: REF },
+        { file: 'other.csv', outcome: 'skipped', rows: 0, code: 'unreadable', message: 'x', ref: { ...REF, attachmentId: 'att-2' } },
+    ]);
+    await store.record('app-1', 'conn-2', 'owner-1', [{ ...imported('elsewhere.csv'), ref: REF }]);
+    const id = await store.start('app-1', 'conn-1', 'owner-1', { file: 'running.csv', ref: REF, total: 10 });
+    assert.ok(id);
+    const found = await store.importedKeys('app-1', 'conn-1', ['m-1', 'm-9']);
+    assert.deepEqual([...found], [fileImportKey('m-1', 'list.xlsx', 1234)], 'only imported files of this connector; skipped and running ones are not');
+    assert.deepEqual([...await store.importedKeys('app-1', 'conn-1', [])], []);
+});
+
+test('an entry of a file that was handled again later is no longer offered for "Import again", nor claimed', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const failed = { file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF };
+    await store.record('app-1', 'conn-1', 'owner-1', [failed]);
+    const [old] = await store.list('app-1', 'conn-1', 5);
+    assert.equal(old.canImportAgain, true);
+    // The next sync brings the same file in by itself.
+    await store.record('app-1', 'conn-1', 'owner-1', [{ ...imported('list.csv', 3), ref: REF }]);
+    const [, again] = await store.list('app-1', 'conn-1', 5);
+    assert.equal(again.canImportAgain, false, 'the newer entry says what happened to the file');
+    assert.equal(await store.retryable('app-1', 'conn-1', old.id), null);
+    assert.equal(await store.claimRetry('app-1', 'conn-1', old.id), null, 'importing it again would add its rows twice');
+});
+
+test('an entry of a file on its way in again cannot be claimed, and the newest entry of a file is the one offered', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await store.record('app-1', 'conn-1', 'owner-1', [{ file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF }]);
+    const [old] = await store.list('app-1', 'conn-1', 5);
+    const running = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    assert.equal(await store.claimRetry('app-1', 'conn-1', old.id), null, 'a sync is importing the file right now');
+    await store.finish(running, { file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF });
+    const [newest, first] = await store.list('app-1', 'conn-1', 5);
+    assert.deepEqual([newest.canImportAgain, first.canImportAgain], [true, false]);
+    assert.deepEqual(await store.retryable('app-1', 'conn-1', newest.id), { file: 'list.csv', ref: REF }, 'a look that claims nothing');
+    assert.deepEqual(await store.claimRetry('app-1', 'conn-1', newest.id), { file: 'list.csv', ref: REF });
 });
 
 test('rows of an unfinished attempt are found for the next attempt of the same file, never those of one still running', async () => {

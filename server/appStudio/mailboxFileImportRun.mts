@@ -5,7 +5,9 @@
  *
  * WHEN. connectorSync runs `runFileImport` inside a claimed sync, after the mail was
  * listed and BEFORE the messages are written. A file is imported once: when its message
- * is not in the messages table yet. Running first is what makes a failure safe:
+ * is not in the messages table yet and the import log has no imported entry for it (a sync
+ * that fails after some of its files went in lists the same mail again; those files stay
+ * out). Running first is what makes a failure safe:
  *   - a passing provider failure (busy, network) ends the sync before anything is
  *     written, so the next sync lists the same mail again and tries once more; after
  *     GIVE_UP_AFTER failed syncs in a row the file is reported and the mail goes on;
@@ -30,7 +32,7 @@
 
 import { createRequire } from 'node:module';
 import { envCap } from '../utils/envNumber.mts';
-import type { FileImportEntry } from '../stores/studioAppData/mailFileImports.mts';
+import { fileImportKey, type FileImportEntry } from '../stores/studioAppData/mailFileImports.mts';
 import {
     attachmentGrainOf, importCandidates,
     type Candidate, type FileImportConfig, type ImportFormat, type ImportTable,
@@ -59,6 +61,8 @@ export type ImportDeps = WriteDeps & {
     recordFileImports?: (app: App, connectorId: string, entries: FileImportEntry[]) => Promise<void>;
     /** Sets the outcome of a file that was logged as importing. */
     finishFileImport?: (entryId: string, entry: FileImportEntry) => Promise<void>;
+    /** The files of these messages the import log has as imported (fileImportKey keys). */
+    importedKeys?: (app: App, connectorId: string, messageIds: string[]) => Promise<Set<string>>;
 };
 
 /** `limit` and `total`: the numbers a limit's sentence names (a cap and the file's rows), for the log to show. */
@@ -225,13 +229,29 @@ export function messageTableOf(model: Model, connector: Obj): ImportTable | null
     return (model.tables || []).find((t) => t && t.id === tableId) || null;
 }
 
-/** The candidates whose message is not stored yet (`fresh`: never imported), and the ones that are. */
+/** The files of these candidates the import log has as imported. A log that cannot be read leaves the stored messages to decide. */
+async function loggedImported(app: App, connector: Obj, candidates: Candidate[], deps: ImportDeps): Promise<Set<string>> {
+    if (!candidates.length) return new Set();
+    const lookup = deps.importedKeys || ((a: App, c: string, ids: string[]) => nodeRequire('../stores/studioAppData/mailFileImports.mts').mailFileImportStore().importedKeys(a.id, c, ids));
+    try {
+        return await lookup(app, String(connector.id), [...new Set(candidates.map((c) => c.messageId))]);
+    } catch {
+        return new Set();
+    }
+}
+
+/**
+ * The candidates never imported (`fresh`: their message is not stored yet and the log has no
+ * imported entry for the file), and the others (`known`).
+ */
 export async function unseen(app: App, model: Model, connector: Obj, candidates: Candidate[], deps: ImportDeps): Promise<{ fresh: Candidate[]; known: Candidate[] }> {
+    if (!candidates.length) return { fresh: [], known: [] };
     const table = messageTableOf(model, connector);
-    if (!table || !candidates.length) return { fresh: candidates, known: [] };
     const { existingKeyMap } = nodeRequire('./connectorSyncKeys');
-    const stored: Map<string, unknown> = await existingKeyMap(app, table, MAILBOX_KEY_FIELD, candidates.map((c) => c.messageId), deps);
-    return { fresh: candidates.filter((c) => !stored.has(c.messageId)), known: candidates.filter((c) => stored.has(c.messageId)) };
+    const stored: Map<string, unknown> = table ? await existingKeyMap(app, table, MAILBOX_KEY_FIELD, candidates.map((c) => c.messageId), deps) : new Map();
+    const logged = await loggedImported(app, connector, candidates.filter((c) => !stored.has(c.messageId)), deps);
+    const isKnown = (c: Candidate) => stored.has(c.messageId) || logged.has(fileImportKey(c.messageId, c.name, c.size));
+    return { fresh: candidates.filter((c) => !isKnown(c)), known: candidates.filter(isKnown) };
 }
 
 export function resolveIdentity(connector: Obj, app: App, deps: ImportDeps): Promise<Identity> {
@@ -365,13 +385,21 @@ export async function runFileImport(ctx: RunCtx, grains: Array<{ rows?: unknown[
     }
     const identity = await resolveIdentity(connector, app, ctx.deps);
     const giveUp = (ctx.claim?.consecutiveErrors ?? 0) >= GIVE_UP_AFTER - 1;
-    for (const candidate of now) {
-        const res = await importOne(ctx, candidate, table, identity, giveUp);
-        entries.push(entryOf(candidate, res));
-        if ('rows' in res) {
-            summary.imported += 1;
-            summary.rows += res.rows;
-        } else summary.problems.push({ file: res.file, code: res.code, message: res.message });
+    try {
+        for (const candidate of now) {
+            const res = await importOne(ctx, candidate, table, identity, giveUp);
+            entries.push(entryOf(candidate, res));
+            if ('rows' in res) {
+                summary.imported += 1;
+                summary.rows += res.rows;
+            } else summary.problems.push({ file: res.file, code: res.code, message: res.message });
+        }
+    } catch (e) {
+        // A later file ends the sync. The files already written still get their outcome (so the next
+        // sync, which lists the same mail, leaves them out), and so does every entry shown as importing;
+        // a file only skipped is logged by the sync that gets through, once.
+        await recordLog(ctx, entries.filter((x) => x.entryId || x.outcome === 'imported'));
+        throw e;
     }
     await recordLog(ctx, [...entries.filter((e) => e.outcome === 'imported'), ...entries.filter((e) => e.outcome !== 'imported')]);
     const codes = summary.problems.map((p) => p.code).join(',');
