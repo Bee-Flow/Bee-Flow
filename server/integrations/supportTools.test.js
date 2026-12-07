@@ -96,7 +96,7 @@ test('search_knowledge_base searches only the bases the responder granted this i
         searched.push(kbIds);
         return [{ title: 'Refunds', content: 'Within 14 days.', score: 0.9, source_uri: null }];
     };
-    agentStore.getAgent = async () => ({ config: { knowledge_base_ids: ['singleton-kb'] } });
+    agentStore.getAgent = /** @type {any} */ (async () => ({ config: { knowledge_base_ids: ['singleton-kb'] } }));
     try {
         await withStores({}, async () => {
             const hits = await executeSupportTool('support_search_knowledge_base', { query: 'refund' },

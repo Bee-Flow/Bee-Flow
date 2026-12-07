@@ -89,9 +89,8 @@ function describeTaskSchedule(task) {
 }
 
 /**
- * Build a minimal system prompt for task execution.
+ * Build a minimal system prompt for task execution; `hasWebSearch`: the run's tools include agent_search.
  * @param {string} toolHint
- * @param {boolean} [hasWebSearch] the run's tools include agent_search
  */
 function buildTaskSystemPrompt(task, toolHint, hasWebSearch = false) {
     // Compute "Now:" in the task's timezone with explicit offset. The long
@@ -393,7 +392,6 @@ async function prepareTaskRun(task, run) {
     const session = await resolveUserSession(task.userId);
     const { tools, toolHint } = await loadTaskTools(task, session);
     const hasWebSearch = tools.some((/** @type {{ function?: { name?: string } }} */ t) => t.function?.name === 'agent_search');
-
     const messages = [
         { role: 'system', content: buildTaskSystemPrompt(task, toolHint, hasWebSearch) + await require('./cowork/sinceLastTime.mts').sinceLine(task) },
         { role: 'user', content: task.prompt },

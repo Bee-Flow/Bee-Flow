@@ -11,7 +11,7 @@
  */
 const houseStyleStore = require('../../stores/houseStyleStore');
 const log = require('../../telemetry/log');
-const { handoffLabelOf } = require('./personaPrompt');
+const { handoffLabelOf } = require('./handoffLine.mts');
 
 /**
  * @typedef {{ buildToolHint: typeof import('../integrations/integrationTools').buildToolHint, memoryStore: () => typeof import('../../stores/memoryStore'), sidePanelWebpageContext: () => typeof import('../webpages/sidePanelWebpageContext'), sidePanelDocumentContext: () => typeof import('../documents/sidePanelDocumentContext') }} SectionDeps

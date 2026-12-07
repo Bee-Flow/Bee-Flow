@@ -52,6 +52,7 @@
  */
 const { hasKnowledgeSource } = require('./agentGrounding');
 const { bestEffort } = require('../../utils/bestEffort');
+const { handoffLine, HANDOFF_LABEL_MAX } = require('./handoffLine.mts');
 
 // ── Enums the rest of the stack pins against ────────────────────────
 const PERSONA_MODES = Object.freeze(['fields', 'free']);
@@ -281,33 +282,6 @@ function personaOf(row) {
 
 // ── Rendering ───────────────────────────────────────────────────────
 
-/**
- * The start of the hand-off line, up to the action's name. `handoffLabelOf`
- * reads the name back from a stored prompt with it, so the two cannot drift.
- */
-/** The longest hand-off action name the prompt line carries. */
-const LIMITS_HANDOFF_LABEL = 120;
-const HANDOFF_LEAD = 'When you cannot answer a question yourself, hand it over with the "';
-const HANDOFF_LABEL_END = '" action';
-
-/**
- * The hand-off action a rendered prompt names, or null. The runtime has only
- * the stored prompt (no persona), and some runs withhold that action (a public
- * embed visitor, an unattended run); contextBuilder uses this to notice that.
- * Plain string search: the line is ours, written by renderSystemPrompt.
- * @param {unknown} systemPrompt
- * @returns {string|null}
- */
-function handoffLabelOf(systemPrompt) {
-    const text = typeof systemPrompt === 'string' ? systemPrompt : '';
-    const at = text.indexOf(HANDOFF_LEAD);
-    if (at < 0) return null;
-    const start = at + HANDOFF_LEAD.length;
-    const end = text.indexOf(HANDOFF_LABEL_END, start);
-    if (end <= start || end - start > LIMITS_HANDOFF_LABEL) return null;
-    return text.slice(start, end);
-}
-
 const UNKNOWN_LINES = Object.freeze({
     honest: 'When you do not know the answer, or it is not in the material you have been given, say so plainly. Never guess, and never invent an answer.',
     web: 'When the answer is not in the material you have been given, search the web for it and name the source you used. If you still cannot find it, say so plainly rather than guessing.',
@@ -344,9 +318,9 @@ function renderSystemPrompt(persona, opts = {}) {
     if (p.does.length > 0) blocks.push(`What you do:\n${p.does.map(d => `- ${d}`).join('\n')}`);
     if (p.doesNot.length > 0) blocks.push(`What you never do:\n${p.doesNot.map(d => `- ${d}`).join('\n')}`);
 
-    const label = _text(opts.handoffLabel, LIMITS_HANDOFF_LABEL);
+    const label = _text(opts.handoffLabel, HANDOFF_LABEL_MAX);
     if (p.unknown.mode === 'handoff' && label) {
-        blocks.push(`${HANDOFF_LEAD}${label}${HANDOFF_LABEL_END} instead of guessing, and tell the user only after that action has run. If the "${label}" action is not among your tools in this conversation, say plainly that you cannot answer this here and never say you handed the question over.`);
+        blocks.push(handoffLine(label));
     } else if (p.unknown.mode === 'handoff') {
         // Unverified hand-off ⇒ the narrow line, not a promise.
         blocks.push(UNKNOWN_LINES.honest);
@@ -435,11 +409,10 @@ function renderedPromptFor(persona, opts = {}) {
  *             THE KNOWLEDGE CHECK IS NOT A DETAIL. `strictKnowledge` is not a
  *             gentler version of the honest prompt line — `contextBuilder`
  *             turns it into a CRITICAL OPERATIONAL CONSTRAINT that overrides
- *             every other instruction and allows answers only from the
- *             knowledge base. On an agent with nothing linked there is nothing
- *             to answer from, so the flag would not make it honest, it
- *             would make it answer nothing at all — and the wizard creates
- *             exactly that agent: fields, `honest`, no knowledge base yet.
+ *             every other instruction and allows answers only from the knowledge base. With
+ *             nothing linked there is nothing to answer from, so the flag would not make it
+ *             honest, it would make it answer nothing at all — and the wizard creates exactly
+ *             that agent: fields, `honest`, no knowledge base yet.
  *             The kb_search tool and the "KNOWLEDGE BASE RESULTS" section
  *             search `config.knowledge_base_ids` and nothing else, which is why a
  *             DATATABLE grant does not count as knowledge here even though it
@@ -540,7 +513,6 @@ module.exports = {
     renderSystemPrompt,
     renderedPromptFor,
     applyPersonaToConfig,
-    handoffLabelOf,
 };
 
 /**

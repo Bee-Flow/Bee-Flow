@@ -24,8 +24,8 @@ const {
     renderSystemPrompt,
     renderedPromptFor,
     applyPersonaToConfig,
-    handoffLabelOf,
 } = require('./personaPrompt');
+const { handoffLabelOf } = require('./handoffLine.mts');
 
 const FIELDS = {
     who: 'You are the support agent for Acme.',

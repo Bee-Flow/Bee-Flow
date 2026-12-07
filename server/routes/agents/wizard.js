@@ -369,7 +369,7 @@ function normalizePlan(plan, availableIntegrationIds) {
 
 /**
  * The string ids under `key` of the client's current config ([] without one).
- * @param {any} currentConfig
+ * @param {{ enabledIntegrations?: unknown, knowledge_base_ids?: unknown } | null | undefined} currentConfig
  * @param {'enabledIntegrations' | 'knowledge_base_ids'} key
  * @returns {string[]}
  */
