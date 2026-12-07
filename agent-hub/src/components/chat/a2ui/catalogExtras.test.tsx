@@ -3,9 +3,10 @@
  * scale in ./display.tsx), each drawn from a surface the way the chat draws it, plus the compositions the widget
  * tools build from them.
  */
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { API_BASE } from '@/utils/helpers';
 import { AnswerA2ui } from './MessageA2ui';
 
 // The Bee Flow catalogue (the core's BEEFLOW_CATALOG_ID); the renderer draws by component name, whatever the catalogue.
@@ -35,6 +36,13 @@ function showSurface(components: Array<Record<string, unknown>>, data?: Record<s
 }
 
 const marks = (root: HTMLElement, kind: string) => root.querySelectorAll(`[data-mark="${kind}"]`);
+
+/** An image that could not load, as the browser reports it. */
+function failToLoad(img: Element) {
+    act(() => {
+        img.dispatchEvent(new Event('error'));
+    });
+}
 
 describe('Text type scale', () => {
     it('draws display, headings and label as plain text in their own size; headings are headings', () => {
@@ -127,9 +135,16 @@ describe('Progress and Avatar', () => {
         ]);
         expect(within(surface).getByRole('img', { name: 'Ada Lovelace' })).toHaveTextContent('AL');
         expect(within(surface).getByRole('img', { name: 'Grace Hopper' })).toHaveTextContent('GH');
-        expect(within(surface).getByRole('img', { name: 'Linus' })).toHaveAttribute('src', '/api/storage/file/abc');
+        expect(within(surface).getByRole('img', { name: 'Linus' })).toHaveAttribute('src', `${API_BASE}/api/storage/file/abc`);
         expect(surface.querySelector('img[src^="https://elsewhere"]')).toBeNull();
         for (const el of surface.querySelectorAll<HTMLElement>('[data-a2ui="Avatar"]')) expect(el.className).not.toMatch(/(^|\s)bg-/);
+    });
+
+    it('Avatar: a picture that fails to load gives way to the initials', () => {
+        const surface = showSurface([{ id: 'a', component: 'Avatar', name: 'Linus Torvalds', url: '/api/storage/file/gone' }]);
+        failToLoad(within(surface).getByRole('img', { name: 'Linus Torvalds' }));
+        expect(within(surface).getByRole('img', { name: 'Linus Torvalds' })).toHaveTextContent('LT');
+        expect(surface.querySelector('img')).toBeNull();
     });
 });
 
@@ -167,6 +182,31 @@ describe('Table', () => {
         expect(within(t1).getByRole('rowheader')).toHaveTextContent('Shelf');
         expect(within(t2).getByRole('rowheader')).toHaveTextContent('Lamp');
         expect(within(t2).getByRole('cell')).toHaveTextContent('7');
+    });
+
+    it('names each row by its first text column, not by a rank in front of it', () => {
+        const surface = showSurface([{
+            id: 't', component: 'Table',
+            columns: [{ key: 'rank', label: '#', format: 'number' }, { key: 'city', label: 'City' }, { key: 'pop', label: 'People', format: 'number' }],
+            rows: [{ rank: 1, city: 'Amsterdam', pop: 941927 }, { rank: 2, city: 'Rotterdam', pop: 664311 }],
+        }]);
+        const table = within(surface).getByRole('table');
+        expect(within(table).getAllByRole('rowheader').map(h => h.textContent)).toEqual(['Amsterdam', 'Rotterdam']);
+        expect(within(within(table).getAllByRole('row')[1]).getAllByRole('cell').map(c => c.textContent)).toEqual(['1', '941,927']);
+        // As wide as its content, not the card.
+        expect(table).toHaveClass('w-auto');
+    });
+
+    it("writes its figures in the table's own locale when it has a valid one, else in the person's", () => {
+        const surface = showSurface([
+            { id: 't1', component: 'Table', locale: 'nl-NL', currency: 'EUR', columns: [{ key: 'n', label: 'N' }, { key: 'v', label: 'V', format: 'number' }, { key: 'p', label: 'P', format: 'currency' }], rows: [{ n: 'A', v: 941927.5, p: 243.65 }] },
+            { id: 't2', component: 'Table', locale: 'not a locale!', columns: [{ key: 'n', label: 'N' }, { key: 'v', label: 'V', format: 'number' }], rows: [{ n: 'A', v: 941927.5 }] },
+        ]);
+        const [dutch, fallback] = within(surface).getAllByRole('table');
+        const [figure, amount] = within(dutch).getAllByRole('cell').map(c => c.textContent);
+        expect(figure).toBe('941.927,5');
+        expect(amount).toMatch(/^€\s?243,65$/);
+        expect(within(fallback).getByRole('cell')).toHaveTextContent('941,927.5');
     });
 });
 
@@ -235,6 +275,32 @@ describe('Chart', () => {
         expect(readout).toHaveTextContent('12');
     });
 
+    it('writes ticks in its own locale with a real minus sign, and draws a stronger zero line below zero', () => {
+        const surface = showSurface([
+            { id: 'c1', component: 'Chart', kind: 'bar', labels, series: [{ name: 'Result', values: [-10, 2500, 7000] }], locale: 'nl-NL' },
+            { id: 'c2', component: 'Chart', kind: 'bar', labels, series: [series[0]] },
+        ]);
+        const [nl, plain] = surface.querySelectorAll<HTMLElement>('[data-a2ui="Chart"]');
+        const ticks = [...nl.querySelectorAll('svg[role="img"] text')].map(t => t.textContent);
+        expect(ticks).toContain('\u22122.000');
+        expect(ticks).toContain('8.000');
+        expect(ticks.join(' ')).not.toContain('-');
+        expect(marks(nl, 'zero')).toHaveLength(1);
+        expect(marks(plain, 'zero')).toHaveLength(0);
+    });
+
+    it('a group of bars is wider than the old thin bars, and the unit shows once, quietly', async () => {
+        const surface = showSurface([{ id: 'c', component: 'Chart', kind: 'bar', labels, series, unit: 'k€' }]);
+        const units = surface.querySelectorAll('[data-chart-unit]');
+        expect(units).toHaveLength(1);
+        expect(units[0]).toHaveTextContent('k€');
+        const svg = within(surface).getByRole('img', { name: /Chart/ });
+        await userEvent.hover(svg.querySelectorAll('rect[fill="transparent"]')[0]);
+        const readout = surface.querySelector('[data-a2ui="Chart"] > div') as HTMLElement;
+        expect(readout).toHaveTextContent('Jan');
+        expect(readout.textContent?.match(/k€/g)).toHaveLength(1);
+    });
+
     it('draws nothing for an unknown kind or without series', () => {
         const surface = showSurface([
             { id: 'c1', component: 'Chart', kind: 'radar', labels, series },
@@ -295,6 +361,48 @@ describe('the widget compositions', () => {
         expect(within(surface).getByRole('heading', { name: 'Acme Ltd' })).toBeInTheDocument();
         expect(within(surface).getByRole('img', { name: 'Acme Ltd' })).toHaveTextContent('AL');
         expect(within(surface).getByRole('table')).toHaveTextContent('Option B');
-        expect(within(surface).getByRole('img', { name: 'One' })).toHaveAttribute('src', '/api/storage/file/1');
+        expect(within(surface).getByRole('img', { name: 'One' })).toHaveAttribute('src', `${API_BASE}/api/storage/file/1`);
+    });
+
+    it('forecast day rows: weighted cells line up, the icon cell needs no text-sized minimum, low and high sit on a baseline', () => {
+        const surface = showSurface([
+            { id: 'days', component: 'List', children: { componentId: 'day', path: '/days' } },
+            { id: 'day', component: 'Row', align: 'center', children: ['dayName', 'dayIcon', 'dayText', 'dayTemps'], nested: true },
+            { id: 'dayName', component: 'Text', text: { '@path': 'day' }, weight: 2, nested: true },
+            { id: 'dayIcon', component: 'Icon', name: { '@path': 'icon' }, weight: 1, nested: true },
+            { id: 'dayText', component: 'Text', text: { '@path': 'text' }, variant: 'caption', weight: 5, nested: true },
+            { id: 'dayTemps', component: 'Row', justify: 'end', children: ['low', 'high'], weight: 2, nested: true },
+            { id: 'low', component: 'Text', text: { '@path': 'low' }, variant: 'caption', nested: true },
+            { id: 'high', component: 'Text', text: { '@path': 'high' }, nested: true },
+        ], { days: [{ day: 'Tue', icon: 'cloudRain', text: 'Showers', low: '6°', high: '8°' }] });
+        const icon = surface.querySelector('[data-a2ui="Icon"]') as Element;
+        expect(icon).toHaveClass('min-w-6', 'grow', 'basis-0');
+        expect(within(surface).getByText('Tue').closest('[data-a2ui="Text"]')).toHaveClass('min-w-[min(100%,9rem)]', 'grow-[2]');
+        const temps = within(surface).getByText('8°').closest('[data-a2ui="Row"]');
+        expect(temps).toHaveClass('items-baseline', 'justify-end');
+        expect(temps).toHaveTextContent('6°8°');
+    });
+
+    it('a source link: a borderless button is a small muted link that opens its address', async () => {
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        const surface = showSurface([
+            { id: 'source', component: 'Row', align: 'center', children: ['srcIcon', 'srcLink'] },
+            { id: 'srcIcon', component: 'Icon', name: 'link', nested: true },
+            { id: 'srcLink', component: 'Button', variant: 'borderless', child: 'srcText', action: { functionCall: { '@call': 'openUrl', args: { url: 'https://weather.example/today' } } }, nested: true },
+            { id: 'srcText', component: 'Text', text: 'weather.example', nested: true },
+        ]);
+        const link = within(surface).getByRole('button', { name: 'weather.example' });
+        expect(link).toHaveClass('a2ui-link');
+        expect(link.className).not.toMatch(/(^|\s)(bg-|border|h-\[var\(--ui-height-control\)\])/);
+        await userEvent.click(link);
+        expect(open).toHaveBeenCalledWith('https://weather.example/today', '_blank', 'noopener,noreferrer');
+        open.mockRestore();
+    });
+
+    it('an image that fails to load collapses instead of leaving an empty box', () => {
+        const surface = showSurface([{ id: 'hero', component: 'Image', url: '/api/storage/file/missing', variant: 'header', description: 'Storefront' }]);
+        failToLoad(within(surface).getByRole('img', { name: 'Storefront' }));
+        expect(within(surface).queryByRole('img', { name: 'Storefront' })).toBeNull();
+        expect(surface.querySelector('[data-a2ui="Image"]')).toBeNull();
     });
 });

@@ -72,6 +72,28 @@ export function linearScale(d0: number, d1: number, r0: number, r1: number): (v:
 
 const f = (n: number) => Number(n.toFixed(2));
 
+/** The widest a bar gets, and the share of its label's band a group of bars fills. */
+const MAX_BAR_WIDTH = 48;
+const GROUP_SHARE = 0.6;
+
+/** How the bars of one label share its band: each bar's width, the gap between two bars, the whole group's width. */
+export interface BarLayout {
+    width: number;
+    gap: number;
+    group: number;
+}
+
+/**
+ * The bars of one label: side by side they fill about 60 % of the band with a small gap between them, stacked they are
+ * one bar of that width; a bar is never wider than 48 px nor narrower than 1.
+ */
+export function barLayout(band: number, count: number, stacked: boolean): BarLayout {
+    const k = stacked ? 1 : Math.max(1, count);
+    const gap = k > 1 ? (band >= 48 ? 4 : 2) : 0;
+    const width = Math.max(1, Math.min(MAX_BAR_WIDTH, (band * GROUP_SHARE - gap * (k - 1)) / k));
+    return { width, gap, group: width * k + gap * (k - 1) };
+}
+
 /**
  * A vertical bar from the baseline `y0` to its data end `y1`, the data end rounded by `radius` (4 px at most, never
  * more than half the bar or its length) and the baseline end square.

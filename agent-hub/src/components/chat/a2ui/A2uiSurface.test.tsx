@@ -6,6 +6,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASIC_CATALOG_ID } from '@shared/a2ui/index.mjs';
+import { API_BASE } from '@/utils/helpers';
 import type { A2uiReply } from './actions';
 import { AnswerA2ui, UserA2uiAction } from './MessageA2ui';
 
@@ -226,7 +227,8 @@ describe('what a surface will not load or run', () => {
         expect(screen.getByTestId('remote-image-deferred')).toBeInTheDocument();
         unmount();
         const { container } = show([answer('a1', media('/api/web-images/abc'))], 'a1');
-        expect(container.querySelector('img')).toHaveAttribute('src', '/api/web-images/abc');
+        // Resolved against the API base, as every /api/ address in the chat (a prefix in the embedded app).
+        expect(container.querySelector('img')).toHaveAttribute('src', `${API_BASE}/api/web-images/abc`);
     });
 
     it('Text is Markdown without raw HTML', () => {

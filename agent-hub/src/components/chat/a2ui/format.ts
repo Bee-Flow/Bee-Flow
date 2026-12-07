@@ -26,6 +26,20 @@ export function toNumber(value: unknown): number | null {
     return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * The locale a Table or Chart writes its figures in: its own `locale` (a BCP-47 tag such as nl-NL, the language of
+ * the conversation) when Intl knows it, else the app's.
+ */
+export function figureLocale(own: string, fallback: string): string {
+    const tag = own.trim();
+    if (!tag) return fallback;
+    try {
+        return Intl.NumberFormat.supportedLocalesOf([tag]).length > 0 ? tag : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
 /** An Intl formatter for the locale, or for en-US when the locale is not one Intl knows. */
 function numberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
     try {
@@ -93,13 +107,19 @@ export function formatValue(value: unknown, format: CellFormat, opts: { locale: 
     return numberFormat(opts.locale, { maximumFractionDigits: 2 }).format(n);
 }
 
-/** A number for an axis tick: in full under 10,000, compact above (12K, 4.2M). */
+/**
+ * A chart's figures carry a real minus sign (U+2212): the hyphen most locales write is short and sits apart from the
+ * digits in tabular figures ("- 10").
+ */
+const withMinus = (text: string) => text.replace(/-/g, '\u2212');
+
+/** A number for an axis tick, grouped in the locale: in full under 10,000, compact above (12K, 4.2M). */
 export function formatTick(n: number, locale: string): string {
     const compact = Math.abs(n) >= 10000;
-    return numberFormat(locale, compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 }).format(n);
+    return withMinus(numberFormat(locale, compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 }).format(n));
 }
 
 /** A number in a chart's readout and text alternative. */
 export function formatChartValue(n: number, locale: string): string {
-    return numberFormat(locale, { maximumFractionDigits: 2 }).format(n);
+    return withMinus(numberFormat(locale, { maximumFractionDigits: 2 }).format(n));
 }

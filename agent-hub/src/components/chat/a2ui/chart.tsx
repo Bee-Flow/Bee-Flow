@@ -3,18 +3,20 @@
  * (--chart-1..8, the same slots as every chart in the app; ../../shared/charts/chartChrome.ts) with its own small
  * geometry (./chartGeometry.ts) instead of a charting library in the chat.
  *
- * The look follows the house chart rules: thin marks, bars at most 24 px wide with a 4 px rounded data end, 2 px
- * lines with an end dot ringed in the card colour, an area as a 10 % wash, hairline grid, text in the text colours
- * (never in a series colour), a legend from two series up. Hovering a point shows its values in the row above the
- * plot. A screen reader gets the chart's name and every value in a table (the chart's text alternative).
+ * The look follows the house chart rules: a group of bars fills about 60 % of its band (a bar at most 48 px wide, a
+ * 4 px rounded data end), 2 px lines with an end dot ringed in the card colour, an area as a 10 % wash, hairline grid
+ * with a slightly stronger zero line when values go below it, text in the text colours (never in a series colour), a
+ * legend from two series up and the unit once, quietly, at the end of that row. Figures are written in the chart's own
+ * locale or the person's, with a real minus sign. Hovering a point shows its values in the row above the plot. A
+ * screen reader gets the chart's name and every value in a table (the chart's text alternative).
  */
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { chartSeriesVar } from '@/components/shared/charts/chartChrome';
 import useMeasuredBox from '@/components/shared/charts/useMeasuredBox';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import { areaPath, barPath, linearScale, linePath, niceTicks, slicePath, valueExtent, type ChartSeries, type Ring } from './chartGeometry';
-import { formatChartValue, formatTick, toNumber } from './format';
+import { areaPath, barLayout, barPath, linearScale, linePath, niceTicks, slicePath, valueExtent, type ChartSeries, type Ring } from './chartGeometry';
+import { figureLocale, formatChartValue, formatTick, toNumber } from './format';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, propString, useA2uiEnv, type A2uiEnv, type NodeAt } from './renderEnv';
 
@@ -69,10 +71,13 @@ function Swatch({ color }: { color: string }) {
     );
 }
 
-/** The row above a line, area or bar chart: the legend, and while a point is hovered, its label and values. */
+/**
+ * The row above a line, area or bar chart: the legend, and while a point is hovered, its label and values; the unit
+ * once, at the end.
+ */
 function Readout({ data, active, locale, seriesName }: { data: ChartData; active: number | null; locale: string; seriesName: (i: number) => string }) {
     const many = data.series.length > 1;
-    const value = (v: number | null) => (v === null ? '–' : `${formatChartValue(v, locale)}${data.unit ? ` ${data.unit}` : ''}`);
+    const value = (v: number | null) => (v === null ? '–' : formatChartValue(v, locale));
     return (
         <div aria-hidden="true" className={cx(TEXT_XS, 'flex min-h-4 min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[var(--ui-text-muted)]')}>
             {active !== null && <span className="font-medium text-[var(--ui-text)]">{data.labels[active]}</span>}
@@ -83,7 +88,7 @@ function Readout({ data, active, locale, seriesName }: { data: ChartData; active
                     {active !== null && <span className="text-[var(--ui-text)]">{value(s.values[active])}</span>}
                 </span>
             ))}
-            {!many && active === null && data.unit && <span>{data.unit}</span>}
+            {data.unit && <span data-chart-unit="" className="ml-auto text-[var(--ui-text-subtle)]">{data.unit}</span>}
         </div>
     );
 }
@@ -125,7 +130,7 @@ function Axes({ frame, data, locale }: { frame: Frame; data: ChartData; locale: 
         <g className="fill-[var(--ui-text-muted)]" fontSize={12}>
             {ticks.map(v => (
                 <g key={v}>
-                    <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} shapeRendering="crispEdges" className={v === 0 && ticks[0] < 0 ? 'stroke-[var(--ui-border-strong)]' : 'stroke-[var(--ui-border)]'} />
+                    <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} shapeRendering="crispEdges" className="stroke-[var(--ui-border)]" />
                     <text x={left - 8} y={y(v)} dy="0.32em" textAnchor="end">{formatTick(v, locale)}</text>
                 </g>
             ))}
@@ -134,12 +139,9 @@ function Axes({ frame, data, locale }: { frame: Frame; data: ChartData; locale: 
     );
 }
 
-/** Bars side by side per label, or stacked with the card colour as the 2 px gap between segments. */
+/** Bars side by side per label, or stacked with the card colour as the gap between segments. */
 function Bars({ frame, data }: { frame: Frame; data: ChartData }) {
-    const k = data.series.length;
-    const gap = 2;
-    const barW = data.stacked ? Math.min(24, frame.step * 0.6) : Math.min(24, (frame.step * 0.72 - gap * (k - 1)) / k);
-    const group = data.stacked ? barW : barW * k + gap * (k - 1);
+    const { width: barW, gap, group } = barLayout(frame.step, data.series.length, data.stacked);
     const zero = frame.y(0);
     const marks = data.labels.flatMap((_, i) => {
         let up = 0;
@@ -217,6 +219,12 @@ function CartesianPlot({ data, width, locale, label, active, setActive }: {
                 ? <rect x={frame.x(active) - half} y={frame.top} width={half * 2} height={frame.bottom - frame.top} className="fill-[var(--ui-bg-hover)]" />
                 : <line x1={frame.x(active)} x2={frame.x(active)} y1={frame.top} y2={frame.bottom} className="stroke-[var(--ui-border-strong)]" />)}
             {data.kind === 'bar' ? <Bars frame={frame} data={data} /> : <Lines frame={frame} data={data} active={active} />}
+            {frame.ticks[0] < 0 && frame.ticks.includes(0) && (
+                <line
+                    data-mark="zero" x1={frame.left} x2={frame.width - frame.right} y1={frame.y(0)} y2={frame.y(0)}
+                    shapeRendering="crispEdges" className="stroke-[var(--ui-border-strong)]"
+                />
+            )}
             {data.labels.map((_, i) => (
                 <rect key={i} x={frame.x(i) - half} y={frame.top} width={half * 2} height={frame.bottom - frame.top} fill="transparent" onMouseEnter={() => setActive(i)} />
             ))}
@@ -319,15 +327,16 @@ export function A2uiChart({ c, at, shell }: NodeProps) {
     const seriesName = (k: number) => data.series[k].name || `${t('chat_a2ui.chart_series', 'Series')} ${k + 1}`;
     const label = shell.aria['aria-label'] || `${t('chat_a2ui.chart', 'Chart')}: ${data.series.map((_, k) => seriesName(k)).join(', ')}`;
     const pie = data.kind === 'pie' || data.kind === 'donut';
+    const locale = figureLocale(evalText(env, at, c.locale), env.locale);
     return (
         <figure {...shell.aria} data-a2ui="Chart" data-kind={data.kind} className={cx('m-0 flex min-w-0 flex-col gap-3', shell.className)}>
-            {!pie && <Readout data={data} active={active} locale={env.locale} seriesName={seriesName} />}
+            {!pie && <Readout data={data} active={active} locale={locale} seriesName={seriesName} />}
             <div ref={boxRef} className="w-full min-w-0">
                 {pie
-                    ? <PiePlot data={data} locale={env.locale} label={label} active={active} setActive={setActive} />
-                    : <CartesianPlot data={data} width={width} locale={env.locale} label={label} active={active} setActive={setActive} />}
+                    ? <PiePlot data={data} locale={locale} label={label} active={active} setActive={setActive} />
+                    : <CartesianPlot data={data} width={width} locale={locale} label={label} active={active} setActive={setActive} />}
             </div>
-            <ChartTable data={data} locale={env.locale} seriesName={seriesName} />
+            <ChartTable data={data} locale={locale} seriesName={seriesName} />
         </figure>
     );
 }

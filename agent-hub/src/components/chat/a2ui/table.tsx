@@ -1,10 +1,11 @@
 /**
- * The Bee Flow catalogue's Table: column headers, rows on hairlines, figures right-aligned in tabular digits and
- * written in the person's locale (./format.ts). The first column names its row for a screen reader. A wide table
+ * The Bee Flow catalogue's Table: column headers, dense rows on hairlines, figures right-aligned in tabular digits and
+ * written in the table's own locale or the person's (./format.ts). The first text column names its row for a screen
+ * reader (a rank number in front does not). The table is as wide as its content, up to the card; a wider one
  * scrolls sideways inside the card instead of stretching it.
  */
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import { cellFormatOf, formatValue, isNumericFormat, type CellFormat } from './format';
+import { cellFormatOf, figureLocale, formatValue, isNumericFormat, type CellFormat } from './format';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, useA2uiEnv, type A2uiEnv, type NodeAt } from './renderEnv';
 
@@ -40,6 +41,11 @@ function cellOf(row: unknown, column: Column, index: number): unknown {
     return undefined;
 }
 
+/** The column that names a row: the first text column, else the first. */
+function rowHeaderIndex(columns: ReadonlyArray<Pick<Column, 'format'>>): number {
+    return Math.max(0, columns.findIndex(col => col.format === 'text'));
+}
+
 export function A2uiTable({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
     const columns = columnsOf(env, at, c.columns);
@@ -47,11 +53,13 @@ export function A2uiTable({ c, at, shell }: NodeProps) {
     if (columns.length === 0 || !Array.isArray(rows)) return null;
     const caption = evalText(env, at, c.caption);
     const currency = evalText(env, at, c.currency);
-    const fmt = (value: unknown, column: Column) => formatValue(value, column.format, { locale: env.locale, currency });
+    const locale = figureLocale(evalText(env, at, c.locale), env.locale);
+    const fmt = (value: unknown, column: Column) => formatValue(value, column.format, { locale, currency });
+    const header = rowHeaderIndex(columns);
     const pad = 'px-3 first:pl-0 last:pr-0';
     return (
         <div {...shell.aria} data-a2ui="Table" className={cx('min-w-0 max-w-full overflow-x-auto', shell.className)}>
-            <table className="w-full border-collapse text-left">
+            <table className="w-auto border-collapse text-left">
                 {caption && <caption className={cx(TEXT_SM, 'caption-top pb-2 text-left text-[var(--ui-text-muted)]')}>{caption}</caption>}
                 <thead>
                     <tr className="border-b border-[var(--ui-border-strong)]">
@@ -59,7 +67,7 @@ export function A2uiTable({ c, at, shell }: NodeProps) {
                             <th
                                 key={col.key}
                                 scope="col"
-                                className={cx(pad, TEXT_XS, 'whitespace-nowrap pb-2 align-bottom font-medium text-[var(--ui-text-muted)]', col.end ? 'text-right' : 'text-left')}
+                                className={cx(pad, TEXT_XS, 'whitespace-nowrap pb-1.5 align-bottom font-medium text-[var(--ui-text-muted)]', col.end ? 'text-right' : 'text-left')}
                             >
                                 {col.label}
                             </th>
@@ -70,9 +78,9 @@ export function A2uiTable({ c, at, shell }: NodeProps) {
                     {rows.slice(0, MAX_ROWS).map((row, r) => (
                         <tr key={r} className="border-b border-[var(--ui-border)] last:border-b-0">
                             {columns.map((col, i) => {
-                                const className = cx(pad, 'py-2.5 align-top', col.end ? 'whitespace-nowrap text-right' : 'break-words text-left');
+                                const className = cx(pad, 'py-2 align-top', col.end ? 'whitespace-nowrap text-right' : 'break-words text-left');
                                 const text = fmt(cellOf(row, col, i), col);
-                                return i === 0
+                                return i === header
                                     ? <th key={col.key} scope="row" className={cx(className, 'font-medium')}>{text}</th>
                                     : <td key={col.key} className={className}>{text}</td>;
                             })}
