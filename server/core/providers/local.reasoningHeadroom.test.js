@@ -97,5 +97,5 @@ test('extraBody still overrides the ceiling', () => {
 
 test('a missing ceiling falls through to BaseProvider default, unharmed', () => {
     const out = ceilingFor('llamacpp', { reasoningEffort: 'medium', _runtime: 'llamacpp' });
-    assert.strictEqual(out, 8192);
+    assert.strictEqual(out, 16384);
 });

@@ -31,7 +31,7 @@ const usageStore = require('../stores/usageStore');
 
 const { swap, restore } = makeSwaps();
 
-const state = { notebook: null };
+const state = { notebook: null, lastOptions: /** @type {any} */ (null) };
 /** The usage rows the generation wrote (core/llm/surfaceUsage.js). */
 const usageRows = [];
 
@@ -56,8 +56,10 @@ test.before(() => {
     swap(modelResolver, 'getEUAwareTiers', async () => ({}));
     swap(aiAgent, 'getAIConfig', async () => ({ model: 'test-model' }));
     swap(aiAgent, 'getProviderForModel', async () => ({ apiKey: 'k', url: 'http://test.local', providerType: 'mock' }));
+    swap(modelResolver, 'getTierConfig', async () => ({ maxTokens: 50000 }));
     swap(providers, 'getAdapter', () => ({
         stream: async (_key, _url, _model, _messages, _opts, cb) => {
+            state.lastOptions = _opts;
             cb('text', { text: 'GENERATED-OK' });
             cb('done', { prompt_tokens: 120, completion_tokens: 30 });
         },
@@ -115,4 +117,12 @@ test('a generation writes one notebook_generate usage row for the person and the
     assert.strictEqual(row.model, 'test-model');
     assert.strictEqual(row.prompt_tokens, 120);
     assert.notStrictEqual(areaOf(row.source), 'other');
+});
+
+test('a generation answers within the cap the admin set on the tier, not the built-in default', async () => {
+    seedNotebook({ id: 'nb1', documentContent: '<p>A real document body</p>' });
+    state.lastOptions = null;
+    const r = await generate();
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(state.lastOptions.maxTokens, 50000);
 });

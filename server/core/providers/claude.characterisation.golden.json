@@ -1067,7 +1067,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -1146,7 +1146,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -1225,7 +1225,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -1923,7 +1923,7 @@
             ]
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -1976,7 +1976,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -2003,7 +2003,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -2085,7 +2085,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -2167,7 +2167,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -2610,7 +2610,7 @@
             "content": "hello"
           }
         ],
-        "max_tokens": 8192,
+        "max_tokens": 16384,
         "system": [
           {
             "type": "text",
@@ -3428,7 +3428,7 @@
                   "content": "hello"
                 }
               ],
-              "max_tokens": 8192,
+              "max_tokens": 16384,
               "system": [
                 {
                   "type": "text",
@@ -5441,7 +5441,7 @@
                 "content": "hello"
               }
             ],
-            "max_tokens": 8192,
+            "max_tokens": 16384,
             "system": [
               {
                 "type": "text",

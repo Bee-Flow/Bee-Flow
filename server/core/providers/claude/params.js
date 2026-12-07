@@ -12,7 +12,10 @@
 
 const { describeClaudeModel, resolveEffort } = require("../claudeModels");
 
-const DEFAULT_MAX_TOKENS = 8192;
+// The cap of a call that names none (one-shot utility calls; chat tiers pass
+// their own). Below the non-streaming SDK guard's ~21K, with room for a JSON
+// answer or a translation that 8192 cut off.
+const DEFAULT_MAX_TOKENS = 16384;
 
 // Server-side context editing (Claude-only): Anthropic clears old tool
 // results from the prompt before the model sees it, once a request crosses

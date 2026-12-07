@@ -27,6 +27,28 @@ const notebookStore = require('../stores/notebookStore');
 // require()'d inside the /generate/:type handler it was block-scoped there, so
 // every AI-Fill run threw ReferenceError after the SSE headers had been sent.
 const { TIER_DEFAULTS } = require('../core/llm/modelResolver');
+
+/**
+ * The output cap of a notebook generation or AI-Fill: the tier as the admin
+ * set it (getTierConfig), its built-in default when that cannot be read, held
+ * to the model's ceiling (core/llm/outputBudget.mts). A generated document is
+ * long, so the admin's raised cap must reach it.
+ * @param {string} tierName
+ * @param {string} modelId
+ * @param {{ userOrgId?: string | null, userId?: string | null }} who
+ * @returns {Promise<number>}
+ */
+async function notebookMaxTokens(tierName, modelId, who) {
+    const { resolveMaxOutputTokens } = require('../core/llm/outputBudget.mts');
+    const fallbackCap = (TIER_DEFAULTS[tierName] || TIER_DEFAULTS.fast).maxTokens;
+    try {
+        const cfg = await require('../core/llm/modelResolver').getTierConfig(tierName, { userOrgId: who.userOrgId || null, userId: who.userId || null });
+        return resolveMaxOutputTokens(modelId, cfg?.maxTokens ?? fallbackCap);
+    } catch (e) {
+        log.warn(`[Notebooks] tier ${tierName} unreadable, its default cap applies: ${/** @type {Error} */ (e).message}`);
+        return resolveMaxOutputTokens(modelId, fallbackCap, { fromDefault: true });
+    }
+}
 const { validate } = require('../core/http/validate');
 const { openSse } = require('../core/http/sseHelpers');
 const { worded, bodyOf } = require('../core/http/schemaParts');
@@ -217,9 +239,8 @@ ${shield.units[0]}${shield.addendum}`;
             { role: 'user', content: `Generate the ${type} now. Be thorough but concise — prioritize substance over volume. Use compact formatting with minimal whitespace. Where appropriate, include Mermaid diagrams to visualize key concepts, processes, or relationships.` }
         ];
 
-        const _tierDefaults = TIER_DEFAULTS[resolvedTier] || TIER_DEFAULTS['fast'];
         const chatOptions = {
-            maxTokens: _tierDefaults.maxTokens,
+            maxTokens: await notebookMaxTokens(resolvedTier, modelId, { userOrgId, userId }),
             temperature: 0.4,
         };
 
@@ -357,8 +378,7 @@ ${shieldedSources}${shield.addendum}`;
             { role: 'user', content: `Here is the document. Replace ALL {{parameter}} placeholders with values from the sources. Return the complete document:\n\n${shieldedDocument}` },
         ];
 
-        const _fillDefaults = TIER_DEFAULTS[resolvedTier] || TIER_DEFAULTS['fast'];
-        const chatOptions = { maxTokens: _fillDefaults.maxTokens, temperature: 0.1 };
+        const chatOptions = { maxTokens: await notebookMaxTokens(resolvedTier, modelId, { userOrgId, userId }), temperature: 0.1 };
 
         await meteredStream({ adapter, apiKey, apiUrl, modelId, messages, chatOptions }, { userId, orgId: userOrgId, conversationId: nb.id }, (streamType, data) => {
             if (streamType === 'text') {
