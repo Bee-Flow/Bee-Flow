@@ -368,6 +368,17 @@ function normalizePlan(plan, availableIntegrationIds) {
 }
 
 /**
+ * The string ids under `key` of the client's current config ([] without one).
+ * @param {any} currentConfig
+ * @param {'enabledIntegrations' | 'knowledge_base_ids'} key
+ * @returns {string[]}
+ */
+function currentIdsOf(currentConfig, key) {
+    const list = currentConfig && Array.isArray(currentConfig[key]) ? currentConfig[key] : [];
+    return list.filter((/** @type {unknown} */ id) => typeof id === 'string');
+}
+
+/**
  * @typedef {{ userId: string, userPrompt?: any, priorPlan?: any, refinement?: any, modelTier?: any, locale?: any, userOrgId?: any, currentConfig?: any }} GeneratePlanArgs
  */
 /**
@@ -435,13 +446,10 @@ async function generatePlan({ userPrompt, priorPlan, refinement, modelTier, loca
     // An app the agent already has stays allowed even when this list does not
     // offer it (Nextcloud, browsing, ...): the PRESERVE rule returns it, and
     // dropping it here would switch it off on a refine about something else.
-    const currentAppIds = Array.isArray(currentConfig?.enabledIntegrations)
-        ? currentConfig.enabledIntegrations.filter((/** @type {unknown} */ id) => typeof id === 'string')
-        : [];
-    const normalized = normalizePlan(plan, [...availableIds, ...currentAppIds]);
+    const normalized = normalizePlan(plan, [...availableIds, ...currentIdsOf(currentConfig, 'enabledIntegrations')]);
     // The model sees no catalogue of knowledge bases, only the ids already
     // attached, so any other id is invented: keep only those (a removal stays).
-    const currentKbIds = new Set(Array.isArray(currentConfig?.knowledge_base_ids) ? currentConfig.knowledge_base_ids : []);
+    const currentKbIds = new Set(currentIdsOf(currentConfig, 'knowledge_base_ids'));
     normalized.knowledge_base_ids = normalized.knowledge_base_ids.filter((/** @type {string} */ id) => currentKbIds.has(id));
     // Every NEW skill gets a structured draft (bounded, see wizardSkills); a
     // draft that fails leaves the plain skill and never fails the plan.
