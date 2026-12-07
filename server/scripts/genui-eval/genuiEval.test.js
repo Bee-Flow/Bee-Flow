@@ -13,6 +13,7 @@ const assert = require('node:assert');
 const path = require('node:path');
 
 const FIXTURE = path.join(__dirname, 'fixture.replay.json');
+const CHAT_FIXTURE = path.join(__dirname, 'fixture.chat.replay.json');
 const load = (/** @type {string} */ name) => import(`./${name}.mts`);
 
 test('there are 24 distinct prompts, with text-only ones among them', async () => {
@@ -74,6 +75,70 @@ test('the summary and the Markdown table carry the percentages', async () => {
     const md = markdownReport(runs, ['a note']);
     assert.match(md, /\| fake-model \| json \| 7 \| 57\.1% \| 57\.1% \| 60% \| 40% \|/);
     assert.match(md, /a note/);
+});
+
+test('the chat format runs on the real prompt: the default system prompt, the shared card rules and the full tool set', async () => {
+    const { loadFormat, ALL_FORMATS } = await load('formats');
+    assert.ok(ALL_FORMATS.includes('chat'));
+    const loaded = await loadFormat('chat');
+    assert.ok(loaded.ok, loaded.reason);
+    const { setup } = loaded;
+    const { SURFACE_GUIDANCE } = require('../../core/conversation/surfaceGuidance.mts');
+    const { DEFAULT_SYSTEM_PROMPT } = require('../../usecases/ai/directChat/systemPrompt.js');
+    assert.ok(setup.system.includes(DEFAULT_SYSTEM_PROMPT.slice(0, 400)), 'the direct-chat prompt, not a stand-in');
+    assert.ok(setup.system.endsWith(SURFACE_GUIDANCE), 'with the block the chat appends');
+    const names = setup.tools.map((/** @type {{ function: { name: string } }} */ t) => t.function.name);
+    for (const name of ['ask_user', 'show_ui', 'show_chart', 'show_table', 'web_search', 'create_spreadsheet']) assert.ok(names.includes(name), name);
+    assert.ok(setup.uiTools.has('ask_user') && setup.uiTools.has('show_chart'));
+    assert.ok(!setup.uiTools.has('web_search') && !setup.uiTools.has('create_spreadsheet'), 'the other tools are not interfaces');
+});
+
+test('the chat prompts add implicit requests and hard negatives; a question that blocks goes through ask_user', async () => {
+    const { PROMPTS, CHAT_PROMPTS, promptsFor, expectedTools } = await load('prompts');
+    assert.equal(promptsFor('json').length, 24, 'the other formats keep their 24');
+    const chat = promptsFor('chat');
+    assert.equal(chat.length, PROMPTS.length + CHAT_PROMPTS.length);
+    assert.equal(new Set(chat.map((/** @type {{id: string}} */ p) => p.id)).size, chat.length);
+    const positives = CHAT_PROMPTS.filter((/** @type {{expect: string}} */ p) => p.expect === 'ui');
+    const negatives = CHAT_PROMPTS.filter((/** @type {{expect: string}} */ p) => p.expect === 'text');
+    assert.ok(positives.length >= 6 && negatives.length >= 10, `${positives.length} positives, ${negatives.length} negatives`);
+    for (const p of positives) {
+        assert.doesNotMatch(p.text, /\b(chart|table|card|grafiek|tabel|kaart|timeline|tijdlijn|dashboard)\b/i, `${p.id} does not name the form`);
+        assert.ok(p.widgets.length > 0, p.id);
+    }
+    for (const id of ['form-en', 'form-nl']) {
+        const form = PROMPTS.find((/** @type {{id: string}} */ p) => p.id === id);
+        assert.deepEqual(expectedTools(form, 'chat'), ['ask_user']);
+        assert.ok(!expectedTools(form, 'widgets').includes('show_record'), 'a record card is not a form');
+    }
+});
+
+test('replay of the chat format scores the decision: a card unasked, a form that blocks, text that stays text', async () => {
+    const { replayFile } = await load('run');
+    const { runs, notes } = await replayFile(CHAT_FIXTURE);
+    assert.deepEqual(notes, []);
+    const byId = Object.fromEntries(runs.map((/** @type {any} */ r) => [r.promptId, r]));
+    const of = (/** @type {string} */ id) => { const s = byId[id].score; return [s.calledUi, s.tool, s.decisionOk, s.rightTool, s.valid]; };
+
+    assert.deepEqual(of('revenue-quarters-en'), [true, 'show_chart', true, true, true], 'an implicit chart');
+    assert.deepEqual(of('book-dinner-en'), [true, 'ask_user', true, true, true], 'a blocking question');
+    assert.deepEqual(of('form-en'), [true, 'ask_user', true, true, true]);
+    assert.deepEqual(of('neg-summarise-en'), [false, null, true, true, null]);
+    assert.deepEqual(of('neg-email-nl'), [false, null, true, true, null]);
+    assert.deepEqual(of('neg-two-numbers-en'), [false, null, true, true, null]);
+    assert.deepEqual(of('neg-copy-list-en'), [true, 'show_list', false, false, true], 'a card for a list to paste is the wrong decision');
+    assert.deepEqual(of('neg-file-en'), [false, 'create_spreadsheet', true, true, null], 'a file through its own tool is not a card');
+    assert.equal(byId['neg-file-en'].turns.length, 2, 'the run goes on after a tool that is not an interface');
+    assert.deepEqual(of('customer-lookup-nl'), [true, 'show_table', true, false, true], 'the right decision with the wrong widget');
+});
+
+test('the visual format loads show_visual, and a module\'s other exports are left alone', async () => {
+    const { loadFormat } = await load('formats');
+    const loaded = await loadFormat('visual');
+    assert.ok(loaded.ok, loaded.reason);
+    assert.deepEqual([...loaded.setup.uiTools], ['show_visual']);
+    // An async export whose name ends in "Tools" used to be called without arguments: its rejection ended the run.
+    await new Promise((resolve) => setImmediate(resolve));
 });
 
 test('a spent budget stops the run before another call', async () => {

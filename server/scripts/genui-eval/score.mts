@@ -4,9 +4,11 @@
  */
 import type { Complete, Msg, ToolCall } from './providers.mts';
 import { errorText, type FormatSetup } from './formats.mts';
-import type { EvalPrompt } from './prompts.mts';
+import { expectedTools, type EvalPrompt } from './prompts.mts';
 
 export const MAX_REPAIRS = 2;
+/** Rounds a run may spend on tools that are not an interface (a search, a file) before it stops. */
+export const MAX_OTHER_ROUNDS = 3;
 
 export interface Turn { text: string, toolCalls: ToolCall[], tokensIn: number, tokensOut: number, latencyMs: number }
 export interface RunScore {
@@ -43,7 +45,7 @@ export interface Budget { maxTokens: number, maxCalls: number, tokens: number, c
 export const newBudget = (maxTokens: number, maxCalls: number): Budget => ({ maxTokens, maxCalls, tokens: 0, calls: 0 });
 
 function expectedTool(prompt: EvalPrompt, setup: FormatSetup, tool: string): boolean {
-    if (setup.id === 'widgets') return prompt.widgets.includes(tool);
+    if (setup.id === 'widgets' || setup.id === 'chat') return expectedTools(prompt, setup.id).includes(tool);
     return setup.uiTools.has(tool);
 }
 
@@ -62,6 +64,7 @@ export async function driveRun(
     const score = emptyScore();
     let failure: string | null = null;
     let attempts = 0;
+    let otherRounds = 0;
 
     try {
         for (;;) {
@@ -76,10 +79,18 @@ export async function driveRun(
             if (done.toolCalls.length === 0) break;
             messages.push({ role: 'assistant', text: done.text, toolCalls: done.toolCalls });
             let allOk = true;
+            let uiInRound = false;
             for (const call of done.toolCalls) {
                 const isUi = setup.uiTools.has(call.name);
+                // A tool of the chat that shows nothing (a search, a file): it answers with a fixed text and the run goes on.
+                const other = isUi ? undefined : setup.otherTools?.get(call.name);
                 if (!score.calledUi && isUi) { score.calledUi = true; score.tool = call.name; }
                 else if (!score.calledUi && score.tool === null) score.tool = call.name;
+                if (other !== undefined) {
+                    messages.push({ role: 'tool', id: call.id, name: call.name, content: other });
+                    continue;
+                }
+                uiInRound = uiInRound || isUi;
                 const result = isUi ? await setup.execute(call.name, call.args, ctx) : { ok: false, errors: [`Unknown tool "${call.name}".`] };
                 if (isUi && attempts === 0 && score.firstTryValid === null) score.firstTryValid = result.ok;
                 if (!result.ok) { allOk = false; errors.push(...result.errors.slice(0, 5)); }
@@ -87,6 +98,11 @@ export async function driveRun(
                     role: 'tool', id: call.id, name: call.name,
                     content: result.ok ? 'The interface is shown to the user. Do not repeat its content in text.' : errorText(result),
                 });
+            }
+            if (allOk && !uiInRound) {
+                otherRounds += 1;
+                if (otherRounds > MAX_OTHER_ROUNDS) break;
+                continue;
             }
             if (allOk) { score.valid = true; break; }
             attempts += 1;
