@@ -7210,7 +7210,7 @@
       "stepId": "s1"
      },
      "result": {
-      "error": "Pause after each step is enabled. Make one step change, then wait for the user to continue. Batch changes and run actions need a separate turn."
+      "error": "Nothing was removed: \"Change it right away\" cannot remove steps. Tell the user to switch to \"Show me before changing\" to have the removal staged for them to apply, or to \"Ask, plan, then build\" with a plan that names the step."
      }
     }
    },
@@ -7418,7 +7418,7 @@
           "stepId": "s1"
          },
          "result": {
-          "error": "Pause after each step is enabled. Make one step change, then wait for the user to continue. Batch changes and run actions need a separate turn."
+          "error": "Nothing was removed: \"Change it right away\" cannot remove steps. Tell the user to switch to \"Show me before changing\" to have the removal staged for them to apply, or to \"Ask, plan, then build\" with a plan that names the step."
          }
         }
        ]
@@ -7639,7 +7639,7 @@
      {
       "role": "tool",
       "tool_call_id": "call_1",
-      "content": "{\"error\":\"Pause after each step is enabled. Make one step change, then wait for the user to continue. Batch changes and run actions need a separate turn.\"}"
+      "content": "{\"error\":\"Nothing was removed: \\\"Change it right away\\\" cannot remove steps. Tell the user to switch to \\\"Show me before changing\\\" to have the removal staged for them to apply, or to \\\"Ask, plan, then build\\\" with a plan that names the step.\"}"
      }
     ]
    }
@@ -26462,7 +26462,7 @@
       "brief": "x"
      },
      "result": {
-      "error": "This tool is not permitted in build mode. Read, explain or propose a plan instead. Removing a step needs a human-approved proposal."
+      "error": "This tool is not permitted in build mode. Read or explain instead. Removing a step needs a human-approved proposal."
      }
     }
    },
@@ -26772,7 +26772,7 @@
           "brief": "x"
          },
          "result": {
-          "error": "This tool is not permitted in build mode. Read, explain or propose a plan instead. Removing a step needs a human-approved proposal."
+          "error": "This tool is not permitted in build mode. Read or explain instead. Removing a step needs a human-approved proposal."
          }
         }
        ]
@@ -27125,7 +27125,7 @@
      {
       "role": "tool",
       "tool_call_id": "call_1",
-      "content": "{\"error\":\"This tool is not permitted in build mode. Read, explain or propose a plan instead. Removing a step needs a human-approved proposal.\"}"
+      "content": "{\"error\":\"This tool is not permitted in build mode. Read or explain instead. Removing a step needs a human-approved proposal.\"}"
      }
     ],
     "sameTools": true
@@ -30975,7 +30975,7 @@
       "brief": "x"
      },
      "result": {
-      "error": "This tool is not permitted in approve mode. Read, explain or propose a plan instead. Removing a step needs a human-approved proposal."
+      "error": "This tool is not permitted in approve mode. Read or explain instead. Removing a step needs a human-approved proposal."
      }
     }
    },
@@ -31070,7 +31070,7 @@
           "brief": "x"
          },
          "result": {
-          "error": "This tool is not permitted in approve mode. Read, explain or propose a plan instead. Removing a step needs a human-approved proposal."
+          "error": "This tool is not permitted in approve mode. Read or explain instead. Removing a step needs a human-approved proposal."
          }
         }
        ]
@@ -31233,7 +31233,7 @@
      {
       "role": "tool",
       "tool_call_id": "call_0",
-      "content": "{\"error\":\"This tool is not permitted in approve mode. Read, explain or propose a plan instead. Removing a step needs a human-approved proposal.\"}"
+      "content": "{\"error\":\"This tool is not permitted in approve mode. Read or explain instead. Removing a step needs a human-approved proposal.\"}"
      }
     ],
     "sameTools": true
