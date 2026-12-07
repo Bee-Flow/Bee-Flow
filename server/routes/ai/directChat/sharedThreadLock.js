@@ -14,6 +14,25 @@
 const { emitThreadEvent } = require('./shared');
 const log = require('../../../telemetry/log');
 
+/**
+ * The display name of the colleague whose turn holds the thread, or null.
+ * @param {string | null} holderUserId
+ * @param {string | null | undefined} readerOrgId
+ * @returns {Promise<string | null>}
+ */
+async function holderNameOf(holderUserId, readerOrgId) {
+    if (!holderUserId) return null;
+    try {
+        const userStore = require('../../../stores/userStore');
+        const { describePeople } = require('../../../core/documents/documentPeople');
+        const people = await describePeople([holderUserId], readerOrgId || null, { getUser: (id) => userStore.getUser(id) });
+        return people[holderUserId]?.name || null;
+    } catch (err) {
+        log.warn('[DirectChat] turn holder name lookup failed:', /** @type {Error} */ (err).message);
+        return null;
+    }
+}
+
 /** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
 async function claimSharedThreadTurn(turn) {
     const { res, send, userId } = turn;
@@ -43,8 +62,12 @@ async function claimSharedThreadTurn(turn) {
             // reads as "the app is broken" rather than "someone else is
             // speaking".
             if (!claim.acquired) {
+                const holderUserId = /** @type {{ holder?: { holderUserId?: string } }} */ (claim).holder?.holderUserId || null;
                 send('turn_busy', {
-                    holderUserId: /** @type {{ holder?: { holderUserId?: string } }} */ (claim).holder?.holderUserId || null,
+                    holderUserId,
+                    // "Anna is asking Bee right now": a name only for a colleague in
+                    // the reader's own organisation (core/documents/documentPeople.js).
+                    holderName: await holderNameOf(holderUserId, turn.userOrgForTiers),
                     conversationId: turn.convId,
                 });
                 res.end();

@@ -157,6 +157,19 @@ export const contentHandlers: SseHandlerMap = {
         }
     },
 
+    // A shared project thread answers one question at a time: a colleague's turn holds it. The server ends the stream
+    // without `done`; this closes the answer as "busy" (an error the turn end keeps), not as an interrupted one.
+    turn_busy(ctx, data, ids) {
+        const { setMessages, tRef } = ctx;
+        const { activeIdRef, flusher } = ids;
+        flusher.flushNow();
+        const name = typeof data.holderName === 'string' && data.holderName.trim() ? data.holderName.trim() : null;
+        const content = name ? tRef.current('chat.turn_busy_named', { name }) : tRef.current('chat.turn_busy');
+        setMessages(prev => prev.map(m => (m.id === activeIdRef.current
+            ? { ...m, content, isStreaming: false, isError: true, errorCode: 'turn_busy' }
+            : m)));
+    },
+
     // An agent chat's title, sent after `done` on the same stream: the list `done` re-read still had the old name.
     title_generated(ctx, data) {
         if (typeof data.conversationId === 'string' && data.conversationId) ctx.onConversationCreated?.(data.conversationId);

@@ -75,6 +75,8 @@ export default {
     "chat.phase.streaming_start": "Thinking…",
     "chat.phase.tier_classify": "Selecting best model…",
     "chat.phase.tool_pre_check": "Checking tool plan…",
+    "chat.turn_busy": "Someone in this project is asking Bee right now. Send your message again when Bee has answered.",
+    "chat.turn_busy_named": "{name} is asking Bee right now. Send your message again when Bee has answered.",
     "chat.work_summary.document": "Document \"{title}\" was written to the editor.",
     "chat.work_summary.document_untitled": "The document was written to the editor.",
     "chat.work_summary.notebook": "Notebook \"{title}\" was created and saved.",

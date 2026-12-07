@@ -14,6 +14,8 @@
     "chat.composer.tools_web_search_note_org": "Zoektermen gaan naar het internet. Jouw organisatie heeft dit aangezet.",
     "chat.jump_latest": "Naar het laatste bericht",
     "chat.phase.privacy_scan_file": "Persoonsgegevens in {detail} beschermen…",
+    "chat.turn_busy": "Iemand in dit project stelt Bee nu een vraag. Stuur je bericht opnieuw zodra Bee heeft geantwoord.",
+    "chat.turn_busy_named": "{name} stelt Bee nu een vraag. Stuur je bericht opnieuw zodra Bee heeft geantwoord.",
     "chat.webpage_button": "Webpagina",
     "chat.webpage_close_hint": "De webpagina sluiten",
     "chat.webpage_open_hint": "Een webpagina openen",
