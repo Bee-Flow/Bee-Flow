@@ -55,6 +55,10 @@ const fx = {
     memoryStoreArgs: null,
     /** Every kbOrgIdsFor call (core/kb/askerContext): the one org answer the picker and the turn share. */
     orgCalls: [],
+    /** The order the context steps ran in, and when the KB search may answer. */
+    trace: [],
+    searchWaitsFor: null,
+    phases: [],
 };
 
 const noop = () => {};
@@ -70,7 +74,11 @@ const MOCKS = {
         getOrganization: async () => null,
     },
     '../../../core/integrations/integrationTools': { buildToolHint: async () => '' },
-    '../../../core/agentRuntime/phaseEvents': { emitPhase: noop, emitPhaseEnd: noop, withPhase: async (s, p, fn) => fn() },
+    '../../../core/agentRuntime/phaseEvents': {
+        emitPhase: (_send, stage) => fx.phases.push(`${stage}:start`),
+        emitPhaseEnd: (_send, stage) => fx.phases.push(`${stage}:end`),
+        withPhase: async (s, p, fn) => fn(),
+    },
     '../../../usecases/ai/directChat/systemPrompt': {
         DEFAULT_SYSTEM_PROMPT: 'You are a helpful assistant.',
         defaultSystemPrompt: ({ webpageBuilder } = {}) => `You are a helpful assistant.${webpageBuilder ? ' [WEBPAGE BUILDER]' : ' [NO WEBPAGE BUILDER]'}`,
@@ -83,6 +91,9 @@ const MOCKS = {
     '../../../core/agentRuntime/knowledgeSearch': {
         quickKBSearch: async (userId, kbIds, message) => {
             fx.searchCalls.push({ userId, kbIds: [...kbIds], message });
+            fx.trace.push('kb:start');
+            if (fx.searchWaitsFor) await fx.searchWaitsFor;
+            fx.trace.push('kb:end');
             return fx.chunks;
         },
     },
@@ -97,7 +108,7 @@ const MOCKS = {
         },
     },
     '../../../stores/memoryStore': {
-        findRelevantMemories: async (...a) => { fx.memoryStoreCalls++; fx.memoryStoreArgs = a; return [{ id: 'm1', type: 'fact', content: 'likes tea' }]; },
+        findRelevantMemories: async (...a) => { fx.trace.push('memory'); fx.memoryStoreCalls++; fx.memoryStoreArgs = a; return [{ id: 'm1', type: 'fact', content: 'likes tea' }]; },
         formatMemoriesForPrompt: () => '## Active Memory\n- likes tea',
     },
     '../../../core/memory/memoryPolicy': {
@@ -161,6 +172,9 @@ function reset() {
     fx.memoryPolicyCalls.length = 0;
     fx.memoryStoreCalls = 0;
     fx.orgCalls.length = 0;
+    fx.trace.length = 0;
+    fx.searchWaitsFor = null;
+    fx.phases.length = 0;
 }
 
 function runTurn(overrides = {}) {
@@ -595,4 +609,41 @@ test('the default prompt carries the web page builder rules only when create_web
     const tools = [{ type: 'function', function: { name: 'create_webpage' } }];
     const withTools = promptText(await runTurn({ directChatTools: tools }));
     assert.match(withTools, /\[WEBPAGE BUILDER\]/);
+});
+
+// ═══ Parallel context steps ══════════════════════════════════════
+
+test('memory recall runs while the KB search is still going, and the prompt bytes do not depend on who finished first', async () => {
+    reset();
+    fx.allowed = ['kb-ok'];
+    fx.chunks = [{ content: 'refunds within 30 days', title: 'Policy' }];
+    let release;
+    fx.searchWaitsFor = new Promise((r) => { release = r; });
+    const pending = runTurn({ requestedKbIds: ['kb-ok'] });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepStrictEqual([...fx.trace].sort(), ['kb:start', 'memory'], 'memory did not wait for the KB search to end');
+    release();
+    const slowKb = await pending;
+
+    reset();
+    fx.allowed = ['kb-ok'];
+    fx.chunks = [{ content: 'refunds within 30 days', title: 'Policy' }];
+    const fastKb = await runTurn({ requestedKbIds: ['kb-ok'] });
+    assert.strictEqual(promptText(slowKb), promptText(fastKb), 'same blocks, same order, same bytes: the prompt cache holds');
+});
+
+test('the KB search and memory recall are named steps on the activity line', async () => {
+    reset();
+    fx.allowed = ['kb-ok'];
+    await runTurn({ requestedKbIds: ['kb-ok'] });
+    for (const step of ['kb_search:start', 'kb_search:end', 'memory_lookup:start', 'memory_lookup:end']) {
+        assert.ok(fx.phases.includes(step), `${step} in ${fx.phases.join(', ')}`);
+    }
+});
+
+test('no knowledge base and no memory: neither step is announced', async () => {
+    reset();
+    fx.memoryPolicy = { read: false, write: false, reason: 'off' };
+    await runTurn({});
+    assert.ok(!fx.phases.some((p) => p.startsWith('kb_search') || p.startsWith('memory_lookup')), fx.phases.join(', '));
 });

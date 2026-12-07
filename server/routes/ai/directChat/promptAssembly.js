@@ -16,10 +16,11 @@ const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEve
 const { defaultSystemPrompt } = require('../../../usecases/ai/directChat/systemPrompt');
 const { formatLocalNow } = require('../../../core/llm/clock');
 const {
-    makeKbPassagesText, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
+    makeKbPassagesText, resolveProjectFor, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
     notebookContextFor, sidePanelContext, skillsContextFor, capabilityContextFor,
 } = require('./promptContext');
 const { resolveHistory, appendHistory } = require('./promptHistory');
+const { projectDescriptionContext } = require('../../../projects/projectDescriptionContext');
 
 /**
  * The stable head of the system prompt. the style layer is appended
@@ -140,23 +141,49 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     // The source cards of the injected passages: sent as `kb_sources` and kept for the assistant row.
     /** @type {any[]} */
     const kbSources = [];
-    const project = await projectContextFor({ req, userId, projectId, message, kbPassagesText, queryLog, queryLogs, send, kbSources });
+    /** @type {any[]} */
+    const projectSources = [];
+    /** @type {any[]} */
+    const attachedSources = [];
+
+    // The project is resolved first (one lookup): memory recall needs the
+    // VALIDATED id. Then every context step runs at once, and the prompt is
+    // joined afterwards in the fixed order below, so the bytes (and the
+    // provider's prompt cache) do not depend on which step finished first.
+    const resolvedProject = await resolveProjectFor(userId, projectId);
+    const validProjectId = resolvedProject?.projectId || null;
+    const descriptionContext = resolvedProject ? projectDescriptionContext(/** @type {{ description?: string }} */ (resolvedProject.project).description) : '';
+    const recallMemory = async () => {
+        const memory = await retrieveMemories({ req, send, userId, message, userOrgForTiers, validProjectId });
+        const t0 = Date.now();
+        // Who the user is (from the account) goes in front, then the memory block
+        // is tokenised or scrubbed (memoryProtection.js). A first message of a new
+        // chat has no conversation id yet: the block carries labels now and is
+        // swapped for reversible tokens once the id exists (applyMemorySwap).
+        try {
+            const prot = await protectMemoryContext({ memoryContext: descriptionContext + memory.memoryContext, userId, conversationId });
+            return { memory, ...prot };
+        } finally {
+            if (memory.memoryPolicy?.read) emitPhaseEnd(send, 'memory_lookup', Date.now() - t0);
+        }
+    };
+    const [project, attached, { memory, memoryContext, memorySwap }, houseStyleContext, sidePanelText, skillsContext, historyResult] = await Promise.all([
+        projectContextFor({ req, userId, projectId, message, kbPassagesText, queryLog, queryLogs, send, kbSources: projectSources, resolved: resolvedProject }),
+        attachedKbContext({ req, userId, message, requestedKbIds, orgIdsForTiers, kbPassagesText, queryLog, queryLogs, send, kbSources: attachedSources }),
+        recallMemory(),
+        houseStyleContextFor(userOrgForTiers),
+        sidePanelContext({ sidePanelWebpage, sidePanelDocument, userId }),
+        skillsContextFor({ activeSkillIds, userOrgForTiers, userId, conversationId, directChatTools }),
+        resolveHistory({ req, userId, conversationId, history }),
+    ]);
+    const { addCitations } = require('../../../core/kb/citation');
+    addCitations(kbSources, projectSources);
+    addCitations(kbSources, attachedSources);
     volatileContext += project.volatile;
-    const attached = await attachedKbContext({ req, userId, message, requestedKbIds, orgIdsForTiers, kbPassagesText, queryLog, queryLogs, send, kbSources });
     volatileContext += attached.volatile;
-
-    const memory = await retrieveMemories({ req, send, userId, message, userOrgForTiers, validProjectId: project.validProjectId });
-    // Who the user is (from the account) goes in front, then the memory block
-    // is tokenised or scrubbed (memoryProtection.js). A first message of a new
-    // chat has no conversation id yet: the block carries labels now and is
-    // swapped for reversible tokens once the id exists (applyMemorySwap).
-    const { memoryContext, memorySwap } = await protectMemoryContext({ memoryContext: project.descriptionContext + memory.memoryContext, userId, conversationId });
-
-    const houseStyleContext = await houseStyleContextFor(userOrgForTiers);
     const notebook = notebookContextFor({ canUseNotebooks, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection });
     volatileContext += notebook.volatile;
-    volatileContext += await sidePanelContext({ sidePanelWebpage, sidePanelDocument, userId });
-    const skillsContext = await skillsContextFor({ activeSkillIds, userOrgForTiers, userId, conversationId, directChatTools });
+    volatileContext += sidePanelText;
 
     // Local time with explicit UTC offset, at MINUTE resolution (see
     // core/llm/clock.js for why seconds were the enemy of every prompt cache
@@ -175,7 +202,7 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     const imageToolOffered = directChatTools.some(t => t.function?.name === 'generate_image');
     volatileMessage.content += planExecutionNote(webpagePlanExecution) + imageRequestNote(createImage === true && !imageToolOffered ? null : createImage);
 
-    const { resolvedHistory, clientHistoryProvided, leftOutRows } = await resolveHistory({ req, userId, conversationId, history });
+    const { resolvedHistory, clientHistoryProvided, leftOutRows } = historyResult;
     await appendHistory(messages, resolvedHistory, userId, { filesOnDemand });
     return {
         messages, volatileMessage, resolvedHistory, clientHistoryProvided, leftOutRows, validProjectId: project.validProjectId,
