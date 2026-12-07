@@ -65,16 +65,17 @@ function getCacheDiscount(model) {
  * Anthropic charges a premium on cache writes; the premium depends on the TTL
  * the request asked for (5-min default vs 1-hour extended).
  *
- * OpenAI DID bill cache writes at the uncached rate up to GPT-5.5, and from
- * GPT-5.6 on charges 1.25x for them. We cannot bill that difference: unlike
- * Anthropic, OpenAI reports no cache-write token count in `usage`, so
- * cache_creation_tokens is always 0 on that path and there is nothing to
- * multiply. Estimating the write volume would put an invented number on an
- * invoice, which is worse than a known-missing one — so this stays at 1 until
- * OpenAI exposes the count. Gemini genuinely does not bill writes separately.
+ * OpenAI (and Azure) bill writes from GPT-5.6 on: 1.25x input for the default
+ * 30-minute TTL, 2.5x for the 12-hour one; earlier models have no write charge.
+ * The usage reports them (`cache_write_tokens` with a 30m/12h split), and the
+ * normaliser puts 30m in the short slot ('5m') and 12h in the long one ('1h'),
+ * so the TTL argument means "short" or "long" here. The generation boundary is
+ * the catalog's: the models that take `prompt_cache_options`. An Azure
+ * deployment resolves to its model first. Gemini does not bill writes
+ * separately.
  *
  * @param {string} model
- * @param {string|null} ttl  — '5m' (or null/falsy default) → 1.25×; '1h' → 2×
+ * @param {string|null} ttl  — '5m' (or null/falsy default) → short TTL; '1h' → long TTL
  */
 function getCacheWriteMultiplier(model, ttl) {
     if (!model) return 1;
@@ -82,6 +83,11 @@ function getCacheWriteMultiplier(model, ttl) {
     if (/claude/.test(m)) {
         const { cacheWriteMultiplier } = require('../providers/claudeModels');
         return cacheWriteMultiplier(ttl);  // 5-min is the default
+    }
+    if (/gpt|o\d/.test(m)) {
+        const { describeOpenAIModel, CACHE_TTL_OPTIONS } = require('../providers/openaiModels');
+        if (describeOpenAIModel(m).cacheTtlParam !== CACHE_TTL_OPTIONS) return 1;
+        return ttl === '1h' ? 2.5 : 1.25;
     }
     return 1;
 }
