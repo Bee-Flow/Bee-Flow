@@ -26,11 +26,12 @@ const ASK_RULE = (nextStep: string): string => [
 ].join(' ');
 
 const DATA_RULE = (showUi: boolean): string => [
-    'The answer itself is data the user will scan, compare or act on (four or more rows with the same fields, two to four options to choose from, numbers over time or parts of a whole, a few key figures, one person, company or product with several facts, a schedule, pictures, the weather for a place (show_forecast), also when asked quickly):',
+    'The answer is data the user will scan, compare or act on (four or more rows with the same fields, two to four options to choose from, numbers over time or parts of a whole, a few key figures, one person, company, product or place with several facts, a schedule, pictures, a weather forecast):',
     `the show_* tool that fits, ${showUi ? 'show_ui only when none fits, ' : ''}plus one or two sentences with the conclusion.`,
+    'This holds however short or quick the question.',
 ].join(' ');
 
-const TEXT_RULE = 'Everything else is text: explanations, advice, summaries, drafts, letters, code, a single fact (not the weather), anything of a few lines, anything the user will copy. A small table that supports a longer text stays a markdown table.';
+const TEXT_RULE = 'Everything else is text: explanations, advice, summaries, drafts, letters, code, one fact no card is made for (a date, a yes or no, one number), anything the user will copy. A small table that supports a longer text stays a markdown table.';
 
 const CARD_RULES = 'A card shows only data from a tool result, a file or the user\'s message, never figures from memory. Do not repeat a card in text; sources go in the card, and those that do not fit stay as links in the text. Never write the JSON or Express of an interface in your answer: when a show_* call fails, fix it once, else answer in text.';
 

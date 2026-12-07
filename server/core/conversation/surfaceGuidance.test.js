@@ -41,9 +41,11 @@ test('a card shows only data that was given, and the sources that do not fit sta
     assert.match(SURFACE_GUIDANCE, /Never write the JSON or Express of an interface in your answer/);
 });
 
-test('the weather for a place is a card, however short or quick the question', () => {
-    assert.match(SURFACE_GUIDANCE, /the weather for a place \(show_forecast\), also when asked quickly/);
-    assert.match(SURFACE_GUIDANCE, /a single fact \(not the weather\)/);
+test('an answer that is data is a card however short or quick the question; only a fact no card is made for is text', () => {
+    assert.match(SURFACE_GUIDANCE, /however short or quick the question/);
+    assert.match(SURFACE_GUIDANCE, /a weather forecast/);
+    assert.match(SURFACE_GUIDANCE, /one fact no card is made for/);
+    assert.doesNotMatch(SURFACE_GUIDANCE, /anything of a few lines/, 'a short answer is not text by its length alone');
 });
 
 test('one chart route per chart type', () => {
@@ -69,7 +71,7 @@ test('surface tools without ask_user: the rules for cards, and no ask_user in th
     const block = surfaceGuidanceFor([SHOW_UI_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed));
     assert.ok(block.startsWith('\n\n## Cards, charts and forms\n'));
     assert.doesNotMatch(block, /ask_user/);
-    assert.match(block, /\n1\. The answer itself is data/);
+    assert.match(block, /\n1\. The answer is data/);
     assert.match(block, /\n2\. Everything else is text/);
 });
 
