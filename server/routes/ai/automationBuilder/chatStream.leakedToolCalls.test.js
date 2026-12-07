@@ -154,23 +154,24 @@ test('an empty round is nudged once and then reported — never a silent done', 
     assert.deepStrictEqual(run.last('error'), { error: EMPTY_TURN_SENTENCE, transient: false });
 });
 
-test('the truncation ladder goes first: a cut-off round is retried, not nudged', async () => {
+test('the truncation ladder goes first: a cut-off round is re-run with more room, then retried, not nudged', async () => {
     const run = await h.run({
         body: { automationId: 'auto_1' },
         draft: DRAFT,
         rounds: [
             { text: 'Ik denk nog na', finishReason: 'length' },
+            { text: 'Ik denk nog langer na', finishReason: 'length' },
             { text: 'Ik denk nog steeds na', finishReason: 'length' },
-            { text: 'een derde ronde zou er niet moeten zijn' },
+            { text: 'een vierde ronde zou er niet moeten zijn' },
         ],
     });
-    assert.strictEqual(run.rounds.length, 2);
-    const retry = run.roundMessages(1).at(-1);
+    assert.strictEqual(run.rounds.length, 3);
+    const retry = run.roundMessages(2).at(-1);
     assert.match(retry.content, /tool call/i, 'the truncation note asks for the call directly');
     assert.deepStrictEqual(run.last('error'), {
         error: 'The model ran out of room while reasoning and never got to building. Switch the builder to a tier with thinking off, or shorten the request.',
         transient: false,
-    }, 'and the second cut-off round says that, not the empty-reply sentence');
+    }, 'and the last cut-off round says that, not the empty-reply sentence');
 });
 
 // ── The same two promises, in the app builder ───────────────────────

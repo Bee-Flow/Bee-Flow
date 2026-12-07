@@ -16,7 +16,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { modelMaxOutput, resolveMaxOutputTokens, outputBudget, raisedOutputBudget, MODEL_MAX_OUTPUT } = require('./outputBudget.mts');
+const { modelMaxOutput, resolveMaxOutputTokens, outputBudget, raisedOutputBudget, MODEL_MAX_OUTPUT, builderRoundBudget, raiseAfterTruncation } = require('./outputBudget.mts');
 
 test('modelMaxOutput reads the provider catalogs', () => {
     assert.strictEqual(modelMaxOutput('claude-haiku-4-5'), 64_000);
@@ -67,4 +67,21 @@ test('raisedOutputBudget doubles up to the ceiling', () => {
     assert.strictEqual(raisedOutputBudget('claude-haiku-4-5', 8192), 16384);
     assert.strictEqual(raisedOutputBudget('claude-haiku-4-5', 40_000), 64_000);
     assert.strictEqual(raisedOutputBudget('claude-haiku-4-5', 64_000), 64_000);
+});
+
+test('a builder round starts at the tier cap, at least 8192, and a local runtime at 8192', () => {
+    assert.strictEqual(builderRoundBudget('claude-sonnet-5', 32768), 32768);
+    assert.strictEqual(builderRoundBudget('claude-sonnet-5', 4096), 8192);
+    assert.strictEqual(builderRoundBudget('claude-sonnet-5', undefined), 8192);
+    assert.strictEqual(builderRoundBudget('claude-sonnet-5', 0), 128_000, '0 is the model maximum');
+    assert.strictEqual(builderRoundBudget('qwen3:8b', 32768, { local: true }), 8192);
+});
+
+test('a cut-off builder round raises the cap once, within the model ceiling', () => {
+    const state = { roundMaxTokens: 8192, truncationRaises: 0 };
+    assert.strictEqual(raiseAfterTruncation(state, 'claude-haiku-4-5'), true);
+    assert.strictEqual(state.roundMaxTokens, 16384);
+    assert.strictEqual(raiseAfterTruncation(state, 'claude-haiku-4-5'), false, 'one raise per turn');
+    const full = { roundMaxTokens: 64_000, truncationRaises: 0 };
+    assert.strictEqual(raiseAfterTruncation(full, 'claude-haiku-4-5'), false, 'no room above the ceiling');
 });

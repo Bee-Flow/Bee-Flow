@@ -131,6 +131,45 @@ export function outputBudget(modelId: string | null | undefined, requested: unkn
 }
 
 /**
+ * The least a builder round (App Studio, Automations, CMS) asks for: a round
+ * carries whole tool calls (a screen, a set of steps), and below this their
+ * JSON arguments were cut off.
+ */
+export const BUILDER_ROUND_MIN_TOKENS = 8192;
+
+/**
+ * A builder round's first cap: the builder tier's cap, at least
+ * BUILDER_ROUND_MIN_TOKENS, within the model's ceiling. A self-hosted runtime
+ * starts at the minimum: its prompt and its output share one context window,
+ * and a builder prompt is large. A cut-off round raises it (raiseAfterTruncation).
+ */
+export function builderRoundBudget(modelId: string | null | undefined, tierMaxTokens: unknown, { local = false }: { local?: boolean } = {}): number {
+    if (local) return resolveMaxOutputTokens(modelId, BUILDER_ROUND_MIN_TOKENS);
+    const asked = positive(tierMaxTokens) ?? (tierMaxTokens === MODEL_MAX_OUTPUT ? MODEL_MAX_OUTPUT : BUILDER_ROUND_MIN_TOKENS);
+    return outputBudget(modelId, asked, { floor: BUILDER_ROUND_MIN_TOKENS });
+}
+
+/** How often one builder turn re-runs a cut-off round with a raised cap before it falls back to the "answer directly" note. */
+export const BUILDER_TRUNCATION_RAISES = 1;
+
+/** A builder loop's cap state: the cap its rounds send and the raises spent. */
+export interface RoundCapState { roundMaxTokens: number; truncationRaises: number }
+
+/**
+ * After a round stopped at its cap: raise the cap for the re-run when there is
+ * room and a raise left. True when it did; the caller then re-runs the round
+ * as it was (no note), since the model only needed more room.
+ */
+export function raiseAfterTruncation(state: RoundCapState, modelId: string | null | undefined): boolean {
+    if (state.truncationRaises >= BUILDER_TRUNCATION_RAISES) return false;
+    const next = raisedOutputBudget(modelId, state.roundMaxTokens);
+    if (next <= state.roundMaxTokens) return false;
+    state.roundMaxTokens = next;
+    state.truncationRaises += 1;
+    return true;
+}
+
+/**
  * The next cap after a reply was cut off at `current`: twice as much, within
  * the model's ceiling. Equal to `current` when there is no more room.
  */

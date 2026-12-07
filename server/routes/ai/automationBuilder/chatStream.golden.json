@@ -3753,6 +3753,23 @@
     }
    },
    {
+    "event": "round_start",
+    "data": {
+     "iter": 2,
+     "modelId": "claude-sonnet-4-5",
+     "promptChars": "<n>",
+     "effort": "medium",
+     "local": false,
+     "providerType": "claude"
+    }
+   },
+   {
+    "event": "message",
+    "data": {
+     "content": "denk…"
+    }
+   },
+   {
     "event": "error",
     "data": {
      "error": "The model ran out of room while reasoning and never got to building. Switch the builder to a tier with thinking off, or shorten the request.",
@@ -3776,7 +3793,7 @@
     "data": {
      "automationId": "a1",
      "finalized": false,
-     "iterations": 1,
+     "iterations": 2,
      "usage": {
       "prompt": 0,
       "completion": 0,
@@ -3972,6 +3989,99 @@
      "tool",
      "assistant",
      "system",
+     "user"
+    ],
+    "tools": [
+     "builder_propose_trigger",
+     "builder_add_action",
+     "builder_add_ai_step",
+     "builder_add_condition",
+     "builder_add_loop",
+     "builder_add_code_step",
+     "builder_add_notification",
+     "builder_add_http_request",
+     "builder_add_generate_document",
+     "builder_add_fill_document",
+     "builder_add_slide",
+     "builder_add_presentation",
+     "builder_add_data_extraction",
+     "builder_add_set",
+     "builder_add_note",
+     "builder_create_layer",
+     "builder_inline_layer",
+     "builder_set_layer_contract",
+     "builder_generate_layer",
+     "builder_generate_layers",
+     "builder_set_plan",
+     "builder_add_call_layer",
+     "builder_add_datetime",
+     "builder_add_wait",
+     "builder_add_approval",
+     "builder_add_form_page",
+     "builder_add_stop_error",
+     "builder_add_switch",
+     "builder_add_array_op",
+     "builder_add_datatable",
+     "builder_create_datatable",
+     "builder_add_knowledge_write",
+     "builder_wire_error_branch",
+     "builder_add_trigger",
+     "builder_update_trigger",
+     "builder_remove_step",
+     "builder_update_step",
+     "builder_update_steps",
+     "builder_add_steps",
+     "builder_replace_step",
+     "builder_set_metadata",
+     "builder_inspect_tool",
+     "builder_summarise",
+     "builder_request_dry_run",
+     "builder_finalize",
+     "builder_search_documents",
+     "builder_read_document"
+    ],
+    "toolChoice": "auto",
+    "maxTokens": 16384,
+    "temperature": 0.2,
+    "reasoningEffort": "medium",
+    "reasoningSummary": "auto",
+    "promptCacheKey": "bs_<id>",
+    "tail": [
+     {
+      "role": "tool",
+      "tool_call_id": "ex_b10",
+      "content": "{\"automation\":{\"id\":\"auto_1\",\"title\":\"Weekday invoice digest\"},\"ok\":true}"
+     },
+     {
+      "role": "assistant",
+      "content": "Done — \"Weekday invoice digest\" is saved and ready to activate."
+     },
+     {
+      "role": "user",
+      "content": "Bouw een automation"
+     }
+    ]
+   },
+   {
+    "roles": [
+     "system",
+     "user",
+     "assistant",
+     "tool",
+     "tool",
+     "tool",
+     "tool",
+     "assistant",
+     "tool",
+     "assistant",
+     "tool",
+     "tool",
+     "tool",
+     "assistant",
+     "tool",
+     "tool",
+     "assistant",
+     "system",
      "user",
      "assistant",
      "user"
@@ -4026,7 +4136,7 @@
      "builder_read_document"
     ],
     "toolChoice": "auto",
-    "maxTokens": 8192,
+    "maxTokens": 16384,
     "temperature": 0.2,
     "reasoningEffort": "medium",
     "reasoningSummary": "auto",
@@ -8565,20 +8675,20 @@
    {
     "event": "thinking_start",
     "data": {
-     "partId": "s38-t0"
+     "partId": "s39-t0"
     }
    },
    {
     "event": "thinking",
     "data": {
-     "partId": "s38-t0",
+     "partId": "s39-t0",
      "text": "Even denken"
     }
    },
    {
     "event": "thinking_stop",
     "data": {
-     "partId": "s38-t0"
+     "partId": "s39-t0"
     }
    },
    {

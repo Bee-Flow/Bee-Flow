@@ -202,6 +202,7 @@ async function resolveAiStepTier(step, ctx) {
 /** Output tokens for a step on `tier`: its stored cap, else the tier's default, held to the model's ceiling. */
 function aiStepMaxOutputTokens(tier, resolvedTier, modelId) {
     const { resolveMaxOutputTokens } = require('../llm/outputBudget.mts');
+    /** @type {Record<string, { maxTokens?: number } | undefined>} */
     const defaults = require('../llm/modelResolver').TIER_DEFAULTS || {};
     const stored = Number.isFinite(tier.maxTokens) && tier.maxTokens >= 0 ? tier.maxTokens : null;
     const fallback = defaults[resolvedTier]?.maxTokens ?? defaults.fast?.maxTokens ?? AI_STEP_DEFAULT_MAX_TOKENS;

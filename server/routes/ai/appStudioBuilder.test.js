@@ -1493,15 +1493,21 @@ test('reasoning effort is resolved ONCE per turn from the tier — "none" stays 
     }
 });
 
-test('a round cut off at max_tokens without a tool call is retried once, then ends with code:model_truncated', async () => {
+test('a round cut off at max_tokens without a tool call re-runs with a doubled cap, then once with a note, then ends with code:model_truncated', async () => {
     state.adapterCalls = [];
     state.script = [
         async (messages, options, onEvent) => { onEvent('text', { text: 'Let me think about' }); onEvent('done', { finish_reason: 'length' }); },
         async (messages, options, onEvent) => {
-            // The retry carries the cut-off reply and a plain instruction.
+            // The first re-run is the same conversation with more room, no note.
+            assert.notStrictEqual(messages.at(-1).role, 'assistant');
+            assert.ok(!String(messages.at(-1).content).includes('hit the length limit'));
+            onEvent('text', { text: 'Let me think about it longer' }); onEvent('done', { finish_reason: 'length' });
+        },
+        async (messages, options, onEvent) => {
+            // The next retry carries the cut-off reply and a plain instruction.
             const tail = messages.slice(-2);
             assert.strictEqual(tail[0].role, 'assistant');
-            assert.strictEqual(tail[0].content, 'Let me think about');
+            assert.strictEqual(tail[0].content, 'Let me think about it longer');
             assert.strictEqual(tail[1].role, 'user');
             assert.ok(tail[1].content.startsWith(VALIDATION_NOTE_PREFIX));
             assert.match(tail[1].content, /hit the length limit before it contained a tool call/);
@@ -1510,16 +1516,17 @@ test('a round cut off at max_tokens without a tool call is retried once, then en
     ];
     const res = await api('POST', '/stream', { user: 'u-hyg3', body: { message: 'Build', modelTier: 'fast' } });
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(state.adapterCalls.length, 2, 'exactly one retry');
+    assert.strictEqual(state.adapterCalls.length, 3, 'one raised re-run and one note retry');
+    assert.strictEqual(state.adapterCalls[1].options.maxTokens, state.adapterCalls[0].options.maxTokens * 2, 'the re-run doubles the cap');
     const events = parseSSE(res.text);
     const err = eventsOf(events, 'error')[0];
-    assert.ok(err, 'the second cut-off is reported, not a silent done');
+    assert.ok(err, 'the last cut-off is reported, not a silent done');
     assert.strictEqual(err.data.code, 'model_truncated');
     assert.match(err.data.message, /thinking off/);
     assert.ok(eventsOf(events, 'done').length === 1, 'the turn still closes');
 });
 
-test('a cut-off round followed by a real tool call builds on (the retry worked)', async () => {
+test('a cut-off round followed by a real tool call builds on (the raised re-run worked)', async () => {
     state.adapterCalls = [];
     state.script = [
         async (messages, options, onEvent) => { onEvent('done', { finish_reason: 'max_tokens' }); },
@@ -1533,10 +1540,9 @@ test('a cut-off round followed by a real tool call builds on (the retry worked)'
     const events = parseSSE(res.text);
     assert.deepStrictEqual(eventsOf(events, 'error'), []);
     assert.ok(eventsOf(events, 'tool_call').some((e) => e.data.name === 'app_set_meta' && e.data.ok));
-    // An empty cut-off reply is never replayed as an empty assistant message.
-    const retryAssistant = state.adapterCalls[1].messages.slice(-2)[0];
-    assert.strictEqual(retryAssistant.role, 'assistant');
-    assert.ok(retryAssistant.content.length > 0);
+    // The empty cut-off reply is not replayed: the re-run is the same conversation.
+    assert.strictEqual(state.adapterCalls[1].messages.length, state.adapterCalls[0].messages.length);
+    assert.ok(state.adapterCalls[1].options.maxTokens > state.adapterCalls[0].options.maxTokens);
 });
 
 test('a permanent 4xx from the provider is code:model_rejected with the provider\'s own words', async () => {
