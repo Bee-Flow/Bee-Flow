@@ -187,9 +187,11 @@ describe('streaming keeps the rendered blocks mounted', () => {
             const before = container.querySelector('.code-surface');
             expect(before).not.toBeNull();
             rerender(<MarkdownRenderer content={answer(35)} isLoading />);
+            // Only the markdown throttle (150 ms) stands between a chunk and the
+            // screen: the new lines show, coloured, with no highlight delay.
             await act(() => vi.advanceTimersByTimeAsync(200));
-            await act(() => vi.advanceTimersByTimeAsync(400));
             expect(container.querySelector('pre')!.textContent).toContain('const v34 = 34;');
+            expect(container.querySelector('pre .hljs-keyword')).not.toBeNull();
             expect(container.querySelector('.code-surface')).toBe(before);
         } finally {
             vi.useRealTimers();

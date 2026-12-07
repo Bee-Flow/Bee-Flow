@@ -1,9 +1,9 @@
-import { useState, useRef, useEffect, useLayoutEffect, useContext, useId } from 'react';
+import { useState, useRef, useLayoutEffect, useContext, useId } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
-import hljs from 'highlight.js/lib/core';
 import { LANG_LABELS } from './markdownRules';
 import { StreamingContext } from './CodeRenderer';
 import { codeFold, codeLineCount, type CodeFoldState } from './codeFold';
+import { useStreamingHighlight } from './codeHighlight';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
@@ -100,40 +100,6 @@ function regionLabel(t: Translate, displayLang: string, lineCount: number): stri
         : t('chat.code.region_label', '{language} code, {count} lines', { language: displayLang, count: lineCount });
 }
 
-function useHighlightedHtml(codeText: string, language: string): string | null {
-    // Use a local state for highlighting to allow debouncing during streaming
-    const [highlightedHtml, setHighlightedHtml] = useState<string | null>(null);
-    const lastHighlightText = useRef<string>('');
-
-    useEffect(() => {
-        // Skip highlighting if text hasn't changed
-        if (codeText === lastHighlightText.current) return;
-
-        // If it's a very short snippet or we are in a high-frequency update state,
-        // we might want to delay the expensive highlighting.
-        const debounceMs = codeText.length > 1000 ? 300 : 150;
-
-        const timer = setTimeout(() => {
-            try {
-                let html = '';
-                if (language && hljs.getLanguage(language)) {
-                    html = hljs.highlight(codeText, { language }).value;
-                } else {
-                    html = hljs.highlightAuto(codeText).value;
-                }
-                setHighlightedHtml(html);
-                lastHighlightText.current = codeText;
-            } catch (err) {
-                console.error('Highlight error:', err);
-                setHighlightedHtml(null);
-            }
-        }, debounceMs);
-
-        return () => clearTimeout(timer);
-    }, [codeText, language]);
-    return highlightedHtml;
-}
-
 /**
  * A fenced code block: the language, Copy, and a fold decided from the line
  * count (codeFold.ts). While the answer streams, a long block is a fixed window
@@ -159,7 +125,7 @@ export const CollapsibleCodeBlock = ({ className, children, ...props }: import('
     const fold = codeFold({ lines: lineCount, live, userExpanded });
     const windowed = fold === 'streaming-tail' || fold === 'folded';
     const { preRef, onScroll } = useCodeWindow(fold, codeText);
-    const highlightedHtml = useHighlightedHtml(codeText, language);
+    const html = useStreamingHighlight(codeText, language, live);
 
     const toggle = () => {
         // Folding a long block back up would leave the reader far below it.
@@ -196,11 +162,8 @@ export const CollapsibleCodeBlock = ({ className, children, ...props }: import('
                     aria-label={regionLabel(t, displayLang, lineCount)}
                     onScroll={onScroll}
                 >
-                    {highlightedHtml ? (
-                        <code className={className} dangerouslySetInnerHTML={{ __html: highlightedHtml }} />
-                    ) : (
-                        <code className={className} {...props}>{children}</code>
-                    )}
+                    {/* One <code> node from the first chunk to the last: only its contents change. */}
+                    <code className={className} {...props} dangerouslySetInnerHTML={{ __html: html }} />
                 </pre>
                 {fold === 'folded' && <div className="code-surface-fade" />}
             </div>

@@ -5,8 +5,10 @@
  * from the stylesheet the web imports.
  */
 
+import hljs from 'highlight.js/lib/core';
 import fs from 'node:fs';
 import path from 'node:path';
+
 
 import { webSourceText } from '@/shared/testing/webModule';
 
@@ -15,16 +17,37 @@ import { htmlToRuns, scopeKey } from './hljsHtml';
 import { GRAMMAR_OF, isCompactSnippet, languageLabel } from './languages';
 import { highlightDelay, highlightRuns } from './useHighlight';
 
-const WEB = webSourceText('components/renderers/MarkdownRenderer.tsx') + webSourceText('components/renderers/CollapsibleCodeBlock.tsx');
+const WEB = ['MarkdownRenderer.tsx', 'CollapsibleCodeBlock.tsx', 'codeHighlight.ts'].map((f) => webSourceText(`components/renderers/${f}`)).join('\n');
 const MOBILE = path.resolve(__dirname, '../../../../..');
 const WEB_CSS = fs.readFileSync(path.join(MOBILE, '../agent-hub/src/app.css'), 'utf8');
 const GITHUB_DARK_CSS = fs.readFileSync(path.join(MOBILE, 'node_modules/highlight.js/styles/github-dark.css'), 'utf8');
 
+/** The aliases a highlight.js grammar declares itself (`python` → py, gyp, ipython). */
+function declaredAliases(grammar: string): string[] {
+    highlightRuns('x', grammar); // loads the engine, which registers the grammars
+    return hljs.getLanguage(grammar)?.aliases ?? [];
+}
+
 describe('lockstep with the web', () => {
-    it('registers every language the web registers, under the same grammar', () => {
+    it('registers the web’s grammars, each once, and knows every name the web knows', () => {
         const imports = new Map([...WEB.matchAll(/^import (\w+) from 'highlight\.js\/lib\/languages\/(\w+)';$/gm)].map((m) => [m[1], m[2]]));
         const registered = [...WEB.matchAll(/hljs\.registerLanguage\('([\w-]+)', (\w+)\)/g)].map((m) => [m[1], imports.get(m[2] as string)]);
-        expect(Object.entries(GRAMMAR_OF)).toEqual(registered);
+        // The web registers each grammar once, under its own name.
+        expect(registered.every(([name, grammar]) => name === grammar)).toBe(true);
+        const grammars = registered.map(([name]) => name as string);
+        expect([...new Set(Object.values(GRAMMAR_OF))].sort()).toEqual([...grammars].sort());
+        // The aliases the web adds on top of the grammars' own.
+        const added = new Map(
+            [...WEB.matchAll(/hljs\.registerAliases\(\[([^\]]*)\], \{ languageName: '(\w+)' \}\)/g)]
+                .flatMap((m) => [...(m[1] as string).matchAll(/'([\w-]+)'/g)].map((a) => [a[1] as string, m[2] as string])),
+        );
+        expect(added.size).toBeGreaterThan(0);
+        for (const [alias, grammar] of added) expect({ alias, grammar: GRAMMAR_OF[alias] }).toEqual({ alias, grammar });
+        // Every name here is one the web resolves to the same grammar.
+        for (const [name, grammar] of Object.entries(GRAMMAR_OF)) {
+            const known = name === grammar || declaredAliases(grammar).includes(name) || added.get(name) === grammar;
+            expect({ name, grammar, known }).toEqual({ name, grammar, known: true });
+        }
     });
 
     it('paints the web’s panel', () => {
@@ -107,6 +130,14 @@ describe('highlighting', () => {
         expect(py).toContainEqual({ text: 'def', scope: 'keyword' });
         expect(highlightRuns('SELECT id, name FROM users WHERE active = 1 ORDER BY name;', '')).toContainEqual({ text: 'SELECT', scope: 'keyword' });
         expect(highlightRuns('x', 'no-such-language')).not.toBeNull();
+    });
+
+    it('registers each grammar once and reaches the rest by alias, tsx included', () => {
+        expect(highlightRuns('const x = <A />;', 'tsx')).toContainEqual({ text: 'const', scope: 'keyword' });
+        expect(highlightRuns('echo hi', 'shell')).not.toBeNull();
+        const names = hljs.listLanguages();
+        expect(names).toHaveLength(new Set(Object.values(GRAMMAR_OF)).size);
+        expect(names).not.toContain('py');
     });
 
     it('waits longer before highlighting a long block', () => {

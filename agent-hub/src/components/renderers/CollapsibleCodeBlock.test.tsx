@@ -91,6 +91,38 @@ describe('CollapsibleCodeBlock while the answer streams', () => {
         expect(pre(container).scrollTop).toBe(0);
     });
 
+    it('keeps the colours of the lines already written while new ones arrive, without waiting', () => {
+        const { container, rerender } = render(<Block lines={30} live />);
+        expect(container.querySelector('pre .hljs-keyword')).not.toBeNull();
+        rerender(<Block lines={31} live />);
+        expect(container.querySelector('pre .hljs-keyword')).not.toBeNull();
+        expect(pre(container).textContent).toContain('const v30 = 30;');
+    });
+
+    it('draws the unfinished last line as plain text after the coloured lines', () => {
+        const partial = 'const a = 1;\nconst b = 2;\nconst c = "unfinish';
+        const { container } = render(
+            <StreamingContext.Provider value={true}>
+                <pre><CollapsibleCodeBlock className="language-ts">{partial}</CollapsibleCodeBlock></pre>
+            </StreamingContext.Provider>,
+        );
+        expect(pre(container).textContent).toContain(partial);
+        expect(container.querySelectorAll('pre .hljs-keyword').length).toBe(2);
+    });
+
+    it('guesses the language of an unlabelled block only once it is complete', () => {
+        const sql = 'SELECT id, name\nFROM users\nWHERE active = 1\nORDER BY name;\n';
+        const ui = (live: boolean) => (
+            <StreamingContext.Provider value={live}>
+                <pre><CollapsibleCodeBlock>{sql}</CollapsibleCodeBlock></pre>
+            </StreamingContext.Provider>
+        );
+        const { container, rerender } = render(ui(true));
+        expect(container.querySelector('pre [class^="hljs-"]')).toBeNull();
+        rerender(ui(false));
+        expect(container.querySelector('pre [class^="hljs-"]')).not.toBeNull();
+    });
+
     it('offers Copy only when the code is complete', () => {
         const { rerender } = render(<Block lines={30} live />);
         const copy = screen.getByRole('button', { name: /Copy/ });
