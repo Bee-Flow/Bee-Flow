@@ -178,7 +178,7 @@ async function runPrecheckLoop(turn, loop, persistInterruptedTurn) {
         if (!(result.toolCalls && result.toolCalls.length > 0)) break;
         countStepRound(turn, result.toolCalls, tc => tc.function?.name || /** @type {{ name?: string }} */ (tc).name);
         // The tool calls, with OpenAI's encrypted reasoning for this turn's next round (reasoningReplay.mts).
-        turn.messages.push(attachReasoningReplay({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls }, result));
+        turn.messages.push(attachReasoningReplay({ role: 'assistant', content: /** @type {string} */ (result.content || null), tool_calls: result.toolCalls }, result));
         turn.toolCallRounds++;
         await executeToolRound(turn, loop, result.toolCalls, { streamed: false });
         // If the AI proposed a webpage plan this round, halt the tool loop so

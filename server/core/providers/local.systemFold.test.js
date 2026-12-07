@@ -89,7 +89,7 @@ test('a multimodal user turn keeps its parts and gains the folded text as the fi
     const last = out[out.length - 1];
     assert.ok(Array.isArray(last.content));
     assert.strictEqual(last.content[0].type, 'text');
-    assert.ok(last.content[0].text.includes('ctx'));
+    assert.ok(last.content[0].text?.includes('ctx'));
     assert.strictEqual(last.content.length, 3);
 });
 
