@@ -47,9 +47,21 @@ const dlpRunner = {
     getConversationTokenMapAsync: async () => fx.previousTokens || {},
     getConversationTokenMap: () => ({}),
     mergeTokenMap: () => {},
+    getTurnTokenMap: (_convId, map) => map || {},
+};
+
+// The pre-flight DLP review: `fx.dlp` scripts the person's choice; a redaction tokenises the last message as the
+// real one does (core/dlp/dlpPreflight.js applyRedactionToMessages).
+const dlpPreflight = {
+    runDlpPreflight: async ({ messages }) => {
+        const r = fx.dlp ? fx.dlp() : { outcome: 'proceed', blocked: false };
+        if (r.outcome === 'redacted') messages[messages.length - 1].content = r.redactedText;
+        return r;
+    },
 };
 
 const restore = installResolveStub({
+    '../../../core/dlp/dlpPreflight': dlpPreflight,
     '../../../stores/configStore': { getConfig: async () => null, getAllConfig: async () => ({}) },
     '../../../core/aiAgent': { getAIConfig: async () => ({}) },
     '../../../stores/guardrailEventStore': guardrailEventStore,
@@ -82,8 +94,9 @@ async function turn() {
         { role: 'user', content: MESSAGE },
     ];
     const events = [];
+    let result;
     try {
-        await runInputGates({
+        result = await runInputGates({
             req: { session: { user: { id: 'u1', organizationId: 'org1' } } },
             res: { end: () => {} },
             send: (type, data) => events.push({ type, data }),
@@ -97,7 +110,7 @@ async function turn() {
     } finally {
         for (const m of Object.keys(saved)) console[m] = saved[m];
     }
-    return { lines, messages, events };
+    return { lines, messages, events, result };
 }
 
 /** Every 8-character window of the message, plus each token value and entity text. */
@@ -177,4 +190,30 @@ test('a regex redaction keeps the tokens the PII gate put in', async () => {
     assert.ok(!sent.includes(NAME), `the real name went back into the prompt: ${sent}`);
     assert.ok(!sent.includes(EMAIL), `the real address went back into the prompt: ${sent}`);
     assert.ok(sent.includes('[person_1]'), sent);
+});
+
+test('a message the person chose to redact in the DLP review is stored and read on in its redacted form', async () => {
+    fx.shield = { enabled: true, dlpEnabled: true, rulesWithNames: [], scope: {} };
+    fx.validate = async () => { throw new Error('the PII gate defers to the DLP review'); };
+    fx.dlp = () => ({
+        outcome: 'redacted', blocked: false, redactedText: TOKENISED,
+        tokenMap: { '[person_1]': NAME, '[email_1]': EMAIL },
+        userPrivacyMeta: { dlpRedactedCount: 2, dlpCategories: ['Person', 'Email'] },
+    });
+    try {
+        const { messages, result } = await turn();
+        assert.strictEqual(messages[2].content, TOKENISED, 'the model gets the tokens');
+        // tokenizedMessage is what the stored row, the memory extractor and the title model read.
+        assert.strictEqual(result.tokenizedMessage, TOKENISED);
+        assert.deepStrictEqual(result.piiTokenMap, { '[person_1]': NAME, '[email_1]': EMAIL });
+    } finally { delete fx.dlp; }
+});
+
+test('a DLP review that lets the message through as written leaves it as written', async () => {
+    fx.shield = { enabled: true, dlpEnabled: true, rulesWithNames: [], scope: {} };
+    fx.dlp = () => ({ outcome: 'proceed', blocked: false });
+    try {
+        const { result } = await turn();
+        assert.strictEqual(result.tokenizedMessage, MESSAGE);
+    } finally { delete fx.dlp; }
 });

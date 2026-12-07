@@ -289,6 +289,9 @@ async function runDlpGate(g) {
     const out = {};
     if (dlp.outcome === 'redacted') {
         out.piiTokenMap = dlp.tokenMap; // reuse the existing un-tokenise path on the response
+        // The redacted text of the message, as the model got it: the stored row, the memory extractor and the
+        // title model read this too, so a value the person chose to redact stays out of every later model call.
+        if (typeof dlp.redactedText === 'string') out.tokenizedMessage = dlp.redactedText;
         // Tell the AI about the tokens so it reuses placeholders verbatim (and
         // never invents `[your name]` for sign-offs).
         const scopeMap = require('../../../core/dlp/dlpRunner').getTurnTokenMap(convId, dlp.tokenMap);
