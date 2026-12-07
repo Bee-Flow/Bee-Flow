@@ -17,7 +17,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { createOutsideTextMark, holdCall, type OutsideTextMark } from './outsideTextGuard.mts';
+import { createOutsideTextMark, defaultLookups, holdCall, OUTSIDE_TEXT_REFUSAL_AGENT, type OutsideTextMark } from './outsideTextGuard.mts';
 import { withinApps } from './runApps.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -74,7 +74,7 @@ export interface StoredActivity {
     tools: Array<{ name: string; app: string | null; ok: number; failed: number; refused: number; reasons: string[] }>;
     skills: Array<{ id: string; name: string; how: 'static' | 'activated' }>;
     toolCalls: number;
-    /** The run read text written outside the workspace; from then on it sent nothing to other people. */
+    /** The run read text written outside the workspace; from then on it sent nothing more, to nobody. */
     readOutsideText?: boolean;
 }
 
@@ -139,7 +139,7 @@ export function coworkRunOf(messageMetadata: Record<string, unknown> | null | un
 export function outsideTextRefusal(ctx: unknown, toolName: string, { mailRun = false }: { mailRun?: boolean } = {}): string | null {
     if (!isRunActivity(ctx) || mailRun) return null;
     if (!ctx.outsideText) ctx.outsideText = createOutsideTextMark();
-    return holdCall(ctx.outsideText, toolName);
+    return holdCall(ctx.outsideText, toolName, defaultLookups(), OUTSIDE_TEXT_REFUSAL_AGENT);
 }
 
 export function isRunActivity(ctx: unknown): ctx is CoworkRunContext {

@@ -1,6 +1,6 @@
 /**
  * Outside text in a Cowork run that follows no plan (./outsideTextGuard.mts): once the run read a mail or the open web,
- * a call that sends to other people is held; drafts and the owner's own apps stay open. The lookups are handed in.
+ * a call that sends is held, whoever it sends to; drafts and the owner's own apps stay open. The lookups are handed in.
  *
  * Run: cd server && node --test core/cowork/outsideTextGuard.test.js
  */
@@ -10,7 +10,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 
-const { holdCall, createOutsideTextMark, readsOutsideText, OUTSIDE_TEXT_REFUSAL } = require('./outsideTextGuard.mts');
+const { holdCall, createOutsideTextMark, readsOutsideText, OUTSIDE_TEXT_REFUSAL, OUTSIDE_TEXT_REFUSAL_AGENT } = require('./outsideTextGuard.mts');
 const { outsideTextRefusal, createRunActivity, summariseActivity } = require('./runActivity.mts');
 
 const TOOLS = {
@@ -51,7 +51,7 @@ test('on a Cowork run\'s context: held for an ordinary run, never for a run a ne
     const ctx = createRunActivity({ appOf: () => null });
     outsideTextRefusal(ctx, 'read_url');
     assert.strictEqual(ctx.outsideText.seen, true);
-    assert.ok(outsideTextRefusal(ctx, 'gmail_send_email') !== undefined);
+    assert.strictEqual(outsideTextRefusal(ctx, 'gmail_send_email'), OUTSIDE_TEXT_REFUSAL_AGENT, 'an agent run reads the agent\'s sentence');
     const mailRun = createRunActivity({ appOf: () => null });
     outsideTextRefusal(mailRun, 'read_url', { mailRun: true });
     assert.strictEqual(mailRun.outsideText.seen, false, 'a mail run has its own allow-list');
@@ -86,4 +86,18 @@ test('with the real side-effect map: once marked, http_request, read_url, web_se
         assert.strictEqual(holdCall(mark, n, real), OUTSIDE_TEXT_REFUSAL, n);
     }
     assert.strictEqual(holdCall(mark, 'cowork_request_review', real), null);
+});
+
+test('the refusal names only what the run can do instead: a prompt run has no review tool, an agent run has one', () => {
+    for (const text of [OUTSIDE_TEXT_REFUSAL, OUTSIDE_TEXT_REFUSAL_AGENT]) {
+        assert.doesNotMatch(text, /to other people/, 'every send is held, a mail to the owner too');
+        assert.match(text, /also not to the owner/);
+        assert.match(text, /draft for the owner/);
+    }
+    assert.doesNotMatch(OUTSIDE_TEXT_REFUSAL, /review/, 'a prompt run is offered no review tool');
+    assert.match(OUTSIDE_TEXT_REFUSAL, /final answer/);
+    assert.match(OUTSIDE_TEXT_REFUSAL_AGENT, /cowork_request_review/);
+    const mark = { seen: true };
+    assert.strictEqual(holdCall(mark, 'outlook_compose', lookups), OUTSIDE_TEXT_REFUSAL, 'a prompt run gets its own sentence by default');
+    assert.strictEqual(holdCall(mark, 'outlook_compose', lookups, OUTSIDE_TEXT_REFUSAL_AGENT), OUTSIDE_TEXT_REFUSAL_AGENT);
 });
