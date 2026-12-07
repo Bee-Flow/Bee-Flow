@@ -95,6 +95,11 @@ describe('hasRenderableContent', () => {
         }
     });
 
+    it('keeps an answer that only has the web results of its searches', () => {
+        expect(hasRenderableContent({ role: 'assistant', content: '', webSearches: [{ query: 'q', sources: [{ url: 'https://a.nl/', title: 'A' }] }] })).toBe(true);
+        expect(hasRenderableContent({ role: 'assistant', content: '', webSearches: [] })).toBe(false);
+    });
+
     it('never throws, whatever content is — the crash guard', () => {
         // `typeof content === 'string'` was added to silence
         // "m.content.trim is not a function". This is that guarantee, kept

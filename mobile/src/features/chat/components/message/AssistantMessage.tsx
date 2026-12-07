@@ -1,6 +1,6 @@
 /**
  * The assistant's answer, in the web's order (MessageItem): the reasoning,
- * what it did (tools), anything it wanted to do and was held from, the drafts
+ * what it did (tools), what its web searches found, anything it wanted to do and was held from, the drafts
  * and maps it prepared, the answer itself, what it made (images, audio,
  * video, files), where the answer came from, how it got there, and the
  * actions under it.
@@ -30,6 +30,7 @@ import { AnswerTrace } from './AnswerTrace';
 import { MessageActions } from './MessageActions';
 import { StoppedNote } from './StoppedNote';
 import { ThinkingPanel } from './ThinkingPanel';
+import { WebResultsCard } from './WebResultsCard';
 
 const makeStyles = (theme: Theme) => ({
     answer: { paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.sm },
@@ -60,6 +61,7 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
         <View style={styles.answer}>
             <ThinkingPanel message={message} />
             {stepsBelow ? null : <ActivityCard message={message} />}
+            <WebResultsCard message={message} />
             {message.pendingToolCalls?.length ? (
                 <ToolConfirmCard calls={message.pendingToolCalls} onDecide={onToolDecision} decided={toolDecisions} />
             ) : null}

@@ -341,9 +341,9 @@ function buildAssistantRow(t) {
     // Memories injected into this turn (ids and types only, never their
     // text), so the "used memory" chip survives a reload.
     if (Array.isArray(memoryUsed) && memoryUsed.length > 0) assistantSave.memoryUsed = persistedMemoryUsed(memoryUsed);
-    // The source cards, under the name the agent runtime stores them
-    // (core/agentRuntime/finalizeTurn.js) and both clients read back.
+    // The source and web results cards, named as core/agentRuntime/finalizeTurn.js stores them and both clients read back.
     if (Array.isArray(kbSources) && kbSources.length > 0) assistantSave.kbSources = kbSources;
+    if (Array.isArray(t.webSearches) && t.webSearches.length > 0) assistantSave.webSearches = t.webSearches;
     attachChatSources(assistantSave, chatSources, persistedAttachments);
     // The ask_user card this answer showed (core/conversation/askForm.mts).
     if (t.askForm) assistantSave.askForm = t.askForm;

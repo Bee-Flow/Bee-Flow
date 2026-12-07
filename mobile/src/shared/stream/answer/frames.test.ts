@@ -63,6 +63,20 @@ describe('citations and media', () => {
     });
 });
 
+describe('web results', () => {
+    const search = (query: string) => ({ query, mode: 'web', searchedAt: '', sources: [{ url: 'https://a.nl/', title: 'A', host: 'a.nl' }] });
+
+    it('keeps the card of each finished search, in order, and drops one with nothing in it', () => {
+        const turn = fold([
+            ['web_results', { search: search('one') }],
+            ['web_results', { search: { query: 'empty', sources: [] } }],
+            ['web_results', {}],
+            ['web_results', { search: search('two') }],
+        ]);
+        expect(turn.webSearches.map((s) => s.query)).toEqual(['one', 'two']);
+    });
+});
+
 describe('file cards that replace another', () => {
     it('a change taken back drops its card, and the version before is not drawn twice', () => {
         const turn = fold([

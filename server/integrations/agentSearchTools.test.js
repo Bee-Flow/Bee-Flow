@@ -221,3 +221,26 @@ test('the citation example is a fact from an article, not the weather answered a
     assert.doesNotMatch(example, /°C|weer|weather/i);
     assert.match(example, /\]\(https:\/\//);
 });
+
+test('the service path hands the web results card to onResults, after its pictures were kept; none for no hits or a failure', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    /** @type {any[]} */
+    let results = [
+        { title: 'A', url: 'https://a.example/', markdown: '# A page\n\nAbout tulips.', image: 'https://img.a.example/a.png', metadata: { site: 'A Site', published: '2026-11-30' } },
+        { title: 'B', url: 'https://b.example/', markdown: 'b' },
+    ];
+    globalThis.fetch = /** @type {any} */ (async () => ({ ok: true, status: 200, text: async () => '', json: async () => ({ mode_used: 'web', results }) }));
+    const { fetchImpl } = pictureFetch(PNG);
+    /** @type {any[]} */
+    const cards = [];
+    const ctx = { imageOwner: { userId: 'u7' }, imageDeps: { fetchImpl, storage: memoryStorage(), measure: async () => null }, onResults: (/** @type {any} */ c) => cards.push(c) };
+    await executeAgentSearchTool('agent_search', { query: 'tulp' }, ctx);
+    assert.strictEqual(cards.length, 1);
+    assert.deepStrictEqual(cards[0].sources.map((/** @type {any} */ s) => [s.title, s.site, s.snippet, s.date]), [['A', 'A Site', 'A page About tulips.', '2026-11-30'], ['B', undefined, 'b', undefined]]);
+    assert.match(cards[0].sources[0].image.url, /^\/api\/storage\/file\/users\/u7\/images\/web-/);
+    results = [];
+    await executeAgentSearchTool('agent_search', { query: 'tulp' }, ctx);
+    globalThis.fetch = /** @type {any} */ (async () => { throw new Error('down'); });
+    await executeAgentSearchTool('agent_search', { query: 'tulp' }, ctx);
+    assert.strictEqual(cards.length, 1);
+});

@@ -12,7 +12,8 @@
  * the pictures (signed in, not incognito); otherwise it answers with an error
  * and no third-party address.
  *
- *   executeImageSearch(args, { imageOwner }, deps?) → markdown | { error, ... }
+ *   executeImageSearch(args, { imageOwner, onResults }, deps?) → markdown | { error, ... }
+ *     onResults gets the photos as the chat's web results card (core/webSearch/searchCard.mts)
  */
 
 import { createRequire } from 'node:module';
@@ -20,6 +21,7 @@ import {
     canKeepImages, createImageCollector, imageBudgetMs, imageSize, imagesPerImageSearch, IMAGE_USE_NOTE,
     type CollectorDeps, type ImageOwner, type StoredImage,
 } from '../core/webSearch/webImages.mts';
+import { cardFromImages, handCard, type OnWebResults } from '../core/webSearch/searchCard.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../telemetry/log') as { info: (...a: unknown[]) => void };
@@ -74,7 +76,7 @@ ${rows.map((r, i) => entry(i + 1, r.found, r.kept)).join('\n\n')}
 
 export async function executeImageSearch(
     args: { query?: unknown; max_results?: unknown },
-    ctx: { imageOwner?: ImageOwner | null } = {},
+    ctx: { imageOwner?: ImageOwner | null; onResults?: OnWebResults | null } = {},
     deps: ImageSearchDeps = {},
 ): Promise<string | ImageSearchFailure> {
     const query = typeof args?.query === 'string' ? args.query.trim() : '';
@@ -111,5 +113,6 @@ export async function executeImageSearch(
             mode_used: 'images',
         };
     }
+    handCard(ctx.onResults, cardFromImages(query, rows, new Date(now())));
     return formatImageResults(query, rows);
 }

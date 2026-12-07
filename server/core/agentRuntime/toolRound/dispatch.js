@@ -238,6 +238,12 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
                 });
             }
         },
+        // A web search's results card (core/webSearch/searchCard.mts): kept for the stored answer and shown live.
+        onWebResults: (/** @type {import('../../webSearch/searchCard.mts').WebSearchCard} */ card) => {
+            const kept = /** @type {import('../../webSearch/searchCard.mts').WebSearchCard[]} */ (messageMetadata._webSearches ??= []);
+            const added = require('../../webSearch/searchCard.mts').addWebSearch(kept, card);
+            if (added) onEvent?.('web_results', { search: added });
+        },
         incognito: messageMetadata.incognito === true,
         // The surfaces of the conversation, for show_ui and MCP results with A2UI (core/conversation/a2uiTool.mts).
         // With the rich visuals the tool stack offered (show_visual, MCP Apps Views; core/conversation/a2uiVisual.mts).

@@ -22,7 +22,7 @@ const { installResolveStub } = require('../../testUtils/stubRequire');
 
 const SYNTH_EMAIL = 'someone@example.test';
 
-const fx = { shield: null, toolCall: null, dispatchResult: null, dispatched: [], guardrailRows: [], toolMessages: [] };
+const fx = { shield: null, toolCall: null, dispatchResult: null, card: null, dispatched: [], guardrailRows: [], toolMessages: [], sent: [] };
 
 // A worker's first round asks for fx.toolCall; once it has a tool answer it
 // writes its output. Records every tool message a worker's model read.
@@ -46,7 +46,11 @@ const restore = installResolveStub({
         buildDirectChatToolStack: async () => ({ tools: [{ type: 'function', function: { name: 'tool', parameters: {} } }], n8nOrgId: null }),
     },
     '../tools/toolDispatcher': {
-        executeTool: async (name, args) => { fx.dispatched.push({ name, args }); return fx.dispatchResult; },
+        executeTool: async (name, args, ctx) => {
+            fx.dispatched.push({ name, args });
+            if (fx.card) ctx.onWebResults(fx.card);
+            return fx.dispatchResult;
+        },
     },
     '../../stores/usageStore': { logUsage: async () => {} },
     '../../stores/guardrailEventStore': { logGuardrailEvent: async (row) => { fx.guardrailRows.push(row); } },
@@ -75,10 +79,10 @@ const OWN_SERVER_EMAIL = {
     toolPiiPolicy: { external: { blockCategories: [] }, internal: { blockCategories: ['Email'] } },
 };
 
-function run({ shield = OWN_SERVER_EMAIL, toolCall, dispatchResult = { ok: true } }) {
-    Object.assign(fx, { shield, toolCall, dispatchResult, dispatched: [], guardrailRows: [], toolMessages: [] });
+function run({ shield = OWN_SERVER_EMAIL, toolCall, dispatchResult = { ok: true }, card = null }) {
+    Object.assign(fx, { shield, toolCall, dispatchResult, card, dispatched: [], guardrailRows: [], toolMessages: [], sent: [] });
     return runSwarmTurn({
-        swarmId: 'builtin:research_swarm', message: 'research this', send: () => {},
+        swarmId: 'builtin:research_swarm', message: 'research this', send: (event, data) => { fx.sent.push({ event, data }); },
         userId: 'user-1', fallbackModelId: 'test-model', organizationId: 'org-1', conversationId: 'conv-1',
     });
 }
@@ -111,4 +115,16 @@ test('an outside tool is not held to the own-server list, and no shield changes 
     await run({ shield: null, toolCall: { name: 'notebook_read', args: { note: SYNTH_EMAIL } }, dispatchResult: { text: SYNTH_EMAIL } });
     assert.strictEqual(fx.dispatched.length, 4);
     assert.ok(fx.toolMessages.every(m => m.content.includes(SYNTH_EMAIL)));
+});
+
+test('the workers\' web searches stream a web results card and come back for the stored answer', async () => {
+    const card = {
+        query: 'heat pumps', mode: 'web', searchedAt: '2026-12-07T00:00:00.000Z',
+        sources: [{ url: 'https://example.test/a', title: 'A', host: 'example.test' }],
+    };
+    const result = await run({ shield: null, toolCall: { name: 'web_search', args: { query: 'heat pumps' } }, card });
+    const cards = fx.sent.filter((e) => e.event === 'web_results');
+    assert.strictEqual(cards.length, 1, 'the same search by four workers is one card');
+    assert.deepStrictEqual(cards[0].data.search, card);
+    assert.deepStrictEqual(result.webSearches, [card]);
 });

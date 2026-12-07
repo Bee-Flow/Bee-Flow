@@ -258,11 +258,11 @@ function preambleProps(p: MessageItemProps, reasoningVisible: boolean, stepsInTr
     const {
         msg, allMessages = [], chatSource = 'agent', sessionSkills = [],
         liveActivatedSkillIds = [], liveCompletedSkillIds = null, liveCompletions = null,
-        onToolDecision = null, toolDecisions = {},
+        onToolDecision = null, toolDecisions = {}, showSources = true,
     } = p;
     return {
         msg, allMessages, chatSource, sessionSkills, liveActivatedSkillIds, liveCompletedSkillIds, liveCompletions,
-        reasoningVisible, stepsInTrace, onToolDecision, toolDecisions, t,
+        reasoningVisible, stepsInTrace, onToolDecision, toolDecisions, showSources, t,
     };
 }
 

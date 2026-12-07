@@ -243,6 +243,8 @@ export interface SseEventData {
     /** ask_form: the card the AI asks with (components/chat/askForm); a2ui: the A2UI messages it showed. */
     form?: unknown;
     messages?: unknown;
+    /** web_results: the card of one finished web search (components/chat/webResults). */
+    search?: unknown;
     questions?: unknown;
     appliedChoice?: unknown;
 

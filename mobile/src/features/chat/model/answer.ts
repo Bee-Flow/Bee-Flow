@@ -8,6 +8,7 @@
 import type { AnswerParts, TurnBlock } from '@/shared/stream';
 
 import type { ChatMessage } from './types';
+import { readWebSearches } from '../mirror/webResultsModel';
 
 /** A turn as far as an answer cares: its words and whichever parts its surface has. */
 export type TurnAnswer = Partial<AnswerParts> & { text: string };
@@ -24,6 +25,7 @@ export function answerFields(turn: TurnAnswer): Partial<ChatMessage> {
         currentPhase: turn.currentPhase ?? undefined,
         tools: some(turn.tools),
         sources: some(turn.sources),
+        webSearches: some(readWebSearches(turn.webSearches)),
         images: some(turn.images),
         audio: some(turn.audio),
         video: some(turn.video),

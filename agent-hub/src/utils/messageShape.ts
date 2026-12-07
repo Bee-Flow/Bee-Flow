@@ -101,6 +101,8 @@ const RENDERABLE_PAYLOAD_KEYS = [
     'askForm',
     // An A2UI surface (components/chat/a2ui): an answer that only shows one still has to show.
     'a2ui',
+    // The web results card of its searches (components/chat/webResults): a turn cut off after a search still shows it.
+    'webSearches',
 ];
 
 export function hasRenderableContent(msg: ShapedMessage | null | undefined) {

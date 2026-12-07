@@ -14,6 +14,7 @@ import { swarmHandlers } from './handlers/swarm';
 import { thinkingHandlers } from './handlers/thinking';
 import { toolHandlers } from './handlers/tools';
 import { webpageHandlers } from './handlers/webpage';
+import { webResultsHandlers } from './handlers/webResults';
 import type { SseHandler, SseHandlerMap } from './handlerTypes';
 import type { SseDispatchContext, SseDispatchIds, SseEventData } from '../types';
 import { logger } from '@/utils/logger';
@@ -52,6 +53,7 @@ export const SSE_HANDLERS = buildHandlerTable([
     attachmentHandlers,
     askFormHandlers,
     a2uiHandlers,
+    webResultsHandlers,
 ]);
 
 /**

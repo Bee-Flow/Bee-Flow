@@ -112,6 +112,7 @@ module.exports = {
  *   req?: import('express').Request,
  *   nanoBananaSettings?: NanoBananaSettings,
  *   onImageGenerated?: (image: { data: string, mimeType: string | null, url?: string, ref?: string, filename?: string }) => void,
+ *   onWebResults?: import('../webSearch/searchCard.mts').OnWebResults | null,
  *   incognito?: boolean,
  *   a2ui?: import('../conversation/a2uiTool.mts').A2uiTurn | null,
  *   onSkillsActivated?: (skillIds: string[]) => Promise<{ addedTools?: string[], unavailableApps?: string[] } | null | undefined>,

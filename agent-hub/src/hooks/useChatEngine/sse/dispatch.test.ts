@@ -23,6 +23,8 @@ const SWITCH_EVENTS = [
     'title_generated',
     // Since the switch: the answer stopped at the output length limit (handlers/content.ts).
     'length_limit',
+    // Since the switch: the card of a finished web search, its sources and kept photos (handlers/webResults.ts).
+    'web_results',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',

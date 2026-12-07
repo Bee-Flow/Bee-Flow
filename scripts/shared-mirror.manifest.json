@@ -460,7 +460,8 @@
                 "fileVersions.ts",
                 "showFile.ts",
                 "previewWait.ts",
-                "integrationMeta.ts"
+                "integrationMeta.ts",
+                "webResultsModel.ts"
             ]
         },
         {
@@ -1029,6 +1030,12 @@
                 ]
             ],
             "why": "The versions of a person's file in a chat (upload, each stored copy, the source of a rebuilt file) as its messages carry them: the file panel and the phone's Files list read the same lines; model/fileVersions.ts re-exports it and fileVersions.lockstep.test.ts runs it on the same messages."
+        },
+        {
+            "source": "agent-hub/src/components/chat/webResults/webResultsModel.ts",
+            "target": "mobile/src/features/chat/mirror/webResultsModel.ts",
+            "transform": "none",
+            "why": "The web results card of an answer (the stored webSearches): read strictly, merged, filtered and sorted the same on the web and the phone; only the member's own stored pictures survive the reader."
         },
         {
             "source": "agent-hub/src/hooks/useChatEngine/sse/showFile.ts",

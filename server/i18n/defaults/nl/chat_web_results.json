@@ -1,0 +1,40 @@
+{
+  "translations": {
+    "chat_web_results.clear": "Filters wissen",
+    "chat_web_results.filter_label": "Bronnen filteren",
+    "chat_web_results.no_match": "Geen bronnen gevonden",
+    "chat_web_results.open_photo": "Foto openen: {title} ({site})",
+    "chat_web_results.open_photo_plain": "Foto openen: {title}",
+    "chat_web_results.opens_new_tab": "(opent in een nieuw tabblad)",
+    "chat_web_results.period_all": "Altijd",
+    "chat_web_results.period_label": "Periode",
+    "chat_web_results.period_month": "Afgelopen maand",
+    "chat_web_results.period_week": "Afgelopen week",
+    "chat_web_results.period_year": "Afgelopen jaar",
+    "chat_web_results.photos_many": "{count} foto's",
+    "chat_web_results.photos_one": "1 foto",
+    "chat_web_results.queries_label": "Zoekopdrachten",
+    "chat_web_results.quick_answer": "Kort antwoord",
+    "chat_web_results.show_all": "Alle {count} bekijken",
+    "chat_web_results.show_all_photos": "Alle {count} foto's bekijken",
+    "chat_web_results.show_fewer": "Minder tonen",
+    "chat_web_results.shown": "{shown} van {total} bronnen",
+    "chat_web_results.sites_label": "Sites",
+    "chat_web_results.sort_label": "Sorteren",
+    "chat_web_results.sort_newest": "Nieuwste eerst",
+    "chat_web_results.sort_oldest": "Oudste eerst",
+    "chat_web_results.sort_relevance": "Relevantie",
+    "chat_web_results.sort_site": "Site A–Z",
+    "chat_web_results.source": "Bron",
+    "chat_web_results.sources_many": "{count} bronnen",
+    "chat_web_results.sources_one": "1 bron",
+    "chat_web_results.tab_photos": "Foto's",
+    "chat_web_results.tab_sources": "Bronnen",
+    "chat_web_results.tabs_label": "Webresultaten",
+    "chat_web_results.title": "Webresultaten",
+    "chat_web_results.with_photo": "Met foto"
+  },
+  "sameAsEnglish": [
+    "chat_web_results.pdf"
+  ]
+}
