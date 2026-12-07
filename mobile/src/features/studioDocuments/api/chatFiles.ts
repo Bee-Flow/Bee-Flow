@@ -107,8 +107,8 @@ export async function fetchMyFiles(before: string | null, signal?: AbortSignal):
     return readChatFilesPage(await api.get<unknown>('/api/me/files', { query: before ? { before } : undefined, signal }));
 }
 
-/** A file of a conversation, kept in Documents with its versions (POST /files/from-chat). */
-export async function keepChatFile(conversationId: string, name: string): Promise<{ id: string; already: boolean }> {
-    const answer = await api.post<unknown>('/api/studio-documents/files/from-chat', { conversationId, name });
+/** A file of a conversation, kept in Documents with its versions (POST /files/from-chat); a project chat's in that project. */
+export async function keepChatFile(conversationId: string, name: string, projectId?: string | null): Promise<{ id: string; already: boolean }> {
+    const answer = await api.post<unknown>('/api/studio-documents/files/from-chat', { conversationId, name, ...(projectId ? { projectId } : {}) });
     return { id: field.str('')(pick(pick(answer, 'document'), 'id')), already: pick(answer, 'alreadyInDocuments') === true };
 }

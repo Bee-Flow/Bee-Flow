@@ -11,7 +11,7 @@ import { useState } from 'react';
 
 import { describeError } from '@/core/api/errors';
 import { shareServerFile } from '@/core/api/shareFile';
-import { useTranslation } from '@/core/i18n';
+import { useTranslation, type TranslateFn } from '@/core/i18n';
 import { useToast } from '@/shared/ui';
 
 import { fetchMyFiles, keepChatFile } from '../api/chatFiles';
@@ -30,6 +30,12 @@ export function useChatFiles() {
     });
     const items: ChatFileItem[] | undefined = query.data ? chatFileItems(query.data.pages.flatMap((p) => p.conversations)) : undefined;
     return { ...query, items };
+}
+
+function keptWords(t: TranslateFn, already: boolean, item: ChatFileItem): string {
+    if (already) return t('mobile.studio_documents.already_kept', 'This file is in Documents already.');
+    if (item.conversation.projectId) return t('documents_overview.saved_to_project', '"{name}" is in the project\'s Library.', { name: item.name });
+    return t('mobile.studio_documents.kept', 'Kept in Documents, with its versions.');
 }
 
 const OFFICE = new Set(['word', 'excel', 'powerpoint']);
@@ -60,15 +66,11 @@ export function useChatFileActs() {
             .finally(() => setBusy(false));
     };
     const keep = useMutation({
-        mutationFn: (item: ChatFileItem) => keepChatFile(item.conversation.id, item.name),
-        onSuccess: (kept) => {
+        // A project chat's file goes to that project, as on the web and from the chat's own file card.
+        mutationFn: (item: ChatFileItem) => keepChatFile(item.conversation.id, item.name, item.conversation.projectId),
+        onSuccess: (kept, item) => {
             void queryClient.invalidateQueries({ queryKey: [...studioDocumentKeys.all, 'list'] });
-            toast(
-                kept.already
-                    ? t('mobile.studio_documents.already_kept', 'This file is in Documents already.')
-                    : t('mobile.studio_documents.kept', 'Kept in Documents, with its versions.'),
-                'success',
-            );
+            toast(keptWords(t, kept.already, item), 'success');
         },
         onError: fail,
     });
