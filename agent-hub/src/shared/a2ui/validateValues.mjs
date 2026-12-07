@@ -17,6 +17,10 @@ import { isJsonPointer } from './pointer.mjs';
 import { checkA2uiRegex } from './regex.mjs';
 import { hasOwn, isPlainObject, isUnsafeKey } from './util.mjs';
 
+export { Report, ValueChecker } from './report.mjs';
+
+/** @typedef {import('./report.mjs').ValueChecker} Checker */
+
 /** @typedef {import('./index.mjs').A2uiError} A2uiError */
 /** @typedef {import('./catalog.mjs').A2uiPropSpec} A2uiPropSpec */
 /** @typedef {import('./catalog.mjs').A2uiArgSpec} A2uiArgSpec */
@@ -24,8 +28,6 @@ import { hasOwn, isPlainObject, isUnsafeKey } from './util.mjs';
 /** @typedef {'string' | 'number' | 'boolean' | 'stringList' | 'value'} DynamicKind */
 /** @typedef {{ expected: readonly A2uiReturnType[] | null, allowOpenUrl: boolean, depth: number, where?: string }} CallOptions */
 
-/** Errors reported per call at most; the AI fixes these first and sends the call again. */
-const MAX_ERRORS = 25;
 const RESERVED_KEY = /^@([^@]|$)/;
 const OPEN_URL_LITERAL = /^(?:https?:\/\/[^\s]+|mailto:[^\s]+)$/i;
 
@@ -37,49 +39,6 @@ export const RETURNS_FOR = {
 
 /** @type {Record<DynamicKind, string>} */
 const KIND_TEXT = { string: 'a string', number: 'a number', boolean: 'true or false', stringList: 'an array of strings', value: 'a value' };
-
-/** The errors of one validation call, capped. */
-export class Report {
-    constructor() {
-        /** @type {A2uiError[]} */
-        this.errors = [];
-    }
-
-    /**
-     * @param {A2uiError['code']} code
-     * @param {string} surfaceId
-     * @param {string} path
-     * @param {string} message
-     */
-    add(code, surfaceId, path, message) {
-        if (this.errors.length < MAX_ERRORS) this.errors.push({ code, surfaceId, path, message });
-    }
-
-    get full() { return this.errors.length >= MAX_ERRORS; }
-}
-
-/**
- * Where values are checked: the report, the surface the errors belong to, and the component references found.
- */
-export class ValueChecker {
-    /**
-     * @param {Report} report
-     * @param {string} surfaceId
-     */
-    constructor(report, surfaceId) {
-        this.report = report;
-        this.surfaceId = surfaceId;
-    }
-
-    /**
-     * @param {string} path
-     * @param {string} message
-     * @param {A2uiError['code']} [code]
-     */
-    fail(path, message, code = 'VALIDATION_FAILED') {
-        this.report.add(code, this.surfaceId, path, message);
-    }
-}
 
 /**
  * The JSON type of a value, for messages.
@@ -106,7 +65,7 @@ export function child(base, token) {
  * @param {Record<string, unknown>} obj
  * @param {readonly string[]} allowed
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {string} what
  */
 export function onlyKeys(obj, allowed, path, c, what) {
@@ -142,7 +101,7 @@ export function isDirective(value) {
  * @param {unknown} value
  * @param {DynamicKind} kind
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {number} depth
  */
 export function checkDynamic(value, kind, path, c, depth) {
@@ -166,7 +125,7 @@ export function checkDynamic(value, kind, path, c, depth) {
  * A binding or a function call.
  * @param {Record<string, unknown>} obj
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {CallOptions} opts
  */
 export function checkDirective(obj, path, c, opts) {
@@ -186,7 +145,7 @@ export function checkDirective(obj, path, c, opts) {
  * leading `@` are refused (a literal `@` key is written `@@`).
  * @param {unknown} value
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {number} depth
  */
 export function checkLiteral(value, path, c, depth) {
@@ -213,7 +172,7 @@ export function checkLiteral(value, path, c, depth) {
 /**
  * @param {unknown} value
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {number} depth
  */
 function checkNested(value, path, c, depth) {
@@ -225,7 +184,7 @@ function checkNested(value, path, c, depth) {
  * A function call: a known function, from the basic catalogue, with valid arguments and a fitting return type.
  * @param {Record<string, unknown>} obj
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {CallOptions} opts
  */
 export function checkCall(obj, path, c, opts) {
@@ -259,11 +218,11 @@ export function checkCall(obj, path, c, opts) {
 /**
  * @param {unknown} catalogId
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  */
 function checkCallCatalog(catalogId, path, c) {
-    if (catalogId !== undefined && catalogId !== BASIC_CATALOG_ID) {
-        c.fail(child(path, 'catalogId'), `Only the basic catalogue is supported; leave catalogId out or use "${BASIC_CATALOG_ID}".`, 'UNSUPPORTED');
+    if (catalogId !== undefined && catalogId !== BASIC_CATALOG_ID && catalogId !== c.catalog.id) {
+        c.fail(child(path, 'catalogId'), `Unknown catalogue for a function; leave catalogId out or use "${c.catalog.id}".`, 'UNSUPPORTED');
     }
 }
 
@@ -271,7 +230,7 @@ function checkCallCatalog(catalogId, path, c) {
  * @param {string} name
  * @param {Record<string, unknown>} args
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {CallOptions} opts
  */
 function checkArgs(name, args, path, c, opts) {
@@ -294,7 +253,7 @@ function checkArgs(name, args, path, c, opts) {
  * @param {A2uiArgSpec} spec
  * @param {unknown} value
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {CallOptions} opts
  */
 function checkArg(spec, value, path, c, opts) {
@@ -320,7 +279,7 @@ function checkArg(spec, value, path, c, opts) {
  * @param {unknown} value
  * @param {number | null} integerMin  null: any finite number; a number: an integer at least this
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  */
 export function checkLiteralNumber(value, integerMin, path, c) {
     if (integerMin === null) {
@@ -333,7 +292,7 @@ export function checkLiteralNumber(value, integerMin, path, c) {
 /**
  * @param {unknown} value
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  */
 function checkPattern(value, path, c) {
     if (typeof value !== 'string') {
@@ -347,7 +306,7 @@ function checkPattern(value, path, c) {
 /**
  * @param {unknown} value
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {CallOptions} opts
  */
 function checkUrlArg(value, path, c, opts) {
@@ -362,7 +321,7 @@ function checkUrlArg(value, path, c, opts) {
 /**
  * @param {unknown} value
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {CallOptions} opts
  */
 function checkBooleanList(value, path, c, opts) {
@@ -377,7 +336,7 @@ function checkBooleanList(value, path, c, opts) {
  * A formatString template: readable, and every call in it known, with valid arguments.
  * @param {string} template
  * @param {string} path
- * @param {ValueChecker} c
+ * @param {Checker} c
  * @param {number} depth
  */
 export function checkTemplate(template, path, c, depth) {

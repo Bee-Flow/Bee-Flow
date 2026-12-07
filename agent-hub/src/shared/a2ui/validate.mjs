@@ -3,26 +3,29 @@
  * A2UI: validateA2uiMessages, the check every call passes before anything of it is shown.
  *
  * The call (an array of envelopes, one envelope, or JSON text: an array, an object or JSONL) is checked against
- * the basic catalogue and against the surfaces the conversation already has (options.state), message by message
+ * its catalogue (basic or Bee Flow) and against the surfaces the conversation already has (options.state), message by message
  * as if applied in order, and then each surface it touched is checked whole. All or nothing: `ok` false means
  * nothing is shown and `errors` (the protocol's standard format, a JSON Pointer `path` into the submitted array
  * and one sentence each) go back to the AI so it can send a corrected call.
  *
  * Refused: a version other than "1.0" (v0.9 is upgraded first with allowV09), anything but exactly one message key
  * per envelope, callRendererFunction / agentFunctionResponse (UNSUPPORTED), a createSurface on an id that exists or
- * was deleted and an update of an unknown or deleted surface (INTEGRITY_ERROR), another catalogue, `theme`, invalid
+ * was deleted and an update of an unknown or deleted surface (INTEGRITY_ERROR), another catalogue and HtmlFrame /
+ * McpApp without allowHtml (UNSUPPORTED), `theme`, invalid
  * or duplicate component ids, unknown components, properties, functions or arguments, wrong value kinds, missing
  * required properties, references to components that do not exist, loops, a tree without `root`, @checks on a
  * component that is not checkable, openUrl outside a Button's action.functionCall, unsafe regex patterns, single-@
  * keys that are not directives, and everything over A2UI_LIMITS.
  */
 
-import { A2UI_LIMITS, BASIC_CATALOG_ID } from './limits.mjs';
+import { BEEFLOW_CATALOG, a2uiCatalogFor } from './catalogBeeflow.mjs';
+import { A2UI_LIMITS, BASIC_CATALOG_ID, BEEFLOW_CATALOG_ID } from './limits.mjs';
 import { applyA2uiMessages, emptyA2uiState, liveSurface } from './state.mjs';
 import { isJsonPointer } from './pointer.mjs';
 import { isV09Envelope, upgradeV09Message } from './upgrade.mjs';
-import { cloneJson, hasOwn, isPlainObject, isSurfaceId, jsonBytes, parseA2uiText } from './util.mjs';
+import { hasOwn, isPlainObject, isSurfaceId, jsonBytes } from './util.mjs';
 import { checkComponent, checkComponentTree } from './validateComponents.mjs';
+import { MESSAGE_KEYS, UNSUPPORTED_KEYS, readInput, surfaceIdOf, withinSizeLimits } from './validateInput.mjs';
 import { Report, ValueChecker, child, onlyKeys, typeName } from './validateValues.mjs';
 import { checkMetadata } from './validateProps.mjs';
 
@@ -31,27 +34,29 @@ import { checkMetadata } from './validateProps.mjs';
 /** @typedef {import('./index.mjs').A2uiError} A2uiError */
 /** @typedef {{ path: string, comps: Map<string, string> }} SurfaceSource */
 /**
- * What one call is checked with: the state so far, where each touched surface was last changed, and the surfaces
- * whose createSurface failed in this call (later messages to them are not reported again).
- * @typedef {{ state: A2uiState, report: Report, sources: Map<string, SurfaceSource>, failed: Set<string> }} CallContext
+ * What one call is checked with: the state so far, where each touched surface was last changed, the surfaces
+ * whose createSurface failed in this call (later messages to them are not reported again), and whether HtmlFrame
+ * and McpApp are allowed.
+ * @typedef {{ state: A2uiState, report: Report, sources: Map<string, SurfaceSource>, failed: Set<string>, allowHtml: boolean }} CallContext
  */
-
-const MESSAGE_KEYS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'];
-const UNSUPPORTED_KEYS = ['callRendererFunction', 'agentFunctionResponse'];
 const SURFACE_ID_HINT = `a surfaceId is 1 to ${A2UI_LIMITS.idLength} letters, digits, _, -, . or :, such as "order_summary"`;
 
 /**
+ * Surfaces use the basic catalogue or the Bee Flow one (catalogBeeflow.mjs). HtmlFrame and McpApp pass only with
+ * `allowHtml: true`, which the server sets for the surfaces it builds itself; without it they are UNSUPPORTED.
+ *
  * @param {unknown} raw  an array of envelopes, one envelope, or JSON text (array, object or JSONL)
- * @param {{ state?: A2uiState, allowV09?: boolean }} [options]
+ * @param {{ state?: A2uiState, allowV09?: boolean, allowHtml?: boolean }} [options]
  * @returns {{ ok: boolean, messages: A2uiMessage[], errors: A2uiError[] }}
  */
 export function validateA2uiMessages(raw, options = {}) {
     const report = new Report();
-    const list = readInput(raw, report);
+    const allowHtml = options.allowHtml === true;
+    const list = readInput(raw, report, allowHtml);
     if (!list) return { ok: false, messages: [], errors: report.errors };
     const start = options.state && isPlainObject(options.state.surfaces) && Array.isArray(options.state.order) ? options.state : emptyA2uiState();
     /** @type {CallContext} */
-    const call = { state: start, report, sources: new Map(), failed: new Set() };
+    const call = { state: start, report, sources: new Map(), failed: new Set(), allowHtml };
     /** @type {A2uiMessage[]} */
     const messages = [];
     list.forEach((item, i) => {
@@ -73,83 +78,6 @@ export function validateA2uiMessages(raw, options = {}) {
 }
 
 /**
- * @param {unknown} raw
- * @param {Report} report
- * @returns {unknown[] | null}
- */
-function readInput(raw, report) {
-    let input = raw;
-    if (typeof input === 'string') {
-        if (input.length > A2UI_LIMITS.callBytes) {
-            report.add('VALIDATION_FAILED', '', '', `The call is longer than ${A2UI_LIMITS.callBytes} characters; send a smaller interface.`);
-            return null;
-        }
-        input = parseA2uiText(input);
-        if (!input) {
-            report.add('VALIDATION_FAILED', '', '', 'The messages are not valid JSON; send a JSON array of envelopes such as [{"version":"1.0","createSurface":{...}}].');
-            return null;
-        }
-    }
-    if (isPlainObject(input) && Array.isArray(input.messages) && Object.keys(input).length === 1) input = input.messages;
-    const list = cloneJson(Array.isArray(input) ? input : [input]);
-    if (!Array.isArray(list) || list.length === 0) {
-        report.add('VALIDATION_FAILED', '', '', 'Send at least one message, as a JSON array of envelopes.');
-        return null;
-    }
-    if (list.length > A2UI_LIMITS.messagesPerCall) {
-        report.add('VALIDATION_FAILED', '', '', `A call holds at most ${A2UI_LIMITS.messagesPerCall} messages; this one has ${list.length}. Put the components of a surface in one createSurface or updateComponents.`);
-        return null;
-    }
-    return list;
-}
-
-/**
- * The surfaceId an envelope names, for errors ('' when it names none).
- * @param {unknown} envelope
- * @returns {string}
- */
-function surfaceIdOf(envelope) {
-    if (!isPlainObject(envelope)) return '';
-    for (const key of [...MESSAGE_KEYS, ...UNSUPPORTED_KEYS]) {
-        const body = envelope[key];
-        if (isPlainObject(body) && typeof body.surfaceId === 'string') return body.surfaceId.slice(0, A2UI_LIMITS.idLength);
-    }
-    return '';
-}
-
-/**
- * Strings over stringLength and nesting over jsonDepth, anywhere in a value.
- * @param {unknown} value
- * @param {string} path
- * @param {ValueChecker} c
- * @param {number} depth
- * @returns {boolean} true when the value is within the limits
- */
-function withinSizeLimits(value, path, c, depth) {
-    if (typeof value === 'string') {
-        if (value.length <= A2UI_LIMITS.stringLength) return true;
-        c.fail(path, `This string has ${value.length} characters; at most ${A2UI_LIMITS.stringLength} are allowed.`);
-        return false;
-    }
-    if (value === null || typeof value !== 'object') return true;
-    if (depth > A2UI_LIMITS.jsonDepth + 8) {
-        c.fail(path, `This value is nested more than ${A2UI_LIMITS.jsonDepth} levels deep.`);
-        return false;
-    }
-    let ok = true;
-    const entries = Array.isArray(value) ? value.map((v, i) => /** @type {[string, unknown]} */ ([String(i), v])) : Object.entries(value);
-    for (const [k, v] of entries) {
-        if (k.length > A2UI_LIMITS.stringLength) {
-            c.fail(path, 'An object key is too long.');
-            return false;
-        }
-        if (!withinSizeLimits(v, child(path, k), c, depth + 1)) ok = false;
-        if (c.report.full) return false;
-    }
-    return ok;
-}
-
-/**
  * One envelope: its shape, then its message. The message when it may be applied, else null.
  * @param {unknown} envelope
  * @param {string} path
@@ -157,7 +85,7 @@ function withinSizeLimits(value, path, c, depth) {
  * @returns {A2uiMessage | null}
  */
 function checkEnvelope(envelope, path, call) {
-    const c = new ValueChecker(call.report, surfaceIdOf(envelope));
+    const c = new ValueChecker(call.report, surfaceIdOf(envelope), catalogOf(envelope, call), call.allowHtml);
     if (!isPlainObject(envelope)) {
         c.fail(path, `Each message is an object such as {"version":"1.0","createSurface":{...}}, got ${typeName(envelope)}.`);
         return null;
@@ -188,6 +116,19 @@ function checkEnvelope(envelope, path, call) {
     const before = call.report.errors.length;
     BODY_CHECKS[key](body, bodyPath, c, call);
     return call.report.errors.length === before ? /** @type {A2uiMessage} */ (envelope) : null;
+}
+
+/**
+ * The catalogue an envelope's components are checked against: the one its createSurface names, or the one of the
+ * surface it updates; the Bee Flow catalogue (the widest) when that is unknown, so only the real error is reported.
+ * @param {unknown} envelope
+ * @param {CallContext} call
+ */
+function catalogOf(envelope, call) {
+    if (!isPlainObject(envelope)) return BEEFLOW_CATALOG;
+    const create = envelope.createSurface;
+    const id = isPlainObject(create) ? create.catalogId : liveSurface(call.state, surfaceIdOf(envelope))?.catalogId;
+    return a2uiCatalogFor(id) || BEEFLOW_CATALOG;
 }
 
 /** @type {Record<string, (body: Record<string, unknown>, path: string, c: ValueChecker, call: CallContext) => void>} */
@@ -240,8 +181,8 @@ function checkCreate(body, path, c, call) {
  * @param {ValueChecker} c
  */
 function checkCreateFields(body, path, c) {
-    if (!hasOwn(body, 'catalogId')) c.fail(path, `createSurface needs "catalogId": "${BASIC_CATALOG_ID}".`);
-    else if (body.catalogId !== BASIC_CATALOG_ID) c.fail(child(path, 'catalogId'), `Only the basic catalogue is supported; use "catalogId": "${BASIC_CATALOG_ID}".`, 'UNSUPPORTED');
+    if (!hasOwn(body, 'catalogId')) c.fail(path, `createSurface needs "catalogId": "${BEEFLOW_CATALOG_ID}".`);
+    else if (!a2uiCatalogFor(body.catalogId)) c.fail(child(path, 'catalogId'), `Unknown catalogue; use "catalogId": "${BEEFLOW_CATALOG_ID}" (or the basic "${BASIC_CATALOG_ID}").`, 'UNSUPPORTED');
     if (hasOwn(body, 'sendDataModel') && typeof body.sendDataModel !== 'boolean') c.fail(child(path, 'sendDataModel'), 'sendDataModel is true or false.');
     if (hasOwn(body, 'dataModel') && !isPlainObject(body.dataModel)) c.fail(child(path, 'dataModel'), 'dataModel is a JSON object.');
     if (hasOwn(body, 'metadata')) checkMetadata(body.metadata, child(path, 'metadata'), c);
