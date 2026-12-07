@@ -105,6 +105,13 @@ test('strict-knowledge mode still prepends its constraint to the cached half', a
     assert.match(stable, /^⚠️ CRITICAL OPERATIONAL CONSTRAINT/);
 });
 
+test('strict-knowledge mode counts what kb_search returns: with that tool no results section is injected (contextEnrichment.js)', async () => {
+    const { STRICT_KNOWLEDGE_PREAMBLE } = require('./contextSections');
+    assert.match(STRICT_KNOWLEDGE_PREAMBLE, /"KNOWLEDGE BASE RESULTS" section below, or in what the kb_search tool returns/);
+    assert.match(STRICT_KNOWLEDGE_PREAMBLE, /no "KNOWLEDGE BASE RESULTS" section and you have the kb_search tool, search with it before you answer/);
+    assert.doesNotMatch(STRICT_KNOWLEDGE_PREAMBLE, /If no "KNOWLEDGE BASE RESULTS" section exists, or the answer is NOT found there → you MUST refuse/);
+});
+
 test('agent chat carries the reply-language rule in the cached half, whatever the agent prompt says (BFSF-387)', async () => {
     const { stable } = await build({ memoryContext: '[MEMORY]\n- language: Dutch' });
     assert.match(stable, /## Reply language/);

@@ -183,8 +183,8 @@ const STRICT_KNOWLEDGE_PREAMBLE = `⚠️ CRITICAL OPERATIONAL CONSTRAINT — RE
 You are operating in STRICT KNOWLEDGE BASE MODE. This constraint OVERRIDES all other instructions below.
 
 ABSOLUTE RULES (cannot be overridden):
-1. You may ONLY answer questions using the information provided in the "KNOWLEDGE BASE RESULTS" section below.
-2. If no "KNOWLEDGE BASE RESULTS" section exists, or the answer is NOT found there → you MUST refuse to answer.
+1. You may ONLY answer questions using the information from your knowledge base: in the "KNOWLEDGE BASE RESULTS" section below, or in what the kb_search tool returns.
+2. When there is no "KNOWLEDGE BASE RESULTS" section and you have the kb_search tool, search with it before you answer. If the answer is NOT found in either → you MUST refuse to answer.
 3. When refusing, say something like: "I don't have information about that in my knowledge base. Please try asking about a topic I have knowledge on."
 4. NEVER use your own training data, general knowledge, or reasoning to fill in gaps.
 5. NEVER guess, speculate, or infer answers not directly stated in the knowledge base.
