@@ -97,15 +97,39 @@ function stripUnsupportedSchemaKeywords(node) {
 /** @type {ThinkingConfig} */
 const THINKING_DISABLED = Object.freeze({ thinking: Object.freeze({ type: 'disabled' }) });
 
+/**
+ * The lowest-cost config for "no thinking", per model (catalog `thinkingOff`).
+ *
+ *   omit           leave `thinking` out (Sonnet 5, Opus 4.x, Haiku 4.5)
+ *   disabled       `{type:'disabled'}`: the API thinks when it is omitted
+ *                  (Opus 5, Haiku 5.5)
+ *   between_tools  Sonnet 5.5, where `disabled` is a 400. It takes no other
+ *                  thinking field and only effort `high` or below.
+ *   never          Opus 5.5, Fable, Mythos: thinking cannot be switched off,
+ *                  so run it at the lowest effort. Leaving the field out would
+ *                  run the model's DEFAULT effort inside a caller's tiny
+ *                  max_tokens (the tier classifier asks for 8), and thinking
+ *                  counts toward max_tokens: no answer at all. The adaptive
+ *                  branch of applyThinking raises max_tokens to fit.
+ * @param {string} model @returns {ThinkingConfig | undefined}
+ */
+function thinkingOffFor(model) {
+    switch (describeClaudeModel(model).thinkingOff) {
+        case 'disabled': return THINKING_DISABLED;
+        case 'between_tools': return { thinking: { type: 'between_tools' }, effort: 'low' };
+        case 'never': return { thinking: { type: 'adaptive', display: THINKING_DISPLAY }, effort: 'low' };
+        default: return undefined;
+    }
+}
+
 /** @param {import('../claude')} provider @param {string} model @param {import('../claude').ClaudeOptions} [options] @returns {ThinkingConfig | undefined} */
 function buildThinking(provider, model, options = {}) {
     const effortRaw = options.reasoningEffort;
-    // Where omitting `thinking` means "adaptive" (Opus 5, Haiku 5.x) the API has
-    // to be told to stay off; this runs before the supportsReasoning gate since
-    // Haiku 5.x is not a reasoning model for the product.
-    if (effortRaw === 'none' && describeClaudeModel(model).thinkingOnByDefault) return THINKING_DISABLED;
-    if (!provider.supportsReasoning(model)) return undefined;
-    if (effortRaw === 'none') return undefined; // Explicitly disabled
+    // A model the product drives no thinking on (Haiku) still has to be told
+    // to stay off where the API thinks by default (Haiku 5.5): otherwise it
+    // thinks, hidden, inside the fast tier's max_tokens.
+    if (!provider.supportsReasoning(model)) return thinkingOffFor(model);
+    if (effortRaw === 'none') return thinkingOffFor(model);
 
     // Adaptive-only models reject manual budget_tokens. Legacy 4.x (Opus 4.6 /
     // Sonnet 4.6) still accept it, though adaptive is recommended.
@@ -259,7 +283,10 @@ function contextManagementFor(provider, model, options, thinkingActive, hasTools
  */
 function applyThinking(params, thinkingConfig) {
     params.thinking = thinkingConfig.thinking;
-    if (thinkingConfig.thinking.type === 'adaptive') {
+    if (thinkingConfig.thinking.type === 'between_tools') {
+        // Thinking off on Sonnet 5.5: no first-response thinking, so no headroom bump.
+        if (thinkingConfig.effort) params.output_config = { effort: thinkingConfig.effort };
+    } else if (thinkingConfig.thinking.type === 'adaptive') {
         // effort belongs inside output_config per SDK v0.78.0 OutputConfig interface
         if (thinkingConfig.effort) params.output_config = { effort: thinkingConfig.effort };
         // Enough room for thinking + answer
@@ -297,7 +324,9 @@ function buildSdkParams(provider, model, messages, options = {}) {
 
     applyTools(provider, params, options, choice);
 
-    const contextManagement = contextManagementFor(provider, model, options, thinkingActive, !!params.tools);
+    // `between_tools` is Sonnet 5.5's off-switch: clear_thinking is an edit for an on-mode.
+    const thinkingOn = thinkingActive && thinkingConfig?.thinking.type !== 'between_tools';
+    const contextManagement = contextManagementFor(provider, model, options, thinkingOn, !!params.tools);
     if (contextManagement) params.context_management = contextManagement;
 
     if (thinkingConfig) applyThinking(params, thinkingConfig);

@@ -315,7 +315,12 @@
           },
           "effort": "high"
         },
-        "thinkingNone": null,
+        "thinkingNone": {
+          "thinking": {
+            "type": "between_tools"
+          },
+          "effort": "low"
+        },
         "thinkingBudget": {
           "thinking": {
             "type": "adaptive",
