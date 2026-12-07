@@ -696,19 +696,18 @@ router.get('/prompt-cache', async (req, res) => {
     delete scope.startDate;
     delete scope.endDate;
 
-    /**
-     * @param {number} endMs
-     */
+    /** @param {number} endMs */
     const window = (endMs) => ({
         ...scope,
         startDate: new Date(endMs - WEEK_MS).toISOString(),
         endDate: new Date(endMs).toISOString(),
     });
 
-    const [breakdown, current, previous] = await Promise.all([
+    const [breakdown, current, previous, autoTierSwitches] = await Promise.all([
         usageStore.getPromptCacheStats(window(now)),
         usageStore.getPromptCacheHitRate(window(now)),
         usageStore.getPromptCacheHitRate(window(now - WEEK_MS)),
+        usageStore.getAutoTierSwitchStats(window(now)), // what model switches in `auto` chats cost (core/llm/tierStickiness.mts)
     ]);
 
     const curRate = Number(current?.hit_rate) || 0;
@@ -732,6 +731,7 @@ router.get('/prompt-cache', async (req, res) => {
             }
             : null,
         by_model_and_source: breakdown || [],
+        auto_tier_switches: autoTierSwitches,
     });
 });
 

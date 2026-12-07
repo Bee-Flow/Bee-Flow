@@ -87,9 +87,11 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
     // excluded (auto must never spend the cost of a multi-agent swarm without
     // the user asking). Flow (standard) IS eligible for auto, but the
     // classifier is instructed to reserve it for clear multi-stage tasks.
+    // `conversationId`: `auto` keeps the conversation's earlier tier while its
+    // prompt cache is warm (core/llm/tierStickiness.mts); read by this user only.
     const turnTier = await resolveTurnTier({
         modelTier: resolvedTier, message, tiers, userId, userOrgId: userOrgForTiers,
-        surface: 'DirectChat',
+        surface: 'DirectChat', conversationId: conversationId || null,
         autoEligible: (k) => !k.startsWith('custom:') && k !== 'swarm',
     });
     if (turnTier.refusal) return res.status(turnTier.refusal.status).json({ error: turnTier.refusal.error, code: turnTier.refusal.code });

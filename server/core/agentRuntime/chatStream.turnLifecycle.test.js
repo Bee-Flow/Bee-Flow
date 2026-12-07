@@ -102,7 +102,7 @@ const STUBS = {
     },
     '../../stores/configStore': { getConfig: async () => null },
     './agentTools': { getAgentTools: async () => S.tools },
-    './modelResolver': { resolveAgentModel: async () => 'claude-x' },
+    './modelResolver': { resolveAgentModelWithTier: async () => ({ modelId: 'claude-x', tierKey: null }) },
     './contextBuilder': { buildSystemPrompt: async () => ({ systemPrompt: 'SYS', volatileSystemPrompt: '' }) },
     './knowledgeSearch': { performKnowledgeSearch: async () => ({}), quickKBSearch: async () => [] },
     './guardrailsRunner': { runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }) },

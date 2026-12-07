@@ -77,7 +77,7 @@ function cacheGet(key) {
 
 /**
  * @param {string} key
- * @param {{ tier: string; reason: string; }} value
+ * @param {{ tier: string; reason: string; score?: number }} value
  */
 function cacheSet(key, value) {
     if (cache.size >= CACHE_MAX) {
@@ -96,8 +96,9 @@ function clearClassifierCache() {
  * @param {string} message
  * @param {string[]} availableTiers
  * @param {crypto.BinaryLike} classifierModel
+ * @param {string} [previousTier] the conversation's earlier tier: the LLM sees it, so the verdict depends on it
  */
-function buildCacheKey(message, availableTiers, classifierModel) {
+function buildCacheKey(message, availableTiers, classifierModel, previousTier = '') {
     const msg = typeof message === 'string' ? message : JSON.stringify(message);
     const shape = [...availableTiers].sort().join(',');
     const h = crypto.createHash('sha1');
@@ -106,6 +107,8 @@ function buildCacheKey(message, availableTiers, classifierModel) {
     h.update(shape);
     h.update('');
     h.update(classifierModel || '');
+    h.update('\x01');
+    h.update(previousTier);
     return h.digest('hex');
 }
 
@@ -242,86 +245,6 @@ function classifyPromptComplexity(message) {
 
 // ─── LLM Classifier ───────────────────────────────────────────────
 
-/**
- * @param {string[]} availableTiers
- */
-function buildClassifierPrompt(availableTiers) {
-    // Each tier description names a single, non-overlapping trigger. The
-    // tiers are ordered from cheapest/simplest to heaviest so the model
-    // reads them as an escalation ladder.
-    /** @type {Record<string, string>} */
-    const tierDescriptions = {
-        fast:
-            'fast — One-shot, low-effort answers. Greetings, acks, quick factual lookups, ' +
-            'short translations, casual chat, single-sentence questions. Default for anything trivial.',
-        thinking:
-            'thinking — Single-pass reasoning on a focused problem. Code writing/debugging, ' +
-            'one-topic explanations, comparisons, "how does X work", analysis of a single artefact. ' +
-            'No multi-stage planning required.',
-        standard:
-            'standard — A multi-stage workflow tier (called "Flow") that runs a planner + tools + ' +
-            'verifier pipeline. Use ONLY when the request clearly benefits from breaking the work ' +
-            'into distinct phases the assistant must execute itself: e.g. "plan and then build X", ' +
-            '"research topic Y, then write a structured report with sources", "design X, then ' +
-            'implement it, then test it", or any task where the user expects the assistant to ' +
-            'orchestrate several tools/skills end-to-end. Do NOT pick standard for ordinary ' +
-            'questions, single-pass code help, or simple long-form writing.',
-        writer:
-            'writer — Pure long-form content production where the deliverable is the prose itself. ' +
-            'Essays, articles, blog posts, stories, poems, emails, marketing copy, ghostwriting, ' +
-            'rewrites/translations of long text. Pick writer over standard when the user just ' +
-            'wants the text, not a multi-stage process.',
-        deep_thinking:
-            'deep_thinking — One careful, heavy single-pass answer. Deep research synthesis, ' +
-            'complex multi-domain reasoning, advanced math/proofs, architecture trade-off ' +
-            'analysis, "think carefully about X". Pick deep_thinking over standard when the ' +
-            'user wants a single thorough answer, not an orchestrated workflow.',
-    };
-
-    const order = ['fast', 'thinking', 'standard', 'writer', 'deep_thinking'];
-    const descriptions = order
-        .filter(t => availableTiers.includes(t) && tierDescriptions[t])
-        .map(t => `• ${tierDescriptions[t]}`)
-        .join('\n');
-
-    const longFormTier = availableTiers.includes('writer')
-        ? 'writer'
-        : (availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking');
-    const flowExample = availableTiers.includes('standard')
-        ? '\n"plan a 3-phase migration from MySQL to Postgres, then write the runbook" → standard'
-        + '\n"research current EU AI Act articles, summarise findings, and produce a compliance checklist" → standard'
-        : '';
-
-    return `You are a multilingual query classifier. The user message may be in ANY language (English, Dutch, German, Spanish, French, Italian, Portuguese, Polish, Turkish, Arabic, Chinese, Japanese, etc.). Classify by intent, NOT by language. Respond with ONLY the tier name — one word, nothing else.
-
-Available tiers (escalation ladder, cheapest first):
-${descriptions}
-
-Decision order — try each tier in turn and stop at the first match:
-1. Trivial / one-line / greeting → fast
-2. Single-pass technical or analytical question → thinking
-3. Pure long-form writing deliverable → ${longFormTier}
-4. Multi-stage orchestrated workflow (plan + execute + verify, multiple distinct phases) → ${availableTiers.includes('standard') ? 'standard' : longFormTier}
-5. Heavy single-pass reasoning / deep research / architecture / proofs → ${availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking'}
-
-Examples:
-"hoi" → fast
-"what is the capital of France?" → fast
-"erkläre mir, wie ein neuronales Netz funktioniert" → thinking
-"fix this null pointer in my Java code" → thinking
-"compara las arquitecturas de microservicios y monolitos" → thinking
-"schrijf een uitgebreid rapport over klimaatverandering" → ${longFormTier}${flowExample}
-"investiga a fondo el impacto regulatorio del AI Act y dame un análisis" → ${availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking'}
-"prove that the halting problem is undecidable" → ${availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking'}
-
-Hard rules:
-- Default to "fast" for anything ambiguous or short.
-- "standard" is the WORKFLOW tier — only pick it when the user clearly asks the assistant to run multiple distinct phases (plan → do → verify, or research → write → check). When in doubt between standard and any other tier, do NOT pick standard.
-- "deep_thinking" is for ONE big careful answer, not for multi-phase work.
-- "writer" is for prose deliverables, not for analysis or planning.
-- Respond with ONLY the tier name, no punctuation, no explanation.`;
-}
-
 // Start and end of a long message: the ask is usually at one of the two.
 /**
  * @param {string} text
@@ -403,12 +326,14 @@ async function isLocalModel(modelId) {
  *
  * @param {string} message
  * @param {Record<string, { modelId?: string, [key: string]: unknown } | null | undefined> | null | undefined} tiers - Tier config map (key → { modelId, ... })
- * @param {{ userOrgId?: string|null, userId?: string|null }} [opts] `userOrgId`: Org ID for EU-mode
+ * @param {{ userOrgId?: string|null, userId?: string|null, previousTier?: string|null }} [opts] `userOrgId`: Org ID for EU-mode
  *   tier overrides and the Privacy Shield; `userId`: User ID, for a personal account's own Privacy
- *   Shield
- * @returns {Promise<{tier: string, method: string, reason: string}>}
+ *   Shield; `previousTier`: the tier the conversation's previous turn ran on (none on a first turn).
+ *   A short confirmation after a heavier turn inherits it (method 'inherit'), and the LLM stage sees
+ *   it as one context line, never the earlier text.
+ * @returns {Promise<{tier: string, method: string, reason: string, score?: number}>}
  */
-async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null } = {}) {
+async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null, previousTier = null } = {}) {
     if (!tiers) {
         const { getEUAwareTiers } = require('./modelResolver');
         tiers = await getEUAwareTiers({ userOrgId });
@@ -424,8 +349,18 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
 
     const msgText = typeof message === 'string' ? message : JSON.stringify(message);
 
+    // A previous tier that is still configured; anything else is a first turn.
+    const prevTier = typeof previousTier === 'string' && tiers[previousTier]?.modelId ? previousTier : null;
+
     // Stage 1: heuristic shortcut for high-confidence cases.
     const heuristic = classifyPromptComplexity(msgText);
+    // "ja", "doe maar", a short plain question: in a conversation that already
+    // runs on a heavier tier this continues its work, so it stays there (with
+    // that tier's output ceiling and its warm cache) instead of going to fast.
+    if (heuristic.confident && heuristic.tier === 'fast' && prevTier && prevTier !== 'fast') {
+        log.info(`[Classifier] inherit: tier="${prevTier}" (${heuristic.reason} after a ${prevTier} turn)`);
+        return { tier: prevTier, method: 'inherit', reason: `${heuristic.reason}, continues the previous turn` };
+    }
     if (heuristic.confident) {
         const tier = tiers[heuristic.tier]?.modelId
             ? heuristic.tier
@@ -444,11 +379,11 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         : tiers.fast?.modelId;
 
     // Stage 2: cache lookup.
-    const cacheKey = buildCacheKey(msgText, availableTiers, classifyModel || '');
+    const cacheKey = buildCacheKey(msgText, availableTiers, classifyModel || '', prevTier || '');
     const cached = cacheGet(cacheKey);
     if (cached) {
         log.info(`[Classifier] cache: tier="${cached.tier}"`);
-        return { tier: cached.tier, method: 'cache', reason: cached.reason };
+        return { tier: cached.tier, method: 'cache', reason: cached.reason, ...(typeof cached.score === 'number' ? { score: cached.score } : {}) };
     }
 
     // Stage 3: classify-service (CPU, a few hundred ms) when it is installed.
@@ -456,8 +391,8 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         .classifyTierViaService(msgText, tiers, { heuristic })
         .catch((e) => fallback('core/llm/promptClassifier:classifyWithLLM#2', e, null));
     if (viaService && tiers[viaService.tier]?.modelId) {
-        const out = { tier: viaService.tier, method: 'classifier', reason: `classifier (${viaService.score.toFixed(2)})` };
-        cacheSet(cacheKey, { tier: out.tier, reason: out.reason });
+        const out = { tier: viaService.tier, method: 'classifier', reason: `classifier (${viaService.score.toFixed(2)})`, score: viaService.score };
+        cacheSet(cacheKey, { tier: out.tier, reason: out.reason, score: out.score });
         return out;
     }
 
@@ -476,7 +411,7 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
     // Stage 4: LLM call, bounded in time and input size.
     try {
         const llmClient = require('./llmClient');
-        const prompt = buildClassifierPrompt(availableTiers);
+        const prompt = require('./classifierPrompt.mts').buildClassifierPrompt(availableTiers);
         const started = Date.now();
         const deadline = AbortSignal.timeout(LLM_DEADLINE_MS);
         /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -486,7 +421,8 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         const result = await Promise.race([
             llmClient.chat(classifyModel, [
                 { role: 'system', content: prompt },
-                { role: 'user', content: truncateForLLM(msgText) },
+                // The previous tier as one line of context: no earlier text leaves the turn.
+                { role: 'user', content: `${prevTier ? `[context: previous tier=${prevTier}]\n` : ''}${truncateForLLM(msgText)}` },
             ], { maxTokens: 8, temperature: 0, reasoningEffort: 'none', budgetTokens: 0, timeoutMs: LLM_DEADLINE_MS, signal: deadline }),
             new Promise((_, reject) => {
                 timer = setTimeout(() => reject(new Error(`no answer within ${LLM_DEADLINE_MS}ms`)), LLM_DEADLINE_MS);

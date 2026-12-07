@@ -86,6 +86,9 @@ function _usageRaw(entry, rated, deployment) {
     return json.length > USAGE_RAW_MAX_BYTES ? JSON.stringify({ v: 1, truncated: true, pricing: { at: rated.at, tier: rated.tier } }) : json;
 }
 
+/** A tier key as the tier maps spell it ('fast', 'custom:Ab12'): case kept, nothing else. */
+const _tierKey = (v) => (typeof v === 'string' && /^[a-z0-9][a-z0-9_.:-]{0,79}$/i.test(v) ? v : null);
+
 const orNull = (v) => v || null;
 const orZero = (v) => v || 0;
 
@@ -172,16 +175,18 @@ function usageRowParams(entry, call, rated, money) {
         // Attribution (see schema.js): the person who caused the call when that
         // is not the billed user, and the run the call belongs to.
         orNull(entry.actor_user_id), orNull(entry.run_id),
+        // The chat tier of a turn (schema.js): identifiers only, never free text.
+        _tierKey(entry.model_tier), entry.tier_source === 'auto' || entry.tier_source === 'explicit' ? entry.tier_source : null,
     ];
 }
 
 const INSERT_USAGE_SQL = `
     INSERT INTO ai_usage_log (timestamp, user_id, agent_id, agent_name, agent_type, model, prompt_tokens, completion_tokens, total_tokens, cached_tokens, cache_creation_tokens, reasoning_tokens, cache_ttl, stop_reason, parent_call_id, swarm_run_id, tool_name, source, duration_ms, organization_id, estimated_cost, billed_cost, conversation_id, client,
                               price_input, price_output, price_cache_read, price_cache_write, price_source, catalog_version, cost_basis, price_currency, currency, fx_rate, service_tier, usage_raw,
-                              actor_user_id, run_id)
+                              actor_user_id, run_id, model_tier, tier_source)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
             $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36::jsonb,
-            $37, $38)
+            $37, $38, $39, $40)
     RETURNING id
 `;
 
@@ -369,6 +374,7 @@ module.exports = { createLogUsage };
  *   conversation_id?: string | null, swarm_run_id?: string | null, parent_call_id?: string | null,
  *   stop_reason?: string | null, client?: string,
  *   actor_user_id?: string | null, run_id?: string | null,
+ *   model_tier?: string | null, tier_source?: 'auto' | 'explicit' | null,
  * }} UsageLogEntry
  */
 

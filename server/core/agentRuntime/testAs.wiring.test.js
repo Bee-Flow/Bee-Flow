@@ -227,7 +227,7 @@ test('the runtime, not the client, says whether a turn was simulated', async () 
     // what it loaded; it is driven here with its six collaborators replaced.
     swap('../aiAgent', { getAIConfig: async () => ({}), getProviderForModel: async () => ({ providerType: 'claude', providerName: 'claude', url: 'u', apiKey: 'k' }) });
     swap('../../stores/agentStore', { getForRuntime: async () => AGENT_FOR_RUNTIME.row });
-    swap('./modelResolver', { resolveAgentModel: async () => 'claude-x' });
+    swap('./modelResolver', { resolveAgentModelWithTier: async () => ({ modelId: 'claude-x', tierKey: null }) });
     swap('./toolStackAssembly', { assembleToolStack: async () => ({ tools: [], disableExternalTools: true }) });
     swap('./sharedThread', { setupSharedThreadTurnLock: async () => ({ _sharedThread: null }) });
     const { setupTurn } = require('./chatStream/turnSetup');

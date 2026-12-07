@@ -183,6 +183,8 @@ function createTurnState({
         sessionSkillsCompletions: /** @type {SessionSkillSetup['sessionSkillsCompletions']} */ (UNSET),
         bootstrappedSessionSkills: /** @type {SessionSkillSetup['bootstrappedSessionSkills']} */ (UNSET),
         activeStageModelStageId: /** @type {string | null} */ (null),
+        // The tier whose model a Flow stage swap loaded (null: the turn's own tier).
+        activeStageTier: /** @type {string | null} */ (null),
 
         // ── processAttachmentsAndUserMessage ──────────────────────────
         convId: conversationId,

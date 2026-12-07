@@ -280,3 +280,48 @@ test('the LLM stage logs no message text and no model reply', async () => {
         assert.ok(!/johannes|utrecht/i.test(line), `a log line carries user content: ${line}`);
     }
 });
+
+// ── Inside a conversation: the earlier turn's tier (core/llm/tierStickiness.mts) ──
+
+test('a short confirmation after a heavier turn inherits that tier, without any call', async () => {
+    reset();
+    for (const msg of ['doe maar', 'ok go', 'what about France?']) {
+        const out = await classifyWithLLM(msg, TIERS, { previousTier: 'deep_thinking' });
+        assert.deepStrictEqual([out.tier, out.method], ['deep_thinking', 'inherit'], msg);
+    }
+    assert.strictEqual(chatCalls.length + serviceCalls.length, 0);
+});
+
+test('a short message on the first turn, or after a fast turn, is still fast', async () => {
+    reset();
+    assert.strictEqual((await classifyWithLLM('doe maar', TIERS)).method, 'shortcut');
+    assert.strictEqual((await classifyWithLLM('doe maar', TIERS, { previousTier: 'fast' })).tier, 'fast');
+    // A previous tier that is not configured any more is ignored.
+    assert.strictEqual((await classifyWithLLM('doe maar', TIERS, { previousTier: 'writer' })).tier, 'fast');
+});
+
+test('the LLM sees the previous tier as a context line, never earlier text, and the cache keys on it', async () => {
+    reset({ content: 'deep_thinking' });
+    const out = await classifyWithLLM(AMBIGUOUS_MSG, TIERS, { previousTier: 'deep_thinking' });
+    assert.strictEqual(out.tier, 'deep_thinking');
+    const user = chatCalls[0].messages[1].content;
+    assert.ok(user.startsWith('[context: previous tier=deep_thinking]\n'), user);
+    assert.ok(user.endsWith(AMBIGUOUS_MSG));
+    assert.match(chatCalls[0].messages[0].content, /previous tier/);
+
+    // Same text in a conversation with another previous tier: asked again, not served from the cache.
+    nextContent = 'fast';
+    const other = await classifyWithLLM(AMBIGUOUS_MSG, TIERS, { previousTier: 'thinking' });
+    assert.strictEqual(other.method, 'llm');
+    assert.strictEqual(chatCalls.length, 2);
+    // Without a previous tier no context line is sent.
+    reset({ content: 'fast' });
+    await classifyWithLLM(AMBIGUOUS_MSG, TIERS);
+    assert.strictEqual(chatCalls[0].messages[1].content, AMBIGUOUS_MSG);
+});
+
+test('the classify-service score comes back with its verdict, also from the cache', async () => {
+    reset({ service: { tier: 'thinking', score: 0.52, ms: 80 } });
+    assert.strictEqual((await classifyWithLLM(AMBIGUOUS_MSG, TIERS)).score, 0.52);
+    assert.strictEqual((await classifyWithLLM(AMBIGUOUS_MSG, TIERS)).score, 0.52);
+});
