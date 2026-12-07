@@ -32,7 +32,7 @@ test('a workbook the file panel shows: the copy opens nothing, links nothing, an
     });
     assert.deepStrictEqual(hidden, [[result.documentId, 'u']], 'the analysis copy is kept out of the Documents list');
     assert.deepStrictEqual(events, [], 'nothing opens beside the chat');
-    assert.deepStrictEqual(out.base, {}, 'the chip keeps opening the file itself');
+    assert.deepStrictEqual(out.base, { analysisCopy: { documentId: result.documentId } }, 'the chip keeps opening the file itself (no documentId); the upload remembers its copy for later turns');
     assert.deepStrictEqual(marked, [result.documentId], 'the copy stays usable for analysis');
     assert.match(out.note, /An analysis copy of "Budget\.xlsx" is kept as document 11111111-2222-3333-4444-555555555555 \(tabs: Main, Totals\); it is not shown in the chat/);
     assert.match(out.note, /only for calculations, pivot tables, charts or a dashboard/);
@@ -46,7 +46,7 @@ test('a copy that could not be kept out of the Documents list is still told to t
         deps: { sheetsAllowedFor: async () => true, importWorkbook: async () => result, markCopy: async () => { throw new Error('store down'); } },
     });
     assert.match(out.note, /An analysis copy of "Budget\.xlsx" is kept as document/);
-    assert.deepStrictEqual(out.base, {});
+    assert.deepStrictEqual(out.base, { analysisCopy: { documentId: result.documentId } });
 });
 
 test('the file panel route is for a kept xlsx or xlsm original only', () => {

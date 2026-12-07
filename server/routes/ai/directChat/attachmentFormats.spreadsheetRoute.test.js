@@ -72,3 +72,29 @@ test('an uploaded CSV opens as the imported sheet, the one route it has', async 
     assert.deepEqual(ctx.events, [['document_open', { documentId: DOC_ID, name: 'Budget', docType: 'spreadsheet', filename: 'list.csv' }]]);
     assert.match(textOf(ctx.contentParts), /opened in the side panel/);
 });
+
+// A later turn builds its document scope from the stored conversation (core/documents/aiDocumentScope.js): the
+// import the upload's turn was told about must still be readable there, and nothing else may join it.
+const UNRELATED = '99999999-8888-4777-8666-555555555555';
+const nextTurnScope = (/** @type {Record<string, unknown>} */ side) => require('../../../core/documents/aiDocumentScope').createDocumentScope({
+    history: [{ role: 'user', content: 'Maak een dashboard op basis van dit bestand', attachments: [side] }, { role: 'assistant', content: 'Ik lees het bestand.' }],
+    message: 'Ja dat is ook wat ik vroeg',
+});
+
+test('a later turn may still read the analysis copy of a workbook attached earlier; an unrelated document stays out', async () => {
+    const ctx = makeCtx();
+    await processAttachment({ name: 'Bankafschriften.xlsx', type: XLSX, content: dataUrl(XLSX, await F.exceljsXlsx()) }, /** @type {any} */ (ctx));
+    const side = ctx.persistedAttachments[0];
+    assert.deepEqual(side.analysisCopy, { documentId: DOC_ID }, 'the upload keeps which document its analysis copy is');
+    const scope = nextTurnScope(side);
+    assert.ok(scope.has(DOC_ID), 'the id the model was told about is in scope');
+    assert.ok(!scope.has(UNRELATED));
+});
+
+test('a later turn may still read the sheet a CSV was imported as, also once the panel beside the chat is closed', async () => {
+    const ctx = makeCtx();
+    await processAttachment({ name: 'list.csv', type: 'text/csv', content: dataUrl('text/csv', Buffer.from('Name,Amount\nAnn,3\n')) }, /** @type {any} */ (ctx));
+    const scope = nextTurnScope(ctx.persistedAttachments[0]);
+    assert.ok(scope.has(DOC_ID));
+    assert.ok(!scope.has(UNRELATED));
+});

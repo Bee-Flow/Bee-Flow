@@ -26,7 +26,6 @@ const { applyFindReplace } = require('../core/text/findReplace');
 const { wordStats } = require('../stores/lib/documentText');
 const { canEditAs } = require('../stores/lib/projectRole');
 const log = require('../telemetry/log');
-const { NOT_SHARED } = require('../core/documents/aiDocumentScope');
 const { shouldSuggest } = require('../core/documents/suggestions/policy');
 const { DOCUMENT_TOOLS, DOCUMENT_TOOL_NAMES, pageStyleRefusal, cssSlotRefusal } = require('./documentBuilderToolDefs');
 const { storeFindReplace } = require('./documentEditStore.mts');
@@ -417,7 +416,8 @@ async function executeDocumentTool(toolName, args = {}, ctx = {}) {
 
     // The AI touches only documents the person pointed at (core/documents/aiDocumentScope.js),
     // checked BEFORE any lookup: the answer never says whether an id exists; no scope, no access.
-    if (outsideScope(toolName, args, ctx.documentScope)) return { error: NOT_SHARED };
+    // It names the chat's own files, which the model may have taken for a document (./documentScopeRefusal.mts).
+    if (outsideScope(toolName, args, ctx.documentScope)) return { error: require('./documentScopeRefusal.mts').notSharedFor(ctx, userId) };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown document tool: ${toolName}` };
     // The person's own Word/PowerPoint file is changed, not rebuilt; one document per source (./builtFileGuard.mts).

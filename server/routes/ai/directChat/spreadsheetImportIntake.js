@@ -11,7 +11,8 @@
  *     arrives, and is changed with office_edit (versions, restore). The import
  *     is only an analysis copy for calculations, pivots, charts and
  *     dashboards: nothing opens it, the chip does not link it, and the model
- *     is told never to change the person's data there;
+ *     is told never to change the person's data there. The upload's sidecar
+ *     names it (`analysisCopy`), so later turns may still use it;
  *   - any other spreadsheet (csv, xls, ods, or a workbook whose original could
  *     not be kept) has no file to change: the imported document is the file
  *     the chat works on, it opens beside the chat and the chip links it.
@@ -113,7 +114,7 @@ function opensInFilePanel(kept) {
  *   beside?: boolean,
  *   deps?: { sheetsAllowedFor?: Function, importWorkbook?: Function, markCopy?: (documentId: string, ownerId: string) => Promise<void> } }} p
  *   `beside`: the import opens beside the chat and the upload's chip links it (false: an analysis copy only)
- * @returns {Promise<{ base: { documentId?: string }, note: string }>}  empty when nothing was imported
+ * @returns {Promise<{ base: { documentId?: string, analysisCopy?: { documentId: string } }, note: string }>}  empty when nothing was imported
  */
 async function importUploadedSpreadsheet({ req, send, userId, buffer, att, documentScope, beside = true, deps = {} }) {
     try {
@@ -131,7 +132,9 @@ async function importUploadedSpreadsheet({ req, send, userId, buffer, att, docum
             await markCopy(result.documentId, userId).catch((/** @type {unknown} */ e) => {
                 log.warn(`[DirectChat] The analysis copy ${result.documentId} could not be kept out of the Documents list: ${/** @type {Error} */ (e).message}`);
             });
-            return { base: {}, note };
+            // Not `documentId` (the chip would link the copy): the upload's own field, so a later turn of the
+            // conversation, told this id in the file's text, may still use the copy (core/documents/aiDocumentScope.js rule (e)).
+            return { base: { analysisCopy: { documentId: result.documentId } }, note };
         }
         // filename: the upload's own name, so the client can put the Open button on its chip right away
         send('document_open', { documentId: result.documentId, name: result.name, docType: 'spreadsheet', filename: att.name });

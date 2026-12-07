@@ -182,14 +182,16 @@ function keptOriginalFacts(att) {
 
 /**
  * The fields of a sent-back sidecar this person may carry: storage keys under
- * their own prefix, a link to our own file route, the stored text and state.
+ * their own prefix, a link to our own file route, the stored text and state,
+ * and the document the upload was imported as (a document id only: the
+ * document tools still read it as this person, core/documents/aiDocumentScope.js rule (e)).
  * @param {ChatAttachment & StoredSidecar} att
  * @param {string} userId
  */
 function ownStoredSidecar(att, userId) {
     const own = /** @param {unknown} k */ (k) => typeof k === 'string' && !!userId && k.startsWith(`users/${userId}/`);
     /** @type {Record<string, unknown> & { name: string }} */
-    const sidecar = { name: att.name, type: att.type };
+    const sidecar = { name: att.name, type: att.type, ...require('../../../core/documents/aiDocumentScope').importedDocumentFields(att) };
     if (own(att.storageKey)) Object.assign(sidecar, { storageKey: att.storageKey, ...keptOriginalFacts(att) });
     if (typeof att.url === 'string' && att.url.startsWith('/api/storage/file/')) sidecar.url = att.url;
     if (own(att.extractionKey)) sidecar.extractionKey = att.extractionKey;
@@ -215,13 +217,16 @@ async function storedTextOf(sidecar) {
 /**
  * A file sent back from the conversation itself (retry or edit after a
  * reload): no content, but the sidecar stored with the message. Kept, so the
- * new user row still holds the file, and its text goes into the turn again.
+ * new user row still holds the file, and its text goes into the turn again;
+ * that text names the document the upload was imported as, so it joins the
+ * turn's document scope as in the turn of the upload.
  * @param {ChatAttachment & StoredSidecar} att
  * @param {AttachmentCtx} ctx
  */
 async function handleStoredSidecar(att, ctx) {
     const { userId, contentParts, persistedAttachments, scan, adapter, modelId } = ctx;
     const sidecar = ownStoredSidecar(att, userId);
+    require('../../../core/documents/aiDocumentScope').shareAttachedDocuments(ctx.documentScope, [sidecar]);
     if (typeof att.type === 'string' && att.type.startsWith('image/')) {
         if (typeof sidecar.storageKey === 'string' && adapter.supportsVision(modelId)) {
             const { generateTempDownloadUrl } = require('../../../utils/tempDownloadUrl');

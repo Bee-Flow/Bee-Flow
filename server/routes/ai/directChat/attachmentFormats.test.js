@@ -85,6 +85,29 @@ test('a stored sidecar sent back without content (retry after reload) stays on t
     }], 'another person\'s extraction key is dropped');
 });
 
+test('a spreadsheet sent back after a reload keeps the document it was imported as, and this turn may read that one only', async () => {
+    const { createDocumentScope } = require('../../../core/documents/aiDocumentScope');
+    const copy = '11111111-2222-4333-8444-555555555555';
+    const ctx = { ...makeCtx(), documentScope: createDocumentScope({ message: 'maak er een dashboard van' }) };
+    const sentBack = {
+        name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        storageKey: 'users/u1/uploads/Budget.xlsx', format: 'xlsx',
+        extractedText: `[Spreadsheet: Budget.xlsx]\n---\nx\n---\n[An analysis copy of "Budget.xlsx" is kept as document ${copy}]`,
+        analysisCopy: { documentId: copy }, read: { state: 'read' },
+    };
+    await processAttachment(/** @type {any} */ (sentBack), /** @type {any} */ (ctx));
+    assert.deepEqual(ctx.persistedAttachments[0].analysisCopy, { documentId: copy }, 'the new user row still names it');
+    assert.ok(ctx.documentScope.has(copy), 'the id its text names again is in scope');
+    assert.ok(!ctx.documentScope.has('99999999-8888-4777-8666-555555555555'));
+    const csv = { ...makeCtx(), documentScope: createDocumentScope({}) };
+    await processAttachment(/** @type {any} */ ({ name: 'list.csv', type: 'text/csv', extractedText: 'a', documentId: copy, read: { state: 'read' } }), /** @type {any} */ (csv));
+    assert.equal(csv.persistedAttachments[0].documentId, copy, 'the chip of a CSV still opens its sheet');
+    assert.ok(csv.documentScope.has(copy));
+    const junk = { ...makeCtx(), documentScope: createDocumentScope({}) };
+    await processAttachment(/** @type {any} */ ({ name: 'x.csv', type: 'text/csv', extractedText: 'a', documentId: 'not-a-document', analysisCopy: 'x' }), /** @type {any} */ (junk));
+    assert.deepEqual([junk.persistedAttachments[0].documentId, junk.persistedAttachments[0].analysisCopy, junk.documentScope.ids()], [undefined, undefined, []]);
+});
+
 test('a scan without text is transcribed once and the transcript kept for later turns', async () => {
     const extractor = require('../../../core/documents/attachmentExtractor');
     const original = extractor.extractAttachment;
