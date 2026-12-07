@@ -16,27 +16,13 @@ import { Pressable, View } from 'react-native';
 
 import { useTranslation, type TranslateFn } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import {
-    currentStep,
-    groupSteps,
-    problemLabels,
-    problemsOf,
-    settleSteps,
-    stepKindOf,
-    summaryClauses,
-    webSourcesOf,
-    type ActivityStep,
-    type StepStatus,
-} from '@/features/chat/mirror/activityModel';
-import { appOfTool } from '@/features/chat/mirror/integrationSteps';
-import { isPlainObject, str } from '@/features/chat/mirror/stepText';
-import { describeTool, visibleTools, type ToolRow } from '@/features/chat/model/toolDisplay';
-import type { ChatMessage, ToolActivity } from '@/features/chat/model/types';
+import { currentStep, problemLabels, summaryClauses, webSourcesOf, type ActivityStep, type StepStatus } from '@/features/chat/mirror/activityModel';
+import { activityOf } from '@/features/chat/model/activity';
+import type { ToolRow } from '@/features/chat/model/toolDisplay';
+import type { ChatMessage } from '@/features/chat/model/types';
 import { Icon, Spinner, Text } from '@/shared/ui';
 
-import { ActivityRow } from './ActivityRow';
-import { ActivityRun } from './ActivityRun';
-import { ToolOutputSheet } from './ToolOutputSheet';
+import { ActivitySteps } from './ActivitySteps';
 
 const makeStyles = (theme: Theme) => ({
     card: {
@@ -53,45 +39,6 @@ const makeStyles = (theme: Theme) => ({
     steps: { marginTop: theme.spacing[1.5] },
 });
 
-/** The file a step read, changed or made, as the person wrote its name (the web's stepFileName). */
-function fileOf(tool: ToolActivity, row: ToolRow): string | null {
-    const a = isPlainObject(tool.args) ? tool.args : {};
-    const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
-    const answered = isPlainObject(tool.result) && isPlainObject(tool.result.file) ? str(tool.result.file.name) : null;
-    const file = named || str(a.name) || str(a.saveAs) || str(tool.filename) || answered;
-    if (file) return file;
-    if (stepKindOf({ name: tool.name, app: null, effect: null }) !== 'make-file') return null;
-    return (isPlainObject(tool.result) ? str(tool.result.filename) : null) || row.detail || null;
-}
-
-/** A failure weighed by what it means for the answer: made good later, still worked around, a detour. */
-function settledRows(described: ToolRow[], statuses: readonly string[], recovered: Set<number>, t: TranslateFn): ToolRow[] {
-    return described.map((row, i) => {
-        const status = statuses[i] as ToolRow['status'];
-        if (recovered.has(i)) return { ...row, status: 'done', error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') };
-        if (status === 'retrying') return { ...row, status, error: null, outcome: t('chat_steps.retrying', 'trying another way') };
-        if (status === 'detour') return { ...row, status, error: null, outcome: t('chat_steps.detour', 'Tried another way') };
-        return row;
-    });
-}
-
-function stepsOf(tools: ToolActivity[], described: ToolRow[], streaming: boolean): ActivityStep[] {
-    return tools.map((tool, i): ActivityStep => {
-        const row = described[i] as ToolRow;
-        return {
-            name: tool.name,
-            status: tool.preparing && streaming ? 'preparing' : row.status,
-            title: row.title,
-            detail: row.detail,
-            error: row.error,
-            file: fileOf(tool, row),
-            app: appOfTool(tool.name),
-            effect: tool.effect ?? null,
-            sources: tool.sources ?? [],
-        };
-    });
-}
-
 /** The one line: while running the step going on and which it is, after the turn the sentence of what was done. */
 function lineOf({ steps, statuses, rows, streaming }: { steps: ActivityStep[]; statuses: StepStatus[]; rows: ToolRow[]; streaming: boolean }, t: TranslateFn): { line: string; beside: string | null } {
     if (streaming) {
@@ -107,18 +54,11 @@ export function ActivityCard({ message }: { message: ChatMessage }) {
     const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
-    const [sheet, setSheet] = useState<ToolActivity | null>(null);
     const [open, setOpen] = useState(false);
-    const streaming = Boolean(message.streaming);
-    // A call announced while the model wrote it, in a turn that has ended, never ran: there is no step.
-    const tools = visibleTools(message.tools).filter((tool) => streaming || !tool.preparing);
+    const activity = activityOf(message, t);
+    const { tools, rows, steps, statuses, problems, streaming } = activity;
     if (tools.length === 0) return null;
 
-    const described = tools.map((tool) => describeTool(tool, { streaming, t }));
-    const steps = stepsOf(tools, described, streaming);
-    const { statuses, recovered } = settleSteps(steps, streaming);
-    const rows = settledRows(described, statuses, recovered, t);
-    const problems = problemsOf(steps, statuses, t);
     const labels = streaming ? [] : problemLabels(problems, t);
     const { line, beside } = lineOf({ steps, statuses, rows, streaming }, t);
     const warning = [labels.join(' · '), open ? null : problems.lines[0]].filter(Boolean).join(' · ');
@@ -158,16 +98,9 @@ export function ActivityCard({ message }: { message: ChatMessage }) {
             ) : null}
             {open ? (
                 <View style={styles.steps}>
-                    {groupSteps(steps, statuses, t).map((group) => {
-                        if (group.kind === 'many') {
-                            return <ActivityRun key={group.id} title={group.title} indices={group.indices} rows={rows} onOpen={(i) => setSheet(tools[i] ?? null)} />;
-                        }
-                        const row = rows[group.index];
-                        return row ? <ActivityRow key={tools[group.index]?.id ?? group.index} n={group.index + 1} row={row} onOpen={() => setSheet(tools[group.index] ?? null)} /> : null;
-                    })}
+                    <ActivitySteps activity={activity} />
                 </View>
             ) : null}
-            <ToolOutputSheet tool={sheet} onClose={() => setSheet(null)} />
         </View>
     );
 }

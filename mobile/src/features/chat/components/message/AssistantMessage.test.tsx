@@ -36,13 +36,28 @@ async function show(message: ChatMessage, actions: TranscriptActions = {}) {
 it('draws the reasoning, the tools, the answer and its tally', async () => {
     await show(ANSWER, { showSources: true });
     expect(screen.getByText('Thought for 3.4s')).toBeTruthy();
-    // The steps are one line that says what was done; they open on a tap, each with its time.
-    expect(screen.queryByText('840ms')).toBeNull();
-    await fireEvent.press(screen.getByText('1 step'));
-    expect(screen.getAllByText('840ms')).toHaveLength(1);
-    expect(screen.getByText('How I got this answer')).toBeTruthy();
+    // A finished answer tells its steps once, inside "How I got this answer": the line counts them, the sheet
+    // lists them, each with its time.
+    expect(screen.queryByText('1 step')).toBeNull();
+    expect(screen.getByText('1 action')).toBeTruthy();
     expect(screen.getByText('Auto → Fast')).toBeTruthy();
     expect(screen.getByText('Handbook · p. 12')).toBeTruthy();
+    expect(screen.queryByText('840ms')).toBeNull();
+    await fireEvent.press(screen.getByText('How I got this answer'));
+    expect(screen.getAllByText('840ms')).toHaveLength(1);
+});
+
+it('keeps the steps live above an answer that is being written', async () => {
+    const tool = ANSWER.tools?.[0];
+    await show({ ...ANSWER, streaming: true, tools: tool ? [{ ...tool, status: 'running', endTime: undefined }] : [] });
+    expect(screen.getByText('step 1')).toBeTruthy();
+    expect(screen.queryByText('1 action')).toBeNull();
+});
+
+it('keeps the steps above an answer that was stopped, beside where it stopped', async () => {
+    await show({ ...ANSWER, interrupted: true });
+    expect(screen.getByText('1 step')).toBeTruthy();
+    expect(screen.queryByText('1 action')).toBeNull();
 });
 
 it('opens a citation’s passage', async () => {

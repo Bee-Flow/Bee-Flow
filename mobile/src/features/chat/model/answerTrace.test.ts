@@ -11,7 +11,7 @@ const t: TranslateFn = (_key, en, params) =>
 const answer = (extra: Partial<ChatMessage>): ChatMessage => ({ id: 'a', role: 'assistant', content: 'x', ...extra });
 
 describe('traceSummary', () => {
-    it('counts tools with their time, documents, the tier Auto picked and what the shield replaced', () => {
+    it('counts the actions it is handed, documents, the tier Auto picked and what the shield replaced; no tool count or seconds', () => {
         const message = answer({
             tools: [
                 { id: '1', name: 'web_search', status: 'done', startTime: 1000, endTime: 2500 },
@@ -21,7 +21,13 @@ describe('traceSummary', () => {
             autoSelectedTier: 'fast',
             tokenisation: { count: 2, categories: [], action: 'restore' },
         });
-        expect(traceSummary(message, { showSources: true, t })).toEqual(['1 tool · 1.5s', '2 documents', 'Auto → Fast', '🔒 2 restored']);
+        expect(traceSummary(message, { showSources: true, t, actions: 1 })).toEqual(['1 action', '2 documents', 'Auto → Fast', '🔒 2 restored']);
+        expect(traceSummary(message, { showSources: true, t, actions: 3 })[0]).toBe('3 actions');
+    });
+
+    it('counts no actions where the steps are shown above the answer instead', () => {
+        const message = answer({ tools: [{ id: '1', name: 'web_search', status: 'done', startTime: 1000, endTime: 2500 }] });
+        expect(traceSummary(message, { showSources: true, t })).toEqual([]);
     });
 
     it('counts documents, not passages: several passages of one document are one (BFSF-352)', () => {
