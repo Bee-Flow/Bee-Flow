@@ -23,9 +23,9 @@ const { bestEffort, fallback } = require('../../utils/bestEffort');
 // Parity with claude.js (`?? DEFAULT_MAX_TOKENS`). Without a default, a
 // caller that passed no cap let a self-hosted model generate until its
 // context ran out — one runaway reply held the single llama.cpp slot for
-// minutes. 8192 covers every chat tier's ceiling below the thinking tiers,
-// which always pass an explicit maxTokens anyway.
-const DEFAULT_MAX_TOKENS = 8192;
+// minutes. 16384 bounds a runaway reply yet leaves a one-shot utility call (a
+// JSON answer, a translation) room; chat tiers always pass their own cap.
+const DEFAULT_MAX_TOKENS = 16384;
 
 class BaseProvider {
     constructor(name) {

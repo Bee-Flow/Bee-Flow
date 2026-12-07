@@ -91,6 +91,8 @@ export interface ChatMessage extends CardFields {
     isStreaming?: boolean;
     /** The person stopped this answer while it was being written. */
     stopped?: boolean;
+    /** The answer stopped at the model's output length limit (server: `lengthLimited`, SSE `length_limit`). */
+    lengthLimited?: boolean;
     /** A user message sent with the composer's Image switch on: a regenerate or an edit of it asks for an image again. */
     createImage?: boolean;
     isError?: boolean;

@@ -221,7 +221,11 @@ router.get('/providers/:id/models', requireAuth, validate({ query: ModelsQuery }
     const models = await getModelsForProvider(provider.id, forceRefresh);
     log.info(`[Models] Returning ${models.length} models for ${provider.name}${forceRefresh ? ' (forced refresh)' : ''}`);
 
-    res.json({ models, providerId: provider.id, providerName: provider.name });
+    // Each model's output ceiling, so the tier editor can show it and offer
+    // "model maximum" (core/llm/outputBudget.mts); null where no catalog knows it.
+    const { modelMaxOutput } = require('../../core/llm/outputBudget.mts');
+    const withCeiling = models.map((/** @type {{ id: string, maxOutput?: number | null }} */ m) => ({ ...m, maxOutput: m.maxOutput ?? modelMaxOutput(m.id) }));
+    res.json({ models: withCeiling, providerId: provider.id, providerName: provider.name });
 });
 
 module.exports = router;

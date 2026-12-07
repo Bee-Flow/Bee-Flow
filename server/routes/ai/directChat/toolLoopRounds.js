@@ -390,7 +390,7 @@ async function runToolLoop(turn, loop, persistInterruptedTurn) {
     // Both callbacks are built up front: they are pure factories over the
     // TurnState, and the follow-up one must survive the primary round.
     const { primary: streamCallback, follow: followStreamCallback } = createStreamCallbacks(turn);
-    await streamPrimary(turn, loop, streamCallback);
+    await require('../../../usecases/ai/directChat/cutOffContinuation.mts').primaryToTheEnd(turn, { primary: () => streamPrimary(turn, loop, streamCallback), stream: (o) => streamRound(turn, /** @type {Parameters<typeof streamRound>[1]} */ (o), streamCallback), logUsage: () => logTurnUsage(turn) });
     await runStreamedToolRounds(turn, loop, followStreamCallback);
     return true;
 }

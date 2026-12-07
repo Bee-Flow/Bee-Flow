@@ -23,10 +23,9 @@ const notebookStore = require('../stores/notebookStore');
  * Request after requireNotebookRole: the loaded notebook and the caller's role on it.
  * @typedef {import('express').Request<{ id: string, sid: string, type: string }> & { notebook: NonNullable<Awaited<ReturnType<typeof notebookStore.getNotebook>>>, notebookRole: string }} NotebookReq
  */
-// Module scope on purpose: /ai-fill reads TIER_DEFAULTS too, and when this was
-// require()'d inside the /generate/:type handler it was block-scoped there, so
-// every AI-Fill run threw ReferenceError after the SSE headers had been sent.
-const { TIER_DEFAULTS } = require('../core/llm/modelResolver');
+
+/** The tier's cap as the admin set it, within the model's ceiling (core/llm/tierOutputBudget.mts); a generated document is long. */
+const notebookMaxTokens = async (/** @type {string} */ tierName, /** @type {string} */ modelId, /** @type {string | null | undefined} */ userOrgId, /** @type {string | null | undefined} */ userId) => (await require('../core/llm/tierOutputBudget.mts').tierOutputBudget({ tierName, modelId, userOrgId, userId, resolver: require('../core/llm/modelResolver') })).maxTokens;
 const { validate } = require('../core/http/validate');
 const { openSse } = require('../core/http/sseHelpers');
 const { worded, bodyOf } = require('../core/http/schemaParts');
@@ -217,9 +216,8 @@ ${shield.units[0]}${shield.addendum}`;
             { role: 'user', content: `Generate the ${type} now. Be thorough but concise — prioritize substance over volume. Use compact formatting with minimal whitespace. Where appropriate, include Mermaid diagrams to visualize key concepts, processes, or relationships.` }
         ];
 
-        const _tierDefaults = TIER_DEFAULTS[resolvedTier] || TIER_DEFAULTS['fast'];
         const chatOptions = {
-            maxTokens: _tierDefaults.maxTokens,
+            maxTokens: await notebookMaxTokens(resolvedTier, modelId, userOrgId, userId),
             temperature: 0.4,
         };
 
@@ -357,8 +355,7 @@ ${shieldedSources}${shield.addendum}`;
             { role: 'user', content: `Here is the document. Replace ALL {{parameter}} placeholders with values from the sources. Return the complete document:\n\n${shieldedDocument}` },
         ];
 
-        const _fillDefaults = TIER_DEFAULTS[resolvedTier] || TIER_DEFAULTS['fast'];
-        const chatOptions = { maxTokens: _fillDefaults.maxTokens, temperature: 0.1 };
+        const chatOptions = { maxTokens: await notebookMaxTokens(resolvedTier, modelId, userOrgId, userId), temperature: 0.1 };
 
         await meteredStream({ adapter, apiKey, apiUrl, modelId, messages, chatOptions }, { userId, orgId: userOrgId, conversationId: nb.id }, (streamType, data) => {
             if (streamType === 'text') {

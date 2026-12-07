@@ -208,6 +208,17 @@ test('custom tiers: a list is required, and an unknown key is refused by name', 
     assert.strictEqual(writes[0][0], 'custom_chat_model_tiers');
 });
 
+test('custom tiers: no cap gets the editor default, 0 stays the model maximum', async () => {
+    const res = await dispatch({ method: 'POST', url: '/config/custom-chat-models', body: { tiers: [
+        { id: 'custom:a', label: 'A', modelId: 'm-known' },
+        { id: 'custom:b', label: 'B', modelId: 'm-known', maxTokens: 0 },
+    ] } });
+    assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
+    const saved = writes.at(-1)[1];
+    assert.strictEqual(saved.find((/** @type {{ id: string }} */ t) => t.id === 'custom:a').maxTokens, 32768);
+    assert.strictEqual(saved.find((/** @type {{ id: string }} */ t) => t.id === 'custom:b').maxTokens, 0);
+});
+
 test('org custom tiers: an unknown key is refused before the organisation is resolved', async () => {
     const res = await dispatch({ method: 'POST', url: '/config/org-custom-chat-models', body: { tiers: [], org: 'o1' } });
     assert.strictEqual(res.statusCode, 400);

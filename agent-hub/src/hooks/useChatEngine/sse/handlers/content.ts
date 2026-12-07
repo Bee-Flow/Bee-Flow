@@ -80,6 +80,13 @@ export const contentHandlers: SseHandlerMap = {
         }
     },
 
+    // The answer stopped at the output cap and the server had no continuation
+    // left: the bubble says so and offers Continue (MessageItem/StoppedNote).
+    length_limit(ctx, _data, ids) {
+        const { assistantMsgId } = ids;
+        ctx.setMessages(prev => prev.map(m => (m.id === assistantMsgId ? { ...m, lengthLimited: true } : m)));
+    },
+
     model_selected(ctx, data, ids) {
         const { setMessages } = ctx;
         const { activeIdRef } = ids;

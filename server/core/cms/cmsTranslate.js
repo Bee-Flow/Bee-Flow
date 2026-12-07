@@ -184,6 +184,11 @@ Keys are opaque identifiers — return the SAME keys with translated values.
 Do NOT translate keys, only values. Output raw JSON only — no explanation, no markdown, no code fences.`;
 }
 
+// A batch answers as one JSON object: cut off, it does not parse and the whole
+// batch is lost. Translated text can be longer than its source, so the cap is
+// roomy (was 4096); only generated tokens are billed.
+const TRANSLATE_BATCH_MAX_TOKENS = 16384;
+
 // Translate an array of entries; returns Map(indexIntoEntries → translatedString).
 async function translateEntries(modelId, languageName, locale, entries) {
     const result = new Map();
@@ -199,7 +204,7 @@ async function translateEntries(modelId, languageName, locale, entries) {
         const r = await llmClient.chat(modelId, [
             { role: 'system', content: sys },
             { role: 'user', content: JSON.stringify(obj, null, 2) },
-        ], { maxTokens: 4096, temperature: 0.3 });
+        ], { maxTokens: TRANSLATE_BATCH_MAX_TOKENS, temperature: 0.3 });
         let text = (r.content || '').trim()
             .replace(/^```(?:json)?\s*\n?/i, '')
             .replace(/\n?```\s*$/i, '')

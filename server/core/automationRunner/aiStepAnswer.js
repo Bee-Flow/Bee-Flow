@@ -42,10 +42,31 @@ const {
 } = require('./aiStepEnum');
 const { evaluateAnswer } = require('./aiStepChecks');
 const { buildRepairMessages, makeCheckReport, applyFallback } = require('./aiStepRepair');
+const { isTruncatedStop } = require('../llm/toolLoop');
 
 const TOOL_NAME = 'step_answer';
 
 const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Why an answer that stopped at max_tokens did not parse: said first, so the
+ * run log points at the cap instead of only at the format.
+ * @param {number | null | undefined} maxTokens
+ */
+const cutOffNote = (maxTokens) => `The answer was cut off at the output limit${maxTokens ? ` (${maxTokens} tokens)` : ''}, so it is incomplete: raise the tier's Max Tokens, or ask for less in one step.`;
+
+/**
+ * An answer that did not parse: when it stopped at max_tokens, the error says
+ * so first. Returns the short reason the repair round quotes.
+ * @param {unknown} e the parse error (its message is extended in place)
+ * @param {{ stopReason?: string | null }} answer
+ * @param {number | null | undefined} maxTokens
+ */
+function explainUnparsed(e, answer, maxTokens) {
+    if (!isTruncatedStop(answer.stopReason)) return 'the answer was not in the requested format';
+    if (e instanceof Error) e.message = `${cutOffNote(maxTokens)} ${e.message}`;
+    return 'the answer was cut off at the output limit';
+}
 
 /**
  * Before the input guard: the step's reliability settings, and the ONE extra
@@ -164,8 +185,9 @@ async function answerAiStep(call, deps = {}) {
         try {
             output = answer.structured || parseAiStepOutput(answer.content || '', { step, ...contract, toolInfo: toolInfo() });
         } catch (e) {
+            const why = explainUnparsed(e, answer, maxOutputTokens);
             if (!rel.active || e.errorClass !== 'ValidationError') throw e;
-            const errors = [{ code: 'no_answer', path: '', message: 'the answer was not in the requested format', modelValue: '' }];
+            const errors = [{ code: 'no_answer', path: '', message: why, modelValue: '' }];
             return { answer, output: answer.content || '', restored: undefined, errors };
         }
         // Guard model output (agentOutput scope), then restore from the RUN VAULT so

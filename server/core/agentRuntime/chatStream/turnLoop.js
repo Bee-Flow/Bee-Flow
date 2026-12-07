@@ -41,6 +41,7 @@ const { wrapUpAnswer, attributeTestChatTurn, rethrowRoundError, throwLoopExit } 
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { finishTurnLogs, failTurnLogs } = require('../../kb/queryLog/hook.mts');
+const { newCutOffState, afterCutOffRound, joinCutOffText } = require('./lengthContinuation.mts');
 
 // The once-per-turn phases, handed to ./turnPrepare, and one round's phases,
 // handed to ./roundStream: both modules stay out of the server's large import
@@ -152,6 +153,8 @@ async function runTurnLoop(t) {
     let _bailReason = null;
     let _truncationRetried = false;
     let _emptyReplyRetried = false;
+    // Rounds cut off at the output cap: continued or re-run with more room (./lengthContinuation.mts).
+    const _cutOff = newCutOffState();
 
     // The `_forceFinalAnswer` clause lets the tool-free wrap-up round run even
     // when the tool budget is already spent. `_forcedFinalRoundUsed` only caps
@@ -182,7 +185,7 @@ async function runTurnLoop(t) {
             });
             _assistantTokenisationInfo = _round._assistantTokenisationInfo;
             guardrailViolation = _round.guardrailViolation;
-            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason, reasoningSource } = _round;
+            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason, reasoningSource, _roundMaxTokens } = _round;
 
             // Check if we have tool calls to execute. The wrap-up round is
             // TERMINAL: no tools were offered, so anything the model emits here is
@@ -232,7 +235,12 @@ async function runTurnLoop(t) {
                 continue;
             }
 
-            let fullResponse = contentBuffer;
+            // ── Cut off at the output cap ── (./lengthContinuation.mts): text
+            // continues, a cut-off tool call re-runs once with more room.
+            if (!_forceFinalAnswer && isTruncatedStop(_roundStopReason)) {
+                if (afterCutOffRound(t, _cutOff, { contentBuffer, roundMaxTokens: _roundMaxTokens }) === 'again') continue;
+            }
+            let fullResponse = joinCutOffText(t, _cutOff, contentBuffer);
 
             // ── Empty-round guard ──
             // Reaching this line means the round produced NO tool calls. If it

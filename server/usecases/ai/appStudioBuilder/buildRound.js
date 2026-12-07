@@ -21,6 +21,7 @@ const {
     truncationRetryMessages, emptyReplyRetryMessages, isTruncatedStop, providerErrorExcerpt, providerErrorStatus,
     accumulateUsage, recoverLeakedToolCalls, isBlankReply,
 } = require('./turnLoop');
+const { BUILDER_ROUND_MIN_TOKENS, builderRoundBudget, raiseAfterTruncation } = require('../../../core/llm/outputBudget.mts');
 const log = require('../../../telemetry/log');
 
 /**
@@ -31,6 +32,8 @@ const log = require('../../../telemetry/log');
  * @typedef {{
  *   escalateNextRound: boolean,
  *   truncationRetries: number,
+ *   roundMaxTokens: number,
+ *   truncationRaises: number,
  *   emptyReplyRetries: number,
  *   invalidArgsRetries: number,
  *   repeatedStop: RepeatedStop|null,
@@ -68,14 +71,27 @@ const log = require('../../../telemetry/log');
  * }} BuildCtx
  */
 
-// Output cap per model round. A round that stops at this cap without a tool
-// call is retried once (see the loop); the log names the round.
-const MAX_TOKENS_PER_ROUND = 8192;
+// The least output a model round asks for; the builder tier's cap when that is
+// higher (core/llm/outputBudget.mts builderRoundBudget). A round that stops at
+// its cap without a tool call re-runs once with the cap doubled, then once with
+// an "answer directly" note (settleToolLessRound); the log names the round.
+const MAX_TOKENS_PER_ROUND = BUILDER_ROUND_MIN_TOKENS;
 
 // Repair rounds spent on unparseable tool arguments. Bounded: a model that
 // cannot write valid JSON twice will not manage it on the tenth try, and each
 // attempt costs a full round on a single-slot box.
 const INVALID_ARGS_MAX_RETRIES = 2;
+
+/**
+ * The cap this round sends: set on the first round from the builder tier,
+ * raised by settleToolLessRound after a cut-off round.
+ * @param {BuildCtx} ctx
+ * @param {LoopState} ls
+ */
+function roundCap(ctx, ls) {
+    if (!ls.roundMaxTokens) ls.roundMaxTokens = builderRoundBudget(ctx.modelId, ctx.tier.maxTokens, { local: isLocalProviderType(ctx.cfg.providerType) });
+    return ls.roundMaxTokens;
+}
 
 /**
  * Send the conversation and stream the answer back. Returns the response, or
@@ -100,7 +116,7 @@ async function requestRound(iter, ctx, ls) {
     const draftGate = makeDraftThrottle();
     try {
         return await streamWithRetry(adapter, cfg, modelId, messages, {
-            maxTokens: MAX_TOKENS_PER_ROUND,
+            maxTokens: roundCap(ctx, ls),
             temperature: typeof profile.temperature === 'number' ? profile.temperature : 0.2,
             tools,
             toolChoice: turnToolChoice,
@@ -220,6 +236,10 @@ function settleToolLessRound(response, recoveredRound, thinkingForReplay, iter, 
     // the cap). One retry, told plainly; the second time a code the client
     // can word instead of a silent `done` with nothing built.
     if (isTruncatedStop(response.finishReason)) {
+        if (raiseAfterTruncation(ls, ctx.modelId)) {
+            log.warn(`[AppStudioBuilder] round ${iter} hit the length limit without a tool call — re-running with ${ls.roundMaxTokens} tokens`);
+            return 'retry';
+        }
         if (ls.truncationRetries < 1) {
             ls.truncationRetries += 1;
             log.warn(`[AppStudioBuilder] round ${iter} hit the length limit without a tool call — retrying once`);

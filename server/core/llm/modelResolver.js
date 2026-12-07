@@ -28,22 +28,22 @@ const { fallback: fallbackSwallowed } = require('../../utils/bestEffort');
 //   - deep_thinking: Complex multi-step tasks. Maximum quality.
 //   - smart:         Legacy alias for thinking tier — same defaults.
 //   - pro:           Legacy alias for writer tier — same defaults.
-// Output ceilings stay below Sonnet 4.6's 64K max so the same numbers are
-// safe on every Claude 4.x model (Opus 4.7 allows 128K; we don't need that
-// much in normal direct-chat scenarios and a high cap mostly hurts latency).
+// maxTokens is a limit, not a target (only generated tokens are billed), shared
+// by thinking, tool arguments and the answer: even `fast` leaves room for a
+// structured answer. At most 64000, what any model was already sent.
 // `verbosity` is a GPT-5-only output-length knob (low/medium/high). It is
 // ignored by non-GPT-5 models (the adapter only forwards it for GPT-5), so it
 // is safe to carry on every tier.
 const TIER_DEFAULTS = {
     fast: {
-        maxTokens: 4096,
+        maxTokens: 16384,
         temperature: 0.2,
         reasoningEffort: undefined, // resolved per-model (GPT-5 → 'minimal'), see applyReasoningDefaults
         reasoningSummary: false,
         verbosity: 'low',
     },
     standard: {
-        maxTokens: 16384,
+        maxTokens: 32768,
         temperature: 0.5,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -53,21 +53,21 @@ const TIER_DEFAULTS = {
         // Swarm tier delegates per-message to a multi-agent runtime; the
         // tier's model is used as the synthesiser default and as the
         // fallback for any worker that doesn't declare its own tier.
-        maxTokens: 16384,
+        maxTokens: 32768,
         temperature: 0.5,
         reasoningEffort: 'low',
         reasoningSummary: false,
         verbosity: 'medium',
     },
     thinking: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'medium',
         reasoningSummary: true,
         verbosity: 'medium',
     },
     writer: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -82,14 +82,14 @@ const TIER_DEFAULTS = {
     },
     // Legacy aliases
     smart: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'medium',
         reasoningSummary: true,
         verbosity: 'medium',
     },
     pro: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -456,7 +456,7 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
         const custom = await getCustomTierById(tierName, { userOrgId, userId });
         if (custom) {
             const merged = {
-                maxTokens: custom.maxTokens,
+                maxTokens: require('./outputBudget.mts').resolveMaxOutputTokens(custom.modelId, custom.maxTokens),
                 temperature: custom.temperature,
                 reasoningEffort: custom.reasoningEffort,
                 reasoningSummary: custom.reasoningSummary,
@@ -471,8 +471,8 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
     tiers = await applyEUOverrides(tiers, { userOrgId, userId });
     const userConfig = tiers[tierName] || tiers['fast'] || {};
     const defaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
-    // Merge: defaults provide baselines, user config overrides
-    const merged = { ...defaults, ...userConfig };
+    // Merge: defaults provide baselines, user config overrides; 0 is the model's maximum, every cap held to its ceiling (./outputBudget.mts).
+    const merged = { ...defaults, ...userConfig, maxTokens: require('./outputBudget.mts').resolveMaxOutputTokens(userConfig.modelId, userConfig.maxTokens ?? defaults.maxTokens, { fromDefault: userConfig.maxTokens == null }) };
     require('../providers/geminiModels.mts').dropGeminiTierTemperature(merged, userConfig);
     return applyReasoningDefaults(merged, userConfig, tierName);
 }

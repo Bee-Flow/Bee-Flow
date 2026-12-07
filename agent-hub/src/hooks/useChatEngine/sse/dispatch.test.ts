@@ -21,6 +21,8 @@ const SWITCH_EVENTS = [
     'turn_busy',
     // Since the switch: an agent chat's title, after `done` (handlers/content.ts).
     'title_generated',
+    // Since the switch: the answer stopped at the output length limit (handlers/content.ts).
+    'length_limit',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',

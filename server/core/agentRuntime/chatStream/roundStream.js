@@ -86,6 +86,8 @@ async function streamRound({ st, req, terminationBaseRow, steps, ...turn }) {
         _roundStopReason,
         // The adapter's `done` usage: carries OpenAI's encrypted reasoning (reasoningReplay.mts).
         reasoningSource,
+        // The raw SSE path sends no cap of its own: null there.
+        _roundMaxTokens: '_roundMaxTokens' in _round ? _round._roundMaxTokens : null,
     };
 }
 

@@ -210,7 +210,7 @@ function _guessProfile(id) {
         cat: (fableLike || family === 'opus') ? 'Reasoning' : 'Generalist',
         family, generation,
         context: (fableLike || gen5 || generation >= 4.6) && !(haiku && generation < 5.5) ? 1_000_000 : 200_000,
-        maxOutput: haiku && generation < 5.5 ? 64_000 : 128_000,
+        maxOutput: generation >= 4.6 ? 128_000 : (generation < 4 ? 8192 : (family === 'opus' && generation < 4.5 ? 32_000 : 64_000)), // models overview: 128K from 4.6 on (Haiku 5.x too), 32K Opus 4.0/4.1, else 64K; too high is a 400
         thinking, ...(haiku && gen5 ? { thinkingOnByDefault: true, disableThinkingMaxEffort: 'high' } : {}),
         efforts: (haiku || legacy3x) ? null : (modern || fableLike ? EFFORT_FULL : EFFORT_NO_XHIGH),
         defaultEffort: (haiku || legacy3x) ? null : 'medium',

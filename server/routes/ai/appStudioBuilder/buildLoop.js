@@ -49,6 +49,9 @@ function freshLoopState(profile, tier) {
     return {
         escalateNextRound: false, // a repair signal for the log only: effort is fixed per turn
         truncationRetries: 0,
+        // The cap the rounds send, set on the first round from the tier and raised once after a cut-off round.
+        roundMaxTokens: 0,
+        truncationRaises: 0,
         emptyReplyRetries: 0,     // a round with neither a tool call nor text: one nudge, then a plain message
         invalidArgsRetries: 0,
         repeatedStop: null,       // rung 3 of the repeat ladder: ends the turn

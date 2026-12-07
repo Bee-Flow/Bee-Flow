@@ -212,16 +212,14 @@ async function resolveAiStepModel(tier, aiStepOverride, resolvedTier) {
     // give the same answer twice, which is a different goal from the chat tiers
     // these numbers were written for. It is the step's own `temperature`
     // (default 0.2, see automationModel/aiStepReliability).
-    const maxOutputTokens = Number.isFinite(tier.maxTokens) && tier.maxTokens > 0
-        ? tier.maxTokens
-        : 4096;
-
+    // A tier without a ceiling uses its default (what the admin screen shows), 0 is the model's maximum (core/llm/outputBudget.mts).
     let modelId = aiStepOverride || tier.modelId;
     if (!modelId) {
         const globalConfig = await require('../aiAgent').getAIConfig();
         modelId = globalConfig?.model || null;
     }
     if (!modelId) throw new Error(`Could not resolve model for tier ${resolvedTier}`);
+    const maxOutputTokens = require('../llm/outputBudget.mts').tierMaxTokensFor(modelId, tier.maxTokens, resolvedTier, require('../llm/modelResolver').TIER_DEFAULTS);
 
     const cfg = await getProviderForModel(modelId);
     const adapter = getAdapter(cfg.providerType, cfg.url);

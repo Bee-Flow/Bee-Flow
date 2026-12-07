@@ -173,11 +173,11 @@ test('golden: a permanent provider rejection and a transient one', async () => {
     await golden_('provider-503', { draft: draftRow(), body: { automationId: 'a1' }, rounds: [{ throws: e503 }, { throws: e503 }, { throws: e503 }, { throws: e503 }] });
 });
 
-test('golden: truncated round retried once, then given up', async () => {
+test('golden: truncated round re-run with a doubled cap, retried once with a note, then given up', async () => {
     await golden_('truncated-twice', {
         draft: draftRow(),
         body: { automationId: 'a1' },
-        rounds: [{ text: 'denk…', finishReason: 'max_tokens' }, { text: 'denk…', finishReason: 'max_tokens' }],
+        rounds: [{ text: 'denk…', finishReason: 'max_tokens' }, { text: 'denk…', finishReason: 'max_tokens' }, { text: 'denk…', finishReason: 'max_tokens' }],
     });
 });
 

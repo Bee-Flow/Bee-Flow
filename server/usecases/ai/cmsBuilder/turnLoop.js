@@ -10,6 +10,8 @@
 'use strict';
 
 const log = require('../../../telemetry/log');
+const { builderRoundBudget } = require('../../../core/llm/outputBudget.mts');
+const { isLocalProviderType } = require('../../../core/providers/localModels');
 const { trackUsageTotals } = require('../../../core/providers/usageNormalizer');
 const { MUTATING_TOOLS, SITE_DRAFT_TOOLS, PAGE_DRAFT_TOOLS, applyToolCall } = require('../../../cmsBuilder/builderTools');
 const { validateSiteDraft } = require('../../../cmsBuilder/validate');
@@ -30,7 +32,7 @@ const { renderValidationNote, renderBlockFeedbackNote, labelForTool, summariseTo
  * loop is in (the count of finished rounds once it ends).
  * @typedef {{
  *   siteId: string, userId: string, draftWrap: DraftWrap,
- *   model: { modelId: string, resolvedTier: string, tier: { reasoningSummary?: unknown }, cfg: unknown, adapter: unknown },
+ *   model: { modelId: string, resolvedTier: string, tier: { reasoningSummary?: unknown, maxTokens?: number }, cfg: { providerType?: string | null }, adapter: unknown },
  *   send: Send, sendError: (code: string, userMessage: string) => void, res: { writableEnded?: boolean },
  *   usageTotals: import('../../../core/providers/usageNormalizer').UsageTotals,
  *   iter: number, toolCallCount: number, mutatingToolCalls: number,
@@ -65,7 +67,8 @@ async function askModel(turn, loop, streamWithRetry) {
     loop.escalateNextRound = false;
     try {
         return await streamWithRetry(model.adapter, model.cfg, model.modelId, loop.messages, {
-            maxTokens: 8192,
+            // The builder tier's cap, at least 8192 (a section with its blocks is one tool call).
+            maxTokens: builderRoundBudget(model.modelId, model.tier.maxTokens, { local: isLocalProviderType(model.cfg.providerType) }),
             temperature: typeof profile.temperature === 'number' ? profile.temperature : 0.2,
             tools: loop.tools,
             toolChoice: turnToolChoice,

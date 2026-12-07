@@ -17,7 +17,7 @@
 
 const { featureModule } = require('./featureModules');
 const { utcOffsetString } = require('./llm/clock');
-const { resolveModelForTier, resolveEffectiveOrgId, TIER_DEFAULTS } = require('./llm/modelResolver');
+const { resolveModelForTier, resolveEffectiveOrgId, getTierConfig, TIER_DEFAULTS } = require('./llm/modelResolver');
 const { getProviderForModel } = require('./aiAgent');
 const { getAdapter } = require('./providers');
 const { pool } = require('../db');
@@ -278,7 +278,7 @@ async function executeTask(task, { manual = false, store = require('../stores/co
         });
 
         // Tool-calling loop (max iterations) — see ./cowork/promptTaskLoop.
-        const tierDefaults = TIER_DEFAULTS[task.modelTier] || TIER_DEFAULTS.thinking;
+        const tierDefaults = await require('./llm/tierOutputBudget.mts').tierOutputBudget({ tierName: task.modelTier, unknownTierAs: 'thinking', modelId: run.modelId, userOrgId: run.userOrgForTier, userId: task.userId, floor: 8192, resolver: { getTierConfig, TIER_DEFAULTS } });
         const loop = await runPromptToolLoop({
             ...prep, modelId: run.modelId, tierDefaults, usageAcc: run.usageAcc, run, signal: deadline.signal, mayGoOn: () => lease.check(),
             dispatchTool: require('./cowork/outcomeTool.mts').withOutcomeTool(run, (toolName, toolArgs) => dispatchTaskTool(task, run, prep.session, toolName, toolArgs)),

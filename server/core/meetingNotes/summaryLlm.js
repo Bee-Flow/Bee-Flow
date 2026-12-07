@@ -418,9 +418,9 @@ Chapters must be in chronological order and cover the whole meeting; the first s
                     ? transcript.substring(0, ACTION_ITEM_MAX_CHARS)
                     : transcript,
             },
-            // Roomier ceiling than before (was 1024): each chapter now carries a
-            // one-sentence summary too, and a truncated JSON array loses chapters.
-        ], { maxTokens: 2048, temperature: 0, timeoutMs: MEETING_LLM_TIMEOUT_MS });
+            // Each chapter carries a one-sentence summary, and a truncated JSON
+            // array loses chapters: the summary's ceiling (was 2048, before that 1024).
+        ], { maxTokens: SUMMARY_MAX_TOKENS, temperature: 0, timeoutMs: MEETING_LLM_TIMEOUT_MS });
 
         const parsed = parseJsonArray((result.content || '').trim());
         if (parsed) {

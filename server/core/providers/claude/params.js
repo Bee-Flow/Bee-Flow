@@ -19,7 +19,10 @@ const {
     contextManagementFor, requestOptionsFor,
 } = require('./contextEdits.mts');
 
-const DEFAULT_MAX_TOKENS = 8192;
+// The cap of a call that names none (one-shot utility calls; chat tiers pass
+// their own). Below the non-streaming SDK guard's ~21K, with room for a JSON
+// answer or a translation that 8192 cut off.
+const DEFAULT_MAX_TOKENS = 16384;
 
 // Thinking counts toward max_tokens, and max_tokens itself costs nothing (only
 // generated tokens are billed, and the output rate limit counts generated

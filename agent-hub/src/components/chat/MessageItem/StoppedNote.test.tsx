@@ -23,6 +23,15 @@ describe('an answer the person stopped', () => {
         expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     });
 
+    it('says an answer stopped at the length limit, and offers to continue', async () => {
+        const onContinue = vi.fn();
+        const msg = { ...base, lengthLimited: true };
+        render(<MessageItem idx={0} msg={msg} allMessages={[msg]} onContinue={onContinue} />);
+        expect(screen.getByTestId('answer-stopped')).toHaveTextContent('This answer stopped at the length limit.');
+        await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(onContinue).toHaveBeenCalledTimes(1);
+    });
+
     it('shows nothing extra under a finished answer', () => {
         render(<MessageItem idx={0} msg={base} allMessages={[base]} onContinue={() => {}} />);
         expect(screen.queryByTestId('answer-stopped')).toBeNull();

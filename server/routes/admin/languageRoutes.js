@@ -422,7 +422,7 @@ Do NOT add any explanation, markdown formatting, or code fences — output raw J
             const result = await llmClient.chat(modelId, [
                 { role: 'system', content: systemPrompt },
                 { role: 'user', content: JSON.stringify(batchObj, null, 2) },
-            ], { maxTokens: 4096, temperature: 0.3 });
+            ], { maxTokens: 16384, temperature: 0.3 }); // a cut-off JSON batch does not parse and is lost: roomy (was 4096)
 
             // Parse the response — handle possible markdown code fences
             let responseText = (result.content || '').trim();
@@ -537,7 +537,7 @@ RULES:
                 const result = await llmClient.chat(modelId, [
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: defaultText },
-                ], { maxTokens: 8192, temperature: 0.3 });
+                ], { maxTokens: 16384, temperature: 0.3 }); // a whole prompt in one reply (was 8192)
 
                 const translated = (result.content || '').trim();
                 if (translated && translated.length > 20) {

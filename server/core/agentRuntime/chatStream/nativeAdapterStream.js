@@ -199,6 +199,8 @@ async function streamNativeAdapterRound({
     return {
         contentBuffer, currentToolCalls, _invalidToolCalls, guardrailViolation,
         _adapterStreamUsage, _thinking, _thinkingSnapshotFrom,
+        // The cap this round asked for: a cut-off round is re-run above it (./lengthContinuation.mts).
+        _roundMaxTokens: adapterOptions.maxTokens,
     };
 }
 
