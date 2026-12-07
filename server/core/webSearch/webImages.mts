@@ -15,8 +15,9 @@
  *   imageLine(image)                                      the line the model reads
  *
  * The rules:
- *   - Only for a known member and a turn that may store (not incognito):
- *     otherwise no pictures at all, never the third-party address instead.
+ *   - Only for a known member (not a guest of a public agent) and a turn that
+ *     may store (not incognito): otherwise no pictures at all, never the
+ *     third-party address instead.
  *   - Downloaded through safeFetch (private and internal addresses refused at
  *     every connect and redirect hop), no cookies, no referrer, a neutral user
  *     agent, at most WEB_SEARCH_IMAGE_MAX_BYTES, and kept only when the bytes
@@ -40,6 +41,7 @@ const { bestEffort, fallback } = nodeRequire('../../utils/bestEffort') as {
     bestEffort: (label: string, err: unknown) => void;
     fallback: <T>(label: string, err: unknown, value: T) => T;
 };
+const { isAnonymousUserId } = nodeRequire('../../utils/anonymousUser') as { isAnonymousUserId: (id: unknown) => boolean };
 
 export type WebImageFormat = 'png' | 'jpeg' | 'gif' | 'webp' | 'avif';
 
@@ -85,9 +87,12 @@ export interface ImageOwner {
     incognito?: boolean;
 }
 
-/** Pictures can be kept: a known member, in a turn that may store. */
+/**
+ * Pictures can be kept: a known member, in a turn that may store. Not a guest of a public agent (`guest_…`): the
+ * storage route serves a picture to its signed-in owner only, and nobody could open or delete a guest's files.
+ */
 export function canKeepImages(owner: ImageOwner | null | undefined): owner is ImageOwner & { userId: string } {
-    return !!owner && typeof owner.userId === 'string' && owner.userId.length > 0 && owner.incognito !== true;
+    return !!owner && typeof owner.userId === 'string' && owner.userId.length > 0 && !isAnonymousUserId(owner.userId) && owner.incognito !== true;
 }
 
 function ascii(bytes: Uint8Array, from: number, to: number): string {
