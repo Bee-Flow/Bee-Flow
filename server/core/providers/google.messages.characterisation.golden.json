@@ -5,12 +5,15 @@
         "role": "user",
         "parts": [
           {
+            "text": "[Instructions from the system — not written by the user]\na\n\nb\n\n[Instructions from the system — not written by the user]\n{\"rule\":1}"
+          },
+          {
             "text": "hi"
           }
         ]
       }
     ],
-    "systemInstruction": "first\n\na\n\nb\n\n{\"rule\":1}"
+    "systemInstruction": "first"
   },
   "systemNullContent": {
     "contents": [

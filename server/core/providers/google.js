@@ -15,39 +15,19 @@
  */
 
 const BaseProvider = require('./base');
-const crypto = require('crypto');
 const { inlineInternalImages } = require('../documents/imageInline');
 const log = require('../../telemetry/log');
 const { normalizeUsage } = require('./usageNormalizer');
 const { bestEffort } = require('../../utils/bestEffort');
 const { normalizeGoogleMessages } = require('./googleMessages.mts');
 
-// Models that support thinking/reasoning — Gemini 3.x uses thinkingLevel.
-// Match any 3.x minor version (3, 3.1, 3.5, …) so new releases like
-// gemini-3.5-flash don't silently fall through to "no thinking config".
-const THINKING_MODEL_PATTERNS_3X = [
-    /gemini-3(\.\d+)?-pro/,
-    /gemini-3(\.\d+)?-flash/,
-];
+const {
+    describeGeminiModel, nearestGeminiLevel, clampGeminiBudget, geminiSupportsThinking,
+} = require('./geminiModels.mts');
+const { qualifiesForStrict } = require('./openaiModelCaps');
 
-// Gemini 2.5 models use thinkingBudget instead
-const THINKING_MODEL_PATTERNS_25 = [
-    /gemini-2\.5-pro/,
-    /gemini-2\.5-flash/,
-];
-
-// Thinking level mapping from generic effort labels
-/** @type {Record<string, string | null>} */
-const THINKING_LEVEL_MAP = {
-    low: 'low',
-    minimal: 'minimal',
-    medium: 'medium',
-    high: 'high',
-    xhigh: 'high',
-    none: null,
-};
-
-// Budget mapping from reasoning effort labels → token budget
+// Effort labels → thinkingBudget for the Gemini 2.5 family (clamped per model
+// by clampGeminiBudget).
 /** @type {Record<string, number>} */
 const THINKING_BUDGET_MAP = {
     minimal: 128,
@@ -58,12 +38,37 @@ const THINKING_BUDGET_MAP = {
     none: 0,
 };
 
+// Output room for thought tokens per thinking level. On Gemini the output
+// limit COUNTS thought tokens, so a 4096-token answer budget with 'medium'
+// thinking could be spent on thinking alone and come back empty (MAX_TOKENS).
+// The adapter adds this on top of the caller's maxTokens, capped at the model
+// ceiling. A level is a hint, not a budget, so these are allowances.
+/** @type {Record<string, number>} */
+const LEVEL_HEADROOM = {
+    minimal: 1024,
+    low: 4096,
+    medium: 8192,
+    high: 16384,
+    xhigh: 32768,
+};
+// Gemini 2.5 with dynamic thinking (no budget sent).
+const DYNAMIC_BUDGET_HEADROOM = 8192;
+
+/**
+ * One AbortSignal for the caller's signal and the adapter's own time-out,
+ * either of which may be absent.
+ * @param {AbortSignal | null | undefined} a
+ * @param {AbortSignal | null | undefined} b
+ * @returns {AbortSignal | undefined}
+ */
+function combinedSignal(a, b) {
+    if (a && b) return AbortSignal.any([a, b]);
+    return a || b || undefined;
+}
+
 class GoogleProvider extends BaseProvider {
     constructor() {
         super('google');
-        // In-memory cache for explicit context caching
-        // Key: hash of model+system+tools → { cacheName, expiresAt }
-        this._cacheMap = new Map();
     }
 
     // ─── SDK Client ──────────────────────────────────────────────
@@ -76,14 +81,15 @@ class GoogleProvider extends BaseProvider {
         return new GoogleGenAI({ apiKey });
     }
 
-    /**
-     * Whether this provider supports the SDK's explicit context-cache API.
-     * The API-key Google endpoint does; Vertex mode does not (its old adapter
-     * never used it), so the shared chat/stream gate the cache on this.
-     */
-    _supportsExplicitCache() {
-        return true;
-    }
+    // Prompt caching: no explicit context caches. Gemini 2.5 and newer cache a
+    // matching prompt prefix by themselves (implicit caching, 90% off the
+    // cached part, no storage fee), and Gemini 4 has no explicit caches at
+    // all. An explicit cache keyed on the system prompt was re-created nearly
+    // every turn (the per-turn block changes every minute), cost an extra call
+    // before the first token plus an hour of storage nobody recorded, and was
+    // shared across API keys of different projects. What keeps the implicit
+    // cache hitting is a byte-stable prefix: see googleMessages.mts, which
+    // folds the per-turn system block into the last user turn.
 
     // ─── Model Helpers ───────────────────────────────────────────
 
@@ -91,8 +97,7 @@ class GoogleProvider extends BaseProvider {
      * @param {string} modelId
      */
     supportsReasoning(modelId) {
-        return THINKING_MODEL_PATTERNS_3X.some(p => p.test(modelId))
-            || THINKING_MODEL_PATTERNS_25.some(p => p.test(modelId));
+        return geminiSupportsThinking(modelId);
     }
 
     supportsVision(_modelId) {
@@ -101,31 +106,33 @@ class GoogleProvider extends BaseProvider {
     }
 
     /**
+     * Native structured output (responseJsonSchema) from Gemini 2.5 on, for a
+     * closed schema: the same strict-qualified shapes the other adapters
+     * enforce natively. Looser schemas keep the forced-tool route.
      * @param {string} modelId
+     * @param {unknown} [schema]
      */
-    _isGemini25(modelId) {
-        return THINKING_MODEL_PATTERNS_25.some(p => p.test(modelId));
-    }
-
-    /**
-     * @param {string} modelId
-     */
-    _isGemini3x(modelId) {
-        return THINKING_MODEL_PATTERNS_3X.some(p => p.test(modelId));
+    supportsStructuredOutput(modelId, schema) {
+        if (describeGeminiModel(modelId).generation < 2.5) return false;
+        return schema === undefined || qualifiesForStrict(schema);
     }
 
     /**
      * @param {string} modelId
      */
     isImageModel(modelId) {
-        return /image-preview/.test(modelId);
+        return describeGeminiModel(modelId).image;
     }
 
     // ─── Message Normalization ───────────────────────────────────
     // Convert from OpenAI message format to Google GenAI contents format
 
-    normalizeMessages(messages) {
-        return normalizeGoogleMessages(messages);
+    /**
+     * @param {any[]} messages
+     * @param {string} [modelId] Gemini 3+ fills missing thought signatures in the current turn
+     */
+    normalizeMessages(messages, modelId) {
+        return normalizeGoogleMessages(messages, { modelId });
     }
 
     // ─── Tool Conversion ─────────────────────────────────────────
@@ -150,69 +157,21 @@ class GoogleProvider extends BaseProvider {
         return [{ functionDeclarations }];
     }
 
-    // ─── Explicit Context Caching ────────────────────────────────
-    // Cache system instruction + tools server-side for 90% token savings
-
     /**
-     * @param {string} model
+     * functionCallingConfig for a tool choice: 'none', 'required'/'any', or a
+     * named tool ({type:'function',function:{name}} or {type:'tool',name}),
+     * which becomes ANY restricted to that one function. 'auto' needs none.
+     * @param {unknown} toolChoice
      */
-    async _getOrCreateCache(ai, model, systemInstruction, tools, toolConfig = null) {
-        if (!systemInstruction) return null;
-
-        // Build cache key from model + system + tools (+ toolConfig: a request served from a cache
-        // may not carry its own, so a forced or closed tool choice has to live IN the cache).
-        const cacheContent = JSON.stringify({ model, systemInstruction, tools: tools || [], ...(toolConfig ? { toolConfig } : {}) });
-        const hash = crypto.createHash('md5').update(cacheContent).digest('hex');
-
-        // Check if we have a valid cached entry
-        const cached = this._cacheMap.get(hash);
-        if (cached && cached.expiresAt > Date.now()) {
-            return cached.cacheName;
+    _toolConfig(toolChoice) {
+        if (toolChoice === 'none') return { functionCallingConfig: { mode: 'NONE' } };
+        if (toolChoice === 'required' || toolChoice === 'any') return { functionCallingConfig: { mode: 'ANY' } };
+        if (toolChoice && typeof toolChoice === 'object') {
+            const tc = /** @type {{ name?: string, function?: { name?: string } }} */ (toolChoice);
+            const name = tc.function?.name || tc.name;
+            if (name) return { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [name] } };
         }
-
-        // Estimate token count (rough: ~4 chars per token)
-        const estimatedTokens = Math.ceil(cacheContent.length / 4);
-        const minTokens = model.includes('pro') ? 4096 : 1024;
-
-        if (estimatedTokens < minTokens) {
-            // Too small for explicit caching — implicit caching handles this
-            return null;
-        }
-
-        try {
-            const cacheConfig = {
-                model,
-                config: {
-                    displayName: `beeflow-${hash.substring(0, 8)}`,
-                    systemInstruction,
-                    ttl: '3600s', // 1 hour — matches Anthropic's longest TTL
-                },
-                contents: [], // Empty — we only cache system instruction + tools
-            };
-
-            if (tools) {
-                cacheConfig.config.tools = tools;
-            }
-            if (toolConfig) cacheConfig.config.toolConfig = toolConfig;
-
-            const cache = await ai.caches.create(cacheConfig);
-            const cacheName = cache.name;
-
-            // Store in memory expiring slightly before the server-side TTL so
-            // we don't try to read a cache that has just been GC'd. Active
-            // users hitting the same agent for an afternoon now amortize a
-            // single cache write across many reads at -90%.
-            this._cacheMap.set(hash, {
-                cacheName,
-                expiresAt: Date.now() + 59 * 60 * 1000,
-            });
-
-            log.info(`[Google] Created explicit cache: ${cacheName} (~${estimatedTokens} tokens)`);
-            return cacheName;
-        } catch (err) {
-            log.warn('[Google] Explicit cache creation failed (using inline):', /** @type {Error} */ (err).message);
-            return null;
-        }
+        return null;
     }
 
     // ─── Build Config ────────────────────────────────────────────
@@ -221,11 +180,8 @@ class GoogleProvider extends BaseProvider {
      * @param {string} model
      */
     _buildGenerateConfig(model, options = {}) {
+        /** @type {Record<string, any>} */
         const config = {};
-
-        if (options.maxTokens !== undefined) {
-            config.maxOutputTokens = options.maxTokens;
-        }
 
         if (options.temperature !== undefined) {
             config.temperature = options.temperature;
@@ -235,79 +191,84 @@ class GoogleProvider extends BaseProvider {
         const googleTools = this._convertTools(options);
         if (googleTools) {
             config.tools = googleTools;
-            // toolConfig for function calling mode
-            if (options.toolChoice === 'none') {
-                config.toolConfig = {
-                    functionCallingConfig: { mode: 'NONE' },
-                };
-            } else if (options.toolChoice === 'required' || options.toolChoice === 'any') {
-                config.toolConfig = {
-                    functionCallingConfig: { mode: 'ANY' },
-                };
-            }
-            // 'auto' is the default — no toolConfig needed
+            const toolConfig = this._toolConfig(options.toolChoice);
+            if (toolConfig) config.toolConfig = toolConfig;
+        }
+
+        // ─── Structured output ───────────────────────────────────
+        const rf = options.responseFormat;
+        if (rf?.type === 'json_schema' && rf.json_schema?.schema) {
+            config.responseMimeType = 'application/json';
+            config.responseJsonSchema = rf.json_schema.schema;
+        } else if (rf?.type === 'json_object') {
+            config.responseMimeType = 'application/json';
         }
 
         // ─── Thinking / Reasoning ────────────────────────────────
+        const thinking = this._thinkingConfig(model, options);
+        if (thinking.config) config.thinkingConfig = thinking.config;
 
-        // Gemini 3.x models: use thinkingLevel
-        if (this._isGemini3x(model)) {
-            /** @type {string | null} */
-            let level = null;
-
-            // 1. Explicit thinkingLevel from options
-            if (options.thinkingLevel) {
-                level = THINKING_LEVEL_MAP[options.thinkingLevel] || options.thinkingLevel;
-            }
-            // 2. Map reasoningEffort label to thinkingLevel
-            else if (options.reasoningEffort && options.reasoningEffort !== 'none') {
-                level = THINKING_LEVEL_MAP[options.reasoningEffort] || 'medium';
-            }
-            // 3. Map budgetTokens to thinkingLevel
-            else if (options.budgetTokens !== undefined) {
-                if (options.budgetTokens === 0) {
-                    level = 'minimal'; // Gemini 3 Flash can't fully disable, minimal is closest
-                } else if (options.budgetTokens <= 1024) {
-                    level = 'low';
-                } else if (options.budgetTokens <= 4096) {
-                    level = 'medium';
-                } else {
-                    level = 'high';
-                }
-            }
-
-            if (level) {
-                config.thinkingConfig = {
-                    includeThoughts: true,
-                    thinkingLevel: level,
-                };
-                log.info(`[Google] Gemini 3.x thinking: level=${level}`);
-            }
-            // If no thinking config set, Gemini 3 defaults to 'high' thinking
-        }
-        // Gemini 2.5 models: use thinkingBudget
-        else if (this._isGemini25(model)) {
-            if (options.budgetTokens !== undefined && options.budgetTokens >= 0) {
-                // Explicit budget from tier settings (0 = disable, >0 = specific budget)
-                config.thinkingConfig = {
-                    includeThoughts: options.budgetTokens > 0,
-                    thinkingBudget: options.budgetTokens,
-                };
-                log.info(`[Google] Gemini 2.5 thinking: budget=${options.budgetTokens}`);
-            } else if (options.reasoningEffort && options.reasoningEffort !== 'none') {
-                // Convert effort label → budget
-                const budget = THINKING_BUDGET_MAP[options.reasoningEffort] || 4096;
-                if (budget > 0) {
-                    config.thinkingConfig = {
-                        includeThoughts: true,
-                        thinkingBudget: budget,
-                    };
-                }
-            }
-            // If no thinking config set, Gemini 2.5 uses dynamic thinking by default
+        // On Gemini the output limit includes thought tokens: room for them
+        // comes on top of the answer budget, up to the model's ceiling.
+        if (options.maxTokens !== undefined) {
+            const ceiling = describeGeminiModel(model).maxOutputTokens;
+            const withRoom = Math.min(options.maxTokens + thinking.headroom, ceiling);
+            config.maxOutputTokens = Math.max(options.maxTokens, withRoom);
         }
 
         return config;
+    }
+
+    /**
+     * The thinkingConfig for this model and request, and the output headroom
+     * its thought tokens need. Levels and budgets come from the Gemini
+     * catalogue: a level the model does not list is mapped onto the nearest
+     * one it does, a budget is clamped into the model's range.
+     * @param {string} model
+     * @returns {{ config: Record<string, any> | null, headroom: number }}
+     */
+    _thinkingConfig(model, options = {}) {
+        const { thinking } = describeGeminiModel(model);
+        if (thinking.kind === 'level') {
+            const wanted = this._wantedLevel(options);
+            if (!wanted) {
+                // The model's own default level applies; it still needs room.
+                return { config: null, headroom: LEVEL_HEADROOM[thinking.defaultLevel] || 0 };
+            }
+            const off = wanted === 'none';
+            const level = off ? thinking.levels[0] : nearestGeminiLevel(model, wanted);
+            log.info(`[Google] thinking: level=${level}`);
+            return { config: { includeThoughts: !off, thinkingLevel: level }, headroom: LEVEL_HEADROOM[level] || 0 };
+        }
+        if (thinking.kind === 'budget') {
+            /** @type {number | null} */
+            let requested = null;
+            if (options.budgetTokens !== undefined && options.budgetTokens >= 0) requested = options.budgetTokens;
+            else if (options.reasoningEffort) requested = THINKING_BUDGET_MAP[options.reasoningEffort] ?? 4096;
+            if (requested === null) return { config: null, headroom: DYNAMIC_BUDGET_HEADROOM };
+            const budget = /** @type {number} */ (clampGeminiBudget(model, requested));
+            log.info(`[Google] thinking: budget=${budget}`);
+            return { config: { includeThoughts: budget > 0, thinkingBudget: budget }, headroom: budget };
+        }
+        return { config: null, headroom: 0 };
+    }
+
+    /**
+     * The level a request asks for: an explicit thinkingLevel, else the
+     * reasoning effort, else one derived from a token budget. 'none' means
+     * "as little as the model allows". Null when the request says nothing.
+     * @returns {string | null}
+     */
+    _wantedLevel(options = {}) {
+        if (options.thinkingLevel) return options.thinkingLevel;
+        if (options.reasoningEffort) return options.reasoningEffort;
+        if (options.budgetTokens !== undefined) {
+            if (options.budgetTokens === 0) return 'none';
+            if (options.budgetTokens <= 1024) return 'low';
+            if (options.budgetTokens <= 4096) return 'medium';
+            return 'high';
+        }
+        return null;
     }
 
     // ─── Extract tool calls from response ────────────────────────
@@ -366,33 +327,25 @@ class GoogleProvider extends BaseProvider {
         const ai = this.createClient(apiKey, options);
         // fileData only accepts File API / YouTube URIs, so our own storage URLs
         // have to be turned into inlineData bytes first (see core/imageInline.js).
-        const { systemInstruction, contents } = this.normalizeMessages(await inlineInternalImages(messages));
-        const config = /** @type {Record<string, any>} */ ({ ...this._buildGenerateConfig(model, options), abortSignal: options.signal }); // the caller's optional AbortSignal
+        const { systemInstruction, contents } = this.normalizeMessages(await inlineInternalImages(messages), model);
+        const timeout = this._requestTimeout(options.timeoutMs);
+        const signal = combinedSignal(options.signal, timeout.controller?.signal);
+        const config = /** @type {Record<string, any>} */ ({ ...this._buildGenerateConfig(model, options), abortSignal: signal });
 
         log.info(`[${this.name || 'Google'}] SDK chat for model:`, model);
 
         const params = {
             model,
             contents,
-            config,
+            config: systemInstruction ? { ...config, systemInstruction } : config,
         };
-        if (systemInstruction) {
-            params.config = { ...config, systemInstruction };
-        }
 
-        // Try explicit context caching for large system prompts (not on Vertex).
-        const cacheName = this._supportsExplicitCache()
-            ? await this._getOrCreateCache(ai, model, systemInstruction, config.tools, config.toolConfig)
-            : null;
-        if (cacheName) {
-            params.config.cachedContent = cacheName;
-            // Remove inline system instruction — it's in the cache
-            delete params.config.systemInstruction;
-            delete params.config.tools;
-            delete params.config.toolConfig;
+        let response;
+        try {
+            response = await ai.models.generateContent(/** @type {any} */ (params)); // SDK wants its enums; the REST strings are identical
+        } finally {
+            timeout.clear();
         }
-
-        const response = await ai.models.generateContent(/** @type {any} */ (params)); // SDK wants its enums; the REST strings are identical
 
         // Extract text from response (skip thinking parts)
         let textContent = '';
@@ -428,30 +381,21 @@ class GoogleProvider extends BaseProvider {
     async stream(apiKey, baseUrl, model, messages, options = {}, onEvent) {
         const ai = this.createClient(apiKey, options);
         // See chat(): stored images are inlined before normalization.
-        const { systemInstruction, contents } = this.normalizeMessages(await inlineInternalImages(messages));
-        const config = this._buildGenerateConfig(model, options);
+        const { systemInstruction, contents } = this.normalizeMessages(await inlineInternalImages(messages), model);
+        // The caller's signal (a closed tab, a stopped turn) ends the stream at
+        // Google too, so no output is generated and billed after a stop; the
+        // stall watchdog ends a stream that stops sending.
+        const watchdog = this._stallWatchdog(options.timeoutMs);
+        const signal = combinedSignal(options.signal, watchdog.controller?.signal);
+        const config = { ...this._buildGenerateConfig(model, options), abortSignal: signal };
 
         log.info(`[${this.name || 'Google'}] SDK streaming for model:`, model);
 
         const params = {
             model,
             contents,
-            config,
+            config: systemInstruction ? { ...config, systemInstruction } : config,
         };
-        if (systemInstruction) {
-            params.config = { ...config, systemInstruction };
-        }
-
-        // Try explicit context caching for large system prompts (not on Vertex).
-        const cacheName = this._supportsExplicitCache()
-            ? await this._getOrCreateCache(ai, model, systemInstruction, config.tools, config.toolConfig)
-            : null;
-        if (cacheName) {
-            params.config.cachedContent = cacheName;
-            delete params.config.systemInstruction;
-            delete params.config.tools;
-            delete params.config.toolConfig;
-        }
 
         let textChunks = 0;
         let thinkingChunks = 0;
@@ -465,6 +409,7 @@ class GoogleProvider extends BaseProvider {
             const response = await ai.models.generateContentStream(/** @type {any} */ (params)); // SDK wants its enums; the REST strings are identical
 
             for await (const chunk of response) {
+                watchdog.arm();
                 // Capture usage metadata (available on chunks, last one has totals)
                 if (chunk.usageMetadata) {
                     const thoughts = chunk.usageMetadata.thoughtsTokenCount || 0;
@@ -525,11 +470,18 @@ class GoogleProvider extends BaseProvider {
                 }
             }
         } catch (err) {
-            log.error('[Google] Stream error:', /** @type {Error} */ (err).message);
-            if (err.status) log.error('[Google] Error status:', err.status);
-            // Log full error details for debugging
-            if (err.errorDetails) log.error('[Google] Error details:', JSON.stringify(err.errorDetails));
-            onEvent('error', { error: `Google API error: ${/** @type {Error} */ (err).message}` });
+            if (options.signal?.aborted) {
+                // The caller stopped the turn: a clean end, not a provider error.
+                log.info('[Google] Stream stopped by the caller');
+            } else {
+                log.error('[Google] Stream error:', /** @type {Error} */ (err).message);
+                if (err.status) log.error('[Google] Error status:', err.status);
+                // Log full error details for debugging
+                if (err.errorDetails) log.error('[Google] Error details:', JSON.stringify(err.errorDetails));
+                onEvent('error', { error: `Google API error: ${/** @type {Error} */ (err).message}` });
+            }
+        } finally {
+            watchdog.clear();
         }
 
         // Ensure thinking is closed — covers streams that end while still in thinking phase.

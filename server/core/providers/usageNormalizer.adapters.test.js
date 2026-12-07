@@ -101,7 +101,6 @@ test('Claude stream(): emits the same shape on `done` as chat()', async () => {
 
 function googleWith(p, ai) {
     p.createClient = () => ai;
-    p._supportsExplicitCache = () => false;
     return p;
 }
 

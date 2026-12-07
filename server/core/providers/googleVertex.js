@@ -65,14 +65,9 @@ class GoogleVertexProvider extends GoogleProvider {
         return new GoogleGenAI(clientConfig);
     }
 
-    // Vertex mode does not use the SDK explicit context-cache API — the
-    // inherited GoogleProvider.chat/stream skip it based on this. chat, stream
-    // and generateImage are inherited unchanged (now passing options to
-    // this.createClient), which also gives Vertex the thought_signature,
+    // chat, stream and generateImage are inherited unchanged (passing options
+    // to this.createClient), which also gives Vertex the thought_signature,
     // stop_reason and reasoning-token accounting its old copies were missing.
-    _supportsExplicitCache() {
-        return false;
-    }
 
 
     /**
