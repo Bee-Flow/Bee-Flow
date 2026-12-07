@@ -24,6 +24,8 @@ const { bestEffort } = require('../../utils/bestEffort');
 const { deleteConversationsWhere } = require('./agentConversationsDelete.mts');
 // A Cowork run's conversation (origin 'cowork') is no chat: every chat read below filters on origin IS NULL.
 const { createNewConversation, getConversationOrigin } = require('./conversationOrigin.mts');
+// A shared thread appends what is new, every row with its author (the same write as direct chat's).
+const { appendNewMessages, writerOf } = require('./sharedThreadWrite.mts');
 
 /** What the shared search needs from this store's db and crypto modules. */
 const SEARCH_DEPS = {
@@ -33,10 +35,6 @@ const SEARCH_DEPS = {
     decryptMessages,
     getMessages: (/** @type {string} */ id, /** @type {import("./messageCrypto").CryptoContext | Readonly<import("./messageCrypto").CryptoContext> | undefined} */ ctx) => convMessages.getMessages(id, ctx),
 };
-// Shared-thread helpers live on the direct side; both tables have identical
-// shared_scope / crypto_scope semantics, so duplicating them would only create
-// two things to keep in step. Required lazily inside the functions below to
-// avoid a module cycle (directConversations already requires from here).
 
 /**
  * Agent-table twin of directConversations._resolveWriteContext.
@@ -116,17 +114,6 @@ const ConversationWriteDenied = class ConversationWriteDenied extends Error {
         this.code = 'CONVERSATION_WRITE_DENIED';
     }
 };
-
-/**
- * See directConversations._appendNewMessages — same diff-and-append reasoning.
- * @param {string} id
- * @param {'agent' | 'direct'} type
- * @param {Readonly<CryptoContext>} ctx
- */
-async function _appendNewMessages(id, type, messages, ctx) {
-    const { _appendNewMessages: impl } = require('./directConversations');
-    return impl(id, type, messages, ctx);
-}
 
 // ============ Basic Conversation CRUD ============
 
@@ -313,7 +300,7 @@ async function updateConversation(conversationId, messages, encryptionKey = /** 
     // Shared threads append; a stale full array from one member would otherwise
     // delete another's message. Private conversations keep the replace path.
     const writeMessages = isShared
-        ? () => _appendNewMessages(conversationId, 'agent', messages, ctx)
+        ? () => appendNewMessages(conversationId, 'agent', messages, ctx, writerOf(userId, access.ownerId))
         : () => convMessages.replaceMessages(conversationId, 'agent', messages, ctx);
     await writeMessages().catch(err =>
         log.error('[AgentConversations] conversation_messages write error:', err.message)

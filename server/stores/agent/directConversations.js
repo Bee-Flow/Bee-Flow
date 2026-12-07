@@ -27,7 +27,9 @@ const { normaliseKbIds } = require('../kb/kbIdList');
 const log = require('../../telemetry/log');
 const { _restoreTokensInMessages, _displayTokenMap } = require('./tokenDisplay');
 const { searchConversationRows, byUpdatedDesc, DIRECT_SEARCH } = require('../lib/conversationSearch');
-const { fallback, bestEffort } = require('../../utils/bestEffort');
+const { bestEffort } = require('../../utils/bestEffort');
+// A shared thread appends what is new, every row with its author.
+const { appendNewMessages, writerOf } = require('./sharedThreadWrite.mts');
 
 /** What the shared search needs from this store's db and crypto modules. */
 const SEARCH_DEPS = {
@@ -477,29 +479,6 @@ async function setDirectConversationLabels(id, labels, userId) {
 }
 
 /**
- * Append only the messages the caller has that the DB does not.
- *
- * Callers hand us the FULL conversation array — that is the shape the chat
- * routes have always built. For a shared thread we cannot write that array
- * wholesale, so we diff it against what is stored and append the tail.
- *
- * If the caller's array is SHORTER than what is stored, that is not a stale
- * read — it is an edit, a retry, or a compaction deliberately truncating
- * history. Those legitimately rewrite, so they fall back to replace.
- */
-async function _appendNewMessages(id, type, messages, ctx) {
-    const stored = await convMessages.getMessages(id, ctx).catch((e) => fallback('stores/agent/directConversations:_appendNewMessages', e, null));
-    const storedCount = Array.isArray(stored) ? stored.length : 0;
-
-    if (!Array.isArray(messages) || messages.length < storedCount) {
-        return convMessages.replaceMessages(id, type, messages || [], ctx);
-    }
-    const tail = messages.slice(storedCount);
-    if (tail.length === 0) return;
-    return convMessages.appendMessages(id, type, tail, ctx);
-}
-
-/**
  * Phase 4 dual-write: write to conversation_messages (new) + messages_json blob (legacy).
  */
 async function updateDirectConversation(id, messages, userId, meta = null, options = {}) {
@@ -518,10 +497,11 @@ async function updateDirectConversation(id, messages, userId, meta = null, optio
     // DELETE + re-INSERT of the array the caller happens to be holding, and in
     // a shared thread that array can already be stale — if Alice posted while
     // Bob had the thread open, Bob's write would delete her message outright.
-    // Appending only what is new makes the stored rows the source of truth.
-    // A private conversation keeps the replace path unchanged.
+    // Appending only what is new makes the stored rows the source of truth, and
+    // the rows a member adds are theirs (./sharedThreadWrite.mts). A private
+    // conversation keeps the replace path unchanged.
     const writeMessages = isShared
-        ? () => _appendNewMessages(id, 'direct', messages, ctx)
+        ? () => appendNewMessages(id, 'direct', messages, ctx, writerOf(userId, ownerId))
         : () => convMessages.replaceMessages(id, 'direct', messages, ctx);
     await writeMessages().catch(err =>
         log.error('[DirectConversations] conversation_messages write error:', err.message)
@@ -752,7 +732,6 @@ module.exports = {
     // by the chat routes (they map the code onto an SSE error frame).
     ConversationWriteDenied,
     _resolveWriteContext,
-    _appendNewMessages,
     // sharedConversations re-keys meta_json when crypto_scope flips, and must
     // bind the SAME AAD this table uses. Exported rather than copied — a second
     // copy of the prefix would open the replay hole _directMetaAad exists to close.

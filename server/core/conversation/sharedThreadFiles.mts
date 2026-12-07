@@ -16,11 +16,12 @@
  * Anything else is the 403 it always was. A private thread, a thread of another organisation, a key the thread does
  * not name, a key named only in a row with another author: refused.
  *
- * What the rows can tell: the agent and direct chat turns do not record who asked (author_user_id stays NULL), so
- * today every row of a thread counts as its owner's. Two things follow until a member's turn carries its author:
- * the files a member's own turn stored (under their prefix) are not served to the others, and a member who may post
- * and already knows the exact key of one of the owner's chat files could get it named in a row that counts as the
- * owner's. Chat keys carry a timestamp and random bytes, so that takes knowing the key, not guessing it.
+ * Who wrote a row: every write into a shared thread sets it (stores/agent/sharedThreadWrite.mts). The rows a member's
+ * turn adds carry that member, the owner's carry none, and a row already stored keeps its author whatever a caller's
+ * copy of it says; the author is the session user the store was called for, never a field of the message. So the
+ * files a member's own turn stored (under their prefix) are served to the others, and a row a member writes counts
+ * as theirs, not as the owner's. Rows from before that rule, and rows written while the chat was private, count as
+ * the owner's unless they say otherwise.
  *
  * Reading a thread means opening every row, so the keys it names are remembered per thread and per version
  * (`updated_at`, which every write moves): one read serves all the pictures of a thread. Only keys are kept, never

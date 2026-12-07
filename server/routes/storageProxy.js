@@ -5,8 +5,8 @@
  * GET /api/storage/file/{key...}
  * - Requires authenticated session
  * - Validates user owns the file (key starts with users/{userId}/ or shared/),
- *   or the request names a project-shared chat the user may read whose owner's
- *   rows name the file (?conv=<id>&type=agent|direct, see
+ *   or the request names a project-shared chat the user may read in which a
+ *   row the file's owner wrote names the file (?conv=<id>&type=agent|direct, see
  *   core/conversation/sharedThreadFiles.mts)
  * - Streams file directly from S3 with correct Content-Type
  *
