@@ -227,6 +227,8 @@ function defaultDeps() {
         batch: (/** @type {Parameters<typeof import('../stores/studioAppDbStore').batch>} */ ...a) => require('../stores/studioAppDbStore').batch(...a),
         query: (/** @type {Parameters<typeof import('../stores/studioAppDbStore').query>} */ ...a) => require('../stores/studioAppDbStore').query(...a),
         claimSync: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').claimSync>} */ ...a) => require('../stores/studioAppDataStore').claimSync(...a),
+        // The heartbeat of a mailbox file import keeps the claim fresh while it runs (mailboxFileImportRun.mts).
+        touchSync: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').touchSync>} */ ...a) => require('../stores/studioAppDataStore').touchSync(...a),
         finishSync: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').finishSync>} */ ...a) => require('../stores/studioAppDataStore').finishSync(...a),
         getSyncState: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').getSyncState>} */ ...a) => require('../stores/studioAppDataStore').getSyncState(...a),
         bumpDataVersion: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').bumpDataVersion>} */ ...a) => require('../stores/studioAppDataStore').bumpDataVersion(...a),
@@ -617,6 +619,6 @@ module.exports = {
 
 /** @typedef {ReturnType<typeof defaultDeps>} SyncDeps */
 
-/** @typedef {{ app: SyncApp, model: { tables?: SyncTable[] }, connector: SyncConnector & { groupIntoThreads?: boolean, onNewRecord?: unknown }, sync: SyncBlock, table: SyncTable, claim: { watermark?: string | null, lastRunAt?: string | null, consecutiveErrors?: number } | null, deps: SyncDeps }} SyncRun  one claimed run */
+/** @typedef {{ app: SyncApp, model: { tables?: SyncTable[] }, connector: SyncConnector & { groupIntoThreads?: boolean, onNewRecord?: unknown }, sync: SyncBlock, table: SyncTable, claim: { watermark?: string | null, lastRunAt?: string | null, consecutiveErrors?: number, claimToken?: string | null } | null, deps: SyncDeps }} SyncRun  one claimed run */
 
 /** @typedef {{ level: number, mode: string, table: SyncTable, column?: string, relationField?: string, parentTable?: SyncTable, sweepNull?: boolean }} RetentionStep */

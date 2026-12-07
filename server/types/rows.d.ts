@@ -3581,6 +3581,7 @@ declare namespace DbRow {
     /** Row of `studio_app_connector_sync`. */
     interface StudioAppConnectorSync {
         app_id: string;
+        claim_token: string | null;
         connector_id: string;
         consecutive_errors: number;
         created_at: Date;

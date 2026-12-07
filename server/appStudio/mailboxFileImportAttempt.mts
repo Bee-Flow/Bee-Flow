@@ -14,9 +14,14 @@
  *
  * A RUNNING ATTEMPT IS NEVER CLEARED. It writes its entry at least every HEARTBEAT_MS, however slow
  * its batches, and only an entry silent for LIVE_ATTEMPT_SECONDS counts as cut off (the ledger in
- * stores/studioAppData/mailFileImports.mts). That window sits well below the 15-minute claim on a
- * connector's sync, so the attempt a crash cut off is dead by the time the next sync can bring the
- * same file in again.
+ * stores/studioAppData/mailFileImports.mts). A finished file settles only its own rows and those of
+ * attempts that are cut off, never those of another attempt still running.
+ *
+ * THE SYNC'S CLAIM BEATS WITH THE ATTEMPT. Inside a sync, every write of the entry (its start and
+ * each beat) also refreshes the claim on the connector's sync (`keepClaim`, touchSync in
+ * stores/studioAppData/connectorSync.js). The claim lapses 15 minutes after the last beat, well past
+ * LIVE_ATTEMPT_SECONDS: a running sync is never claimed a second time, and the attempt a crash cut
+ * off is dead by the time the next sync can bring the same file in again, however long the sync ran.
  */
 
 import type { FileTarget, ImportLogStore, WriteDeps } from './mailboxFileImportWrite.mts';
@@ -34,6 +39,8 @@ export type AttemptSeams = {
     importLog: ImportLogStore | null;
     deleteRows: NonNullable<WriteDeps['deleteRows']>;
     now: () => number;
+    /** Refreshes the claim on the sync the import runs in; null outside a sync. */
+    keepClaim: (() => Promise<unknown>) | null;
 };
 
 /** One attempt at a file: its log entry, the file it is of, and when its entry was written (the heartbeat's clock). */
@@ -42,10 +49,11 @@ export type Attempt = { entryId: string | null; fileRef: string | null; startedA
 /** Where the file came from, the same on every attempt: the message, the name and the size. */
 const fileRefOf = (target: FileTarget): string | null => (target.ref ? `${target.ref.messageId}\u0000${target.file}\u0000${target.ref.size}` : null);
 
-/** The log entry of this attempt, written before the first row is. */
+/** The log entry of this attempt, written before the first row is; the sync's claim beats with it. */
 export async function startAttempt(target: FileTarget, total: number, seams: AttemptSeams): Promise<Attempt> {
     const log = seams.importLog;
     const entryId = log ? await log.start(target.app.id, target.connectorId, target.app.userId, { file: target.file, ref: target.ref, total }) : null;
+    if (seams.keepClaim) await seams.keepClaim();
     return { entryId, fileRef: fileRefOf(target), startedAt: seams.now() };
 }
 
@@ -60,20 +68,19 @@ export async function clearEarlierAttempts(target: FileTarget, attempt: Attempt,
 }
 
 /**
- * The attempt's heartbeat, after every batch: the entry's progress, written every PROGRESS_EVERY
- * batches and whenever HEARTBEAT_MS has passed since the entry was last written.
+ * The attempt's heartbeat, after every batch: the entry's progress and the sync's claim, written
+ * every PROGRESS_EVERY batches and whenever HEARTBEAT_MS has passed since they were last written.
  */
 export function heartbeat(attempt: Attempt, seams: AttemptSeams): (done: number) => Promise<void> {
     let batches = 0;
     let last = attempt.startedAt;
     return async (done) => {
         batches += 1;
-        const log = seams.importLog;
-        if (!attempt.entryId || !log) return;
         const now = seams.now();
         if (batches % PROGRESS_EVERY !== 0 && now - last < HEARTBEAT_MS) return;
         last = now;
-        await log.progress(attempt.entryId, done);
+        if (attempt.entryId && seams.importLog) await seams.importLog.progress(attempt.entryId, done);
+        if (seams.keepClaim) await seams.keepClaim();
     };
 }
 
@@ -81,6 +88,6 @@ export function heartbeat(attempt: Attempt, seams: AttemptSeams): (done: number)
 export async function settle(target: FileTarget, attempt: Attempt, inserted: string[], seams: AttemptSeams): Promise<void> {
     const log = seams.importLog;
     if (!log) return;
-    if (attempt.fileRef) { await log.settleAttempts(target.app.id, target.connectorId, attempt.fileRef, Boolean(target.fi.removeMissing)); return; }
+    if (attempt.fileRef) { await log.settleAttempts(target.app.id, target.connectorId, attempt.fileRef, Boolean(target.fi.removeMissing), attempt.entryId); return; }
     if (target.fi.removeMissing && inserted.length) await log.addRows(target.app.id, target.connectorId, target.table.id, inserted);
 }

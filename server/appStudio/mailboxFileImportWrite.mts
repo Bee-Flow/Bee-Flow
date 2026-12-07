@@ -57,7 +57,7 @@ export type ImportLogStore = {
     rowIds: (appId: string, connectorId: string, tableId: string) => Promise<string[]>;
     dropRows: (appId: string, connectorId: string, ids: string[]) => Promise<void>;
     earlierAttemptRows: (appId: string, connectorId: string, fileRef: string, attempt: string) => Promise<string[]>;
-    settleAttempts: (appId: string, connectorId: string, fileRef: string, keep: boolean) => Promise<void>;
+    settleAttempts: (appId: string, connectorId: string, fileRef: string, keep: boolean, attempt: string | null) => Promise<void>;
 };
 
 export type WriteDeps = {
@@ -71,6 +71,11 @@ export type WriteDeps = {
     importLog?: ImportLogStore | null;
     /** The clock of the heartbeat, in ms (Date.now; a test moves it). */
     now?: () => number;
+    /**
+     * Refreshes the claim on the connector's sync the import runs in, each time the attempt writes
+     * its entry (mailboxFileImportAttempt.mts); absent outside a sync ("Import again").
+     */
+    keepClaim?: (() => Promise<unknown>) | null;
 };
 
 /** Reads a file whole, handing its rows over in batches; with null only counts them. */
@@ -132,6 +137,7 @@ function resolved(deps: WriteDeps) {
         tableRoom: deps.tableRoom || defaultTableRoom,
         importLog: deps.importLog === undefined ? lazyLogStore() : deps.importLog,
         now: deps.now || Date.now,
+        keepClaim: deps.keepClaim || null,
     };
 }
 

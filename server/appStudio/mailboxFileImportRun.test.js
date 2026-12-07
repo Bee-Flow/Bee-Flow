@@ -348,6 +348,26 @@ test('the preview counts what a keyed import would do before anything is written
     assert.equal(d.log.writes.length, 0);
 });
 
+test('inside a claimed sync every file keeps the claim fresh with its own token; without a claim nothing is touched', async () => {
+    const touched = [];
+    const d = deps();
+    d.touchSync = async (...a) => { touched.push(a); return true; };
+    const files = grains(att('m1', 'Orders.xlsx', 'tok-xlsx'), att('m2', 'prices.csv', 'tok-csv'));
+    await runFileImport({ app, model: MODEL, connector: mailbox(), claim: { claimToken: 'claim-1' }, deps: d }, files);
+    assert.deepEqual(touched, [[app.id, 'conn_aa11bb', 'claim-1'], [app.id, 'conn_aa11bb', 'claim-1']], 'one beat as each file starts');
+    touched.length = 0;
+    await runFileImport({ app, model: MODEL, connector: mailbox(), claim: null, deps: deps() }, files);
+    await runFileImport({ app, model: MODEL, connector: mailbox(), claim: { watermark: null }, deps: { ...deps(), touchSync: d.touchSync } }, files);
+    assert.deepEqual(touched, [], 'Import again and a forced run hold no claim to keep');
+});
+
+test('a claim that cannot be refreshed never fails the import', async () => {
+    const d = deps();
+    d.touchSync = async () => { throw new Error('database away'); };
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), claim: { claimToken: 'claim-1' }, deps: d }, grains(att('m2', 'prices.csv', 'tok-csv')));
+    assert.deepEqual([summary.imported, summary.rows], [1, 1]);
+});
+
 test('an import that stops part-way and cannot take its rows back says so on its entry, with how far it got', async () => {
     FILES['tok-big'] = Buffer.from(['Article;Quantity', ...Array.from({ length: 1500 }, (_, i) => `A-${i};${i}`)].join('\n'));
     const d = deps();
