@@ -187,7 +187,7 @@ test('a custom baseUrl is honoured (EU regional processing, proxies)', async () 
 });
 
 test('Azure inherits everything except prompt_cache_options', async () => {
-    // '30m' is the only TTL and already the default, and Azure's PTU-M
+    // '30m' is already the default (12h is an opt-in at 2.5x), and Azure's PTU-M
     // deployments reject the field — sending it buys nothing and risks a 400.
     // (Azure's own cache rules are pinned in azure.test.js.)
     const AzureProvider = require('./azure');

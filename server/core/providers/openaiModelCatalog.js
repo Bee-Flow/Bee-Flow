@@ -35,7 +35,7 @@ const EFFORT_PRO = Object.freeze(['high']);
 const EFFORT_O_SERIES = Object.freeze(['none', 'low', 'medium', 'high']);
 
 // ─── Prompt-cache TTL parameter ──────────────────────────────────────────────
-// gpt-5.6+ take `prompt_cache_options: { ttl: '30m' }`; earlier models take
+// gpt-5.6+ take `prompt_cache_options: { ttl: '30m' | '12h' }`; earlier models take
 // `prompt_cache_retention: 'in_memory' | '24h'` (OpenAI's own default moved to
 // '24h' on 2026-05-29). Sending the wrong one is rejected.
 const CACHE_TTL_OPTIONS = 'options';
