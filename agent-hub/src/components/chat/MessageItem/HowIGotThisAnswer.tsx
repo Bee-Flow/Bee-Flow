@@ -74,7 +74,7 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
     const hasKb = showSources && (msg.kbSources?.length as number) > 0;
     const hasThinkingSteps = (msg.thinkingSteps?.length as number) > 0;
     const opens = actionCount > 0 || !!hasPrivacyInfo || hasKb || hasThinkingSteps;
-    const line = <TraceLine msg={msg} t={t} actionCount={actionCount} activity={activity} hasKb={hasKb} />;
+    const line = <TraceLine msg={msg} t={t} actionCount={actionCount} activity={activity} hasKb={hasKb} open={open} />;
     if (!opens && !modelNameOf(msg.modelId) && !hasDepthOrPrivacy(msg)) return null;
     return (
         <div className="mt-3 p-3 rounded-lg [background-color:rgba(0,0,0,0.018)] [border:1px_solid_rgba(0,0,0,0.05)]" data-testid="answer-trace">
@@ -120,10 +120,11 @@ interface TraceLineProps {
     actionCount: number;
     activity: SettledActivity | null;
     hasKb: boolean;
+    open: boolean;
 }
 
-/** The line of the box: its title, then the facts of the answer as chips. */
-function TraceLine({ msg, t, actionCount, activity, hasKb }: TraceLineProps): ReactNode {
+/** The line of the box: its title, then the facts of the answer as chips, then what went wrong with the actions. */
+function TraceLine({ msg, t, actionCount, activity, hasKb, open }: TraceLineProps): ReactNode {
     // A built-in depth in the person's language; a custom tier carries its own name.
     const depthName = (key: string) => tierDisplayName(t, key);
     const depth = msg.autoSelectedTier
@@ -143,11 +144,19 @@ function TraceLine({ msg, t, actionCount, activity, hasKb }: TraceLineProps): Re
                 {/* The model that answered, by name: the depth says how hard it thought, not which model it was. */}
                 {model && <span className={CHIP} title={t('chat_flow.answered_by', 'The AI model that wrote this answer')} data-testid="answer-model">{model}</span>}
                 <PrivacyChip info={msg.tokenisationInfo as TokenisationInfo | undefined} t={t} />
+                {/* No search worked, so the answer did not come from the web: said calmly, not as a warning. */}
+                {activity?.problems.noSearch && (
+                    <span className="whitespace-nowrap" data-testid="answer-trace-no-search">{t('chat_steps.problem.no_search', 'Could not search the internet')}</span>
+                )}
                 {problems.length > 0 && (
                     <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--warning)]" data-testid="answer-trace-problems">
                         <TriangleAlert size={11} aria-hidden="true" />
                         {problems.join(' · ')}
                     </span>
+                )}
+                {/* Closed, the count alone says nothing: the first problem in plain words beside it. Open, its row says it. */}
+                {problems.length > 0 && !open && activity?.problems.lines[0] && (
+                    <span className="min-w-0 truncate" title={activity.problems.lines[0]} data-testid="answer-trace-failed-reason">{activity.problems.lines[0]}</span>
                 )}
             </span>
         </>

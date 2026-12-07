@@ -82,6 +82,33 @@ describe('How I got this answer', () => {
         expect(screen.getByTestId('answer-trace-problems')).toHaveTextContent('1 change not made');
     });
 
+    it('closed, says which change was not made in words beside the count; open, leaves that to the row', async () => {
+        const user = userEvent.setup();
+        render(<HowIGotThisAnswer
+            msg={answer({ toolHistory: [done('office_edit', { file: { name: 'Budget.xlsx' } })], toolResults: [{ name: 'office_edit', result: { error: 'no sheet' } }] })}
+            idx={0} allMessages={[]} withSteps
+        />);
+        const reason = screen.getByTestId('answer-trace-failed-reason');
+        expect(reason).toHaveTextContent('Could not change Budget.xlsx');
+        expect(reason).toHaveAttribute('title', 'Could not change Budget.xlsx');
+        await user.click(fold());
+        expect(screen.queryByTestId('answer-trace-failed-reason')).toBeNull();
+    });
+
+    it('a search that never worked is said calmly on the line: the answer did not come from the web', () => {
+        render(<HowIGotThisAnswer
+            msg={answer({ toolHistory: [done('agent_search', { query: 'a' }, { failed: true }), done('read_url', { url: 'https://example.org/a' }, { sources: [{ title: 'A', url: 'https://example.org/a' }] })] })}
+            idx={0} allMessages={[]} withSteps
+        />);
+        expect(screen.getByTestId('answer-trace-no-search')).toHaveTextContent('Could not search the internet');
+        expect(screen.queryByTestId('answer-trace-problems')).toBeNull();
+    });
+
+    it('a search that worked says nothing about the internet', () => {
+        render(<HowIGotThisAnswer msg={answer(searched)} idx={0} allMessages={[]} withSteps />);
+        expect(screen.queryByTestId('answer-trace-no-search')).toBeNull();
+    });
+
     it('without the steps handed to it, counts and lists none (they are shown above the answer then)', () => {
         render(<HowIGotThisAnswer msg={answer(searched)} idx={0} allMessages={[]} />);
         expect(screen.queryByText(/action/)).toBeNull();
