@@ -230,6 +230,20 @@ function normalizeReasoningEffort(modelId, requested) {
 }
 
 /**
+ * The cheapest effort a speed tier should ask this model for, from its
+ * vocabulary; null where IONOS documents none (the adapter would drop any
+ * value there anyway).
+ * @param {string | undefined} modelId
+ * @returns {string | null}
+ */
+function cheapestIonosEffort(modelId) {
+    const allowed = getIonosModel(modelId)?.effort;
+    if (!allowed) return null;
+    const { cheapestOpenWeightEffort } = require('./localModels');
+    return cheapestOpenWeightEffort(String(modelId), allowed);
+}
+
+/**
  * Cap an output-token request at the model's cap where one is known; otherwise
  * pass it through.
  * @param {string | undefined} modelId
@@ -307,6 +321,7 @@ module.exports = {
     getIonosModel,
     describeIonosModel,
     normalizeReasoningEffort,
+    cheapestIonosEffort,
     clampMaxTokens,
     ionosPricingKey,
     getIonosListPrice,

@@ -356,6 +356,12 @@ function isReasoningModel(modelId) {
     if (!modelId || typeof modelId !== 'string') return false;
     // A custom-named Azure deployment (`prod-chat`) answers for its model.
     modelId = require('../providers/azureDeployments').azureModelFor(modelId);
+    // A hosted open-weight catalog answers for the ids it serves: DeepSeek V4
+    // Flash reasons by default on Scaleway, and no family pattern knows it.
+    const scaleway = require('../providers/scalewayModels');
+    if (scaleway.isScalewayServedModel(modelId)) return scaleway.describeScalewayModel(modelId).reasoning;
+    const ionos = require('../providers/ionosModels');
+    if (ionos.isIonosServedModel(modelId)) return ionos.describeIonosModel(modelId).reasoning;
     // OpenAI answers for itself — `^gpt-5` never matched gpt-6, so gpt-6 models
     // silently lost their reasoning summaries (the "thinking" bubbles).
     if (/^gpt-|^o\d/i.test(modelId)) {
@@ -389,16 +395,26 @@ function isReasoningModel(modelId) {
 
 /**
  * The cheapest reasoning tier a model offers that still does some reasoning.
- * `none` is skipped: the fast tier wants speed, not reasoning switched off —
- * turning it off entirely is a separate, explicit choice.
+ * `none` is skipped where a graded cheap level exists: the fast tier wants
+ * speed, not reasoning switched off. Where the model only switches thinking
+ * on or off, off is the only cheap level there is, and 'medium' would be full
+ * thinking, so those answer `none`.
  *
  * Returns null for other models, which keep the generic 'medium' default.
- * OpenAI and Mistral answer from their catalogs; for Mistral that answer is
- * `none` (see mistralModels.cheapestMistralEffort).
+ * OpenAI and Mistral answer from their catalogs (for Mistral that answer is
+ * `none`, see mistralModels.cheapestMistralEffort); Scaleway and IONOS from
+ * theirs, for the ids their registries say they serve; every other
+ * open-weight id from its family (localModels.cheapestOpenWeightEffort).
  * @param {string} modelId
  */
 function _cheapestEffort(modelId) {
     modelId = require('../providers/azureDeployments').azureModelFor(modelId);
+    // A hosted open-weight catalog first: its ids overlap the Mistral and
+    // gpt-oss shapes below, and only its own vocabulary is accepted there.
+    const scaleway = require('../providers/scalewayModels');
+    if (scaleway.isScalewayServedModel(modelId)) return scaleway.cheapestScalewayEffort(modelId);
+    const ionos = require('../providers/ionosModels');
+    if (ionos.isIonosServedModel(modelId)) return ionos.cheapestIonosEffort(modelId);
     // Mistral's switch is none/high: no cheap reasoning level exists, so a
     // speed tier gets `none` rather than the generic 'medium' — which would
     // map to `high`, the slowest setting there is.
@@ -406,11 +422,15 @@ function _cheapestEffort(modelId) {
         const { cheapestMistralEffort } = require('../providers/mistralModels');
         return cheapestMistralEffort(modelId);
     }
-    if (!/^gpt-|^o\d/i.test(modelId || '')) return null;
-    const { describeOpenAIModel } = require('../providers/openaiModels');
-    const { efforts } = describeOpenAIModel(modelId);
-    if (!efforts) return null;
-    return efforts.find(e => e !== 'none') || null;
+    if (/^gpt-|^o\d/i.test(modelId || '')) {
+        const { describeOpenAIModel } = require('../providers/openaiModels');
+        const { efforts } = describeOpenAIModel(modelId);
+        if (efforts) return efforts.find(e => e !== 'none') || null;
+    }
+    // Self-hosted and other open weights (gpt-oss lands here too: the OpenAI
+    // catalog knows no efforts for it).
+    const { cheapestOpenWeightEffort } = require('../providers/localModels');
+    return cheapestOpenWeightEffort(modelId);
 }
 
 /**

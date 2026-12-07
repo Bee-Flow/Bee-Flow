@@ -356,6 +356,22 @@ function normalizeReasoningEffort(modelId, requested) {
 }
 
 /**
+ * The cheapest effort a speed tier should ask this model for, always from its
+ * vocabulary (see localModels.cheapestOpenWeightEffort). null for a model
+ * that is not known to reason.
+ * @param {string} modelId
+ * @returns {string | null}
+ */
+function cheapestScalewayEffort(modelId) {
+    const entry = getScalewayModel(modelId);
+    const { cheapestOpenWeightEffort, describeLocalModel } = require('./localModels');
+    if (entry) return entry.effort ? cheapestOpenWeightEffort(modelId, entry.effort) : null;
+    // An id the catalog does not know yet: the adapter forwards only the
+    // standard vocabulary, so answer from it for a family known to reason.
+    return describeLocalModel(modelId).reasoning ? cheapestOpenWeightEffort(modelId, EFFORT_STANDARD) : null;
+}
+
+/**
  * Cap an output-token request at what the model actually allows.
  * Serverless caps are much lower than the context window (16k–32k), and asking
  * for more is a 400 rather than a silent truncation.
@@ -442,6 +458,7 @@ module.exports = {
     describeScalewayModel,
     listServerlessModels,
     normalizeReasoningEffort,
+    cheapestScalewayEffort,
     clampMaxTokens,
     scalewayPricingKey,
     getScalewayListPrice,
