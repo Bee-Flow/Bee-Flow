@@ -56,3 +56,9 @@ test('a prompt run gets one line in its own time zone; a first run gets none', a
     assert.match(line, /only what is new since then/);
     assert.strictEqual(await sinceLine(ITEM, runs(null)), '');
 });
+
+test('the line limits a run to what is new only when the task is about what is new', async () => {
+    const line = await sinceLine(ITEM, runs(STARTED));
+    assert.match(line, /When the task is about what is new/);
+    assert.match(line, /Otherwise do the whole task as asked/, 'an overview or a piece of writing covers everything it asks for');
+});
