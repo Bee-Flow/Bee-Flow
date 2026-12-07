@@ -140,6 +140,15 @@ describe('Progress and Avatar', () => {
         for (const el of surface.querySelectorAll<HTMLElement>('[data-a2ui="Avatar"]')) expect(el.className).not.toMatch(/(^|\s)bg-/);
     });
 
+    it('Avatar: a stored picture is cut around the focal point its address carries', () => {
+        const surface = showSurface([
+            { id: 'a', component: 'Avatar', name: 'Ada', url: '/api/storage/file/users/u/images/web-a.jpg#focus=30,10' },
+            { id: 'b', component: 'Avatar', name: 'Grace', url: '/api/storage/file/users/u/images/web-b.jpg' },
+        ]);
+        expect(within(surface).getByRole('img', { name: 'Ada' }).style.objectPosition).toBe('30% 10%');
+        expect(within(surface).getByRole('img', { name: 'Grace' }).style.objectPosition).toBe('');
+    });
+
     it('Avatar: a picture that fails to load gives way to the initials', () => {
         const surface = showSurface([{ id: 'a', component: 'Avatar', name: 'Linus Torvalds', url: '/api/storage/file/gone' }]);
         failToLoad(within(surface).getByRole('img', { name: 'Linus Torvalds' }));

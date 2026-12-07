@@ -11,6 +11,7 @@ import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { toNumber } from './format';
 import { a2uiIcon } from './icons';
 import { useStoredFileUrl } from '@/components/chat/storedFileScope';
+import { imageFrame } from '@shared/a2ui/index.mjs';
 import { a2uiMedia } from './media';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, propString, useA2uiEnv, type A2uiEnv, type NodeAt } from './renderEnv';
@@ -203,14 +204,18 @@ export function A2uiAvatar({ c, at, shell }: NodeProps) {
     const scoped = useStoredFileUrl();
     const [failed, setFailed] = useState<string | null>(null);
     const name = evalText(env, at, c.name);
-    const media = a2uiMedia(scoped(evalText(env, at, c.url)));
+    const url = evalText(env, at, c.url);
+    const media = a2uiMedia(scoped(url));
     const label = shell.aria['aria-label'] || name;
     if (media?.trusted && failed !== media.src) {
         const src = media.src;
+        // The focal point a stored picture's address carries keeps the face inside the circle.
+        const { objectPosition } = imageFrame({ url });
+        const cut = objectPosition ? { objectPosition } : undefined;
         return (
             <img
                 {...shell.aria} data-a2ui="Avatar" src={src} alt={label} onError={() => setFailed(src)}
-                className={cx('size-10 shrink-0 rounded-full object-cover', shell.className)}
+                className={cx('size-10 shrink-0 rounded-full object-cover', shell.className)} style={cut}
             />
         );
     }
