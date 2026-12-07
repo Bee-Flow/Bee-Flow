@@ -232,11 +232,12 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
         // Build source summary
         const sourceSummary = buildSourceSummary(readySources);
 
-        const docCtx = /** @type {Record<string, any>} */ (await buildDocumentContext({ documentContent, notebook, notebookId, docShield, scans }));
+        // The prompt names the write tools only to a turn whose menu has them (buildToolList).
+        const docCtx = /** @type {Record<string, any>} */ (await buildDocumentContext({ documentContent, notebook, notebookId, docShield, scans, canWrite }));
         if (docCtx.stop) return;
         const { documentContext, documentTruncation, docPiiTokenMap, scannedDocumentContent } = docCtx;
 
-        const selectionContext = buildSelectionContext(notebookSelection);
+        const selectionContext = buildSelectionContext(notebookSelection, { canWrite });
 
         // Build system prompt
         const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
@@ -248,7 +249,7 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
         emitPhase(send, 'building_prompt');
         const _spT = Date.now();
         const systemPrompt = buildSystemPrompt({
-            today, notebook, sourceSummary, searchAvailable, kbContext, documentContext, selectionContext, timezone,
+            today, notebook, sourceSummary, searchAvailable, kbContext, documentContext, selectionContext, timezone, canWrite,
         });
         emitPhaseEnd(send, 'building_prompt', Date.now() - _spT);
 

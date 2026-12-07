@@ -143,7 +143,7 @@ async function retrieveKbContext({ req, notebook, userId, message, readySources,
  * they've seen the whole thing.
  * @returns {Promise<typeof STOP | { documentContext: string, documentTruncation: object|null, docPiiTokenMap: object|null, scannedDocumentContent: string }>}
  */
-async function buildDocumentContext({ documentContent, notebook, notebookId, docShield, scans }) {
+async function buildDocumentContext({ documentContent, notebook, notebookId, docShield, scans, canWrite = true }) {
     const { _failClosed, _abortFailClosed, _scanViaLedger, _abortBlocked } = scans;
     const { fitIntoTokenBudget } = require('../../../core/llm/tokenBudget');
     const DOCUMENT_CONTEXT_TOKENS = 20000;
@@ -195,28 +195,35 @@ async function buildDocumentContext({ documentContent, notebook, notebookId, doc
             ? notebook.documentMd
             : htmlToMarkdown(scannedDocumentContent);
         const fit = fitIntoTokenBudget(scannedMarkdown, DOCUMENT_CONTEXT_TOKENS);
+        // A viewer's turn (or an archived notebook) has the read tool only (buildToolList).
+        const toolsLine = canWrite
+            ? 'You can read, write, or edit this document using the notebook_doc_* tools.'
+            : 'You can read this document (notebook_doc_read) but not change it.';
         if (fit.truncated) {
             documentTruncation = {
                 originalTokens: fit.originalTokens,
                 keptTokens: fit.keptTokens,
             };
+            // The document is not indexed: notebook_kb_search finds only the sources.
             documentContext =
                 `\n\n[DOCUMENT EDITOR — CURRENT CONTENT, TRUNCATED]\n` +
                 `The user has a large rich-text document editor open in the center panel. ` +
                 `Roughly ${fit.keptTokens.toLocaleString()} of ${fit.originalTokens.toLocaleString()} tokens shown below. ` +
-                `If the user asks about something not visible here, use notebook_kb_search to retrieve from the indexed content, ` +
-                `or ask them to quote / select the section they mean.\n` +
+                `Before you answer about, quote or edit a part that is not shown below, call notebook_doc_read: it returns the whole document. ` +
+                `Never ask the user to paste or select text from this document.\n` +
                 `\`\`\`markdown\n${fit.text}\n\`\`\`\n` +
-                `You can read, write, or edit this document using the notebook_doc_* tools.`;
+                toolsLine;
         } else {
             documentContext =
                 `\n\n[DOCUMENT EDITOR — CURRENT CONTENT]\n` +
                 `The user has a rich-text document editor open in the center panel. Current content:\n` +
                 `\`\`\`markdown\n${fit.text}\n\`\`\`\n` +
-                `You can read, write, or edit this document using the notebook_doc_* tools.`;
+                toolsLine;
         }
     } else {
-        documentContext = '\n\n[DOCUMENT EDITOR — EMPTY]\nThe user has an empty rich-text document editor open. Use notebook_doc_write to create content.';
+        documentContext = canWrite
+            ? '\n\n[DOCUMENT EDITOR — EMPTY]\nThe user has an empty rich-text document editor open. Use notebook_doc_write to create content.'
+            : '\n\n[DOCUMENT EDITOR — EMPTY]\nThe user has an empty document open that you cannot write into; answer in the chat.';
     }
     return { documentContext, documentTruncation, docPiiTokenMap, scannedDocumentContent };
 }
@@ -230,15 +237,20 @@ const ACTION_VERB = { rewrite: 'rewrite it', shorten: 'make it shorter', expand:
  * the AI should treat "this", "the text", "the selection", etc. as
  * referring to the exact string below, and — for rewrite-style actions
  * — pass that same string verbatim as `find_text` to notebook_doc_replace.
+ * A turn that may not write (`canWrite` false) gives its revision in the chat.
+ * @param {{ text?: unknown, action?: string }|null|undefined} notebookSelection
+ * @param {{ canWrite?: boolean }} [opts]
  */
-function buildSelectionContext(notebookSelection) {
+function buildSelectionContext(notebookSelection, { canWrite = true } = {}) {
     let selectionContext = '';
     if (notebookSelection && typeof notebookSelection.text === 'string' && notebookSelection.text.trim()) {
         const MAX_SEL_CHARS = 8000;
         const selText = notebookSelection.text.length > MAX_SEL_CHARS
             ? notebookSelection.text.slice(0, MAX_SEL_CHARS) + '…[truncated]'
             : notebookSelection.text;
-        const actionHint = notebookSelection.action && ['rewrite', 'shorten', 'expand'].includes(notebookSelection.action)
+        const actionHint = !canWrite
+            ? 'If the user asks you to edit, rewrite, shorten or expand this text, give the revised version in the chat; you cannot change the document. If they ask a question, answer about this text specifically.'
+            : notebookSelection.action && ['rewrite', 'shorten', 'expand'].includes(notebookSelection.action)
             ? `The user explicitly invoked "${notebookSelection.action}" on this selection (${ACTION_VERB[notebookSelection.action]}), so you MUST call notebook_doc_replace with find_text set to the exact selection above and replace_text set to your revised version.`
             : `If the user asks you to edit, rewrite, or change "this" / "the text" / "the selection", use notebook_doc_replace with find_text set to the EXACT string above. If they ask a question, answer about this text specifically. If the request cannot be met by changing the text, answer briefly instead.`;
         selectionContext =
@@ -262,26 +274,7 @@ function buildSourceSummary(readySources) {
         : '(No sources added yet)';
 }
 
-/** The notebook system prompt around the context built above. */
-function buildSystemPrompt({ today, notebook, sourceSummary, searchAvailable, kbContext, documentContext, selectionContext, timezone }) {
-    return `You are an intelligent notebook assistant. Today is ${today}.
-
-[NOTEBOOK: "${notebook.name}"]
-${notebook.description ? `Description: ${notebook.description}` : ''}
-${notebook.instructions ? `\nCustom Instructions: ${notebook.instructions}` : ''}
-
-[AVAILABLE SOURCES]
-${sourceSummary}
-
-CRITICAL INSTRUCTIONS:
-1. ALWAYS ground your responses in the notebook's sources when relevant context is available.
-2. When you use specific information from the knowledge base, name the source it comes from (e.g. according to "Report.pdf"). The app shows the cited passages as source chips under your answer on its own. Never use numeric references such as [1] or [Source 1].
-3. If the user asks about something not covered in the sources, clearly state that and provide general knowledge with a disclaimer.
-4. Be comprehensive but concise. Synthesize information across multiple sources when applicable.
-5. If asked to summarize, compare, or analyze — draw from ALL relevant sources.
-6. Format responses with clear structure: headings, bullet points, and citations.
-
-[DOCUMENT TOOLS]
+const DOCUMENT_WRITE_RULES = `[DOCUMENT TOOLS]
 You have tools to interact with the user's document editor:
 - notebook_doc_read: Read the current document content (ALWAYS use before editing)
 - notebook_doc_write: Replace ALL document content (for new documents or full rewrites)
@@ -306,13 +299,41 @@ DOCUMENT RULES — FOLLOW STRICTLY:
 5. The user's message may include selected document text — pass it verbatim as find_text.
 6. After applying a change, briefly confirm what you did (e.g. "I've shortened that paragraph").
 7. In the document, cite a source by its name in plain text (or as a [Source name](url) link only when you really know its URL) — never [1]-style refs.
-8. STYLE CONSISTENCY: when replacing, match the original formatting — don't promote a paragraph to a heading unless asked.
+8. STYLE CONSISTENCY: when replacing, match the original formatting — don't promote a paragraph to a heading unless asked.`;
+
+// A viewer's turn, or an archived notebook: buildToolList offers notebook_doc_read only.
+const DOCUMENT_READ_ONLY = `[DOCUMENT — READ ONLY]
+This user can view this notebook but not change it (or the notebook is archived), so you cannot change the document or add sources. Use notebook_doc_read to read the current document. When the user asks you to write, rewrite, shorten, expand or fix text, give the result in your chat answer so they can copy it. Never say you changed the document.`;
+
+/**
+ * The notebook system prompt around the context built above. `canWrite` false
+ * (a viewer, an archived notebook) names only the read tool.
+ */
+function buildSystemPrompt({ today, notebook, sourceSummary, searchAvailable, kbContext, documentContext, selectionContext, timezone, canWrite = true }) {
+    return `You are an intelligent notebook assistant. Today is ${today}.
+
+[NOTEBOOK: "${notebook.name}"]
+${notebook.description ? `Description: ${notebook.description}` : ''}
+${notebook.instructions ? `\nCustom Instructions: ${notebook.instructions}` : ''}
+
+[AVAILABLE SOURCES]
+${sourceSummary}
+
+CRITICAL INSTRUCTIONS:
+1. ALWAYS ground your responses in the notebook's sources when relevant context is available.
+2. When you use specific information from the knowledge base, name the source it comes from (e.g. according to "Report.pdf"). The app shows the cited passages as source chips under your answer on its own. Never use numeric references such as [1] or [Source 1].
+3. If the user asks about something not covered in the sources, clearly state that and provide general knowledge with a disclaimer.
+4. Be comprehensive but concise. Synthesize information across multiple sources when applicable.
+5. If asked to summarize, compare, or analyze — draw from ALL relevant sources.
+6. Format responses with clear structure: headings, bullet points, and citations.
+
+${canWrite ? DOCUMENT_WRITE_RULES : DOCUMENT_READ_ONLY}
 
 ${searchAvailable ? `[WEB SEARCH & SOURCES]
 - You can search the web using agent_search for current information and research
-- You can add search results or any text directly as a notebook source using notebook_add_source
+${canWrite ? `- You can add search results or any text directly as a notebook source using notebook_add_source
 - When adding web search results as a source, pass the complete results text directly — no need to re-fetch
-` : ''}${kbContext ? `[KNOWLEDGE BASE]
+` : ''}` : ''}${kbContext ? `[KNOWLEDGE BASE]
 The passages below are already retrieved for this question. Call notebook_kb_search only to look up something different from what is below, and never repeat a search you have already done.
 ` : ''}${kbContext}${documentContext}${selectionContext}
 Now: ${formatLocalNow(browserZone(timezone))}`;
