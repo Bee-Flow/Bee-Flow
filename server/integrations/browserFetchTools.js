@@ -78,19 +78,30 @@ function isBrowseWebTool(toolName) {
 /**
  * @typedef {import('../services/browserAgentTools').KeptShot} KeptShot
  * @typedef {import('./webScreenshotTools').DeliveryContext} DeliveryContext
- * @typedef {DeliveryContext & { allowedHosts?: string[] | null, isCancelled?: (() => boolean) | null, maxSteps?: number | null }} BrowseContext
+ * @typedef {DeliveryContext & { allowedHosts?: string[] | null, isCancelled?: (() => boolean) | null, maxSteps?: number | null, keepShots?: boolean }} BrowseContext
  */
 
 /**
+ * Whether the caller has a chat to show a kept screenshot in.
+ * @param {BrowseContext} context
+ */
+function canShowShots(context) {
+    if (context.keepShots === false) return false;
+    return typeof context.send === 'function' || typeof context.onImageGenerated === 'function';
+}
+
+/**
  * Hand the screenshots the agent kept to the chat. Answers a line for the
- * model per picture, or '' when there was nothing to deliver.
+ * model per picture, or '' when there was nothing to deliver. A caller with
+ * nowhere to show them (`keepShots: false`, an App Studio browse step, whose
+ * stream carries only the live browser) gets none: nothing is stored in the
+ * owner's library and the answer claims no picture.
  * @param {KeptShot[] | undefined} shots
  * @param {BrowseContext} context
  * @returns {Promise<string>}
  */
 async function deliverKeptShots(shots, context) {
-    if (!Array.isArray(shots) || shots.length === 0) return '';
-    if (typeof context.send !== 'function' && typeof context.onImageGenerated !== 'function') return '';
+    if (!Array.isArray(shots) || shots.length === 0 || !canShowShots(context)) return '';
     const { deliverScreenshot, screenshotFilename } = require('./webScreenshotTools');
     const used = new Set();
     const lines = [];
@@ -141,7 +152,7 @@ function answerFor(result, shotsNote) {
  *   nothing and stays open); `isCancelled` is the client-disconnect hook, which ends the
  *   browse at the next step boundary and frees the slot; `maxSteps` the per-call step cap.
  *   The delivery fields (send, onImageGenerated, onViewImage, conversationId, incognito)
- *   carry kept screenshots to the chat.
+ *   carry kept screenshots to the chat; `keepShots: false` says there is no chat to show them in.
  */
 async function executeBrowseWebTool(toolName, args, context = {}) {
     if (!isBrowseWebTool(toolName)) {

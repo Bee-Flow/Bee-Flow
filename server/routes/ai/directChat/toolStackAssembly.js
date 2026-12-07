@@ -23,8 +23,8 @@ const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
 const { withholdIncognitoTools } = require('../../../core/conversation/incognito.mts');
 
-/** What Search the internet off takes out of a turn: the search, reading a page, and the browser. */
-const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'browse_web']);
+/** What Search the internet off takes out of a turn: the search, reading or photographing a page, and the browser. */
+const { withoutInternetTools } = require('../../../core/tools/internetTools.mts');
 
 async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null), askFormUi = false, a2uiUi = false }) {
         // ─── Progressive tool disclosure: prior activations ─────────────
@@ -259,7 +259,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
 
         // Search the internet off means no internet: the browser goes with the search tools, whatever Browse says.
         if (webSearchEnabled === false) {
-            directChatTools = directChatTools.filter(t => !INTERNET_TOOLS.has(t.function.name));
+            directChatTools = withoutInternetTools(directChatTools);
             log.info('[DirectChat] Web search disabled by user');
         }
 
@@ -270,7 +270,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
             // Check conversation history for past file uploads
             const hasHistoryAttachments = history && Array.isArray(history) && history.some(m => m.attachments && m.attachments.length > 0);
             if (hasCurrentAttachments || hasHistoryAttachments) {
-                directChatTools = directChatTools.filter(t => !INTERNET_TOOLS.has(t.function.name));
+                directChatTools = withoutInternetTools(directChatTools);
                 log.info(`[DirectChat] Web search disabled — ${hasCurrentAttachments ? 'current files attached' : 'files in conversation history'} (org policy)`);
             }
         }

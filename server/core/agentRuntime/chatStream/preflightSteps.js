@@ -13,6 +13,7 @@
 const testChatMod = require('../testChat');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
+const { withoutInternetTools } = require('../../tools/internetTools.mts');
 
 /**
  * The provider as the DLP scanner sees it.
@@ -134,7 +135,10 @@ function runGuardrailsPhase({ agent, messages, userMessage, globalConfig, onEven
 
 /**
  * Filter out web search if org policy disables it on file uploads. Checks both
- * the current attachments AND the conversation history for past uploads.
+ * the current attachments AND the conversation history for past uploads. Every
+ * tool that reaches the internet goes (reading or photographing a page, the
+ * browser), as in the direct chat: each of them can carry the file's text out
+ * in an address.
  */
 function dropWebSearchOnUpload({ tools, disableSearchOnUpload, messageMetadata, conversation }) {
     if (!disableSearchOnUpload) return tools;
@@ -142,7 +146,7 @@ function dropWebSearchOnUpload({ tools, disableSearchOnUpload, messageMetadata, 
     const hasHistoryAttachments = conversation?.messages?.some(m => m.attachments && m.attachments.length > 0);
     if (!(hasCurrentAttachments || hasHistoryAttachments)) return tools;
     log.info(`[AgentRuntime] Web search disabled — ${hasCurrentAttachments ? 'current files attached' : 'files in conversation history'} (org policy)`);
-    return tools.filter((/** @type {{ function: { name: string; }; }} */ t) => t.function?.name !== 'agent_search');
+    return withoutInternetTools(tools);
 }
 
 /**

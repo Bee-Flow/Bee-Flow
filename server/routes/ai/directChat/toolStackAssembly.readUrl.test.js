@@ -18,7 +18,8 @@ const IMAGE_TOOL = { type: 'function', function: { name: 'generate_image', descr
 const BROWSE_TOOL = { type: 'function', function: { name: 'browse_web', description: 'Open a site', parameters: { type: 'object', properties: {} } } };
 /** What the stack builder adds besides the search tools: the image app's tools, when an image model is set up. */
 let imageAppTools = [IMAGE_TOOL];
-const searchTools = () => [...AGENT_SEARCH_TOOLS.map(t => ({ ...t })), ...imageAppTools.map(t => ({ ...t })), { ...BROWSE_TOOL }];
+const SCREENSHOT_TOOL = { type: 'function', function: { name: 'web_screenshot', description: 'Photograph a page', parameters: { type: 'object', properties: {} } } };
+const searchTools = () => [...AGENT_SEARCH_TOOLS.map(t => ({ ...t })), ...imageAppTools.map(t => ({ ...t })), { ...BROWSE_TOOL }, { ...SCREENSHOT_TOOL }];
 
 const restore = installResolveStub({
     '../../../stores/agentStore': { getDirectConversation: async () => null, getDirectConversationMeta: async () => null },
@@ -117,4 +118,10 @@ test('list_images is offered without an image model, and once when the image app
     } finally {
         imageAppTools = [IMAGE_TOOL];
     }
+});
+
+test('a web screenshot is internet too: web search off and the files-attached policy take it out', async () => {
+    assert.ok((await names()).includes('web_screenshot'), 'offered by default');
+    assert.ok(!(await names({ webSearchEnabled: false })).includes('web_screenshot'));
+    assert.ok(!(await names({ disableSearchOnUpload: true, attachments: [{ name: 'a.pdf' }] })).includes('web_screenshot'));
 });

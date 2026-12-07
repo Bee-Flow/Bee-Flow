@@ -71,3 +71,22 @@ test('the turn body takes the a2uiUi flag and an action of any shape (the server
     assert.equal(ok.data.a2uiUi, true);
     assert.equal(DirectTurnBody.safeParse({ message: 'x', a2uiUi: 'yes please' }).success, false);
 });
+
+test('a turn whose whole answer is a card keeps the card as the answer: no empty-answer line, no retry call', async () => {
+    const { guardEmptyResponse } = require('./finalizeContent');
+    /** @type {Array<{ event: string, data: any }>} */
+    const sent = [];
+    let retries = 0;
+    const turn = /** @type {any} */ ({
+        fullContent: '', displayContent: '', modelId: 'claude-sonnet-4-5', config: { providerType: 'claude' }, thinkingContent: 'thought about it',
+        notebookWriteCommitted: false, collectedToolHistory: [{ name: 'show_forecast' }], generatedFiles: [], a2uiShown: messages, askForm: null,
+        req: { acceptsLanguages: () => ['en'] }, userId: 'u1', convId: null, messages: [], chatOptions: {},
+        adapter: { chat: async () => { retries += 1; return { content: 'a text copy of the card' }; } },
+        send: (/** @type {string} */ event, /** @type {unknown} */ data) => { sent.push({ event, data }); },
+    });
+    const out = await guardEmptyResponse(turn);
+    assert.strictEqual(retries, 0, 'no paid retry without thinking');
+    assert.strictEqual(out.fullContent, 'The answer is in the card below.');
+    assert.doesNotMatch(out.fullContent, /No answer came back/);
+    assert.deepStrictEqual(sent.filter((s) => s.event === 'content_replace').map((s) => s.data.text), ['The answer is in the card below.']);
+});

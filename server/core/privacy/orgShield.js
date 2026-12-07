@@ -326,7 +326,7 @@ function synthesizeToolPiiPolicy(shield) {
  * internal-prefixed/unknown tools and sets `isLocal` for on-box integrations.
  *
  * Web-search tools are forced 'external' explicitly so the absorbed Web Search
- * Guard always fires; keep this regex in sync with the chatStream tool loop.
+ * Guard always fires; keep this regex in sync with toolRound/piiPolicy.js.
  *
  * `toolArgs` matters for tools whose destination depends on the call: a
  * create_word_document / create_spreadsheet / create_presentation with
@@ -336,7 +336,7 @@ function synthesizeToolPiiPolicy(shield) {
  */
 function classifyToolClass(toolName, toolArgs = {}) {
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- an anchored alternation of literals, no repeat: linear
-    if (/^(agent_search|web_search|search|brave_search|browse_web|read_url)$/i.test(toolName || '')) return 'external';
+    if (/^(agent_search|web_search|search|brave_search|browse_web|read_url|web_screenshot)$/i.test(toolName || '')) return 'external';
     // Custom integrations (cint_<slug>_<tool>, the AI Integration Builder) can
     // only reach a public HTTPS host: the runner and the custom MCP client both
     // go through customIntegrations/ssrfGuard, which refuses private targets.

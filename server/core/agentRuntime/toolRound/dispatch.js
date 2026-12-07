@@ -211,11 +211,16 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         // The conversation as this turn holds it, this message included: list_images gives its pictures a ref
         // (core/tools/imageGenTool.js). An agent chat's rows are not in the direct chats' table.
         conversationRows: () => rc.durableMessages,
-        // view_image: the picture goes on this turn's prompt copy of the user
-        // message (a new object in the slot; the durable row stays as it is).
-        onViewImage: (/** @type {import('../../documents/chatFiles.mts').ImagePart} */ part, /** @type {string} */ name) => {
-            require('../../documents/chatFilesPrompt.mts').addImageToLatestUserMessage(rc.messages, part, name);
-        },
+        // view_image, a web screenshot, browse_web's kept shots: the picture goes
+        // on this turn's prompt copy of the user message (a new object in the
+        // slot; the durable row stays as it is). Only for a model that takes
+        // images, the same test that offers view_image (chatStream/turnPrepare.js):
+        // without it the tool says the model cannot see the picture.
+        onViewImage: require('../modelVision').modelSupportsVisionById(rc.modelToUse)
+            ? (/** @type {import('../../documents/chatFiles.mts').ImagePart} */ part, /** @type {string} */ name) => {
+                require('../../documents/chatFilesPrompt.mts').addImageToLatestUserMessage(rc.messages, part, name);
+            }
+            : null,
         send: onEvent,
         req: messageMetadata.req || null,
         // BFSF-254: browser timezone (used by calendar

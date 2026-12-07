@@ -4,7 +4,7 @@
  * file is ready: the change happened, and "the model returned no response" next to a new version read as a failure.
  *
  *   madeVersions(generatedFiles)                    the newest version of each file the turn's cards name
- *   emptyAnswerText({ files, notebook?, locale })   the line
+ *   emptyAnswerText({ files, notebook?, card?, locale })   the line; `card`: the turn showed a card (A2UI), which is the answer
  */
 import { createRequire } from 'node:module';
 
@@ -34,7 +34,7 @@ export function madeVersions(files: unknown): MadeVersion[] {
     return [...byName.values()];
 }
 
-export async function emptyAnswerText(input: { files: unknown; notebook?: boolean; locale: string }, deps: TranslateDeps = {}): Promise<string> {
+export async function emptyAnswerText(input: { files: unknown; notebook?: boolean; card?: boolean; locale: string }, deps: TranslateDeps = {}): Promise<string> {
     const t = (key: string, vars: Record<string, unknown> = {}): Promise<string> => translate()(input.locale, key, vars, deps);
     const made = madeVersions(input.files);
     if (made.length === 1) return t('chat_turn_answer.version_ready', { ...made[0] });
@@ -42,5 +42,6 @@ export async function emptyAnswerText(input: { files: unknown; notebook?: boolea
         const list = await Promise.all(made.map((m) => t('chat_turn_answer.version_item', { ...m })));
         return t('chat_turn_answer.versions_ready', { list: list.join(', ') });
     }
+    if (input.card) return t('chat_turn_answer.card_below');
     return t(input.notebook ? 'chat_turn_answer.in_notebook' : 'chat_turn_answer.no_answer');
 }

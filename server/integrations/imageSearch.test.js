@@ -73,7 +73,7 @@ test('at most WEB_SEARCH_IMAGE_SEARCH_MAX pictures (default 10)', async () => {
 test('no member, incognito, no key, nothing downloadable or a Serper failure: an error and no address', async () => {
     const { asked, deps } = images(() => PNG);
     const serperImages = async () => [found(1)];
-    for (const imageOwner of [null, { userId: null }, { userId: 'u1', incognito: true }]) {
+    for (const imageOwner of [null, { userId: null }, { userId: 'u1', incognito: true }, { userId: 'guest_x' }]) {
         const r = await executeImageSearch({ query: 'x' }, { imageOwner }, { apiKey: async () => 'k', serperImages, images: deps });
         assert.match(r.error, /not available in this conversation/);
     }

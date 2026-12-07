@@ -118,8 +118,9 @@ test('storeWebImage: named by content, so the same picture twice is one file of 
     assert.equal(await storeWebImage(JPEG_HEAD, 'jpeg', 'u1', storage).then((u) => u.endsWith('.jpg')), true);
 });
 
-test('no member, an incognito turn or no object storage: nothing is fetched or kept', async () => {
-    for (const owner of [null, { userId: null }, { userId: '' }, { userId: 'u1', incognito: true }]) {
+test('no member, a guest of a public agent, an incognito turn or no object storage: nothing is fetched or kept', async () => {
+    // A guest's pictures would sit under users/guest_…/ where nobody can open or delete them.
+    for (const owner of [null, { userId: null }, { userId: '' }, { userId: 'u1', incognito: true }, { userId: 'guest_ab12cd34' }]) {
         const { fetchImpl, asked } = respond(PNG_HEAD);
         const c = createImageCollector({ owner, max: 6, deadline: Date.now() + 5000, deps: { fetchImpl, storage: fakeStorage(), measure } });
         c.add('a', ['https://img.test/a.png']);
@@ -127,6 +128,7 @@ test('no member, an incognito turn or no object storage: nothing is fetched or k
         assert.equal(asked.length, 0);
     }
     assert.equal(canKeepImages({ userId: 'u1' }), true);
+    assert.equal(canKeepImages({ userId: 'guest_ab12cd34' }), false);
     const { fetchImpl, asked } = respond(PNG_HEAD);
     const c = createImageCollector({ owner: { userId: 'u1' }, max: 6, deadline: Date.now() + 5000, deps: { fetchImpl, storage: fakeStorage({ available: false }), measure } });
     c.add('a', ['https://img.test/a.png']);
