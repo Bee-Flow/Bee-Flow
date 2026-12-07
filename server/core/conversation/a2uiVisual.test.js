@@ -136,6 +136,7 @@ describe('when show_visual is offered', () => {
         visual.addVisualTool(tools, true);
         assert.deepStrictEqual(tools.map((t) => t.function.name), ['show_visual']);
         assert.strictEqual(visual.showVisualToolDef().function.name, 'show_visual');
+        assert.match(visual.showVisualToolDef().function.description, /Not for a chart show_chart can draw or a table show_table can show\./);
     });
 
     test('an agent turn: show_ui when surfaces are drawn, show_visual on top only where rich visuals are offered', async () => {

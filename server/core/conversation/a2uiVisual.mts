@@ -51,7 +51,7 @@ const DESCRIPTION = [
     'Draw a custom visual for the user with HTML and CSS: a designed overview, a diagram, a styled comparison, a small',
     'infographic, an SVG chart, a timeline or a layout that the components of show_ui cannot express. It is drawn in a',
     'sandboxed frame in the chat. Prefer show_ui (or a show_* widget) when one fits: use show_visual only when the',
-    'layout itself carries the meaning.',
+    'layout itself carries the meaning. Not for a chart show_chart can draw or a table show_table can show.',
     'Rules: HTML and CSS only (a <style> element and style attributes); JavaScript, event handlers, iframes, forms that',
     'post somewhere, fonts and anything from another host are removed. Images: only data: images or the user\'s own',
     'Bee Flow images (/api/storage/file/... exactly as a tool gave them, or asset:img_... ids); they are embedded for',

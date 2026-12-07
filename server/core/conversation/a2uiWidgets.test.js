@@ -73,6 +73,39 @@ test('nine widget tools, each with a strict-friendly schema', () => {
     }
 });
 
+test('every widget says when to choose it and when not, without a shared boilerplate sentence', () => {
+    const defs = widgetToolDefs();
+    for (const def of defs) {
+        const { name, description } = def.function;
+        assert.match(description, /Use (when|only|for)|Not for|when the user is choosing|More than four options/, `${name} says when`);
+        assert.doesNotMatch(description, /Prefer a widget tool over show_ui|do not repeat its content in text|Put the sources in `sources`/, `${name}: the shared sentences live in the tool result note and the prompt block`);
+    }
+    const of = (/** @type {string} */ name) => /** @type {any} */ (defs.find((d) => d.function.name === name)).function.description;
+    assert.match(of('show_table'), /four or more rows/);
+    assert.match(of('show_table'), /show_comparison/);
+    assert.match(of('show_table'), /a markdown table in your text/);
+    assert.match(of('show_chart'), /at least three data points/);
+    assert.match(of('show_stats'), /Not for a single number/);
+    assert.match(of('show_record'), /four or more facts/);
+    assert.match(of('show_list'), /a markdown list/);
+    assert.match(of('show_comparison'), /More than four options: show_table/);
+    assert.match(of('show_timeline'), /Not for how-to steps/);
+    assert.match(of('show_forecast'), /never from memory/);
+    assert.match(of('show_gallery'), /never invent one/);
+    const named = defs.flatMap((d) => d.function.description.match(/\bshow_[a-z]+\b/g) || []);
+    for (const name of named) assert.ok(isWidgetTool(name), `${name} is a widget`);
+});
+
+test('replaceSurfaceId says when to use it, and the definitions stay within their size', () => {
+    const defs = widgetToolDefs();
+    for (const def of defs) {
+        const replace = /** @type {any} */ (def.function.parameters).properties.replaceSurfaceId;
+        assert.match(replace.description, /only when the user asks to change that same card; a new question gets a new card/);
+    }
+    const size = JSON.stringify(defs).length;
+    assert.ok(size < 21500, `the nine definitions are ${size} characters: guidance belongs in the prompt block, not in every tool`);
+});
+
 test('the widget tools are offered together with show_ui, once, and only when the client draws surfaces', () => {
     /** @type {any[]} */
     const tools = [];
