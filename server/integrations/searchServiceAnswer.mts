@@ -16,7 +16,7 @@
  */
 
 import {
-    createImageCollector, imageBudgetMs, imageLine, imagesPerSearch, IMAGE_USE_NOTE,
+    createImageCollector, webSearchImageBudgetMs, imageLine, imagesPerSearch, IMAGE_USE_NOTE,
     type CollectorDeps, type ImageOwner, type StoredImage,
 } from '../core/webSearch/webImages.mts';
 
@@ -55,7 +55,7 @@ function serviceImageOf(r: ServiceResult): string {
 }
 
 export async function keepServiceImages(results: ServiceResult[], data: ServiceResponse, ctx: SearchContext): Promise<Map<string, StoredImage>> {
-    const images = createImageCollector({ owner: ctx.imageOwner, max: imagesPerSearch(), deadline: Date.now() + imageBudgetMs(), deps: ctx.imageDeps });
+    const images = createImageCollector({ owner: ctx.imageOwner, max: imagesPerSearch(), deadline: Date.now() + webSearchImageBudgetMs(), deps: ctx.imageDeps });
     if (data.knowledge && typeof data.knowledge.image === 'string') images.add('knowledge', [data.knowledge.image]);
     results.forEach((r, i) => {
         const url = serviceImageOf(r);

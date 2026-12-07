@@ -28,9 +28,11 @@
  *      (web_search_inference_config.cleanup).
  *   6. In "web" mode, for a member who may keep them, the pictures of the hits
  *      (Google's, else the page's og:image) and of the knowledge panel are
- *      downloaded alongside the pages, within the same time budget, and kept as
- *      the member's own files (core/webSearch/webImages.mts): the model reads
- *      their own-origin address. A slow or failed picture is left out.
+ *      downloaded alongside the pages, within their own short budget
+ *      (WEB_SEARCH_IMAGE_BUDGET_MS), and kept as the member's own files
+ *      (core/webSearch/webImages.mts): the model reads their own-origin address.
+ *      A slow or failed picture is left out: once the text is ready the answer
+ *      waits at most IMAGE_GRACE_MS for pictures.
  * An answer is kept for a few minutes per query, so a repeated call costs no
  * Serper credit and no fetches.
  *
@@ -49,11 +51,11 @@ const { fetchPageText, PAGE_FETCH_TIMEOUT_MS, PAGE_BYTE_CAP } = require('../core
 const { fetchTopPages, searchDeadlineMs } = require('./nodeSearchPages.mts');
 const { splitPassages, rankPassages, excerpt } = require('../core/webSearch/passages');
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
-const { createImageCollector, canKeepImages, imagesPerSearch, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
+const { createImageCollector, canKeepImages, imagesPerSearch, webSearchImageBudgetMs, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
 const { passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
 
-/** How long the page fetches of one search may take together; a slower page falls back to its snippet. */
-const FETCH_BUDGET_MS = envInt('WEB_SEARCH_FETCH_TIMEOUT_MS', 8000, { min: 1000 });
+/** Once the text is ready, how much longer the answer waits for pictures still on their way. */
+const IMAGE_GRACE_MS = 300;
 const RESULT_CACHE = createTtlCache({ ttlMs: envInt('WEB_SEARCH_CACHE_TTL_MS', 10 * 60 * 1000, { min: 0 }), max: 200 });
 const RECENCY_LABELS = { day: 'past 24 hours', week: 'past week', month: 'past month', year: 'past year' };
 
@@ -275,14 +277,15 @@ async function runPipeline(query, settings, deps) {
     const deadlineMs = searchDeadlineMs();
     const pageDeadline = deadlineMs > 0 ? Date.now() + deadlineMs : 0;
     // Pictures only where pages are read ("web"): web_fast stays a one-second lookup.
+    // They have their own short budget, and the text never waits for them longer than a grace.
     const images = createImageCollector({
         owner: deps.imageOwner, max: settings.fetchTopN > 0 ? imagesPerSearch() : 0,
-        deadline: Date.now() + FETCH_BUDGET_MS, deps: deps.imageDeps,
+        deadline: Date.now() + webSearchImageBudgetMs(), deps: deps.imageDeps,
     });
     if (serp.knowledge?.image) images.add('knowledge', [serp.knowledge.image]);
     for (const h of hits) if (h.image) images.add(h.url, [h.image]);
     const results = await enrich(query, hits, settings, targets, { fetchPage: deps.fetchPage || fetchPageText, images, pageDeadline });
-    const kept = await images.settle();
+    const kept = await images.settle(Date.now() + IMAGE_GRACE_MS);
     for (const r of results) {
         const image = kept.get(r.url);
         if (image) r.keptImage = image;

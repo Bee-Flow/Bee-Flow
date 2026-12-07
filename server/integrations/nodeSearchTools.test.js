@@ -262,3 +262,18 @@ test('the answer cache is per member when pictures are kept', async () => {
     assert.match(b, /users\/ub\//);
     assert.ok(!b.includes('users/ua/'));
 });
+
+test('a slow picture does not hold the answer once the text is ready', async () => {
+    const { imageDeps } = pictureDeps(() => PNG);
+    const fastFetch = imageDeps.fetchImpl;
+    imageDeps.fetchImpl = (url, init) => (url.includes('slow')
+        ? new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))))
+        : fastFetch(url, init));
+    const search = serp([hit(1, { image: 'https://slow.test/1.png' }), hit(2, { image: 'https://img.google.test/2.png' })]);
+    const started = Date.now();
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search, fetchPage: async () => null, now, imageOwner: { userId: 'u9' }, imageDeps });
+    const took = Date.now() - started;
+    assert.ok(took < 1500, `took ${took} ms: the answer waits a short grace for pictures, not their whole budget`);
+    assert.match(out, /from img\.google\.test\)/, 'the fast picture is kept');
+    assert.ok(!out.includes('slow.test'));
+});

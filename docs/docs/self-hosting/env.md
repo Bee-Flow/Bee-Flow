@@ -510,7 +510,8 @@ a member, or without object storage.
 | `WEB_SEARCH_PAGE_BYTE_CAP` | `524288` | HTML read per page of a web search (512 KB; the main content is nearly always early). `read_url` keeps its own 1.5 MB. At most 1.5 MB. |
 | `WEB_SEARCH_PDF_BYTE_CAP` | `5242880` | The largest PDF a web search reads (5 MB); a larger one keeps its snippet. `read_url` keeps its own 20 MB. |
 | `WEB_SEARCH_CACHE_TTL_MS` | `600000` | How long the CPU web search keeps the answer to a query, so the same search again costs no Serper credit. `0` = no cache. |
-| `WEB_SEARCH_IMAGES_PER_SEARCH` | `6` | Pictures downloaded with the hits of one web search ("web" mode), within the same time budget as the pages, and kept as the member's own files (object storage). `0` = none; at most 20. |
+| `WEB_SEARCH_IMAGES_PER_SEARCH` | `6` | Pictures downloaded with the hits of one web search ("web" mode), within `WEB_SEARCH_IMAGE_BUDGET_MS`, and kept as the member's own files (object storage). `0` = none; at most 20. |
+| `WEB_SEARCH_IMAGE_BUDGET_MS` | `2500` | How long the pictures of one web search may take, from Google's answer. Once the text of the answer is ready it waits at most 300 ms more for pictures; a late picture is left out. `0` = the page budget (`WEB_SEARCH_FETCH_TIMEOUT_MS`), as before. |
 | `WEB_SEARCH_IMAGE_SEARCH_MAX` | `10` | Pictures of one image search (`agent_search` mode "images", Serper's image endpoint, one credit). 1 to 20. |
 | `WEB_SEARCH_IMAGE_MAX_BYTES` | `4194304` | Largest picture a search keeps (4 MB); a larger one is left out. At most 25 MB. |
 | `BROWSER_SCREENSHOT_MAX_CONCURRENT` | `3` | Screenshots taken at the same time per server process; more wait in line for up to 30 seconds. |
