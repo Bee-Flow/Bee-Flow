@@ -8,8 +8,9 @@
  *     the second factor to that provider; every other sign-in with a password
  *     falls under the duty (the platform flag, default on, or the
  *     organisation's duty).
- *   - An account created through an identity provider (`users.provider` other
- *     than 'local') signs in with a password only when its administrator
+ *   - An account created through an identity provider (isSsoAccount:
+ *     `users.provider` other than 'local', on a row that provider made) signs
+ *     in with a password only when its administrator
  *     allowed that for this person AND a second factor is enrolled. Nothing
  *     switches that rule off.
  *   - A password sign-in of an account that must still enrol is parked in
@@ -33,6 +34,7 @@ export interface AccountRow {
     passwordHash?: string | null;
     mfa_enabled?: boolean | number | null;
     password_signin_allowed?: boolean | number | null;
+    auto_provisioned?: boolean | number | null;
     [key: string]: unknown;
 }
 
@@ -43,10 +45,19 @@ export interface SessionLike {
     [key: string]: unknown;
 }
 
-/** An account an identity provider created (Microsoft, Google, Nextcloud, ...). */
+/**
+ * An account an identity provider created (Microsoft, Google, Nextcloud, ...):
+ * `users.provider` names it, and `auto_provisioned` says that provider made
+ * the row. The connector also writes `provider` onto an existing local
+ * account it links (connector/provisioning.js ensureOrgAdminUser), and that
+ * account keeps its own password. Every stored row carries the column
+ * (default false); a row object without it keeps the provider's word.
+ */
 export function isSsoAccount(row: AccountRow | null | undefined): boolean {
     const provider = row?.provider;
-    return typeof provider === 'string' && provider !== '' && provider !== 'local';
+    if (typeof provider !== 'string' || provider === '' || provider === 'local') return false;
+    if (!row || !('auto_provisioned' in row)) return true;
+    return row.auto_provisioned === true || row.auto_provisioned === 1;
 }
 
 /** This session was signed in by an identity provider's callback (not hydrated from a stored connection). */
