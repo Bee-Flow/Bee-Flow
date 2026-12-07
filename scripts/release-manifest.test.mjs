@@ -18,7 +18,7 @@ test('staging evidence must cover the exact candidate and every acceptance crite
 });
 test('a failed scan, mutable image, unreviewed, expired or differently scoped CVE blocks promotion', () => {
     const image = `ghcr.io/bee-flow/server@${digest}`;
-    const report = { SchemaVersion: 2, ArtifactName: image, Results: [{ Vulnerabilities: [{ Severity: 'HIGH', VulnerabilityID: 'CVE-example' }] }] };
+    const report = { SchemaVersion: 2, ArtifactName: image, Results: [{ Class: 'os-pkgs', Vulnerabilities: [] }, { Vulnerabilities: [{ Severity: 'HIGH', VulnerabilityID: 'CVE-example' }] }] };
     assert.equal(inspectContainer(report,image).unreviewed, 1);
     const entry = { id: 'CVE-example', images: ['server'], expires: '2099-01-01', reviewedAt: '2026-10-08', reason: 'Reviewed exception', reachability: 'Unreachable parser; regression verifies input restriction' };
     assert.equal(inspectContainer(report,image,[entry]).unreviewed, 0);
@@ -31,7 +31,7 @@ test('container reviews require the measured runtime, package, version and code 
     const image = `ghcr.io/bee-flow/server@${digest}`;
     const finding = { Severity: 'HIGH', VulnerabilityID: 'CVE-example', PkgName: 'library', InstalledVersion: '1.0', PkgPath: 'global-npm/library/package.json' };
     const report = { SchemaVersion: 2, ArtifactName: image, Metadata: { ImageConfig: { config: { User: 'node' } } },
-        Results: [{ Target: 'global-npm', Vulnerabilities: [finding] }] };
+        Results: [{ Class: 'os-pkgs', Vulnerabilities: [] }, { Target: 'global-npm', Vulnerabilities: [finding] }] };
     const entry = { id: finding.VulnerabilityID, images: ['server'], package: 'library', versions: ['1.0'],
         requiredUser: 'node', runtimeCheck: 'actual-image-check', pathPrefix: 'global-npm/', scanTarget: 'global-npm',
         reviewedAt: '2026-10-08', expires: '2026-11-08', reason: 'Absent entry point', reachability: 'Checked on the image' };
@@ -45,5 +45,5 @@ test('container reviews require the measured runtime, package, version and code 
     }
     const root = { ...report, Metadata: { ImageConfig: { config: { User: 'root' } } } };
     assert.equal(check(root, entry).unreviewed, 1);
-    assert.equal(check({ ...report, Results: [{ Target: 'global-npm', Vulnerabilities: [{ ...finding, PkgPath: 'app/library/package.json' }] }] }, entry).unreviewed, 1);
+    assert.equal(check({ ...report, Results: [{ Class: 'os-pkgs', Vulnerabilities: [] }, { Target: 'global-npm', Vulnerabilities: [{ ...finding, PkgPath: 'app/library/package.json' }] }] }, entry).unreviewed, 1);
 });

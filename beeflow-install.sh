@@ -82,7 +82,7 @@ Install
   --sidecars | --no-sidecars
                           BEEFLOW_SIDECARS=1|0       the PII guard and the topic classifier (default 1)
   --office | --no-office  BEEFLOW_OFFICE=1|0         the document converter for Word, Excel and PowerPoint
-                                                     previews (default 0 for now; up to about 1 GB of memory
+                                                     previews (default 1; up to about 1 GB of memory
                                                      while a file converts, very little otherwise)
   --private-nextcloud | --public-nextcloud
                           BEEFLOW_PRIVATE_NEXTCLOUD=1|0
@@ -599,9 +599,8 @@ install_answers() {
     ORGANISATION="$BEEFLOW_ORGANISATION"
     SERVER_URL="http://$HOST:$SERVER_PORT"
     WEB_URL="http://$HOST:$CLIENT_PORT"
-    # The document converter is off unless asked for (--office) while its image is held out of
-    # releases (.github/release-hold.txt); it is not asked about.
-    check_yes_no "$(trim "${BEEFLOW_OFFICE:-0}")" || die "BEEFLOW_OFFICE: $PROBLEM"
+    # The document converter is part of a new install unless it is turned off; it is not asked about.
+    check_yes_no "$(trim "${BEEFLOW_OFFICE:-1}")" || die "BEEFLOW_OFFICE: $PROBLEM"
     BEEFLOW_OFFICE="$CLEAN"
     PROFILES='core'
     if [ "$BEEFLOW_SIDECARS" = 1 ]; then PROFILES='core guard classify'; fi

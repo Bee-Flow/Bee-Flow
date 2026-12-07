@@ -54,7 +54,8 @@ from **Admin → AI configuration → Providers** (the Local group). Full guide:
 
 The `office` profile starts the document converter: previews of Word, Excel and PowerPoint
 files beside the chat, as the file really looks (LibreOffice without a screen, turning each file
-into a PDF). It is opt-in for now: a new install starts without it, so add it yourself:
+into a PDF). A new install gets it by default (`PROFILES="core office"`); an install from before
+keeps the profiles it saved, so add it yourself:
 
 ```bash
 PROFILES="core office" ./selfhost.sh   # plus any profiles you already run, e.g. "core guard office"

@@ -69,6 +69,9 @@ function mismatch(entry, finding, context) {
 
 function readScan(report, image, today, { runtimeVerified = false, debianTracker = null } = {}) {
     if (report?.SchemaVersion !== 2 || !Array.isArray(report.Results) || report.ArtifactName !== image || !/@sha256:[0-9a-f]{64}$/.test(image)) throw new Error('Invalid or incomplete immutable container scan');
+    // A scanner that does not know the image's OS reports no os-pkgs result at all, and with it no
+    // findings: that would pass blind. Every image we release has an OS layer, so its absence is an error.
+    if (!report.Results.some(result => result.Class === 'os-pkgs')) throw new Error('The scan has no OS package result: the scanner does not know this image\'s OS');
     const findings = report.Results.flatMap(result => (result.Vulnerabilities || []).filter(v => ['HIGH','CRITICAL'].includes(v.Severity)).map(v => ({ ...v, scanTarget: result.Target })));
     const service = image.split('@')[0].split('/').at(-1);
     return { findings, context: { service, today, runtimeVerified, debianTracker, user: report.Metadata?.ImageConfig?.config?.User } };

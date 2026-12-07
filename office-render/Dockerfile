@@ -5,24 +5,25 @@
 # LibreOffice stays resident. Built by CI only (build-push-ghcr.yml), which also fails the build when the
 # compressed image grows past its budget.
 #
-# What makes up the image: Debian forky slim with the Node binary, LibreOffice core + Writer + Calc + Impress
+# What makes up the image: Ubuntu 26.04 LTS with the Node binary, LibreOffice core + Writer + Calc + Impress
 # headless (`-nogui`, no Java, no Base, no Math, no help, no extra languages, no GUI plugins, no Python) and
 # its libraries (ICU, graphics), and four font families: Liberation (metric-compatible with Arial, Times New
 # Roman and Courier New), Carlito and Caladea (with Calibri and Cambria) and DejaVu as the broad fallback.
-# The base is Debian forky (testing), not trixie: the libraries that read every document (libxml2, expat, libtiff)
-# carry fixes there that trixie does not ship yet. Node comes from the pinned Node image (one static binary that
+# The base is Ubuntu 26.04 LTS, not Debian trixie: the libraries that read every document (libxml2, expat) carry
+# security fixes there that trixie does not ship, and Trivy has advisory data for it (Debian testing has none, so a
+# scan of it would pass blind). Node comes from the pinned Node image (one static binary that
 # needs only glibc and libstdc++), so the Node version stays the one every other service runs.
 FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS node
 
 # raptor2 parses the RDF metadata of every ODF file (META-INF/manifest.rdf), and librdf is linked into soffice
-# itself, so it cannot be left out. No Debian release fixes CVE-2025-71436 yet: this stage rebuilds Debian's own
-# source package with the upstream fix (patches/raptor2-CVE-2025-71436.patch) as version +beeflow1, which
+# itself, so it cannot be left out. No Ubuntu or Debian release fixes CVE-2025-71436 yet: this stage rebuilds the
+# distribution's own source package with the upstream fix (patches/raptor2-CVE-2025-71436.patch) as version +beeflow1, which
 # scripts/check-release-container.sh verifies on the released image.
-FROM debian:forky-slim@sha256:d337dc50fa1d5493005d8356c64244e64ec221f72204033e93a62845f2358b05 AS raptor2
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS raptor2
 ARG OS_PATCH_DATE=""
 COPY patches/raptor2-CVE-2025-71436.patch /tmp/raptor2.patch
 RUN set -eux; echo "os patch ${OS_PATCH_DATE}"; \
-    sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources; \
+    sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get build-dep -y raptor2; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends dpkg-dev devscripts; \
@@ -33,7 +34,7 @@ RUN set -eux; echo "os patch ${OS_PATCH_DATE}"; \
     DEB_BUILD_OPTIONS="nocheck nodoc" dpkg-buildpackage -b -uc -us; \
     mkdir /out; cp /build/libraptor2-0_*+beeflow1_*.deb /out/
 
-FROM debian:forky-slim@sha256:d337dc50fa1d5493005d8356c64244e64ec221f72204033e93a62845f2358b05
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=raptor2 /out/ /tmp/raptor2/
@@ -52,6 +53,7 @@ RUN echo "os patch ${OS_PATCH_DATE}" \
         fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && dpkg -i /tmp/raptor2/libraptor2-0_*.deb && apt-mark hold libraptor2-0 && rm -rf /tmp/raptor2 \
     && dpkg-query -W -f='${Version}' libraptor2-0 | grep -q '+beeflow1$' \
+    && userdel -r ubuntu \
     && groupadd -g 1000 node && useradd -u 1000 -g node -m -s /usr/sbin/nologin node \
     && node --version \
     && installed="$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 == "ii" { print $2 }')" \
