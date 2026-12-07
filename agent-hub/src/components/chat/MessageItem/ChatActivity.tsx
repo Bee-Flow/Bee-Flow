@@ -1,12 +1,12 @@
 import { Check, ChevronRight, ListChecks, Loader2, Minus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import {
-    currentStep, groupSteps, problemLabels, problemsOf, settleSteps, stepKindOf, summaryClauses, webSourcesOf,
+    currentStep, groupSteps, problemLabels, summaryClauses, webSourcesOf,
     type ActivityStep, type Problems, type StepStatus,
 } from './activityModel';
-import { messageSteps } from './activitySteps';
+import { settledActivity, type Row, type SettledActivity } from './activitySteps';
 import StepDetail from './ActivityStepDetail';
-import type { describeChatTool, ToolEntry } from './chatToolCallDisplay';
+import type { ToolEntry } from './chatToolCallDisplay';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolIcon, toolNameToCatalogId } from '@/utils/helpers';
@@ -72,21 +72,9 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
     const { t: tHook, resolvedLocale } = useTranslation();
     const t = tProp || tHook;
     const english = !resolvedLocale || resolvedLocale.toLowerCase().startsWith('en');
-    const { entries, results, rows: described, steps, streaming } = messageSteps(msg, { t, sessionSkills, english });
+    const activity = settledActivity(msg, { t, sessionSkills, english });
+    const { entries, results, rows, steps, statuses, problems, streaming } = activity;
     if (entries.length === 0) return null;
-
-    // What a failure means for the answer (activityModel.settleSteps): made good later, still being worked around,
-    // a look-up the answer did not need, or a change that was not made.
-    const { statuses, recovered } = settleSteps(steps, streaming);
-    const rows = described.map((r, i): Row => {
-        const status = statuses[i];
-        if (recovered.has(i)) return { ...r, status: 'done', error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') };
-        if (status === 'retrying') return { ...r, status, outcome: t('chat_steps.retrying', 'trying another way') };
-        if (status === 'detour') return { ...r, status, outcome: t('chat_steps.detour', 'Tried another way') };
-        if (status === 'done' && stepKindOf(steps[i]) === 'search' && steps[i].sources.length > 0) return { ...r, status, outcome: resultCount(steps[i].sources.length, t) };
-        return { ...r, status };
-    });
-    const problems = problemsOf(steps, statuses, t);
     const quiet = problems.changes + problems.others === 0 && !problems.noSearch;
 
     // One finished step that went well is its own line: a summary would only repeat it.
@@ -95,17 +83,34 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
         <div className="mt-1.5 mb-2 w-full max-w-3xl text-[length:var(--ui-text-sm)]" data-testid="chat-activity" data-running={streaming ? '' : undefined}>
             {bare
                 ? <ActivityRow row={rows[0]} entry={entries[0]} result={results[0]} t={t} />
-                : <ActivityList rows={rows} entries={entries} results={results} steps={steps} statuses={statuses} streaming={streaming} problems={problems} t={t} />}
+                : <ActivityList activity={activity} t={t} />}
         </div>
     );
 }
 
-const resultCount = (count: number, t: TranslateFn): string => (count === 1
-    ? t('chat_steps.results_one', '1 result')
-    : t('chat_steps.results_other', '{count} results', { count }));
+/**
+ * The actions of a finished answer inside "How I got this answer": the very rows of the step list above, grouped
+ * the same way, each opening to its own detail. Handed the reading the panel already made for its line.
+ */
+export function AnswerActions({ activity, t }: { activity: SettledActivity; t: TranslateFn }) {
+    return (
+        <div className="flex flex-col text-[length:var(--ui-text-sm)]" data-testid="answer-actions">
+            <StepRows activity={activity} t={t} />
+        </div>
+    );
+}
 
-/** A step as the list shows it: described, then weighed by what its failure means (retrying, a detour). */
-export type Row = Omit<ReturnType<typeof describeChatTool>, 'status'> & { status: StepStatus };
+/** The steps, grouped by what they were about: one row per step, or one row for the steps on one thing. */
+function StepRows({ activity, t }: { activity: SettledActivity; t: TranslateFn }) {
+    const { rows, entries, results, steps, statuses } = activity;
+    return (
+        <>
+            {groupSteps(steps, statuses, t).map((group) => (group.kind === 'one'
+                ? <ActivityRow key={group.index} row={rows[group.index]} entry={entries[group.index]} result={results[group.index]} t={t} />
+                : <GroupRow key={group.id} title={group.title} indices={group.indices} rows={rows} entries={entries} results={results} t={t} />))}
+        </>
+    );
+}
 
 interface ActivityListProps {
     rows: Row[];
@@ -113,7 +118,6 @@ interface ActivityListProps {
     results: unknown[];
     steps: ActivityStep[];
     statuses: StepStatus[];
-    streaming: boolean;
     problems: Problems;
     t: TranslateFn;
 }
@@ -123,8 +127,9 @@ interface ActivityListProps {
  * is; after it, what was done in a sentence. The same button in the same place both times, so nothing moves when
  * the turn ends. The steps are folded until the person opens them, and stay as they left them.
  */
-function ActivityList({ rows, entries, results, steps, statuses, streaming, problems, t }: ActivityListProps) {
+function ActivityList({ activity, t }: { activity: SettledActivity; t: TranslateFn }) {
     const [open, setOpen] = useState(false);
+    const { rows, steps, statuses, streaming, problems } = activity;
     const HEADER = 'flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2 py-1 text-left text-[var(--ui-text-muted)]';
     return (
         <>
@@ -137,9 +142,7 @@ function ActivityList({ rows, entries, results, steps, statuses, streaming, prob
             </button>
             {open && (
                 <div className="flex flex-col">
-                    {groupSteps(steps, statuses, t).map((group) => (group.kind === 'one'
-                        ? <ActivityRow key={group.index} row={rows[group.index]} entry={entries[group.index]} result={results[group.index]} t={t} />
-                        : <GroupRow key={group.id} title={group.title} indices={group.indices} rows={rows} entries={entries} results={results} t={t} />))}
+                    <StepRows activity={activity} t={t} />
                 </div>
             )}
         </>

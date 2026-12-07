@@ -1,7 +1,8 @@
 {
   "translations": {
+    "chat_steps.actions_one": "1 actie",
+    "chat_steps.actions_other": "{count} acties",
     "chat_steps.and_more": "en nog {count}",
-    "chat_steps.answer_details": "Details van dit antwoord",
     "chat_steps.app.added": "Toegevoegd aan {app}",
     "chat_steps.app.adding": "Voegt toe aan {app}",
     "chat_steps.app.changed": "Aangepast in {app}",

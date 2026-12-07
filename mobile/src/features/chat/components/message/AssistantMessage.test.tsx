@@ -8,7 +8,10 @@ import * as Clipboard from 'expo-clipboard';
 import React from 'react';
 
 import { TranscriptActionsContext, type TranscriptActions } from '@/features/chat/hooks/transcriptActions';
+import { endedEarly } from '@/features/chat/model/answer';
+import { assistantPlaceholder, settleStreaming } from '@/features/chat/model/transcript';
 import type { ChatMessage } from '@/features/chat/model/types';
+import { DIRECT_FRAMES, emptyStreamingTurn, reduceFrame } from '@/shared/stream';
 import { renderScreen } from '@/shared/testing/renderWithProviders';
 
 import { MessageBubble } from './MessageBubble';
@@ -36,13 +39,59 @@ async function show(message: ChatMessage, actions: TranscriptActions = {}) {
 it('draws the reasoning, the tools, the answer and its tally', async () => {
     await show(ANSWER, { showSources: true });
     expect(screen.getByText('Thought for 3.4s')).toBeTruthy();
-    // The steps are one line that says what was done; they open on a tap, each with its time.
-    expect(screen.queryByText('840ms')).toBeNull();
-    await fireEvent.press(screen.getByText('1 step'));
-    expect(screen.getAllByText('840ms')).toHaveLength(1);
-    expect(screen.getByText('How I got this answer')).toBeTruthy();
+    // A finished answer tells its steps once, inside "How I got this answer": the line counts them, the sheet
+    // lists them, each with its time.
+    expect(screen.queryByText('1 step')).toBeNull();
+    expect(screen.getByText('1 action')).toBeTruthy();
     expect(screen.getByText('Auto → Fast')).toBeTruthy();
     expect(screen.getByText('Handbook · p. 12')).toBeTruthy();
+    expect(screen.queryByText('840ms')).toBeNull();
+    await fireEvent.press(screen.getByText('How I got this answer'));
+    expect(screen.getAllByText('840ms')).toHaveLength(1);
+});
+
+it('says calmly on the line of a finished answer that no search worked', async () => {
+    await show({
+        ...ANSWER,
+        tools: [
+            { id: 's', name: 'agent_search', status: 'done', failed: true, args: { query: 'a' }, startTime: 1_000, endTime: 1_400 },
+            { id: 'r', name: 'read_url', status: 'done', args: { url: 'https://example.org/a' }, startTime: 1_400, endTime: 1_800 },
+        ],
+    });
+    expect(screen.getByText('Could not search the internet')).toBeTruthy();
+    expect(screen.queryByText('1 step did not work')).toBeNull();
+});
+
+it('says on the line of a finished answer which change was not made, beside the count', async () => {
+    await show({
+        ...ANSWER,
+        tools: [{ id: 'e', name: 'office_edit', status: 'done', failed: true, args: { file: { name: 'Budget.xlsx' } }, resultPreview: '{"error":"no sheet"}', startTime: 1_000, endTime: 1_400 }],
+    });
+    expect(screen.getByText('1 change not made · Could not change Budget.xlsx')).toBeTruthy();
+});
+
+it('keeps the steps live above an answer that is being written', async () => {
+    const tool = ANSWER.tools?.[0];
+    await show({ ...ANSWER, streaming: true, tools: tool ? [{ ...tool, status: 'running', endTime: undefined }] : [] });
+    expect(screen.getByText('step 1')).toBeTruthy();
+    expect(screen.queryByText('1 action')).toBeNull();
+});
+
+it('keeps the steps above an answer that was stopped, beside where it stopped', async () => {
+    await show({ ...ANSWER, interrupted: true });
+    expect(screen.getByText('1 step')).toBeTruthy();
+    expect(screen.queryByText('1 action')).toBeNull();
+});
+
+it('keeps the steps above a live turn that did its work and then lost its answer, as after a reload', async () => {
+    // The server ends such a turn on a calm line and a `done` marked `interrupted` (interruptedTurn.endWithCalmLine);
+    // settled as useDirectChat settles it.
+    const turn = { ...emptyStreamingTurn(), text: 'The steps above were done; then the answer stopped.', tools: ANSWER.tools ?? [] };
+    reduceFrame(DIRECT_FRAMES, turn, { event: 'done', data: { interrupted: true } }, { mark: () => undefined, onUnhandled: () => undefined });
+    const [settled] = settleStreaming([assistantPlaceholder('a1')], turn, endedEarly(turn));
+    await show(settled ?? ANSWER);
+    expect(screen.getByText('1 step')).toBeTruthy();
+    expect(screen.queryByText('1 action')).toBeNull();
 });
 
 it('opens a citation’s passage', async () => {

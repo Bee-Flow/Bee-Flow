@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { hostOf } from './activityModel';
 import { sourcesOfEntry } from './activitySteps';
-import type { Row } from './ChatActivity';
+import type { Row } from './activitySteps';
 import { detailPayload, type ToolEntry } from './chatToolCallDisplay';
 import { askedFor } from './stepAsked';
 import { askedLines, readableResult, storedSummary, type ReadableResult } from './toolDetailText';

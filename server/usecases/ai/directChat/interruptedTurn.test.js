@@ -176,3 +176,15 @@ test('every answer stored before the split gets its own calm line: its own files
     assert.strictEqual(shown[0].content, 'chat_interrupted.version_ready_connection v6');
     assert.strictEqual(shown[2].content, 'chat_interrupted.steps_done');
 });
+
+test('the live turn ends on the calm line and a done marked as interrupted, as the stored row is', () => {
+    const { endWithCalmLine } = require('./interruptedTurn');
+    /** @type {[string, unknown][]} */
+    const sent = [];
+    const send = (/** @type {string} */ event, /** @type {unknown} */ data) => { sent.push([event, data]); };
+    assert.strictEqual(endWithCalmLine({ res: {}, send, fullContent: 'Half', convId: 'c1' }, 'The steps above were done.'), true);
+    assert.deepStrictEqual(sent, [['content', { text: '\n\nThe steps above were done.' }], ['done', { conversationId: 'c1', interrupted: true }]]);
+    sent.length = 0;
+    endWithCalmLine({ res: {}, send, convId: 'c2', incognito: true }, 'line');
+    assert.deepStrictEqual(sent[1], ['done', { interrupted: true }]);
+});

@@ -1,9 +1,15 @@
 /**
- * "How I got this answer" (the web's HowIGotThisAnswer.jsx): one line under a
- * finished answer with its tally — tools and their time, sources, the tier
- * Auto picked, what the shield replaced — that opens the details: the
- * privacy protection, the steps the server went through with their
- * durations, and the sources.
+ * "How I got this answer" (the web's HowIGotThisAnswer.tsx): one line under a
+ * finished answer with its tally — the actions the AI took, sources, the tier
+ * Auto picked, what the shield replaced — that opens the details: the actions
+ * themselves, the privacy protection, the steps the server went through with
+ * their durations, and the sources.
+ *
+ * The actions are here only when they are handed over (`withSteps`, from
+ * stepsPlacement.ts): once the answer is finished they move in from the
+ * activity card above it, so they are told once. A change that was not made
+ * stands on the line as well, with the first one in words, and a search that
+ * never worked is said there calmly.
  *
  * The steps are this app's addition. The web keeps its phase trail for the
  * builder's trace panel; a phone has no side panel, and "why did that take
@@ -17,6 +23,8 @@ import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { PrivacySheet } from '@/features/chat/components/privacy/PrivacySheet';
 import { useTranscriptActions } from '@/features/chat/hooks/transcriptActions';
+import { problemLabels } from '@/features/chat/mirror/activityModel';
+import { activityOf } from '@/features/chat/model/activity';
 import { hasAnswerTrace } from '@/features/chat/model/answer';
 import { traceSummary } from '@/features/chat/model/answerTrace';
 import type { ChatMessage } from '@/features/chat/model/types';
@@ -42,7 +50,7 @@ const makeStyles = (theme: Theme) => ({
     grow: { flexGrow: 1 },
 });
 
-export function AnswerTrace({ message }: { message: ChatMessage }) {
+export function AnswerTrace({ message, withSteps = false }: { message: ChatMessage; withSteps?: boolean }) {
     const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
@@ -52,7 +60,11 @@ export function AnswerTrace({ message }: { message: ChatMessage }) {
         return null;
     }
 
-    const pills = traceSummary(message, { showSources: showSources === true, tiers, t });
+    const activity = withSteps ? activityOf(message, t) : null;
+    const pills = traceSummary(message, { showSources: showSources === true, tiers, t, actions: activity?.tools.length ?? 0 });
+    const problems = activity ? problemLabels(activity.problems, t) : [];
+    // The count alone says nothing: the first problem in plain words beside it, as the activity card did.
+    const warning = [problems.join(' · '), activity?.problems.lines[0]].filter(Boolean).join(' · ');
     return (
         <>
             <Pressable onPress={() => setOpen('trace')} accessibilityRole="button" style={styles.line}>
@@ -67,6 +79,16 @@ export function AnswerTrace({ message }: { message: ChatMessage }) {
                         </Text>
                     </View>
                 ))}
+                {activity?.problems.noSearch ? (
+                    <Text variant="label" tone="tertiary">
+                        {t('chat_steps.problem.no_search', 'Could not search the internet')}
+                    </Text>
+                ) : null}
+                {problems.length > 0 ? (
+                    <Text variant="label" tone="warning" numberOfLines={2}>
+                        {warning}
+                    </Text>
+                ) : null}
                 <View style={styles.grow} />
                 <Icon name="ChevronRight" size={12} color={theme.colors.textMuted} />
             </Pressable>
@@ -75,6 +97,7 @@ export function AnswerTrace({ message }: { message: ChatMessage }) {
                 visible={open === 'trace'}
                 onClose={() => setOpen(null)}
                 onOpenPrivacy={() => setOpen('privacy')}
+                activity={activity}
             />
             <PrivacySheet message={message} visible={open === 'privacy'} onClose={() => setOpen(null)} />
         </>

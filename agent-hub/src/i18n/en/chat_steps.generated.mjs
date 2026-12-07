@@ -6,8 +6,9 @@
  */
 
 export default {
+    "chat_steps.actions_one": "1 action",
+    "chat_steps.actions_other": "{count} actions",
     "chat_steps.and_more": "and {count} more",
-    "chat_steps.answer_details": "Details of this answer",
     "chat_steps.app.added": "Added to {app}",
     "chat_steps.app.adding": "Adding to {app}",
     "chat_steps.app.changed": "Changed in {app}",

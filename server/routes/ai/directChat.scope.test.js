@@ -270,7 +270,8 @@ test('a turn that dies mid-stream persists what already happened AND ends the re
     // The work landed: the person reads one calm line and the turn ends, no error box.
     assert.ok(!fx.events.some(e => e.event === 'error'), 'a turn whose work landed was reported as failed');
     assert.ok(fx.events.some(e => e.event === 'content' && /versie 2; daarna viel de verbinding weg/.test(e.data.text)));
-    assert.ok(fx.events.some(e => e.event === 'done'));
+    // Marked as the stored row is, so the client keeps the steps above the calm line now as after a reload.
+    assert.ok(fx.events.some(e => e.event === 'done' && e.data.interrupted === true));
     assert.ok(fx.orgProblems.some(p => p.kind === 'chat.provider_error'), 'a provider failure must reach org health');
 });
 

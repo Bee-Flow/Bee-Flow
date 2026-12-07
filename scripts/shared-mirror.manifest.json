@@ -438,7 +438,8 @@
                 "imagesUsedInFiles.ts",
                 "stepRecovery.ts",
                 "activityModel.ts",
-                "integrationSteps.ts"
+                "integrationSteps.ts",
+                "stepsPlacement.ts"
             ],
             "importRewrite": [
                 [
@@ -454,7 +455,7 @@
                     "../model/types"
                 ]
             ],
-            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version) and the rows of the tools that work on a file (office, PDF pages, pictures): the web's step rows and the phone's say the same; model/steeredStep.ts and model/officeSteps.ts re-export them and toolDisplay.lockstep.test.ts runs both. Also what the steps of an answer add up to (activityModel.ts: the one line, the sentence of what was done, which failure is a detour and which a change not made) and the sentence of a step in a connected app (integrationSteps.ts): the phone's activity card runs the web's own rules.",
+            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version) and the rows of the tools that work on a file (office, PDF pages, pictures): the web's step rows and the phone's say the same; model/steeredStep.ts and model/officeSteps.ts re-export them and toolDisplay.lockstep.test.ts runs both. Also what the steps of an answer add up to (activityModel.ts: the one line, the sentence of what was done, which failure is a detour and which a change not made) and the sentence of a step in a connected app (integrationSteps.ts): the phone's activity card runs the web's own rules. And where the steps of an answer stand (stepsPlacement.ts: live above it while written, then only in \"How I got this answer\"), so the phone moves them at the same moment the web does.",
             "keep": [
                 "fileVersions.ts",
                 "showFile.ts",

@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { CardFields } from './cardFields';
 import type { ContentFlusher } from './contentFlusher';
 import type { PhaseTrailEntry } from './phaseTrail';
+import type { CutOffFields } from './cutOffFields';
 import type { WorkItem } from './workSummary';
 import type { TranslateFn } from '../useTranslation';
 
@@ -83,16 +84,12 @@ export interface BrowserPreview {
  * cards), and those travel through the index signature untyped — the component
  * that renders one is where its shape belongs.
  */
-export interface ChatMessage extends CardFields {
+export interface ChatMessage extends CardFields, CutOffFields {
     id: string;
     role?: string;
     content?: string;
     parentId?: string | null;
     isStreaming?: boolean;
-    /** The person stopped this answer while it was being written. */
-    stopped?: boolean;
-    /** The answer stopped at the model's output length limit (server: `lengthLimited`, SSE `length_limit`). */
-    lengthLimited?: boolean;
     /** A user message sent with the composer's Image switch on: a regenerate or an edit of it asks for an image again. */
     createImage?: boolean;
     isError?: boolean;
@@ -354,6 +351,7 @@ export interface SseEventData {
     paused?: boolean;
     // ── session and model ──────────────────────────────────────────────
     conversationId?: string | null;
+    interrupted?: boolean; // `done` of a turn that did its work, then lost its answer (interruptedTurn.endWithCalmLine)
     /** `turn_busy`: the colleague whose turn holds a shared project thread (null outside the reader's organisation). */
     holderName?: string | null;
     modelId?: string;
