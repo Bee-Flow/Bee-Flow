@@ -215,8 +215,11 @@ export default function AskFormCard({ form, state, onAnswer = null, busy = false
     const send = (vals: FormValues) => {
         if (!onAnswer || busy || sent) return;
         if (Object.keys(problemsOf(form, vals)).length > 0) { setTried(true); return; }
+        const reply = buildReply(form, vals, locale, t);
+        // The chat drops an empty reply: the card would wait on it for good.
+        if (!reply.text) return;
         setSent(true);
-        onAnswer(buildReply(form, vals, locale, t));
+        onAnswer(reply);
     };
     const onSubmit = (e: FormEvent) => { e.preventDefault(); send(values); };
     const set = (id: string) => (v: FieldValue) => setValues(prev => ({ ...prev, [id]: v }));

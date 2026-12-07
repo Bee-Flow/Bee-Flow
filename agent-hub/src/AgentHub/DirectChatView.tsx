@@ -207,7 +207,7 @@ const DirectChatView = ({
     });
     // A file shown beside the chat from the composer is the sent copy once the message goes.
     // The home's box gives way to the conversation's: the focus follows (keepComposerFocus).
-    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); sideFile?.sent(); keepComposerFocus(); };
+    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); sideFile?.sent(attachments.map((a) => a.name)); keepComposerFocus(); };
     const onChip = (chip: StarterChipId) => {
         const composer = composerRef.current;
         if (!composer) return;

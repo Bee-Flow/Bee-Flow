@@ -110,6 +110,18 @@ describe('an A2UI surface under an answer', () => {
         expect(reply.text).toContain('submitContactForm');
     });
 
+    it('an action too large to send says so on the card instead of doing nothing', async () => {
+        const user = userEvent.setup();
+        const onReply = vi.fn();
+        const rows = Array.from({ length: 300 }, (_, i) => `Row ${i} ${'x'.repeat(90)}`);
+        const form = [create('contact_form_1', { sendDataModel: true }), ...CONTACT_FORM.slice(1), data('contact_form_1', '/rows', rows)];
+        show([answer('a1', form)], 'a1', { onReply });
+        expect(screen.queryByTestId('a2ui-too-large')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Send Message' }));
+        expect(onReply).not.toHaveBeenCalled();
+        expect(screen.getByTestId('a2ui-too-large')).toHaveTextContent('This is too large to send from the card. Shorten it, or type your answer in the chat.');
+    });
+
     it('sends no data model when the surface did not ask for it', async () => {
         const user = userEvent.setup();
         const onReply = vi.fn();

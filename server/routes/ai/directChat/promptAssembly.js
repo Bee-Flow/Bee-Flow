@@ -168,7 +168,10 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
         { role: 'system', content: basePrompt + toolHint + houseStyleContext + notebook.stable + project.stable + skillsContext + capabilityContext },
         volatileMessage,
     ];
-    volatileMessage.content += planExecutionNote(webpagePlanExecution) + imageRequestNote(createImage);
+    // "Image on" asks for an image only where the image tool is offered: a retry or an edit can still carry the
+    // switch after images went away for this person, and the note would promise a tool the model does not have.
+    const imageToolOffered = directChatTools.some(t => t.function?.name === 'generate_image');
+    volatileMessage.content += planExecutionNote(webpagePlanExecution) + imageRequestNote(createImage === true && !imageToolOffered ? null : createImage);
 
     const { resolvedHistory, clientHistoryProvided, leftOutRows } = await resolveHistory({ req, userId, conversationId, history });
     await appendHistory(messages, resolvedHistory, userId, { filesOnDemand });

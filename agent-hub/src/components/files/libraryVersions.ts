@@ -7,6 +7,7 @@ import { getLibraryFile, libraryFileDownloadUrl, type LibraryFileVersion, type L
 import type { TimelineVersion } from '@/components/files/VersionTimeline';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import { useOptionalSession } from '@/authedApp/SessionContext';
 
 /** The library's file under the Documents queries' own key (['studio-documents', …]), so a change there refreshes it. */
 const libraryFileKey = (id: string) => ['studio-documents', 'file', id] as const;
@@ -43,7 +44,9 @@ export function libraryTimeline({ id, name, view, me }: { id: string; name: stri
 export function useLibraryTimeline(documentId: string, name: string): TimelineVersion[] {
     const { t, locale } = useTranslation();
     const view = useLibraryFile(documentId).data;
-    return useMemo(() => (view ? libraryTimeline({ id: documentId, name, view, me: view.document.userId ?? null }, t, locale) : []), [view, documentId, name, t, locale]);
+    // "Added by you" is about the person looking, not the file's owner (a colleague may read it through a share).
+    const me = useOptionalSession()?.user?.id ?? null;
+    return useMemo(() => (view ? libraryTimeline({ id: documentId, name, view, me }, t, locale) : []), [view, documentId, name, me, t, locale]);
 }
 
 /** The file as the chat's file panel reads a chat: one card per version under the file's name. */

@@ -4,6 +4,7 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
     "chat_a2ui.action_prefix": "Pressed:",
+    "chat_a2ui.action_too_large": "This is too large to send from the card. Shorten it, or type your answer in the chat.",
     "chat_a2ui.chart": "Chart",
     "chat_a2ui.chart_label_column": "Label",
     "chat_a2ui.chart_other": "Other",

@@ -32,8 +32,11 @@ export interface SideFileState {
     clearSelection: () => void;
     /** True once after a person opened the panel (not when a new version opened it): the focus moves into it. */
     claimFocus: () => boolean;
-    /** The message with the file in the composer was sent: show the sent copy (its latest version) from now on. */
-    sent: () => void;
+    /**
+     * A message went with these attachments. A file shown from the composer turns into its sent copy (its latest
+     * version); when it was taken out of the composer first, nothing in the chat holds it, so the panel closes.
+     */
+    sent: (names: readonly string[]) => void;
     /** What had the focus when a person opened the panel, for the focus to go back to when it closes. */
     opener: () => HTMLElement | null;
 }
@@ -98,7 +101,15 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
         return wanted;
     }, []);
     const opener = useCallback(() => openerRef.current, []);
-    const sent = useCallback(() => setFile((prev) => (prev?.local ? { name: prev.name, version: null } : prev)), []);
+    const sent = useCallback((names: readonly string[]) => {
+        setFile((prev) => {
+            if (!prev?.local) return prev;
+            const name = prev.name.toLowerCase();
+            if (names.some((n) => n.toLowerCase() === name)) return { name: prev.name, version: null };
+            setSelection(null);
+            return null;
+        });
+    }, []);
 
     useEffect(() => {
         const onOpen = (e: CustomEvent<OpenFileDetail | null>) => {

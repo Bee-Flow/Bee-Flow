@@ -129,8 +129,22 @@ describe('the panel with a file that is not sent yet', () => {
         const { result } = renderHook(() => useSideFileState(() => {}));
         act(() => result.current.open({ name: 'Offerte.pdf', local: new Blob(['%PDF']) }));
         expect(result.current.file?.local).toBeInstanceOf(Blob);
-        act(() => result.current.sent());
+        act(() => result.current.sent(['offerte.pdf']));
         expect(result.current.file).toEqual({ name: 'Offerte.pdf', version: null });
+    });
+
+    it('closes when its file was taken out of the composer before the message went (no sent copy to wait for)', () => {
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        act(() => result.current.open({ name: 'report.docx', local: new Blob(['PK']) }));
+        act(() => result.current.sent(['other.pdf']));
+        expect(result.current.file).toBeNull();
+    });
+
+    it('leaves a file that is not from the composer as it is', () => {
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        act(() => result.current.open({ name: 'Deck.pptx', version: 2 }));
+        act(() => result.current.sent([]));
+        expect(result.current.file).toEqual({ name: 'Deck.pptx', version: 2 });
     });
 });
 

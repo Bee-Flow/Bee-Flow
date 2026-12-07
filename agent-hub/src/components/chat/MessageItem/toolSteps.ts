@@ -24,8 +24,14 @@ export interface ToolMessage {
     toolResults?: unknown;
 }
 
-/** The tools something else already shows: the thinking panel narrates one, the ask_user card and an A2UI surface are their own rows. */
-const HIDDEN_TOOLS = new Set<string | undefined>(['sequentialthinking', 'ask_user', 'show_ui']);
+/**
+ * The tools something else already shows: the thinking panel narrates one, the ask_user card is its own row, and every
+ * tool that draws a surface (show_ui, the widget tools, show_visual) is the card it draws.
+ */
+const HIDDEN_TOOLS = new Set<string | undefined>([
+    'sequentialthinking', 'ask_user', 'show_ui', 'show_visual',
+    'show_forecast', 'show_table', 'show_chart', 'show_stats', 'show_record', 'show_list', 'show_comparison', 'show_timeline', 'show_gallery',
+]);
 
 /**
  * The template-fill tools: the form under the answer (TemplateFillCard) shows

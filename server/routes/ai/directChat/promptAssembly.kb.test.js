@@ -545,9 +545,11 @@ test('memory read off: no memory_used event and an empty list', async () => {
 
 // ═══ The composer's Image switch ═════════════════════════════════
 
+const IMAGE_TOOL = { type: 'function', function: { name: 'generate_image', description: 'Make an image', parameters: { type: 'object', properties: {} } } };
+
 test('Image on asks for an image for this one message; off says where to switch it on; no switch says nothing', async () => {
     reset();
-    const on = promptText(await runTurn({ createImage: true }));
+    const on = promptText(await runTurn({ createImage: true, directChatTools: [IMAGE_TOOL] }));
     assert.match(on, /has Image switched on: when this message describes or asks for an image/);
     assert.match(on, /told the user to switch Image on is out of date, so never repeat that tip/);
     assert.match(on, /clearly about something else .* gets a normal answer and no image/);
@@ -559,6 +561,14 @@ test('Image on asks for an image for this one message; off says where to switch 
     reset();
     const none = promptText(await runTurn({ createImage: null }));
     assert.doesNotMatch(none, /Image is switched off|switched on Image/);
+});
+
+test('Image on where no image tool is offered (a retry after images went away): no note promising the tool', async () => {
+    reset();
+    const on = promptText(await runTurn({ createImage: true, directChatTools: [] }));
+    assert.doesNotMatch(on, /has Image switched on/);
+    assert.doesNotMatch(on, /The image tool is available for this message/);
+    assert.match(on, /MEDIA GENERATION UNAVAILABLE/, 'the workspace without images still says so');
 });
 
 test('Image off: the note asks for one practical line in the person\'s language, never a refusal, and only when they asked', async () => {

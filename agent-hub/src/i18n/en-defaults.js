@@ -39923,6 +39923,7 @@ const EN_DEFAULTS = {
     "builder_polish.fill_revision": "Revision",
     "builder_polish.fill_value_placeholder": "Type a value, or click one in the right panel",
     "chat_a2ui.action_prefix": "Pressed:",
+    "chat_a2ui.action_too_large": "This is too large to send from the card. Shorten it, or type your answer in the chat.",
     "chat_a2ui.chart": "Chart",
     "chat_a2ui.chart_label_column": "Label",
     "chat_a2ui.chart_other": "Other",

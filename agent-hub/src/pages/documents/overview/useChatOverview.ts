@@ -85,8 +85,10 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
     const shown = shownIn(where, f.category);
     const chats = useChatFiles(shown);
     const all = useMemo(() => chatItemsOf(chats.conversations), [chats.conversations]);
-    // The library copy of each built file, by the file row's item; those rows are not listed on their own.
-    const copies = useMemo(() => copiesOf(all, libraryRows), [all, libraryRows]);
+    // The library copy of each built file, by the file row's item; those rows are not listed on their own. Only where
+    // the chat files are listed: elsewhere (the archive, a folder) no chat row stands for the copy, and the list read
+    // on an earlier visit to All is still cached.
+    const copies = useMemo(() => (shown ? copiesOf(all, libraryRows) : new Map<string, LibraryRow>()), [shown, all, libraryRows]);
     const folded = useMemo(() => new Set([...copies.values()].map((r) => r.id)), [copies]);
     // A chat file saved to Documents is the library's row from then on, by the line it came from (not by its name).
     const saved = useMemo(() => keptInDocuments(all, libraryRows), [all, libraryRows]);
