@@ -40530,6 +40530,7 @@ const EN_DEFAULTS = {
     "chat_turn_answer.version_item": "version {version} of {name}",
     "chat_turn_answer.no_answer": "No answer came back this time. Ask again, in other words if you like.",
     "chat_turn_answer.in_notebook": "I wrote the answer in your Notebook: open the Notebook panel to read it.",
+    "chat_turn_answer.card_below": "The answer is in the card below.",
     "compliance_layout.sections": "Compliance sections",
     "compliance_layout.sections_current": "Compliance sections: {section}",
     "cowork_clarity.delete": "Delete",
