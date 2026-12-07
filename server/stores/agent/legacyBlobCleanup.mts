@@ -9,8 +9,9 @@
  *
  *   - a conversation still read from its copy whose rows mirror it is switched to its rows and the copy is emptied,
  *     by readRowsIfMirrored itself: the same check, under the same per-conversation lock and transaction;
- *   - one whose rows do not mirror its copy, or that has no rows, is left to the background migration of the next
- *     read and counted (notMirrored); so is a copy that cannot be read here (unreadable: a copy sealed with a session
+ *   - one that has no rows is left to the background migration of the next read, one whose rows do not mirror its
+ *     copy stays on its copy (nothing proves which of the two is right), both counted (notMirrored); a copy that
+ *     cannot be read here is left too and counted (unreadable: a copy sealed with a session
  *     key, rows that do not open without the owner's session key, a project key that cannot be produced);
  *   - the copy of a conversation that already reads from its rows is emptied (./conversationMessages.js
  *     blankMessageBlobs).
