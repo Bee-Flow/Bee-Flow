@@ -705,10 +705,13 @@ router.get('/prompt-cache', async (req, res) => {
         endDate: new Date(endMs).toISOString(),
     });
 
-    const [breakdown, current, previous] = await Promise.all([
+    const [breakdown, current, previous, autoTierSwitches] = await Promise.all([
         usageStore.getPromptCacheStats(window(now)),
         usageStore.getPromptCacheHitRate(window(now)),
         usageStore.getPromptCacheHitRate(window(now - WEEK_MS)),
+        // What changing model inside `auto` conversations cost this week: each
+        // switch writes the prompt cache again (core/llm/tierStickiness.mts).
+        usageStore.getAutoTierSwitchStats(window(now)),
     ]);
 
     const curRate = Number(current?.hit_rate) || 0;
@@ -732,6 +735,7 @@ router.get('/prompt-cache', async (req, res) => {
             }
             : null,
         by_model_and_source: breakdown || [],
+        auto_tier_switches: autoTierSwitches,
     });
 });
 

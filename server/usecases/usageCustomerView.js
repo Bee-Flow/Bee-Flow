@@ -27,6 +27,8 @@ const CUSTOMER_FIELDS = Object.freeze(new Set([
     'model', 'source', 'tool_name', 'conversation_id', 'client',
     // Who caused the call and which run it belongs to: identifiers, never a figure.
     'actor_user_id', 'run_id',
+    // The chat tier a turn ran on and whether `auto` chose it: labels, never a figure.
+    'model_tier', 'tier_source',
     'models_used', 'sources_used', 'agents_used',
     'first_call', 'last_call', 'started_at', 'ended_at',
     // Added by withUser() in the route.
