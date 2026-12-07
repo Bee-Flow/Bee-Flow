@@ -12,17 +12,10 @@ process.env.NODE_ENV = 'test';
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const Module = require('module');
 
 /** The organisation's own prompt, or null for the default. */
 let customPrompt = /** @type {string | null} */ (null);
-{
-    const p = require.resolve('../../../stores/configStore');
-    const m = new Module(p);
-    m.exports = { getConfig: async (/** @type {string} */ key) => (key === 'direct_chat_system_prompt' ? customPrompt : null) };
-    m.loaded = true;
-    require.cache[p] = m;
-}
+const getConfig = async (/** @type {string} */ key) => (key === 'direct_chat_system_prompt' ? customPrompt : null);
 
 const { basePromptFor } = require('./promptAssembly');
 const { SURFACE_GUIDANCE, ASK_ONLY_GUIDANCE } = require('../../../core/conversation/surfaceGuidance.mts');
@@ -38,7 +31,7 @@ function toolsOf({ ask = false, a2ui = false }) {
     return tools;
 }
 
-const base = (/** @type {Array<{ function?: { name?: unknown } }>} */ tools) => basePromptFor({ requestSystemPrompt: null, notebooksEnabled: false, tools });
+const base = (/** @type {Array<{ function?: { name?: unknown } }>} */ tools) => basePromptFor({ requestSystemPrompt: null, notebooksEnabled: false, tools, getConfig });
 
 test('with the surface tools the default prompt ends with style, then language, then the card rules', async () => {
     customPrompt = null;

@@ -33,12 +33,13 @@ const { resolveHistory, appendHistory } = require('./promptHistory');
  * the same reason the style layer does: an organisation's own prompt replaces
  * the default, and the tools are offered all the same. They depend on the
  * tool NAMES only, so the head stays byte-stable on one client.
- * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean, tools?: ReadonlyArray<{ function?: { name?: unknown } | null }> }} p
+ * `getConfig`: seam for tests; the default reads the stored setting.
+ * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean, tools?: ReadonlyArray<{ function?: { name?: unknown } | null }>, getConfig?: (key: string) => Promise<unknown> }} p
  * @returns {Promise<string>}
  */
-async function basePromptFor({ requestSystemPrompt, notebooksEnabled, tools = [] }) {
+async function basePromptFor({ requestSystemPrompt, notebooksEnabled, tools = [], getConfig = configStore.getConfig }) {
     const webpageBuilder = tools.some((t) => t.function?.name === 'create_webpage');
-    const customPrompt = await configStore.getConfig('direct_chat_system_prompt');
+    const customPrompt = /** @type {string | null | undefined} */ (await getConfig('direct_chat_system_prompt'));
     let systemPromptText = customPrompt || defaultSystemPrompt({ webpageBuilder });
     // Strip notebook instructions from prompt when feature is disabled
     if (!notebooksEnabled) {
