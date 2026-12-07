@@ -55,6 +55,7 @@ function assertCardsDrawable(messages, surfaceIds) {
 before(async () => {
     await initDB();
     await pg.query("INSERT INTO agents (id, name, owner_id) VALUES ('agent-1', 'Agent', $1)", [USER]);
+    await pg.query("INSERT INTO projects (id, name, owner_id) VALUES ('project-1', 'Project', $1)", [USER]);
 });
 after(close);
 
@@ -100,4 +101,26 @@ test('agent chat: a card is there after a turn, and after an edit rewrote the co
     const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM agent_conversations WHERE id = $1', [edited.id]);
     assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
     assert.strictEqual(rows[0].messages_json, '[]', 'no plaintext copy of the conversation beside its rows');
+});
+
+test('direct chat: a chat shared into a project before its first turn shows its card when it is opened again', async () => {
+    const conv = await directConversations.createDirectConversation(USER, 'fast');
+    await pg.query("UPDATE direct_conversations SET shared_scope = 'project', project_id = 'project-1' WHERE id = $1", [conv.id]);
+    // A shared thread appends what is new instead of replacing; its first turn is the whole conversation.
+    await directConversations.updateDirectConversation(conv.id, turnRows('Weather in Haarlem?', 'forecast_1'), USER);
+
+    assertCardsDrawable(/** @type {any} */ (await directConversations.getDirectConversation(conv.id, USER)).messages, ['forecast_1']);
+    const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM direct_conversations WHERE id = $1', [conv.id]);
+    assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
+    assert.strictEqual(rows[0].messages_json, '[]', 'no plaintext copy of the conversation beside its rows');
+});
+
+test('agent chat: a chat shared into a project before its first turn shows its card when it is opened again', async () => {
+    const conv = await agentConversations.createConversation('agent-1', USER);
+    await pg.query("UPDATE agent_conversations SET shared_scope = 'project', project_id = 'project-1' WHERE id = $1", [conv.id]);
+    await agentConversations.updateConversation(conv.id, turnRows('News?', 'list_1'), null, USER);
+
+    assertCardsDrawable(/** @type {any} */ (await agentConversations.getConversationById(conv.id)).messages, ['list_1']);
+    const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM agent_conversations WHERE id = $1', [conv.id]);
+    assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
 });

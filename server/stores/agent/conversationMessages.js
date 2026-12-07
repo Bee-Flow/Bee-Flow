@@ -410,9 +410,11 @@ async function replaceMessages(conversationId, type, messagesArray, ctx = PLAINT
  * @param {any[]} messagesArray  messages to APPEND, in order
  * @param {Readonly<import('./messageCrypto').CryptoContext>} ctx  crypto context — for a shared thread this MUST be the
  *                      project context, never the posting user's
+ * @param {{ wholeConversation?: boolean }} [opts]  wholeConversation: the stored rows plus these are the caller's whole
+ *                      conversation (sharedThreadWrite's appendNewMessages), so readers read the rows from now on
  * @returns {Promise<{appended: number, firstSeq: number|null, lastSeq: number|null}>}
  */
-async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTEXT_CONTEXT) {
+async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTEXT_CONTEXT, { wholeConversation = false } = {}) {
     await initMessagesTable();
     if (!messagesArray || messagesArray.length === 0) {
         return { appended: 0, firstSeq: null, lastSeq: null };
@@ -437,6 +439,7 @@ async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTE
         const rows = messagesToRows(conversationId, type, messagesArray, ctx, startSeq);
         // A duplicate clientMsgId means "already delivered" — keep the original.
         await _bulkInsert(rows, client, 'ON CONFLICT DO NOTHING');
+        if (wholeConversation) await readFromRows(client, type, conversationId);
 
         return {
             appended: rows.length,

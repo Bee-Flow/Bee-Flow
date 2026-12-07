@@ -38,7 +38,7 @@ interface AuthoredMessage {
 interface MessageRows {
     getMessages(id: string, ctx: unknown): Promise<unknown[]>;
     replaceMessages(id: string, type: string, messages: unknown, ctx: unknown): Promise<unknown>;
-    appendMessages(id: string, type: string, messages: unknown[], ctx: unknown): Promise<unknown>;
+    appendMessages(id: string, type: string, messages: unknown[], ctx: unknown, opts?: { wholeConversation?: boolean }): Promise<unknown>;
 }
 
 /** The author of the rows `callerId` adds to a shared thread of `ownerId`: the caller, or null for the owner. */
@@ -87,5 +87,7 @@ export async function appendNewMessages(id: string, type: 'agent' | 'direct', me
     if (authored.length < storedCount) return rows.replaceMessages(id, type, authored, ctx);
     const tail = authored.slice(storedCount);
     if (tail.length === 0) return undefined;
-    return rows.appendMessages(id, type, tail, ctx);
+    // The stored rows plus the tail are the whole conversation: a thread shared before its first turn, or while still
+    // on its legacy blob, reads its rows from now on (the blob's messages carry no id, and a card hangs on that id).
+    return rows.appendMessages(id, type, tail, ctx, { wholeConversation: true });
 }
