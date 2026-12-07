@@ -169,6 +169,7 @@ export const CollapsibleCodeBlock = ({ className, children, writing, ...props }:
                     onScroll={onScroll}
                 >
                     {/* One <code> node from the first chunk to the last: only its contents change. */}
+                    {/* nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml -- html is highlight.js output or escapeHtml of the code (codeHighlight.ts), never raw text */}
                     <code className={className} {...props} dangerouslySetInnerHTML={{ __html: html }} />
                 </pre>
                 {fold === 'folded' && <div className="code-surface-fade" />}

@@ -30,6 +30,72 @@ const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
 
 /**
+ * The owner's automations for the OWNER CONTEXT note, and the keyed list app_set_action checks a run_automation
+ * against (on draftWrap). Best-effort: a failure leaves the empty list.
+ * @param {string} userId
+ * @param {Record<string, any>} draftWrap
+ * @returns {Promise<import('../../../appStudio/builderPrompt').AutomationRow[]>}
+ */
+async function loadOwnerAutomations(userId, draftWrap) {
+    // Owner's automations — rendered into the OWNER CONTEXT machine note of
+    // the folded user message (renderOwnerContextNote; out of the system
+    // prompt since 2026-09-17 so the prefix is one text for every user).
+    // Best-effort.
+    /** @type {import('../../../appStudio/builderPrompt').AutomationRow[]} */
+    let automationRows = [];
+    try {
+        const automationStore = require('../../../stores/automationStore');
+        const rows = /** @type {Array<NonNullable<Awaited<ReturnType<typeof automationStore.getAutomationsForUser>>[number]>>} */ (await automationStore.getAutomationsForUser(userId)); // rows mapped one to one
+        automationRows = (rows || []).slice(0, 100).map((a) => {
+            const trigger = a?.definition?.trigger || {};
+            const kind = trigger.kind || a.triggerType || 'manual';
+            /** @type {import('../../../appStudio/builderPrompt').AutomationRow} */
+            const row = {
+                id: a.id,
+                title: a.title,
+                description: typeof a.description === 'string' ? a.description.slice(0, 140) : '',
+                isActive: !!a.isActive,
+                trigger: kind,
+            };
+            if (kind === 'agent_call') {
+                const props = trigger.parametersSchema?.properties;
+                row.params = props && typeof props === 'object' ? Object.keys(props) : [];
+            }
+            return row;
+        });
+        // The same list, keyed, for the tool-time check in app_set_action:
+        // a run_automation naming an automation the owner does not have is
+        // refused when it is written, not at finalize.
+        draftWrap._ownedAutomations = new Map((rows || []).map((a) => [a.id, { isActive: !!a.isActive }]));
+    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt', err); /* prompt renders the empty-state line */ }
+
+    return automationRows;
+}
+
+/**
+ * The owner's designed documents for the same note, and the keyed list fill_document checks against (on draftWrap).
+ * @param {string} userId
+ * @param {Record<string, any>} draftWrap
+ */
+async function loadOwnerDocuments(userId, draftWrap) {
+    // Owner's designed documents — rendered into the same note, and for the
+    // same reason: the core tool menu has no list tools, so a document a
+    // small model cannot discover is one it invents an id for.
+    /** @type {Awaited<ReturnType<typeof import('../../../automation/builderDocumentCatalog').buildDocumentCatalogForUser>>} */
+    let documentRows = [];
+    draftWrap._documentDiscoveryRequired = true;
+    try {
+        const { buildDocumentCatalogForUser } = require('../../../automation/builderDocumentCatalog');
+        documentRows = await buildDocumentCatalogForUser(userId);
+        // The keyed list for the tool-time check: a fill_document naming a
+        // document the owner does not have is refused when it is written.
+        draftWrap._documents = documentRows;
+    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt#2', err); /* prompt renders the empty-state line; the gate stays permissive */ }
+
+    return documentRows;
+}
+
+/**
  * Everything the build loop reads about "what the model is being asked":
  * { profile, sys, tools, toolNameSet, history, approvedPlanForTurn, composed,
  * messages }. Mutates the draftWrap with the keyed owner catalogs the tools
@@ -71,51 +137,8 @@ async function assembleTurnPrompt({
     const profile = getProfileForModel(modelId, profileOverrides);
     log.info(`[AppStudioBuilder] model=${modelId} tier=${resolvedTier} profile=${JSON.stringify(profile)}`);
 
-    // Owner's automations — rendered into the OWNER CONTEXT machine note of
-    // the folded user message (renderOwnerContextNote; out of the system
-    // prompt since 2026-09-17 so the prefix is one text for every user).
-    // Best-effort.
-    /** @type {import('../../../appStudio/builderPrompt').AutomationRow[]} */
-    let automationRows = [];
-    try {
-        const automationStore = require('../../../stores/automationStore');
-        const rows = /** @type {Array<NonNullable<Awaited<ReturnType<typeof automationStore.getAutomationsForUser>>[number]>>} */ (await automationStore.getAutomationsForUser(userId)); // rows mapped one to one
-        automationRows = (rows || []).slice(0, 100).map((a) => {
-            const trigger = a?.definition?.trigger || {};
-            const kind = trigger.kind || a.triggerType || 'manual';
-            /** @type {import('../../../appStudio/builderPrompt').AutomationRow} */
-            const row = {
-                id: a.id,
-                title: a.title,
-                description: typeof a.description === 'string' ? a.description.slice(0, 140) : '',
-                isActive: !!a.isActive,
-                trigger: kind,
-            };
-            if (kind === 'agent_call') {
-                const props = trigger.parametersSchema?.properties;
-                row.params = props && typeof props === 'object' ? Object.keys(props) : [];
-            }
-            return row;
-        });
-        // The same list, keyed, for the tool-time check in app_set_action:
-        // a run_automation naming an automation the owner does not have is
-        // refused when it is written, not at finalize.
-        draftWrap._ownedAutomations = new Map((rows || []).map((a) => [a.id, { isActive: !!a.isActive }]));
-    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt', err); /* prompt renders the empty-state line */ }
-
-    // Owner's designed documents — rendered into the same note, and for the
-    // same reason: the core tool menu has no list tools, so a document a
-    // small model cannot discover is one it invents an id for.
-    /** @type {Awaited<ReturnType<typeof import('../../../automation/builderDocumentCatalog').buildDocumentCatalogForUser>>} */
-    let documentRows = [];
-    draftWrap._documentDiscoveryRequired = true;
-    try {
-        const { buildDocumentCatalogForUser } = require('../../../automation/builderDocumentCatalog');
-        documentRows = await buildDocumentCatalogForUser(userId);
-        // The keyed list for the tool-time check: a fill_document naming a
-        // document the owner does not have is refused when it is written.
-        draftWrap._documents = documentRows;
-    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt#2', err); /* prompt renders the empty-state line; the gate stays permissive */ }
+    const automationRows = await loadOwnerAutomations(userId, draftWrap);
+    const documentRows = await loadOwnerDocuments(userId, draftWrap);
 
     /** @type {'core'|'full'} */
     const toolset = profile.toolset === 'core' ? 'core' : 'full';

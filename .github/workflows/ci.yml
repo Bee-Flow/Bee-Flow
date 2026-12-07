@@ -468,7 +468,7 @@ jobs:
               - 'agent-hub/src/demo/demoNamespaces.ts'
               - 'agent-hub/src/utils/{appVersion.ts,cmsPublicRouting.ts,copyText.ts,helpers.ts,helpers.types.ts,sessionRecovery.ts,sseStream.ts,storageMigrations.ts}'
               # required by Builder/flow/stepPalette.ts, BindingField.tsx and dataSummary.ts (now TypeScript, so followed), and what those require in turn
-              - 'agent-hub/src/utils/integrationIcons.ts'
+              - 'agent-hub/src/utils/{integrationIcons,integrationMeta}.ts'
               - 'agent-hub/src/config/integrationCatalog.ts'
               - 'agent-hub/src/hooks/useIconPack.tsx'
               # required by useIconPack.tsx (its react-query reader)

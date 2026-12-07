@@ -22,6 +22,7 @@ const { recordEmbedCall } = require('../../telemetry/metrics');
 const log = require('../../telemetry/log');
 const { toV1BaseUrl } = require('../../utils/azureUrl');
 const { reduceVector } = require('./outputDimensions.mts');
+const { fetchFixedEndpoint } = require('../../utils/fixedEndpointFetch.mts');
 
 /**
  * One embedding request, retried while the failure is temporary.
@@ -69,7 +70,8 @@ async function postEmbedBatch(url, init, label, policy = {}) {
         /** @type {Response} */
         let res;
         try {
-            res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+            // The configured embedding endpoint: an admin-set host, read with a bounded time-out.
+            res = await fetchFixedEndpoint(url, { ...init, timeoutMs });
         } catch (err) {
             // Timeout or connection reset: temporary by nature.
             if (last) throw err;
