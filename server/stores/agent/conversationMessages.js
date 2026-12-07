@@ -276,8 +276,8 @@ const _bulkInsert = insertMessageRows;
 
 /**
  * Migrate a legacy messages_json blob into the conversation_messages table.
- * Safe to call multiple times — checks messages_migrated flag first.
- * Returns true if migration happened, false if already migrated or nothing to do.
+ * Safe to call multiple times: a conversation that already has rows is left alone.
+ * Returns true if migration happened, false if it already has rows or there is nothing to do.
  * @param {string} conversationId
  * @param {string} type
  * @param {CryptoContext | Readonly<CryptoContext>} [ctx]
@@ -286,33 +286,15 @@ async function migrateConversationIfNeeded(conversationId, type, messagesArray, 
     await initMessagesTable();
     if (!messagesArray || messagesArray.length === 0) return false;
 
-    const parentTable = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
-
     // Check if already migrated
     const existing = await getOne(
         'SELECT id FROM conversation_messages WHERE conversation_id = $1 LIMIT 1',
         [conversationId]
     );
-    if (existing) {
-        // Heal the stuck messages_migrated flag. The Phase-4
-        // dual-write (replaceMessages) populates this table on every message,
-        // so rows existing here doesn't mean the flag was ever set — leaving
-        // recent conversations permanently flagged unmigrated and excluded
-        // from search Strategy A. Only flip the flag when the table provably
-        // mirrors the blob (exact row-count match); on any mismatch do
-        // nothing and retry on a later read — self-converging, never destructive.
-        const countRow = await getOne(
-            'SELECT COUNT(*)::int AS n FROM conversation_messages WHERE conversation_id = $1',
-            [conversationId]
-        );
-        if (countRow && countRow.n === messagesArray.length) {
-            await run(
-                `UPDATE ${parentTable} SET messages_migrated = TRUE WHERE id = $1`,
-                [conversationId]
-            );
-        }
-        return false; // already has rows
-    }
+    // Rows that already exist are left alone: whether they mirror the legacy copy is decided by
+    // ./mirroredRows.mts readRowsIfMirrored (role and text per position, under the conversation lock), which
+    // switches the conversation and empties the copy in one statement. A row count alone proves nothing.
+    if (existing) return false;
 
     const rows = messagesToRows(conversationId, type, messagesArray, ctx);
 
@@ -326,15 +308,10 @@ async function migrateConversationIfNeeded(conversationId, type, messagesArray, 
         );
         if (present.length > 0) return false;
         await _bulkInsert(rows, client, 'ON CONFLICT (id) DO NOTHING');
+        await readFromRows(client, type, conversationId); // the rows are the copy now: readers read them, the copy goes
         return true;
     });
-    if (!inserted) return false;
-    await run(
-        `UPDATE ${parentTable} SET messages_migrated = TRUE WHERE id = $1`,
-        [conversationId]
-    );
-
-    return true;
+    return inserted;
 }
 
 /**

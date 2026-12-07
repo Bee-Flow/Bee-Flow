@@ -70,3 +70,28 @@ export async function readRowsIfMirrored<M extends ComparableMessage>(
     });
     return switched ? rows : null;
 }
+
+/** A full write of a conversation, after its rows were stored: see switchIfRowsMirror. */
+export interface WrittenConversation {
+    conversationId: string;
+    type: 'agent' | 'direct';
+    /** The caller's whole conversation, as it was handed to the row write. */
+    messages: readonly ComparableMessage[];
+    ctx: unknown;
+    /** Does the conversation read from its rows (messages_migrated)? */
+    readsRows: boolean;
+}
+
+/**
+ * After a full write (./directConversations.js updateDirectConversation, ./agentConversations.js updateConversation)
+ * stored its rows: a conversation that still reads from its legacy messages_json copy is switched to its rows when
+ * they mirror the messages (a write to a shared thread that had nothing new to append). The messages never go into
+ * that copy: a shared thread whose rows say something else keeps its copy as it was, and the stored rows stay the
+ * thread's source of truth (./sharedThreadWrite.mts).
+ */
+export async function switchIfRowsMirror(w: WrittenConversation): Promise<void> {
+    if (w.readsRows) return;
+    const { fallback } = nodeRequire('../../utils/bestEffort') as { fallback: <V>(label: string, err: unknown, value: V) => V };
+    await readRowsIfMirrored(w.conversationId, w.type, w.messages, w.ctx)
+        .catch((e: unknown) => fallback<unknown[] | null>('stores/agent/mirroredRows:switchIfRowsMirror', e, null));
+}

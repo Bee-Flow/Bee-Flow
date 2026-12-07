@@ -161,3 +161,55 @@ test('an old conversation whose rows do NOT mirror its blob is read from the blo
     const loaded = /** @type {any} */ (await directConversations.getDirectConversation(id, USER)).messages;
     assert.strictEqual(loaded.length, 6, 'the blob is what a reader sees');
 });
+
+for (const type of /** @type {const} */ (['direct', 'agent'])) {
+    test(`${type} chat: a shared chat still on its copy whose rows mirror a write with nothing new reads from its rows, no copy is written`, async () => {
+        const id = await writtenBeforeTheSwitch(type);
+        const table = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
+        await pg.query(`UPDATE ${table} SET shared_scope = 'project', project_id = 'project-1' WHERE id = $1`, [id]);
+        const messages = [...turnRows('Weather?', 'forecast_1'), ...turnRows('News?', 'list_1')];
+        // The same messages again (a write that only carries new meta, a second save of a turn): nothing is appended.
+        if (type === 'direct') await directConversations.updateDirectConversation(id, messages, USER);
+        else await agentConversations.updateConversation(id, messages, null, USER);
+
+        const { rows } = await pg.query(`SELECT messages_migrated, messages_json FROM ${table} WHERE id = $1`, [id]);
+        assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
+        assert.strictEqual(rows[0].messages_json, '[]', 'no plaintext copy of the conversation beside its rows');
+    });
+
+    test(`${type} chat: a write whose rows could not be stored fails, and does not put the conversation into the copy`, async () => {
+        const conv = type === 'direct'
+            ? await directConversations.createDirectConversation(USER, 'fast')
+            : await agentConversations.createConversation('agent-1', USER);
+        const table = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
+        const convMessages = require('./conversationMessages');
+        const replace = convMessages.replaceMessages;
+        convMessages.replaceMessages = async () => { throw new Error('rows not stored'); };
+        try {
+            // The caller learns the turn was not saved, instead of reporting a saved answer that is gone on reload.
+            await assert.rejects(type === 'direct'
+                ? directConversations.updateDirectConversation(conv.id, turnRows('Private question', 'x'), USER)
+                : agentConversations.updateConversation(conv.id, turnRows('Private question', 'x'), null, USER), /rows not stored/);
+        } finally {
+            convMessages.replaceMessages = replace;
+        }
+        const { rows } = await pg.query(`SELECT messages_json FROM ${table} WHERE id = $1`, [conv.id]);
+        assert.ok(!String(rows[0].messages_json).includes('Private question'), 'the messages are not written into the copy');
+    });
+
+    test(`${type} chat: a shared chat still on its copy whose rows do not mirror a write with nothing new keeps its copy as it was`, async () => {
+        const id = await writtenBeforeTheSwitch(type);
+        const table = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
+        await pg.query(`UPDATE ${table} SET shared_scope = 'project', project_id = 'project-1' WHERE id = $1`, [id]);
+        const { rows: before } = await pg.query(`SELECT messages_json FROM ${table} WHERE id = $1`, [id]);
+        // As many messages as the thread stores, saying something else: nothing is appended, and the stored rows
+        // stay the thread's source of truth.
+        const messages = [...turnRows('Private question', 'x'), ...turnRows('Another private question', 'y')];
+        if (type === 'direct') await directConversations.updateDirectConversation(id, messages, USER);
+        else await agentConversations.updateConversation(id, messages, null, USER);
+
+        const { rows } = await pg.query(`SELECT messages_migrated, messages_json FROM ${table} WHERE id = $1`, [id]);
+        assert.strictEqual(rows[0].messages_json, before[0].messages_json, 'the messages are not written into the copy');
+        assert.strictEqual(rows[0].messages_migrated, false);
+    });
+}

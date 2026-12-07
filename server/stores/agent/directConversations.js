@@ -2,9 +2,9 @@
 /**
  * Direct Conversations - Chat without an agent (direct LLM access)
  *
- * Phase 4: Dual-write architecture (same pattern as agentConversations.js).
- *   - Reads prefer conversation_messages table; fall back to messages_json blob.
- *   - Writes go to both; blob kept for rollback safety.
+ * Messages live in conversation_messages (same pattern as agentConversations.js).
+ *   - Reads prefer conversation_messages table; fall back to the legacy messages_json copy.
+ *   - Writes go to the rows, never to the copy; the copy is emptied once the conversation reads them.
  */
 
 const { randomUUID } = require('crypto');
@@ -28,7 +28,7 @@ const log = require('../../telemetry/log');
 const { _restoreTokensInMessages, _displayTokenMap } = require('./tokenDisplay');
 const { searchConversationRows, byUpdatedDesc, DIRECT_SEARCH } = require('../lib/conversationSearch');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
-const { readRowsIfMirrored } = require('./mirroredRows.mts');
+const { readRowsIfMirrored, switchIfRowsMirror } = require('./mirroredRows.mts');
 // A shared thread appends what is new, every row with its author.
 const { appendNewMessages, writerOf } = require('./sharedThreadWrite.mts');
 
@@ -480,7 +480,9 @@ async function setDirectConversationLabels(id, labels, userId) {
 }
 
 /**
- * Phase 4 dual-write: write to conversation_messages (new) + messages_json blob (legacy).
+ * Write the whole conversation to conversation_messages. The legacy messages_json copy is never written: a
+ * conversation still on it is switched to its rows when they mirror the messages (./mirroredRows.mts
+ * switchIfRowsMirror). A row write that fails throws, so the caller does not report a turn as saved.
  */
 async function updateDirectConversation(id, messages, userId, meta = null, options = {}) {
     await initDB();
@@ -490,10 +492,6 @@ async function updateDirectConversation(id, messages, userId, meta = null, optio
     if (!access) throw new ConversationWriteDenied(id);
     const { ownerId, ctx, isShared } = access;
 
-    // ── New table write (Phase 4) ────────────────────────────────────────────
-    // Reads prefer this table once migrated, so it is the copy that carries the
-    // encryption.
-    //
     // SHARED threads APPEND rather than replace. replaceMessages is a full
     // DELETE + re-INSERT of the array the caller happens to be holding, and in
     // a shared thread that array can already be stale — if Alice posted while
@@ -504,38 +502,25 @@ async function updateDirectConversation(id, messages, userId, meta = null, optio
     const writeMessages = isShared
         ? () => appendNewMessages(id, 'direct', messages, ctx, writerOf(userId, ownerId))
         : () => convMessages.replaceMessages(id, 'direct', messages, ctx);
-    await writeMessages().catch(err =>
-        log.error('[DirectConversations] conversation_messages write error:', err.message)
-    );
+    await writeMessages().catch((err) => {
+        log.error('[DirectConversations] conversation_messages write error:', err.message);
+        throw err;
+    });
 
-    // ── Legacy blob ───────────────────────────────────────────────────────────
-    // The blob was a rollback path for the Phase-4 migration and was written
-    // with a bare JSON.stringify — a COMPLETE PLAINTEXT COPY of the whole
-    // conversation, on every tier, sitting beside the encrypted table. Whatever
-    // conversation_messages protects, this column handed straight back.
-    //
-    // Once `messages_migrated` is true the blob is never read (see
-    // _readDirectMessages), so it is pure leak. Stop writing it; blankMessageBlobs()
-    // clears what is already there.
     // Every predicate below keys on the OWNER. Passing the caller's id worked
     // only while the two were always the same person.
-    const migrated = await _isMigrated(id, ownerId);
-    const blobSql = migrated ? null : JSON.stringify(messages);
+    const readsRows = await _isMigrated(id, ownerId);
+    await switchIfRowsMirror({ conversationId: id, type: 'direct', messages, ctx, readsRows });
 
     let rowCount;
     if (meta && Object.keys(meta).length > 0) {
         const existing = await getOne('SELECT meta_json FROM direct_conversations WHERE id = $1 AND user_id = $2', [id, ownerId]);
         const merged = { ..._parseDirectMeta(existing?.meta_json, id, ctx), ...meta };
         const storedMeta = _serialiseDirectMeta(merged, id, ctx);
-        ({ rowCount } = migrated
-            ? await run('UPDATE direct_conversations SET meta_json = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3',
-                [storedMeta, id, ownerId])
-            : await run('UPDATE direct_conversations SET messages_json = $1, meta_json = $2, updated_at = NOW() WHERE id = $3 AND user_id = $4',
-                [blobSql, storedMeta, id, ownerId]));
+        ({ rowCount } = await run('UPDATE direct_conversations SET meta_json = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3',
+            [storedMeta, id, ownerId]));
     } else {
-        ({ rowCount } = migrated
-            ? await run('UPDATE direct_conversations SET updated_at = NOW() WHERE id = $1 AND user_id = $2', [id, ownerId])
-            : await run('UPDATE direct_conversations SET messages_json = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3', [blobSql, id, ownerId]));
+        ({ rowCount } = await run('UPDATE direct_conversations SET updated_at = NOW() WHERE id = $1 AND user_id = $2', [id, ownerId]));
     }
 
     // Reaching zero rows here means the conversation vanished between the
@@ -549,8 +534,8 @@ async function updateDirectConversation(id, messages, userId, meta = null, optio
  * Has this conversation been migrated to conversation_messages?
  *
  * Read straight from the parent row rather than trusting a caller-supplied
- * flag: this decides whether the plaintext blob gets written, and defaulting
- * the wrong way would silently reinstate the leak.
+ * flag: a conversation that still reads from its legacy copy is checked for
+ * rows that mirror it (./mirroredRows.mts switchIfRowsMirror).
  */
 async function _isMigrated(id, userId) {
     const row = await getOne('SELECT messages_migrated FROM direct_conversations WHERE id = $1 AND user_id = $2', [id, userId]);
@@ -738,7 +723,7 @@ module.exports = {
     // Shared-thread plumbing, reused by agentConversations.js and asserted on
     // by the chat routes (they map the code onto an SSE error frame).
     ConversationWriteDenied,
-    _resolveWriteContext,
+    _resolveWriteContext, _rowCrypto, // ./legacyBlobCleanup.mts opens the rows with the same rule
     // sharedConversations re-keys meta_json when crypto_scope flips, and must
     // bind the SAME AAD this table uses. Exported rather than copied — a second
     // copy of the prefix would open the replay hole _directMetaAad exists to close.
