@@ -157,6 +157,36 @@ test('loops and depth are refused', () => {
     assert.match(firstError(create('s', chain)).message, /levels deep/);
 });
 
+test('a tree that would draw too many components is refused: shared children and nested templates multiply', () => {
+    // A doubling chain: 25 components, 2^24 nodes once drawn.
+    const doubling = [];
+    for (let i = 0; i < A2UI_LIMITS.depth - 1; i++) doubling.push({ id: i === 0 ? 'root' : `c${i}`, component: 'Column', children: [`c${i + 1}`, `c${i + 1}`] });
+    doubling.push(text(`c${A2UI_LIMITS.depth - 1}`));
+    assert.match(firstError(create('s', doubling)).message, /would draw more than \d+ components/);
+    // Templates inside templates on one absolute list: 4 components, 500^3 nodes.
+    const xs = Array.from({ length: A2UI_LIMITS.templateItems }, () => 0);
+    const nested = [
+        { id: 'root', component: 'Column', children: { componentId: 'a', path: '/xs' } },
+        { id: 'a', component: 'Column', children: { componentId: 'b', path: '/xs' } },
+        { id: 'b', component: 'Column', children: { componentId: 't', path: '/xs' } },
+        text('t'),
+    ];
+    assert.match(firstError(create('s', nested, { dataModel: { xs } })).message, /would draw more than \d+ components/);
+    // The same tree is fine while the list is short, and refused once a data model update makes it long.
+    const short = create('s', nested, { dataModel: { xs: [0, 0, 0] } });
+    assert.deepEqual(errorsOf([short]), []);
+    const state = applyA2uiMessages(emptyA2uiState(), [short]);
+    const grow = { version: '1.0', updateDataModel: { surfaceId: 's', path: '/xs', value: xs } };
+    assert.match(firstError([grow], { state }).message, /would draw more than \d+ components/);
+    // A long list of small rows stays allowed.
+    const rows = [
+        { id: 'root', component: 'Column', children: { componentId: 'row', path: '/items' } },
+        { id: 'row', component: 'Row', children: ['name', 'qty'] },
+        text('name'), text('qty'),
+    ];
+    assert.deepEqual(errorsOf([create('s', rows, { dataModel: { items: xs } })]), []);
+});
+
 test('unknown components and properties, required properties, enums and kinds', () => {
     assert.match(firstError(surfaceWith({ id: 't', component: 'Table' })).message, /Unknown component "Table"/);
     assert.match(firstError(surfaceWith({ id: 't', component: 'Surface' })).message, /reserved/);

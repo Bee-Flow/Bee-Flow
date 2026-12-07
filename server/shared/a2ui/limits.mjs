@@ -33,6 +33,7 @@ export const A2UI_V09_MIME_TYPE = 'application/json+a2ui';
  * idLength              characters of a surface id, a component id or an action name
  * options               ChoicePicker options, Tabs tabs, and/or values
  * templateItems         items a template draws (the renderer stops after these)
+ * renderedNodes         components one surface draws once shared children and templates are expanded
  * regexLength           code points of a regex pattern
  * jsonDepth             nesting of objects and arrays inside one value
  * callBytes             characters of a call given as JSON text
@@ -45,7 +46,7 @@ export const A2UI_V09_MIME_TYPE = 'application/json+a2ui';
  * mcpAppBytes           UTF-8 bytes of an McpApp's html, toolInput and toolResult together
  * expressChars          characters of one Express text
  * @type {Readonly<{ messagesPerCall: number, componentsPerSurface: number, surfacesPerConversation: number, depth: number, stringLength: number,
- *   dataModelBytes: number, actionBytes: number, idLength: number, options: number, templateItems: number, regexLength: number, jsonDepth: number,
+ *   dataModelBytes: number, actionBytes: number, idLength: number, options: number, templateItems: number, renderedNodes: number, regexLength: number, jsonDepth: number,
  *   callBytes: number, items: number, tableColumns: number, tableRows: number, chartSeries: number, chartPoints: number, htmlBytes: number,
  *   mcpAppBytes: number, expressChars: number }>}
  */
@@ -60,6 +61,7 @@ export const A2UI_LIMITS = Object.freeze({
     idLength: 64,
     options: 100,
     templateItems: 500,
+    renderedNodes: 5000,
     regexLength: 256,
     jsonDepth: 32,
     callBytes: 400000,

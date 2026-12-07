@@ -1,13 +1,15 @@
 // @typecheck strict
 /**
  * A2UI validation of components: one component against its catalogue entry, and a surface's whole component tree
- * once the call is applied (a `root`, every reference resolving, no loops, not too deep, not too many).
+ * once the call is applied (a `root`, every reference resolving, no loops, not too deep, not too many, and not
+ * drawing too many once shared children and templates are expanded).
  */
 
 import { BASIC_COMPONENTS } from './catalog.mjs';
 import { BEEFLOW_COMPONENTS, HTML_COMPONENT_NAMES } from './catalogBeeflow.mjs';
 import { A2UI_LIMITS, BASIC_CATALOG_ID, BEEFLOW_CATALOG_ID } from './limits.mjs';
 import { hasOwn, isA2uiIdentifier, isPlainObject } from './util.mjs';
+import { getPointer, resolvePath } from './pointer.mjs';
 import { checkDynamic, checkLiteralNumber, child, isBindingPath, onlyKeys, typeName } from './validateValues.mjs';
 import { checkAccessibility, checkAction, checkCheckRules, checkIcon, checkMetadata, checkSpecialString } from './validateProps.mjs';
 import { BEEFLOW_PROP_CHECKS, checkHtmlComponent } from './validateBeeflow.mjs';
@@ -300,5 +302,49 @@ function checkLoopsAndDepth(surface, source, c) {
     const depth = height.get('root') ?? 0;
     if (depth > A2UI_LIMITS.depth) {
         c.fail(source.path, `Surface "${surface.surfaceId}" is ${depth} levels deep; at most ${A2UI_LIMITS.depth} are allowed.`);
+        return;
     }
+    if (countA2uiNodes(surface.components, surface.dataModel, A2UI_LIMITS.renderedNodes) > A2UI_LIMITS.renderedNodes) {
+        c.fail(source.path, `Surface "${surface.surfaceId}" would draw more than ${A2UI_LIMITS.renderedNodes} components: a child listed several times, or a template inside a template, multiplies them. Share fewer children, and give a template inside a template a relative path.`);
+    }
+}
+
+/**
+ * How many components a surface draws from `root`, walked the way the chat draws it: every listed child, every
+ * template item (at most A2UI_LIMITS.templateItems per template, in the scope of its item), a node that would
+ * contain itself or lies deeper than A2UI_LIMITS.depth stops there. A component listed twice is counted twice.
+ * Stops counting once past `cap`, so the walk costs at most about `cap` steps whatever the tree.
+ * @param {Record<string, A2uiComponent>} components
+ * @param {unknown} model  the surface's data model
+ * @param {number} cap
+ * @returns {number}  the count, or a number above `cap`
+ */
+export function countA2uiNodes(components, model, cap) {
+    let count = 0;
+    /** @param {string} id @param {string} scope @param {string[]} trail */
+    const walk = (id, scope, trail) => {
+        if (count > cap || trail.includes(id) || trail.length >= A2UI_LIMITS.depth || !hasOwn(components, id)) return;
+        const comp = components[id];
+        const spec = hasOwn(BEEFLOW_COMPONENTS, comp.component) ? BEEFLOW_COMPONENTS[comp.component] : null;
+        if (!spec) return;
+        count += 1;
+        const below = [...trail, id];
+        for (const [prop, propSpec] of Object.entries(spec.props)) {
+            const value = hasOwn(comp, prop) ? comp[prop] : undefined;
+            if (propSpec.kind === 'componentId' && typeof value === 'string') walk(value, scope, below);
+            if (propSpec.kind === 'tabs' && Array.isArray(value)) value.forEach((tab) => isPlainObject(tab) && typeof tab.child === 'string' && walk(tab.child, scope, below));
+            if (propSpec.kind !== 'childList') continue;
+            if (Array.isArray(value)) {
+                for (const childId of value) if (typeof childId === 'string') walk(childId, scope, below);
+            } else if (isPlainObject(value) && typeof value.componentId === 'string' && typeof value.path === 'string') {
+                const list = resolvePath(value.path, scope);
+                const items = getPointer(model, list);
+                const n = Array.isArray(items) ? Math.min(items.length, A2UI_LIMITS.templateItems) : 0;
+                for (let i = 0; i < n && count <= cap; i++) walk(value.componentId, `${list}/${i}`, below);
+            }
+            if (count > cap) return;
+        }
+    };
+    walk('root', '', []);
+    return count;
 }

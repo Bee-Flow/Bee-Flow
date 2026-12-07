@@ -21,6 +21,7 @@
  *            evaluateAs             a property's value read as its catalogue kind (boolean coerced, text, number)
  *            runActionFunction      a Button's action.functionCall (openUrl) as a user gesture
  *            isAllowedA2uiMediaUrl  whether an Image/Video/AudioPlayer URL may load (https:// or /api/ paths)
+ *            countA2uiNodes         how many components a surface draws (a stored surface over the limit is not drawn)
  *
  * Files: limits (constants), catalog (the basic catalogue as data and the AI's reference), validate +
  * validateComponents + validateProps + validateValues (the checks), upgrade (v0.9 -> v1.0), state (reducer),
@@ -50,7 +51,7 @@ export { checkA2uiRegex } from './regex.mjs';
 export { sanitizeA2uiAction, a2uiActionModelText } from './action.mjs';
 export { a2uiFromMcpResult } from './mcp.mjs';
 export { isAllowedA2uiMediaUrl, isA2uiIdentifier, isSurfaceId } from './util.mjs';
-export { referencesOf as a2uiComponentReferences } from './validateComponents.mjs';
+export { referencesOf as a2uiComponentReferences, countA2uiNodes } from './validateComponents.mjs';
 
 /**
  * One envelope the agent sends (agent_to_renderer.json): `version` and exactly one of the four surface messages.
