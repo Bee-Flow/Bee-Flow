@@ -134,7 +134,16 @@ async function resolveNextcloud(deps: DriveDeps, viewer: Viewer, vp: ViewerPolic
     return { kind, location, target: { path: full, fileId: ref.fileId ?? null }, folderName: last || '', ncInstanceId };
 }
 
-async function resolveOneDrive(deps: DriveDeps, viewer: Viewer, body: ConnectBody, location: DriveLocation | null): Promise<Resolved> {
+/** The visible shared location an own OneDrive folder is (or lies inside), if any. */
+async function oneDriveLocationOf(api: Parameters<typeof oneDriveInside>[0], viewer: Viewer, vp: ViewerPolicy, driveId: string, itemId: string): Promise<DriveLocation | null> {
+    for (const l of vp.locations) {
+        if (String(l.target.driveId) !== driveId) continue;
+        if (await onDrive(viewer, 'onedrive', () => oneDriveInside(api, viewer, driveId, String(l.target.itemId), itemId))) return l;
+    }
+    return null;
+}
+
+async function resolveOneDrive(deps: DriveDeps, viewer: Viewer, vp: ViewerPolicy, body: ConnectBody, location: DriveLocation | null): Promise<Resolved> {
     if (location) {
         const driveId = String(location.target.driveId);
         const rootId = String(location.target.itemId);
@@ -153,7 +162,9 @@ async function resolveOneDrive(deps: DriveDeps, viewer: Viewer, body: ConnectBod
     const ref = (await onDrive(viewer, 'onedrive', () => api.probe({ fileId: itemId, driveId }))).file;
     if (!ref || !ref.isFolder || !ref.fileId) throw new HttpError(400, 'drive_not_a_folder', 'That is a file, not a folder.');
     const realDrive = String(ref.driveId || driveId);
-    return { kind: 'own', location: null, target: { driveId: realDrive, itemId: ref.fileId }, folderName: String(ref.name || ''), ncInstanceId: null };
+    // An own folder inside a visible shared location IS that location: it follows the location's rules.
+    const inside = await oneDriveLocationOf(api, viewer, vp, realDrive, ref.fileId);
+    return { kind: inside ? 'location' : 'own', location: inside, target: { driveId: realDrive, itemId: ref.fileId }, folderName: String(ref.name || ''), ncInstanceId: null };
 }
 
 function labelFor(body: ConnectBody, resolved: Resolved): string {
@@ -184,7 +195,7 @@ export async function connect(deps: DriveDeps, viewer: Viewer, body: ConnectBody
     const chosen = chooseLocation(vp, body);
     const resolved = body.provider === 'nextcloud'
         ? await resolveNextcloud(deps, viewer, vp, body, chosen)
-        : await resolveOneDrive(deps, viewer, body, chosen);
+        : await resolveOneDrive(deps, viewer, vp, body, chosen);
     const max = resolved.location ? resolved.location.access : vp.pp.ownAccess;
     const existing = await alreadyConnected(deps, viewer, body.provider, resolved.target);
     if (existing) return { connection: presentConnection(existing, vp.pp, vp.groups), alreadyConnected: true };
