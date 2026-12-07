@@ -7,13 +7,13 @@
  *   - Writes: the rows; a write switches the conversation to them and empties the copy.
  *   - Old conversations are switched or lazily migrated on first read.
  *
- * The copy is only still written for a conversation whose rows say something else (./mirroredRows.mts).
+ * The copy is never written (./mirroredRows.mts switchIfRowsMirror).
  */
 
 const { randomUUID } = require('crypto');
 const { run, getOne, getAll, withTransaction } = require('../../db');
 const { initDB } = require('./initSchema');
-const { encryptMessages, decryptMessages } = require('./messageEncryption');
+const { decryptMessages } = require('./messageEncryption');
 const { resolveCrypto, conversationKey } = require('./messageCrypto');
 const { encryptField, decryptField, isEnvelope } = require('../lib/fieldEnvelope');
 const { sealTitle, openTitle, openTitles } = require('./conversationTitle');
@@ -21,7 +21,7 @@ const convMessages = require('./conversationMessages');
 const log = require('../../telemetry/log');
 const { searchConversationRows, byUpdatedDesc, AGENT_SEARCH } = require('../lib/conversationSearch');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
-const { readRowsIfMirrored, writesLegacyCopy } = require('./mirroredRows.mts');
+const { readRowsIfMirrored, switchIfRowsMirror } = require('./mirroredRows.mts');
 const { deleteConversationsWhere } = require('./agentConversationsDelete.mts');
 // A Cowork run's conversation (origin 'cowork') is no chat: every chat read below filters on origin IS NULL.
 const { createNewConversation, getConversationOrigin } = require('./conversationOrigin.mts');
@@ -278,18 +278,13 @@ async function getOrCreateConversation(agentId, userId, encryptionKey = /** @typ
 }
 
 /**
- * Write the whole conversation to conversation_messages; the legacy messages_json copy
- * only as ./mirroredRows.mts writesLegacyCopy says.
+ * Write the whole conversation to conversation_messages. The legacy messages_json copy is never written: a
+ * conversation still on it is switched to its rows when they mirror the messages (./mirroredRows.mts
+ * switchIfRowsMirror). A row write that fails throws, so the caller does not report a turn as saved.
  */
 async function updateConversation(conversationId, messages, encryptionKey = /** @type {string | null | undefined} */ (null), userId = /** @type {string | null | undefined} */ (null)) {
     await initDB();
 
-    // ── New table write (Phase 4) ────────────────────────────────────────────
-    // This table is what reads actually prefer once a conversation is migrated,
-    // so it is the one that has to carry the encryption. It must take the
-    // key: without one, enabling encryption would encrypt only the legacy
-    // backup blob while every message stayed readable here.
-    //
     // The key and the owner come from the ROW, not from whoever is asking. In a
     // shared thread the requester is routinely NOT the owner, and using their
     // key would re-encrypt the whole conversation under a key the owner does
@@ -303,30 +298,14 @@ async function updateConversation(conversationId, messages, encryptionKey = /** 
     const writeMessages = isShared
         ? () => appendNewMessages(conversationId, 'agent', messages, ctx, writerOf(userId, access.ownerId))
         : () => convMessages.replaceMessages(conversationId, 'agent', messages, ctx);
-    const rowsStored = await writeMessages().then(() => true, (err) => {
+    await writeMessages().catch((err) => {
         log.error('[AgentConversations] conversation_messages write error:', err.message);
-        return false;
+        throw err;
     });
 
-    // ── Legacy blob ───────────────────────────────────────────────────────────
-    // Rollback path for the Phase-4 migration, and a leak once encryption is on:
-    // encryptMessages() passes the value straight through when the key is null,
-    // so every escrow-only writer (automations, compaction — they hold no session
-    // DEK) laid down a full PLAINTEXT copy of the conversation next to the
-    // encrypted table.
-    //
-    // Once `messages_migrated` is true the blob is never read (see _readMessages),
-    // so skip it entirely rather than trying to encrypt a copy nobody consults; nor is it written in place of
-    // rows that were not stored, or beside rows that mirror it (./mirroredRows.mts writesLegacyCopy).
     const migratedRow = await getOne('SELECT messages_migrated FROM agent_conversations WHERE id = $1', [conversationId]);
-    const readsRows = !!migratedRow?.messages_migrated;
-    if (!await writesLegacyCopy({ conversationId, type: 'agent', messages, ctx, rowsStored, readsRows })) {
-        await run('UPDATE agent_conversations SET updated_at = NOW() WHERE id = $1', [conversationId]);
-        return;
-    }
-    const messagesJson = JSON.stringify(messages);
-    const storedData = encryptMessages(messagesJson, encryptionKey, conversationId, userId);
-    await run('UPDATE agent_conversations SET messages_json = $1, updated_at = NOW() WHERE id = $2', [storedData, conversationId]);
+    await switchIfRowsMirror({ conversationId, type: 'agent', messages, ctx, readsRows: !!migratedRow?.messages_migrated });
+    await run('UPDATE agent_conversations SET updated_at = NOW() WHERE id = $1', [conversationId]);
 }
 
 async function clearConversation(agentId, userId) {

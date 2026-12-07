@@ -71,30 +71,27 @@ export async function readRowsIfMirrored<M extends ComparableMessage>(
     return switched ? rows : null;
 }
 
-/** A full write of a conversation, after its rows were written: see writesLegacyCopy. */
+/** A full write of a conversation, after its rows were stored: see switchIfRowsMirror. */
 export interface WrittenConversation {
     conversationId: string;
     type: 'agent' | 'direct';
     /** The caller's whole conversation, as it was handed to the row write. */
     messages: readonly ComparableMessage[];
     ctx: unknown;
-    /** Did the row write succeed? */
-    rowsStored: boolean;
     /** Does the conversation read from its rows (messages_migrated)? */
     readsRows: boolean;
 }
 
 /**
- * Does a full write (./directConversations.js updateDirectConversation, ./agentConversations.js updateConversation)
- * still put its messages into the legacy messages_json copy? Only for a conversation that still reads from that copy
- * and whose rows were written but say something else (the copy is then what a reader sees). Rows that mirror the
- * messages (a write to a shared thread that had nothing new to append) switch it to them instead. A write whose rows
- * were not stored leaves the copy as it was: the messages never go into a readable copy in their place.
+ * After a full write (./directConversations.js updateDirectConversation, ./agentConversations.js updateConversation)
+ * stored its rows: a conversation that still reads from its legacy messages_json copy is switched to its rows when
+ * they mirror the messages (a write to a shared thread that had nothing new to append). The messages never go into
+ * that copy: a shared thread whose rows say something else keeps its copy as it was, and the stored rows stay the
+ * thread's source of truth (./sharedThreadWrite.mts).
  */
-export async function writesLegacyCopy(w: WrittenConversation): Promise<boolean> {
-    if (w.readsRows || !w.rowsStored) return false;
+export async function switchIfRowsMirror(w: WrittenConversation): Promise<void> {
+    if (w.readsRows) return;
     const { fallback } = nodeRequire('../../utils/bestEffort') as { fallback: <V>(label: string, err: unknown, value: V) => V };
-    const switched = await readRowsIfMirrored(w.conversationId, w.type, w.messages, w.ctx)
-        .catch((e: unknown) => fallback<unknown[] | null>('stores/agent/mirroredRows:writesLegacyCopy', e, null));
-    return !switched;
+    await readRowsIfMirrored(w.conversationId, w.type, w.messages, w.ctx)
+        .catch((e: unknown) => fallback<unknown[] | null>('stores/agent/mirroredRows:switchIfRowsMirror', e, null));
 }

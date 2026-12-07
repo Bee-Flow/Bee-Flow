@@ -236,12 +236,12 @@ test('a migrated conversation no longer writes the plaintext blob', async () => 
     assert.ok(!String(blob).includes('severance'));
 });
 
-test('an UNMIGRATED conversation still writes the blob (rollback safety intact)', async () => {
+test('an UNMIGRATED conversation does not get its messages written into the blob either', async () => {
     seed('c1', 'u1', { migrated: false });
     ctx = PLAIN;
     await store.updateDirectConversation('c1', MESSAGES, 'u1');
-    assert.ok(convs.get('c1').messages_json.includes('severance'),
-        'rows the new table does not cover yet must keep their copy');
+    assert.ok(!String(convs.get('c1').messages_json).includes('severance'),
+        'the messages go into the rows only, never into the legacy copy');
 });
 
 test('the blob is not written even when meta is being merged', async () => {
