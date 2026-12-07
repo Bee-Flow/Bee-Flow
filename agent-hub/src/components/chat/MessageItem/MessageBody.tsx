@@ -14,6 +14,8 @@ import { GeneratedFiles } from './GeneratedFiles';
 import HowIGotThisAnswer from './HowIGotThisAnswer';
 import ImagesUsedRow from './ImagesUsedRow';
 import { splitImagesUsedInFiles } from './imagesUsedInFiles';
+import { withoutImagesInCards } from './imagesInCards';
+import { a2uiConversationOf, pictureUrlsTouchedBy } from '../a2ui/conversation';
 import BasedOnLine from '../sources/BasedOnLine';
 import { AnswerChips, ChatActivity, ToolConfirmCard } from './jsChildren';
 import type { ToolDecisionHandler } from './ToolConfirmCard';
@@ -140,7 +142,10 @@ export function AssistantAttachments({ msg }: { msg: ChatMessage }) {
  */
 export function GeneratedMediaBlock({ msg, allMessages, setLightboxImage }: { msg: ChatMessage; allMessages?: ChatMessage[]; setLightboxImage: (img: unknown) => void }) {
     const hasAudio = !!(msg.audioFiles && msg.audioFiles.length > 0);
-    const { shown, used } = hasAudio ? { shown: [], used: [] } : splitImagesUsedInFiles(msg);
+    const split = hasAudio ? { shown: [], used: [] } : splitImagesUsedInFiles(msg);
+    const used = split.used;
+    // An image this answer put in an A2UI card shows in the card, not a second time here.
+    const shown = withoutImagesInCards(split.shown, pictureUrlsTouchedBy(a2uiConversationOf(allMessages?.length ? allMessages : [msg]), msg.id));
     const files = msg.files && msg.files.length > 0 ? <GeneratedFiles msg={msg} allMessages={allMessages} /> : null;
     const filesFirst = used.length > 0;
     return (
