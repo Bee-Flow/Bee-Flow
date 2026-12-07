@@ -20,7 +20,8 @@
  * hold the value). Series colours are the editor's palette (or the chart's own
  * `colors`), number formats become c:numFmt format codes.
  *
- * Pure, no I/O. Called by xlsxWorkbook.buildXlsxWorkbook.
+ * Pure, no I/O. Called by xlsxWorkbook.buildXlsxWorkbook; chartSpaceXml, the chart part
+ * from series already resolved, also by office_edit's add_chart (../ooxml/xlsx/chart.mts).
  */
 
 'use strict';
@@ -197,6 +198,17 @@ function chartXml(chart, sheet, values) {
     const data = resolveChart(chart, sheet, values);
     if (!data || !data.series.length) return null;
     if (chart.type === 'scatter' && !data.catRef) return null;
+    return chartSpaceXml(chart, data);
+}
+
+/**
+ * One chart's XML (c:chartSpace) from what it reads, already resolved: the series with their
+ * references and cached values, and the labels (scatter: the x values) with theirs. The office_edit
+ * operation add_chart (ooxml/xlsx/chart.mts) resolves a workbook's own cells this way.
+ * @param {import('../sheetChartFields').ChartFields} chart  { type, title?, format?, colors?, showValues?, colorByCategory? }
+ * @param {ResolvedChart} data
+ */
+function chartSpaceXml(chart, data) {
     const sers = data.series.map((s, i) => serXml(chart, data, s, i)).join('');
     const title = chart.title
         ? `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${xmlEscape(chart.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`
@@ -260,7 +272,7 @@ function chartPartsFor(sheets) {
     return { files, sheetRels, contentTypes };
 }
 
-module.exports = { chartPartsFor, chartXml };
+module.exports = { chartPartsFor, chartXml, chartSpaceXml };
 
 /** @typedef {import('../sheetChartFields').ChartFields} SheetChart */
 

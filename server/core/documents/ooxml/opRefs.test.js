@@ -72,6 +72,8 @@ const CASES = [
     ['xlsx', ['Q3!B1:C7'], ([r]) => ({ op: 'autofit_columns', columns: r })],
     ['xlsx', ['Q3!A1:D1'], ([r]) => ({ op: 'set_row_height', rows: r, height: 30 })],
     ['xlsx', ['Q3!B2'], ([r]) => ({ op: 'set_cells', cells: { [r]: 'Nieuwe klant' } })],
+    ['xlsx', ['Q3!B1:D7'], ([r]) => ({ op: 'add_chart', type: 'column', dataRange: r })],
+    ['xlsx', ['Q3!B1:D7'], ([r]) => ({ op: 'add_chart', type: 'column', sheet: r })],
 ];
 
 for (const [family, asked, make] of CASES) {

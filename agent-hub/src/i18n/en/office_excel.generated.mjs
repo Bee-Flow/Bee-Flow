@@ -14,4 +14,6 @@ export default {
     "office_excel.step_sheets_doing": "Updating the sheets of {name}",
     "office_excel.step_highlight_done": "Highlighted values in {name}",
     "office_excel.step_highlight_doing": "Highlighting values in {name}",
+    "office_excel.step_chart_done": "Added a chart to {name}",
+    "office_excel.step_chart_doing": "Adding a chart to {name}",
 };

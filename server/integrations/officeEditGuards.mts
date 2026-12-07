@@ -54,7 +54,7 @@ const UNKNOWN_REACH: ReadonlySet<string> = new Set(['replace_text']);
 /** Excel operations that take a `sheet`. */
 const SHEET_OPS: ReadonlySet<string> = new Set([
     'set_cells', 'format_range', 'set_column_width', 'set_row_height', 'autofit_columns', 'freeze_panes',
-    'add_conditional_format', 'insert_picture', 'append_rows', 'append_column', 'insert_rows', 'delete_rows',
+    'add_conditional_format', 'insert_picture', 'add_chart', 'append_rows', 'append_column', 'insert_rows', 'delete_rows',
 ]);
 /** Selection items that are text quotes or dragged areas: no place an edit can be checked against. */
 const UNCHECKED_ROLES: ReadonlySet<string> = new Set(['quote', 'area']);
@@ -76,7 +76,7 @@ function selectedSheet(selection: TurnSelection): string | null {
 }
 
 const namesSheet = (op: Operation): boolean => op.sheet !== undefined
-    || [op.range, ...strings(op.refs)].some((r) => typeof r === 'string' && r.includes('!'));
+    || [op.range, op.dataRange, ...strings(op.refs)].some((r) => typeof r === 'string' && r.includes('!'));
 
 /** Excel operations without a sheet get the sheet of the selection in this workbook. */
 export function withSelectionSheet(ops: Operation[], file: ResolvedOfficeFile, selection: TurnSelection | null | undefined): Operation[] {
@@ -90,6 +90,8 @@ function excelOpRefs(op: Operation): string[] {
     const sheet = typeof op.sheet === 'string' && op.sheet ? quoteSheet(op.sheet) : null;
     const local = (ref: string) => (ref.includes('!') || !sheet ? ref : `${sheet}!${ref}`);
     const out = typeof op.range === 'string' ? [local(op.range)] : [];
+    // a new chart changes no cells: it reaches the cells it shows
+    if (op.op === 'add_chart' && typeof op.dataRange === 'string') out.push(local(op.dataRange));
     if (op.cells && typeof op.cells === 'object' && !Array.isArray(op.cells)) out.push(...Object.keys(op.cells).map(local));
     if (!out.length && !strings(op.refs).length && sheet) out.push(sheet);
     return out;

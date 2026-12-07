@@ -11,6 +11,7 @@
  *   set_table_style         { table | sheet, style, bandedRows?, ... }           ./tableStyle.mts
  *   add_conditional_format  { sheet, range, kind: dataBar | colorScale | cellIs } ./conditionalFormat.mts
  *   insert_picture          { sheet, anchor, image, width?, height? }             ./picture.mts
+ *   add_chart               { sheet, type, dataRange, title?, anchor?, seriesIn? } ./chart.mts
  *   append_rows             { sheet, rows: [[...] | { header: value }], table?, fillDown? }
  *   append_column           { sheet, header, values? | formula?, numberFormat?, table? }
  *   insert_rows             { sheet, before | after, count?, extendRanges? }       ./insertRows.mts
@@ -23,6 +24,7 @@
  * a real operation is answered with that operation's signature.
  */
 import { appendColumn } from './appendColumn.mts';
+import { addChart } from './chart.mts';
 import { appendRows } from './appendRows.mts';
 import { autofitColumns } from './autofit.mts';
 import { deleteRows } from './deleteRows.mts';
@@ -50,6 +52,7 @@ export const OPERATIONS: Readonly<Record<string, Operation>> = Object.freeze({
     set_table_style: setTableStyle,
     add_conditional_format: addConditionalFormat,
     insert_picture: insertPicture,
+    add_chart: addChart,
     append_rows: appendRows,
     append_column: appendColumn,
     insert_rows: insertRows,
@@ -58,14 +61,20 @@ export const OPERATIONS: Readonly<Record<string, Operation>> = Object.freeze({
     rename_sheet: renameSheet,
 });
 
+const CHANGE_CHART = 'Changing or removing a chart the workbook already holds is not supported yet; add_chart adds a new chart.';
+
 const NOT_YET: Readonly<Record<string, string>> = Object.freeze({
     insert_columns: 'Inserting columns in the middle of a sheet is not supported yet; a column can be added on the right with append_column.',
     delete_columns: 'Deleting columns is not supported yet.',
     delete_sheet: 'Deleting a sheet is not supported yet.',
     pivot: 'Changing pivot tables is not supported yet.',
     refresh_pivot: 'Changing pivot tables is not supported yet.',
-    chart: 'Changing charts or the data a chart shows is not supported yet.',
-    set_chart_data: 'Changing charts or the data a chart shows is not supported yet.',
+    set_chart_data: CHANGE_CHART,
+    edit_chart: CHANGE_CHART,
+    update_chart: CHANGE_CHART,
+    change_chart: CHANGE_CHART,
+    delete_chart: CHANGE_CHART,
+    remove_chart: CHANGE_CHART,
     merge_cells: 'Merging or unmerging cells is not supported yet.',
     unmerge_cells: 'Merging or unmerging cells is not supported yet.',
 });

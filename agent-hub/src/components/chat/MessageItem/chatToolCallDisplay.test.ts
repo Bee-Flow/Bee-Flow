@@ -258,6 +258,8 @@ describe('looking into and changing a file the person gave the chat', () => {
         expect(describeChatTool(entry('office_edit', { args: book(['add_conditional_format']) })).title).toBe('Highlighted values in Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['freeze_panes', 'autofit_columns', 'format_range']) })).title).toBe('Restyled Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['insert_picture']) })).title).toBe('Put a picture in Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { args: book(['add_chart', 'add_chart']) })).title).toBe('Added a chart to Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { status: 'running', args: book(['add_chart']) }), { streaming: true }).title).toBe('Adding a chart to Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['set_cells', 'format_range']) })).title).toBe('Changed Budget.xlsx');
     });
     it('names a change of the pages of a PDF', () => {

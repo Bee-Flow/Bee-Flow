@@ -8,7 +8,8 @@
  *   PowerPoint  slide "s3" / "s3/bg" → 3;  slides "s2-s4,s6/bg" → "2-4,6";  shape "s1/2" → shape "2" (and slide 1
  *               when the operation names no slide);  set_shape_text / set_notes with one ref in refs → slide + shape;
  *               the same inside a `target` object
- *   Excel       sheet "Data!B2:D9" → sheet "Data" (and range "B2:D9" for an operation on a range that names none);
+ *   Excel       sheet "Data!B2:D9" → sheet "Data" (and range "B2:D9" for an operation on a range that names none,
+ *               dataRange for add_chart);
  *               columns "Data!C:D" / "C2:C40" → "C:D";  rows "Data!3:5" / "A3:D5" → "3:5";  cells {"Data!B2": v} →
  *               {"B2": v} with sheet "Data";  the sheet comes from a ref only when the operation names none
  *
@@ -167,15 +168,21 @@ function cellKeys(out: Op, sheets: string[]): void {
     if (sheet) sheets.push(sheet);
 }
 
+/** The field an operation takes the range of a sheet ref in, with its text; null when it takes none or has one already. */
+function rangeFieldOf(out: Op, ref: SheetRef & { range: NonNullable<SheetRef['range']> }): [string, string | null] | null {
+    if (RANGE_OPS.has(out.op)) return out.range === undefined && out.refs === undefined ? ['range', rangeText(ref.range)] : null;
+    if (out.op === 'add_chart') return out.dataRange === undefined ? ['dataRange', rangeText(ref.range)] : null;
+    if (out.op === 'set_column_width' || out.op === 'autofit_columns') return out.columns === undefined ? ['columns', columnsText(ref)] : null;
+    return out.op === 'set_row_height' && out.rows === undefined ? ['rows', rowsText(ref)] : null;
+}
+
 /** A sheet argument that holds a ref ("Data!B2:D9"): the sheet, and the range in the field this operation takes for it. */
 function sheetField(out: Op): void {
     const ref = typeof out.sheet === 'string' && out.sheet.includes('!') ? parsed(out.sheet) : null;
     if (!ref?.sheet) return;
     out.sheet = ref.sheet;
-    if (!ref.range) return;
-    if (RANGE_OPS.has(out.op) && out.range === undefined && out.refs === undefined) out.range = rangeText(ref.range);
-    else if ((out.op === 'set_column_width' || out.op === 'autofit_columns') && out.columns === undefined) out.columns = columnsText(ref);
-    else if (out.op === 'set_row_height' && out.rows === undefined) out.rows = rowsText(ref);
+    const field = ref.range ? rangeFieldOf(out, { ...ref, range: ref.range }) : null;
+    if (field) out[field[0]] = field[1];
 }
 
 function excelOp(op: Op): Op {

@@ -10,7 +10,8 @@
  *       and the values it read back are compared with what the edit wrote and with every
  *       untouched cell of the original;
  *   (c) the formatting operations and pictures: LibreOffice loads them, keeps the frozen pane,
- *       the fonts, the conditional formats and the pictures, and recalculates the formulas.
+ *       the fonts, the conditional formats and the pictures, and recalculates the formulas;
+ *   (d) charts add_chart puts in: LibreOffice loads them and writes them back with their references.
  *
  * Run: cd server && OFFICE_TEST_SOFFICE=/path/to/soffice node --test core/documents/ooxml/xlsx/libreoffice.test.js
  */
@@ -109,6 +110,23 @@ test('LibreOffice loads every formatting operation and the picture; formulas rec
     assert.equal(calc.getCell('A1').font.name, 'Arial');
     assert.ok(calc.getImages().length >= 1 && wb.getWorksheet('Sales').getImages().length >= 1, 'both pictures survive');
     assert.ok(calc.conditionalFormattings.length >= 3, `conditional formats: ${calc.conditionalFormattings.length}`);
+});
+
+test('LibreOffice loads a chart add_chart put in, keeps it and its references, and the cells stay', { skip, timeout: 600_000 }, async () => {
+    const before = await fx.spreadsheetToolXlsx();
+    const operations = [
+        { op: 'add_chart', sheet: 'Hours', type: 'column', dataRange: 'A1:C4', title: 'Hours and rate' },
+        { op: 'add_chart', sheet: 'Chart', type: 'line', dataRange: 'Hours!A1:B4', anchor: 'A30' },
+    ];
+    const { after } = await editAndCheck(before, operations);
+    const out = throughLibreOffice(after);
+    assertUntouchedKept(values(throughLibreOffice(before)), values(out), []);
+    const JSZip = require('jszip');
+    const zip = await JSZip.loadAsync(out);
+    const charts = await Promise.all(Object.keys(zip.files).filter((n) => n.startsWith('xl/charts/chart')).map((n) => zip.file(n).async('string')));
+    assert.equal(charts.length, 3, 'the chart the build made and both new ones');
+    assert.ok(charts.some((xml) => xml.includes('Hours and rate') && xml.includes('$C$2:$C$4')), 'the column chart reads both series');
+    assert.ok(charts.some((xml) => xml.includes('<c:lineChart>')), 'the line chart');
 });
 
 for (const [name, edit] of Object.entries(EDITS)) {
