@@ -113,8 +113,8 @@ export const SHEET_CHAT_TOOL_NAMES: ReadonlySet<string> = new Set(SHEET_CHAT_TOO
 /** The tools that change cells (a replace only with confirm). */
 const WRITING = new Set(['sheet_replace', 'sheet_fill_formula', 'sheet_create_pivot']);
 
-/** One tab as a tool works on it: its cells, what they show, and how to evaluate over its workbook. */
-interface Loaded { doc: SheetDoc; picked: Picked; cells: Cells; shown: Shown; options: Record<string, unknown> }
+/** One tab as a tool works on it: its cells and what they show. */
+interface Loaded { doc: SheetDoc; picked: Picked; cells: Cells; shown: Shown }
 /** The modules a tool works through (the real ones, or a test's). */
 interface Io {
     sheetTools: SheetDocumentTools;
@@ -132,8 +132,15 @@ async function load(io: Io, args: ToolArgs, userId: string): Promise<Loaded | { 
     if ('error' in picked) return picked;
     const { cells } = await io.cells.readSheet(doc.userId, picked.tab.datatableId);
     const options = await io.sheetTools.workbookFor(doc, picked, cells, io.cells);
-    return { doc, picked, cells, shown: io.evaluate(cells, options), options };
+    return { doc, picked, cells, shown: io.evaluate(cells, options) };
 }
+
+/**
+ * The evaluation options for the tab as `cells` has it: the other tabs ITS formulas name, read again, and the tab
+ * itself as it now stands. The options load() used fit the stored cells only; a new formula may name a tab none of
+ * them did (that tab would be missing: #REF!), and the engine reads the active tab from the workbook, not from `cells`.
+ */
+const optionsFor = (io: Io, t: Loaded, cells: Cells) => io.sheetTools.workbookFor(t.doc, t.picked, cells, io.cells);
 
 const tabOf = (t: Loaded) => ({ id: t.picked.tab.id, name: t.picked.tab.name });
 
@@ -142,7 +149,7 @@ async function write(io: Io, t: Loaded, writes: Cells, what: string): Promise<Re
     const { saved, sheetEdit } = await io.sheetTools.writeTabCells(t.doc, t.picked.tab, writes, io.cells, t.cells);
     const after: Cells = { ...t.cells };
     for (const [k, v] of Object.entries(writes)) { if (v === '') delete after[k]; else after[k] = v; }
-    const shownAfter = io.evaluate(after, t.options);
+    const shownAfter = io.evaluate(after, await optionsFor(io, t, after));
     const names = Object.keys(writes);
     const sample = names.slice(0, 10).map((n) => `${n}=${String(shownAfter[n]?.display ?? '')}`).join(', ');
     const errors = newErrors(t.shown, shownAfter);
@@ -192,10 +199,13 @@ const HANDLERS: Record<string, Handler> = {
                 + `${page.nextOffset === null ? '' : ` Next page: offset ${page.nextOffset}.`} ${io.sheetTools.importCutNote(t.doc, t.picked.tab)}`.trimEnd(),
         };
     },
-    sheet_evaluate(io, t, args) {
+    async sheet_evaluate(io, t, args) {
         const list = Array.isArray(args.formulas) ? args.formulas : [];
         if (!list.length) return { error: 'Give formulas, e.g. ["=COUNTA(A2:A2000)"].' };
-        return { documentId: t.doc.id, tab: tabOf(t), results: evaluateFormulas(t.cells, list, io.evaluate, t.options) };
+        // The tabs these formulas name are read too, not only the ones the stored cells name.
+        const probe: Cells = { ...t.cells };
+        list.forEach((f, i) => { probe[`ZZ${i + 1}`] = String(f).startsWith('=') ? String(f) : `=${String(f)}`; });
+        return { documentId: t.doc.id, tab: tabOf(t), results: evaluateFormulas(t.cells, list, io.evaluate, await optionsFor(io, t, probe)) };
     },
     sheet_fill_formula(io, t, args) {
         const { fillRange } = nodeRequire('../core/documents/sheetAssist/sheetRefs') as { fillRange(range: unknown, formula: string): Cells | null };

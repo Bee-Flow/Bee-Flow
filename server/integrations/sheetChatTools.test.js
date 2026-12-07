@@ -146,6 +146,25 @@ test('fill_formula writes one formula down a range, reports results and new erro
     assert.deepStrictEqual(bad.newErrors, ['D2 #DIV/0!', 'D3 #DIV/0!']);
 });
 
+test('a new formula that names another tab is computed over that tab, on a tab that named none before', async () => {
+    const { call } = world();
+    const evaluated = await call('sheet_evaluate', { tab: 'Totals', formulas: ['=SUM(Leden!B2:B5)', '=COUNTIF(Leden!$A$2:$A$5,"sem")'] });
+    assert.deepStrictEqual(evaluated.results.map((r) => r.value), ['42', '2']);
+    const filled = await call('sheet_fill_formula', { tab: 'Totals', range: 'B2:B3', formula: '=SUM(Leden!$B$2:$B$5)' });
+    assert.deepStrictEqual(filled.newErrors, []);
+    assert.match(filled.message, /B2=42, B3=42/);
+    assert.doesNotMatch(filled.message, /NEW ERRORS/);
+});
+
+test('on a tab that already names another tab, a write is checked as it now stands', async () => {
+    const { call } = world();
+    await call('sheet_fill_formula', { tab: 'Totals', range: 'B2:B2', formula: '=SUM(Leden!B2:B5)' });
+    const next = await call('sheet_fill_formula', { tab: 'Totals', range: 'C2:C3', formula: '=B$2*2' });
+    assert.match(next.message, /C2=84, C3=84/);
+    const bad = await call('sheet_fill_formula', { tab: 'Totals', range: 'D2:D2', formula: '=1/0' });
+    assert.deepStrictEqual(bad.newErrors, ['D2 #DIV/0!']);
+});
+
 test('create_pivot writes a summary table at the target cell', async () => {
     const { call, tables } = world();
     const out = await call('sheet_create_pivot', { sourceRange: 'A1:B5', rowField: 'Voornaam', valuesField: 'Bedrag', aggregation: 'SUM', targetCell: 'D1' });

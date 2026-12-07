@@ -91,6 +91,9 @@ function buildDispatchOptions(ctx, tierOverrides) {
         onViewImage: ctx.onViewImage || null,
         // This turn's uploads and stored versions, for office_inspect / office_edit (integrations/officeFileTools.mts).
         ...(ctx.officeFiles ? { officeFiles: ctx.officeFiles } : {}),
+        // The documents this chat may use (core/documents/aiDocumentScope.js) and the person's organisation: the source
+        // of office_edit's PDF page operations and its letterhead (integrations/officePdfSources.mts).
+        ...(ctx.documentScope ? { documentScope: ctx.documentScope, userOrgId: ctx.userOrgId || null } : {}),
         // The turn's resolved Privacy Shield (null: none applies): view_file_pages covers what it would replace (core/documents/pagePictures/).
         orgShield: ctx.orgShield,
     };

@@ -71,6 +71,25 @@ test('the check compares the replaced page with the page it replaced, not with t
     assert.equal(out.file.check.counts.missing, 0, JSON.stringify(out.file.check));
 });
 
+test('in direct chat the dispatch options carry the chat\'s document scope and organisation to the page source', async () => {
+    const { buildDispatchOptions } = require('../usecases/ai/directChat/toolExecPayloads');
+    const { kit, turn, renders } = await setUp();
+    const orgs = /** @type {unknown[]} */ ([]);
+    const render = kit.deps.pdfSources.render;
+    kit.deps.pdfSources.render = async (doc, orgId, size) => { orgs.push(orgId); return render(doc, orgId, size); };
+    const directCtx = /** @type {any} */ ({
+        userId: turn.userId, userOrgId: 'org-1', n8nOrgId: 'org-n8n', convId: 'conv-1', req: { session: {} }, incognito: false,
+        chatFiles: turn.chatFiles, officeFiles: turn.officeFiles, documentScope: turn.documentScope,
+        getActivatedSessionSkillIds: () => [], getCompletedSessionSkillIds: () => [], getRoundsInCurrentStep: () => 0,
+    });
+    const dispatched = Object.assign(buildDispatchOptions(directCtx, null), { cards: [] });
+    const out = /** @type {any} */ (await kit.edit(/** @type {any} */ (dispatched), { file: { name: 'report.pdf' }, operations: [{ op: 'replace_pages', pages: [2], source: { documentId: 'd1' } }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(out.file.officeOf.version, 2);
+    assert.equal(renders.length, 1);
+    assert.deepEqual(orgs, ['org-1'], 'the letterhead of the person\'s organisation');
+});
+
 test('a document the chat may not use is refused, naming the operation, and nothing is stored', async () => {
     const { kit, turn, renders } = await setUp({ scope: [] });
     const before = kit.files.size;
