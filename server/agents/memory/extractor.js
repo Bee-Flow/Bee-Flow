@@ -6,7 +6,7 @@
 
 const memoryStore = require('../../stores/memoryStore');
 const { writeMemory } = require('../../core/memory/memoryWriter');
-const { isTaskLike, isQuestion } = require('../../core/memory/contentRules');
+const { isTaskLike, isQuestion, strictJunkReason } = require('../../core/memory/contentRules');
 const agentStore = require('../../stores/agentStore');
 const { resolveMemoryExtractionModel, EXTRACTION_CHAT_OPTIONS, EXTRACTION_MAX_CHARS } = require('../../core/memory/extractionModel');
 const { isAnonymousUserId } = require('../../utils/anonymousUser');
@@ -316,6 +316,11 @@ function parseMemoryResponse(content) {
             // Confidence threshold - only keep high confidence
             if ((m.confidence || 0) < 0.8) return false;
 
+            // An instruction is imperative ("Write shorter answers"), so the
+            // task-verb and question rules would drop the very rows the prompt
+            // asks for. It gets the strict rule the consolidation job uses.
+            if (m.type === 'instruction') return !strictJunkReason(m.content);
+
             // Filter out task-like content (secondary filter in case LLM misses)
             if (isTaskLike(m.content)) {
                 log.info('[MemoryExtractor] Filtered task-like content');
@@ -350,5 +355,6 @@ function parseMemoryResponse(content) {
 
 module.exports = {
     extractFromConversation,
+    parseMemoryResponse,
     MEMORY_TYPES,
 };
