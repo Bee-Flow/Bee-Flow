@@ -175,6 +175,10 @@ async function createSsoUser({ provider, user, localId, placement }) {
             azureUserId: user.azureUserId || null,
             azureTenantId: user.azureTenantId || null,
             organizationId: placement.organizationId,
+            // The provider made this account: the work-account password rules
+            // follow from these two (auth/secondFactorDuty.mts isSsoAccount).
+            provider,
+            autoProvisioned: true,
         }, { strict: true });
 
         if (r.created) {

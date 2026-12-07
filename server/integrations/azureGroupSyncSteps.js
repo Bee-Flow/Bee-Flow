@@ -173,7 +173,9 @@ async function provisionUser({ userStore, membershipStore }, run, { member, emai
     const result = await userStore.createUserWithSeatCheck({ id, username: email || id,
         displayName: member.displayName || id, firstName: member.givenName || '', lastName: member.surname || '', email,
         organizationId: orgId, azureTenantId: tenantId, azureUserId: member.id, role: 'user',
-        groups: [], orgRole: '', status: settings.autoActivateUsers ? 'active' : 'pending', passwordHash: '' }, { strict: false });
+        groups: [], orgRole: '', status: settings.autoActivateUsers ? 'active' : 'pending', passwordHash: '',
+        // The directory made this account (auth/secondFactorDuty.mts isSsoAccount).
+        provider: 'microsoft', autoProvisioned: true }, { strict: false });
     if (!result.created) { run.errors.push(`User ${member.id} was not provisioned (${result.reason})`); return; }
     if (group) await membershipStore.add(id, group, member.id);
     run.syncedUsers++;

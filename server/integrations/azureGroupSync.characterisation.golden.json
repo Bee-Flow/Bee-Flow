@@ -1711,7 +1711,9 @@
      "groups": [],
      "orgRole": "",
      "status": "active",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false
@@ -1748,7 +1750,9 @@
     "groups": [],
     "orgRole": "",
     "status": "active",
-    "passwordHash": ""
+    "passwordHash": "",
+    "provider": "microsoft",
+    "autoProvisioned": true
    }
   ],
   "status": {
@@ -2647,7 +2651,9 @@
      "groups": [],
      "orgRole": "",
      "status": "active",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false
@@ -2720,7 +2726,9 @@
     ],
     "orgRole": "",
     "status": "active",
-    "passwordHash": ""
+    "passwordHash": "",
+    "provider": "microsoft",
+    "autoProvisioned": true
    }
   ],
   "status": {
@@ -4921,7 +4929,9 @@
      "groups": [],
      "orgRole": "",
      "status": "active",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false
@@ -4977,7 +4987,9 @@
     ],
     "orgRole": "",
     "status": "active",
-    "passwordHash": ""
+    "passwordHash": "",
+    "provider": "microsoft",
+    "autoProvisioned": true
    }
   ],
   "status": {
@@ -5081,7 +5093,9 @@
      "groups": [],
      "orgRole": "",
      "status": "active",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false
@@ -5137,7 +5151,9 @@
     ],
     "orgRole": "",
     "status": "active",
-    "passwordHash": ""
+    "passwordHash": "",
+    "provider": "microsoft",
+    "autoProvisioned": true
    }
   ],
   "status": {
@@ -5245,7 +5261,9 @@
      "groups": [],
      "orgRole": "",
      "status": "active",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false
@@ -5301,7 +5319,9 @@
     ],
     "orgRole": "",
     "status": "active",
-    "passwordHash": ""
+    "passwordHash": "",
+    "provider": "microsoft",
+    "autoProvisioned": true
    }
   ],
   "status": {
@@ -5409,7 +5429,9 @@
      "groups": [],
      "orgRole": "",
      "status": "active",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false
@@ -5465,7 +5487,9 @@
     ],
     "orgRole": "",
     "status": "active",
-    "passwordHash": ""
+    "passwordHash": "",
+    "provider": "microsoft",
+    "autoProvisioned": true
    }
   ],
   "status": {
@@ -5573,7 +5597,9 @@
      "groups": [],
      "orgRole": "",
      "status": "pending",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false
@@ -5629,7 +5655,9 @@
     ],
     "orgRole": "",
     "status": "pending",
-    "passwordHash": ""
+    "passwordHash": "",
+    "provider": "microsoft",
+    "autoProvisioned": true
    }
   ],
   "status": {
@@ -5749,7 +5777,9 @@
      "groups": [],
      "orgRole": "",
      "status": "active",
-     "passwordHash": ""
+     "passwordHash": "",
+     "provider": "microsoft",
+     "autoProvisioned": true
     },
     {
      "strict": false

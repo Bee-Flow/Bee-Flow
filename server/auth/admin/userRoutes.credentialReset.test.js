@@ -30,8 +30,8 @@ const MEMBER = mk('ucr-member', ORG_A);
 const ADMIN_OF_B = mk('ucr-admin-of-b', ORG_A, { groups: ['ucr-b-admins'] });
 // Another member of A who administers B; reset by a caller who administers A and B.
 const ADMIN_BOTH = mk('ucr-admin-both', ORG_A, { groups: ['ucr-b-admins'] });
-// A member made by Microsoft sign-in.
-const WORK = mk('ucr-work', ORG_A, { provider: 'microsoft' });
+// A member made by Microsoft sign-in (auth/oauth/ssoUserProvisioning.js createSsoUser).
+const WORK = mk('ucr-work', ORG_A, { provider: 'microsoft', autoProvisioned: true });
 
 let api;
 let userStore;

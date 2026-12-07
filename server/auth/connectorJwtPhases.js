@@ -308,7 +308,7 @@ async function establishConnectorSession(req, user, orgId, payload) {
         orgRole: user.orgRole || '',
         organizationId: user.organizationId || orgId,
         ncUid,
-        provider: user.provider || 'nextcloud_connector',
+        provider: 'nextcloud_connector', // how it signed in; the row's 'microsoft' would hold it to a Microsoft sign-in (microsoftSession.js)
     };
     req.connectorAuth = { orgId, ncUid };
 
