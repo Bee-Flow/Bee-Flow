@@ -14,6 +14,7 @@
 import { mailboxSyncPlan } from '../bi/sync/syncModel';
 import type { DataModel, ModelConnector, ModelTable } from './tablesManagerModel';
 import { withProposedTables } from './tablesManagerModel';
+import { retargetImport } from '../bi/connectors/mailboxFileImport';
 import type { FileImportSetting } from '../bi/connectors/mailboxFileImport';
 
 type Templates = Parameters<typeof mailboxSyncPlan>[0];
@@ -62,7 +63,8 @@ export function withImportTable(model: DataModel, connectorId: string, table: Mo
         tables,
         connectors: (model.connectors || []).map((c) => {
             if (c.id !== connectorId) return c;
-            const fileImport: FileImportSetting = { ...(c.fileImport || {}), tableId: table.id, columns };
+            // Keys and the file-name field of a table chosen before are dropped where the new table lacks them.
+            const fileImport: FileImportSetting = { ...retargetImport(c.fileImport || {}, table.id, table), columns };
             return { ...c, fileImport };
         }),
     };

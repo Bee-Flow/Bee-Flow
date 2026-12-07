@@ -126,6 +126,15 @@ describe('MailboxFileImportFields', () => {
         expect(screen.getByText(`${n(310204)} rows: ${n(1512)} new, ${n(3870)} updated, ${n(304822)} unchanged`)).toBeTruthy();
     });
 
+    it('pointing the import at another table drops the key fields and columns of the old one', async () => {
+        const patch = vi.fn();
+        const tables = [...TABLES, { id: 'tbl_invoices', key: 'invoices', name: 'Invoices', fields: [{ key: 'number', name: 'Number', type: 'text' }] }];
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders', matchOn: ['article'], columns: { quantity: 'Qty' } } } as Connector;
+        render(<MailboxFileImportFields connector={connector} tables={tables} patch={patch} appId="app1" />);
+        await userEvent.selectOptions(screen.getByLabelText('Rows go into'), 'tbl_invoices');
+        expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_invoices' } });
+    });
+
     it('rows are matched on the fields ticked, and the whole-list option is a yes/no', async () => {
         const patch = vi.fn();
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;

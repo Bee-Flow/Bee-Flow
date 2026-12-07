@@ -55,6 +55,23 @@ export function withImportKey(setting: FileImportSetting, key: keyof FileImportS
     return next as FileImportSetting;
 }
 
+/**
+ * The setting pointed at another table: the key fields, column mappings and file-name field that
+ * table does not have are dropped, so no field of the old table is left behind where nothing on
+ * screen shows it (the server refuses a key or column that is not a field of the table). Without
+ * a table (none chosen yet) the rest is kept as it is.
+ */
+export function retargetImport(setting: FileImportSetting, tableId: string, table: ModelTable | null | undefined): FileImportSetting {
+    let next = withImportKey(setting, 'tableId', tableId);
+    if (!table) return next;
+    const fillable = new Set(importableFields(table).map((field) => String(field.key)));
+    const texts = new Set(textFields(table).map((field) => String(field.key)));
+    next = withImportKey(next, 'matchOn', (setting.matchOn || []).filter((k) => fillable.has(k)));
+    next = withImportKey(next, 'columns', Object.fromEntries(Object.entries(setting.columns || {}).filter(([k]) => fillable.has(k))));
+    if (setting.fileNameField && !texts.has(setting.fileNameField)) next = withImportKey(next, 'fileNameField', undefined);
+    return next;
+}
+
 /** The sheet as typed: a whole number is a position, anything else a name. */
 export function sheetFromInput(text: string): string | number | undefined {
     const s = text.trim();
