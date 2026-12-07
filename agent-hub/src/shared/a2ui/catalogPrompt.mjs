@@ -9,7 +9,7 @@
  *                                     show_ui prefers
  *
  * Both list every component as a signature in the order Express maps positional arguments (HtmlFrame and McpApp
- * are left out: only the server builds those), and stay well under 6000 characters.
+ * are left out: only the server builds those), and stay under 6200 characters.
  */
 
 import { BASIC_FUNCTIONS } from './catalog.mjs';
@@ -26,6 +26,7 @@ const SHAPE = {
     tabs: '[{title, child}]', options: '[{label, value}]', fraction: '0..1', keyValueItems: '[{label, value}]',
     tableColumns: '[{key, label, align?:start|end, format?:text|number|currency|date|percent (a fraction: 0.25 = 25%)}]', tableRows: '[{<key>: value}]',
     chartLabels: '["Jan",...]', chartSeries: '[{name, values:[numbers]}]', timelineItems: '[{time, title, text?, icon?}]',
+    imageFocus: 'top|bottom|left|right|"x% y%"',
 };
 
 /** Enums written out where they are short or matter for the look; the others are named once below the list. */
@@ -88,7 +89,8 @@ const LOOK = [
     '- Card > Column. First the title: Text variant h2, sentence case, no colon. A key figure: Stat, or Text variant display.',
     '- Data: Stat for figures, KeyValue for facts, Table for rows, Chart for series, Timeline for events, Badge for a status. Never fake them with Rows of Text.',
     '- Labels and buttons: short, sentence case. Icons from the list, never emoji. Tone only where it means something (positive, negative, warning).',
-    '- Images: https URLs or /api/storage/file/... exactly as given; never invent one. A source: a small link at the end of the card (Icon link + a borderless Button with openUrl).',
+    '- Images: https URLs or /api/storage/file/... exactly as given (a #focus=x,y marks the subject); never invent one. A source: a small link at the end of the card (Icon link + a borderless Button with openUrl).',
+    '- Crop like a person: focus where faces or the subject are, when you know it; aspect shapes the frame.',
     '- Show each fact once: a Timeline OR a list per day, not both; no heading that repeats the card title.',
     '- Table and Chart: set locale to the language you answer in (nl-NL, en-GB); give numbers as numbers, percentages as fractions (0.25), and the unit of a Chart.',
     '- Change an existing surface only when the person asks to change that same thing; a new question gets a new surface.',

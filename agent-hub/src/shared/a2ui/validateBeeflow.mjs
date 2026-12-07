@@ -1,7 +1,7 @@
 // @typecheck strict
 /**
  * A2UI validation of the Bee Flow catalogue's own property kinds (catalogBeeflow.mjs): KeyValue and Timeline items,
- * Table columns and rows, Chart labels and series, Progress's fraction, and the HtmlFrame / McpApp properties, plus
+ * Table columns and rows, Chart labels and series, Progress's fraction, an Image's focus, and the HtmlFrame / McpApp properties, plus
  * the rule that those two only pass a run with allowHtml and stay within A2UI_LIMITS.htmlBytes / mcpAppBytes.
  *
  * A list property takes a literal list or a {"@path": ...} binding to one; a literal list is held to its limit
@@ -9,6 +9,7 @@
  */
 
 import { HTML_COMPONENT_NAMES } from './catalogBeeflow.mjs';
+import { IMAGE_FOCUS_WORDS, parseImageFocus } from './imageFrame.mjs';
 import { A2UI_LIMITS } from './limits.mjs';
 import { hasOwn, isPlainObject, jsonBytes, utf8Bytes } from './util.mjs';
 import { checkDirective, checkDynamic, checkLiteral, child, onlyKeys, typeName } from './validateValues.mjs';
@@ -129,6 +130,12 @@ export const BEEFLOW_PROP_CHECKS = {
                 if (typeof n !== 'number' || !Number.isFinite(n)) c.fail(np, `A chart value is a number, got ${typeName(n)}.`);
             }) },
         })),
+    imageFocus: (s, v, p, c) => {
+        checkDynamic(v, 'string', p, c, 1);
+        if (typeof v === 'string' && !parseImageFocus(v)) {
+            c.fail(p, `An Image focus is one of ${IMAGE_FOCUS_WORDS.join(', ')}, or x and y in percent such as "30% 20%".`);
+        }
+    },
     html: (s, v, p, c) => {
         if (typeof v !== 'string' || !v.trim()) c.fail(p, 'html is the HTML document as a string.');
     },

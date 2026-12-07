@@ -145,7 +145,7 @@ test('the Bee Flow prompts are compact, complete and their examples are valid', 
     assert.equal(a2uiExpressPrompt(), express);
     assert.notEqual(a2uiCatalogPrompt(), json, 'no catalogId keeps the basic reference');
     for (const prompt of [json, express]) {
-        assert.ok(prompt.length < 6000, `prompt is ${prompt.length} characters`);
+        assert.ok(prompt.length < 6200, `prompt is ${prompt.length} characters`);
         for (const name of BEEFLOW_COMPONENT_NAMES) assert.equal(prompt.includes(`${name}(`), !HTML_COMPONENT_NAMES.includes(name), name);
         for (const word of ['h2', 'display', 'sentence case', 'never emoji', 'cloudSun', 'formatCurrency']) assert.ok(prompt.includes(word), word);
     }
