@@ -243,30 +243,51 @@ test('gpt-6-luna, gpt-6.1-sol and gpt-6.1-terra are priced from their cards, on 
         for (const [id, rates] of Object.entries(GPT6_CARDS)) {
             assert.deepStrictEqual(costs.getModelCost(id), rates, `${id}: the card`);
             for (const provider of ['openai', 'azure']) {
-                const r = costs.rateUsage({ model: id, provider, prompt_tokens: 1_000_000, completion_tokens: 1_000_000, prompt_includes_cache: true });
+                // 100K input: below the 272K long-context threshold of these cards.
+                const r = costs.rateUsage({ model: id, provider, prompt_tokens: 100_000, completion_tokens: 1_000_000, prompt_includes_cache: true });
                 assert.notStrictEqual(r.cost_basis, 'unknown', `${id} on ${provider}: not the unknown-model estimate`);
-                near(r.cost, rates.input + rates.output, `${id} on ${provider}`);
+                near(r.cost, 0.1 * rates.input + rates.output, `${id} on ${provider}`);
             }
         }
         // The alias, a dated snapshot pin, and a deployment not named after its model.
         assert.deepStrictEqual(costs.getModelCost('gpt-6.1'), GPT6_CARDS['gpt-6.1-sol']);
         assert.deepStrictEqual(costs.getModelCost('gpt-6.1-terra-2026-11-01'), GPT6_CARDS['gpt-6.1-terra']);
         assert.notStrictEqual(costs.rateUsage({ model: 'gpt-6.1', prompt_tokens: 1_000_000 }).cost_basis, 'unknown');
-        near(costs.rateUsage({ model: 'prod-mini', prompt_tokens: 1_000_000, prompt_includes_cache: true }).cost, 0.10, 'deployment of Luna');
+        near(costs.rateUsage({ model: 'prod-mini', prompt_tokens: 100_000, prompt_includes_cache: true }).cost, 0.01, 'deployment of Luna');
     } finally {
         setAzureDeployments([]);
     }
 });
 
+test('gpt-6.2 Astra and Sol have their own cards, and gpt-5.6-sol its current price', () => {
+    // OpenAI's price list, re-checked 2026-12-07.
+    assert.deepStrictEqual(costs.getModelCost('gpt-6.2-astra'), { input: 8, output: 40, cacheRead: 0.40 });
+    assert.deepStrictEqual(costs.getModelCost('gpt-6.2-sol'), { input: 2, output: 10, cacheRead: 0.10 });
+    assert.deepStrictEqual(costs.getModelCost('gpt-5.6-sol'), { input: 5, output: 30, cacheRead: 0.50 });
+    const r = costs.rateUsage({ model: 'gpt-6.2-astra', provider: 'openai', prompt_tokens: 100_000, completion_tokens: 1_000_000, prompt_includes_cache: true });
+    assert.notStrictEqual(r.cost_basis, 'unknown', 'not the estimate from a donor model');
+    near(r.cost, 0.1 * 8 + 40);
+});
+
+test('long context from our own OpenAI cards: above 272K input the whole request pays the long rates', () => {
+    const q = (prompt) => costs.rateUsage({ model: 'gpt-5.6-sol', provider: 'openai', prompt_tokens: prompt, completion_tokens: 100_000, prompt_includes_cache: true });
+    const short = q(272_000);
+    assert.strictEqual(short.long_context, false, 'at the threshold is not above it');
+    near(short.cost, 0.272 * 5 + 0.1 * 30);
+    const long = q(300_000);
+    assert.strictEqual(long.long_context, true);
+    near(long.cost, 0.3 * 10 + 0.1 * 45);
+});
+
 test('an Azure Data Zone deployment of gpt-6.1-sol gets the regional uplift', () => {
-    const usage = { model: 'gpt-6.1-sol', provider: 'azure', prompt_tokens: 1_000_000, completion_tokens: 1_000_000, prompt_includes_cache: true };
-    near(costs.rateUsage(usage).cost, 12, 'global: the list price');
+    const usage = { model: 'gpt-6.1-sol', provider: 'azure', prompt_tokens: 100_000, completion_tokens: 1_000_000, prompt_includes_cache: true };
+    near(costs.rateUsage(usage).cost, 10.2, 'global: the list price');
     registerEuServedModel('gpt-6.1-sol');
     const zone = costs.rateUsage(usage);
     // No release date is published; the card's cutoff (2026-04-30) puts it
     // after the 2026-03-05 uplift date.
     near(zone.multiplier.regional, 1.1, 'the built-in regional factor');
-    near(zone.cost, 12 * 1.1, 'list price plus the uplift');
+    near(zone.cost, 10.2 * 1.1, 'list price plus the uplift');
 });
 
 // ─── billing facts ───────────────────────────────────────────────────────────

@@ -32,7 +32,8 @@
  * accounting and from route handlers, so it must not pull in anything that
  * could cycle.
  *
- * Catalog verified 2026-09-15 against https://developers.openai.com/api/docs/models
+ * Catalog verified 2026-09-15 (the GPT-6.2 cards, the 5.6/6.x prices and their
+ * long-context tier re-checked 2026-12-07) against https://developers.openai.com/api/docs/models
  * and .../pricing. Prices are USD per 1M tokens.
  */
 
@@ -251,6 +252,17 @@ function getOpenAIListPrice(modelId) {
 }
 
 /**
+ * The long-context tier of a catalog model, in the shape pricingService's
+ * `longCtx` takes (`{ threshold, input, output, cacheRead }`, absolute USD per
+ * 1M), or null when the catalog lists none.
+ */
+function getOpenAILongContextPrice(modelId) {
+    const long = getOpenAIModel(modelId)?.price?.longCtx;
+    if (!long) return null;
+    return { threshold: long.threshold, input: long.input, output: long.output, cacheRead: long.cachedInput };
+}
+
+/**
  * Every catalog id that carries a list price, as `{ id, input, output, cacheRead }`
  * in the shape pricingService's FALLBACK_PRICING expects.
  */
@@ -347,6 +359,7 @@ module.exports = {
     supportsEffort,
     contextWindowFor,
     getOpenAIListPrice,
+    getOpenAILongContextPrice,
     listPricedModels,
     getDeprecation,
     listCatalogModels,
