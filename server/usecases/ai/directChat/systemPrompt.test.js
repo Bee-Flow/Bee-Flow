@@ -130,3 +130,8 @@ test('a built workbook is changed with office_edit, a new sheet included; only a
     }
     assert.match(description, /A workbook the person attached is changed with office_edit, never rebuilt/);
 });
+
+test('a picture in a designed document is an asset ref, never data: bytes, as the document tools say', () => {
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /or a `data:` URL for a logo/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /A picture is an asset ref \(`<img src="asset:img_…">`[^)]*\), never image bytes in a `data:` URL/);
+});

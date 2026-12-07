@@ -104,7 +104,7 @@ WRITE IT SO A HUMAN CAN EDIT IT. The user can click into the rendered document a
 
 HOUSE STYLE. If the organisation has one, \`create_document\` tells you so and hands you its company details. Its colours and font are ALREADY applied as CSS custom properties — write \`var(--doc-accent)\`, \`var(--doc-ink)\`, \`var(--doc-muted)\` instead of inventing hex codes, so the document restyles when the organisation does. A configured logo is placed by putting \`<div class="doc-logo"></div>\` in the markup. Write the company details it gives you into the document body (letterhead, payment line, footer) — they belong in the text, where the user can correct them for this one document.
 
-NO REMOTE RESOURCES. Remote \`<img src>\`, CSS \`url(https://…)\` and \`@import\` are stripped before rendering — there is no network at render time. Use inline SVG, CSS shapes, or a \`data:\` URL for a logo. System fonts only.
+NO REMOTE RESOURCES. Remote \`<img src>\`, CSS \`url(https://…)\` and \`@import\` are stripped before rendering — there is no network at render time. A picture is an asset ref (\`<img src="asset:img_…">\`, from generate_image, list_images or extract_file_images), never image bytes in a \`data:\` URL; the organisation's logo is the \`doc-logo\` block above; anything else is inline SVG or CSS shapes. System fonts only.
 
 CHANGING A DOCUMENT LATER — use \`document_edit\`, not \`document_write\`. Call \`document_read\` first, then edit the one snippet that has to change:
   • a different amount, an extra line, a corrected address  →  \`document_edit({ slot: "body", … })\`
