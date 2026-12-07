@@ -37,7 +37,7 @@ function offerChatFiles(tools, conversation, userId, { filesOnDemand = false, vi
     for (const tool of chatFileTools(files, { vision })) {
         if (!offered.has(tool.function.name)) tools.push(/** @type {import('./turnState').ToolDef} */ (tool));
     }
-    return filesManifest(files, { vision });
+    return filesManifest(files, { vision, listImages: offered.has('list_images') });
 }
 
 /**

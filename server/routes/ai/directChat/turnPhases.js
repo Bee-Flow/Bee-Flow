@@ -111,7 +111,7 @@ function offerChatFiles(turn, userId) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
     const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);
-    const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments });
+    const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments, listImages: offered.has('list_images') });
     if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
 }
 
