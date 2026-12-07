@@ -24,7 +24,7 @@ test('a chat with only a workbook reads the Excel operations and recipe, in abou
     const defs = JSON.stringify(officeToolDefinitions(['Budget.xlsx']));
     t.diagnostic(`office tool definitions for an .xlsx-only chat: ${defs.length} chars`);
     assert.ok(defs.length < 5850, `${defs.length} chars`);
-    for (const words of ['add_conditional_format {range, kind: dataBar|colorScale|cellIs', 'insert_rows {sheet, before: row | after: row', 'delete_rows {sheet, from, count?}', 'A row above/below X: insert_rows', 'Also freeze_panes', 'insert_picture {sheet, anchor: \\"E2\\"', 'add_chart {sheet, type: column|bar|line|pie|area|scatter, dataRange', 'a chart in it too, always goes here (its next version)', 'never a rebuild', 'Never retype data the file holds', 'One number format per column', 'with a selection, skip it']) {
+    for (const words of ['add_conditional_format {range, kind: dataBar|colorScale|cellIs', 'insert_rows {sheet, before: row | after: row', 'delete_rows {sheet, from, count?}', 'A row above/below X: insert_rows', 'Also freeze_panes', 'insert_picture {sheet, anchor: \\"E2\\"', 'add_chart {sheet, type: column|bar|line|pie|area|scatter, dataRange', 'is changed here as its next version, a chart in it too (add_chart)', 'never rebuilt', 'a dashboard of several files is a new workbook: create_spreadsheet', 'Never retype data the file holds', 'One number format per column', 'with a selection, skip it']) {
         assert.ok(defs.includes(words), words);
     }
     assert.ok(!defs.includes('format_text') && !defs.includes('set_paragraph_text'));
