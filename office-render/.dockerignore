@@ -1,4 +1,4 @@
-# Only package.json and src/ go into the image.
+# Only package.json, src/ and patches/ (the raptor2 build stage) go into the build context that matters.
 bench
 **/*.test.mjs
 node_modules
