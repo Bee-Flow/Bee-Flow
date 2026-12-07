@@ -172,6 +172,18 @@ it('sends a named removal to the proposal endpoint without modifying the task di
     expect(sent('PUT','/api/cowork/w1')).toBeUndefined();
 });
 
+it('keeps a removal before the first approval in the instructions by step title, never as the server\'s list of ids', async () => {
+    const remove = {stepIds:['tell'], fingerprint:'f'.repeat(64)};
+    const instruction = 'Remove these steps and preserve unrelated steps: [{"id":"tell","title":"Tell me"}]';
+    const {user, sent} = openTask({plan: PLAN_WAITING, needs: [NEEDS_APPROVAL], conversation: () => ({action:'change', answer:'Leaving it out.', instruction, remove})});
+    await user.type(await readyTaskInput(), 'Remove the notification step{Enter}');
+    expect(await screen.findByText('Leave these steps out: Tell me')).toBeVisible();
+    expect(screen.queryByText(/Remove these steps/)).toBeNull();
+    await user.type(await readyTaskInput(), 'yes{Enter}');
+    await waitFor(() => expect(sent('PUT', '/api/cowork/w1')?.body).toMatchObject({prompt: 'Sum up the week.\n\nLeave these steps out: Tell me'}));
+    expect(sent('POST', '/api/cowork/w1/proposals')).toBeUndefined();
+});
+
 it('resumes a task paused for an unrelated account from beside Bee', async () => {
     const {user, sent} = openTask({needs: [{...NEEDS_APPROVAL, kind: 'sign_in', plan: null, connection: {canResume: true, providers: []}}]});
     expect(await screen.findByText(/without signing in again/)).toBeVisible();
