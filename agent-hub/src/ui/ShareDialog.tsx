@@ -72,6 +72,10 @@ export interface ShareDialogProps {
     linkUrl?: string;
     /** The area's own lines under the people list (a project: what a group grants, your colour in its chats). */
     children?: React.ReactNode;
+    /** The area's own words for where the item lives, where the home alone does not say it (a reader: "Shared with you by Olivia"). */
+    homeText?: string;
+    /** The area's own sentence under the title, where the people list is not everyone (a reader does not see who else). */
+    sentence?: string;
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -278,7 +282,7 @@ function PersonRow({ person, canManage, choices, onChangeRole, onRemove }: {
 
 export function ShareDialog({
     open, onClose, itemName, home, people, canManage, onAddPerson, onChangeRole, onRemovePerson, onMoveHome, onEditAudience, searchPeople, linkUrl,
-    roleChoices = ['editor', 'viewer'], children,
+    roleChoices = ['editor', 'viewer'], children, homeText, sentence,
 }: ShareDialogProps) {
     const { t } = useTranslation();
     const headingId = useId();
@@ -293,7 +297,7 @@ export function ShareDialog({
     const movingOut = home.kind === 'project';
     return (
         <Dialog open={open} onClose={onClose} title={t('ui_kit.share.title', 'Share {name}', { name: itemName })}
-            description={shareSentence(t, home, people)} cancelLabel={t('project_frame.share.done', 'Done')}>
+            description={sentence || shareSentence(t, home, people)} cancelLabel={t('project_frame.share.done', 'Done')}>
             <div className="flex flex-col gap-4">
                 {canManage && onAddPerson && searchPeople && (
                     <PeoplePicker searchPeople={searchPeople} existing={existing} choices={roleChoices}
@@ -303,7 +307,7 @@ export function ShareDialog({
                     <h3 id={headingId} className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_SM)}>
                         {t('project_frame.share.with_access', 'People with access')}
                     </h3>
-                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="share-home">{homeLabel(home, t)}</p>
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="share-home">{homeText || homeLabel(home, t)}</p>
                     <ul className="m-0 flex list-none flex-col p-0" data-testid="share-people">
                         {people.map((p) => (
                             <PersonRow key={p.id} person={p} canManage={canManage} choices={roleChoices}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import ItemHomeControl, { type HomeChange, type HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import useTranslation from '@/hooks/useTranslation';
 import MeetingAudienceDialog, { type MeetingAudienceChange } from './MeetingAudienceDialog';
-import { meetingHome, meetingSharePeople } from './meetingHome';
+import { meetingHome, meetingSharePeople, sharedWithReader } from './meetingHome';
 import type { MeetingNote, MeetingRowPatch } from './meetingDetailTypes';
 
 /**
@@ -29,6 +29,17 @@ export default function MeetingHomeControl({ meeting, projectName, viewer, overl
     const [audienceOpen, setAudienceOpen] = useState(false);
     const isOwner = meeting.isOwner !== false;
     const projectId = typeof meeting.projectId === 'string' && meeting.projectId ? meeting.projectId : null;
+    const home = meetingHome(meeting, projectName);
+    // Shared with a reader by name: who shared it, as the chip says, and no count of the others they cannot see.
+    const reader = home.kind === 'people' && sharedWithReader(meeting) && !meeting.sharedGroups?.length;
+    const sharedBy = meeting.sharedBy?.name;
+    const readerWords = !reader ? {} : sharedBy ? {
+        homeLabel: t('meeting_notes.shared_with_you_by', 'Shared with you by {name}', { name: sharedBy }),
+        shareSentence: t('meeting_notes.shared_with_you_sentence', 'You can open this because {name} shared it with you.', { name: sharedBy }),
+    } : {
+        homeLabel: t('meeting_notes.shared_with_you', 'Shared with you'),
+        shareSentence: t('meeting_notes.shared_with_you_sentence_plain', 'You can open this because it was shared with you.'),
+    };
     const onChanged = ({ meetingPeople, projectId: movedTo }: HomeChange) => {
         if (meetingPeople) setLocal((p) => ({ ...p, sharedWith: meetingPeople.map((x) => x.id), sharedWithPeople: meetingPeople }));
         if (movedTo === undefined) return;
@@ -48,7 +59,7 @@ export default function MeetingHomeControl({ meeting, projectName, viewer, overl
                 project={projectId ? { id: projectId, name: projectName } : null}
                 isOwner={isOwner} me={viewer.id} meName={viewer.name}
                 meetingPeople={isOwner ? meeting.sharedWithPeople : undefined}
-                home={meetingHome(meeting, projectName)}
+                home={home} {...readerWords}
                 people={isOwner ? undefined : meetingSharePeople(meeting, viewer, t('meetings_page.owner', 'Owner'))}
                 overlay={overlay} onOverlayChange={onOverlayChange}
                 onChanged={onChanged}

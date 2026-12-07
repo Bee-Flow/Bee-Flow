@@ -55,6 +55,10 @@ export interface ItemHomeControlProps {
     home?: ItemHome;
     /** Outside a project, the area's own list of who can open it; else the owner and the meeting's colleagues. */
     people?: SharePerson[];
+    /** The area's own words for the chip and the dialog, where `home` alone does not say it (a reader: who shared it with them). */
+    homeLabel?: string;
+    /** The area's own sentence in the dialog, where `people` is not everyone who can open it. */
+    shareSentence?: string;
     /** The area's own "Move to project…" (its confirmation, its folder picker), for an item outside a project; a chat's, also inside one. */
     onMove?: () => void;
     /** The area's own audience editor (organisation, groups, roles), for whoever may change it. */
@@ -190,9 +194,10 @@ export default function ItemHomeControl(props: ItemHomeControlProps) {
 
     return (
         <>
-            {!(props.hideChipWhenPrivate && home.kind === 'private') && <HomeChip home={home} onClick={() => setOpen('share')} />}
+            {!(props.hideChipWhenPrivate && home.kind === 'private') && <HomeChip home={home} label={props.homeLabel} onClick={() => setOpen('share')} />}
             <ShareDialog
                 open={open === 'share'} onClose={() => setOpen(null)} itemName={name} home={home} people={people}
+                homeText={props.homeLabel} sentence={props.shareSentence}
                 roleChoices={['viewer']} {...sharing}
                 onMoveHome={actions.onMoveHome} onEditAudience={actions.onEditAudience}
             />
