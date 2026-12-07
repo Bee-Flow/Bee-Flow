@@ -236,7 +236,7 @@ function applyThinking(params, thinkingConfig, stream = false) {
 /**
  * After the thinking config: the output cap, and the drop_block binding on
  * the models with preserved thinking (see THINKING_BINDING_BETA).
- * @param {DraftParams} params @param {string} model @param {any} options @param {boolean} keepThinking
+ * @param {DraftParams} params @param {string} model @param {import('../claude').ClaudeOptions} options @param {boolean} keepThinking
  */
 function finishThinking(params, model, options, keepThinking) {
     // A max_tokens above the model's output cap is a 400. Not for an id that
@@ -267,7 +267,7 @@ function buildSdkParams(provider, model, messages, options = {}) {
         describeClaudeModel(model).midConvSystem);
     const params = {
         model,
-        messages: /** @type {any[]} */ (placed.messages),
+        messages: /** @type {SdkParams['messages']} */ (/** @type {unknown} */ (placed.messages)),
         max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
     };
 
