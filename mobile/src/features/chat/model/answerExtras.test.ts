@@ -45,6 +45,10 @@ describe('endedEarly', () => {
         expect(endedEarly({ text: '', files: [{ name: 'deck.pptx' }], error: null, completed: true })).toBe(false);
     });
 
+    it('is a turn the server finished on its calm line after the work: marked as its stored row is', () => {
+        expect(endedEarly({ text: 'The steps above were done; then the answer stopped.', error: null, completed: true, interrupted: true })).toBe(true);
+    });
+
     it('is never a failure: that has its own card', () => {
         expect(endedEarly({ text: 'Half', error: 'The connection to the server was lost.', completed: false })).toBe(false);
     });

@@ -8,7 +8,10 @@ import * as Clipboard from 'expo-clipboard';
 import React from 'react';
 
 import { TranscriptActionsContext, type TranscriptActions } from '@/features/chat/hooks/transcriptActions';
+import { endedEarly } from '@/features/chat/model/answer';
+import { assistantPlaceholder, settleStreaming } from '@/features/chat/model/transcript';
 import type { ChatMessage } from '@/features/chat/model/types';
+import { DIRECT_FRAMES, emptyStreamingTurn, reduceFrame } from '@/shared/stream';
 import { renderScreen } from '@/shared/testing/renderWithProviders';
 
 import { MessageBubble } from './MessageBubble';
@@ -76,6 +79,17 @@ it('keeps the steps live above an answer that is being written', async () => {
 
 it('keeps the steps above an answer that was stopped, beside where it stopped', async () => {
     await show({ ...ANSWER, interrupted: true });
+    expect(screen.getByText('1 step')).toBeTruthy();
+    expect(screen.queryByText('1 action')).toBeNull();
+});
+
+it('keeps the steps above a live turn that did its work and then lost its answer, as after a reload', async () => {
+    // The server ends such a turn on a calm line and a `done` marked `interrupted` (interruptedTurn.endWithCalmLine);
+    // settled as useDirectChat settles it.
+    const turn = { ...emptyStreamingTurn(), text: 'The steps above were done; then the answer stopped.', tools: ANSWER.tools ?? [] };
+    reduceFrame(DIRECT_FRAMES, turn, { event: 'done', data: { interrupted: true } }, { mark: () => undefined, onUnhandled: () => undefined });
+    const [settled] = settleStreaming([assistantPlaceholder('a1')], turn, endedEarly(turn));
+    await show(settled ?? ANSWER);
     expect(screen.getByText('1 step')).toBeTruthy();
     expect(screen.queryByText('1 action')).toBeNull();
 });
