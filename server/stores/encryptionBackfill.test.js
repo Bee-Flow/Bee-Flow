@@ -318,6 +318,8 @@ function legacyDeps({ rows = [], direct = [], tableCount = {}, migrateFails = fa
             return Array.from({ length: tableCount[id] || 0 }, (_, i) => ({ role: 'user', content: `m${i}` }));
         },
     };
+    // Rows that do not mirror the copy: nothing is switched (./agent/mirroredRows.mts readRowsIfMirrored).
+    deps.readRowsIfMirrored = async () => null;
     const realRun = deps.run;
     deps.run = async (sql, params) => {
         await realRun(sql, params);
@@ -377,6 +379,19 @@ test('legacyBlobs: migration that did not flip the flag is skipped with a reason
     const res = await backfillOrg('o1', { surfaces: ['legacyBlobs'], deps });
     assert.deepStrictEqual(res.surfaces.legacyBlobs, legacyStats({ skipped: 1, reasons: { migration_incomplete: 1 } }));
     assert.strictEqual(rows[0].messages_json, BLOB);
+});
+
+test('legacyBlobs: a conversation whose rows mirror its copy is switched to them by the mirror check, then counted', async () => {
+    const rows = [convRow()];
+    const deps = legacyDeps({ rows });
+    deps.convMessages.migrateConversationIfNeeded = async () => false; // it already has rows
+    deps.readRowsIfMirrored = async (id) => {
+        Object.assign(rows.find(x => x.id === id), { messages_migrated: true, messages_json: '[]' });
+        return [{ role: 'user', content: 'secret' }, { role: 'assistant', content: 'ok' }];
+    };
+    const res = await backfillOrg('o1', { surfaces: ['legacyBlobs'], deps });
+    assert.deepStrictEqual(res.surfaces.legacyBlobs, legacyStats({ encrypted: 1, migrated: 1 }));
+    assert.strictEqual(rows[0].messages_json, '[]');
 });
 
 test('legacyBlobs: unreadable messages (decrypt failure) never blank', async () => {

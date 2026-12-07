@@ -142,3 +142,17 @@ test('the background migration of a conversation without rows switches it to the
     const loaded = /** @type {any} */ (await stores.direct.getDirectConversation(conv.id, USER)).messages;
     assert.deepStrictEqual(loaded.map((/** @type {any} */ m) => m.content), MESSAGES.map((m) => m.content));
 });
+
+test('the background migration of a conversation whose rows say something else than its copy leaves it on its copy', async () => {
+    await clear();
+    // As many messages as the rows hold, with other text: a row count alone proves nothing.
+    const other = [{ role: 'user', content: 'Another question' }, { role: 'assistant', content: 'Another answer.' }];
+    const id = await legacy('direct', other);
+
+    const { migrateConversationIfNeeded } = require('./conversationMessages');
+    assert.strictEqual(await migrateConversationIfNeeded(id, 'direct', other), false);
+
+    assert.deepStrictEqual(await parent('direct', id), { messages_migrated: false, messages_json: JSON.stringify(other) });
+    const loaded = /** @type {any} */ (await stores.direct.getDirectConversation(id, USER)).messages;
+    assert.deepStrictEqual(loaded.map((/** @type {any} */ m) => m.content), other.map((m) => m.content), 'a reader still sees the copy');
+});
