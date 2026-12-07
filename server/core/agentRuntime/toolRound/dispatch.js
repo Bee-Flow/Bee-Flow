@@ -226,9 +226,11 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         },
         incognito: messageMetadata.incognito === true,
         // The surfaces of the conversation, for show_ui and MCP results with A2UI (core/conversation/a2uiTool.mts).
-        a2ui: require('../../conversation/a2uiTool.mts').createA2uiTurn(
+        // With the rich visuals the tool stack offered (show_visual, MCP Apps Views; core/conversation/a2uiVisual.mts).
+        a2ui: Object.assign(require('../../conversation/a2uiTool.mts').createA2uiTurn(
             messageMetadata._a2uiOffered === true, () => messageMetadata._a2uiRows ?? conversation.messages,
             /** @type {{ state?: import('../../../shared/a2ui/index.mjs').A2uiState | null }} */ (messageMetadata._a2uiHeld ??= {})),
+        { richVisuals: messageMetadata._richVisualsOffered === true }),
         // Org context — activate_skill (and other org-scoped
         // tools) need it; it must be set even when no lent
         // connection overrides it below, or dynamic-skill activation

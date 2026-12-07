@@ -64,6 +64,11 @@ function executeShowUiTool(toolName, toolArgs, context) {
     return require('../conversation/a2uiTool.mts').executeShowUi(toolName, toolArgs, context);
 }
 
+// ─── show_visual (HTML and CSS in a sandboxed frame; core/conversation/a2uiVisual.mts) ──
+function executeShowVisualTool(toolName, toolArgs, context) {
+    return require('../conversation/a2uiVisual.mts').executeShowVisual(toolName, toolArgs, context);
+}
+
 // ─── Cowork outcome (the AI of a Cowork run gives its own verdict) ──
 // Writes the verdict onto the run context; only a Cowork run has one (core/cowork/outcomeTool.mts).
 async function executeCoworkOutcome(_toolName, toolArgs, context) {
@@ -322,6 +327,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'cowork_outcome', order: 16, isTool: n => n === 'cowork_report_outcome', execute: executeCoworkOutcome },
     { name: 'ask_form', order: 17, isTool: n => n === 'ask_user', execute: executeAskFormTool },
     { name: 'a2ui', order: 18, isTool: n => n === 'show_ui', execute: executeShowUiTool },
+    { name: 'a2ui_visual', order: 19, isTool: n => n === 'show_visual', execute: executeShowVisualTool },
     { name: 'session_skills', order: 20, isTool: isSessionSkillTool, execute: executeSessionSkillTool },
     { name: 'generate_image', order: 30, isTool: n => n === 'generate_image', execute: executeGenerateImage },
     { name: 'list_images', order: 31, isTool: n => n === 'list_images', execute: executeListImagesTool },

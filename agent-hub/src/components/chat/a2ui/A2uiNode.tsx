@@ -10,6 +10,8 @@ import { A2uiChoicePicker } from './ChoicePicker';
 import { A2uiAudio, A2uiDivider, A2uiIcon, A2uiImage, A2uiText, A2uiVideo } from './display';
 import { A2uiCheckBox, A2uiDateTimeInput, A2uiSlider, A2uiTextField } from './inputs';
 import { A2uiCard, A2uiColumn, A2uiList, A2uiModal, A2uiRow, A2uiTabs } from './layout';
+import { A2uiHtmlFrame } from '../visual/HtmlFrame';
+import { A2uiMcpApp } from '../visual/McpAppFrame';
 import { ariaOf, weightClass, type NodeProps } from './nodeProps';
 import { useA2uiEnv, type NodeAt } from './renderEnv';
 
@@ -32,6 +34,9 @@ const RENDERERS: Readonly<Record<string, ComponentType<NodeProps>>> = Object.fre
     ChoicePicker: A2uiChoicePicker,
     Slider: A2uiSlider,
     DateTimeInput: A2uiDateTimeInput,
+    // The Bee Flow catalogue's sandboxed frames (../visual/): a show_visual visual and an MCP App's View.
+    HtmlFrame: A2uiHtmlFrame,
+    McpApp: A2uiMcpApp,
 });
 
 function A2uiNode({ id, at }: { id: string; at: NodeAt }) {

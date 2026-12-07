@@ -2633,6 +2633,9 @@
     "GET /api/org-privacy-shield/user/me": {
       "gate": "auth"
     },
+    "GET /api/org-rich-visuals/:orgId": {
+      "gate": "auth"
+    },
     "GET /api/org/drive-policy": {
       "gate": "scope",
       "via": "orgAdminOfOwnOrg"
@@ -2851,6 +2854,10 @@
     "GET /api/reminders": {
       "gate": "middleware",
       "via": "requireSignedIn"
+    },
+    "GET /api/sandbox/frame": {
+      "gate": "open",
+      "reason": "the sandbox proxy page of rich visuals in chat: served only on the separate SANDBOX_ORIGIN host (404 elsewhere), which carries no session; the same static page for everyone, no data, framed only by the web app (frame-ancestors) under a header CSP that admits only the origins an MCP App declared."
     },
     "GET /api/search": {
       "gate": "auth"
@@ -8293,6 +8300,9 @@
       "gate": "auth"
     },
     "PUT /api/org-privacy-shield/user/me": {
+      "gate": "auth"
+    },
+    "PUT /api/org-rich-visuals/:orgId": {
       "gate": "auth"
     },
     "PUT /api/org/drive-policy": {

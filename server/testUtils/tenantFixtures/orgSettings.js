@@ -95,6 +95,11 @@ const FIXTURES = [
         adminRoutes: ['PUT /api/org-automation-image-ai/:orgId'],
         bodies: { 'PUT /api/org-automation-image-ai/:orgId': { enabled: false } },
     }),
+    ...orgArea('orgRichVisuals', '/api/org-rich-visuals', () => require('../../routes/orgRichVisuals.mts').orgRichVisualsRouter, {
+        memberReads: ['GET /api/org-rich-visuals/:orgId'],
+        adminRoutes: ['PUT /api/org-rich-visuals/:orgId'],
+        bodies: { 'PUT /api/org-rich-visuals/:orgId': { enabled: false } },
+    }),
     ...orgArea('orgIntegrationCache', '/api/org-integration-cache', () => require('../../routes/orgIntegrationCache'), {
         memberReads: ['GET /api/org-integration-cache/:orgId'],
         adminRoutes: ['PUT /api/org-integration-cache/:orgId', 'DELETE /api/org-integration-cache/:orgId/entries'],

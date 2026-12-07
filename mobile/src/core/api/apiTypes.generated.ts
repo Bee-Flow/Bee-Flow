@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2094 operations. */
+/** 2097 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -4458,6 +4458,10 @@ export interface ApiOperations {
         [key: string]: unknown;
     }>;
     'GET /api/org-privacy-shield/{orgId}/effective': Op<{ orgId: string | number }>;
+    'GET /api/org-rich-visuals/{orgId}': Op<{ orgId: string | number }>;
+    'PUT /api/org-rich-visuals/{orgId}': Op<{ orgId: string | number }, UndeclaredQuery, {
+        enabled: boolean;
+    }>;
     'GET /api/org/drive-policy': Op<NoParams, {
         orgId?: string;
     }>;
@@ -5237,6 +5241,7 @@ export interface ApiOperations {
     }>;
     'DELETE /api/reminders/{id}': Op<{ id: string | number }>;
     'POST /api/reminders/{id}/complete': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/sandbox/frame': Op;
     'GET /api/search': Op<NoParams, {
         limit?: number;
         older?: number;

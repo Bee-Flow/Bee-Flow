@@ -42,6 +42,9 @@ function resolveBundledArgs(args = []) {
     );
 }
 
+/** A tools/list entry as the tools cache keeps it, with its MCP Apps View (core/conversation/mcpAppHost.mts). */
+const cachedToolOf = (/** @type {Parameters<typeof import('./conversation/mcpAppHost.mts').cachedMcpToolOf>[0]} */ t) => require('./conversation/mcpAppHost.mts').cachedMcpToolOf(t);
+
 /** Lazy-loaded SDK modules (ESM dynamic import) */
 let _Client = null;
 let _StdioClientTransport = null;
@@ -162,11 +165,7 @@ async function openConnection(serverId, userId, poolKey) {
         const fresh = await mcpStore.getServer(serverId);
         if (fresh && (fresh.tools_cache || []).length === 0) {
             const listed = await client.listTools();
-            const tools = (listed.tools || []).map(t => ({
-                name: t.name,
-                description: t.description || '',
-                inputSchema: t.inputSchema || { type: 'object', properties: {} },
-            }));
+            const tools = (listed.tools || []).map(cachedToolOf);
             if (tools.length) {
                 await mcpStore.updateServer(serverId, { tools_cache: tools, status: 'ready', error: null });
             }
@@ -208,6 +207,8 @@ async function getAllToolsAsOpenAI() {
             const cacheLen = (server.tools_cache || []).length;
             log.info(`[MCP-DEBUG]   Server "${server.id}": enabled=${server.enabled}, tools_cache=${cacheLen}, status=${server.status}`);
             for (const tool of (server.tools_cache || [])) {
+                // MCP Apps: a tool whose visibility leaves out "model" is only for its own View, never offered to the AI.
+                if (Array.isArray(tool.ui?.visibility) && !tool.ui.visibility.includes('model')) continue;
                 const prefixedName = `mcp_${server.id}_${tool.name}`.replace(/[^a-zA-Z0-9_]/g, '_');
                 tools.push({
                     type: 'function',
@@ -272,6 +273,8 @@ async function callTool(serverId, toolName, args = {}, userId, /** @type {import
         const result = await client.callTool({ name: toolName, arguments: args });
         _recMcp('ok');
         await require('./conversation/a2uiTool.mts').offerMcpA2ui(result, client, opts); // A2UI in the result goes to the chat; the text below to the model
+        // An MCP Apps View, when the turn offers rich visuals.
+        await require('./conversation/mcpAppHost.mts').offerMcpApp({ serverId, toolName, args, result, client, opts, getServer: (/** @type {string} */ id) => mcpStore.getServer(id) });
         // MCP returns { content: [{ type, text }] } — extract text
         if (result.content && Array.isArray(result.content)) {
             return result.content
@@ -327,11 +330,7 @@ async function testCommand(command, args = [], envVars = {}, transportType = 'st
         await client.connect(transport);
 
         const result = await client.listTools();
-        const tools = (result.tools || []).map(t => ({
-            name: t.name,
-            description: t.description || '',
-            inputSchema: t.inputSchema || { type: 'object', properties: {} },
-        }));
+        const tools = (result.tools || []).map(cachedToolOf);
 
         return { success: true, tools, error: null };
     } catch (err) {

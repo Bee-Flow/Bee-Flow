@@ -34,6 +34,10 @@ const OPEN_ROUTES = new Map(/** @type {Array<[string, OpenReason]>} */ ([
         reden: 'Core Web Vitals-beacons; header zegt het zelf: TTFB/FCP vuren vóór de sessie bestaat. Sinds 2026-09-05 met dezelfde per-IP rate limiter als client-errors (60/min: één page load = tot vijf metric-beacons).',
         bewijs: { file: 'routes/webVitals.js', marker: 'beaconLimiter' },
     }],
+    ['GET /api/sandbox/frame', {
+        reden: 'the sandbox proxy page of rich visuals in chat: served only on the separate SANDBOX_ORIGIN host (404 elsewhere), which carries no session; the same static page for everyone, no data, framed only by the web app (frame-ancestors) under a header CSP that admits only the origins an MCP App declared.',
+        bewijs: { file: 'routes/sandboxFrame.mts', marker: 'frame-ancestors' },
+    }],
     ['POST /api/csp-report', 'CSP-violation-reports van de browser — de browser stuurt ze zonder credentials; 32kb-limiet in de router'],
 
     // ── Marketing- en publiekssite ───────────────────────────────────────

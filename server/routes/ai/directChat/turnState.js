@@ -128,6 +128,8 @@ function createTurnState({
         canUseNotebooks: /** @type {ToolStack['canUseNotebooks']} */ (UNSET),
         toolCatalogText: /** @type {ToolStack['toolCatalogText']} */ (UNSET),
         notebookWriteGate: /** @type {ToolStack['notebookWriteGate']} */ (UNSET),
+        // Rich visuals offered this turn (show_visual, MCP Apps Views; core/conversation/a2uiVisual.mts).
+        richVisuals: /** @type {boolean} */ (false),
 
         // ── buildPromptAndHistory ─────────────────────────────────────
         messages: /** @type {import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[]} */ (UNSET),
