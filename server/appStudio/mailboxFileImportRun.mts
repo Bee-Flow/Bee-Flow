@@ -38,6 +38,7 @@ import {
     type Candidate, type FileImportConfig, type ImportFormat, type ImportTable,
 } from './mailboxFileImport.mts';
 import { importFile, type SheetReader, type WriteDeps, type FileTarget } from './mailboxFileImportWrite.mts';
+import { findHeaderRow } from './columnTypeDetect.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../telemetry/log') as { info: (m: string) => void; warn: (m: string) => void };
@@ -187,7 +188,11 @@ function readProblem(e: unknown): ImportError {
     return problemError(code, code === 'unreadable' ? 'The file could not be read as a spreadsheet.' : String(err.message).slice(0, 200));
 }
 
-/** The file as a reader the writer can run twice: in batches, or (with `limit`) its first rows only. */
+/**
+ * The file as a reader the writer can run twice: in batches, or (with `limit`) its first rows only.
+ * Without a header row in the settings, the column names are looked for the way the file sample
+ * finds them (a title line above the table is skipped), once per reader.
+ */
 export function readerFor(buffer: Buffer, format: ImportFormat, fi: FileImportConfig, caps: { maxInflated: number }, limit = 0): SheetReader {
     if (format === 'json') {
         return async (onBatch) => {
@@ -198,6 +203,11 @@ export function readerFor(buffer: Buffer, format: ImportFormat, fi: FileImportCo
     }
     const bulk = nodeRequire('../core/dataEngine/sources/spreadsheetFile/formats/bulkRead.mts') as typeof import('../core/dataEngine/sources/spreadsheetFile/formats/bulkRead.mts');
     const sheet = typeof fi.sheet === 'number' ? fi.sheet - 1 : (fi.sheet ?? null);
+    const base = { format: format === 'tsv' ? 'csv' as const : format, sheet, maxUncompressedBytes: caps.maxInflated };
+    let headerRow: Promise<number> | null = null;
+    const headerRowOf = () => (headerRow ??= fi.headerRow
+        ? Promise.resolve(fi.headerRow)
+        : findHeaderRow(async (h) => (await bulk.readRowsInBatches(buffer, { ...base, headerRow: h, maxRows: 1 }, null)).header));
     return async (onBatch) => {
         // A failure of the caller's own batch work (a write) is passed on as it is, never read as an unreadable file.
         let own: { error: unknown } | null = null;
@@ -205,9 +215,7 @@ export function readerFor(buffer: Buffer, format: ImportFormat, fi: FileImportCo
             try { await onBatch(rows, header); } catch (e) { own = { error: e }; throw e; }
         });
         try {
-            return await bulk.readRowsInBatches(buffer, {
-                format: format === 'tsv' ? 'csv' : format, sheet, headerRow: fi.headerRow || 1, maxRows: limit, maxUncompressedBytes: caps.maxInflated,
-            }, relay);
+            return await bulk.readRowsInBatches(buffer, { ...base, headerRow: await headerRowOf(), maxRows: limit }, relay);
         } catch (e) {
             if (own) throw (own as { error: unknown }).error;
             throw readProblem(e);

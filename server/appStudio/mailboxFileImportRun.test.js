@@ -247,6 +247,17 @@ test('a sheet is picked by name or by position, and the header row may sit lower
     assert.deepEqual(missing.problems.map((p) => p.code), ['sheet_missing']);
 });
 
+test('without a header row set, the import finds the column names below a title line, as the file sample does', async () => {
+    FILES['tok-title'] = xlsx([['Orders week 12'], [], ['Article', 'Quantity'], ['F-600', 4], ['G-700', 8]]);
+    const d = deps();
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox({ fileNameField: undefined }), deps: d }, grains(att('m1', 'week.xlsx', 'tok-title')));
+    assert.deepEqual(summary.problems, []);
+    assert.deepEqual(d.log.writes.flatMap((w) => w.rows), [{ article: 'F-600', quantity: 4 }, { article: 'G-700', quantity: 8 }]);
+    const plain = deps();
+    await runFileImport({ app, model: MODEL, connector: mailbox({ fileNameField: undefined }), deps: plain }, grains(att('m1', 'Orders.xlsx', 'tok-xlsx')));
+    assert.deepEqual(plain.log.writes[0].rows, [{ article: 'A-100', quantity: 12 }, { article: 'B-200', quantity: 3 }], 'a header on the first row stays the header');
+});
+
 test('no file import, or nothing new: nothing is asked of the mailbox', async () => {
     const d = deps();
     assert.equal(await runFileImport({ app, model: MODEL, connector: { ...mailbox(), fileImport: undefined }, deps: d }, grains(att('m1', 'prices.csv', 'tok-csv'))), null);
