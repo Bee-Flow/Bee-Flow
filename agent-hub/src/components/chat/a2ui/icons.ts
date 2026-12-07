@@ -1,13 +1,15 @@
 /**
- * The basic catalogue's icon names drawn with the app's own line icons (lucide). A name the catalogue does not know
- * draws nothing.
+ * The catalogue's icon names drawn with the app's own line icons (lucide): the basic catalogue's names plus the Bee
+ * Flow catalogue's extras (weather, trends, places, travel). A name the catalogues do not know draws nothing.
  */
 import {
-    ArrowLeft, ArrowRight, Bell, BellOff, Calendar, CalendarDays, Camera, Check, CircleAlert, CircleHelp, CircleUserRound,
-    CreditCard, Download, Ellipsis, EllipsisVertical, Eye, EyeOff, FastForward, Folder, Heart, HeartOff, House, Image, Info,
-    Lock, LockOpen, Mail, MapPin, Menu, Paperclip, Pause, Pencil, Phone, Play, Plus, Printer, RefreshCw, Rewind, Search,
-    Send, Settings, Share2, ShoppingCart, SkipBack, SkipForward, Square, Star, StarHalf, StarOff, Trash2, TriangleAlert,
-    Upload, User, Volume, Volume1, Volume2, VolumeX, X, type LucideIcon,
+    ArrowLeft, ArrowRight, Bell, BellOff, Briefcase, Building2, Calendar, CalendarDays, Camera, Car, ChartColumn, Check,
+    CircleAlert, CircleHelp, CircleUserRound, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun,
+    CreditCard, Download, Droplet, Ellipsis, EllipsisVertical, Euro, Eye, EyeOff, FastForward, Folder, Globe, Heart,
+    HeartOff, House, Image, Info, Link, Lock, LockOpen, Mail, MapPin, Menu, Moon, Paperclip, Pause, Pencil, Phone, Plane,
+    Play, Plus, Printer, RefreshCw, Rewind, Search, Send, Settings, Share2, ShoppingCart, SkipBack, SkipForward, Square,
+    Star, StarHalf, StarOff, Sun, Thermometer, TrainFront, Trash2, TrendingDown, TrendingUp, TriangleAlert, Umbrella,
+    Upload, User, Users, Utensils, Volume, Volume1, Volume2, VolumeX, Wind, X, type LucideIcon,
 } from 'lucide-react';
 
 const ICONS: Readonly<Record<string, LucideIcon>> = Object.freeze({
@@ -70,6 +72,36 @@ const ICONS: Readonly<Record<string, LucideIcon>> = Object.freeze({
     volumeOff: VolumeX,
     volumeUp: Volume2,
     warning: TriangleAlert,
+    // The Bee Flow catalogue's extras.
+    sun: Sun,
+    moon: Moon,
+    cloud: Cloud,
+    cloudSun: CloudSun,
+    cloudRain: CloudRain,
+    cloudSnow: CloudSnow,
+    cloudLightning: CloudLightning,
+    cloudFog: CloudFog,
+    wind: Wind,
+    thermometer: Thermometer,
+    droplet: Droplet,
+    umbrella: Umbrella,
+    trendingUp: TrendingUp,
+    trendingDown: TrendingDown,
+    building: Building2,
+    globe: Globe,
+    link: Link,
+    clock: Clock,
+    euro: Euro,
+    chart: ChartColumn,
+    user: User,
+    users: Users,
+    briefcase: Briefcase,
+    mapPin: MapPin,
+    car: Car,
+    plane: Plane,
+    train: TrainFront,
+    food: Utensils,
+    heart: Heart,
 });
 
 /** The icon for a catalogue name, or null. */

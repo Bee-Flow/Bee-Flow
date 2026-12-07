@@ -1,0 +1,300 @@
+/**
+ * The Bee Flow catalogue's extra components (./figures.tsx, ./table.tsx, ./chart.tsx, ./timeline.tsx, the Text type
+ * scale in ./display.tsx), each drawn from a surface the way the chat draws it, plus the compositions the widget
+ * tools build from them.
+ */
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { AnswerA2ui } from './MessageA2ui';
+
+// The Bee Flow catalogue (the core's BEEFLOW_CATALOG_ID); the renderer draws by component name, whatever the catalogue.
+const BEEFLOW_CATALOG = 'https://beeflow.nl/a2ui/catalogs/beeflow/v1';
+
+let surfaceCount = 0;
+
+/** Draw one surface whose root Card holds `components` under a Column; `data` is its data model. */
+function showSurface(components: Array<Record<string, unknown>>, data?: Record<string, unknown>) {
+    surfaceCount += 1;
+    const surfaceId = `s${surfaceCount}`;
+    const ids = components.filter(c => !c.nested).map(c => c.id);
+    const list = components.map(({ nested: _nested, ...c }) => c);
+    const a2ui = [
+        { version: '1.0', createSurface: { surfaceId, catalogId: BEEFLOW_CATALOG } },
+        {
+            version: '1.0', updateComponents: {
+                surfaceId,
+                components: [{ id: 'root', component: 'Card', child: 'body' }, { id: 'body', component: 'Column', children: ids }, ...list],
+            },
+        },
+        ...(data ? [{ version: '1.0', updateDataModel: { surfaceId, path: '/', value: data } }] : []),
+    ];
+    const msg = { id: `m${surfaceCount}`, role: 'assistant', content: '', a2ui };
+    render(<AnswerA2ui msg={msg} allMessages={[msg]} onReply={null} />);
+    return screen.getByTestId('a2ui-surface');
+}
+
+const marks = (root: HTMLElement, kind: string) => root.querySelectorAll(`[data-mark="${kind}"]`);
+
+describe('Text type scale', () => {
+    it('draws display, headings and label as plain text in their own size; headings are headings', () => {
+        const surface = showSurface([
+            { id: 'd', component: 'Text', text: '21°', variant: 'display' },
+            { id: 'h1', component: 'Text', text: '# Quarter in review', variant: 'h1' },
+            { id: 'h2', component: 'Text', text: 'Revenue', variant: 'h2' },
+            { id: 'h3', component: 'Text', text: 'By region', variant: 'h3' },
+            { id: 'l', component: 'Text', text: 'Updated 10:00', variant: 'label' },
+        ]);
+        expect(within(surface).getByRole('heading', { level: 2, name: 'Quarter in review' })).toBeInTheDocument();
+        expect(within(surface).getByRole('heading', { level: 3, name: 'Revenue' })).toBeInTheDocument();
+        expect(within(surface).getByRole('heading', { level: 4, name: 'By region' })).toBeInTheDocument();
+        const display = within(surface).getByText('21°');
+        expect(display).toHaveAttribute('data-variant', 'display');
+        expect(display.className).toContain('a2ui-figure');
+        expect(within(surface).queryByRole('heading', { name: '21°' })).toBeNull();
+        expect(within(surface).getByText('Updated 10:00')).toHaveAttribute('data-variant', 'label');
+        // Plain text: no Markdown renderer inside the type scale.
+        expect(surface.querySelector('[data-variant="h1"] .markdown-content')).toBeNull();
+    });
+});
+
+describe('Stat', () => {
+    it('shows label, value, unit and change, with the direction for a screen reader', () => {
+        const surface = showSurface([{ id: 's', component: 'Stat', label: 'Revenue', value: { '@path': '/rev' }, unit: 'EUR', delta: '+12% vs last month', trend: 'up', icon: 'euro' }], { rev: '48,200' });
+        const stat = surface.querySelector('[data-a2ui="Stat"]') as HTMLElement;
+        expect(stat).toHaveTextContent('Revenue');
+        expect(stat).toHaveTextContent('48,200');
+        expect(stat).toHaveTextContent('EUR');
+        expect(stat).toHaveTextContent('Up +12% vs last month');
+        expect(stat.querySelector('svg')).not.toBeNull();
+    });
+});
+
+describe('KeyValue', () => {
+    it('draws literal pairs and bound pairs as a description list', () => {
+        const surface = showSurface([
+            { id: 'kv1', component: 'KeyValue', items: [{ label: 'Status', value: 'Active' }, { label: 'Owner', value: { '@path': '/owner' } }] },
+            { id: 'kv2', component: 'KeyValue', items: { '@path': '/fields' } },
+        ], { owner: 'Ada', fields: [{ label: 'City', value: 'Utrecht' }] });
+        const lists = surface.querySelectorAll('dl');
+        expect(lists).toHaveLength(2);
+        expect(within(lists[0] as HTMLElement).getAllByRole('term').map(t => t.textContent)).toEqual(['Status', 'Owner']);
+        expect(within(lists[0] as HTMLElement).getAllByRole('definition').map(d => d.textContent)).toEqual(['Active', 'Ada']);
+        expect(lists[1]).toHaveTextContent('CityUtrecht');
+    });
+});
+
+describe('Badge and Callout', () => {
+    it('a tone is a text colour and an outline, never a background', () => {
+        const surface = showSurface([
+            { id: 'b1', component: 'Badge', text: 'Paid', tone: 'positive' },
+            { id: 'b2', component: 'Badge', text: 'Overdue', tone: 'negative' },
+            { id: 'b3', component: 'Badge', text: 'Draft' },
+            { id: 'c1', component: 'Callout', title: 'Heads up', text: 'The **office** is closed on Friday.', tone: 'warning' },
+        ]);
+        const toned = [...surface.querySelectorAll<HTMLElement>('[data-a2ui="Badge"], [data-a2ui="Callout"]')];
+        expect(toned).toHaveLength(4);
+        for (const el of toned) {
+            expect(el.className).not.toMatch(/(^|\s)bg-/);
+            expect(el.className).toContain('border');
+        }
+        expect(within(surface).getByText('Paid').closest('[data-a2ui="Badge"]')).toHaveClass('text-[var(--ui-success)]');
+        expect(within(surface).getByText('Draft').closest('[data-a2ui="Badge"]')).toHaveAttribute('data-tone', 'neutral');
+        const note = within(surface).getByRole('note');
+        expect(note).toHaveTextContent('Heads up');
+        expect(within(note).getByText('office').tagName).toBe('STRONG');
+    });
+});
+
+describe('Progress and Avatar', () => {
+    it('Progress is a progressbar with its share as a percentage, clamped to 0..100', () => {
+        showSurface([
+            { id: 'p1', component: 'Progress', value: 0.42, label: 'Budget used' },
+            { id: 'p2', component: 'Progress', value: { '@path': '/over' } },
+        ], { over: 1.7 });
+        const [first, second] = screen.getAllByRole('progressbar');
+        expect(first).toHaveAccessibleName('Budget used');
+        expect(first).toHaveAttribute('aria-valuenow', '42');
+        expect(second).toHaveAttribute('aria-valuenow', '100');
+        expect(second).toHaveAccessibleName('Progress');
+    });
+
+    it('Avatar: initials in a ring without a picture; a remote picture is not fetched; one from this server is', () => {
+        const surface = showSurface([
+            { id: 'a1', component: 'Avatar', name: 'Ada Lovelace' },
+            { id: 'a2', component: 'Avatar', name: 'Grace Hopper', url: 'https://elsewhere.example/g.png' },
+            { id: 'a3', component: 'Avatar', name: 'Linus', url: '/api/storage/file/abc' },
+        ]);
+        expect(within(surface).getByRole('img', { name: 'Ada Lovelace' })).toHaveTextContent('AL');
+        expect(within(surface).getByRole('img', { name: 'Grace Hopper' })).toHaveTextContent('GH');
+        expect(within(surface).getByRole('img', { name: 'Linus' })).toHaveAttribute('src', '/api/storage/file/abc');
+        expect(surface.querySelector('img[src^="https://elsewhere"]')).toBeNull();
+        for (const el of surface.querySelectorAll<HTMLElement>('[data-a2ui="Avatar"]')) expect(el.className).not.toMatch(/(^|\s)bg-/);
+    });
+});
+
+describe('Table', () => {
+    const columns = [
+        { key: 'item', label: 'Item' },
+        { key: 'qty', label: 'Quantity', format: 'number' },
+        { key: 'price', label: 'Price', format: 'currency' },
+        { key: 'share', label: 'Share', format: 'percent' },
+        { key: 'due', label: 'Due', format: 'date' },
+    ];
+
+    it('has column headers and row headers, and formats figures in the locale', () => {
+        const surface = showSurface([{
+            id: 't', component: 'Table', caption: 'Open orders', currency: 'EUR', columns,
+            rows: [{ item: 'Desk', qty: 1200, price: 1234.5, share: 0.25, due: '2026-03-01' }, { item: 'Chair', qty: '3', price: 'n/a', share: 0.075, due: 'soon' }],
+        }]);
+        const table = within(surface).getByRole('table', { name: 'Open orders' });
+        expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Item', 'Quantity', 'Price', 'Share', 'Due']);
+        expect(within(table).getAllByRole('rowheader').map(h => h.textContent)).toEqual(['Desk', 'Chair']);
+        const [desk, chair] = within(table).getAllByRole('row').slice(1);
+        const cells = within(desk).getAllByRole('cell').map(c => c.textContent);
+        expect(cells).toEqual(['1,200', '€1,234.50', '25%', 'Mar 1, 2026']);
+        // What does not fit its format shows as sent.
+        expect(within(chair).getAllByRole('cell').map(c => c.textContent)).toEqual(['3', 'n/a', '7.5%', 'soon']);
+        expect(within(table).getByRole('columnheader', { name: 'Price' })).toHaveClass('text-right');
+    });
+
+    it('reads bound rows, and array rows by position', () => {
+        const surface = showSurface([
+            { id: 't1', component: 'Table', columns: columns.slice(0, 2), rows: { '@path': '/rows' } },
+            { id: 't2', component: 'Table', columns: columns.slice(0, 2), rows: [['Lamp', 7]] },
+        ], { rows: [{ item: 'Shelf', qty: 2 }] });
+        const [t1, t2] = within(surface).getAllByRole('table');
+        expect(within(t1).getByRole('rowheader')).toHaveTextContent('Shelf');
+        expect(within(t2).getByRole('rowheader')).toHaveTextContent('Lamp');
+        expect(within(t2).getByRole('cell')).toHaveTextContent('7');
+    });
+});
+
+describe('Chart', () => {
+    const labels = ['Jan', 'Feb', 'Mar'];
+    const series = [{ name: 'Revenue', values: [10, 20, 15] }, { name: 'Costs', values: [8, 12, 9] }];
+
+    it('a grouped bar chart draws one bar per value; stacked as well', () => {
+        const surface = showSurface([
+            { id: 'c1', component: 'Chart', kind: 'bar', labels, series },
+            { id: 'c2', component: 'Chart', kind: 'bar', labels, series, stacked: true },
+        ]);
+        const [grouped, stacked] = surface.querySelectorAll<HTMLElement>('[data-a2ui="Chart"]');
+        expect(marks(grouped, 'bar')).toHaveLength(6);
+        expect(marks(stacked, 'bar')).toHaveLength(6);
+    });
+
+    it('a line chart draws one line per series and an end dot each; an area adds its wash', () => {
+        const surface = showSurface([
+            { id: 'c1', component: 'Chart', kind: 'line', labels, series },
+            { id: 'c2', component: 'Chart', kind: 'area', labels, series: [series[0]] },
+        ]);
+        const [line, area] = surface.querySelectorAll<HTMLElement>('[data-a2ui="Chart"]');
+        expect(marks(line, 'line')).toHaveLength(2);
+        expect(marks(line, 'dot')).toHaveLength(2);
+        expect(marks(area, 'area')).toHaveLength(1);
+        expect(marks(area, 'line')).toHaveLength(1);
+    });
+
+    it('a pie and a donut draw a slice per positive value, from bound data', () => {
+        const surface = showSurface([
+            { id: 'c1', component: 'Chart', kind: 'pie', labels: { '@path': '/labels' }, series: [{ name: 'Share', values: { '@path': '/values' } }] },
+            { id: 'c2', component: 'Chart', kind: 'donut', labels: ['A', 'B'], series: [{ name: 'Split', values: [1, 3] }], unit: 'h' },
+        ], { labels: ['North', 'South', 'East', 'West'], values: [5, 3, 0, 2] });
+        const [pie, donut] = surface.querySelectorAll<HTMLElement>('[data-a2ui="Chart"]');
+        expect(marks(pie, 'slice')).toHaveLength(3);
+        expect(marks(donut, 'slice')).toHaveLength(2);
+        expect(donut).toHaveTextContent('75%');
+    });
+
+    it('a pie folds the slices past eight into one, so no colour repeats', () => {
+        const many = Array.from({ length: 11 }, (_, i) => `L${i}`);
+        const surface = showSurface([{ id: 'c', component: 'Chart', kind: 'pie', labels: many, series: [{ name: 'n', values: many.map(() => 1) }] }]);
+        expect(marks(surface, 'slice')).toHaveLength(8);
+        expect(surface).toHaveTextContent('Other');
+    });
+
+    it('has a text alternative: a named image and a table of every value', () => {
+        const surface = showSurface([{ id: 'c', component: 'Chart', kind: 'bar', labels, series, unit: 'k' }]);
+        expect(within(surface).getByRole('img', { name: 'Chart: Revenue, Costs' })).toBeInTheDocument();
+        const table = within(surface).getByRole('table');
+        expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Label', 'Revenue', 'Costs']);
+        expect(within(table).getAllByRole('rowheader').map(h => h.textContent)).toEqual(labels);
+        expect(within(table).getAllByRole('cell')[0]).toHaveTextContent('10 k');
+    });
+
+    it('hovering a point shows its label and values above the plot', async () => {
+        const surface = showSurface([{ id: 'c', component: 'Chart', kind: 'line', labels, series }]);
+        const svg = within(surface).getByRole('img', { name: /Chart/ });
+        const targets = svg.querySelectorAll('rect[fill="transparent"]');
+        expect(targets).toHaveLength(3);
+        await userEvent.hover(targets[1]);
+        const readout = surface.querySelector('[data-a2ui="Chart"] > div') as HTMLElement;
+        expect(readout).toHaveTextContent('Feb');
+        expect(readout).toHaveTextContent('20');
+        expect(readout).toHaveTextContent('12');
+    });
+
+    it('draws nothing for an unknown kind or without series', () => {
+        const surface = showSurface([
+            { id: 'c1', component: 'Chart', kind: 'radar', labels, series },
+            { id: 'c2', component: 'Chart', kind: 'bar', labels, series: [] },
+        ]);
+        expect(surface.querySelector('[data-a2ui="Chart"]')).toBeNull();
+    });
+});
+
+describe('Timeline', () => {
+    it('lists moments in order with time, title and text', () => {
+        const surface = showSurface([{
+            id: 't', component: 'Timeline',
+            items: [{ time: '09:00', title: 'Kick-off', text: 'With the whole team', icon: 'users' }, { time: { '@path': '/t' }, title: 'Review' }],
+        }], { t: '14:30' });
+        const items = within(within(surface).getByRole('list')).getAllByRole('listitem');
+        expect(items).toHaveLength(2);
+        expect(items[0]).toHaveTextContent('09:00Kick-offWith the whole team');
+        expect(items[1]).toHaveTextContent('14:30Review');
+    });
+});
+
+describe('the widget compositions', () => {
+    it('a forecast: display temperature beside its icon, hour Stats in a Row, day rows', () => {
+        const surface = showSurface([
+            { id: 'now', component: 'Row', align: 'center', children: ['temp', 'sky'] },
+            { id: 'temp', component: 'Text', text: '18°', variant: 'display', nested: true },
+            { id: 'sky', component: 'Icon', name: 'cloudSun', nested: true },
+            { id: 'hours', component: 'Row', children: { componentId: 'hour', path: '/hours' } },
+            { id: 'hour', component: 'Stat', label: { '@path': 'time' }, value: { '@path': 'temp' }, unit: '°', icon: { '@path': 'icon' }, nested: true },
+            { id: 'days', component: 'List', children: { componentId: 'day', path: '/days' } },
+            { id: 'day', component: 'Row', justify: 'spaceBetween', children: ['dayName', 'dayIcon', 'dayRange'], nested: true },
+            { id: 'dayName', component: 'Text', text: { '@path': 'day' }, nested: true },
+            { id: 'dayIcon', component: 'Icon', name: { '@path': 'icon' }, nested: true },
+            { id: 'dayRange', component: 'Text', text: { '@path': 'range' }, nested: true },
+        ], {
+            hours: [{ time: '13:00', temp: '18', icon: 'sun' }, { time: '14:00', temp: '19', icon: 'cloud' }, { time: '15:00', temp: '17', icon: 'cloudRain' }],
+            days: [{ day: 'Tue', icon: 'cloudSun', range: '12° / 19°' }, { day: 'Wed', icon: 'cloudRain', range: '10° / 15°' }],
+        });
+        expect(surface.querySelectorAll('[data-a2ui="Stat"]')).toHaveLength(3);
+        expect(surface.querySelectorAll('[data-a2ui="Icon"]').length).toBeGreaterThanOrEqual(3);
+        expect(surface).toHaveTextContent('12° / 19°');
+        expect(within(surface).getByText('18°')).toHaveAttribute('data-variant', 'display');
+    });
+
+    it('a record card, a comparison and a gallery', () => {
+        const surface = showSurface([
+            { id: 'head', component: 'Row', align: 'center', children: ['avatar', 'who', 'badge'] },
+            { id: 'avatar', component: 'Avatar', name: 'Acme Ltd', nested: true },
+            { id: 'who', component: 'Text', text: 'Acme Ltd', variant: 'h2', nested: true },
+            { id: 'badge', component: 'Badge', text: 'Customer', tone: 'info', nested: true },
+            { id: 'fields', component: 'KeyValue', items: [{ label: 'City', value: 'Delft' }] },
+            { id: 'criteria', component: 'Table', columns: [{ key: 'c', label: 'Criterion' }, { key: 'a', label: 'Option A' }, { key: 'b', label: 'Option B' }], rows: [{ c: 'Price', a: 'Low', b: 'High' }] },
+            { id: 'gallery', component: 'Row', children: ['i1', 'i2'] },
+            { id: 'i1', component: 'Image', url: '/api/storage/file/1', description: 'One', nested: true },
+            { id: 'i2', component: 'Image', url: '/api/storage/file/2', description: 'Two', nested: true },
+        ]);
+        expect(within(surface).getByRole('heading', { name: 'Acme Ltd' })).toBeInTheDocument();
+        expect(within(surface).getByRole('img', { name: 'Acme Ltd' })).toHaveTextContent('AL');
+        expect(within(surface).getByRole('table')).toHaveTextContent('Option B');
+        expect(within(surface).getByRole('img', { name: 'One' })).toHaveAttribute('src', '/api/storage/file/1');
+    });
+});

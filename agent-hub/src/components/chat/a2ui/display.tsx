@@ -11,17 +11,46 @@ import { createElement, useContext } from 'react';
 import { isAllowedA2uiMediaUrl } from '@shared/a2ui/index.mjs';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { isTrustedImageSource, SafeImage } from '@/components/renderers/remoteImages';
-import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { a2uiIcon } from './icons';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, InlineTextContext, propString, useA2uiEnv } from './renderEnv';
+
+/**
+ * The Bee Flow catalogue's type scale: a display figure, three heading sizes and a small label. Each is plain text in
+ * its own size, never Markdown; headings are headings for a screen reader (below the chat's own levels).
+ */
+const INK = 'font-semibold text-[var(--ui-text)]';
+const TYPE_VARIANT: Readonly<Record<string, { className: string; level?: number }>> = Object.freeze({
+    display: { className: cx('a2ui-figure text-[3rem] leading-none tracking-[-0.035em]', INK) },
+    h1: { className: cx('text-[1.625rem] leading-[1.15] tracking-[-0.02em]', INK), level: 2 },
+    h2: { className: cx('text-[1.25rem] leading-[1.25] tracking-[-0.015em]', INK), level: 3 },
+    h3: { className: cx('text-[1.0625rem] leading-[1.3] tracking-[-0.01em]', INK), level: 4 },
+    label: { className: cx(TEXT_XS, 'font-medium tracking-[0.01em] text-[var(--ui-text-muted)]') },
+});
+
+// A heading the model wrote as Markdown ('## Title') still reads as the title alone.
+const HEADING_MARKS = /^#{1,6}[ \t]+/;
+
+function A2uiTypeText({ text, variant, inline, shell }: { text: string; variant: string; inline: boolean; shell: NodeProps['shell'] }) {
+    const spec = TYPE_VARIANT[variant];
+    const heading = spec.level !== undefined && !inline ? { role: 'heading', 'aria-level': spec.level } : {};
+    const Wrapper = inline ? 'span' : 'div';
+    return (
+        <Wrapper {...shell.aria} {...heading} data-a2ui="Text" data-variant={variant} className={cx('min-w-0 break-words', spec.className, shell.className)}>
+            {text.replace(HEADING_MARKS, '')}
+        </Wrapper>
+    );
+}
 
 export function A2uiText({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
     const inline = useContext(InlineTextContext);
     const text = evalText(env, at, c.text);
     if (!text) return null;
-    const caption = propString(c, 'variant', 'body') === 'caption';
+    const variant = propString(c, 'variant', 'body');
+    if (Object.hasOwn(TYPE_VARIANT, variant)) return <A2uiTypeText text={text} variant={variant} inline={inline} shell={shell} />;
+    const caption = variant === 'caption';
     const Wrapper = inline ? 'span' : 'div';
     return (
         <Wrapper
@@ -54,7 +83,7 @@ const IMAGE_VARIANT: Record<string, string> = {
 const COVER_BY_DEFAULT = new Set(['avatar', 'header', 'smallFeature', 'icon']);
 
 /** The media address to load, or null when it may not be loaded. */
-function mediaUrl(value: string): string | null {
+export function mediaUrl(value: string): string | null {
     const url = value.trim();
     return url && isAllowedA2uiMediaUrl(url) ? url : null;
 }
