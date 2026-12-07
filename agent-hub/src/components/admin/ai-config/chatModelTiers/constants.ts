@@ -45,12 +45,12 @@ export const TIERS: TierDef[] = [
 // falls back to when a field is empty), so the admin UI shows the real value.
 // `pro` (Deep Thinking) falls back to the server's `pro` row, not `deep_thinking`.
 export const TIER_DEFAULTS: Record<string, TierDefaults> = {
-    fast: { maxTokens: 4096, temperature: 0.2, verbosity: 'low' },
-    standard: { maxTokens: 16384, temperature: 0.5, verbosity: 'medium' },
-    swarm: { maxTokens: 16384, temperature: 0.5, verbosity: 'medium' },
-    thinking: { maxTokens: 32768, temperature: 0.7, verbosity: 'medium' },
-    writer: { maxTokens: 32768, temperature: 0.7, verbosity: 'high' },
-    pro: { maxTokens: 32768, temperature: 0.7, verbosity: 'high' },
+    fast: { maxTokens: 16384, temperature: 0.2, verbosity: 'low' },
+    standard: { maxTokens: 32768, temperature: 0.5, verbosity: 'medium' },
+    swarm: { maxTokens: 32768, temperature: 0.5, verbosity: 'medium' },
+    thinking: { maxTokens: 64000, temperature: 0.7, verbosity: 'medium' },
+    writer: { maxTokens: 64000, temperature: 0.7, verbosity: 'high' },
+    pro: { maxTokens: 64000, temperature: 0.7, verbosity: 'high' },
 };
 
 // Custom tier defaults when creating a new one
@@ -66,37 +66,37 @@ export const CUSTOM_TIER_DEFAULTS = { maxTokens: 32768, temperature: 0.7 };
 export const CLAUDE_RECOMMENDED: Record<string, ClaudeRecommendation> = {
     fast: {
         family: 'haiku',
-        maxTokens: 4096, temperature: 0.2,
+        maxTokens: 16384, temperature: 0.2,
         reasoningEffort: undefined, reasoningSummary: false, budgetTokens: undefined,
         note: 'The small, quick model: it does not think, so effort stays off.',
     },
     standard: {
         family: 'sonnet',
-        maxTokens: 16384, temperature: 0.5,
+        maxTokens: 32768, temperature: 0.5,
         reasoningEffort: 'low', reasoningSummary: false, budgetTokens: undefined,
         note: 'Flow: multi-stage workflow with light adaptive thinking.',
     },
     swarm: {
         family: 'sonnet',
-        maxTokens: 16384, temperature: 0.5,
+        maxTokens: 32768, temperature: 0.5,
         reasoningEffort: 'low', reasoningSummary: false, budgetTokens: undefined,
         note: 'Per-agent depth handled by the swarm runtime.',
     },
     thinking: {
         family: 'sonnet',
-        maxTokens: 32768, temperature: 1,
+        maxTokens: 64000, temperature: 1,
         reasoningEffort: 'medium', reasoningSummary: true, budgetTokens: undefined,
         note: 'Medium effort: Effort sets how deep the model thinks.',
     },
     writer: {
         family: 'sonnet',
-        maxTokens: 32768, temperature: 0.7,
+        maxTokens: 64000, temperature: 0.7,
         reasoningEffort: 'low', reasoningSummary: false, budgetTokens: undefined,
         note: 'Long-form prose with light adaptive thinking.',
     },
     pro: {
         family: 'opus',
-        maxTokens: 64000, temperature: 0.7,
+        maxTokens: 128000, temperature: 0.7,
         reasoningEffort: 'high', reasoningSummary: true, budgetTokens: undefined,
         note: 'The strongest model at high effort, for the hardest questions.',
     },

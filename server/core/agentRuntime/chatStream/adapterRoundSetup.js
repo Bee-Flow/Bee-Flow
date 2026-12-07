@@ -82,16 +82,24 @@ function generationOptions({ agent, modelToUse, messageMetadata, tierSettings },
     const tierName = (agent.model && agent.model.startsWith('tier:')) ? agent.model.substring(5) : 'fast';
     const tierDefaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
     const defaultMaxTokens = isThinkingModel ? 40960 : tierDefaults.maxTokens;
+    const { resolveMaxOutputTokens, outputBudget } = require('../../llm/outputBudget.mts');
 
-    // Auto-bump: attachments routinely require long-form output that
-    // fast/standard ceilings clip mid-response. Lift to the writer-tier
-    // budget for this turn — tier defaults still apply to non-attachment turns,
-    // and higher tiers (deep_thinking @ 40K) keep their ceiling via Math.max.
+    // The tier's cap, held to the ceiling of the model this round really uses
+    // (an agent can run on a model other than its tier's). 0 is the model's
+    // maximum. A round that re-runs after a cut-off tool call carries a raised
+    // cap of its own (`_maxTokensOverride`, see ./turnLoop).
+    const _stored = tierSettings.maxTokens ?? defaultMaxTokens;
+    const _override = messageMetadata?._maxTokensOverride;
+    const _resolvedMaxTokens = resolveMaxOutputTokens(modelToUse, _override || _stored, { fromDefault: !_override && tierSettings.maxTokens === undefined });
+
+    // Attachments routinely ask for long-form output (a summary, a rewrite)
+    // that a small tier cap clips mid-response: such a turn gets at least
+    // ATTACHMENT_MIN_MAX_TOKENS, within the model's own ceiling. Higher
+    // tier caps keep their value.
     const _turnHasAttachments = Array.isArray(messageMetadata?.attachments) && messageMetadata.attachments.length > 0;
-    const ATTACHMENT_MIN_MAX_TOKENS = 16384;
-    const _resolvedMaxTokens = tierSettings.maxTokens || defaultMaxTokens;
+    const ATTACHMENT_MIN_MAX_TOKENS = 32768;
     const _effectiveMaxTokens = _turnHasAttachments
-        ? Math.max(_resolvedMaxTokens, ATTACHMENT_MIN_MAX_TOKENS)
+        ? outputBudget(modelToUse, _resolvedMaxTokens, { floor: ATTACHMENT_MIN_MAX_TOKENS })
         : _resolvedMaxTokens;
 
     return {

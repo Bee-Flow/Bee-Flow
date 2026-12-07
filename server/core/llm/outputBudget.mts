@@ -67,8 +67,10 @@ function geminiMaxOutput(id: string): number | null {
  */
 export function modelMaxOutput(modelId: string | null | undefined): number | null {
     if (!modelId || typeof modelId !== 'string') return null;
-    const id = modelId.trim();
     try {
+        // An Azure deployment name stands for the model it serves.
+        const azure = nodeRequire('../providers/azureDeployments') as { azureModelFor(id: string): string };
+        const id = azure.azureModelFor(modelId.trim());
         const scaleway = nodeRequire('../providers/scalewayModels') as { getScalewayModel(id: string): CatalogEntry | null };
         const fromScaleway = positive(scaleway.getScalewayModel(id)?.maxOutput);
         if (fromScaleway) return fromScaleway;

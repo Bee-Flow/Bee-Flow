@@ -28,22 +28,27 @@ const { fallback: fallbackSwallowed } = require('../../utils/bestEffort');
 //   - deep_thinking: Complex multi-step tasks. Maximum quality.
 //   - smart:         Legacy alias for thinking tier — same defaults.
 //   - pro:           Legacy alias for writer tier — same defaults.
-// Output ceilings stay below Sonnet 4.6's 64K max so the same numbers are
-// safe on every Claude 4.x model (Opus 4.7 allows 128K; we don't need that
-// much in normal direct-chat scenarios and a high cap mostly hurts latency).
+// Output ceilings (maxTokens) are a limit, not a target: the model stops when it
+// is done and only generated tokens are billed, while thinking, tool arguments (a
+// whole document or app as one tool call) and the answer all share the one pot.
+// A low cap clips structured answers, so even `fast` leaves room for one. The
+// highest default stays at 64000, what every model was already sent, so a model
+// no catalog knows is never asked for more than before. getTierConfig clamps the
+// value to the model's own ceiling, and 0 on a stored tier means "the model's
+// maximum" (core/llm/outputBudget.mts).
 // `verbosity` is a GPT-5-only output-length knob (low/medium/high). It is
 // ignored by non-GPT-5 models (the adapter only forwards it for GPT-5), so it
 // is safe to carry on every tier.
 const TIER_DEFAULTS = {
     fast: {
-        maxTokens: 4096,
+        maxTokens: 16384,
         temperature: 0.2,
         reasoningEffort: undefined, // resolved per-model (GPT-5 → 'minimal'), see applyReasoningDefaults
         reasoningSummary: false,
         verbosity: 'low',
     },
     standard: {
-        maxTokens: 16384,
+        maxTokens: 32768,
         temperature: 0.5,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -53,21 +58,21 @@ const TIER_DEFAULTS = {
         // Swarm tier delegates per-message to a multi-agent runtime; the
         // tier's model is used as the synthesiser default and as the
         // fallback for any worker that doesn't declare its own tier.
-        maxTokens: 16384,
+        maxTokens: 32768,
         temperature: 0.5,
         reasoningEffort: 'low',
         reasoningSummary: false,
         verbosity: 'medium',
     },
     thinking: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'medium',
         reasoningSummary: true,
         verbosity: 'medium',
     },
     writer: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -82,14 +87,14 @@ const TIER_DEFAULTS = {
     },
     // Legacy aliases
     smart: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'medium',
         reasoningSummary: true,
         verbosity: 'medium',
     },
     pro: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -464,6 +469,7 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
                 verbosity: custom.verbosity,
                 modelId: custom.modelId,
             };
+            merged.maxTokens = tierMaxTokens(merged.modelId, custom.maxTokens, false);
             return applyReasoningDefaults(merged, custom, tierName);
         }
         // Fall through to fast defaults if the id is unknown
@@ -474,7 +480,23 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
     const defaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
     // Merge: defaults provide baselines, user config overrides
     const merged = { ...defaults, ...userConfig };
+    merged.maxTokens = tierMaxTokens(merged.modelId, userConfig.maxTokens ?? defaults.maxTokens, userConfig.maxTokens === undefined || userConfig.maxTokens === null);
     return applyReasoningDefaults(merged, userConfig, tierName);
+}
+
+/**
+ * A tier's output cap as callers send it: 0 (or empty) is the model's maximum,
+ * and anything above the model's own ceiling is clamped to it
+ * (core/llm/outputBudget.mts). `fromDefault`: the number is the built-in
+ * default, which a model no catalog knows gets bounded like "maximum".
+ * @param {string | undefined} modelId
+ * @param {unknown} stored
+ * @param {boolean} fromDefault
+ * @returns {number}
+ */
+function tierMaxTokens(modelId, stored, fromDefault) {
+    const { resolveMaxOutputTokens } = require('./outputBudget.mts');
+    return resolveMaxOutputTokens(modelId, stored, { fromDefault });
 }
 
 /**
