@@ -1529,8 +1529,16 @@ html:not([data-theme="glass"]):not([data-theme="glass-dark"]) .wallpaper-layer::
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
     font-size: 0.8125rem;
     line-height: 1.55;
-    transition: max-height 0.25s ease;
 }
+/* A long block shows twenty lines (VISIBLE_LINES in codeFold.ts): folded once
+   complete, a window on the newest lines while it is written. A height from
+   the line count, set in the block's first paint, never a measured one, and
+   no transition, so the block does not move while the answer streams. */
+.code-surface:is([data-fold="folded"], [data-fold="streaming-tail"]) .code-surface-pre.hljs {
+    max-height: calc(20 * 1.55em + 1.6rem);
+}
+/* The block's growth while streaming re-lays out only the block. */
+.code-surface { contain: layout paint; }
 .code-surface-fade {
     position: absolute;
     inset: auto 0 0 0;

@@ -4132,3 +4132,6 @@ help_member.meetings
 help_member.approvals
 help_member.docs_link
 help_member.how_admin.step2
+
+# Chat code blocks (2026-12): the fold button names the length ("Show all {count} lines").
+chat.code.show_more
