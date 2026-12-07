@@ -9,6 +9,7 @@ const {
     notebookSections, sidePanelSections, strictKnowledgePreamble, handoffUnavailableSection,
 } = require('./contextSections');
 const { buildToolHint } = require('../integrations/integrationTools');
+const { surfaceGuidanceFor } = require('../conversation/surfaceGuidance.mts');
 
 // What ./contextSections reads through, handed in: it sits in the server's
 // large import cycle, which that module stays out of. The lazy ones stay lazy.
@@ -80,6 +81,10 @@ async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memory
     // Agent chat had no reply-language rule at all (BFSF-387); a persona's fixed
     // language is part of the agent's own instructions and keeps winning.
     systemPrompt += buildResponseLanguageRule();
+    // When an answer is a card, a form or text (core/conversation/surfaceGuidance.mts). The agent's own prompt was
+    // written for prose, and the tools arrive with the client, not with the agent: the rule has to come from here.
+    // It follows the tool names only (no tools on an unattended run, so no block), which keeps this half stable.
+    systemPrompt += surfaceGuidanceFor(tools);
 
     // ─── Date/time context ───────────────────────────────────────
     // This is THE line that must never touch the cached half. Appended to

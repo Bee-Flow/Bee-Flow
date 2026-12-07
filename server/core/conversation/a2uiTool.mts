@@ -57,27 +57,18 @@ export const RETIRED_NOTE = `To stay within ${A2UI_LIMITS.surfacesPerConversatio
 
 
 const DESCRIPTION = [
-    'Show the user a small interface instead of a wall of text: results as cards, lists or tables-like layouts, a',
-    'compact dashboard, a form whose answer comes back to you, or choices as buttons. The interface is built from a',
-    'fixed catalogue of components (A2UI v1.0) and drawn by the chat.',
-    'Use it on your own initiative, without being asked, when the answer is data the user will scan or act on: a',
-    'weather forecast (a day per row, with an icon), a few options, products, places or offers to compare (with their',
-    'pictures when a search gave them), a person, company or contact card, an itinerary, schedule or agenda, key',
-    'figures or a status at a glance, a step-by-step choice, or several details you need from the user. Add a button',
-    'for an obvious next step ("Tomorrow", "More options", "Book") only when it helps. Do not use it for',
-    'explanations, advice, opinions, code, a document or a one-line answer, and not for every answer: most answers',
-    'stay text. Prefer ask_user for one or two simple questions. When the user asks to change that same result (a',
-    'filter, a correction, another day), update that surface; a new question (another measure, another subject) gets',
-    'a new surface. Keep the text next to a surface to one or two sentences with the key point; the sources go at the',
-    'end of the surface as a small link (Icon link and a borderless Button with openUrl), not as a list in the text.',
+    'Show the user a small interface built from a fixed catalogue of components (A2UI v1.0) and drawn by the chat.',
+    'Use it only when the answer is data to scan or act on AND no show_* widget fits: a compact dashboard that mixes',
+    'figures and a list, a card with its own layout, a result with inputs next to the data. Not for explanations,',
+    'advice, code, documents or short answers, and not for a plain form: questions go through ask_user. When the user',
+    'asks to change a surface you showed (a filter, a correction, another day), update that surface; a new question',
+    'gets a new one. Add a button for an obvious next step only when it helps. The sources go at the end of the',
+    'surface as a small link (Icon link and a borderless Button with openUrl), not as a list in the text.',
     'Make it look like a clean, modern app card. The chat draws the card around the surface, so the root is usually',
     'a Column. One title as Text variant h2 ("Hillegom"), the key figure as Text variant display or a Stat ("7 °C"),',
     'small labels as caption Text in sentence case (never in capitals), each fact shown once,',
     'Icons from the catalogue (an emoji only where none fits), few words per Text, at most one Divider, no Card inside',
     'a Card unless it groups something.',
-    'Prefer the widget tools (show_forecast, show_table, show_chart, show_stats, show_record, show_list,',
-    'show_comparison, show_timeline, show_gallery) whenever one fits: they need no layout from you. Use show_ui for',
-    'anything else.',
     'Send `express` (preferred): the compact Express text described below, built from the Bee Flow catalogue. Only',
     'when Express cannot say it, send `messages` instead: an array of A2UI v1.0 envelopes. Exactly one of the two.',
     'Use the user\'s language in every text. A surfaceId must be unique in this conversation (snake_case with a',
@@ -113,9 +104,23 @@ export function showUiToolDef() {
     };
 }
 
-/** Offer `show_ui` and the widget tools once, when the client can draw surfaces. */
-export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean): boolean {
-    if (enabled && !tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) tools.push(showUiToolDef(), ...widgetToolDefs());
+/**
+ * Whether a turn on `tier` gets the widget tools without show_ui (A2UI_WIDGETS_ONLY_TIERS: tier names separated by
+ * commas, or `*` for every tier; empty by default). show_ui carries the Express grammar, about a quarter of the
+ * surface tools' size, and a small or self-hosted model fills in a widget's flat form more reliably than it writes a
+ * layout. A surface an earlier show_ui call drew stays shown on such a turn, but cannot be updated from it.
+ */
+export function widgetsOnlyTier(tier: unknown): boolean {
+    const listed = (process.env.A2UI_WIDGETS_ONLY_TIERS || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (listed.includes('*')) return true;
+    return typeof tier === 'string' && listed.includes(tier.toLowerCase());
+}
+
+/** Offer `show_ui` and the widget tools once, when the client can draw surfaces; the widgets alone on a widgets-only tier. */
+export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean, options: { tier?: unknown } = {}): boolean {
+    if (enabled && !tools.some((t) => isA2uiToolName(t.function?.name))) {
+        tools.push(...(widgetsOnlyTier(options.tier) ? [] : [showUiToolDef()]), ...widgetToolDefs());
+    }
     return enabled;
 }
 

@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ALL_FORMATS, loadFormat, type FormatId, type FormatSetup } from './formats.mts';
-import { PROMPTS, type EvalPrompt } from './prompts.mts';
+import { findPrompt, promptsFor, type EvalPrompt } from './prompts.mts';
 import { keyVars, makeComplete, resolveProvider } from './providers.mts';
 import { BudgetStop, driveRun, markdownReport, newBudget, replayComplete, type RunRecord } from './score.mts';
 
@@ -44,11 +44,15 @@ export function parseArgs(argv: string[]): Options {
     };
 }
 
-function selectPrompts(ids: string[] | null): EvalPrompt[] {
-    if (!ids) return PROMPTS;
-    const missing = ids.filter((id) => !PROMPTS.some((p) => p.id === id));
+/** The prompts of one format: all of its own, or the named ones among them (`--prompts`). */
+function selectPrompts(ids: string[] | null, format: string): EvalPrompt[] {
+    const own = promptsFor(format);
+    return ids ? own.filter((p) => ids.includes(p.id)) : own;
+}
+
+function checkPromptIds(ids: string[] | null): void {
+    const missing = (ids ?? []).filter((id) => !findPrompt(id));
     if (missing.length) throw new Error(`Unknown prompt id(s): ${missing.join(', ')}`);
-    return PROMPTS.filter((p) => ids.includes(p.id));
 }
 
 async function loadFormats(opts: Options): Promise<{ setups: FormatSetup[], notes: string[] }> {
@@ -76,7 +80,7 @@ export async function replayFile(file: string, opts: Pick<Options, 'widgetsModul
     const runs: RunRecord[] = [];
     for (const r of recorded.runs) {
         const setup = setups.get(r.format);
-        const prompt = PROMPTS.find((p) => p.id === r.promptId);
+        const prompt = findPrompt(r.promptId);
         if (!setup || !prompt) { if (!prompt) notes.push(`prompt "${r.promptId}" is unknown, run skipped`); continue; }
         runs.push(await driveRun(prompt, setup, r.model, replayComplete(r.turns)));
     }
@@ -101,10 +105,12 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
     }
 
-    const prompts = selectPrompts(opts.promptIds);
+    checkPromptIds(opts.promptIds);
     const { setups, notes } = await loadFormats(opts);
-    const total = opts.models.length * setups.length * prompts.length;
-    console.log(`Plan: ${opts.models.length} model(s) x ${setups.length} format(s) x ${prompts.length} prompt(s) = ${total} runs (up to ${total * 3} calls with repairs).`);
+    const perFormat = setups.map((s) => selectPrompts(opts.promptIds, s.id).length);
+    const total = opts.models.length * perFormat.reduce((a, b) => a + b, 0);
+    const promptCount = new Set(perFormat).size === 1 ? `${perFormat[0] ?? 0}` : `${Math.min(...perFormat)} to ${Math.max(...perFormat)}`;
+    console.log(`Plan: ${opts.models.length} model(s) x ${setups.length} format(s) x ${promptCount} prompt(s) = ${total} runs (up to ${total * 3} calls with repairs).`);
     for (const m of opts.models) {
         const p = resolveProvider(m);
         console.log(`  model ${m}: provider ${p.provider}, needs ${keyVars(p.provider).join(', ')}`);
@@ -121,7 +127,7 @@ export async function main(argv: string[]): Promise<number> {
         for (const model of opts.models) {
             const complete = makeComplete(model);
             for (const setup of setups) {
-                for (const prompt of prompts) {
+                for (const prompt of selectPrompts(opts.promptIds, setup.id)) {
                     const run = await driveRun(prompt, setup, model, complete, { budget });
                     runs.push(run);
                     console.log(`${model} ${setup.id} ${prompt.id}: tool=${run.score.tool ?? '-'} valid=${run.score.valid} repairs=${run.score.repairs}${run.failure ? ` FAILED ${run.failure}` : ''}`);

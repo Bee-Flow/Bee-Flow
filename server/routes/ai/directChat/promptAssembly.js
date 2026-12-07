@@ -15,6 +15,7 @@ const { buildToolHint } = require('../../../core/integrations/integrationTools')
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
 const { defaultSystemPrompt } = require('../../../usecases/ai/directChat/systemPrompt');
 const { formatLocalNow } = require('../../../core/llm/clock');
+const { surfaceGuidanceFor } = require('../../../core/conversation/surfaceGuidance.mts');
 const {
     makeKbPassagesText, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
     notebookContextFor, sidePanelContext, skillsContextFor, capabilityContextFor,
@@ -27,12 +28,18 @@ const { resolveHistory, appendHistory } = require('./promptHistory');
  * CACHED system block, so it carries no date: a `Today is …` here, ahead of the tool hint,
  * would rewrite the whole prefix at midnight. The date rides the volatile
  * block next to the `Now:` line. The default prompt carries the web page
- * builder rules only when create_webpage is among this chat's tools.
- * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean, webpageBuilder?: boolean }} p
+ * builder rules only when create_webpage is among this chat's tools. The card
+ * and form rules (core/conversation/surfaceGuidance.mts) close the head for
+ * the same reason the style layer does: an organisation's own prompt replaces
+ * the default, and the tools are offered all the same. They depend on the
+ * tool NAMES only, so the head stays byte-stable on one client.
+ * `getConfig`: seam for tests; the default reads the stored setting.
+ * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean, tools?: ReadonlyArray<{ function?: { name?: unknown } | null }>, getConfig?: (key: string) => Promise<unknown> }} p
  * @returns {Promise<string>}
  */
-async function basePromptFor({ requestSystemPrompt, notebooksEnabled, webpageBuilder = false }) {
-    const customPrompt = await configStore.getConfig('direct_chat_system_prompt');
+async function basePromptFor({ requestSystemPrompt, notebooksEnabled, tools = [], getConfig = configStore.getConfig }) {
+    const webpageBuilder = tools.some((t) => t.function?.name === 'create_webpage');
+    const customPrompt = /** @type {string | null | undefined} */ (await getConfig('direct_chat_system_prompt'));
     let systemPromptText = customPrompt || defaultSystemPrompt({ webpageBuilder });
     // Strip notebook instructions from prompt when feature is disabled
     if (!notebooksEnabled) {
@@ -42,7 +49,8 @@ async function basePromptFor({ requestSystemPrompt, notebooksEnabled, webpageBui
     return (requestSystemPrompt ? requestSystemPrompt + '\n\n' : '')
         + systemPromptText
         + buildWritingStyleAddendum()
-        + buildResponseLanguageRule();
+        + buildResponseLanguageRule()
+        + surfaceGuidanceFor(tools);
 }
 
 /**
@@ -123,8 +131,7 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     emitPhase(send, 'building_prompt');
     const _spT = Date.now();
     const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    const webpageBuilder = directChatTools.some((t) => t.function?.name === 'create_webpage');
-    const basePrompt = await basePromptFor({ requestSystemPrompt, notebooksEnabled, webpageBuilder });
+    const basePrompt = await basePromptFor({ requestSystemPrompt, notebooksEnabled, tools: directChatTools });
     // Per-turn system context, kept out of the first system block so the 1h
     // cache breakpoint the Claude adapter places there stays valid for the
     // whole conversation (core/agentRuntime/contextBuilder.js has the contract).
@@ -204,5 +211,5 @@ async function applyMemorySwap(turn, userId) {
     return true;
 }
 
-module.exports = { buildPromptAndHistory, applyMemorySwap };
+module.exports = { buildPromptAndHistory, applyMemorySwap, basePromptFor };
 

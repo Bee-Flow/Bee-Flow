@@ -1,10 +1,13 @@
 /**
- * The four ways a model can ask for an interface, each as a tool set plus an executor:
+ * The ways a model can ask for an interface, each as a tool set plus an executor:
  *
  *   widgets  the layer-1 domain widgets (core/conversation/a2uiWidgets.mts) next to show_ui
  *   express  show_ui with the compact `express` input
  *   json     show_ui with A2UI `messages`
  *   visual   show_visual (HTML visuals)
+ *   chat     what a direct chat on the web gets: the default system prompt with the shared card rules
+ *            (core/conversation/surfaceGuidance.mts), ask_user, show_ui, the widgets and a few tools that show
+ *            nothing. The first four measure whether a model can draw; this one whether it decides right.
  *
  * show_ui comes from core/conversation/a2uiTool.mts. The widgets and visual modules are loaded dynamically: a format
  * whose module is missing, or that exports nothing recognisable, is skipped with a reason instead of failing the run.
@@ -13,13 +16,19 @@
  * path with --widgets-module / --visual-module.
  */
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createA2uiTurn, executeShowUi, showUiToolDef, type A2uiTurn } from '../../core/conversation/a2uiTool.mts';
+import { widgetToolDefs, executeA2uiWidget } from '../../core/conversation/a2uiWidgets.mts';
+import { askFormToolDef, executeAskForm, ASK_FORM_TOOL_NAME } from '../../core/conversation/askForm.mts';
+import { surfaceGuidanceFor } from '../../core/conversation/surfaceGuidance.mts';
 import type { ToolDef } from './providers.mts';
 
-export type FormatId = 'widgets' | 'express' | 'json' | 'visual';
-export const ALL_FORMATS: FormatId[] = ['widgets', 'express', 'json', 'visual'];
+const nodeRequire = createRequire(import.meta.url);
+
+export type FormatId = 'widgets' | 'express' | 'json' | 'visual' | 'chat';
+export const ALL_FORMATS: FormatId[] = ['widgets', 'express', 'json', 'visual', 'chat'];
 
 export interface ExecContext { a2ui: A2uiTurn }
 export interface ExecResult { ok: boolean, errors: string[] }
@@ -27,8 +36,10 @@ export interface FormatSetup {
     id: FormatId;
     system: string;
     tools: ToolDef[];
-    /** Names of the tools that show an interface (every tool of the format). */
+    /** Names of the tools that show an interface (every tool of the format, but for `otherTools`). */
     uiTools: Set<string>;
+    /** Tools that show nothing (a search, a file), with the fixed text each answers. Only the chat format has them. */
+    otherTools?: Map<string, string>;
     newContext(): ExecContext;
     execute(name: string, args: unknown, ctx: ExecContext): Promise<ExecResult>;
 }
@@ -47,7 +58,7 @@ type Executor = (name: string, args: unknown, ctx: ExecContext) => unknown;
 /** Normalise an executor result (the show_ui result shape) into ok + error strings. */
 export function readResult(raw: unknown): ExecResult {
     const r = (raw ?? {}) as { _action?: unknown, error?: unknown, errors?: unknown };
-    if (r._action === 'a2ui' && !r.error) return { ok: true, errors: [] };
+    if ((r._action === 'a2ui' || r._action === 'ask_form') && !r.error) return { ok: true, errors: [] };
     const list = Array.isArray(r.errors)
         ? (r.errors as Array<{ code?: string, path?: string, message?: string }>).map((e) => `${e.code ?? 'ERROR'} ${e.path ?? ''}: ${e.message ?? ''}`.trim())
         : [];
@@ -64,9 +75,13 @@ function toolsFromModule(mod: Record<string, unknown>): ToolDef[] {
         if (!/(ToolDefs?|Tools)$/.test(name) || name.startsWith('execute')) continue;
         let produced: unknown = value;
         if (typeof value === 'function') {
+            // Only a function that takes no arguments can be a list of definitions (offerSurfaceTools(tools, input) is not).
+            if (value.length > 0) continue;
             try { produced = (value as () => unknown)(); } catch { continue; }
         }
-        const list = Array.isArray(produced) ? produced : produced && typeof produced === 'object' ? Object.values(produced) : [];
+        if (produced instanceof Promise) { produced.catch(() => {}); continue; }
+        const single = produced && typeof produced === 'object' && typeof (produced as ToolDef).function?.name === 'string';
+        const list = single ? [produced] : Array.isArray(produced) ? produced : produced && typeof produced === 'object' ? Object.values(produced) : [];
         const defs = list.filter((d): d is ToolDef => !!d && typeof d === 'object' && typeof (d as ToolDef).function?.name === 'string');
         if (defs.length) return defs;
     }
@@ -117,8 +132,47 @@ function build(id: FormatId, tools: ToolDef[], executors: Map<string, Executor>,
     };
 }
 
+const fn = (name: string, description: string, properties: Record<string, unknown>): ToolDef => ({
+    type: 'function', function: { name, description, parameters: { type: 'object', properties, required: Object.keys(properties) } },
+});
+
+/** Tools of a real chat that show nothing, so a card has to win against them, with what each answers here. */
+const OTHER_TOOLS: Array<{ def: ToolDef, answer: string }> = [
+    { def: fn('web_search', 'Search the web for current information.', { query: { type: 'string' } }),
+        answer: 'No results: the web is not available in this conversation. Answer from what the user gave you and say what you could not check.' },
+    { def: fn('read_url', 'Read the text of a web page.', { url: { type: 'string' } }),
+        answer: 'The page could not be read: the web is not available in this conversation.' },
+    { def: fn('create_spreadsheet', 'Create an Excel workbook (.xlsx) the user can download.', {
+        title: { type: 'string' },
+        sheets: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, rows: { type: 'array', items: { type: 'array', items: { type: ['string', 'number'] } } } } } },
+    }), answer: 'The workbook is created and shown to the user as a file card under your answer.' },
+    { def: fn('create_word_document', 'Create a Word document (.docx) the user can download.', { title: { type: 'string' }, content: { type: 'string', description: 'Markdown' } }),
+        answer: 'The document is created and shown to the user as a file card under your answer.' },
+];
+
+/** The system text a direct chat on the web gets for these tools: the default prompt, the style layers, the card rules. */
+export function chatSystemPrompt(tools: ToolDef[]): string {
+    const { defaultSystemPrompt } = nodeRequire('../../usecases/ai/directChat/systemPrompt.js') as { defaultSystemPrompt: (o: { webpageBuilder: boolean }) => string };
+    const style = nodeRequire('../../core/llm/promptStyle.js') as { buildWritingStyleAddendum: () => string, buildResponseLanguageRule: () => string };
+    return defaultSystemPrompt({ webpageBuilder: false }) + style.buildWritingStyleAddendum() + style.buildResponseLanguageRule() + surfaceGuidanceFor(tools);
+}
+
+function chatFormat(): FormatSetup {
+    const widgets = widgetToolDefs() as unknown as ToolDef[];
+    const ui: ToolDef[] = [askFormToolDef() as unknown as ToolDef, showUiToolDef() as unknown as ToolDef, ...widgets];
+    const executors = new Map<string, Executor>([
+        [ASK_FORM_TOOL_NAME, (name, args) => executeAskForm(name, args)],
+        ['show_ui', showUiExecutor],
+        ...widgets.map((d): [string, Executor] => [d.function.name, (name, args, ctx) => executeA2uiWidget(name, args, { a2ui: ctx.a2ui })]),
+    ]);
+    const tools = [...ui, ...OTHER_TOOLS.map((t) => t.def)];
+    const setup = build('chat', tools, executors, chatSystemPrompt(tools));
+    return { ...setup, uiTools: new Set(ui.map((t) => t.function.name)), otherTools: new Map(OTHER_TOOLS.map((t) => [t.def.function.name, t.answer])) };
+}
+
 export async function loadFormat(id: FormatId, options: { widgetsModule?: string, visualModule?: string } = {}): Promise<FormatLoad> {
     try {
+        if (id === 'chat') return { ok: true, setup: chatFormat() };
         if (id === 'json' || id === 'express') {
             const tool = uiToolDef(id);
             const hint = id === 'express'

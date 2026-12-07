@@ -38,11 +38,21 @@ test('the prompt carries the rules for complete, well finished answers', () => {
         'signature placeholder': '"[your name]", "[je naam]"',
         'no account or role as signature': 'never an account name, role, server or product name',
         'no invented recipient': 'never inventions',
-        'interfaces without being asked': 'use it on your own, without being asked',
     };
     for (const [rule, text] of Object.entries(rules)) {
         assert.ok(DEFAULT_SYSTEM_PROMPT.includes(text), rule);
     }
+});
+
+test('the card and form rules are not in the default prompt: they are appended for every prompt (core/conversation/surfaceGuidance.mts)', () => {
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /When the show_ui tool is available|When the ask_user tool is available/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /ask_user|show_ui|show_table/);
+});
+
+test('one chart route per chart type: vega-lite for what show_chart cannot draw, mermaid for structure', () => {
+    assert.match(DEFAULT_SYSTEM_PROMPT, /chart types show_chart cannot draw \(scatter, heatmap, histogram\), or when show_chart is not offered/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /pie charts/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Not for charts of numbers/);
 });
 
 test('files are still built at once, without asking first', () => {

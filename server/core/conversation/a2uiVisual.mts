@@ -51,7 +51,7 @@ const DESCRIPTION = [
     'Draw a custom visual for the user with HTML and CSS: a designed overview, a diagram, a styled comparison, a small',
     'infographic, an SVG chart, a timeline or a layout that the components of show_ui cannot express. It is drawn in a',
     'sandboxed frame in the chat. Prefer show_ui (or a show_* widget) when one fits: use show_visual only when the',
-    'layout itself carries the meaning.',
+    'layout itself carries the meaning. Not for a chart show_chart can draw or a table show_table can show.',
     'Rules: HTML and CSS only (a <style> element and style attributes); JavaScript, event handlers, iframes, forms that',
     'post somewhere, fonts and anything from another host are removed. Images: only data: images or the user\'s own',
     'Bee Flow images (/api/storage/file/... exactly as a tool gave them, or asset:img_... ids); they are embedded for',
@@ -122,7 +122,7 @@ export function addVisualTool(tools: Array<{ function?: { name?: unknown } }>, o
  * rich visuals are offered on top. What was offered goes on the message metadata for the tool round.
  */
 export async function offerSurfaceTools(tools: Array<{ function?: { name?: unknown } }>, input: VisualOfferInput) {
-    const a2uiOffered = (nodeRequire('./a2uiTool.mts') as typeof import('./a2uiTool.mts')).addA2uiTool(tools, input.a2uiUi === true && input.unattended !== true);
+    const a2uiOffered = (nodeRequire('./a2uiTool.mts') as typeof import('./a2uiTool.mts')).addA2uiTool(tools, input.a2uiUi === true && input.unattended !== true, { tier: input.tier });
     const richVisualsOffered = addVisualTool(tools, await visualToolOffered({ ...input, a2uiUi: a2uiOffered }));
     return { _a2uiOffered: a2uiOffered, _richVisualsOffered: richVisualsOffered };
 }

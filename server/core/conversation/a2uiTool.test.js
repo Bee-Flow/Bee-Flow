@@ -35,12 +35,39 @@ test('the tool is offered once, and only when the client draws surfaces', () => 
     assert.equal(tools[0].function?.name, SHOW_UI_TOOL_NAME);
 });
 
+test('a tier named in A2UI_WIDGETS_ONLY_TIERS gets the widgets without show_ui; without the setting every tier gets both', () => {
+    const before = process.env.A2UI_WIDGETS_ONLY_TIERS;
+    const names = (/** @type {unknown} */ tier) => {
+        /** @type {Array<{ function?: { name?: unknown } }>} */
+        const tools = [];
+        addA2uiTool(tools, true, { tier });
+        addA2uiTool(tools, true, { tier });
+        return tools.map((t) => t.function?.name);
+    };
+    try {
+        delete process.env.A2UI_WIDGETS_ONLY_TIERS;
+        assert.equal(names('fast').length, 10);
+        assert.equal(names('fast')[0], SHOW_UI_TOOL_NAME);
+        process.env.A2UI_WIDGETS_ONLY_TIERS = 'fast, swarm';
+        assert.equal(names('fast').length, 9, 'the nine widgets, once');
+        assert.ok(!names('fast').includes(SHOW_UI_TOOL_NAME));
+        assert.ok(!names('swarm').includes(SHOW_UI_TOOL_NAME));
+        assert.equal(names('thinking').length, 10, 'another tier keeps show_ui');
+        assert.equal(names(undefined).length, 10, 'a turn without a tier keeps show_ui');
+        process.env.A2UI_WIDGETS_ONLY_TIERS = '*';
+        assert.equal(names('thinking').length, 9, '* is every tier');
+        assert.equal(names(undefined).length, 9);
+    } finally {
+        if (before === undefined) delete process.env.A2UI_WIDGETS_ONLY_TIERS; else process.env.A2UI_WIDGETS_ONLY_TIERS = before;
+    }
+});
+
 test('the description says when to use it and carries the catalogue', () => {
     const def = showUiToolDef();
     assert.match(def.function.description, /ask_user/);
     assert.match(def.function.description, /Text/, 'the component catalogue is part of it');
     assert.ok('express' in def.function.parameters.properties && 'messages' in def.function.parameters.properties);
-    assert.match(def.function.description, /Prefer the widget tools \(show_forecast/);
+    assert.match(def.function.description, /no show_\* widget fits/);
     assert.match(def.function.description, /`express` \(preferred\)/);
 });
 
@@ -195,10 +222,11 @@ test('an MCP result is ignored when the turn offers no surfaces, has no A2UI, or
     assert.equal(await a2uiFromMcpCall(mcpResult, failing, turnOf()), null);
 });
 
-test('the description tells the model to show an interface on its own for data, and to keep prose as text', () => {
-    const { description } = showUiToolDef().function;
-    assert.match(description, /on your own initiative, without being asked/);
-    assert.match(description, /weather forecast/);
-    assert.match(description, /most answers\s+stay text/);
+test('the description keeps show_ui for data no widget fits, and sends plain forms to ask_user', () => {
+    const description = showUiToolDef().function.description.replace(/\s+/g, ' ');
+    assert.match(description, /only when the answer is data to scan or act on AND no show_\* widget fits/);
+    assert.match(description, /not for a plain form: questions go through ask_user/);
+    assert.match(description, /Not for explanations, advice, code, documents or short answers/);
+    assert.doesNotMatch(description, /on your own initiative|weather forecast \(|Prefer ask_user for one or two/);
     assert.match(description, /sentence case \(never in capitals\)/);
 });

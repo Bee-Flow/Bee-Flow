@@ -282,8 +282,9 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
 
         // ask_user: buttons or a small form for the person (core/conversation/askForm.mts), only where the client draws it.
         require('../../../core/conversation/askForm.mts').addAskFormTool(directChatTools, askFormUi === true);
-        // show_ui: an A2UI interface for the person (core/conversation/a2uiTool.mts), only where the client draws it.
-        require('../../../core/conversation/a2uiTool.mts').addA2uiTool(directChatTools, a2uiUi === true);
+        // show_ui and the widgets: an A2UI interface for the person (core/conversation/a2uiTool.mts), only where the
+        // client draws it; the widgets alone on a tier the server keeps to them (A2UI_WIDGETS_ONLY_TIERS).
+        require('../../../core/conversation/a2uiTool.mts').addA2uiTool(directChatTools, a2uiUi === true, { tier: resolvedTier });
         // show_visual: HTML and CSS in a sandboxed frame (core/conversation/a2uiVisual.mts), only when the organisation
         // switched rich visuals on and the turn is not on the fast tier; the same flag lets an MCP tool show its own View.
         const visual = require('../../../core/conversation/a2uiVisual.mts');

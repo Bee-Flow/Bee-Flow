@@ -72,10 +72,10 @@ export function askFormToolDef() {
         function: {
             name: ASK_FORM_TOOL_NAME,
             description: [
-                'Ask the user for information with buttons or a small form instead of asking in your text. Use it EVERY',
-                'time you need something from the user before you can go on, also for a follow-up with just one or two',
-                'questions: a choice between options, a time, a date, an amount or number of people, a yes or no, or a',
-                'short text. Do not end your answer with a question in plain text when the user could click the answer.',
+                'Ask the user with buttons or a small form instead of in your text, when you cannot go on without their',
+                'answer: a choice between options, a time, a date, an amount, a yes or no, a short text, or the',
+                'confirmation of an action that sends, pays, books or deletes. Not for something you can find out or',
+                'reasonably assume (assume it and say so), and not for an optional offer at the end of an answer.',
                 'Ask everything you need in ONE call (at most 8 fields), only what you cannot find out or reasonably',
                 'assume yourself, and never for something the user already told you. Make answering a matter of clicks:',
                 'give a choice its options, and give a number, time or text field `options` with the likely answers as',

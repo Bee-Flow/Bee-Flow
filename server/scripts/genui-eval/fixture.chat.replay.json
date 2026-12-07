@@ -1,0 +1,355 @@
+{
+  "runs": [
+    {
+      "promptId": "revenue-quarters-en",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "show_chart",
+              "args": {
+                "title": "Revenue per quarter",
+                "kind": "line",
+                "labels": [
+                  "Q1 2025",
+                  "Q2 2025",
+                  "Q3 2025",
+                  "Q4 2025",
+                  "Q1 2026",
+                  "Q2 2026",
+                  "Q3 2026",
+                  "Q4 2026"
+                ],
+                "series": [
+                  {
+                    "name": "Revenue",
+                    "values": [
+                      410,
+                      445,
+                      430,
+                      498,
+                      512,
+                      540,
+                      525,
+                      590
+                    ]
+                  }
+                ],
+                "unit": "k",
+                "note": null,
+                "locale": "en-GB",
+                "sources": [],
+                "actions": [],
+                "replaceSurfaceId": null
+              }
+            }
+          ],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "book-dinner-en",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "ask_user",
+              "args": {
+                "title": "Team dinner",
+                "fields": [
+                  {
+                    "id": "day",
+                    "type": "date",
+                    "label": "Which day?"
+                  },
+                  {
+                    "id": "people",
+                    "type": "number",
+                    "label": "How many people?",
+                    "options": [
+                      "6",
+                      "8",
+                      "10",
+                      "12"
+                    ]
+                  },
+                  {
+                    "id": "diet",
+                    "type": "text",
+                    "label": "Any dietary wishes?"
+                  }
+                ]
+              }
+            }
+          ],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "form-en",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "ask_user",
+              "args": {
+                "title": "Meeting room",
+                "fields": [
+                  {
+                    "id": "date",
+                    "type": "date",
+                    "label": "Date"
+                  },
+                  {
+                    "id": "start",
+                    "type": "time",
+                    "label": "Start time",
+                    "options": [
+                      "09:00",
+                      "10:00",
+                      "13:00"
+                    ]
+                  },
+                  {
+                    "id": "people",
+                    "type": "number",
+                    "label": "Number of people"
+                  },
+                  {
+                    "id": "projector",
+                    "type": "yes_no",
+                    "label": "Do you need a projector?"
+                  }
+                ]
+              }
+            }
+          ],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "neg-summarise-en",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "The works council agreed a higher travel allowance from 1 January and extended the hybrid-work pilot by six months.",
+          "toolCalls": [],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "neg-email-nl",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "Onderwerp: Uw levering komt een week later\n\nBeste klant, ...",
+          "toolCalls": [],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "neg-two-numbers-en",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "Plan A is cheaper: EUR 36 less per year (EUR 144 against EUR 180).",
+          "toolCalls": [],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "neg-copy-list-en",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "show_list",
+              "args": {
+                "title": "Packing list",
+                "items": [
+                  {
+                    "title": "Hiking boots",
+                    "subtitle": null,
+                    "meta": null,
+                    "imageUrl": null,
+                    "badge": null
+                  },
+                  {
+                    "title": "Rain jacket",
+                    "subtitle": null,
+                    "meta": null,
+                    "imageUrl": null,
+                    "badge": null
+                  },
+                  {
+                    "title": "Water bottle",
+                    "subtitle": null,
+                    "meta": null,
+                    "imageUrl": null,
+                    "badge": null
+                  },
+                  {
+                    "title": "First-aid kit",
+                    "subtitle": null,
+                    "meta": null,
+                    "imageUrl": null,
+                    "badge": null
+                  }
+                ],
+                "sources": [],
+                "actions": [],
+                "replaceSurfaceId": null
+              }
+            }
+          ],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "neg-file-en",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "create_spreadsheet",
+              "args": {
+                "title": "Invoices",
+                "sheets": [
+                  {
+                    "name": "Invoices",
+                    "rows": [
+                      [
+                        "Invoice",
+                        "Amount",
+                        "Status"
+                      ],
+                      [
+                        "INV-1001",
+                        1250,
+                        "paid"
+                      ]
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        },
+        {
+          "text": "The workbook with the five invoices is ready.",
+          "toolCalls": [],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    },
+    {
+      "promptId": "customer-lookup-nl",
+      "format": "chat",
+      "model": "fake-model",
+      "turns": [
+        {
+          "text": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "show_table",
+              "args": {
+                "title": "Groenhof Verpakkingen",
+                "caption": null,
+                "columns": [
+                  {
+                    "key": "field",
+                    "label": "Field",
+                    "align": "start",
+                    "format": "text"
+                  },
+                  {
+                    "key": "value",
+                    "label": "Value",
+                    "align": "start",
+                    "format": "text"
+                  }
+                ],
+                "rows": [
+                  [
+                    "Klantnummer",
+                    "K-20418"
+                  ],
+                  [
+                    "Sector",
+                    "verpakkingen"
+                  ],
+                  [
+                    "Plaats",
+                    "Utrecht"
+                  ],
+                  [
+                    "Status",
+                    "actief"
+                  ]
+                ],
+                "currency": null,
+                "locale": "nl-NL",
+                "sources": [],
+                "actions": [],
+                "replaceSurfaceId": null
+              }
+            }
+          ],
+          "tokensIn": 9000,
+          "tokensOut": 120,
+          "latencyMs": 900
+        }
+      ]
+    }
+  ]
+}
