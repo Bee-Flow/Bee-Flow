@@ -12,6 +12,8 @@ import { A2uiAudio, A2uiDivider, A2uiIcon, A2uiImage, A2uiText, A2uiVideo } from
 import { A2uiAvatar, A2uiBadge, A2uiCallout, A2uiKeyValue, A2uiProgress, A2uiStat } from './figures';
 import { A2uiCheckBox, A2uiDateTimeInput, A2uiSlider, A2uiTextField } from './inputs';
 import { A2uiCard, A2uiColumn, A2uiList, A2uiModal, A2uiRow, A2uiTabs } from './layout';
+import { A2uiHtmlFrame } from '../visual/HtmlFrame';
+import { A2uiMcpApp } from '../visual/McpAppFrame';
 import { ariaOf, weightClass, type NodeProps } from './nodeProps';
 import { useA2uiEnv, type NodeAt } from './renderEnv';
 import { A2uiTable } from './table';
@@ -36,7 +38,7 @@ const RENDERERS: Readonly<Record<string, ComponentType<NodeProps>>> = Object.fre
     ChoicePicker: A2uiChoicePicker,
     Slider: A2uiSlider,
     DateTimeInput: A2uiDateTimeInput,
-    // The Bee Flow catalogue's extras (HtmlFrame and McpApp are drawn by the visual layer's own renderers).
+    // The Bee Flow catalogue's extras.
     Stat: A2uiStat,
     KeyValue: A2uiKeyValue,
     Badge: A2uiBadge,
@@ -46,6 +48,9 @@ const RENDERERS: Readonly<Record<string, ComponentType<NodeProps>>> = Object.fre
     Table: A2uiTable,
     Chart: A2uiChart,
     Timeline: A2uiTimeline,
+    // The Bee Flow catalogue's sandboxed frames (../visual/): a show_visual visual and an MCP App's View.
+    HtmlFrame: A2uiHtmlFrame,
+    McpApp: A2uiMcpApp,
 });
 
 function A2uiNode({ id, at }: { id: string; at: NodeAt }) {

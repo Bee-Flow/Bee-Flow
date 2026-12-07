@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-248 routes, 135 with a request schema. Back to the [endpoint reference](../reference.md).
+251 routes, 136 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1127,6 +1127,24 @@ No request schema.
 |-------|------|:--------:|-------|
 | `confirm` | `"DELETE"` | yes |  |
 
+## `api/org-rich-visuals`
+
+### `GET /api/org-rich-visuals/:orgId`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `PUT /api/org-rich-visuals/:orgId`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `enabled` | boolean | yes |  |
+
 ## `api/privacy`
 
 ### `GET /api/privacy/chat-signals/preference`
@@ -1426,6 +1444,14 @@ No request schema.
 **Access:** middleware `requireSignedIn`
 
 **Body:** object (no other keys)
+
+## `api/sandbox`
+
+### `GET /api/sandbox/frame`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+No request schema.
 
 ## `api/search`
 

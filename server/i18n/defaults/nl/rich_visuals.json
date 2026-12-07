@@ -1,0 +1,22 @@
+{
+  "translations": {
+    "rich_visuals.admin.title": "Rijke visuals in de chat",
+    "rich_visuals.admin.intro": "Of de AI en MCP-apps eigen visuals mogen tonen in gesprekken.",
+    "rich_visuals.admin.toggle": "Rijke visuals in de chat toestaan",
+    "rich_visuals.admin.toggle_desc": "De AI mag zelf een visual tekenen (een vormgegeven overzicht, een diagram, een grafiek) en MCP-servers mogen hun eigen app naast hun antwoord tonen. Beide draaien in een afgesloten kader dat het internet en de rest van Bee Flow niet kan bereiken.",
+    "rich_visuals.admin.rule_models": "Alleen modellen boven de snelle laag tekenen visuals; kleinere modellen houden de standaardkaarten.",
+    "rich_visuals.admin.rule_actions": "Een knop in een visual stuurt alleen een bericht namens iemand als die erop klikt; een app moet eerst vragen voordat hij iets verstuurt.",
+    "rich_visuals.admin.save_failed": "Deze instelling kon niet worden opgeslagen. Probeer het opnieuw.",
+    "rich_visuals.admin.forbidden": "Alleen een beheerder van deze organisatie kan dit wijzigen.",
+    "rich_visuals.admin.load_failed": "Deze instelling kon niet worden geladen.",
+    "rich_visuals.frame.ai_label": "Visual door de AI",
+    "rich_visuals.frame.app_label": "App van {server}",
+    "rich_visuals.frame.network_blocked": "Deze app vraagt om netwerktoegang ({domains}); dat is hier niet beschikbaar.",
+    "rich_visuals.frame.message_title": "De app wil dit bericht namens jou versturen",
+    "rich_visuals.frame.message_send": "Versturen",
+    "rich_visuals.frame.message_cancel": "Annuleren"
+  },
+  "sameAsEnglish": [
+    "rich_visuals.frame.untitled"
+  ]
+}

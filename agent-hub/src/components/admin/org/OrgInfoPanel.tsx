@@ -14,6 +14,7 @@ import useOrgInfoForm from './orgInfo/useOrgInfoForm';
 import type { OrgInfoForm, OrgInfoSaveState, OrgInfoUser } from './orgInfo/useOrgInfoForm';
 import OrgIntegrationCacheEditor from './OrgIntegrationCacheEditor';
 import OrgMemoryEditor from './OrgMemoryEditor';
+import OrgRichVisualsEditor from './OrgRichVisualsEditor';
 import { useOrgIntegrationAvailability } from '@/api/queries/orgIntegrationAvailability';
 import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -122,11 +123,12 @@ const PARTS: Readonly<Record<string, (c: PartContext) => ReactNode>> = {
             <OrgEncryptionEditor orgId={c.form.orgData.id} />
         </div>
     ),
-    // The four editors the dashboard shows as Conversations, Memory and
-    // Projects; on a phone they stay one page.
+    // The editors the dashboard shows as Conversations (rich visuals among them),
+    // Memory and Projects; on a phone they stay one page.
     ai_context: (c) => (
         <div className="animate-fadeIn space-y-8">
             <OrgAiContextEditor orgId={c.form.orgData.id} />
+            <OrgRichVisualsEditor orgId={c.form.orgData.id} />
             <OrgMemoryEditor orgId={c.form.orgData.id} />
             <OrgAiParticipationEditor orgId={c.form.orgData.id} enabled={c.projectsOn} />
             <OrgCollabEditor orgId={c.form.orgData.id} enabled={c.projectsOn} />

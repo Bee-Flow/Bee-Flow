@@ -214,7 +214,12 @@ server {
     #   turnstile  https://challenges.cloudflare.com
     #   hcaptcha   https://js.hcaptcha.com https://newassets.hcaptcha.com
     #   recaptcha  https://www.google.com https://www.gstatic.com
-    set $csp_common "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://esm.sh ${GA_ORIGIN} ${ANALYTICS_ORIGIN} ${CAPTCHA_ORIGIN}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; worker-src 'self' blob:; frame-src 'self' blob: ${CAPTCHA_ORIGIN}; object-src 'self' blob:; connect-src 'self' https://observe.beeflow.nl ${ANALYTICS_ORIGIN} ${EXTRA_CONNECT_SRC}; base-uri 'self'; form-action 'self'";
+    #
+    # ${SANDBOX_ORIGIN} is EMPTY by default too. Set it (one origin, e.g.
+    # https://sandbox.example.com, a separate hostname routed to this stack) to
+    # draw rich chat visuals and MCP Apps through the sandbox proxy page instead
+    # of srcdoc frames; the chat page then has to be allowed to frame it.
+    set $csp_common "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://esm.sh ${GA_ORIGIN} ${ANALYTICS_ORIGIN} ${CAPTCHA_ORIGIN}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; worker-src 'self' blob:; frame-src 'self' blob: ${CAPTCHA_ORIGIN} ${SANDBOX_ORIGIN}; object-src 'self' blob:; connect-src 'self' https://observe.beeflow.nl ${ANALYTICS_ORIGIN} ${EXTRA_CONNECT_SRC}; base-uri 'self'; form-action 'self'";
     # Default policy. $csp_embed is the same policy WITHOUT frame-ancestors —
     # see the /chat/ block for why that one exception exists.
     set $csp       "$csp_common; frame-ancestors 'self'";
@@ -669,6 +674,25 @@ server {
         proxy_read_timeout 600s;
         proxy_send_timeout 600s;
         proxy_buffering off;
+    }
+
+    # ── Sandbox proxy page for rich chat visuals (SANDBOX_ORIGIN) ────────────
+    # GET /api/sandbox/frame (server/routes/sandboxFrame.mts) answers only on
+    # the sandbox hostname and is MEANT to be framed by the chat on the app's
+    # own origin, so the server-level X-Frame-Options SAMEORIGIN must not reach
+    # it: the backend's Content-Security-Policy (frame-ancestors the app origin,
+    # default-src 'none') is what limits who may frame it. Declaring add_header
+    # here drops the inherited set, so the other security headers are repeated.
+    location ^~ /api/sandbox/ {
+        proxy_pass $backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        add_header X-Content-Type-Options  "nosniff" always;
+        add_header X-XSS-Protection        "0" always;
+        add_header Referrer-Policy         "no-referrer" always;
+        add_header Permissions-Policy      "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(), payment=(), usb=()" always;
     }
 
     # ── Proxy ALL /api/* requests to the backend server ──────────────────────────

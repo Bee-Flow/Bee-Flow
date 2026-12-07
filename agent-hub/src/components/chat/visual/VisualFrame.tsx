@@ -1,0 +1,75 @@
+/**
+ * The one frame element both visual renderers draw (./HtmlFrame.tsx, ./McpAppFrame.tsx).
+ *
+ *   sandbox="allow-scripts", nothing more: the frame gets an opaque origin, so it can reach no cookie, storage or DOM of
+ *   the chat; it cannot open windows, navigate the chat, submit forms, download or ask for the camera.
+ *   srcdoc (default)  the document as text, its Content-Security-Policy first (./frameDocument.ts)
+ *   proxy             with SANDBOX_ORIGIN set, the sandbox proxy page on that host (server/routes/sandboxFrame.mts):
+ *                     it says `ui/notifications/sandbox-proxy-ready`, the chat answers with the document in
+ *                     `ui/notifications/sandbox-resource-ready`, and the proxy relays the rest
+ *
+ * Only messages whose source is this frame's own window reach `onMessage` (an opaque frame's origin is "null", so the
+ * window is what identifies it). The height is set on the element, never by the frame itself.
+ */
+import { useEffect, useEffectEvent, useRef } from 'react';
+import { cx } from '@/ui/cx';
+import type { DeclaredNetwork } from './frameDocument';
+import { sandboxFrameUrl, sandboxOrigin } from './sandboxConfig';
+
+const FRAME_SANDBOX = 'allow-scripts';
+const NO_PERMISSIONS = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; payment 'none'; usb 'none'";
+const PROXY_READY = 'ui/notifications/sandbox-proxy-ready';
+const RESOURCE_READY = 'ui/notifications/sandbox-resource-ready';
+
+/** How the chat posts to a frame: its window, any origin (an opaque frame has none to name). */
+export type FramePost = (message: unknown) => void;
+
+interface VisualFrameProps {
+    title: string;
+    /** The complete document the frame shows. */
+    doc: string;
+    height: number;
+    /** The network an MCP App declared; only the sandbox proxy can grant it. */
+    network?: DeclaredNetwork | null;
+    onMessage: (data: unknown, post: FramePost) => void;
+    className?: string;
+}
+
+function isProxyReady(data: unknown): boolean {
+    return !!data && typeof data === 'object' && (data as { method?: unknown }).method === PROXY_READY;
+}
+
+export default function VisualFrame({ title, doc, height, network = null, onMessage, className }: VisualFrameProps) {
+    const ref = useRef<HTMLIFrameElement>(null);
+    const proxy = sandboxOrigin();
+    const post: FramePost = (message) => { ref.current?.contentWindow?.postMessage(message, '*'); };
+    const handle = useEffectEvent((event: MessageEvent) => {
+        const win = ref.current?.contentWindow;
+        if (!win || event.source !== win) return;
+        if (proxy && isProxyReady(event.data)) {
+            win.postMessage({ jsonrpc: '2.0', method: RESOURCE_READY, params: { html: doc, title, sandbox: FRAME_SANDBOX } }, '*');
+            return;
+        }
+        onMessage(event.data, post);
+    });
+    useEffect(() => {
+        const listener = (event: MessageEvent) => handle(event);
+        window.addEventListener('message', listener);
+        return () => window.removeEventListener('message', listener);
+    }, []);
+    useEffect(() => {
+        if (ref.current) ref.current.style.height = `${height}px`;
+    }, [height]);
+    return (
+        <iframe
+            ref={ref}
+            title={title}
+            sandbox={FRAME_SANDBOX}
+            allow={NO_PERMISSIONS}
+            referrerPolicy="no-referrer"
+            {...(proxy ? { src: sandboxFrameUrl(proxy, network) } : { srcDoc: doc })}
+            data-testid="visual-frame"
+            className={cx('block w-full min-w-0 border-0 bg-transparent', className)}
+        />
+    );
+}

@@ -105,6 +105,8 @@ services:
       - SERVER_PUBLIC_HOST=${SERVER_PUBLIC_HOST:-localhost:${SERVER_PORT:-3001}}
       - SERVER_PROTOCOL=${SERVER_PROTOCOL:-https}
       - CLIENT_PUBLIC_HOST=${CLIENT_PUBLIC_HOST:-localhost:${CLIENT_PORT:-8080}}
+      # Optional separate host for rich chat visuals (docs/docs/self-hosting/env.md). Empty = srcdoc frames.
+      - SANDBOX_ORIGIN=${SANDBOX_ORIGIN:-}
       # Security keys (YubiKey / FIDO2): optional parent domain for the WebAuthn
       # relying-party ID. Empty = the page's host, or CLIENT_PUBLIC_HOST when the
       # page is on a subdomain of it. See auth/securityKeys/relyingParty.js.
@@ -293,6 +295,8 @@ services:
       # no longer carries a blanket `https:`). Empty by default.
       # e.g. ANALYTICS_ORIGIN=https://stats.example.com
       - ANALYTICS_ORIGIN=${ANALYTICS_ORIGIN:-}
+      # The same SANDBOX_ORIGIN as the server: the chat page may frame it (frame-src). Empty by default.
+      - SANDBOX_ORIGIN=${SANDBOX_ORIGIN:-}
       # Only substitute these specific variables in the nginx config template —
       # this keeps envsubst away from Nginx's own $uri, $host, etc. EVERY
       # variable the template uses must be listed, or the literal ${VAR} lands
