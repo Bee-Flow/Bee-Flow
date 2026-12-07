@@ -146,7 +146,7 @@ async function createRow(db: Queryable, crypto: ContentCrypto, row: NewConnectio
          SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12
           WHERE ($13::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE user_id = $3 AND organization_id = $2) < $13::int)
             AND ($14::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE organization_id = $2) < $14::int)
-         ON CONFLICT (user_id, provider, target_key) DO NOTHING
+         ON CONFLICT (organization_id, user_id, provider, target_key) DO NOTHING
          RETURNING ${COLUMNS}`,
         [row.id, row.organizationId, row.userId, row.provider, row.kind, row.locationId, JSON.stringify(opaque),
             sealed.path ?? null, targetKey, sealed.label, row.access, row.ncInstanceId, maxPerUser, maxPerOrg],

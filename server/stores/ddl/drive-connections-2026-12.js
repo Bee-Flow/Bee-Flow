@@ -3,7 +3,7 @@
  * The folders a person connected from their own Nextcloud or OneDrive to the live folder view of Documents, as
  * idempotent boot DDL that stores/driveConnections.mts applies.
  *
- * One row per (person, provider, folder). A row holds where the folder is and the person's own label for it; it holds
+ * One row per (organisation, person, provider, folder). A row holds where the folder is and the person's own label for it; it holds
  * no file, no file name below the folder and no credential. Every listing and every opened file is fetched from the
  * drive with that person's own credential at the moment they ask (core/documents/drives/).
  *
@@ -41,7 +41,10 @@ const DRIVE_CONNECTIONS_DDL = Object.freeze([
     )`,
     'CREATE INDEX IF NOT EXISTS idx_drive_connections_user ON drive_connections (user_id, organization_id)',
     'CREATE INDEX IF NOT EXISTS idx_drive_connections_org ON drive_connections (organization_id, provider)',
-    'CREATE UNIQUE INDEX IF NOT EXISTS uq_drive_connections_target ON drive_connections (user_id, provider, target_key)',
+    // One row per folder per person IN AN ORGANISATION: someone in two organisations (or moved to another one)
+    // connects the same folder in each. The earlier index without the organisation refused that as a cap error.
+    'CREATE UNIQUE INDEX IF NOT EXISTS uq_drive_connections_org_target ON drive_connections (organization_id, user_id, provider, target_key)',
+    'DROP INDEX IF EXISTS uq_drive_connections_target',
 ]);
 
 module.exports = { DRIVE_CONNECTIONS_DDL };
