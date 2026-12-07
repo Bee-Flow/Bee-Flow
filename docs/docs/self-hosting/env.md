@@ -374,6 +374,18 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
 | `CHAT_MADE_DOCUMENTS_LISTED` | `20` | How many of the documents a chat made itself (a page, a deck, the Documents copy of a Word file or workbook it built) each later turn of that chat names to the AI, newest first, so a follow-up changes the same document. `0` = all. |
 
+## Automatic model choice (Auto)
+
+With **Auto**, Bee Flow picks the tier of a chat or agent turn itself. Inside a conversation it keeps the tier of the previous turn: every AI provider keeps its prompt cache per model, so a change of model sends the whole conversation again at the cache-write price, and the answer starts later. Auto moves to a heavier tier when a message clearly asks for it, and to a lighter one only when the cache is cold anyway. A short "yes, do it" after a heavier turn stays on that tier. Admins see what model switches still cost under Monitoring (`GET /api/usage/prompt-cache`, `auto_tier_switches`).
+
+On a self-hosted runtime (Ollama, vLLM, llama.cpp, ...) Auto never moves a conversation to a lighter tier, because another model there can mean an unload and a load. If the tiers Auto may pick use different local models, all of them have to fit in memory at once, or a move up waits for a model to load.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `AUTO_TIER_STICKY` | `1` | `1`: an Auto conversation keeps its tier as described above. `0`: every turn picks its tier from its own message, as before. |
+| `AUTO_TIER_DOWNGRADE_IDLE_MS` | `300000` | How long, in milliseconds, a conversation must have been quiet before Auto may move it to a lighter tier (the prompt cache lives about five minutes). A conversation whose prompt is below the model's cache minimum may move down at once. `0` = never move down because of a pause. |
+| `AUTO_TIER_ESCALATE_MIN` | `0.6` | The score (0 to 1) the topic classifier service must give a heavier or different tier before Auto changes a conversation's tier on its word. The AI classifier and the fixed rules are not scored and always count. |
+| `AUTO_TIER_STAGE_SWAP_MIN_PREFIX` | `4000` | Flow: when a stage asks for a lighter tier than the model that is loaded and the conversation's prompt is above this many tokens, the stage stays on the loaded model. A stage that asks for a heavier tier always gets it. `0` = always swap. |
 ## Per-user spend budgets
 
 Requests per minute one signed-in user may make on the routes that spend money or minutes on every call. Each is an integer with a generous default, counted fleet-wide when Redis is there, and `0` means no limit. A user over the budget gets a `429` with `Retry-After`.
