@@ -47,6 +47,8 @@ const SITE_MAX = 120;
 const QUERY_MAX = 300;
 const ANSWER_MAX = 600;
 const DATE_TEXT_MAX = 60;
+/** A longer address is dropped like an invalid one, so one odd result cannot swell the stored answer. */
+const URL_MAX = 2048;
 /** How much of a page's markdown becomes the snippet of a hit the search service sent without one. */
 const SERVICE_SNIPPET = 240;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -64,7 +66,7 @@ function text(value: unknown, max: number): string {
 }
 
 function webUrl(value: unknown): string {
-    if (typeof value !== 'string' || !value) return '';
+    if (typeof value !== 'string' || !value || value.length > URL_MAX) return '';
     try {
         const u = new URL(value);
         return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
@@ -208,6 +210,17 @@ function present<T>(list: Array<T | null>): T[] {
 type PipelineHit = { title?: unknown; url?: unknown; snippet?: unknown; date?: unknown; siteName?: unknown; published?: unknown; kind?: unknown; keptImage?: StoredImage | null };
 type Featured = { title?: unknown; text?: unknown; url?: unknown } | null | undefined;
 
+/** The knowledge panel's stored picture as a photo, or null. */
+function panelPhoto(knowledge: Featured, image: StoredImage | null | undefined, query: string): WebSearchPhoto | null {
+    const panel = cardImage(image);
+    if (!panel || !image) return null;
+    const photo: WebSearchPhoto = { url: panel.url, title: text(knowledge?.title, TITLE_MAX) || query, width: panel.width, height: panel.height };
+    if (image.host) photo.host = image.host;
+    const page = webUrl(knowledge?.url);
+    if (page) photo.pageUrl = page;
+    return photo;
+}
+
 /** The card of a search that ran in this process (integrations/nodeSearchTools.js). */
 export function cardFromPipeline({ query, settings, results, serp, knowledgeImage = null, now = new Date() }: {
     query: string; settings: { searchMode: string; recency?: string | null }; results: PipelineHit[];
@@ -219,13 +232,8 @@ export function cardFromPipeline({ query, settings, results, serp, knowledgeImag
     }, now)));
     const answer = answerOf(serp.answer) || answerOf(serp.knowledge);
     if (answer) card.answer = answer;
-    const panel = cardImage(knowledgeImage);
-    if (panel && knowledgeImage) {
-        const photo: WebSearchPhoto = { url: panel.url, title: text(serp.knowledge?.title, TITLE_MAX) || card.query, host: knowledgeImage.host, width: panel.width, height: panel.height };
-        const page = webUrl(serp.knowledge?.url);
-        if (page) photo.pageUrl = page;
-        card.photos = [photo];
-    }
+    const panel = panelPhoto(serp.knowledge, knowledgeImage, card.query);
+    if (panel) card.photos = [panel];
     return card;
 }
 
@@ -243,6 +251,8 @@ export function cardFromService({ query, modeUsed, results, data, images = new M
     }, now)));
     const answer = answerOf(data.answer) || answerOf(data.knowledge);
     if (answer) card.answer = answer;
+    const panel = panelPhoto(data.knowledge, images.get('knowledge'), card.query);
+    if (panel) card.photos = [panel];
     return card;
 }
 
@@ -268,12 +278,17 @@ function entries(card: WebSearchCard): number {
     return card.sources.length + (card.photos?.length ?? 0);
 }
 
+function sameSearch(a: WebSearchCard, b: WebSearchCard): boolean {
+    return a.mode === b.mode && (a.recency ?? '') === (b.recency ?? '') && a.query.toLowerCase() === b.query.toLowerCase();
+}
+
 /**
  * Add a search's card to the turn's list: the card as added (cut when it
- * crosses the cap), or null (nothing added) for an empty card or a full list.
+ * crosses the cap), or null (nothing added) for an empty card, a search the
+ * list already holds (asked again in the same turn) or a full list.
  */
 export function addWebSearch(list: WebSearchCard[], card: WebSearchCard | null | undefined): WebSearchCard | null {
-    if (!card || entries(card) === 0) return null;
+    if (!card || entries(card) === 0 || list.some((c) => sameSearch(c, card))) return null;
     const cap = maxCardEntries();
     const left = cap === 0 ? Infinity : cap - list.reduce((n, c) => n + entries(c), 0);
     if (left <= 0) return null;

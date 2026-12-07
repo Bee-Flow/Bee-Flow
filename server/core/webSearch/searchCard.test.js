@@ -135,7 +135,8 @@ test('an image search: photos with their page and host, no sources', () => {
 });
 
 test('addWebSearch refuses an empty card and cuts at WEB_SEARCH_CARD_MAX_SOURCES (0 = unlimited)', () => {
-    const card = (n) => ({ query: 'q', mode: 'web', searchedAt: NOW.toISOString(), sources: Array.from({ length: n }, (_, i) => ({ url: `https://a.nl/${i}`, title: `T${i}`, host: 'a.nl' })) });
+    let asked = 0;
+    const card = (n) => ({ query: `q${asked++}`, mode: 'web', searchedAt: NOW.toISOString(), sources: Array.from({ length: n }, (_, i) => ({ url: `https://a.nl/${i}`, title: `T${i}`, host: 'a.nl' })) });
     const before = process.env.WEB_SEARCH_CARD_MAX_SOURCES;
     try {
         delete process.env.WEB_SEARCH_CARD_MAX_SOURCES;
@@ -159,4 +160,40 @@ test('addWebSearch refuses an empty card and cuts at WEB_SEARCH_CARD_MAX_SOURCES
         if (before === undefined) delete process.env.WEB_SEARCH_CARD_MAX_SOURCES;
         else process.env.WEB_SEARCH_CARD_MAX_SOURCES = before;
     }
+});
+
+test('addWebSearch keeps a search asked again in the same turn once, so it does not use the cap twice', () => {
+    const card = (query, mode = 'web') => ({ query, mode, searchedAt: NOW.toISOString(), sources: [{ url: 'https://a.nl/', title: 'A', host: 'a.nl' }] });
+    const list = [];
+    assert.ok(addWebSearch(list, card('Heat pumps')));
+    assert.equal(addWebSearch(list, card('heat pumps')), null, 'the same search again adds nothing');
+    assert.ok(addWebSearch(list, card('heat pumps', 'web_fast')), 'another mode is another search');
+    assert.ok(addWebSearch(list, { ...card('heat pumps'), recency: 'week' }), 'another period is another search');
+    assert.equal(list.length, 3);
+});
+
+test('a result address longer than 2048 characters is dropped like an invalid one', () => {
+    const long = `https://a.nl/${'x'.repeat(2100)}`;
+    const card = cardFromPipeline({
+        query: 'q', settings, now: NOW, knowledgeImage: kept('k'),
+        results: [{ title: 'Long', url: long, snippet: '', date: '', host: 'a.nl' }, { title: 'Ok', url: 'https://b.nl/', snippet: '', date: '', host: 'b.nl' }],
+        serp: serp({ answer: { text: 'a', url: long }, knowledge: { title: 'K', text: 'k', url: long } }),
+    });
+    assert.deepEqual(card.sources.map((s) => s.title), ['Ok']);
+    assert.equal(card.answer.url, undefined);
+    assert.equal(card.photos[0].pageUrl, undefined);
+});
+
+test('the search service: the knowledge panel\'s stored picture is a photo too', () => {
+    const card = cardFromService({
+        query: 'q', modeUsed: 'web', now: NOW, results: [{ title: 'A', url: 'https://a.nl/', markdown: 'x' }],
+        data: { knowledge: { title: 'Rijksbegroting', text: 'Overheidsbegroting', url: 'https://nl.wikipedia.org/x' } },
+        images: new Map([['knowledge', kept('k')]]),
+    });
+    assert.deepEqual(card.photos, [{ url: '/api/storage/file/users/u1/images/k.png', title: 'Rijksbegroting', host: 'img.example', pageUrl: 'https://nl.wikipedia.org/x', width: 640, height: 480 }]);
+    const elsewhere = cardFromService({
+        query: 'q', modeUsed: 'web', now: NOW, results: [{ title: 'A', url: 'https://a.nl/', markdown: 'x' }],
+        data: { knowledge: { title: 'K', text: 'k' } }, images: new Map([['knowledge', kept('k', { url: 'https://cdn.example/k.png' })]]),
+    });
+    assert.equal(elsewhere.photos, undefined);
 });
