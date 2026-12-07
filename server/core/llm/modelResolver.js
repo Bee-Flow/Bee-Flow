@@ -376,11 +376,7 @@ function isReasoningModel(modelId) {
         const { describeMistralModel } = require('../providers/mistralModels');
         if (describeMistralModel(modelId).reasoning) return true;
     }
-    // Gemini answers from its catalogue: /gemini-(2\.5|3)/ missed Gemini 4.
-    if (/gemini-/i.test(modelId)) {
-        const { geminiSupportsThinking } = require('../providers/geminiModels.mts');
-        if (geminiSupportsThinking(modelId)) return true;
-    }
+    if (/gemini-/i.test(modelId)) return require('../providers/geminiModels.mts').geminiSupportsThinking(modelId);
     try {
         const { describeLocalModel } = require('../providers/localModels');
         return describeLocalModel(modelId).reasoning;
@@ -408,13 +404,7 @@ function _cheapestEffort(modelId) {
         const { cheapestMistralEffort } = require('../providers/mistralModels');
         return cheapestMistralEffort(modelId);
     }
-    // Gemini: 'minimal' where the model lists it (3.x Flash and Flash-Lite),
-    // else 'low'. The generic 'medium' gave the fast tier a 4096-token
-    // thinking budget on 2.5, the whole of its output allowance.
-    if (/gemini-/i.test(modelId || '')) {
-        const { cheapestGeminiEffort } = require('../providers/geminiModels.mts');
-        return cheapestGeminiEffort(modelId);
-    }
+    if (/gemini-/i.test(modelId || '')) return require('../providers/geminiModels.mts').cheapestGeminiEffort(modelId);
     if (!/^gpt-|^o\d/i.test(modelId || '')) return null;
     const { describeOpenAIModel } = require('../providers/openaiModels');
     const { efforts } = describeOpenAIModel(modelId);
@@ -483,23 +473,8 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
     const defaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
     // Merge: defaults provide baselines, user config overrides
     const merged = { ...defaults, ...userConfig };
-    dropDefaultTemperature(merged, userConfig);
+    require('../providers/geminiModels.mts').dropGeminiTierTemperature(merged, userConfig);
     return applyReasoningDefaults(merged, userConfig, tierName);
-}
-
-/**
- * Gemini 3 and newer: Google strongly advises keeping temperature at the
- * model default (1.0); lower values can make the model loop or reason worse.
- * The tier defaults (0.2–0.7) therefore do not apply there; a temperature an
- * admin set on the tier still does.
- * @param {Record<string, any>} merged
- * @param {Record<string, any>} userConfig
- */
-function dropDefaultTemperature(merged, userConfig) {
-    if (!/gemini-/i.test(String(merged.modelId || ''))) return;
-    if (Object.prototype.hasOwnProperty.call(userConfig || {}, 'temperature')) return;
-    const { describeGeminiModel } = require('../providers/geminiModels.mts');
-    if (describeGeminiModel(merged.modelId).defaultTemperatureOnly) delete merged.temperature;
 }
 
 /**

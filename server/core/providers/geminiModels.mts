@@ -159,9 +159,23 @@ export function clampGeminiBudget(modelId: unknown, budget: number): number | nu
 }
 
 /**
+ * Tier config (core/llm/modelResolver getTierConfig): on Gemini 3 and newer
+ * the tier-default temperatures (0.2–0.7) are dropped, because Google strongly
+ * advises keeping the model default (1.0); lower values can loop or reason
+ * worse. A temperature the admin set on the tier (`userConfig`) stays.
+ */
+export function dropGeminiTierTemperature(merged: Record<string, unknown>, userConfig: Record<string, unknown> | null | undefined): void {
+    if (!isGeminiModelId(merged.modelId)) return;
+    if (Object.prototype.hasOwnProperty.call(userConfig || {}, 'temperature')) return;
+    if (describeGeminiModel(merged.modelId).defaultTemperatureOnly) delete merged.temperature;
+}
+
+/**
  * The cheapest effort that still reasons, for the speed tiers: 'minimal'
- * where the model lists it (3.x Flash and Flash-Lite), otherwise 'low'.
- * Null for a model without a thinking setting.
+ * where the model lists it (3.x Flash and Flash-Lite), otherwise 'low'. The
+ * generic 'medium' gave the fast tier a 4096-token thinking budget on 2.5,
+ * the whole of its output allowance. Null for a model without a thinking
+ * setting.
  */
 export function cheapestGeminiEffort(modelId: unknown): GeminiLevel | null {
     const t = describeGeminiModel(modelId).thinking;
