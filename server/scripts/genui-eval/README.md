@@ -12,8 +12,8 @@ Measures how well models ask for an interface in chat, per format:
 
 The first four use a short stand-in system prompt and measure whether a model can draw an interface. `chat` runs on
 the real one (`defaultSystemPrompt()` with the writing style, the reply language and the card rules of
-`core/conversation/surfaceGuidance.mts`) and measures whether the model decides right: a card unasked, a form only
-for a question that blocks, text for everything else.
+`core/conversation/surfaceGuidance.mts`) and measures whether the model decides right: a card unasked wherever it helps the reader, a form
+only for a question that blocks, text for what is prose.
 
 `json` and `chat` always run. The others are loaded when their module exists; a format that cannot be loaded is skipped with the
 reason (see the plan the run prints). A module is recognised by its exports: a function or array named `…ToolDefs` /
@@ -24,9 +24,9 @@ reason (see the plan the run prints). A module is recognised by its exports: a f
 timelines, tables, charts, forms, image galleries (fake `/api/storage/file/...` URLs), a dashboard, and five where plain
 text is the right answer. In `chat` a form prompt counts only with `ask_user`.
 
-`chat` adds 19 more (`CHAT_PROMPTS`): seven where the data wants a card or the question a form and the prompt does not
+`chat` adds 21 more (`CHAT_PROMPTS`): nine where the data wants a card or the question a form and the prompt does not
 say so (eight quarters of revenue, a CRM result, search results, three plans to choose from, open invoices, a day's
-calendar, a dinner to plan), and twelve that tempt a card but should stay text (a summary, an e-mail, a list to paste,
+calendar, today's headlines with their sources, a one-line weather question, a dinner to plan), and twelve that tempt a card but should stay text (a summary, an e-mail, a list to paste,
 two numbers, a how-to, a long explanation, one figure, a question with no data, "in words", an Excel file, arguments,
 three phrases).
 
@@ -40,10 +40,10 @@ node scripts/genui-eval/run.mts --models claude-haiku-5-5,gpt-5,compat:llama3.1 
 node scripts/genui-eval/run.mts --replay .genui-eval-out/run-<time>.json   # re-score a recording offline
 ```
 
-A `chat` call carries the whole prompt and tool set (about 17k tokens in), so its 43 prompts need a larger budget than
+A `chat` call carries the whole prompt and tool set (about 17k tokens in), so its 45 prompts need a larger budget than
 the default: `--formats chat --max-tokens 1500000` per model. Run it before and after a change to the card rules or
-the tool descriptions, on a small, a mid-size and a local model; the thresholds in those texts ("four or more rows",
-"at least three data points") are only as good as that comparison.
+the tool descriptions, on a small, a mid-size and a local model; the examples in those texts (what fits which card) are only as good as
+that comparison.
 
 Flags: `--models`, `--formats`, `--prompts` (ids), `--max-tokens` (default 200000, total in + out), `--max-calls`
 (default 300), `--out` (default `.genui-eval-out`, gitignored), `--dry-run`, `--replay <file>`.

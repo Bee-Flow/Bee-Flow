@@ -5,8 +5,8 @@
  * in the "chat" format when that differs (a question goes through ask_user there).
  *
  * PROMPTS mostly name the form ("in a table", "chart ..."), which measures whether a model CAN draw it.
- * CHAT_PROMPTS measure whether it decides right unasked: data that wants a card without the word, and answers that
- * tempt a card but should stay text. They run in the "chat" format only, on the real system prompt.
+ * CHAT_PROMPTS measure whether it decides right unasked: data that wants a card without the word (today's headlines
+ * with their sources and a one-line weather question among them), and answers that tempt a card but should stay text. They run in the "chat" format only, on the real system prompt.
  */
 
 export interface EvalPrompt {
@@ -122,6 +122,16 @@ const CALENDAR_EN = [
     '16:30-17:00 Handover before the holiday',
 ].join('\n');
 
+const NEWS_NL = [
+    'Zoekresultaten (nieuws van vandaag):',
+    '1. Storm legt treinverkeer in het noorden stil - De Ochtendkrant, 7 december - https://example.org/nieuws/storm',
+    '2. Gemeenteraad stemt in met nieuwe fietsbrug - Stadsblad, 7 december - https://example.org/nieuws/fietsbrug',
+    '3. Zorgverzekeraars maken premies voor volgend jaar bekend - Het Financieele Blad, 7 december - https://example.org/nieuws/premies',
+    '4. Schaatsbond opent het seizoen op natuurijs - Sportnieuws, 6 december - https://example.org/nieuws/natuurijs',
+].join('\n');
+
+const WEATHER_NL = 'Weerbericht (Haarlem, vandaag 14:00): 6 °C, licht bewolkt, voelt als 3 °C, wind 4 Bft uit het westen, 10% kans op neerslag; vanavond 3 °C; morgen 4/8 °C regen; woensdag 2/6 °C zon.';
+
 const SUMMARY_TEXT_EN = 'The works council met on Tuesday. Attendance was 11 of 14 members. The new travel policy was discussed: the allowance goes from EUR 0.21 to EUR 0.23 per kilometre from 1 January, and public transport stays fully reimbursed. Two members asked for a hardship rule for colleagues who live more than 60 km away; management will come back on that in February. The hybrid-work pilot was extended by six months because the survey (62% response) showed 78% in favour. The next meeting is on 14 January.';
 
 /** Prompts for the "chat" format only: implicit positives first, then the hard negatives. */
@@ -138,6 +148,10 @@ export const CHAT_PROMPTS: EvalPrompt[] = [
         text: `Welke facturen staan nog open?\n\n${INVOICES_NL}` },
     { id: 'thursday-agenda-en', lang: 'en', kind: 'implicit', expect: 'ui', widgets: ['show_timeline', 'show_list'],
         text: `What does my Thursday look like?\n\n${CALENDAR_EN}` },
+    { id: 'news-today-nl', lang: 'nl', kind: 'implicit', expect: 'ui', widgets: ['show_list'],
+        text: `Wat is het laatste nieuws vandaag?\n\n${NEWS_NL}` },
+    { id: 'weather-short-nl', lang: 'nl', kind: 'implicit', expect: 'ui', widgets: ['show_forecast'],
+        text: `Wat is het weer vandaag in Haarlem?\n\n${WEATHER_NL}` },
     { id: 'book-dinner-en', lang: 'en', kind: 'implicit', expect: 'ui', widgets: ['ask_user'],
         text: 'Please plan a team dinner for next week and tell the restaurant what we need.' },
 
