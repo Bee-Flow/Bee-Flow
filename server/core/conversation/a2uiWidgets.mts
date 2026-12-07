@@ -16,7 +16,7 @@
 import type { A2uiMessage, A2uiState } from '../../shared/a2ui/index.mjs';
 import { liveSurface, validateA2uiMessages, applyA2uiMessages, emptyA2uiState } from '../../shared/a2ui/index.mjs';
 import type { A2uiTurn } from './a2uiTool.mts';
-import { SHOW_UI_NOTE, freeSurfaceId, widgetMessages, WidgetInputError, type Obj, type Widget } from './a2uiWidgetKit.mts';
+import { SHOW_UI_NOTE, freeSurfaceId, widgetMessages, readSources, WidgetInputError, type Obj, type Widget } from './a2uiWidgetKit.mts';
 import { tableWidget, chartWidget, statsWidget, timelineWidget } from './a2uiWidgetData.mts';
 import { forecastWidget, recordWidget, listWidget, comparisonWidget, galleryWidget } from './a2uiWidgetCards.mts';
 
@@ -34,7 +34,10 @@ const ACTIONS = arrayOf(strict({
 const REPLACE = text('surfaceId of an earlier widget of this kind to update instead of drawing a new one, or null', true);
 const ICON = text('icon name: sun, moon, cloud, cloudSun, cloudRain, cloudSnow, cloudLightning, cloudFog, wind');
 
-const withCommon = (properties: Record<string, Schema>): Schema => strict({ ...properties, actions: ACTIONS, replaceSurfaceId: REPLACE });
+const SOURCES = arrayOf(strict({ label: text('the site or document name'), url: text('https URL') }), 3, 'Where the content comes from, shown as a small link at the end of the card, or an empty array.');
+const LOCALE = text('the language you answer in as a BCP-47 tag (nl-NL, en-GB): numbers and dates are written that way', true);
+
+const withCommon = (properties: Record<string, Schema>): Schema => strict({ ...properties, sources: SOURCES, actions: ACTIONS, replaceSurfaceId: REPLACE });
 
 interface WidgetSpec {
     name: string;
@@ -50,9 +53,12 @@ const SPECS: WidgetSpec[] = [
         description: 'Show a weather forecast as a card: the current conditions, the next hours and the coming days. Give values with their unit as text ("7 °C", "12 km/h").',
         properties: {
             place: S, updated: text('when the data is from, or null', true),
-            current: strict({ temperature: S, condition: S, icon: ICON, feelsLike: text('e.g. "Feels like 5 °C"', true), wind: text('e.g. "Wind 12 km/h NW"', true), precipitation: text('e.g. "2 mm"', true) }),
+            current: strict({ temperature: text('only the value with its unit, e.g. "8 °C"'), condition: S, icon: ICON, feelsLike: text('e.g. "Feels like 5 °C"', true), wind: text('e.g. "Wind 12 km/h NW"', true), precipitation: text('e.g. "2 mm"', true) }),
             hours: arrayOf(strict({ time: S, temperature: S, icon: ICON }), 24, 'the next hours, or an empty array'),
-            days: arrayOf(strict({ day: S, low: S, high: S, icon: ICON, summary: text('a few words') }), 14, 'the coming days'),
+            days: arrayOf(strict({
+                day: text('e.g. "Mon 7 Dec"'), low: text('e.g. "6 °C"'), high: text('e.g. "8 °C"'), icon: ICON, summary: text('the weather in two or three words, e.g. "Light rain"'),
+                precipitation: text('e.g. "3 mm", or null', true), wind: text('in one form for every day, e.g. "Bft 4", or null', true),
+            }), 14, 'the coming days'),
         },
     },
     {
@@ -61,8 +67,8 @@ const SPECS: WidgetSpec[] = [
         properties: {
             title: S, caption: text('a note under the table, or null', true),
             columns: arrayOf(strict({ key: text('short unique key'), label: S, align: text('start or end'), format: text('text, number, currency, date or percent (percent values as a fraction: 0.25 = 25%)') }), 12),
-            rows: arrayOf(arrayOf({ type: ['string', 'number'] }, 12), 100),
-            currency: text('ISO code for currency columns, or null', true),
+            rows: arrayOf(arrayOf({ type: ['string', 'number'] }, 12), 100, 'numbers as numbers (1234.5, a percentage as a fraction 0.0079), so they are written in the reader\'s locale'),
+            currency: text('ISO code for currency columns, or null', true), locale: LOCALE,
         },
     },
     {
@@ -71,7 +77,7 @@ const SPECS: WidgetSpec[] = [
         properties: {
             title: S, kind: text('bar, line, area, pie or donut'), labels: arrayOf(S, 120),
             series: arrayOf(strict({ name: S, values: arrayOf({ type: 'number' }, 120) }), 8),
-            unit: text('unit of the values, or null', true), note: text('a note under the chart, or null', true),
+            unit: text('unit of the values (k€, %, visitors); null only for plain counts', true), note: text('a note under the chart, or null', true), locale: LOCALE,
         },
     },
     {
@@ -123,7 +129,7 @@ const SPECS: WidgetSpec[] = [
 
 const BY_NAME = new Map(SPECS.map((s) => [s.name, s]));
 
-const WIDGET_NOTE = 'Prefer a widget tool over show_ui whenever one fits: it needs no layout from you. Put the sources in your answer text, not in the widget.';
+const WIDGET_NOTE = 'Prefer a widget tool over show_ui whenever one fits: it needs no layout from you. Put the sources in `sources`, not as a list in your text. Use replaceSurfaceId only when the person asks to change that same widget; a new question gets a new widget.';
 
 export const WIDGET_TOOL_NAMES: readonly string[] = SPECS.map((s) => s.name);
 
@@ -156,7 +162,9 @@ export function compileWidget(toolName: string, args: unknown, state: A2uiState)
     }
     try {
         const surfaceId = replace || freeSurfaceId(spec.surface, (id) => Object.hasOwn(state.surfaces, id));
-        return { messages: widgetMessages(spec.build(input), surfaceId, !!replace), surfaceId };
+        const widget = spec.build(input);
+        widget.appendSources(readSources(input.sources));
+        return { messages: widgetMessages(widget, surfaceId, !!replace), surfaceId };
     } catch (err) {
         if (err instanceof WidgetInputError) return { error: `${toolName}: ${err.message}` };
         throw err;

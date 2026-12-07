@@ -7,15 +7,20 @@ import {
     type Obj,
 } from './a2uiWidgetKit.mts';
 
+/** A display figure stays a figure: a longer temperature text (a sentence) drops to a heading size. */
+const DISPLAY_CHARS = 9;
+
 function currentConditions(w: Widget, cur: Obj): string {
     const icon = w.add('Icon', { name: str(cur.icon, 30) || 'cloud' });
+    const temperature = required(str(cur.temperature, 30), 'current.temperature');
     const details = [
         str(cur.condition, 80),
         str(cur.feelsLike, 60),
         str(cur.wind, 60),
         str(cur.precipitation, 60),
     ].filter(Boolean).map((t) => w.caption(t as string));
-    return w.row([icon, w.text(required(str(cur.temperature, 30), 'current.temperature'), 'display'), w.column(details)], { align: 'center' });
+    const figure = w.text(temperature, temperature.length <= DISPLAY_CHARS ? 'display' : 'h1');
+    return w.row([icon, figure, w.column(details)], { align: 'center' });
 }
 
 function hourStrip(w: Widget, input: unknown): string | null {
@@ -29,15 +34,22 @@ function hourStrip(w: Widget, input: unknown): string | null {
     return w.add('List', { children: cells, direction: 'horizontal' });
 }
 
+/**
+ * One row per day, its cells weighted (day 2, icon 1, details 5, temperatures 2) so the columns line up from row
+ * to row whatever the length of a day's text. Low muted, high in label weight.
+ */
 function dayRows(w: Widget, input: unknown): string | null {
     const days = objList(input, 'days', 14);
     if (days.length === 0) return null;
-    const rows = days.map((d) => w.row([
-        w.text(str(d.day, 30)),
-        w.add('Icon', { name: str(d.icon, 30) || 'cloud' }),
-        w.caption(str(d.summary, 120)),
-        w.text(`${str(d.low, 12)} / ${str(d.high, 12)}`),
-    ], { align: 'center', justify: 'spaceBetween' }));
+    const rows = days.map((d) => {
+        const details = [str(d.summary, 120), str(d.precipitation, 30), str(d.wind, 40)].filter(Boolean).join(' · ');
+        return w.row([
+            w.column([w.text(str(d.day, 30))], { weight: 2 }),
+            w.column([w.add('Icon', { name: str(d.icon, 30) || 'cloud' })], { weight: 1 }),
+            w.column([w.caption(details)], { weight: 5 }),
+            w.row([w.caption(str(d.low, 12)), w.text(str(d.high, 12), 'label')], { weight: 2, justify: 'end', align: 'center' }),
+        ], { align: 'center' });
+    });
     return w.column(rows);
 }
 

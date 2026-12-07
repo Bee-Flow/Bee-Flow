@@ -38,9 +38,21 @@ export function tableWidget(input: Obj): Widget {
     });
     const currency = str(input.currency, 3).toUpperCase();
     const caption = str(input.caption, 300);
-    const table = w.add('Table', { columns, rows: { '@path': '/rows' }, ...(currency ? { currency } : {}), ...(caption ? { caption } : {}) });
+    const locale = localeOf(input.locale);
+    const table = w.add('Table', { columns, rows: { '@path': '/rows' }, ...(currency ? { currency } : {}), ...(caption ? { caption } : {}), ...(locale ? { locale } : {}) });
     w.finish([w.title(title), table, w.buttons(readActions(input.actions), { widget: 'table', title })]);
     return w;
+}
+
+/** A BCP-47 tag the browser's Intl knows (nl-NL, en-GB), or '' (the reader's own locale then). */
+function localeOf(v: unknown): string {
+    const tag = str(v, 35);
+    if (!tag) return '';
+    try {
+        return Intl.getCanonicalLocales(tag)[0] ?? '';
+    } catch {
+        return '';
+    }
 }
 
 /** show_chart: {title, kind, labels, series [{name, values}], unit, note} */
@@ -63,6 +75,7 @@ export function chartWidget(input: Obj): Widget {
         kind, labels: { '@path': '/labels' },
         series: series.map((s, i) => ({ name: s.name, values: { '@path': `/values/${i}` } })),
         ...(unit ? { unit } : {}),
+        ...(localeOf(input.locale) ? { locale: localeOf(input.locale) } : {}),
     });
     const note = str(input.note, 300);
     w.finish([w.title(title), chart, note ? w.caption(note) : null, w.buttons(readActions(input.actions), { widget: 'chart', title })]);

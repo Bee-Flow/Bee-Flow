@@ -26,7 +26,7 @@ const INPUTS = /** @type {Record<string, any>} */ ({
         place: 'Hillegom', updated: 'Today 10:00',
         current: { temperature: '7 °C', condition: 'Cloudy', icon: ICON, feelsLike: 'Feels like 4 °C', wind: '12 km/h', precipitation: null },
         hours: [{ time: '11:00', temperature: '8 °C', icon: 'cloud' }],
-        days: [{ day: 'Tue', low: '3 °C', high: '9 °C', icon: 'cloudRain', summary: 'Showers' }],
+        days: [{ day: 'Tue', low: '3 °C', high: '9 °C', icon: 'cloudRain', summary: 'Showers', precipitation: '3 mm', wind: 'Bft 4' }],
     },
     show_table: {
         title: 'Sales', caption: null, currency: 'EUR',
@@ -48,7 +48,7 @@ const INPUTS = /** @type {Record<string, any>} */ ({
     show_timeline: { title: 'Trip', events: [{ time: 'Mon 9:00', title: 'Flight', detail: 'Gate 4', icon: 'plane' }] },
     show_gallery: { title: 'Tulips', images: [{ url: '/api/storage/file/t1', caption: 'Red', sourceUrl: 'https://www.example.com/page' }] },
 });
-const withCommon = (/** @type {string} */ name, extra = {}) => ({ ...INPUTS[name], actions: [], replaceSurfaceId: null, ...extra });
+const withCommon = (/** @type {string} */ name, extra = {}) => ({ ...INPUTS[name], sources: [], actions: [], replaceSurfaceId: null, ...extra });
 const turnOf = () => createA2uiTurn(true, () => []);
 const compile = (/** @type {string} */ name, extra = {}, state = emptyA2uiState()) => /** @type {any} */ (compileWidget(name, withCommon(name, extra), state));
 
@@ -150,6 +150,38 @@ test('the record shows its links as openUrl buttons', () => {
     assert.deepEqual(buttons[0].action.functionCall, { '@call': 'openUrl', args: { url: 'https://acme.example' } });
 });
 
+const byId = (/** @type {any} */ out) => Object.fromEntries(out.messages[out.messages.length - 2].updateComponents.components.map((/** @type {any} */ c) => [c.id, c]));
+
+test('sources end the card as a quiet row of openUrl links; a non-https source is an error', () => {
+    const out = compile('show_table', { sources: [{ label: 'CBS StatLine', url: 'https://opendata.cbs.nl/' }] });
+    const comps = byId(out);
+    const last = comps[comps.root.children[comps.root.children.length - 1]];
+    assert.equal(last.component, 'Row');
+    assert.equal(comps[last.children[0]].component, 'Icon');
+    const link = comps[last.children[1]];
+    assert.equal(link.variant, 'borderless');
+    assert.deepEqual(link.action.functionCall, { '@call': 'openUrl', args: { url: 'https://opendata.cbs.nl/' } });
+    assert.match(compile('show_chart', { sources: [{ label: 'x', url: 'http://plain.example' }] }).error, /sources\[0\]\.url must be an https/);
+});
+
+test('table and chart carry the answer\'s locale; an unknown tag is dropped', () => {
+    const table = Object.values(byId(compile('show_table', { locale: 'nl-nl' }))).find((/** @type {any} */ c) => c.component === 'Table');
+    assert.equal(/** @type {any} */ (table).locale, 'nl-NL');
+    const chart = Object.values(byId(compile('show_chart', { locale: 'not a locale!' }))).find((/** @type {any} */ c) => c.component === 'Chart');
+    assert.ok(!('locale' in /** @type {any} */ (chart)));
+});
+
+test('forecast days line up by weight; a sentence as temperature drops from display to h1', () => {
+    const comps = byId(compile('show_forecast'));
+    const day = Object.values(comps).find((/** @type {any} */ c) => c.component === 'Row' && c.children.length === 4 && comps[c.children[0]].weight === 2);
+    assert.ok(day, 'a day row with weighted cells');
+    assert.deepEqual(/** @type {any} */ (day).children.map((/** @type {string} */ id) => comps[id].weight), [2, 1, 5, 2]);
+    assert.ok(Object.values(comps).some((/** @type {any} */ c) => c.text === 'Showers · 3 mm · Bft 4'));
+    assert.ok(Object.values(comps).some((/** @type {any} */ c) => c.text === '7 °C' && c.variant === 'display'));
+    const long = byId(compile('show_forecast', { current: { ...INPUTS.show_forecast.current, temperature: 'Max. 8 °C vandaag' } }));
+    assert.ok(Object.values(long).some((/** @type {any} */ c) => c.text === 'Max. 8 °C vandaag' && c.variant === 'h1'));
+});
+
 test('bad input is an error for the model, naming the field', () => {
     assert.match(compile('show_table', { title: '' }).error, /title is required/);
     assert.match(compile('show_table', { rows: [['a']], columns: [] }).error, /at least one column/);
@@ -177,6 +209,12 @@ test('the executor validates against the surfaces, advances the turn and returns
         assert.deepEqual(copy.created, out.surfaceIds);
         assert.ok(!('_messages' in copy));
     }
+});
+
+test('sources and a locale pass the Bee Flow validator', () => {
+    const out = /** @type {any} */ (executeWidgetTool('show_chart', withCommon('show_chart', { locale: 'nl-NL', sources: [{ label: 'CBS', url: 'https://cbs.nl/' }] }), { a2ui: turnOf() }));
+    assert.equal(out.error, undefined, JSON.stringify(out.errors));
+    assert.equal(out._action, 'a2ui');
 });
 
 test('replacing a shown widget updates it and keeps the surface count', () => {

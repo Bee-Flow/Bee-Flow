@@ -83,6 +83,15 @@ export function readActions(v: unknown): WidgetAction[] {
     }));
 }
 
+export interface WidgetSource { label: string, url: string }
+
+export function readSources(v: unknown): WidgetSource[] {
+    return objList(v, 'sources', 3).map((src, i) => ({
+        label: required(str(src.label, 80), `sources[${i}].label`),
+        url: linkUrl(src.url, `sources[${i}].url`),
+    }));
+}
+
 export class Widget {
     readonly components: Comp[] = [];
     readonly data: Obj = {};
@@ -114,6 +123,19 @@ export class Widget {
             action: { event: { name: a.event, context } },
         }, 'button'));
         return this.row(ids);
+    }
+
+    /** A quiet line of source links at the end of the root Column (nothing when there are none). */
+    appendSources(sources: WidgetSource[]): void {
+        if (sources.length === 0) return;
+        const root = this.components.find((c) => c.id === 'root');
+        if (!root || !Array.isArray(root.children)) return;
+        const links = sources.map((src) => this.add('Button', {
+            child: this.caption(src.label),
+            variant: 'borderless',
+            action: { functionCall: { '@call': 'openUrl', args: { url: src.url } } },
+        }, 'source'));
+        (root.children as string[]).push(this.row([this.add('Icon', { name: 'link' }), ...links], { align: 'center' }));
     }
 
     /** The root: a Column of the given children (null entries are skipped). */

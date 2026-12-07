@@ -71,13 +71,15 @@ const EXTRA_COMPONENTS = Object.freeze({
         rows: { kind: 'tableRows', required: true, description: '[{<key>: value}] or a {"@path"} to such a list' },
         caption: { kind: 'string', description: 'caption' },
         currency: { kind: 'string', description: 'ISO 4217 code for format currency, such as EUR' },
+        locale: { kind: 'literalString', description: 'language of the conversation as a BCP-47 tag (nl-NL, en-GB): numbers and dates are written that way' },
     }),
     Chart: component('a chart', {
         kind: { kind: 'enum', required: true, values: ['bar', 'line', 'area', 'pie', 'donut'], description: 'chart type' },
         labels: { kind: 'chartLabels', required: true, description: 'string[] or a {"@path"}' },
         series: { kind: 'chartSeries', required: true, description: '[{name, values: number[] or {"@path"}}]' },
-        unit: { kind: 'string', description: 'unit of the values' },
+        unit: { kind: 'string', description: 'unit of the values, shown once (k€, %, visitors)' },
         stacked: { kind: 'literalBoolean', description: 'stack the series' },
+        locale: { kind: 'literalString', description: 'language of the conversation as a BCP-47 tag (nl-NL, en-GB): numbers and dates are written that way' },
     }),
     Timeline: component('events in time order', {
         items: { kind: 'timelineItems', required: true, description: '[{time, title, text?, icon?}] or a {"@path"}' },
