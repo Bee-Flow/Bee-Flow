@@ -4,11 +4,13 @@
  *
  * Media addresses: only https or this server's own /api/ paths, resolved like the rest of the chat (./media.ts);
  * anything else draws nothing. An image on another host waits for a click, as images in an answer do
- * (renderers/remoteImages.tsx), and an image that fails to load takes no room. Video and audio fetch nothing until the
+ * (renderers/remoteImages.tsx), and an image that fails to load takes no room. A cropped image is cut around its
+ * focus (its own, else the focal point its address carries) and an aspect shapes its frame (the core's imageFrame). Video and audio fetch nothing until the
  * person presses play, and a poster only shows from this server.
  */
 import type { LucideProps } from 'lucide-react';
-import { createElement, useContext, useState } from 'react';
+import { createElement, useContext, useState, type CSSProperties } from 'react';
+import { imageFrame } from '@shared/a2ui/index.mjs';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { SafeImage } from '@/components/renderers/remoteImages';
 import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
@@ -83,16 +85,34 @@ const IMAGE_VARIANT: Record<string, string> = {
 };
 
 const COVER_BY_DEFAULT = new Set(['avatar', 'header', 'smallFeature', 'icon']);
+/** Variants whose size is fixed on both sides: an aspect cannot reshape them. */
+const FIXED_SHAPE = new Set(['avatar', 'smallFeature', 'icon']);
+
+/**
+ * Where the picture is cut and the frame's shape. Inline, because both come from the surface's data (a focal point
+ * per picture), not from a fixed set a class could name.
+ */
+function frameStyle(frame: ReturnType<typeof imageFrame>, variant: string): CSSProperties | undefined {
+    const aspect = frame.aspectRatio && !FIXED_SHAPE.has(variant) ? frame.aspectRatio : null;
+    if (!frame.objectPosition && !aspect) return undefined;
+    return {
+        ...(frame.objectPosition ? { objectPosition: frame.objectPosition } : {}),
+        ...(aspect ? { aspectRatio: aspect, height: 'auto' } : {}),
+    };
+}
 
 export function A2uiImage({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
     const scoped = useStoredFileUrl();
     // The address that failed to load: the image collapses instead of leaving an empty box with its alt text.
     const [failed, setFailed] = useState<string | null>(null);
-    const media = a2uiMedia(scoped(evalText(env, at, c.url)));
+    const url = evalText(env, at, c.url);
+    const media = a2uiMedia(scoped(url));
     if (!media || failed === media.src) return null;
     const variant = Object.hasOwn(IMAGE_VARIANT, propString(c, 'variant', '')) ? propString(c, 'variant', '') : 'mediumFeature';
-    const fitName = propString(c, 'fit', COVER_BY_DEFAULT.has(variant) ? 'cover' : 'fill');
+    const frame = imageFrame({ url, focus: evalText(env, at, c.focus), aspect: propString(c, 'aspect', '') });
+    // A shaped frame crops: filling it would stretch the picture.
+    const fitName = propString(c, 'fit', COVER_BY_DEFAULT.has(variant) || frame.aspectRatio ? 'cover' : 'fill');
     const alt = evalText(env, at, c.description);
     const props = {
         ...shell.aria,
@@ -100,6 +120,7 @@ export function A2uiImage({ c, at, shell }: NodeProps) {
         loading: 'lazy' as const,
         'data-a2ui': 'Image',
         className: cx('block shrink-0', IMAGE_VARIANT[variant], FIT[fitName] ?? FIT.fill, shell.className),
+        style: frameStyle(frame, variant),
         onError: () => setFailed(media.src),
     };
     return media.trusted ? <img {...props} alt={alt} /> : <SafeImage {...props} alt={alt} />;
