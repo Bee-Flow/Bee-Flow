@@ -36,7 +36,7 @@ const NEXTCLOUD_ACTIVITY_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    fileId: { type: 'integer', description: 'Numeric file id (from list_files / search_files).' },
+                    fileId: { type: 'integer', description: 'Numeric file id (from nextcloud_list_files / nextcloud_search_files).' },
                     limit: { type: 'integer', description: 'Max events (default 50, max 200).' }
                 },
                 required: ['fileId']

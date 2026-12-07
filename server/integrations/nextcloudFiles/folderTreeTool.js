@@ -5,7 +5,7 @@ const FOLDER_TREE_TOOL = {
     type: 'function',
     function: {
         name: 'nextcloud_folder_tree',
-        description: 'Get a nested tree of the user\'s folders in one call — much cheaper than walking list_files level by level when you need an overview of where things live.',
+        description: 'Get a nested tree of the user\'s folders in one call — much cheaper than walking nextcloud_list_files level by level when you need an overview of where things live.',
         parameters: {
             type: 'object',
             properties: {

@@ -42,7 +42,7 @@ export const DIRECTORY_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    fileId: { type: 'integer', description: 'Numeric file id (from a file trigger, a Forms file answer, list_files or search).' },
+                    fileId: { type: 'integer', description: 'Numeric file id (from a file trigger, a Forms file answer, nextcloud_list_files or nextcloud_search_files).' },
                     path: { type: 'string', description: 'Path relative to the user\'s files root (e.g. "/Invoices/2026/invoice.pdf").' }
                 }
             }
