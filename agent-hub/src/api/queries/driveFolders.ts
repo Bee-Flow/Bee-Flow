@@ -230,6 +230,19 @@ export function useDriveFile(connectionId: string, item: DriveItem, enabled: boo
     });
 }
 
+/** The refusals that mean "no preview of this kind of file here": the converter is missing, or the format has none. */
+const NO_PREVIEW: ReadonlySet<string> = new Set(['renderer_unavailable', 'preview_unsupported', 'preview_too_large']);
+
+/**
+ * A refused preview: `unavailable` only when this server makes no preview of the file. Any other refusal (the drive is
+ * down, the sign-in no longer works, the drive's answer was refused) is thrown with its code, so it says why.
+ */
+async function previewRefusal(res: Response): Promise<{ kind: 'unavailable' }> {
+    const body = await res.json().catch(() => null) as { code?: unknown; error?: unknown } | null;
+    if (typeof body?.code === 'string' && NO_PREVIEW.has(body.code)) return { kind: 'unavailable' };
+    throw new RefusedError(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`, { status: res.status, body });
+}
+
 /**
  * The document converter's PDF of a Word, PowerPoint or .xls file of a connected folder, asked again while the server
  * says it is on its way (as the chat's file panel asks); `unavailable` when this server has no converter for it.
@@ -244,11 +257,7 @@ export function useDriveOfficePreview(connectionId: string, item: DriveItem, ena
                 const wait = typeof body?.retryAfterMs === 'number' && body.retryAfterMs > 0 ? body.retryAfterMs : 3000;
                 return { kind: 'waiting', retryAfterMs: wait };
             }
-            if (res.status === 503 || res.status === 415) return { kind: 'unavailable' };
-            if (!res.ok) {
-                const body = await res.json().catch(() => null) as { error?: unknown } | null;
-                throw new RefusedError(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`, { status: res.status, body });
-            }
+            if (!res.ok) return previewRefusal(res);
             return { kind: 'ready', blob: await res.blob() };
         },
         enabled,
@@ -259,13 +268,19 @@ export function useDriveOfficePreview(connectionId: string, item: DriveItem, ena
     });
 }
 
-/** The grid windows of a workbook of a connected folder, for the chat's grid (SheetPanel). */
+/**
+ * The grid windows of a workbook of a connected folder, for the chat's grid (SheetPanel). A workbook needs no converter:
+ * a refusal is the drive's, thrown with its code (previewRefusal), never "no preview here".
+ */
 export function driveGridSource(connectionId: string, item: DriveItem): GridSource {
     return {
         id: `drive:${connectionId}:${item.ref}:${item.marker ?? ''}`,
-        fetchWindow: async (sheet, window) => gridAnswerOf(await apiFetch('GET /api/drive-connections/{id}/preview', {
-            params: { id: connectionId }, query: { item: item.ref, part: 'grid', ...gridWindowQuery(sheet, window) },
-        })),
+        fetchWindow: async (sheet, window) => {
+            const res = await apiFetch('GET /api/drive-connections/{id}/preview', {
+                params: { id: connectionId }, query: { item: item.ref, part: 'grid', ...gridWindowQuery(sheet, window) },
+            });
+            return res.ok ? gridAnswerOf(res) : previewRefusal(res);
+        },
     };
 }
 

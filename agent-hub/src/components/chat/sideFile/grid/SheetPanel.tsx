@@ -22,8 +22,12 @@ interface SheetPanelProps {
     floatingAsk: boolean;
     loadingView: ReactNode;
     unavailableView: ReactNode;
-    failedView: ReactNode;
+    /** What shows when the first window failed; a function gets the error, when it happened and a retry. */
+    failedView: ReactNode | ((failure: GridFailure) => ReactNode);
 }
+
+/** A failed first window: why, when (ms) and how to ask again. */
+export interface GridFailure { error: Error; at: number; retry: () => void }
 
 /** The windows (numbered from 0) that hold rows `first`..`last`, and the first one. */
 export function windowsFor(first: number, last: number): number[] {
@@ -44,7 +48,9 @@ export default function SheetPanel(p: SheetPanelProps) {
     const grids = queries.map((q) => (q.data?.kind === 'ready' ? q.data.grid : undefined));
     const cells = cellsByRow(grids);
     const head = queries[0];
-    if (head?.isError) return <>{p.failedView}</>;
+    if (head?.isError) {
+        return <>{typeof p.failedView === 'function' ? p.failedView({ error: head.error, at: head.errorUpdatedAt, retry: () => void head.refetch() }) : p.failedView}</>;
+    }
     if (head?.data?.kind === 'unavailable') return <>{p.unavailableView}</>;
     const firstWindow = grids[0] as GridWindow | undefined;
     if (!firstWindow) return <>{p.loadingView}</>;

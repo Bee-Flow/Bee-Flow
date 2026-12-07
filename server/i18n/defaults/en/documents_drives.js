@@ -181,6 +181,8 @@ module.exports = {
     "documents_drives.problem.page_invalid": "This list is out of date. Open the folder again.",
     "documents_drives.problem.location_unknown": "This shared location is no longer available to you.",
     "documents_drives.problem.not_a_folder": "That is a file, not a folder.",
+    "documents_drives.problem.account_unreachable": "Bee Flow could not open {provider} with your account. It may need to be reconnected under Settings, Connections.",
+    "documents_drives.problem.unexpected_answer": "{provider} answered in a way Bee Flow does not accept, so this could not be opened. Open it in {provider} instead.",
     "documents_drives.connect.access_legend": "What Bee may do in this folder",
     "documents_drives.connect.access_hint": "With read and write, Bee saves the changes you ask for back to the file in {provider}. With read only, they stay as versions in Bee Flow.",
     "documents_drives.access.title": "Access",

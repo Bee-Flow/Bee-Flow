@@ -17,8 +17,11 @@ const SIMPLE: Readonly<Record<string, string>> = {
     drive_location_unknown: 'documents_drives.problem.location_unknown',
     drive_folder_encrypted: 'documents_drives.problem.encrypted',
     drive_shared_location_only: 'documents_drives.problem.shared_only',
+    // Only a drive that is down or a connection that failed is "can't be reached": a sign-in that no longer works and
+    // an answer Bee Flow refuses each say so, as trying again changes neither.
     drive_unavailable: 'documents_drives.problem.unreachable',
-    drive_unreachable: 'documents_drives.problem.unreachable',
+    drive_unreachable: 'documents_drives.problem.account_unreachable',
+    drive_unexpected_answer: 'documents_drives.problem.unexpected_answer',
     drive_file_too_large: 'documents_drives.problem.too_large',
     drive_integration_off: 'documents_drives.problem.integration_off',
     drive_scope_denied: 'documents_drives.problem.scope_denied',

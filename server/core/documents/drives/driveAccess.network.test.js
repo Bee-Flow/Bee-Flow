@@ -1,5 +1,6 @@
 'use strict';
-// A drive that cannot be called at all answers as "not reachable", never as an internal error.
+// A drive that cannot be called at all answers as "not reachable", never as an internal error; a drive that answered
+// something Bee Flow refuses is not "not reachable".
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { onDrive } = require('./driveAccess.mts');
@@ -31,6 +32,18 @@ test('a connection that fails or times out is a 503 "could not be reached"', asy
         const e = await refusal(thrown);
         assert.equal(e.status, 503);
         assert.equal(e.code, 'drive_unavailable');
+    }
+});
+
+test('a drive that answers with a server error is a 503 "could not be reached"; an answer Bee Flow refuses is a 502 that is not', async () => {
+    const { SpreadsheetSourceError } = require('../../dataEngine/sources/spreadsheetFile/errors');
+    const down = await refusal(new SpreadsheetSourceError(503, 'spreadsheet_unavailable', 'OneDrive could not be reached (503)'));
+    assert.deepEqual([down.status, down.code], [503, 'drive_unavailable']);
+    for (const message of ['OneDrive gave a download link outside its own content hosts; the file was not fetched.', 'OneDrive answered 405 for this file']) {
+        const e = await refusal(new SpreadsheetSourceError(502, 'spreadsheet_unavailable', message));
+        assert.equal(e.name, 'HttpError');
+        assert.deepEqual([e.status, e.code], [502, 'drive_unexpected_answer'], message);
+        assert.ok(!e.message.includes('content hosts') && !e.message.includes('405'), 'the drive layer\'s own words stay inside');
     }
 });
 
