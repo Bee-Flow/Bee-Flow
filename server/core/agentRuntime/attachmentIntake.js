@@ -31,6 +31,12 @@ function formAnswersField(raw) {
     return formAnswers ? { formAnswers } : {};
 }
 
+/** `{ a2uiAction }` for the user row when the message came from an A2UI button, else `{}` (core/conversation/a2uiTool.mts). */
+function a2uiActionField(raw) {
+    const a2uiAction = require('../conversation/a2uiTool.mts').sanitizeA2uiActionField(raw);
+    return a2uiAction ? { a2uiAction } : {};
+}
+
 async function appendUserTurn({ messageMetadata, userMessage, userId, messages, durableMessages, persistedByLive }) {
     // The current user turn, as two objects: `userSave` is what gets persisted,
     // `promptUserMsg` is what the model sees after attachment expansion.
@@ -113,6 +119,7 @@ async function appendUserTurn({ messageMetadata, userMessage, userId, messages, 
         const userMsg = /** @type {ChatMessage} */ ({
             id: messageMetadata.messageId, role: 'user', content: userMessage, parentId: messageMetadata.parentId || null,
             ...formAnswersField(messageMetadata.formAnswers), // an ask_user card's answers, drawn by the chat
+            ...a2uiActionField(messageMetadata.a2uiAction), // an A2UI button's action, drawn by the chat
         });
         // SHARED BY REFERENCE, deliberately: processAttachments() →
         // persistExtractionOntoSidecar() writes extractedText/extractionKey onto

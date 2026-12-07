@@ -13,7 +13,10 @@
  *     → { results, answer, knowledge, related_questions }
  *
  * Google's answer box, knowledge panel and related questions ride along at the
- * top level: extra keys a client of the Python service ignores.
+ * top level, and per hit its picture (`image`: Google's, else the page's
+ * og:image; an https address or null): extra keys a client of the Python
+ * service ignores. The picture is an address here, not a download: the client
+ * (agentSearchTools.js) downloads it for the member it answers.
  */
 
 /**
@@ -56,6 +59,14 @@ function webRequestOf(body, { recency = null, apiKey }) {
 }
 
 /**
+ * A hit's picture address: Google's, else the page's og:image, else null.
+ * @param {SearchResult} r
+ */
+function pictureOf(r) {
+    return r.image || r.pageImage || null;
+}
+
+/**
  * One hit in the wire shape.
  * @param {SearchResult} r @param {number} i @param {number} n
  */
@@ -68,6 +79,7 @@ function wireResult(r, i, n) {
         markdown: r.markdown || r.excerpt || r.snippet || '',
         snippet: r.snippet || '',
         citations: r.url ? [{ url: r.url, title: r.title || '' }] : [],
+        image: pictureOf(r),
         metadata: {
             cache_hit: false, fetched_at: new Date().toISOString(),
             published: r.published || r.date || null, site: r.siteName || r.host || null, kind: r.kind || null,

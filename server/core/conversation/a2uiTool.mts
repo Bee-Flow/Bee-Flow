@@ -1,0 +1,269 @@
+/**
+ * a2uiTool.mts: the AI shows the person a small interface (`show_ui`), as A2UI messages (https://a2ui.org).
+ *
+ * The model calls `show_ui` with A2UI v1.0 envelopes (createSurface, updateComponents, updateDataModel,
+ * deleteSurface). The server checks them against the basic catalogue AND the surfaces the conversation already
+ * holds (shared/a2ui, the same code the chat runs); a call with errors shows nothing and hands the errors back to
+ * the model so it can correct itself. A good call goes to the client as an `a2ui` event and is stored on the
+ * assistant row (`a2ui: A2uiMessage[]`, in order), from which later turns rebuild the surfaces.
+ *
+ * Both chats use this module: the direct chat (routes/ai/directChat/) and the agent chat (core/agentRuntime/).
+ * The tool is offered only when the client says it can draw surfaces (`a2uiUi: true` on the turn body), and never
+ * on a run without a person (a schedule, an automation, a Cowork run). Unlike ask_user the turn does not stop
+ * after the call: a surface can be a read-only card.
+ *
+ * An MCP tool whose result carries A2UI (a resource of type application/a2ui+json, or a template named by
+ * `_meta.ui.resourceUri`) is shown the same way (`a2uiFromMcpCall`, called by core/mcpManager.js).
+ */
+import {
+    a2uiCatalogPrompt, validateA2uiMessages, applyA2uiMessages, emptyA2uiState, foldA2uiHistory,
+    sanitizeA2uiAction, a2uiFromMcpResult, A2UI_MIME_TYPE,
+    type A2uiMessage, type A2uiState, type A2uiAction, type A2uiError,
+} from '../../shared/a2ui/index.mjs';
+import { createRequire } from 'node:module';
+import { envInt } from '../../utils/envNumber.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+const log = nodeRequire('../../telemetry/log') as { debug: (msg: string) => void };
+
+export const SHOW_UI_TOOL_NAME = 'show_ui';
+
+/** The surfaces of the conversation as the turn holds them: read before a call, advanced after a good one. */
+export interface A2uiTurn {
+    /** Whether the client draws surfaces (and a person is there). */
+    enabled: boolean;
+    getState(): A2uiState;
+    setState(state: A2uiState): void;
+}
+
+/** What a shown call hands the chat: the messages (for the person's screen and the stored row) and the surface ids. */
+export interface A2uiShown {
+    messages: A2uiMessage[];
+    surfaceIds: string[];
+}
+
+export const SHOW_UI_NOTE = 'The interface is shown to the user. Do not repeat its content in text. If it waits for the user to act (buttons, a form), end your turn with at most one short sentence.';
+
+const DESCRIPTION = [
+    'Show the user a small interface instead of a wall of text: results as cards, lists or tables-like layouts, a',
+    'compact dashboard, a form whose answer comes back to you, or choices as buttons. The interface is built from a',
+    'fixed catalogue of components (A2UI v1.0) and drawn by the chat.',
+    'Use it on your own initiative, without being asked, when the answer is data the user will scan or act on: a',
+    'weather forecast (a day per row, with an icon), a few options, products, places or offers to compare (with their',
+    'pictures when a search gave them), a person, company or contact card, an itinerary, schedule or agenda, key',
+    'figures or a status at a glance, a step-by-step choice, or several details you need from the user. Add a button',
+    'for an obvious next step ("Tomorrow", "More options", "Book") only when it helps. Do not use it for',
+    'explanations, advice, opinions, code, a document or a one-line answer, and not for every answer: most answers',
+    'stay text. Prefer ask_user for one or two simple questions. When the user refines a shown result, update that',
+    'surface instead of creating a new one. Keep the text next to a surface to one or two sentences with the key',
+    'point and the sources as links (a Text component shows no links).',
+    'Make it look like a clean, modern app card. The chat draws the card around the surface, so the root is usually',
+    'a Column. One title as a Markdown heading ("## Hillegom"), the key figure large ("# 7 °C"), small labels as',
+    'caption Text in sentence case (never in capitals), figures as a Row of Columns with a caption above a bold value,',
+    'Icons from the catalogue (an emoji only where none fits), few words per Text, at most one Divider, no Card inside',
+    'a Card unless it groups something.',
+    'Send `messages`: an array of A2UI envelopes, each `{"version":"1.0", ...}` with exactly one of createSurface,',
+    'updateComponents, updateDataModel, deleteSurface. Start a surface with createSurface (surfaceId, catalogId) and',
+    'give it components with updateComponents (one component must have id "root"). Use the user\'s language in every',
+    'text. A surfaceId must be unique in this conversation (snake_case with a suffix, e.g. "trip_summary_2"), also',
+    'after a surface was deleted. To change an earlier surface send updateComponents or updateDataModel to its id;',
+    'do not create it again. A Button with an `action.event` sends the user\'s next message back to you with that',
+    'event; set `sendDataModel` on createSurface when you need the values of a form. After showing a surface that',
+    'waits for the user to act, end your turn with at most one short sentence and do not repeat its content in text.',
+    'On a validation error nothing is shown: fix the listed paths and call again.',
+    '',
+    a2uiCatalogPrompt(),
+].join('\n');
+
+export function showUiToolDef() {
+    return {
+        type: 'function',
+        function: {
+            name: SHOW_UI_TOOL_NAME,
+            description: DESCRIPTION,
+            parameters: {
+                type: 'object',
+                properties: {
+                    messages: {
+                        type: 'array',
+                        description: 'A2UI v1.0 envelopes, applied in order. All or nothing: one error and nothing is shown.',
+                        items: { type: 'object' },
+                    },
+                },
+                required: ['messages'],
+            },
+        },
+    };
+}
+
+/** Offer `show_ui` once, when the client can draw surfaces. */
+export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean): boolean {
+    if (enabled && !tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) tools.push(showUiToolDef());
+    return enabled;
+}
+
+// ── State ───────────────────────────────────────────────────────────────────
+
+/** The `a2ui` lists of the assistant rows of a conversation, oldest first. */
+export function a2uiListsOf(rows: unknown): unknown[][] {
+    if (!Array.isArray(rows)) return [];
+    const lists: unknown[][] = [];
+    for (const row of rows) {
+        const list = (row as { role?: unknown, a2ui?: unknown } | null)?.a2ui;
+        if (Array.isArray(list) && list.length > 0 && (row as { role?: unknown }).role === 'assistant') lists.push(list);
+    }
+    return lists;
+}
+
+/** The surfaces the stored rows (or the history an incognito client sends) hold. */
+export function a2uiStateOfRows(rows: unknown): A2uiState {
+    return foldA2uiHistory(a2uiListsOf(rows));
+}
+
+/** The turn's accessor, with the state folded from `rows` on first use and kept for the rest of the turn. */
+export function createA2uiTurn(enabled: boolean, rows: () => unknown, held: { state?: A2uiState | null } = {}): A2uiTurn {
+    return {
+        enabled,
+        getState() {
+            if (!held.state) held.state = a2uiStateOfRows(rows());
+            return held.state;
+        },
+        setState(state) { held.state = state; },
+    };
+}
+
+function surfaceIdsOf(messages: A2uiMessage[]): string[] {
+    const ids: string[] = [];
+    for (const m of messages) {
+        const id = (m.createSurface ?? m.updateComponents ?? m.updateDataModel ?? m.deleteSurface)?.surfaceId;
+        if (typeof id === 'string' && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
+}
+
+// ── The executor ────────────────────────────────────────────────────────────
+
+/** Validate against the turn's surfaces and, when good, advance them. Null: the errors. */
+function showValidated(raw: unknown, turn: A2uiTurn | null | undefined, allowV09: boolean): { shown: A2uiShown } | { errors: A2uiError[] } {
+    const state = turn ? turn.getState() : emptyA2uiState();
+    const checked = validateA2uiMessages(raw, { state, allowV09 });
+    if (!checked.ok) return { errors: checked.errors };
+    turn?.setState(applyA2uiMessages(state, checked.messages));
+    return { shown: { messages: checked.messages, surfaceIds: surfaceIdsOf(checked.messages) } };
+}
+
+/** The executor the tool dispatcher runs (core/tools/builtinToolFamilies.js). */
+export function executeShowUi(_toolName: string, args: unknown, context?: { a2ui?: A2uiTurn | null }) {
+    const raw = (args as { messages?: unknown } | null | undefined)?.messages;
+    if (raw === undefined) return { error: 'show_ui needs `messages`: an array of A2UI envelopes.' };
+    const out = showValidated(raw, context?.a2ui, false);
+    if ('errors' in out) {
+        return { error: 'The interface was not shown: it did not pass validation. Fix the listed paths and call show_ui again with the corrected messages.', errors: out.errors };
+    }
+    // `_messages` is for the person's screen and the stored row only; the model's copy never carries it.
+    return { _action: 'a2ui', _messages: out.shown.messages, shown: true, surfaceIds: out.shown.surfaceIds, note: SHOW_UI_NOTE };
+}
+
+/** The shown messages a tool result carries (a show_ui result, or an MCP result with A2UI), or null. */
+export function a2uiOf(result: unknown): A2uiShown | null {
+    if (!result || typeof result !== 'object') return null;
+    const r = result as { _action?: unknown, _messages?: unknown, surfaceIds?: unknown };
+    if (r._action !== 'a2ui' || !Array.isArray(r._messages) || r._messages.length === 0) return null;
+    const messages = r._messages as A2uiMessage[];
+    return { messages, surfaceIds: Array.isArray(r.surfaceIds) ? r.surfaceIds.filter((x): x is string => typeof x === 'string') : surfaceIdsOf(messages) };
+}
+
+/**
+ * The model's copy of a result that showed an interface: which surfaces were created, updated or deleted, never
+ * the messages (they are in its own tool call already, and may hold values the shield restored).
+ */
+export function a2uiModelCopy(result: unknown): unknown {
+    const shown = a2uiOf(result);
+    if (!shown) return result;
+    const created: string[] = [], updated: string[] = [], deleted: string[] = [];
+    for (const m of shown.messages) {
+        if (m.createSurface) created.push(m.createSurface.surfaceId);
+        else if (m.deleteSurface) deleted.push(m.deleteSurface.surfaceId);
+        else if (m.updateComponents) updated.push(m.updateComponents.surfaceId);
+        else if (m.updateDataModel) updated.push(m.updateDataModel.surfaceId);
+    }
+    const text = (result as { result?: unknown }).result;
+    return {
+        shown: true,
+        ...(created.length ? { created } : {}),
+        ...(updated.length ? { updated: [...new Set(updated)].filter((id) => !created.includes(id)) } : {}),
+        ...(deleted.length ? { deleted } : {}),
+        note: SHOW_UI_NOTE,
+        // An MCP tool's own text answer still reaches the model unchanged.
+        ...(typeof text === 'string' ? { result: text } : {}),
+    };
+}
+
+// ── What a person's button click carries ────────────────────────────────────
+
+/** The action of a turn body, cut to its allowed shape, or null (stored on the user row for display). */
+export function sanitizeA2uiActionField(raw: unknown): A2uiAction | null {
+    if (raw === undefined || raw === null) return null;
+    return sanitizeA2uiAction(raw);
+}
+
+// ── MCP binding ─────────────────────────────────────────────────────────────
+
+interface McpClientLike {
+    readResource(params: { uri: string }, options?: { timeout?: number }): Promise<{ contents?: Array<{ mimeType?: string, text?: string }> }>;
+}
+
+/** The longest an MCP server may take to hand over an A2UI template. */
+const TEMPLATE_TIMEOUT_MS = () => envInt('MCP_A2UI_TEMPLATE_TIMEOUT_MS', 15_000, { min: 1000 });
+
+async function readTemplate(client: McpClientLike, uri: string): Promise<unknown[] | null> {
+    const res = await client.readResource({ uri }, { timeout: TEMPLATE_TIMEOUT_MS() });
+    const content = res.contents?.find((c) => c.mimeType === A2UI_MIME_TYPE && typeof c.text === 'string');
+    if (!content?.text) return null;
+    const parsed: unknown = JSON.parse(content.text);
+    return Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object' ? [parsed] : null;
+}
+
+/**
+ * An MCP tool result as an interface: its A2UI messages, validated like the model's own (v0.9 envelopes are
+ * upgraded). Null when the result carries none, the turn offers no surfaces, or the messages do not validate (the
+ * tool's own text still reaches the model unchanged; nothing is shown).
+ */
+export async function a2uiFromMcpCall(callResult: unknown, client: McpClientLike, turn: A2uiTurn | null | undefined): Promise<A2uiShown | null> {
+    if (!turn?.enabled) return null;
+    try {
+        const found = a2uiFromMcpResult(callResult);
+        let messages = found.messages;
+        if (found.resourceUri) {
+            const template = await readTemplate(client, found.resourceUri);
+            // A template whose surfaces the conversation already holds is not created again: the call's own messages update them.
+            if (template && !createsKnownSurface(template, turn.getState())) messages = [...template, ...messages];
+        }
+        if (messages.length === 0) return null;
+        const out = showValidated(messages, turn, true);
+        if ('errors' in out) {
+            log.debug(`[A2UI] MCP interface not shown: ${out.errors.length} validation error(s), first at ${out.errors[0]?.path}`);
+            return null;
+        }
+        return out.shown;
+    } catch (err) {
+        log.debug(`[A2UI] MCP interface not shown: ${(err as Error).message}`);
+        return null;
+    }
+}
+
+/** What an MCP call needs to hand an interface in its result to the chat: the turn's surfaces and where to send it. */
+export type McpA2uiOptions = { a2ui?: A2uiTurn | null, onA2ui?: (shown: A2uiShown) => void };
+
+/** The A2UI in an MCP call's result, validated and handed to `onA2ui`; nothing when the turn offers no surfaces. */
+export async function offerMcpA2ui(callResult: unknown, client: McpClientLike, opts: McpA2uiOptions = {}): Promise<void> {
+    const shown = await a2uiFromMcpCall(callResult, client, opts.a2ui);
+    if (shown) opts.onA2ui?.(shown);
+}
+
+function createsKnownSurface(template: unknown[], state: A2uiState): boolean {
+    return template.some((m) => {
+        const id = (m as { createSurface?: { surfaceId?: unknown } } | null)?.createSurface?.surfaceId;
+        return typeof id === 'string' && Object.hasOwn(state.surfaces, id);
+    });
+}

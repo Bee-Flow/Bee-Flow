@@ -136,6 +136,10 @@ const DirectTurnBody = orEmpty(z.object({
     askFormUi: onOff('askFormUi').nullish(),
     // The answers of an ask_user card this message carries, for the chat to draw; shaped by sanitizeFormAnswers.
     formAnswers: z.unknown().optional(),
+    // The client can draw A2UI interfaces (core/conversation/a2uiTool.mts); without it show_ui is not offered.
+    a2uiUi: onOff('a2uiUi').nullish(),
+    // The action of an A2UI button this message carries, for the chat to draw; shaped by sanitizeA2uiAction.
+    a2uiAction: z.unknown().optional(),
 }, { error: typeError({ invalid: 'A chat turn is a JSON object.' }) }).passthrough());
 
 /**

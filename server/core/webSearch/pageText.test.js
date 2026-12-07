@@ -23,7 +23,7 @@ test('metadata: title, description, site, dates from JSON-LD, language, canonica
     const r = pageText(ARTICLE);
     assert.deepStrictEqual({ ...r, text: undefined }, {
         title: 'Artikel 38A | Wetten', description: 'Regels voor veilig werken', siteName: 'wetten.overheid.nl',
-        published: '2025-03-14', modified: '2025-06-01', lang: 'nl', canonical: 'https://wetten.overheid.nl/38a', text: undefined,
+        published: '2025-03-14', modified: '2025-06-01', lang: 'nl', canonical: 'https://wetten.overheid.nl/38a', image: '', text: undefined,
     });
 });
 
@@ -77,4 +77,16 @@ test('decodeHtml: header charset, <meta> charset, byte-order mark, UTF-8 by defa
     assert.ok(decodeHtml(equiv, '').includes('é'));
     assert.strictEqual(decodeHtml(Buffer.from('﻿Café', 'utf8'), 'text/html; charset=iso-8859-1'), 'Café', 'the byte-order mark wins');
     assert.strictEqual(decodeHtml(Buffer.from('Café', 'utf8'), 'text/html; charset=bogus-charset'), 'Café');
+});
+
+test('the page picture: og:image, else twitter:image, resolved against the page, https only', () => {
+    const head = (meta) => `<html><head>${meta}</head><body><p>Tekst.</p></body></html>`;
+    const base = 'https://news.test/a/artikel';
+    assert.strictEqual(pageText(head('<meta property="og:image" content="/img/hero.jpg">'), { baseUrl: base }).image, 'https://news.test/img/hero.jpg');
+    assert.strictEqual(pageText(head('<meta property="og:image" content="pic.png">'), { baseUrl: base }).image, 'https://news.test/a/pic.png');
+    assert.strictEqual(pageText(head('<meta name="twitter:image" content="https://cdn.test/t.webp">'), { baseUrl: base }).image, 'https://cdn.test/t.webp');
+    assert.strictEqual(pageText(head('<meta property="og:image" content="http://cdn.test/plain.jpg">'), { baseUrl: base }).image, '', 'http is dropped');
+    assert.strictEqual(pageText(head('<meta property="og:image" content="/img/hero.jpg">'), { baseUrl: 'http://news.test/a' }).image, '', 'relative on an http page is http');
+    assert.strictEqual(pageText(head('<meta property="og:image" content="/img/hero.jpg">')).image, '', 'relative without a base is nothing');
+    assert.strictEqual(pageText(head('<meta property="og:image" content="javascript:alert(1)">'), { baseUrl: base }).image, '');
 });

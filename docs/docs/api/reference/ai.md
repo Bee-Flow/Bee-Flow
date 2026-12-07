@@ -92,6 +92,8 @@ No request schema.
 | `incognito` | boolean or null |  |  |
 | `askFormUi` | boolean or null |  |  |
 | `formAnswers` | any |  |  |
+| `a2uiUi` | boolean or null |  |  |
+| `a2uiAction` | any |  |  |
 
 ### `POST /ai/chat/generate-image`
 

@@ -113,6 +113,7 @@ module.exports = {
  *   nanoBananaSettings?: NanoBananaSettings,
  *   onImageGenerated?: (image: { data: string, mimeType: string | null, url?: string, ref?: string }) => void,
  *   incognito?: boolean,
+ *   a2ui?: import('../conversation/a2uiTool.mts').A2uiTurn | null,
  *   onSkillsActivated?: (skillIds: string[]) => Promise<{ addedTools?: string[], unavailableApps?: string[] } | null | undefined>,
  *   sessionSkills?: import('./sessionSkillRuntime').SessionSkill[],
  *   activatedSessionSkillIds?: string[],

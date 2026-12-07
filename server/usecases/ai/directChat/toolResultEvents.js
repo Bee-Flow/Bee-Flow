@@ -28,6 +28,12 @@ function emitToolResultEvents(turn, toolResults, { streamed }) {
             turn.askForm = askForm;
             send('ask_form', { form: askForm });
         }
+        // show_ui, or an MCP result with A2UI: the interface for the person; the turn goes on (core/conversation/a2uiTool.mts).
+        const a2ui = require('../../../core/conversation/a2uiTool.mts').a2uiOf(toolResult);
+        if (a2ui) {
+            turn.a2uiShown.push(...a2ui.messages);
+            send('a2ui', { messages: a2ui.messages });
+        }
         // Emit email_draft SSE event for user approval (with dedup)
         if (toolResult._action === 'email_draft') {
             const draftKey = JSON.stringify({ to: toolResult.draft?.to, subject: toolResult.draft?.subject, body: toolResult.draft?.body });

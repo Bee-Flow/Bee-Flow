@@ -25,6 +25,11 @@
  *      (./nodeSearchRanking.js).
  *   5. Optionally a cleanup model condenses each page's passages
  *      (web_search_inference_config.cleanup).
+ *   6. In "web" mode, for a member who may keep them, the pictures of the hits
+ *      (Google's, else the page's og:image) and of the knowledge panel are
+ *      downloaded alongside the pages, within the same time budget, and kept as
+ *      the member's own files (core/webSearch/webImages.mts): the model reads
+ *      their own-origin address. A slow or failed picture is left out.
  * An answer is kept for a few minutes per query, so a repeated call costs no
  * Serper credit and no fetches.
  *
@@ -42,6 +47,7 @@ const { createTtlCache } = require('../utils/ttlCache');
 const { fetchPageText, PAGE_FETCH_TIMEOUT_MS, PAGE_BYTE_CAP } = require('../core/webSearch/pageFetch');
 const { splitPassages, rankPassages, excerpt } = require('../core/webSearch/passages');
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
+const { createImageCollector, canKeepImages, imagesPerSearch, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
 const { passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
 
 /** How long the page fetches of one search may take together; a slower page falls back to its snippet. */
@@ -52,7 +58,8 @@ const RECENCY_LABELS = { day: 'past 24 hours', week: 'past week', month: 'past m
 /**
  * One search hit, enriched along the way.
  * @typedef {import('./serperSearch').SerpHit & { content?: string, excerpt?: string, markdown?: string, score?: number,
- *   published?: string, siteName?: string, kind?: string }} SearchResult
+ *   published?: string, siteName?: string, kind?: string, pageImage?: string,
+ *   keptImage?: import('../core/webSearch/webImages.mts').StoredImage }} SearchResult
  * @typedef {{ max_results?: string, fetch_top_n?: string, detail_level?: string, max_tokens_markdown?: string }} SearchModeDefaults
  * @typedef {{ mode?: string, web?: SearchModeDefaults, web_fast?: SearchModeDefaults }} AgentSearchDefaults
  * @typedef {import('../core/llm/webSearchInferenceResolver').InferenceEntry} InferenceEntry
@@ -80,6 +87,7 @@ async function fetchTopPages(results, topN, fetchPage) {
         r.kind = doc.kind;
         if (doc.published) r.published = doc.published;
         if (doc.siteName) r.siteName = doc.siteName;
+        if (doc.image) r.pageImage = doc.image;
     });
 }
 
@@ -160,21 +168,26 @@ function resultLine(r) {
 
 /**
  * @param {{ query: string, settings: ReturnType<typeof searchSettings>, results: SearchResult[],
- *   serp: import('./serperSearch').SerpResponse, today: string }} parts
+ *   serp: import('./serperSearch').SerpResponse, today: string, knowledgeImage?: import('../core/webSearch/webImages.mts').StoredImage | null }} parts
  */
-function formatResults({ query, settings, results, serp, today }) {
+function formatResults({ query, settings, results, serp, today, knowledgeImage = null }) {
     const head = [`**Mode:** ${settings.searchMode} (cloud)`, `**Results:** ${results.length}`, `**Searched:** ${today}`];
     if (settings.recency) head.push(`**Period:** ${RECENCY_LABELS[settings.recency]}`);
     const featured = [];
     if (serp.answer) featured.push(`## Quick answer (Google)\n\n${serp.answer.text}${serp.answer.url ? `\n\nSource: [${serp.answer.title || serp.answer.url}](${serp.answer.url})` : ''}`);
-    if (serp.knowledge) featured.push(`## ${serp.knowledge.title || 'Knowledge panel'} (Google knowledge panel)\n\n${serp.knowledge.text}${serp.knowledge.url ? `\n\nSource: ${serp.knowledge.url}` : ''}`);
+    if (serp.knowledge) {
+        const image = knowledgeImage ? `\n\n${imageLine(knowledgeImage)}` : '';
+        featured.push(`## ${serp.knowledge.title || 'Knowledge panel'} (Google knowledge panel)\n\n${serp.knowledge.text}${serp.knowledge.url ? `\n\nSource: ${serp.knowledge.url}` : ''}${image}`);
+    }
     const sections = results.map((r, i) => {
         const body = (r.markdown || r.excerpt || r.content || r.snippet || '').slice(0, Math.round(settings.budget * 1.5));
         const line = resultLine(r);
-        return `### [${i + 1}. ${r.title}](${r.url})\n${line ? `${line}\n` : ''}\n${body}`;
+        const image = r.keptImage ? `${imageLine(r.keptImage)}\n` : '';
+        return `### [${i + 1}. ${r.title}](${r.url})\n${line ? `${line}\n` : ''}${image}\n${body}`;
     });
     const sourcesList = results.map((r, i) => `[${i + 1}] [${r.title}](${r.url})`).join('\n');
     const related = serp.questions.length ? `\n\n**People also ask:** ${serp.questions.join(' · ')}` : '';
+    const images = knowledgeImage || results.some((r) => r.keptImage) ? `\n\n> ${IMAGE_USE_NOTE}` : '';
     return `# Search Results for: "${query}"
 ${head.join(' | ')}
 
@@ -187,7 +200,7 @@ ${sections.join('\n\n---\n\n')}
 ## Sources
 ${sourcesList}${related}
 
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url). Mind the dates: a result without a recent date may be out of date.`;
+> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url). Mind the dates: a result without a recent date may be out of date.${images}`;
 }
 
 function noResults(query, searchMode) {
@@ -216,12 +229,15 @@ async function storedDefaults() {
 /**
  * The pipeline after the hits are in: pages, passages, rerank, cleanup.
  * @param {string} query @param {SearchResult[]} hits @param {ReturnType<typeof searchSettings>} settings
- * @param {{ rerank: InferenceEntry, cleanup: InferenceEntry }} targets @param {{ fetchPage: typeof fetchPageText }} deps
+ * @param {{ rerank: InferenceEntry, cleanup: InferenceEntry }} targets
+ * @param {{ fetchPage: typeof fetchPageText, images: import('../core/webSearch/webImages.mts').ImageCollector }} deps
  */
 async function enrich(query, hits, settings, targets, deps) {
     let results = hits;
     if (settings.fetchTopN > 0) {
         await fetchTopPages(results, settings.fetchTopN, deps.fetchPage);
+        // A hit without Google's picture gets its page's own, when the page was read in time.
+        for (const r of results) if (!r.image && r.pageImage) deps.images.add(r.url, [r.pageImage]);
         await attachExcerpts(query, results, settings.budget, passageScorer(targets));
     }
     results = fuseWithSearchOrder(await applyRerank(targets, query, results));
@@ -241,7 +257,10 @@ async function serperKey() {
 }
 
 /**
- * @typedef {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date }} SearchDeps  test seams
+ * @typedef {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date,
+ *   imageOwner?: import('../core/webSearch/webImages.mts').ImageOwner | null,
+ *   imageDeps?: import('../core/webSearch/webImages.mts').CollectorDeps }} SearchDeps
+ *   test seams, and the member the pictures are kept for (none: no pictures)
  * @typedef {{ query: string, maxResults: number, fetchTopN: number, budget: number, recency?: string | null, apiKey?: string }} WebSearchRequest
  */
 
@@ -251,7 +270,8 @@ async function serperKey() {
  * (routes/search.js, the self-host default's search service) answers with it.
  * Throws when Serper fails or no key is set.
  * @param {WebSearchRequest} request @param {SearchDeps} [deps]
- * @returns {Promise<{ results: SearchResult[], serp: import('./serperSearch').SerpResponse }>}
+ * @returns {Promise<{ results: SearchResult[], serp: import('./serperSearch').SerpResponse,
+ *   knowledgeImage: import('../core/webSearch/webImages.mts').StoredImage | null }>}
  */
 async function searchWeb(request, deps = {}) {
     const settings = {
@@ -271,9 +291,22 @@ async function runPipeline(query, settings, deps) {
     // to a CPU embedder, and without any score the hits keep Google's order.
     const apiKey = deps.apiKey || await serperKey();
     const serp = await (deps.search || serperSearch)({ query, num: settings.maxResults, recency: settings.recency }, { apiKey });
-    if (serp.hits.length === 0) return { results: [], serp };
-    const results = await enrich(query, serp.hits.map((h) => ({ ...h })), settings, targets, { fetchPage: deps.fetchPage || fetchPageText });
-    return { results, serp };
+    if (serp.hits.length === 0) return { results: [], serp, knowledgeImage: null };
+    const hits = serp.hits.map((h) => ({ ...h }));
+    // Pictures only where pages are read ("web"): web_fast stays a one-second lookup.
+    const images = createImageCollector({
+        owner: deps.imageOwner, max: settings.fetchTopN > 0 ? imagesPerSearch() : 0,
+        deadline: Date.now() + FETCH_BUDGET_MS, deps: deps.imageDeps,
+    });
+    if (serp.knowledge?.image) images.add('knowledge', [serp.knowledge.image]);
+    for (const h of hits) if (h.image) images.add(h.url, [h.image]);
+    const results = await enrich(query, hits, settings, targets, { fetchPage: deps.fetchPage || fetchPageText, images });
+    const kept = await images.settle();
+    for (const r of results) {
+        const image = kept.get(r.url);
+        if (image) r.keptImage = image;
+    }
+    return { results, serp, knowledgeImage: kept.get('knowledge') || null };
 }
 
 /**
@@ -289,7 +322,9 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
     if (!query) return { error: 'query is required' };
 
     const settings = searchSettings(args || {}, await storedDefaults());
-    const cacheKey = JSON.stringify([query.toLowerCase(), settings.searchMode, settings.maxResults, settings.fetchTopN, settings.detailLevel, settings.recency]);
+    // The kept pictures are the member's own files: an answer with them is that member's.
+    const imageOwner = canKeepImages(deps.imageOwner) ? deps.imageOwner.userId : '-';
+    const cacheKey = JSON.stringify([query.toLowerCase(), settings.searchMode, settings.maxResults, settings.fetchTopN, settings.detailLevel, settings.recency, imageOwner]);
     const cached = RESULT_CACHE.get(cacheKey);
     if (cached) return cached;
     log.info(`[NodeSearch] query ${query.length} chars mode=${settings.searchMode} max=${settings.maxResults} fetch=${settings.fetchTopN} detail=${settings.detailLevel} recency=${settings.recency || '-'}`);
@@ -302,7 +337,7 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
     }
     if (found.results.length === 0) return noResults(query, settings.searchMode);
     const today = (deps.now ? deps.now() : new Date()).toISOString().slice(0, 10);
-    return RESULT_CACHE.set(cacheKey, formatResults({ query, settings, results: found.results, serp: found.serp, today }));
+    return RESULT_CACHE.set(cacheKey, formatResults({ query, settings, results: found.results, serp: found.serp, today, knowledgeImage: found.knowledgeImage }));
 }
 
 module.exports = {

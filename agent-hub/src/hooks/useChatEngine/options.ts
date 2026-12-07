@@ -117,4 +117,9 @@ export interface UseChatEngineOptions {
      * may offer the tool. Off everywhere else: a card nobody can answer is not offered.
      */
     askForms?: boolean;
+    /**
+     * This chat draws A2UI surfaces (components/chat/a2ui) and sends their button actions, so the server may offer
+     * `show_ui` (turn body `a2uiUi`). Off everywhere else.
+     */
+    a2ui?: boolean;
 }

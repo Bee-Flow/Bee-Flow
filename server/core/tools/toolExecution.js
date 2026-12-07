@@ -167,9 +167,11 @@ async function runSubworkflowTool(workflowId, args, userAuth, fixedParams) {
 // fixedParams are merged on top of AI-chosen args (fixed params override)
 /**
  * @param {string} toolName
- * @param {string | undefined | null} [agentId]
+ * @param {{ agentId?: string | null, a2ui?: import('../conversation/a2uiTool.mts').A2uiTurn | null }} [caller] the agent
+ *   calling, and the chat's surfaces (an MCP result with A2UI is shown through them)
  */
-async function executeComponentTool(toolName, args, userAuth = {}, fixedParams = null, agentId = null) {
+async function executeComponentTool(toolName, args, userAuth = {}, fixedParams = null, caller = {}) {
+    const { agentId = null, a2ui = null } = caller;
     // Check for System Tools first
     if (SYSTEM_TOOLS.some(t => t.function.name === toolName)) {
         // The only agent ever allowed these was the removed Component Designer.
@@ -184,8 +186,12 @@ async function executeComponentTool(toolName, args, userAuth = {}, fixedParams =
         try {
             const mcpManager = require('../mcpManager');
             const userId = userAuth?.userId || userAuth?.user_id || null;
-            const result = await mcpManager.callToolByPrefixedName(toolName, args || {}, userId);
-            return { result: typeof result === 'string' ? result : JSON.stringify(result) };
+            /** @type {import('../conversation/a2uiTool.mts').A2uiShown | null} */
+            let shown = null;
+            const result = await mcpManager.callToolByPrefixedName(toolName, args || {}, userId, { a2ui, onA2ui: (/** @type {import('../conversation/a2uiTool.mts').A2uiShown} */ s) => { shown = s; } });
+            const text = typeof result === 'string' ? result : JSON.stringify(result);
+            // An interface the MCP server sent along: shown like show_ui's (core/conversation/a2uiTool.mts); its text still reaches the model.
+            return shown ? { result: text, _action: 'a2ui', _messages: shown.messages, surfaceIds: shown.surfaceIds } : { result: text };
         } catch (err) {
             log.error(`[MCP] Tool call failed for ${toolName}:`, /** @type {Error} */ (err).message);
             return { error: `MCP tool error: ${/** @type {Error} */ (err).message}` };

@@ -75,10 +75,10 @@ function turnAnchorId(t) {
 }
 
 /**
- * @param {Pick<Turn, 'moderationViolation' | 'tokenizedMessage' | 'persistedAttachments' | '_userPrivacyMeta' | 'piiTokenMap'> & { fileSelectionRow?: Turn['fileSelectionRow'], formAnswers?: Turn['formAnswers'] }} p
+ * @param {Pick<Turn, 'moderationViolation' | 'tokenizedMessage' | 'persistedAttachments' | '_userPrivacyMeta' | 'piiTokenMap'> & { fileSelectionRow?: Turn['fileSelectionRow'], formAnswers?: Turn['formAnswers'], a2uiAction?: Turn['a2uiAction'] }} p
  * @returns {Record<string, unknown>}
  */
-function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachments, _userPrivacyMeta, piiTokenMap, fileSelectionRow = null, formAnswers = null }) {
+function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachments, _userPrivacyMeta, piiTokenMap, fileSelectionRow = null, formAnswers = null, a2uiAction = null }) {
     /** @type {Record<string, unknown>} */
     const userSave = { role: 'user', content: moderationViolation ? '[Message removed - policy violation]' : tokenizedMessage, timestamp: new Date().toISOString() };
     if (persistedAttachments.length > 0) userSave.attachments = persistedAttachments;
@@ -86,6 +86,8 @@ function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachme
     if (fileSelectionRow && fileSelectionRow.items.length > 0) userSave.fileSelection = fileSelectionRow;
     // The answers of an ask_user card: the chat draws the filled-in form instead of the text (core/conversation/askForm.mts).
     if (formAnswers && !moderationViolation) userSave.formAnswers = formAnswers;
+    // The A2UI action a button sent: the chat draws it compactly (core/conversation/a2uiTool.mts).
+    if (a2uiAction && !moderationViolation) userSave.a2uiAction = a2uiAction;
     if (_userPrivacyMeta) Object.assign(userSave, _userPrivacyMeta);
     // Persist the tokenMap with the user row so the read-on-display path can
     // restore [email_N] → real values for the UI without re-running PII
@@ -345,6 +347,8 @@ function buildAssistantRow(t) {
     attachChatSources(assistantSave, chatSources, persistedAttachments);
     // The ask_user card this answer showed (core/conversation/askForm.mts).
     if (t.askForm) assistantSave.askForm = t.askForm;
+    // The A2UI messages this answer showed, in order: later turns rebuild the surfaces from them (core/conversation/a2uiTool.mts).
+    if (t.a2uiShown?.length) assistantSave.a2ui = t.a2uiShown;
     return assistantSave;
 }
 

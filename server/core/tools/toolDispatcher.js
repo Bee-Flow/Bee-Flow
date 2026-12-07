@@ -44,6 +44,7 @@ registerBuiltinToolFamilies();
  *   @param {Object}  [context.req]          - Express request (for image gen API access)
  *   @param {Array}   [context.attachments]  - File attachments (for n8n)
  *   @param {Function} [context.onImageGenerated] - Callback when image is generated
+ *   @param {import('../conversation/a2uiTool.mts').A2uiTurn} [context.a2ui] - The chat's A2UI surfaces (show_ui, MCP results with A2UI)
  *   @param {Object}  [context.runScope]     - { runId, rootRunId } inside an automation
  *                                          run; null in a chat. Lets the upload tools
  *                                          resolve a `generated_file` handle.
@@ -79,7 +80,7 @@ async function dispatchTool(toolName, toolArgs, context = {}) {
     // ─── Fallback: Component Tools ──────────────────────────────
     // The caller a subworkflow runs for: the asker, not an acting integration identity.
     const caller = context.askerUserId || context.userId || null;
-    return await executeComponentTool(toolName, toolArgs, caller ? { ...(context.userAuth || {}), askerUserId: caller } : context.userAuth, context.fixedParams, context.agentId);
+    return await executeComponentTool(toolName, toolArgs, caller ? { ...(context.userAuth || {}), askerUserId: caller } : context.userAuth, context.fixedParams, { agentId: context.agentId, a2ui: context.a2ui });
 }
 
 // ─── Agent-Callable Automations (trigger.kind === 'agent_call') ─

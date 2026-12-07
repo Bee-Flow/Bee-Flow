@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { serperSearch, normalizeResultUrl, _internals } = require('./serperSearch');
+const { serperSearch, serperImages, normalizeResultUrl, _internals } = require('./serperSearch');
 
 /** A fetch that answers `data` and records what was asked. */
 function fakeFetch(data, calls = []) {
@@ -92,4 +92,43 @@ test('serperSearch: no key, or an error answer, throws', async () => {
     await assert.rejects(serperSearch({ query: 'x', num: 3 }, { apiKey: '' }), /not configured/);
     const failing = async () => ({ ok: false, status: 403, text: async () => 'quota exceeded' });
     await assert.rejects(serperSearch({ query: 'x', num: 3 }, { apiKey: 'k', fetchImpl: failing }), /Serper 403: quota exceeded/);
+});
+
+test('pictures: a hit, a top story and the knowledge panel keep their https imageUrl; http and junk become empty', () => {
+    const hits = _internals.hitsOf({
+        organic: [
+            { title: 'A', link: 'https://a.test/', imageUrl: 'https://img.a.test/a.jpg' },
+            { title: 'B', link: 'https://b.test/', imageUrl: 'http://img.b.test/b.jpg' },
+            { title: 'C', link: 'https://c.test/', imageUrl: 'data:image/png;base64,AAAA' },
+            { title: 'D', link: 'https://d.test/' },
+        ],
+        topStories: [{ title: 'News', link: 'https://news.test/n', imageUrl: 'https://news.test/n.webp#x' }],
+    }, 10);
+    assert.deepStrictEqual(hits.map((h) => h.image), ['https://img.a.test/a.jpg', '', '', '', 'https://news.test/n.webp']);
+    const kg = _internals.knowledgeOf({ title: 'Rijksmuseum', type: 'Museum', imageUrl: 'https://kg.test/rm.png' });
+    assert.strictEqual(kg.image, 'https://kg.test/rm.png');
+    assert.strictEqual(_internals.knowledgeOf({ title: 'X', type: 'Y', imageUrl: 'https://user:pw@kg.test/x.png' }).image, '');
+});
+
+test('serperImages: one request to the image endpoint, at most ten, https pictures only', async () => {
+    const calls = [];
+    const images = [
+        { title: 'Tulp', imageUrl: 'https://i.test/tulp.jpg', imageWidth: 1200, imageHeight: 800, thumbnailUrl: 'https://t.test/tulp', source: 'Flora', domain: 'flora.test', link: 'https://flora.test/tulp?utm_source=x' },
+        { title: 'Plain http', imageUrl: 'http://i.test/x.jpg', thumbnailUrl: 'http://t.test/x' },
+        { title: 'Only thumbnail', imageUrl: 'http://i.test/y.jpg', thumbnailUrl: 'https://t.test/y', link: 'https://y.test/' },
+    ];
+    const out = await serperImages({ query: 'tulp', num: 25 }, { apiKey: 'k', fetchImpl: fakeFetch({ images }, calls) });
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].url, 'https://google.serper.dev/images');
+    assert.deepStrictEqual(calls[0].body, { q: 'tulp', num: 10 });
+    assert.deepStrictEqual(out[0], {
+        title: 'Tulp', imageUrl: 'https://i.test/tulp.jpg', thumbnailUrl: 'https://t.test/tulp', width: 1200, height: 800,
+        source: 'Flora', domain: 'flora.test', link: 'https://flora.test/tulp',
+    });
+    assert.deepStrictEqual(out.map((i) => i.title), ['Tulp', 'Only thumbnail']);
+    assert.strictEqual(out[1].imageUrl, '');
+    assert.strictEqual(out[1].domain, 'y.test');
+    await assert.rejects(serperImages({ query: 'x', num: 3 }, { apiKey: '' }), /not configured/);
+    const failing = async () => ({ ok: false, status: 403, text: async () => 'quota for tulp' });
+    await assert.rejects(serperImages({ query: 'x', num: 3 }, { apiKey: 'k', fetchImpl: failing }), (e) => e.message === 'Serper HTTP 403');
 });

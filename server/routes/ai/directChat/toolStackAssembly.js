@@ -26,7 +26,7 @@ const { withholdIncognitoTools } = require('../../../core/conversation/incognito
 /** What Search the internet off takes out of a turn: the search, reading a page, and the browser. */
 const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'browse_web']);
 
-async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null), askFormUi = false }) {
+async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null), askFormUi = false, a2uiUi = false }) {
         // ─── Progressive tool disclosure: prior activations ─────────────
         // Which heavy integration groups has this conversation already
         // expanded? Those keep their full schemas (eager) instead of being
@@ -278,6 +278,8 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
 
         // ask_user: buttons or a small form for the person (core/conversation/askForm.mts), only where the client draws it.
         require('../../../core/conversation/askForm.mts').addAskFormTool(directChatTools, askFormUi === true);
+        // show_ui: an A2UI interface for the person (core/conversation/a2uiTool.mts), only where the client draws it.
+        require('../../../core/conversation/a2uiTool.mts').addA2uiTool(directChatTools, a2uiUi === true);
 
         emitPhaseEnd(send, 'loading_tools', Date.now() - _toolsT);
 

@@ -43,6 +43,31 @@ function emitAskForm(rc, onEvent, finalToolResult) {
 }
 
 /**
+ * show_ui, or an MCP result with A2UI: the interface for the person. The turn goes on (core/conversation/a2uiTool.mts).
+ * @param {import('../toolRoundExecutor').ToolRoundContext} rc
+ * @param {import('../toolRoundExecutor').ToolRoundContext['onEvent']} onEvent
+ * @param {unknown} finalToolResult
+ */
+function emitA2ui(rc, onEvent, finalToolResult) {
+    const shown = require('../../conversation/a2uiTool.mts').a2uiOf(finalToolResult);
+    if (!shown) return;
+    const meta = rc.messageMetadata;
+    if (meta) meta._a2uiShown = [...(/** @type {unknown[] | undefined} */ (meta._a2uiShown) ?? []), ...shown.messages];
+    onEvent('a2ui', { messages: shown.messages });
+}
+
+/**
+ * The cards for the person at the screen: ask_user's question and an A2UI interface.
+ * @param {import('../toolRoundExecutor').ToolRoundContext} rc
+ * @param {import('../toolRoundExecutor').ToolRoundContext['onEvent']} onEvent
+ * @param {unknown} finalToolResult
+ */
+function emitForThePerson(rc, onEvent, finalToolResult) {
+    emitAskForm(rc, onEvent, finalToolResult);
+    emitA2ui(rc, onEvent, finalToolResult);
+}
+
+/**
  * Emit and record every side channel `finalToolResult` carries. Mutates a kb_sources result.
  * @param {import('../toolRoundExecutor').ToolRoundContext} rc
  * @param {import('../toolRoundExecutor').ToolRoundDeps} deps
@@ -53,7 +78,7 @@ function emitSideChannels(rc, deps, { toolName, finalToolResult }) {
         onEvent, conversation, _emailDrafts, _calendarDrafts, _linkedInDrafts, _mapEmbeds,
         _audioFiles, _generatedFiles, _kbSources, _seenChunkIds,
     } = rc;
-    emitAskForm(rc, onEvent, finalToolResult);
+    emitForThePerson(rc, onEvent, finalToolResult);
     // A tool that WROTE a Studio document (a presentation kept in the
     // library): same event as direct chat, so open Documents lists and
     // editors refresh. Only on a real document id, never on a plain

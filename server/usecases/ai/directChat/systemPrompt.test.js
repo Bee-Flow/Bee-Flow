@@ -38,6 +38,7 @@ test('the prompt carries the rules for complete, well finished answers', () => {
         'signature placeholder': '"[your name]", "[je naam]"',
         'no account or role as signature': 'never an account name, role, server or product name',
         'no invented recipient': 'never inventions',
+        'interfaces without being asked': 'use it on your own, without being asked',
     };
     for (const [rule, text] of Object.entries(rules)) {
         assert.ok(DEFAULT_SYSTEM_PROMPT.includes(text), rule);

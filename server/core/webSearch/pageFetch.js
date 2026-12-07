@@ -10,7 +10,8 @@
  *
  *   fetchPageText(url, { scope, userAgent, timeoutMs, fetchImpl, readPdfText })
  *     → { ok: true, url, status, kind: 'html' | 'text' | 'pdf', capped, text,
- *         title, description, siteName, published, modified, lang, canonical }
+ *         title, description, siteName, published, modified, lang, canonical, image }
+ *     image: the page's og:image / twitter:image, absolute and https, else ''
  *     | { ok: false, reason, status?, contentType?, detail? }
  *   reason: 'private' | 'timeout' | 'network' | 'http' | 'type' | 'too_large' | 'not_pdf' | 'read'
  *
@@ -30,7 +31,7 @@ const PDF_BYTE_CAP = 20 * 1024 * 1024;
 
 /**
  * @typedef {{ ok: true, url: string, status: number, kind: 'html' | 'text' | 'pdf', capped: boolean, text: string,
- *   title: string, description: string, siteName: string, published: string, modified: string, lang: string, canonical: string }} PageDocument
+ *   title: string, description: string, siteName: string, published: string, modified: string, lang: string, canonical: string, image: string }} PageDocument
  * @typedef {{ ok: false, reason: 'private' | 'timeout' | 'network' | 'http' | 'type' | 'too_large' | 'not_pdf' | 'read',
  *   status?: number, contentType?: string, detail?: string }} PageFailure
  * @typedef {(url: string, init: Record<string, unknown>) => Promise<Response>} PageFetch
@@ -94,7 +95,7 @@ function nameFromUrl(url) {
     }
 }
 
-const NO_META = { title: '', description: '', siteName: '', published: '', modified: '', lang: '', canonical: '' };
+const NO_META = { title: '', description: '', siteName: '', published: '', modified: '', lang: '', canonical: '', image: '' };
 
 /**
  * @param {Response} res @param {string} url @param {(bytes: Buffer, url: string) => Promise<string>} readPdfText
@@ -157,7 +158,7 @@ async function documentOf(res, finalUrl, kind, contentType, opts) {
     const { bytes, capped } = await readCapped(res, PAGE_BYTE_CAP);
     const body = decodeHtml(bytes, contentType);
     if (kind === 'text') return { ok: true, url: finalUrl, status: res.status, kind, capped, text: body.trim(), ...NO_META };
-    return { ok: true, url: finalUrl, status: res.status, kind, capped, ...pageText(body, { scope: opts.scope || 'main' }) };
+    return { ok: true, url: finalUrl, status: res.status, kind, capped, ...pageText(body, { scope: opts.scope || 'main', baseUrl: finalUrl }) };
 }
 
 /**
