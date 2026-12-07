@@ -20,6 +20,7 @@ import { toolLookups } from '../core/cowork/plan/planLookups.mts';
 import { planViewOf } from '../core/cowork/plan/planView.mts';
 import { plannerChat } from './coworkPlannerChat.mts';
 import { toolMenu } from './coworkPlannerPrompt.mts';
+import { plainReason } from './coworkPlanner.mts';
 import { goalMayAdd, goalRefusal, goalSystemPrompt } from './coworkGoalPlannerPrompt.mts';
 import { builderPort, draftWithin, newDraft, type Catalog, type DraftWrap, type LoopDeps } from './coworkDraftLoop.mts';
 
@@ -69,8 +70,11 @@ export interface DraftCheckInput {
 
 export interface DraftedCheck {
     automationId: string;
-    /** What the model said the check counts, and what it could not count. */
-    summary: string;
+    /**
+     * What the model said the check counts, and what of the goal it leaves out: kept with the check and shown to the
+     * owner before they approve it, so only short plain sentences (no markup, no ids); null when its answer was not one.
+     */
+    summary: string | null;
     /** Why the check may not measure the goal as it is; empty for a check that can be approved. */
     findings: PlanFinding[];
     rounds: number;
@@ -101,12 +105,12 @@ function systemOf(item: Item, goal: DraftCheckInput['goal'], catalog: Catalog, d
     });
 }
 
-/** Store the draft as the item's own automation and name it as the goal's check; answers the automation's id. */
-async function storeAsCheck(item: Item, draft: DraftWrap, deps: GoalPlannerDeps): Promise<string> {
+/** Store the draft as the item's own automation and name it as the goal's check, with what Bee said about it; answers the automation's id. */
+async function storeAsCheck(item: Item, draft: DraftWrap, summary: string | null, deps: GoalPlannerDeps): Promise<string> {
     const stored = await deps.builder.persistDraft(draft, { finalize: true });
     const automationId = stored?.id ?? draft.automationId;
     if (!automationId || stored?.error) throw new Error(`the goal planner could not store its draft: ${stored?.error ?? 'no automation id'}`);
-    if (!(await deps.store.setCheck(item.id, automationId))) {
+    if (!(await deps.store.setCheck(item.id, automationId, summary))) {
         throw new HttpError(409, 'cowork_goal_refused', 'This goal was taken off while its check was drafted.');
     }
     return automationId;
@@ -130,10 +134,12 @@ export async function draftGoalCheck(input: DraftCheckInput, deps: GoalPlannerDe
         input.signal, { code: 'cowork_goal_check_timeout', message: 'Drafting the check took too long. Try again, or write a shorter goal.' }, deps,
     );
     const steps = planViewOf(draft.def, deps.lookups).steps;
+    const summary = plainReason(loop.summary);
+    if (loop.summary && !summary) log.info(`[CoworkGoals] ${item.id}: the model's closing words were not plain sentences to show`);
     if (steps.length === 0) {
-        throw new HttpError(422, 'cowork_goal_check_empty', loop.summary ? `No check could be drafted for this goal. ${loop.summary}` : 'No check could be drafted for this goal. Try saying what should be counted.');
+        throw new HttpError(422, 'cowork_goal_check_empty', summary ? `No check could be drafted for this goal. ${summary}` : 'No check could be drafted for this goal. Try saying what should be counted.');
     }
-    const automationId = await storeAsCheck(item, draft, deps);
+    const automationId = await storeAsCheck(item, draft, summary, deps);
     log.info(`[CoworkGoals] ${item.id}: drafted a check of ${steps.length} step(s) in ${loop.rounds} round(s) as automation ${automationId}`);
-    return { automationId, summary: loop.summary, findings: await findingsOf(draft.def), rounds: loop.rounds };
+    return { automationId, summary, findings: await findingsOf(draft.def), rounds: loop.rounds };
 }

@@ -32,7 +32,7 @@ function scripted(script, { stored = { id: 'auto-check' }, setCheck = true } = {
     const seen = { chats: [], persisted: [], checks: [] };
     let turn = 0;
     const deps = {
-        store: { setCheck: async (id, automationId) => { seen.checks.push([id, automationId]); return setCheck; } },
+        store: { setCheck: async (id, automationId, summary) => { seen.checks.push([id, automationId, summary]); return setCheck; } },
         ownerRefusal: async () => null,
         resolveModel: async () => 'model-thinking',
         tiersFor: async () => ({ fast: 'f', thinking: 't' }),
@@ -60,11 +60,33 @@ test('from a goal to a check: read, count, stored as an automation and named as 
     assert.deepStrictEqual(seen.persisted[0].def.steps.map((s) => s.type), ['integration_action', 'set']);
     assert.strictEqual(seen.persisted[0].title, 'Goal check: Supplier radar');
     assert.strictEqual(seen.persisted[0].itemId, 'cw-goal', 'stored as the item\'s own automation, not among the owner\'s');
-    assert.deepStrictEqual(seen.checks, [['cw-goal', 'auto-check']]);
+    assert.deepStrictEqual(seen.checks, [['cw-goal', 'auto-check', 'Each run counts the supplier mail answered within two working days.']]);
     const system = seen.chats[0].messages[0].content;
     assert.ok(system.includes(GOAL.sentence) && system.includes('Target: 95%') && system.includes('workdaysBetween'));
     assert.match(system, /"period" \(a few words in the language of the goal sentence/, 'the period is shown to the owner as written');
-    assert.match(system, /reply with one or two plain sentences, in the language of the goal sentence/);
+    assert.match(system, /reply with one or two short plain sentences for the owner, in the language of the goal sentence/);
+});
+
+test('the closing sentences are for the owner, who reads them before approving: what the check counts, and what of the goal it leaves out', async () => {
+    const { deps, seen } = scripted([reply(['builder_add_steps', { steps: [READ, COUNT] }])]);
+    await draftGoalCheck({ item: ITEM, goal: GOAL }, deps);
+    const system = seen.chats[0].messages[0].content;
+    assert.match(system, /name what is missing in your final sentences: the owner reads them before approving the check/);
+    assert.match(system, /what the check counts, then each part of the goal it cannot count or leaves out, and why/);
+    assert.match(system, /no markup, ids, tool names or \{\{ \}\} references/);
+});
+
+test('what the model said about the check is kept with it as plain text for its owner; raw output is not kept', async () => {
+    const plain = 'Each run counts the supplier mail answered in time. Teams is not connected, so its chats are not counted.';
+    const kept = scripted([reply(['builder_add_steps', { steps: [READ, COUNT] }]), words(`  ${plain}\n`)]);
+    assert.strictEqual((await draftGoalCheck({ item: ITEM, goal: GOAL }, kept.deps)).summary, plain);
+    assert.deepStrictEqual(kept.seen.checks, [['cw-goal', 'auto-check', plain]]);
+    for (const raw of ['It counts `outlook_search` into {{steps.mail.output}}.', 'It reads table dt_8f2c.', 'x'.repeat(400), '']) {
+        const { deps, seen } = scripted([reply(['builder_add_steps', { steps: [READ, COUNT] }]), words(raw)]);
+        const drafted = await draftGoalCheck({ item: ITEM, goal: GOAL }, deps);
+        assert.strictEqual(drafted.summary, null, raw.slice(0, 20));
+        assert.deepStrictEqual(seen.checks, [['cw-goal', 'auto-check', null]], 'the check itself is kept');
+    }
 });
 
 test('the menu offers only fixed steps that read and count; an AI step, a notification or an approval is refused', async () => {
@@ -102,7 +124,9 @@ test('no sentence, no model, nothing drafted or a goal taken off meanwhile: refu
     await assert.rejects(draftGoalCheck({ item: ITEM, goal: GOAL }, noModel.deps), (e) => e.status === 409);
     const nothing = scripted([words('No mail app is connected.')]);
     await assert.rejects(draftGoalCheck({ item: ITEM, goal: GOAL }, nothing.deps), (e) => e.code === 'cowork_goal_check_empty' && /No mail app/.test(e.message));
+    const raw = scripted([words('{"steps": [], "tool": "outlook_search"}')]);
+    await assert.rejects(draftGoalCheck({ item: ITEM, goal: GOAL }, raw.deps), (e) => e.code === 'cowork_goal_check_empty' && !e.message.includes('outlook_search') && /Try saying what should be counted/.test(e.message));
     const gone = scripted([reply(['builder_add_steps', { steps: [READ, COUNT] }])], { setCheck: false });
     await assert.rejects(draftGoalCheck({ item: ITEM, goal: GOAL }, gone.deps), (e) => e.status === 409 && e.code === 'cowork_goal_refused');
-    for (const w of [empty, noModel, nothing]) assert.deepStrictEqual(w.seen.checks, []);
+    for (const w of [empty, noModel, nothing, raw]) assert.deepStrictEqual(w.seen.checks, []);
 });

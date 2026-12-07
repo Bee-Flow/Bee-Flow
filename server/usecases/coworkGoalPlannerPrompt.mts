@@ -61,8 +61,8 @@ RULES - follow exactly:
 - END with ONE "set" step, the last step, with exactly these fields: "met" (a whole number: how many met the goal), "total" (a whole number: how many there were) and "period" (a few words in the language of the goal sentence: what was counted, such as "this week", or "deze week" for a Dutch goal; it is shown to the owner next to the numbers). Compute met and total with expressions, for example len(...) over a filtered list.
 - For working days use workdaysBetween(a, b) (Monday to Friday; public holidays count as working days) and addWorkdays(date, n).
 - Do NOT add or change a trigger: the work's own runs start the check.
-- Use only actions from the catalog below. Never invent a tool name. If the goal needs an app that is not connected, build what can be built and say what is missing.
-- After each change you get a PLAN REPORT. Fix every error in it. When the report has no errors, STOP and reply with one or two plain sentences, in the language of the goal sentence: what the check counts, and anything of the goal it cannot count. Do not ask questions.
+- Use only actions from the catalog below. Never invent a tool name. If the goal needs an app that is not connected, build what can be built and name what is missing in your final sentences: the owner reads them before approving the check.
+- After each change you get a PLAN REPORT. Fix every error in it. When the report has no errors, STOP and reply with one or two short plain sentences for the owner, in the language of the goal sentence: what the check counts, then each part of the goal it cannot count or leaves out, and why (for example an app that is not connected). When it leaves nothing out, say only what it counts. Use no markup, ids, tool names or {{ }} references in them. Do not ask questions.
 
 THE GOAL
 Work: ${title}

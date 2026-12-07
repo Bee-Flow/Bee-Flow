@@ -1,7 +1,8 @@
 /**
  * "Target to track" on a task's screen: what it should achieve in one sentence, and the check that counts it after
  * every run. Saving the sentence has Cowork draft the check; it counts nothing until its owner approves it, and it only
- * ever reads. Removing the target asks first. The web's task/TaskSetTarget.tsx.
+ * ever reads. While it waits for a yes, what Bee said about it when it drafted it is one line beside it. Removing the
+ * target asks first. The web's task/TaskSetTarget.tsx.
  */
 
 import React, { useState } from 'react';
@@ -14,7 +15,7 @@ import { useConfirm } from '@/shared/patterns';
 import { Button, Card, Section, Text, TextField, useToast } from '@/shared/ui';
 
 import { useGoal, useGoalActions } from '../hooks/goal';
-import { canApproveCheck, checkLine, goalCountText, type CoworkGoal } from '../model/target';
+import { canApproveCheck, checkLine, checkWordsOf, goalCountText, type CoworkGoal } from '../model/target';
 
 const makeStyles = (theme: Theme) =>
     StyleSheet.create({
@@ -27,12 +28,18 @@ function TargetState({ goal, busy, onApprove }: { goal: CoworkGoal; busy: boolea
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
     const check = goal.check;
+    const words = checkWordsOf(goal);
     return (
         <Card style={styles.state} testID="cowork-target-state">
             <Text variant="label">{`${goal.sentence}: ${goalCountText(goal.count, t)}`}</Text>
             <Text variant="caption" tone="secondary">
                 {checkLine(goal, t)}
             </Text>
+            {words ? (
+                <Text variant="caption" tone="secondary" testID="cowork-goal-check-words">
+                    {`${t('cowork_task.goal.check_words', 'What Bee said about this check')}: ${words}`}
+                </Text>
+            ) : null}
             {check && canApproveCheck(goal) ? (
                 <Button label={t('cowork_task.goal.approve', 'Approve the check')} size="sm" variant="secondary" disabled={busy} onPress={() => onApprove(check.fingerprint)} testID="cowork-target-approve" />
             ) : null}
