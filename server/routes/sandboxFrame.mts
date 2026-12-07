@@ -22,11 +22,14 @@
 
 import { createRequire } from 'node:module';
 import type { Request, Response, Router } from 'express';
+import { sandboxOrigin, appOrigin } from '../core/conversation/sandboxOrigin.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
 const log = nodeRequire('../telemetry/log') as { warn: (msg: string) => void };
 const { cspOrigin } = nodeRequire('../core/conversation/mcpAppHost.mts') as typeof import('../core/conversation/mcpAppHost.mts');
+
+export { sandboxOrigin, appOrigin };
 
 const MAX_DOMAINS = 16;
 const MAX_QUERY_CHARS = 4096;
@@ -62,32 +65,6 @@ const PAGE = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bee Flow s
     + '<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:transparent}'
     + 'iframe{display:block;width:100%;height:100%;border:0}</style></head>'
     + `<body><script>${PROXY_SCRIPT}</script></body></html>`;
-
-/** SANDBOX_ORIGIN as an origin (https, or http on localhost for a dev stack), or null when unset or not an origin. */
-export function sandboxOrigin(env: NodeJS.ProcessEnv = process.env): string | null {
-    const raw = (env.SANDBOX_ORIGIN ?? '').trim();
-    if (!raw) return null;
-    try {
-        const url = new URL(raw);
-        const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-        if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) return null;
-        if (url.pathname !== '/' || url.search || url.hash || url.username) return null;
-        return url.origin;
-    } catch {
-        return null;
-    }
-}
-
-/** The web app's own origin, the one page allowed to frame the sandbox; null when CLIENT_PUBLIC_HOST is unset. */
-export function appOrigin(env: NodeJS.ProcessEnv = process.env): string | null {
-    const host = (env.CLIENT_PUBLIC_HOST ?? '').trim();
-    if (!host) return null;
-    try {
-        return new URL(`${env.CLIENT_PROTOCOL || 'https'}://${host}`).origin;
-    } catch {
-        return null;
-    }
-}
 
 function originList(raw: unknown, protocols: readonly string[]): string[] | null {
     if (raw === undefined || raw === '') return [];

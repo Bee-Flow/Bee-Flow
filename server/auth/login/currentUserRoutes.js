@@ -142,7 +142,7 @@ async function featureFlags() {
         notebooksMenu: notebooksMenuEnabled !== false && notebooksMenuEnabled !== 'false',
         deploymentMode: process.env.DEPLOYMENT_MODE || 'cloud',
         // The separate host rich visuals in chat load their frames from (routes/sandboxFrame.mts), or null: srcdoc frames.
-        sandboxOrigin: require('../../routes/sandboxFrame.mts').sandboxOrigin(),
+        sandboxOrigin: require('../../core/conversation/sandboxOrigin.mts').sandboxOrigin(),
     };
 }
 
