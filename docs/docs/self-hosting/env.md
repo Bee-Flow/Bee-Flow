@@ -384,6 +384,8 @@ How the server shapes requests to Claude models. The defaults suit most installa
 | `CLAUDE_THINKING_DISPLAY` | `summarized` | `summarized` shows the model's reasoning in the reasoning panel; `omitted` leaves it out (the model still thinks and is billed the same, the first words of the answer come a little sooner). |
 | `CLAUDE_KEEP_THINKING_TURNS` | `all` | How many earlier turns of reasoning the model keeps reading: `all`, a number, or `off` to leave it to the model's default. |
 | `CLAUDE_CONTEXT_EDITING_DISABLED` | unset | `1` turns off Anthropic's context editing (clearing old tool results and reasoning from long conversations on Anthropic's side). |
+| `CLAUDE_CLEAR_TOOL_USES_TRIGGER` | `120000` | From how many input tokens on Anthropic clears old tool results from a request (the five most recent stay, and so do the results of knowledge search and file, document and web page reads, which answers quote from). Each clear makes the next request rebuild its cache from that point, so a later, larger step is cheaper. `0` = never clear tool results. |
+| `CLAUDE_CLEAR_TOOL_USES_AT_LEAST` | `20000` | The least number of tokens one clear must remove; a smaller clear is skipped. `0` = no minimum. |
 
 ## Per-user spend budgets
 

@@ -559,7 +559,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -567,7 +567,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -975,7 +975,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -983,7 +983,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -1112,7 +1112,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -1120,7 +1120,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -1191,7 +1191,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -1199,7 +1199,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -1269,7 +1269,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -1277,7 +1277,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -1357,7 +1357,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -1365,7 +1365,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -1455,7 +1455,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -1463,7 +1463,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -1553,7 +1553,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -1561,7 +1561,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -2049,7 +2049,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -2057,7 +2057,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -2131,7 +2131,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -2139,7 +2139,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -2240,7 +2240,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -2248,7 +2248,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -2580,7 +2580,7 @@
               "type": "clear_tool_uses_20250919",
               "trigger": {
                 "type": "input_tokens",
-                "value": 30000
+                "value": 120000
               },
               "keep": {
                 "type": "tool_uses",
@@ -2588,7 +2588,7 @@
               },
               "clear_at_least": {
                 "type": "input_tokens",
-                "value": 5000
+                "value": 20000
               }
             }
           ]
@@ -3155,7 +3155,7 @@
                     "type": "clear_tool_uses_20250919",
                     "trigger": {
                       "type": "input_tokens",
-                      "value": 30000
+                      "value": 120000
                     },
                     "keep": {
                       "type": "tool_uses",
@@ -3163,7 +3163,7 @@
                     },
                     "clear_at_least": {
                       "type": "input_tokens",
-                      "value": 5000
+                      "value": 20000
                     }
                   }
                 ]
@@ -3352,7 +3352,7 @@
                     "type": "clear_tool_uses_20250919",
                     "trigger": {
                       "type": "input_tokens",
-                      "value": 30000
+                      "value": 120000
                     },
                     "keep": {
                       "type": "tool_uses",
@@ -3360,7 +3360,7 @@
                     },
                     "clear_at_least": {
                       "type": "input_tokens",
-                      "value": 5000
+                      "value": 20000
                     }
                   }
                 ]
@@ -3475,7 +3475,7 @@
                     "type": "clear_tool_uses_20250919",
                     "trigger": {
                       "type": "input_tokens",
-                      "value": 30000
+                      "value": 120000
                     },
                     "keep": {
                       "type": "tool_uses",
@@ -3483,7 +3483,7 @@
                     },
                     "clear_at_least": {
                       "type": "input_tokens",
-                      "value": 5000
+                      "value": 20000
                     }
                   }
                 ]
@@ -3557,7 +3557,7 @@
                     "type": "clear_tool_uses_20250919",
                     "trigger": {
                       "type": "input_tokens",
-                      "value": 30000
+                      "value": 120000
                     },
                     "keep": {
                       "type": "tool_uses",
@@ -3565,7 +3565,7 @@
                     },
                     "clear_at_least": {
                       "type": "input_tokens",
-                      "value": 5000
+                      "value": 20000
                     }
                   }
                 ]
@@ -3678,7 +3678,7 @@
                     "type": "clear_tool_uses_20250919",
                     "trigger": {
                       "type": "input_tokens",
-                      "value": 30000
+                      "value": 120000
                     },
                     "keep": {
                       "type": "tool_uses",
@@ -3686,7 +3686,7 @@
                     },
                     "clear_at_least": {
                       "type": "input_tokens",
-                      "value": 5000
+                      "value": 20000
                     }
                   }
                 ]
@@ -3852,7 +3852,7 @@
                     "type": "clear_tool_uses_20250919",
                     "trigger": {
                       "type": "input_tokens",
-                      "value": 30000
+                      "value": 120000
                     },
                     "keep": {
                       "type": "tool_uses",
@@ -3860,7 +3860,7 @@
                     },
                     "clear_at_least": {
                       "type": "input_tokens",
-                      "value": 5000
+                      "value": 20000
                     }
                   }
                 ]
@@ -4152,7 +4152,7 @@
                     "type": "clear_tool_uses_20250919",
                     "trigger": {
                       "type": "input_tokens",
-                      "value": 30000
+                      "value": 120000
                     },
                     "keep": {
                       "type": "tool_uses",
@@ -4160,7 +4160,7 @@
                     },
                     "clear_at_least": {
                       "type": "input_tokens",
-                      "value": 5000
+                      "value": 20000
                     }
                   }
                 ]
@@ -4409,7 +4409,7 @@
                   "type": "clear_tool_uses_20250919",
                   "trigger": {
                     "type": "input_tokens",
-                    "value": 30000
+                    "value": 120000
                   },
                   "keep": {
                     "type": "tool_uses",
@@ -4417,7 +4417,7 @@
                   },
                   "clear_at_least": {
                     "type": "input_tokens",
-                    "value": 5000
+                    "value": 20000
                   }
                 }
               ]
@@ -4971,7 +4971,7 @@
                   "type": "clear_tool_uses_20250919",
                   "trigger": {
                     "type": "input_tokens",
-                    "value": 30000
+                    "value": 120000
                   },
                   "keep": {
                     "type": "tool_uses",
@@ -4979,7 +4979,7 @@
                   },
                   "clear_at_least": {
                     "type": "input_tokens",
-                    "value": 5000
+                    "value": 20000
                   }
                 }
               ]
@@ -5475,7 +5475,7 @@
                   "type": "clear_tool_uses_20250919",
                   "trigger": {
                     "type": "input_tokens",
-                    "value": 30000
+                    "value": 120000
                   },
                   "keep": {
                     "type": "tool_uses",
@@ -5483,7 +5483,7 @@
                   },
                   "clear_at_least": {
                     "type": "input_tokens",
-                    "value": 5000
+                    "value": 20000
                   }
                 }
               ]
@@ -5557,7 +5557,7 @@
                   "type": "clear_tool_uses_20250919",
                   "trigger": {
                     "type": "input_tokens",
-                    "value": 30000
+                    "value": 120000
                   },
                   "keep": {
                     "type": "tool_uses",
@@ -5565,7 +5565,7 @@
                   },
                   "clear_at_least": {
                     "type": "input_tokens",
-                    "value": 5000
+                    "value": 20000
                   }
                 }
               ]
@@ -5765,7 +5765,7 @@
                   "type": "clear_tool_uses_20250919",
                   "trigger": {
                     "type": "input_tokens",
-                    "value": 30000
+                    "value": 120000
                   },
                   "keep": {
                     "type": "tool_uses",
@@ -5773,7 +5773,7 @@
                   },
                   "clear_at_least": {
                     "type": "input_tokens",
-                    "value": 5000
+                    "value": 20000
                   }
                 }
               ]
@@ -5974,7 +5974,7 @@
                   "type": "clear_tool_uses_20250919",
                   "trigger": {
                     "type": "input_tokens",
-                    "value": 30000
+                    "value": 120000
                   },
                   "keep": {
                     "type": "tool_uses",
@@ -5982,7 +5982,7 @@
                   },
                   "clear_at_least": {
                     "type": "input_tokens",
-                    "value": 5000
+                    "value": 20000
                   }
                 }
               ]
@@ -6345,7 +6345,7 @@
                   "type": "clear_tool_uses_20250919",
                   "trigger": {
                     "type": "input_tokens",
-                    "value": 30000
+                    "value": 120000
                   },
                   "keep": {
                     "type": "tool_uses",
@@ -6353,7 +6353,7 @@
                   },
                   "clear_at_least": {
                     "type": "input_tokens",
-                    "value": 5000
+                    "value": 20000
                   }
                 }
               ]

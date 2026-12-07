@@ -12,6 +12,7 @@
 
 const { describeClaudeModel, resolveEffort } = require("../claudeModels");
 const { layoutSystemMessages, placeLateSystem } = require("./lateSystem.mts");
+const { envInt } = require('../../../utils/envNumber.mts');
 
 const DEFAULT_MAX_TOKENS = 8192;
 
@@ -24,7 +25,7 @@ const DEFAULT_MAX_TOKENS = 8192;
 // is the control for how much a turn may think. 0 = no streamed floor beyond
 // the 16384. Never above the model's own output cap.
 const NON_STREAM_THINKING_MIN_MAX_TOKENS = 16384;
-const STREAM_THINKING_MIN_MAX_TOKENS = require('../../../utils/envNumber.mts').envInt('CLAUDE_THINKING_MIN_MAX_TOKENS', 32768, { min: 0 });
+const STREAM_THINKING_MIN_MAX_TOKENS = envInt('CLAUDE_THINKING_MIN_MAX_TOKENS', 32768, { min: 0 });
 
 // Server-side context editing (Claude-only): Anthropic clears old tool
 // results from the prompt before the model sees it, once a request crosses
@@ -44,6 +45,16 @@ const CONTEXT_EDITING_BETA = 'context-management-2025-06-27';
 // Not with `between_tools` (Sonnet 5.5's off-switch takes no other field).
 const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
 const CONTEXT_EDITING_DISABLED = process.env.CLAUDE_CONTEXT_EDITING_DISABLED === '1';
+
+// When old tool results are cleared (input tokens of the request), and the
+// least a clear must remove. Clearing invalidates the cache from the cleared
+// point, so it should happen rarely and in big steps; Anthropic's own default
+// trigger is 100K. CLAUDE_CLEAR_TOOL_USES_TRIGGER=0 never clears tool results.
+const CLEAR_TOOL_USES_TRIGGER = envInt('CLAUDE_CLEAR_TOOL_USES_TRIGGER', 120000, { min: 0 });
+const CLEAR_TOOL_USES_AT_LEAST = envInt('CLAUDE_CLEAR_TOOL_USES_AT_LEAST', 20000, { min: 0 });
+// Tools whose results the answer quotes from (retrieval and reads): never
+// cleared, or the model can no longer cite what it read earlier.
+const KEEP_TOOL_RESULTS = Object.freeze(['kb_search', 'read_file', 'document_read', 'read_url', 'nextcloud_read_file']);
 
 /**
  * Whether the API returns the reasoning TEXT alongside each thinking block.
@@ -287,12 +298,15 @@ function contextManagementFor(provider, model, options, thinkingActive, hasTools
                 : { type: 'thinking_turns', value: KEEP_THINKING_TURNS },
         });
     }
-    if (hasTools) {
+    if (hasTools && CLEAR_TOOL_USES_TRIGGER > 0) {
+        const names = new Set((options.tools || []).map((t) => (t.function || t).name));
+        const exclude = KEEP_TOOL_RESULTS.filter((n) => names.has(n));
         edits.push({
             type: 'clear_tool_uses_20250919',
-            trigger: { type: 'input_tokens', value: 30000 },
+            trigger: { type: 'input_tokens', value: CLEAR_TOOL_USES_TRIGGER },
             keep: { type: 'tool_uses', value: 5 },
-            clear_at_least: { type: 'input_tokens', value: 5000 },
+            clear_at_least: { type: 'input_tokens', value: CLEAR_TOOL_USES_AT_LEAST },
+            ...(exclude.length > 0 ? { exclude_tools: exclude } : {}),
         });
     }
     return edits.length > 0 ? { edits } : null;
