@@ -87,10 +87,11 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
             ) : (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs [color:var(--text-primary,#000)]">{line}</div>
             )}
-            {/* Mounted while closed, as a <details> body is: what is behind the fold is in the page, only hidden. */}
+            {/* Mounted while closed, as a <details> body is: what is behind the fold is in the page, only hidden. The
+                action rows, each with its own detail, wait for the fold to open: a long chat has many answers. */}
             {opens && (
                 <div id={bodyId} hidden={!open} className="mt-3 space-y-2" data-testid="answer-trace-body">
-                    {activity && actionCount > 0 && (
+                    {activity && actionCount > 0 && open && (
                         <section aria-label={t('chat_file_steps.title', 'What I did')}>
                             <AnswerActions activity={activity} t={t} />
                         </section>

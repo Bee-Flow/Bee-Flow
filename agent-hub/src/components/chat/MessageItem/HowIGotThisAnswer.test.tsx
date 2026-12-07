@@ -51,6 +51,7 @@ describe('How I got this answer', () => {
         expect(fold().tagName).toBe('BUTTON');
         expect(fold()).toHaveAttribute('aria-expanded', 'false');
         expect(screen.getByTestId('answer-trace-body')).not.toBeVisible();
+        expect(screen.queryAllByTestId('chat-activity-row')).toHaveLength(0);
         fold().focus();
         await user.keyboard('{Enter}');
         expect(fold()).toHaveAttribute('aria-expanded', 'true');
