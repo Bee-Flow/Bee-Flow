@@ -13,40 +13,27 @@
  *   photosOf(searches)                   every photo once: those of the sources, then those of image searches
  *   summaryOf(searches)                  the counts and what the controls can offer
  *
- * A picture is only ever the member's own stored copy (/api/storage/file/...): any other address is dropped while
+ * A picture is only ever the member's own stored copy (/api/storage/file/...); every other address is dropped while
  * reading, so nothing here can make the browser load a third party's picture.
  */
 
-export interface WebSearchImage { url: string; width: number | null; height: number | null }
+/** The wire shape of server/core/webSearch/searchCard.mts. A date is yyyy-mm-dd; `dateText` is the engine's own wording. */
+interface WebSearchImage { url: string; width: number | null; height: number | null }
 export interface WebSearchSource {
-    url: string;
-    title: string;
-    host: string;
-    site?: string;
-    snippet?: string;
-    /** yyyy-mm-dd */
-    date?: string;
-    /** The date as the search engine wrote it, when it could not be read. */
-    dateText?: string;
-    kind?: 'pdf';
-    image?: WebSearchImage;
+    url: string; title: string; host: string; site?: string; snippet?: string;
+    date?: string; dateText?: string; kind?: 'pdf'; image?: WebSearchImage;
 }
-export interface WebSearchPhoto { url: string; title: string; pageUrl?: string; host?: string; width: number | null; height: number | null }
-export interface WebSearchAnswer { title?: string; text: string; url?: string }
 export interface WebSearchCard {
-    query: string;
-    mode: 'web' | 'web_fast' | 'images';
-    recency?: string;
-    searchedAt: string;
-    sources: WebSearchSource[];
-    photos?: WebSearchPhoto[];
-    answer?: WebSearchAnswer;
+    query: string; searchedAt: string; mode: 'web' | 'web_fast' | 'images'; recency?: string;
+    answer?: WebSearchAnswer; sources: WebSearchSource[]; photos?: WebSearchPhoto[];
 }
+export interface WebSearchAnswer { text: string; title?: string; url?: string }
+export interface WebSearchPhoto { url: string; title: string; host?: string; pageUrl?: string; width: number | null; height: number | null }
 
 /** A source of the merged list: its place in the search order and every query that found it. */
 export interface MergedSource extends WebSearchSource { order: number; queries: string[] }
 
-export type WebResultsPeriod = 'any' | 'week' | 'month' | 'year';
+export type WebResultsPeriod = 'all' | 'week' | 'month' | 'year';
 export type WebResultsSort = 'relevance' | 'newest' | 'oldest' | 'site';
 
 export interface WebResultsFilter {
@@ -58,7 +45,7 @@ export interface WebResultsFilter {
     period: WebResultsPeriod;
 }
 
-export const EMPTY_FILTER: WebResultsFilter = Object.freeze({ text: '', hosts: [], queries: [], withPhoto: false, pdfOnly: false, period: 'any' });
+export const EMPTY_FILTER: WebResultsFilter = Object.freeze({ text: '', hosts: [], queries: [], withPhoto: false, pdfOnly: false, period: 'all' });
 
 export interface WebResultsSummary {
     sources: number;
@@ -75,7 +62,7 @@ export interface WebResultsSummary {
 const OWN_FILE = '/api/storage/file/';
 const MODES: readonly string[] = ['web', 'web_fast', 'images'];
 const DAY_MS = 24 * 60 * 60 * 1000;
-const PERIOD_DAYS: Readonly<Record<WebResultsPeriod, number>> = Object.freeze({ any: 0, week: 7, month: 31, year: 366 });
+const PERIOD_DAYS: Readonly<Record<WebResultsPeriod, number>> = Object.freeze({ all: 0, week: 7, month: 31, year: 366 });
 
 type Raw = Record<string, unknown>;
 
@@ -98,7 +85,7 @@ function webUrl(value: unknown): string {
 }
 
 /** The member's own stored copy of a picture, or ''. */
-export function ownFileUrl(value: unknown): string {
+function ownFileUrl(value: unknown): string {
     const url = text(value);
     if (!url.startsWith(OWN_FILE) || url.includes('..')) return '';
     for (const c of url.slice(OWN_FILE.length)) {
@@ -202,7 +189,7 @@ function dayOf(source: WebSearchSource): number | null {
 }
 
 export function isFiltered(filter: WebResultsFilter): boolean {
-    return !!filter.text.trim() || filter.hosts.length > 0 || filter.queries.length > 0 || filter.withPhoto || filter.pdfOnly || filter.period !== 'any';
+    return !!filter.text.trim() || filter.hosts.length > 0 || filter.queries.length > 0 || filter.withPhoto || filter.pdfOnly || filter.period !== 'all';
 }
 
 function matchesText(source: WebSearchSource, needle: string): boolean {

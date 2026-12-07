@@ -27,30 +27,18 @@ import type { StoredImage } from './webImages.mts';
 const nodeRequire = createRequire(import.meta.url);
 const { bestEffort } = nodeRequire('../../utils/bestEffort') as { bestEffort: (label: string, err: unknown) => void };
 
+/** A date is yyyy-mm-dd; `dateText` is Google's own wording when it could not be read as one. */
 export interface CardImage { url: string; width: number | null; height: number | null }
 export interface WebSearchSource {
-    url: string;
-    title: string;
-    host: string;
-    site?: string;
-    snippet?: string;
-    /** yyyy-mm-dd */
-    date?: string;
-    /** Google's own date text, when it could not be read as a date. */
-    dateText?: string;
-    kind?: 'pdf';
-    image?: CardImage;
+    url: string; title: string; host: string; site?: string; snippet?: string;
+    date?: string; dateText?: string; kind?: 'pdf'; image?: CardImage;
 }
 export interface WebSearchPhoto { url: string; title: string; pageUrl?: string; host?: string; width: number | null; height: number | null }
 export interface WebSearchAnswer { title?: string; text: string; url?: string }
+/** One search's card; the chat clients read it with agent-hub/src/components/chat/webResults/webResultsModel.ts. */
 export interface WebSearchCard {
-    query: string;
-    mode: 'web' | 'web_fast' | 'images';
-    recency?: string;
-    searchedAt: string;
-    sources: WebSearchSource[];
-    photos?: WebSearchPhoto[];
-    answer?: WebSearchAnswer;
+    query: string; mode: 'web' | 'web_fast' | 'images'; recency?: string; searchedAt: string;
+    sources: WebSearchSource[]; photos?: WebSearchPhoto[]; answer?: WebSearchAnswer;
 }
 
 const TITLE_MAX = 200;

@@ -262,4 +262,4 @@ function applyStoredRedaction(userSave, redactedContent, tag) {
     userSave.isRedacted = true;
 }
 
-module.exports = { finalizeStreamTurn, applyStoredRedaction, turnRedactedContent };
+module.exports = { finalizeStreamTurn, applyStoredRedaction, turnRedactedContent, _internals: { buildAssistantMessage } };

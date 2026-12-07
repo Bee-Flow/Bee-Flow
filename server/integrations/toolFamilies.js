@@ -382,12 +382,8 @@ const INTEGRATION_TOOL_FAMILIES = [
     { name: 'n8n', order: 300, isTool: isN8nTool, execute: (n, a, ctx) => executeN8nTool(n, a, ctx.orgId, ctx.attachments) },
     // Routed by the admin-configured search provider (node-search / the
     // agent-search service, with node-search in this process for CPU-only deploys).
-    // Pictures of the results are kept for the reader (the asker in an agent chat), never when incognito.
-    // A chat that draws the web results card (direct and agent chat) passes `onWebResults` for it.
-    { name: 'agent_search', order: 310, isTool: isAgentSearchTool, execute: (n, a, ctx) => executeWebSearch(n, a, {
-        imageOwner: { userId: ctx.askerUserId || ctx.userId || null, incognito: ctx.incognito === true },
-        onResults: ctx.onWebResults || null,
-    }) },
+    // Pictures of the results are kept for the reader (the asker in an agent chat), never when incognito; direct and agent chat take the results card (onWebResults).
+    { name: 'agent_search', order: 310, isTool: isAgentSearchTool, execute: (n, a, ctx) => executeWebSearch(n, a, { imageOwner: { userId: ctx.askerUserId || ctx.userId || null, incognito: ctx.incognito === true }, onResults: ctx.onWebResults || null }) },
     // Plain GET through the SSRF-guarded fetch; the egress probe records the host.
     { name: 'read_url', order: 320, isTool: isReadUrlTool, execute: (n, a) => executeReadUrlTool(n, a) },
     // A picture of one page, rendered in the shared browser; shown in the chat and to a vision model.

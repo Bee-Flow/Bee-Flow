@@ -10,7 +10,7 @@ import { SearchField, Select } from '@/ui/fields';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { isFiltered, type WebResultsFilter, type WebResultsPeriod, type WebResultsSort } from './webResultsModel';
 
-export interface WebResultsOptions {
+interface WebResultsOptions {
     sites: Array<{ host: string; count: number }>;
     queries: string[];
     hasDates: boolean;
@@ -39,7 +39,7 @@ function SortAndPeriod({ filter, onFilter, sort, onSort, options, t }: Omit<Filt
             {options.hasDates && (
                 <Select aria-label={t('chat_web_results.period_label', 'Period')} value={filter.period}
                     onChange={(e) => onFilter({ ...filter, period: e.target.value as WebResultsPeriod })}>
-                    <option value="any">{t('chat_web_results.period_any', 'Any time')}</option>
+                    <option value="all">{t('chat_web_results.period_all', 'Any time')}</option>
                     <option value="week">{t('chat_web_results.period_week', 'Past week')}</option>
                     <option value="month">{t('chat_web_results.period_month', 'Past month')}</option>
                     <option value="year">{t('chat_web_results.period_year', 'Past year')}</option>

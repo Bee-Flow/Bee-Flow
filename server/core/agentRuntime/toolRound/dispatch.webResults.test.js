@@ -15,7 +15,7 @@ require('../../../boot/featureModules');
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { dispatchToolCall } = require('./dispatch');
-const { finalizeStreamTurn } = require('../finalizeTurn');
+const { _internals } = require('../finalizeTurn');
 
 /** @returns {import('../../webSearch/searchCard.mts').WebSearchCard} */
 const card = (/** @type {number} */ n) => ({
@@ -49,24 +49,12 @@ test('a card is kept on the turn and sent once as web_results; an empty card is 
     assert.deepStrictEqual(sent.filter(([e]) => e === 'web_results'), [['web_results', { search: first }]]);
 });
 
-test('the stored answer keeps the cards; an answer without a search has no field', async () => {
-    const base = {
-        fullResponse: 'Here you go.', useNativeAdapter: true, onEvent: () => {},
-        _emailDrafts: [], _calendarDrafts: [], _linkedInDrafts: [], _mapEmbeds: [], _audioFiles: [],
+test('the stored answer keeps the cards; an answer without a search has no field', () => {
+    const turn = (/** @type {Record<string, unknown>} */ messageMetadata) => /** @type {any} */ ({
+        messageMetadata, conversation: { id: 'c1' }, _emailDrafts: [], _calendarDrafts: [], _linkedInDrafts: [], _mapEmbeds: [], _audioFiles: [],
         _toolHistory: [], _kbSources: [], _thinkingParts: [], _thinking: '',
-        conversation: { id: 'c1' }, messages: [], persistDurable: async () => {},
-        memoryPolicy: { read: false, write: false, reason: 'chat_off' }, isEphemeral: false, agent: { id: 'a1', organization_id: 'org1', config: {} }, agentId: 'a1', userId: 'u1',
-        guardrailViolation: null, processedUserMessage: 'hi', userMessage: 'hi', userAuth: {},
-        extractMemoriesEnabled: false, validProjectId: null, modelToUse: 'm', toolCalls: [],
-        _serializeConversationWrite: async (/** @type {unknown} */ _c, /** @type {() => unknown} */ fn) => fn(),
-    };
+    });
     const searches = [card(1)];
-    /** @type {any[]} */
-    const withCard = [];
-    await finalizeStreamTurn(/** @type {any} */ ({ ...base, durableMessages: withCard, messageMetadata: { _webSearches: searches } }));
-    /** @type {any[]} */
-    const plain = [];
-    await finalizeStreamTurn(/** @type {any} */ ({ ...base, durableMessages: plain, messageMetadata: {} }));
-    assert.deepStrictEqual(withCard.at(-1).webSearches, searches);
-    assert.ok(!('webSearches' in plain.at(-1)));
+    assert.deepStrictEqual(_internals.buildAssistantMessage(turn({ _webSearches: searches }), 'Here you go.').webSearches, searches);
+    assert.ok(!('webSearches' in _internals.buildAssistantMessage(turn({}), 'Here you go.')));
 });
