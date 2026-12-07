@@ -11,6 +11,11 @@ describe('visibleToolHistory', () => {
         const msg = { toolHistory: [entry('agent_search'), entry('sequentialthinking'), null, 'x', entry('file_read')] };
         expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search', 'file_read']);
     });
+    it('leaves the tools that draw a card (A2UI widgets, a visual) to that card', () => {
+        const widgets = ['show_ui', 'show_forecast', 'show_table', 'show_chart', 'show_stats', 'show_record', 'show_list', 'show_comparison', 'show_timeline', 'show_gallery', 'show_visual'];
+        const msg = { toolHistory: [entry('agent_search'), ...widgets.map((w) => entry(w))] };
+        expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search']);
+    });
     it('leaves the template-fill tools to the form under the answer', () => {
         const msg = { toolHistory: [entry('template_fill_start'), entry('agent_search'), entry('template_fill_set_values'), entry('template_fill_status')] };
         expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search']);
