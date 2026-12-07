@@ -1,8 +1,9 @@
 /**
  * The goals of Cowork items (core/cowork/goals, usecases/coworkGoals.mts): one goal per item, `cowork_goals`, with the
  * sentence its owner wrote, the share of the work that should meet it, and the CHECK that measures it: the automation
- * the check was drafted as, and the definition and fingerprint its owner approved. `cowork_goal_results` holds one
- * measurement per cowork run that was measured: two numbers (`met` of `total`), or why the check could not tell.
+ * the check was drafted as, what Bee said about it then, and the definition and fingerprint its owner approved.
+ * `cowork_goal_results` holds one measurement per cowork run that was measured: two numbers (`met` of `total`), or why
+ * the check could not tell.
  *
  * A measurement is claimed per item (`claimMeasurement`): the claim only moves forward when the last one is older than
  * the window, so two runs that end close together, on one server or two, measure once.
@@ -34,6 +35,7 @@ export const COWORK_GOALS_DDL: readonly string[] = Object.freeze([
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     'CREATE INDEX IF NOT EXISTS idx_cowork_goals_user ON cowork_goals (user_id)',
+    'ALTER TABLE cowork_goals ADD COLUMN IF NOT EXISTS check_summary TEXT',
     `CREATE TABLE IF NOT EXISTS cowork_goal_results (
         schedule_id TEXT NOT NULL REFERENCES cowork_schedules(id) ON DELETE CASCADE,
         run_id TEXT NOT NULL UNIQUE,
@@ -53,6 +55,8 @@ export interface Goal {
     sentence: string;
     targetPercent: number;
     checkAutomationId: string | null;
+    /** What Bee said about the check when it drafted it (plain sentences only); null without a check or without words. */
+    checkSummary: string | null;
     /** The check as its owner approved it; null until then, and again after the sentence or the check changed. */
     approvedDefinition: unknown;
     fingerprint: string | null;
@@ -91,7 +95,7 @@ function parsed(v: unknown): unknown {
 function goalOf(r: Row): Goal {
     return {
         scheduleId: String(r.schedule_id), userId: String(r.user_id), sentence: String(r.sentence ?? ''),
-        targetPercent: Number(r.target_percent ?? 100), checkAutomationId: text(r.check_automation_id),
+        targetPercent: Number(r.target_percent ?? 100), checkAutomationId: text(r.check_automation_id), checkSummary: text(r.check_summary),
         approvedDefinition: parsed(r.approved_definition_json), fingerprint: text(r.fingerprint),
         approvedAt: iso(r.approved_at), createdAt: iso(r.created_at),
     };
@@ -122,6 +126,7 @@ export function makeCoworkGoals(db: Queryable, { ready = async () => {} }: { rea
              ON CONFLICT (schedule_id) DO UPDATE SET
                  user_id = EXCLUDED.user_id, target_percent = EXCLUDED.target_percent, sentence = EXCLUDED.sentence,
                  check_automation_id = CASE WHEN cowork_goals.sentence = EXCLUDED.sentence THEN cowork_goals.check_automation_id END,
+                 check_summary = CASE WHEN cowork_goals.sentence = EXCLUDED.sentence THEN cowork_goals.check_summary END,
                  approved_definition_json = CASE WHEN cowork_goals.sentence = EXCLUDED.sentence THEN cowork_goals.approved_definition_json END,
                  fingerprint = CASE WHEN cowork_goals.sentence = EXCLUDED.sentence THEN cowork_goals.fingerprint END,
                  approved_at = CASE WHEN cowork_goals.sentence = EXCLUDED.sentence THEN cowork_goals.approved_at END
@@ -131,9 +136,10 @@ export function makeCoworkGoals(db: Queryable, { ready = async () => {} }: { rea
         return goalOf(r as Row);
     }
 
-    /** Name the automation the check was drafted as; what was approved before is no longer approved. */
-    async function setCheck(scheduleId: string, automationId: string): Promise<boolean> {
-        return !!(await one(`UPDATE cowork_goals SET check_automation_id = $2, ${UNAPPROVED} WHERE schedule_id = $1 RETURNING schedule_id`, [scheduleId, automationId]));
+    /** Name the automation the check was drafted as, with what Bee said about it; what was approved before no longer is. */
+    async function setCheck(scheduleId: string, automationId: string, summary: string | null = null): Promise<boolean> {
+        const sql = `UPDATE cowork_goals SET check_automation_id = $2, check_summary = $3, ${UNAPPROVED} WHERE schedule_id = $1 RETURNING schedule_id`;
+        return !!(await one(sql, [scheduleId, automationId, summary]));
     }
 
     /** Keep the check as its owner approved it: the definition a measurement runs, and its fingerprint. */

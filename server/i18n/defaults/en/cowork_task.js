@@ -135,6 +135,7 @@ module.exports = {
     "cowork_task.give.nobody": "There is nobody in your organisation to give it to.",
     "cowork_task.goal.approve": "Approve the check",
     "cowork_task.goal.check_waits": "The check is ready. It only reads, it never changes anything. Approve it to start counting.",
+    "cowork_task.goal.check_words": "What Bee said about this check",
     "cowork_task.goal.checked": "The check runs after every run. It only reads, it never changes anything.",
     "cowork_task.goal.drafting": "Drafting the check…",
     "cowork_task.goal.holidays": "Working days are Monday to Friday. Public holidays count as working days.",

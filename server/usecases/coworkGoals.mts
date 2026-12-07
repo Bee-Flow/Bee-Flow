@@ -3,8 +3,9 @@
  * caller's): look at it, write it, have its check drafted, approve the check, take the goal off.
  *
  *   - LOOK. The sentence and the target, the check as its automation holds it now (its steps in plain words, whether
- *     it only reads, why it may not measure if it may not, and its fingerprint), the check that was approved, and
- *     what it measured: the last count, the measurements newest first, and which way they go.
+ *     it only reads, why it may not measure if it may not, and its fingerprint), what Bee said about the check when it
+ *     drafted it, the check that was approved, and what it measured: the last count, the measurements newest first,
+ *     and which way they go.
  *   - WRITE. A new sentence takes the check off (stores/coworkGoals.mts): it was drafted for the old one.
  *   - DRAFT. The goal planner (./coworkGoalPlanner.mts) drafts a check from the sentence; it is not approved.
  *   - APPROVE. The caller sends the fingerprint of the check they read. If the check changed since, that is a
@@ -70,6 +71,11 @@ export interface GoalView {
     targetPercent: number;
     /** Null while no check was drafted, or its automation is gone or no longer the owner's. */
     check: CheckView | null;
+    /**
+     * What Bee said about the check when it drafted it: what it counts, and what of the goal it leaves out (plain
+     * sentences only). Null without a check, or when its words were not plain sentences.
+     */
+    checkSummary: string | null;
     approved: { fingerprint: string; approvedAt: string | null } | null;
     /** The check of the moment is exactly the approved one. */
     upToDate: boolean;
@@ -112,7 +118,7 @@ async function viewOf(goal: Goal, deps: GoalDeps): Promise<GoalView> {
     const counts = results.map(countViewOf).filter((c): c is GoalCountView => c !== null);
     const approved = goal.approvedDefinition && goal.fingerprint ? { fingerprint: goal.fingerprint, approvedAt: goal.approvedAt } : null;
     return {
-        sentence: goal.sentence, targetPercent: goal.targetPercent, check, approved,
+        sentence: goal.sentence, targetPercent: goal.targetPercent, check, checkSummary: check ? goal.checkSummary : null, approved,
         upToDate: !!check && !!approved && check.fingerprint === approved.fingerprint,
         count: counts[0] ?? null, results, trend: trendOf(counts),
     };
@@ -131,7 +137,7 @@ export async function saveGoal({ item, sentence, targetPercent }: { item: Item; 
 }
 
 /** Have the check of the goal drafted from its sentence. Approves nothing. */
-export async function draftCheck(input: Omit<DraftCheckInput, 'goal'>, deps: GoalDeps = defaultDeps()): Promise<{ summary: string; goal: GoalView | null }> {
+export async function draftCheck(input: Omit<DraftCheckInput, 'goal'>, deps: GoalDeps = defaultDeps()): Promise<{ summary: string | null; goal: GoalView | null }> {
     const goal = await deps.store.getGoal(input.item.id);
     if (!goal) throw new HttpError(409, 'cowork_goal_refused', 'Write the goal first: the check is drafted from it.');
     const drafted = await deps.draft({ ...input, goal: { sentence: goal.sentence, targetPercent: goal.targetPercent } });

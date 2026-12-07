@@ -19,6 +19,8 @@ const { store, addItem } = goalStoreOnPglite();
 const READ = { id: 'mail', type: 'integration_action', label: 'Read the supplier mail of the week', tool: 'outlook_search', inputs: {} };
 const COUNT = { id: 'count', type: 'set', label: 'Count', fields: { met: lit(46), total: lit(49) } };
 const SENTENCE = 'Every supplier mail gets an answer within two working days';
+/** What Bee said about the check it drafted. */
+const SAID = 'Counts the mail answered in time.';
 
 /** An item of ann's, a check automation `auto-check` holding `definition`, and the deps around them. */
 async function world(definition = checkOf([READ, COUNT]), { refusal = null } = {}) {
@@ -30,7 +32,7 @@ async function world(definition = checkOf([READ, COUNT]), { refusal = null } = {
         getAutomation: async (id) => automations.get(id) ?? null,
         isManaged: async () => false,
         ownerRefusal: async () => refusal,
-        draft: async (input) => { drafted.push(input); await store.setCheck(input.item.id, 'auto-check'); return { automationId: 'auto-check', summary: 'Counts the mail answered in time.', findings: [], rounds: 2 }; },
+        draft: async (input) => { drafted.push(input); await store.setCheck(input.item.id, 'auto-check', SAID); return { automationId: 'auto-check', summary: SAID, findings: [], rounds: 2 }; },
         lookups: fakeLookups(),
     };
     return { item, deps, automations, drafted };
@@ -40,10 +42,11 @@ test('a goal is written, its check drafted and read in plain words, approved as 
     const { item, deps, drafted } = await world();
     assert.deepStrictEqual(await goalOf(item, deps), { goal: null });
     const written = await saveGoal({ item, sentence: `  ${SENTENCE} `, targetPercent: 95 }, deps);
-    assert.deepStrictEqual([written.goal?.sentence, written.goal?.targetPercent, written.goal?.check, written.goal?.approved], [SENTENCE, 95, null, null]);
+    assert.deepStrictEqual([written.goal?.sentence, written.goal?.targetPercent, written.goal?.check, written.goal?.approved, written.goal?.checkSummary], [SENTENCE, 95, null, null, null]);
 
     const { summary, goal } = await draftCheck({ item, userOrgId: 'org-1' }, deps);
-    assert.strictEqual(summary, 'Counts the mail answered in time.');
+    assert.strictEqual(summary, SAID);
+    assert.strictEqual(goal?.checkSummary, SAID, 'what Bee said about the check is read with the goal');
     assert.deepStrictEqual(drafted[0].goal, { sentence: SENTENCE, targetPercent: 95 });
     assert.deepStrictEqual(goal?.check?.steps.map((s) => [s.title, s.effect]), [['Read the supplier mail of the week', 'reads'], ['Count', 'reads']]);
     assert.deepStrictEqual([goal?.check?.readsOnly, goal?.check?.findings, goal?.approved, goal?.upToDate], [true, [], null, false]);
@@ -98,6 +101,7 @@ test('approving a check that changed since it was read, or with no check, or for
     await saveGoal({ item: other.item, sentence: SENTENCE, targetPercent: 100 }, other.deps);
     const seen = await draftCheck({ item: other.item }, other.deps);
     assert.strictEqual(seen.goal?.check, null, 'an automation of someone else is no check');
+    assert.strictEqual(seen.goal?.checkSummary, null, 'and nothing is said about it');
 });
 
 test('drafting needs a goal; taking the goal off leaves nothing', async () => {

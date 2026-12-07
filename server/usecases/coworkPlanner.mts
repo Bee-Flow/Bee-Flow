@@ -250,8 +250,11 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
     return { automationId, summary, rounds: loop.rounds, ...outcome };
 }
 
-/** The model's words about a plan or why there is none, when they are short sentences a person can read; raw output (markup, JSON, ids) is not. */
-function plainReason(summary: string | null | undefined): string | null {
+/**
+ * The model's words about a plan or a goal's check (./coworkGoalPlanner.mts), or why there is none, when they are short
+ * sentences a person can read; raw output (markup, JSON, ids) is not.
+ */
+export function plainReason(summary: string | null | undefined): string | null {
     const text = (summary ?? '').trim();
     if (!text || text.length > 300 || /[{}<>`\[\]]|\bdt_|\n\s*\n/.test(text)) return null;
     return text;

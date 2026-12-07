@@ -19,7 +19,7 @@ const store = makeCoworkGoals(db);
 
 before(async () => {
     await pg.exec("CREATE TABLE cowork_schedules (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Supplier radar')");
-    for (const id of ['w1', 'w2', 'w3', 'w4']) await pg.query('INSERT INTO cowork_schedules (id) VALUES ($1)', [id]);
+    for (const id of ['w1', 'w2', 'w3', 'w4', 'w5']) await pg.query('INSERT INTO cowork_schedules (id) VALUES ($1)', [id]);
     for (const sql of COWORK_GOALS_DDL) await pg.exec(sql);
 });
 after(async () => { await pg.close(); });
@@ -51,6 +51,20 @@ test('a new check is not approved until its owner approves it', async () => {
     const goal = await store.getGoal('w2');
     assert.deepStrictEqual([goal?.checkAutomationId, goal?.approvedDefinition, goal?.fingerprint], ['auto-2', null, null]);
     assert.strictEqual(await store.setCheck('nothing-here', 'auto-3'), false);
+});
+
+test('what Bee said about a check is kept with it: a new check replaces it, a new sentence takes it off', async () => {
+    await store.saveGoal({ scheduleId: 'w5', userId: 'ann', sentence: SENTENCE, targetPercent: 100 });
+    assert.strictEqual((await store.getGoal('w5'))?.checkSummary, null);
+    await store.setCheck('w5', 'auto-1', 'Each run counts the supplier mail answered within two working days.');
+    assert.strictEqual((await store.getGoal('w5'))?.checkSummary, 'Each run counts the supplier mail answered within two working days.');
+    await store.saveGoal({ scheduleId: 'w5', userId: 'ann', sentence: SENTENCE, targetPercent: 90 });
+    assert.strictEqual((await store.getGoal('w5'))?.checkSummary, 'Each run counts the supplier mail answered within two working days.', 'the same sentence keeps it');
+    await store.setCheck('w5', 'auto-2');
+    assert.strictEqual((await store.getGoal('w5'))?.checkSummary, null, 'a check drafted without words has none');
+    await store.setCheck('w5', 'auto-3', 'It counts the answered mail.');
+    const reworded = await store.saveGoal({ scheduleId: 'w5', userId: 'ann', sentence: 'Every mail gets an answer the same day', targetPercent: 90 });
+    assert.deepStrictEqual([reworded.checkAutomationId, reworded.checkSummary], [null, null]);
 });
 
 test('a measurement is claimed once per window, and only for an approved check', async () => {

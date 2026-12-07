@@ -1295,6 +1295,7 @@ declare namespace DbRow {
         approved_at: Date | null;
         approved_definition_json: string | null;
         check_automation_id: string | null;
+        check_summary: string | null;
         created_at: Date;
         fingerprint: string | null;
         measure_claimed_at: Date | null;

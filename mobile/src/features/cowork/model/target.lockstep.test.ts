@@ -1,20 +1,20 @@
 /**
  * A task's target held to the web's: agent-hub components/cowork/coworkGoalModel.ts (goalCountText) and the lines of
- * task/TaskSetTarget.tsx (targetLine, checkLine), run beside the port on goals read through the phone's reader.
+ * task/TaskSetTarget.tsx (targetLine, checkLine, checkWordsOf), run beside the port on goals read through the phone's reader.
  */
 
 import { loadWebFunctions, loadWebModule } from '@/shared/testing/webModule';
 
-import { checkLine, goalCountText, targetLine } from './target';
+import { checkLine, checkWordsOf, goalCountText, targetLine } from './target';
 import { readGoal } from '../api/goal';
 
 type T = (key: string, fallback: string, params?: Record<string, unknown>) => string;
 const t: T = (_k, en, params) => en.replace(/\{(\w+)\}/g, (m, k: string) => (params && k in params ? String(params[k]) : m));
 
 const model = loadWebModule<{ goalCountText: (count: unknown, t: T) => string }>('components/cowork/coworkGoalModel.ts');
-const web = loadWebFunctions<{ targetLine: (goal: unknown, t: T) => string | null; checkLine: (goal: unknown, t: T) => string }>(
+const web = loadWebFunctions<{ targetLine: (goal: unknown, t: T) => string | null; checkLine: (goal: unknown, t: T) => string; checkWordsOf: (goal: unknown) => string | null }>(
     'components/cowork/task/TaskSetTarget.tsx',
-    ['targetLine', 'checkLine'],
+    ['targetLine', 'checkLine', 'checkWordsOf'],
     { goalCountText: model.goalCountText },
 );
 
@@ -29,6 +29,11 @@ const GOALS = [
     goal({ check: check(true) }),
     goal({ check: check(true), approved: { fingerprint: 'f'.repeat(64), approvedAt: null }, upToDate: true, count: { met: 46, total: 49, percent: 94, period: 'this week', measuredAt: null } }),
     goal({ check: check(true), approved: { fingerprint: 'e'.repeat(64), approvedAt: null }, upToDate: false, count: { met: 3, total: 4, percent: 75, period: null, measuredAt: null } }),
+    goal({ check: check(true), checkSummary: 'Each run counts the answered mail. Teams is not connected, so its chats are not counted.' }),
+    goal({ check: check(true), checkSummary: '   ' }),
+    goal({ check: null, checkSummary: 'Each run counts the answered mail.' }),
+    goal({ check: check(true), checkSummary: 'Each run counts the answered mail.', approved: { fingerprint: 'f'.repeat(64), approvedAt: null }, upToDate: true }),
+    goal({ check: check(true), checkSummary: 'Each run counts the answered mail.', approved: { fingerprint: 'e'.repeat(64), approvedAt: null }, upToDate: false }),
 ];
 
 describe('the target of a task', () => {
@@ -38,6 +43,7 @@ describe('the target of a task', () => {
             if (!mine) throw new Error('no goal read');
             expect(targetLine(mine, t)).toBe(web.targetLine(raw, t));
             expect(checkLine(mine, t)).toBe(web.checkLine(raw, t));
+            expect(checkWordsOf(mine)).toBe(web.checkWordsOf(raw));
             expect(goalCountText(mine.count, t)).toBe(model.goalCountText(raw.count, t));
         }
         expect(targetLine(readGoal({ goal: null }), t)).toBe(web.targetLine(null, t));
