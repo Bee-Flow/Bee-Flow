@@ -114,3 +114,62 @@ test('the Office builders offer no newFile flag; create_document keeps its own',
     const { officeFileToolDefinitions } = require('./officeFileDelivery');
     for (const d of officeFileToolDefinitions()) assert.equal('newFile' in d.function.parameters.properties, false, d.function.name);
 });
+
+// ── A new workbook from uploaded workbooks: a dashboard or a combination is built, a rebuild is refused ──
+
+const omzetRows = [['Datum', 'Factuur', 'Klant', 'Bedrag', 'BTW'],
+    ['2026-01-15', 'F2026-014', 'Bakkerij De Gouden Korst', 1250.5, 262.61],
+    ['2026-01-28', 'F2026-019', 'Garage Van Dijk', 3480.75, 730.96],
+    ['2026-02-03', 'F2026-022', 'Bakkerij De Gouden Korst', 845.2, 177.49],
+    ['2026-02-19', 'F2026-027', 'Bloemenhuis Hortensia', 1999.0, 419.79],
+    ['2026-03-04', 'F2026-031', 'Garage Van Dijk', 2210.35, 464.17],
+    ['2026-03-21', 'F2026-036', 'Bloemenhuis Hortensia', 912.4, 191.6]];
+const klantRows = [['Klant', 'Plaats'], ['Bakkerij De Gouden Korst', 'Harderwijk'], ['Garage Van Dijk', 'Ermelo'], ['Bloemenhuis Hortensia', 'Putten']];
+const kostenRows = [['Datum', 'Bon', 'Leverancier', 'Bedrag', 'BTW'],
+    ['2026-01-09', 'K2026-007', 'Groothandel Meelfabriek', 640.2, 134.44],
+    ['2026-01-31', 'K2026-009', 'Energie Noord', 455.9, 95.74],
+    ['2026-02-17', 'K2026-012', 'Groothandel Meelfabriek', 702.15, 147.45],
+    ['2026-03-02', 'K2026-016', 'Energie Noord', 431.8, 90.68],
+    ['2026-03-30', 'K2026-019', 'Groothandel Meelfabriek', 1210.65, 254.24]];
+
+/** @param {Array<Array<string | number>>} rows */
+const table = (rows) => rows.map((r) => `| ${r.join(' | ')} |`).join('\n');
+/** Two uploaded workbooks as the upload reads them (core/documents/documentParser.js): a sheet's name heads its table. */
+const OMZET = ['[Spreadsheet: Omzet-Q1.xlsx]', '---', '### Sheet: Omzet', table(omzetRows), '', '### Sheet: Klanten', table(klantRows), '---'].join('\n');
+const KOSTEN = ['[Spreadsheet: Kosten-Q1.xlsx]', '---', table(kostenRows), '---'].join('\n');
+
+/** @param {boolean} [both] the second workbook is attached too */
+async function workbookChat(both = false) {
+    const kit = officeKit();
+    const bytes = await F.spreadsheetToolXlsx();
+    const uploads = [{ ...kit.upload('Omzet-Q1.xlsx', bytes), extractedText: OMZET }];
+    if (both) uploads.push({ ...kit.upload('Kosten-Q1.xlsx', bytes), extractedText: KOSTEN });
+    return kit.turn([{ role: 'user', content: 'Maak een dashboard', attachments: uploads }]);
+}
+
+test('a rebuild of an uploaded workbook with small changes is refused: office_edit, a chart in it with add_chart', async () => {
+    const turn = await workbookChat();
+    const changed = omzetRows.map((r, i) => (i === 2 ? [...r.slice(0, 3), 3500, r[4]] : r));
+    const out = await builderGuard('create_spreadsheet', { title: 'Omzet Q1', sheets: [{ name: 'Omzet', rows: changed }, { name: 'Klanten', rows: klantRows }] }, turn);
+    assert.match(String(out?.error), /^This is the person's own file "Omzet-Q1\.xlsx": change it with office_edit/);
+    assert.match(String(out?.error), /a chart in it is office_edit add_chart/);
+    assert.match(String(out?.error), /create_spreadsheet/, 'the refusal names the route for a new workbook');
+    const renamed = await builderGuard('create_spreadsheet', { title: 'Omzet Q1', sheets: [{ name: 'Data', rows: omzetRows }, { name: 'Klanten', rows: klantRows }] }, turn);
+    assert.ok(renamed?.error, 'a sheet renamed is no sheet the file lacks');
+});
+
+test('a dashboard from an uploaded workbook is a new workbook: charts, or sheets the file lacks', async () => {
+    const turn = await workbookChat();
+    const charts = [{ type: 'bar', title: 'Omzet per klant', dataRange: 'Omzet!D2:D4', categoriesRange: 'Omzet!B2:B4' }];
+    assert.equal(await builderGuard('create_spreadsheet', { title: 'Dashboard omzet', sheets: [{ name: 'Omzet', rows: omzetRows }, { name: 'Dashboard', charts }] }, turn), null, 'charts');
+    const overview = { name: 'Overzicht', rows: [['Totaal', { formula: '=SUM(Omzet!D2:D4)' }]] };
+    assert.equal(await builderGuard('create_spreadsheet', { title: 'Analyse', sheets: [{ name: 'Omzet', rows: omzetRows }, { name: 'Klanten', rows: klantRows }, overview] }, turn), null, 'a sheet the file lacks');
+});
+
+test('a new workbook that combines two attached workbooks is built; a rebuild of one of them still is not', async () => {
+    const turn = await workbookChat(true);
+    const combined = { title: 'Omzet en kosten Q1', sheets: [{ name: 'Omzet', rows: omzetRows }, { name: 'Kosten', rows: kostenRows }] };
+    assert.equal(await builderGuard('create_spreadsheet', combined, turn), null, 'two files in one workbook');
+    const rebuilt = await builderGuard('create_spreadsheet', { title: 'Kosten', sheets: [{ name: 'Kosten', rows: kostenRows.map((r, i) => (i === 1 ? [...r.slice(0, 3), 650, r[4]] : r)) }] }, turn);
+    assert.match(String(rebuilt?.error), /^This is the person's own file "Kosten-Q1\.xlsx"/, 'the other upload being there combines nothing');
+});
