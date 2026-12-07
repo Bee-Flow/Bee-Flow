@@ -4,21 +4,23 @@
  * once the call is applied (a `root`, every reference resolving, no loops, not too deep, not too many).
  */
 
-import { BASIC_COMPONENTS, BASIC_COMPONENT_NAMES } from './catalog.mjs';
-import { A2UI_LIMITS, BASIC_CATALOG_ID } from './limits.mjs';
+import { BASIC_COMPONENTS } from './catalog.mjs';
+import { BEEFLOW_COMPONENTS, HTML_COMPONENT_NAMES } from './catalogBeeflow.mjs';
+import { A2UI_LIMITS, BASIC_CATALOG_ID, BEEFLOW_CATALOG_ID } from './limits.mjs';
 import { hasOwn, isA2uiIdentifier, isPlainObject } from './util.mjs';
 import { checkDynamic, checkLiteralNumber, child, isBindingPath, onlyKeys, typeName } from './validateValues.mjs';
 import { checkAccessibility, checkAction, checkCheckRules, checkIcon, checkMetadata, checkSpecialString } from './validateProps.mjs';
+import { BEEFLOW_PROP_CHECKS, checkHtmlComponent } from './validateBeeflow.mjs';
 
 /** @typedef {import('./catalog.mjs').A2uiPropSpec} A2uiPropSpec */
 /** @typedef {import('./index.mjs').A2uiSurface} A2uiSurface */
 /** @typedef {import('./index.mjs').A2uiComponent} A2uiComponent */
 /** @typedef {import('./validateValues.mjs').ValueChecker} ValueChecker */
 /** @typedef {import('./catalog.mjs').A2uiPropKind} A2uiPropKind */
+/** @typedef {import('./validateBeeflow.mjs').PropCheck} PropCheck */
 
 const RESERVED_KEY = /^@([^@]|$)/;
 const LEGACY_KEYS = { checks: '@checks', accessibility: '@accessibility', metadata: '@metadata', catalogId: '@catalogId' };
-const CHECKABLE = BASIC_COMPONENT_NAMES.filter((n) => BASIC_COMPONENTS[n].checkable).join(', ');
 const ID_HINT = 'use letters, digits and _ (not starting with a digit, no - or spaces), at most 64 characters, such as "submit_button"';
 
 /**
@@ -46,15 +48,28 @@ export function checkComponent(comp, path, c, seen) {
         c.fail(child(path, 'component'), '"Surface" is the reserved container createSurface makes; give the top component the id "root" instead.');
         return;
     }
-    if (typeof type !== 'string' || !hasOwn(BASIC_COMPONENTS, type)) {
-        c.fail(child(path, 'component'), `Unknown component ${JSON.stringify(type)}; use one of: ${BASIC_COMPONENT_NAMES.join(', ')}.`);
+    if (typeof type !== 'string' || !hasOwn(c.catalog.components, type)) {
+        unknownComponent(type, child(path, 'component'), c);
         return;
     }
-    const spec = BASIC_COMPONENTS[type];
+    if (!checkHtmlComponent(type, comp, path, c)) return;
+    const spec = c.catalog.components[type];
     for (const [key, value] of Object.entries(comp)) checkKey(type, key, value, child(path, key), c);
     for (const [prop, propSpec] of Object.entries(spec.props)) {
         if (propSpec.required && !hasOwn(comp, prop)) c.fail(path, `${type} needs the property "${prop}" (${propSpec.description}).`);
     }
+}
+
+/**
+ * @param {unknown} type
+ * @param {string} path
+ * @param {ValueChecker} c
+ */
+function unknownComponent(type, path, c) {
+    const names = c.catalog.names.filter((n) => c.allowHtml || !HTML_COMPONENT_NAMES.includes(n));
+    const elsewhere = typeof type === 'string' && hasOwn(BEEFLOW_COMPONENTS, type) && !HTML_COMPONENT_NAMES.includes(type)
+        ? ` ${type} is in the Bee Flow catalogue: create the surface with "catalogId": "${BEEFLOW_CATALOG_ID}".` : '';
+    c.fail(path, `Unknown component ${JSON.stringify(type)}; use one of: ${names.join(', ')}.${elsewhere}`);
 }
 
 /**
@@ -65,17 +80,18 @@ export function checkComponent(comp, path, c, seen) {
  * @param {ValueChecker} c
  */
 function checkKey(type, key, value, path, c) {
-    const spec = BASIC_COMPONENTS[type];
+    const spec = c.catalog.components[type];
     if (key === 'id' || key === 'component') return;
     if (key === '@catalogId') {
-        if (value !== BASIC_CATALOG_ID) c.fail(path, `Only the basic catalogue is supported; leave @catalogId out or use "${BASIC_CATALOG_ID}".`, 'UNSUPPORTED');
+        const basic = value === BASIC_CATALOG_ID && hasOwn(BASIC_COMPONENTS, type);
+        if (value !== c.catalog.id && !basic) c.fail(path, `This surface uses the catalogue "${c.catalog.id}"; leave @catalogId out or use that id.`, 'UNSUPPORTED');
     } else if (key === '@accessibility') {
         checkAccessibility(value, path, c);
     } else if (key === '@metadata') {
         checkMetadata(value, path, c);
     } else if (key === '@checks') {
         if (spec.checkable) checkCheckRules(value, path, c);
-        else c.fail(path, `${type} does not take @checks; only ${CHECKABLE} do.`);
+        else c.fail(path, `${type} does not take @checks; only ${c.catalog.names.filter((n) => c.catalog.components[n].checkable).join(', ')} do.`);
     } else if (RESERVED_KEY.test(key)) {
         c.fail(path, `"${key}" is not a component directive; the @ keys of a component are @checks, @accessibility, @metadata and @catalogId.`);
     } else if (hasOwn(spec.props, key)) {
@@ -87,8 +103,9 @@ function checkKey(type, key, value, path, c) {
     }
 }
 
-/** @type {Record<A2uiPropKind, (spec: A2uiPropSpec, value: unknown, path: string, c: ValueChecker) => void>} */
-const PROP_CHECKS = {
+/** @type {Record<A2uiPropKind, PropCheck>} */
+const PROP_CHECKS = /** @type {Record<A2uiPropKind, PropCheck>} */ ({
+    ...BEEFLOW_PROP_CHECKS,
     string: (s, v, p, c) => checkDynamic(v, 'string', p, c, 1),
     number: (s, v, p, c) => checkDynamic(v, 'number', p, c, 1),
     boolean: (s, v, p, c) => checkDynamic(v, 'boolean', p, c, 1),
@@ -113,7 +130,7 @@ const PROP_CHECKS = {
     tabs: (s, v, p, c) => checkTabs(v, p, c),
     options: (s, v, p, c) => checkOptions(v, p, c),
     icon: (s, v, p, c) => checkIcon(v, p, c),
-};
+});
 
 /**
  * @param {A2uiPropSpec} spec
@@ -202,7 +219,7 @@ function checkOptions(value, path, c) {
  * @returns {Array<{ id: string, suffix: string }>}
  */
 export function referencesOf(comp) {
-    const spec = hasOwn(BASIC_COMPONENTS, comp.component) ? BASIC_COMPONENTS[comp.component] : null;
+    const spec = hasOwn(BEEFLOW_COMPONENTS, comp.component) ? BEEFLOW_COMPONENTS[comp.component] : null;
     if (!spec) return [];
     /** @type {Array<{ id: string, suffix: string }>} */
     const out = [];

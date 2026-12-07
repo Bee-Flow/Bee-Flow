@@ -10,8 +10,11 @@
 /** The protocol version every envelope carries. */
 export const A2UI_VERSION = '1.0';
 
-/** The basic catalogue, the only one Bee Flow draws. */
+/** The basic catalogue of the protocol. */
 export const BASIC_CATALOG_ID = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json';
+
+/** The Bee Flow catalogue: the basic catalogue plus the components of catalogBeeflow.mjs. */
+export const BEEFLOW_CATALOG_ID = 'https://beeflow.nl/a2ui/catalogs/beeflow/v1';
 
 /** The MIME type of A2UI messages inside an MCP resource. */
 export const A2UI_MIME_TYPE = 'application/a2ui+json';
@@ -33,7 +36,18 @@ export const A2UI_V09_MIME_TYPE = 'application/json+a2ui';
  * regexLength           code points of a regex pattern
  * jsonDepth             nesting of objects and arrays inside one value
  * callBytes             characters of a call given as JSON text
- * @type {Readonly<{ messagesPerCall: number, componentsPerSurface: number, surfacesPerConversation: number, depth: number, stringLength: number, dataModelBytes: number, actionBytes: number, idLength: number, options: number, templateItems: number, regexLength: number, jsonDepth: number, callBytes: number }>}
+ * items                 KeyValue and Timeline items written as a literal list
+ * tableColumns          columns of a Table
+ * tableRows             rows of a Table written as a literal list
+ * chartSeries           series of a Chart
+ * chartPoints           labels of a Chart, and values per series
+ * htmlBytes             UTF-8 bytes of an HtmlFrame's html
+ * mcpAppBytes           UTF-8 bytes of an McpApp's html, toolInput and toolResult together
+ * expressChars          characters of one Express text
+ * @type {Readonly<{ messagesPerCall: number, componentsPerSurface: number, surfacesPerConversation: number, depth: number, stringLength: number,
+ *   dataModelBytes: number, actionBytes: number, idLength: number, options: number, templateItems: number, regexLength: number, jsonDepth: number,
+ *   callBytes: number, items: number, tableColumns: number, tableRows: number, chartSeries: number, chartPoints: number, htmlBytes: number,
+ *   mcpAppBytes: number, expressChars: number }>}
  */
 export const A2UI_LIMITS = Object.freeze({
     messagesPerCall: 40,
@@ -49,6 +63,14 @@ export const A2UI_LIMITS = Object.freeze({
     regexLength: 256,
     jsonDepth: 32,
     callBytes: 400000,
+    items: 100,
+    tableColumns: 20,
+    tableRows: 500,
+    chartSeries: 8,
+    chartPoints: 120,
+    htmlBytes: 200000,
+    mcpAppBytes: 1000000,
+    expressChars: 100000,
 });
 
 /** A regex value longer than this many code points never matches (the protocol's own cap). */
