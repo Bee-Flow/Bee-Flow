@@ -58,10 +58,8 @@
  * conversation_messages (encrypted) on first read. So for the database to look
  * the same, the old plaintext blob has to go. It is emptied (`'[]'`) ONLY when
  * the same conversation provably has its messages in conversation_messages:
- *   - a non-migrated row is first migrated with the runtime's own migrateConversationIfNeeded
- *     (same ctx, so the rows are sealed), which empties the copy it moved in the same transaction;
- *     one that already has rows is switched to them only when they mirror the copy
- *     (agent/mirroredRows.mts readRowsIfMirrored, the check every reader runs);
+ *   - a non-migrated row is first migrated with the runtime's own migrateConversationIfNeeded (same ctx, so the rows
+ *     are sealed; it empties the copy in the same transaction), or switched to rows that mirror it (readRowsIfMirrored);
  *   - the messages are then read back through getMessages with the same ctx and
  *     must number at least as many as the blob held;
  *   - the UPDATE is compare-and-set on the blob and on messages_migrated.
@@ -368,8 +366,7 @@ async function backfillPiiVault(env) {
 
 /** @param {BackfillEnv} env */
 async function backfillLegacyBlobs(env) {
-    const cm = env.deps.convMessages || require('./agent/conversationMessages');
-    const readRowsIfMirrored = env.deps.readRowsIfMirrored || require('./agent/mirroredRows.mts').readRowsIfMirrored;
+    const cm = env.deps.convMessages || require('./agent/conversationMessages'), mirrored = env.deps.readRowsIfMirrored || require('./agent/mirroredRows.mts').readRowsIfMirrored;
     /** @param {string} reason */
     const cannot = (reason) => {
         env.stats.skipped++;
@@ -407,8 +404,7 @@ async function backfillLegacyBlobs(env) {
 
             if (!row.messages_migrated) {
                 if (env.dryRun) { env.stats.migrated = /** @type {number} */ (env.stats.migrated) + 1; env.stats.encrypted++; return; } // would migrate, then blank
-                const did = await cm.migrateConversationIfNeeded(row.id, type, info.messages, ctx)
-                    || !!await readRowsIfMirrored(row.id, type, /** @type {Record<string, unknown>[]} */ (info.messages), ctx);
+                const did = await cm.migrateConversationIfNeeded(row.id, type, info.messages, ctx) || !!await mirrored(row.id, type, /** @type {Record<string, unknown>[]} */ (info.messages), ctx);
                 if (did) env.stats.migrated = /** @type {number} */ (env.stats.migrated) + 1; // makeEnv starts it at 0
                 const fresh = await env.deps.getOne(`SELECT messages_migrated, messages_json FROM ${table} WHERE id = $1`, [row.id]);
                 if (!fresh || !fresh.messages_migrated) { cannot('migration_incomplete'); return; }
