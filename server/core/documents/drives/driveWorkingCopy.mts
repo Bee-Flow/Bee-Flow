@@ -214,9 +214,10 @@ async function targetOf(deps: WorkingCopyDeps, documentId: string, userId: strin
 /**
  * After a version of a library file was written: when the file is the working copy of a file of a connected folder
  * that may be written, its newest version goes back to the drive (see the header). Never throws: the version stays in
- * Bee Flow whatever the drive says.
+ * Bee Flow whatever the drive says. `replaced`: the newest version was stored again under its own number (a later change
+ * in the same turn), so the number the drive agrees on no longer says the bytes are the same.
  */
-export async function pushWorkingCopy(documentId: string, userId: string, deps: WorkingCopyDeps = realWorkingCopyDeps()): Promise<PushState> {
+export async function pushWorkingCopy(documentId: string, userId: string, deps: WorkingCopyDeps = realWorkingCopyDeps(), opts: { replaced?: boolean } = {}): Promise<PushState> {
     try {
         const target = await targetOf(deps, documentId, userId);
         if (typeof target === 'string') return target;
@@ -226,7 +227,11 @@ export async function pushWorkingCopy(documentId: string, userId: string, deps: 
         const files = deps.files();
         const newest = await files.readVersion(documentId, userId);
         if (!newest) return 'failed';
-        if (newest.version === state.syncedVersion) return 'saved';
+        if (newest.version === state.syncedVersion) {
+            if (!opts.replaced) return 'saved';
+            // Until the upload lands, the drive holds the version's earlier bytes: a refused upload leaves it out of sync.
+            await files.saveDriveCopy({ ...state, syncedVersion: newest.version - 1 });
+        }
         const upload = { conn, item: target.item, bytes: newest.bytes, marker: state.syncedMarker };
         const marker = conn.provider === 'nextcloud' ? await uploadToNextcloud(deps.drive, viewer, upload) : await uploadToOneDrive(deps.drive, viewer, upload);
         await files.saveDriveCopy({ ...state, syncedMarker: marker, syncedVersion: newest.version });

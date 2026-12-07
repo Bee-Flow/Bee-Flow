@@ -61,12 +61,13 @@ export const DRIVE_NOTES: Readonly<Record<'kept' | 'conflict' | 'failed', string
 /**
  * After a version of a library file was written or taken back: a working copy of a file of a connected folder goes back
  * to its drive when the folder may be written. Only a store that keeps working copies is asked (a test's stand-in is not).
+ * `replaced`: the version was stored again under its own number (`replaceVersion`).
  */
-export async function afterLibraryChange(documentId: string, userId: string, store: unknown = librarySeams.files()): Promise<WrittenVersion['drive'] | undefined> {
+export async function afterLibraryChange(documentId: string, userId: string, store: unknown = librarySeams.files(), opts: { replaced?: boolean } = {}): Promise<WrittenVersion['drive'] | undefined> {
     const files = store as LibraryFileAccessWithCopies;
     if (typeof files.driveCopyOf !== 'function' || !(await files.driveCopyOf(documentId))) return undefined;
     const { pushWorkingCopy } = await import('./drives/driveWorkingCopy.mts');
-    const state = await pushWorkingCopy(documentId, userId);
+    const state = await pushWorkingCopy(documentId, userId, undefined, opts);
     return state === 'none' ? undefined : state;
 }
 
@@ -117,7 +118,7 @@ export async function writeFileVersion(input: FileVersionInput, storage: OfficeS
             meta: { by: input.by, ...(input.conversationId ? { conversationId: input.conversationId } : {}), name: input.name, ...(input.from ? { from: input.from } : {}) },
         }).catch((err: unknown) => { throw refusalOf(err); });
         if (out.status === 'written' || out.status === 'replaced' || out.status === 'unchanged') {
-            const drive = out.status === 'unchanged' ? undefined : await afterLibraryChange(out.documentId, input.userId);
+            const drive = out.status === 'unchanged' ? undefined : await afterLibraryChange(out.documentId, input.userId, undefined, { replaced: out.status === 'replaced' });
             return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version }, ...(out.name ? { name: out.name } : {}), ...(drive ? { drive } : {}) };
         }
     }

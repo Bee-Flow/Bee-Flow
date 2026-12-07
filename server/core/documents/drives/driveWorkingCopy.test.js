@@ -101,6 +101,34 @@ test('a file changed at the drive since is never overwritten; opening it again b
     assert.ok(lib.docs.get(documentId).versions[1].bytes.equals(EDITED), 'Bee\'s change stays as a version');
 });
 
+test('a second change in the same turn, stored again under the same version number, goes back to the drive too', async () => {
+    const conn = await ncConn('read_write');
+    const { documentId } = await wc.workingCopy(deps, ANN, conn.id, { item: '/Offer.pdf', create: true });
+    await edit(documentId);
+    assert.equal(await wc.pushWorkingCopy(documentId, 'ann', deps), 'saved');
+    const second = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3000, 0x43)]);
+    const out = await lib.addVersion(documentId, 'ann', { bytes: second, format: 'pdf', meta: { by: 'edit' }, maxVersions: 50, replace: { version: 2, conversationId: 'c1' } });
+    assert.equal(out.status, 'replaced');
+    assert.equal(await wc.pushWorkingCopy(documentId, 'ann', deps, { replaced: true }), 'saved');
+    assert.equal(uploads().length, 2);
+    assert.ok((await ncFile()).equals(second));
+    const again = await wc.workingCopy(deps, ANN, conn.id, { item: '/Offer.pdf' });
+    assert.deepEqual({ version: again.version, inSync: again.inSync }, { version: 2, inSync: true });
+});
+
+test('a replaced version that meets a file changed at the drive is a conflict, and the copy is not in sync', async () => {
+    const conn = await ncConn('read_write');
+    const { documentId } = await wc.workingCopy(deps, ANN, conn.id, { item: '/Offer.pdf', create: true });
+    await edit(documentId);
+    assert.equal(await wc.pushWorkingCopy(documentId, 'ann', deps), 'saved');
+    const theirs = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3000, 0x42)]);
+    w.nc.tree('ann', { '/Clients/Offer.pdf': { bytes: theirs, etag: '"changed-in-nextcloud"', fileId: '102' } });
+    await lib.addVersion(documentId, 'ann', { bytes: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3000, 0x43)]), format: 'pdf', meta: { by: 'edit' }, maxVersions: 50, replace: { version: 2, conversationId: 'c1' } });
+    assert.equal(await wc.pushWorkingCopy(documentId, 'ann', deps, { replaced: true }), 'conflict');
+    assert.ok((await ncFile()).equals(theirs));
+    assert.notEqual(lib.copies.get(documentId).syncedVersion, 2, 'the replaced version is not recorded as the drive\'s');
+});
+
 test('the administrator lowering the folder to read stops the next write at once', async () => {
     const conn = await ncConn('read_write');
     const { documentId } = await wc.workingCopy(deps, ANN, conn.id, { item: '/Offer.pdf', create: true });
