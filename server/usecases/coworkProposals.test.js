@@ -232,6 +232,17 @@ test('an owner edit is tested on the amended copy before it is offered for appro
     assert.deepEqual(seen.approvals, []);
 });
 
+test('an owner change stopped while it is replayed stores nothing, and the replay hears the stop', async () => {
+    const { deps, seen } = world();
+    const control = new AbortController();
+    const job = { signal: control.signal, onProgress: () => {}, onTryId: () => {} };
+    const request = { kind: 'repair', reasonCode: 'owner_request', facts: { kind: 'owner_request' }, ownerRequest: 'Read open orders', stepId: null, stepTitle: null, job };
+    const replay = { ...deps.replay, run: async (input) => { seen.replays.push(input); control.abort(new Error('stopped')); return replayOf(18, 2); } };
+    await assert.rejects(propose(ITEM, request, { ...deps, replay, tryDefinition: async () => ({ passed: true }) }), /stopped/);
+    assert.equal(deps.store.rows.size, 0, 'no change to review for a change its owner stopped');
+    assert.strictEqual(seen.replays[0].signal, control.signal);
+});
+
 test('editing a known parameter tests exactly the changed literal and shows the old and new values', async () => {
     const { deps, seen } = world();
     const request = { ...REPAIR, reasonCode: 'owner_request', parameter: { stepId: 'orders', field: 'query', before: 'orders', value: 'open orders' } };

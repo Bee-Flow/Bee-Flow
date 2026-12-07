@@ -38,7 +38,7 @@ const {
 } = require('./orgAdminGuards');
 const { LAST_PLATFORM_ADMIN_REFUSAL } = require('./platformAdminCount.mts');
 const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate } = require('./userUpdateSupportRoutes');
-const { passwordSignInFieldRefusal, passwordSignInPlan, passwordRemovalAfterFactorReset, isSsoAccount } = require('./passwordSignInAccess.mts');
+const { passwordSignInFieldRefusal, passwordSignInPlan, passwordRemovalAfterFactorReset, factorResetAudit, isSsoAccount } = require('./passwordSignInAccess.mts');
 
 /**
  * A new password on PUT /users/:id. Same policy as signup and password reset:
@@ -350,21 +350,18 @@ router.post('/users/:id/mfa/reset', requireOrgAdminForUser, validate({ body: bod
     // whatever state the MFA columns are in.
     const removedKeys = await userStore.deleteAllSecurityKeys(id);
     const passwordRemoval = passwordRemovalAfterFactorReset(target);
-    if (passwordRemoval.passwordHash === null && await userStore.updateUser(id, passwordRemoval)) await endSessionsFor(id);
-    if (!target.mfa_enabled) return res.json({ success: true, wasEnabled: false });
-
-    const ok = await userStore.updateUser(id, {
+    const passwordRemoved = passwordRemoval.passwordHash === null && !!(await userStore.updateUser(id, passwordRemoval));
+    if (passwordRemoved) await endSessionsFor(id);
+    const wasEnabled = !!target.mfa_enabled;
+    if (wasEnabled && !(await userStore.updateUser(id, {
         mfaEnabled: false, mfaSecret: null, mfaEnrolledAt: null, mfaRecoveryCodes: null, mfaRecoveryCodesGeneratedAt: null,
-    });
-    if (!ok) throw new Error(`MFA reset: updateUser wrote nothing for '${id}'`);
-
-    log.warn(`[Audit] ${req.session.user?.id || 'system'} reset 2FA for user '${id}'`);
-    await userStore.logAccessAudit('user.mfa_reset', 'user', id, req.session.user?.id || null,
-        { mfa_enabled: true, security_keys: removedKeys },
-        { mfa_enabled: false, security_keys: 0, ...(passwordRemoval.passwordHash === null ? { password_signin: false } : {}) },
-        target.organizationId || null);
-    await invalidatePermissionCache(id);
-    res.json({ success: true, wasEnabled: true });
+    }))) throw new Error(`MFA reset: updateUser wrote nothing for '${id}'`);
+    // Also without a factor enrolled: a password or a key the reset took along is an access change.
+    const audit = factorResetAudit(wasEnabled, removedKeys, passwordRemoved);
+    if (audit) log.warn(`[Audit] ${req.session.user?.id || 'system'} reset 2FA for user '${id}'`);
+    if (audit) await userStore.logAccessAudit('user.mfa_reset', 'user', id, req.session.user?.id || null, audit.before, audit.after, target.organizationId || null);
+    if (wasEnabled) await invalidatePermissionCache(id);
+    res.json({ success: true, wasEnabled });
 });
 
 // Delete user

@@ -196,13 +196,13 @@ async function assertTestPasses(item: Item, automation: SourceRow, definition: D
     job?.onProgress({ phase: 'replaying' });
 }
 
-/** The replay of a change on past runs; a fixed step only on runs of the approved plan. Null when there was nothing to replay. */
+/** The replay of a change on past runs; a fixed step only on runs of the approved plan. Null when there was nothing to replay; throws once its job stopped. */
 async function replayOf(item: Item, approved: Approved, definition: Definition, request: ProposalRequest, deps: ProposalDeps): Promise<ReplayState | null> {
     const fixed = request.kind === 'fixed_step' && request.stepId ? { onlyPlan: approved.fingerprint, outputOnly: [request.stepId] } : {};
-    return deps.replay.run({ item, definition, ...fixed }).catch((e: Error) => {
+    return deps.replay.run({ item, definition, ...fixed, signal: request.job?.signal }).catch((e: Error) => {
         log.info(`[Cowork] the ${request.kind} of ${item.id} was not replayed: ${e.message}`);
         return null;
-    });
+    }).then((state) => { request.job?.signal.throwIfAborted(); return state; });
 }
 
 /** The change worked out, and judged as approval would judge it; null with the reason it is not offered. */

@@ -121,32 +121,32 @@ async function getOrgMembersForDirectory(organizationId, limit = 500) {
     `, [organizationId, capped]);
 }
 
-async function getUser(userId) {
-    await initDB();
-    const u = await getOne('SELECT * FROM users WHERE id = $1', [userId]);
-    if (!u) return null;
+/**
+ * A whole users row as getUser and getUserByEmail hand it out: the JSON columns parsed, the counters defaulted, and
+ * the account language under the name its readers use (updateUser writes preferredLocale to preferred_locale).
+ */
+function userOfRow(u) {
     return {
         ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword),
         masterWrappedDEK: parseJSON(u.masterWrappedDEK, u.masterWrappedDEK), wrappedDEK: parseJSON(u.wrappedDEK, u.wrappedDEK),
         recoveryWrappedDEK: parseJSON(u.recoveryWrappedDEK, u.recoveryWrappedDEK),
         dekUnwrapFailures: u.dekUnwrapFailures || 0, ssoEncryptionSetup: u.ssoEncryptionSetup || 0,
         recoveryUnwrapFailures: u.recoveryUnwrapFailures || 0,
-        passwordResetRequired: u.passwordResetRequired || 0
+        passwordResetRequired: u.passwordResetRequired || 0,
+        preferredLocale: u.preferred_locale ?? null,
     };
+}
+
+async function getUser(userId) {
+    await initDB();
+    const u = await getOne('SELECT * FROM users WHERE id = $1', [userId]);
+    return u ? userOfRow(u) : null;
 }
 
 async function getUserByEmail(email) {
     await initDB();
     const u = await getOne('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
-    if (!u) return null;
-    return {
-        ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword),
-        masterWrappedDEK: parseJSON(u.masterWrappedDEK, u.masterWrappedDEK), wrappedDEK: parseJSON(u.wrappedDEK, u.wrappedDEK),
-        recoveryWrappedDEK: parseJSON(u.recoveryWrappedDEK, u.recoveryWrappedDEK),
-        dekUnwrapFailures: u.dekUnwrapFailures || 0, ssoEncryptionSetup: u.ssoEncryptionSetup || 0,
-        recoveryUnwrapFailures: u.recoveryUnwrapFailures || 0,
-        passwordResetRequired: u.passwordResetRequired || 0
-    };
+    return u ? userOfRow(u) : null;
 }
 
 // Look up a user by the SHA-256 hash of a password-reset token. Returns the
@@ -201,7 +201,7 @@ async function getUserByNcUid(organizationId, ncUid) {
     // Match the shape produced by getUser/getUserByEmail — JSON columns are
     // parsed so callers can rely on `groups` being an array. Without this
     // ncUserGroupSync's group-diff comparisons silently rewrite every sync.
-    return { ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword) };
+    return { ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword), preferredLocale: u.preferred_locale ?? null };
 }
 
 /**

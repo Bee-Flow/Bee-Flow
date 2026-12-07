@@ -29,6 +29,18 @@ describe('MeetingHomeControl', () => {
         expect(screen.getByRole('radio', { name: 'Entire organisation' })).toBeInTheDocument();
     });
 
+    it('tells a colleague it was shared with who shared it, never that it is private', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<Page meeting={{ id: 'm1', title: 'Weekly', isOwner: false, isPublished: false, sharedGroups: [], sharedWithYou: true, sharedBy: { name: 'Olivia' } }} />);
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Shared with you by Olivia');
+        await user.click(screen.getByTestId('home-chip'));
+        // A reader does not get the list of everyone else, so the dialog names no count it cannot know.
+        expect(await screen.findByText('You can open this because Olivia shared it with you.')).toBeInTheDocument();
+        expect(screen.queryByText(/1 person can open this/)).toBeNull();
+        expect(screen.getByTestId('share-person-me')).toHaveTextContent('Me (you)');
+        expect(screen.getByTestId('share-home')).toHaveTextContent('Shared with you by Olivia');
+    });
+
     it('offers a reader no way to change it', async () => {
         const user = userEvent.setup();
         renderWithClient(<Page meeting={{ id: 'm1', title: 'Weekly', isOwner: false, sharedBy: { name: 'Olivia' } }} />);

@@ -118,3 +118,18 @@ test('a two-factor reset of a work account takes its password along', async () =
     await api.call('POST', `/users/${MEMBER.id}/mfa/reset`);
     assert.equal((await userStore.getUser(MEMBER.id)).passwordHash, 'x');
 });
+
+test('a two-factor reset that takes a work account\'s password with no factor enrolled is audited too', async () => {
+    await userStore.updateUser(WORK.id, { passwordHash: 'z', mfaEnabled: false, mfaSecret: null });
+    const res = await api.call('POST', `/users/${WORK.id}/mfa/reset`);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.wasEnabled, false);
+    assert.equal((await userStore.getUser(WORK.id)).passwordHash, null);
+    const [row] = await userStore.getAccessAuditLog({ targetId: WORK.id, actions: ['user.mfa_reset'], limit: 1 });
+    assert.ok(row, 'the password removal leaves an audit row');
+    assert.deepEqual([row.old_values.mfa_enabled, row.new_values.password_signin], [false, false]);
+    // Nothing removed, nothing to audit: a member without a factor reset again writes no row.
+    const before = await userStore.countAccessAuditLog({ targetId: MEMBER.id, actions: ['user.mfa_reset'] });
+    await api.call('POST', `/users/${MEMBER.id}/mfa/reset`);
+    assert.equal(await userStore.countAccessAuditLog({ targetId: MEMBER.id, actions: ['user.mfa_reset'] }), before);
+});

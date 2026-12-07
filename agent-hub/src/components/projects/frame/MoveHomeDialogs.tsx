@@ -25,8 +25,38 @@ function membersSentence(t: T, project: string, count: number | undefined): stri
     return t('project_frame.move.to_members', 'The {count} members of {project} will be able to read this.', { count, project });
 }
 
+/** "1 person" / "2 people". */
+function peopleText(t: T, count: number): string {
+    return count === 1 ? t('project_frame.share.people_one', '1 person') : t('project_frame.share.people_other', '{count} people', { count });
+}
+
+/**
+ * A meeting shared with people by name stays shared with them out of the project (only the project's members lose
+ * it), so it does not become private: said with how many when that is known, else for whoever they are.
+ */
+function namedOutWords(t: T, name: string, owner: { name?: string } | undefined, named: number | 'unknown'): { body: string; done: string } {
+    if (owner) {
+        const who = owner.name || t('documents_library.move.its_owner', 'its owner');
+        return {
+            body: t('project_frame.move.out_body_owner_maybe_named', 'Members, you too, will no longer see this. It goes back to {owner}; anyone it is shared with by name keeps access.', { owner: who }),
+            done: t('project_frame.move.out_done_owner_maybe_named', '"{name}" is back with {owner}. Anyone it is shared with by name keeps access.', { name, owner: who }),
+        };
+    }
+    if (named === 'unknown') {
+        return {
+            body: t('project_frame.move.out_body_maybe_named', 'Project members will no longer see this. Anyone it is shared with by name keeps access.'),
+            done: t('project_frame.move.out_done_maybe_named', '"{name}" is out of the project. Anyone it is shared with by name keeps access.', { name }),
+        };
+    }
+    return {
+        body: t('project_frame.move.out_body_named', 'Project members will no longer see this. It stays shared by name with {who}.', { who: peopleText(t, named) }),
+        done: t('project_frame.move.out_done_named', '"{name}" is out of the project and stays shared by name with {who}.', { name, who: peopleText(t, named) }),
+    };
+}
+
 /** Whose it becomes: the reader's own, or a colleague's, named when the project knows the name. */
-function outWords(t: T, name: string, owner: { name?: string } | undefined): { body: string; done: string } {
+function outWords(t: T, name: string, owner: { name?: string } | undefined, named: number | 'unknown' | undefined): { body: string; done: string } {
+    if (named === 'unknown' || (named ?? 0) > 0) return namedOutWords(t, name, owner, named ?? 'unknown');
     if (!owner) {
         return {
             body: t('project_frame.move.out_body', 'Members will no longer see this. It becomes private to you.'),
@@ -40,17 +70,19 @@ function outWords(t: T, name: string, owner: { name?: string } | undefined): { b
     };
 }
 
-/** Move out: the item becomes private to its owner again; nothing is deleted. */
-export function MoveOutDialog({ projectId, projectName, kind, id, name, owner, onClose, onMoved }: {
+/** Move out: the item becomes private to its owner again (a meeting: but for whoever it is shared with by name); nothing is deleted. */
+export function MoveOutDialog({ projectId, projectName, kind, id, name, owner, namedReaders, onClose, onMoved }: {
     projectId: string; projectName: string; kind: MovableKind; id: string; name: string;
     /** The colleague whose item it is; left out when it is the reader's own. */
     owner?: { name?: string };
+    /** A meeting: how many people it is shared with by name, or 'unknown' where the caller does not know. */
+    namedReaders?: number | 'unknown';
     onClose: () => void; onMoved?: () => void;
 }) {
     const { t } = useTranslation();
     const attach = useAttachResource(projectId);
     const [error, setError] = useState<string | null>(null);
-    const words = outWords(t, name, owner);
+    const words = outWords(t, name, owner, namedReaders);
     const run = async () => {
         setError(null);
         try {
