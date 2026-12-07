@@ -11,13 +11,13 @@ import { Checkbox, FIELD, TextField } from '@/ui/fields';
 import { CheckMessages, failingChecks } from './checks';
 import { dateTimeMode, toInputValue } from './dateTime';
 import type { NodeProps, NodeShell } from './nodeProps';
-import { boundPointer, evalBool, evalContext, evalProp, evalText, propString, useA2uiEnv } from './renderEnv';
+import { evalBool, evalContext, evalProp, evalText, propString, useA2uiEnv, writablePointer } from './renderEnv';
 
 /** The binding of one input: its pointer, a writer, the failing checks once touched. */
 function useBinding({ c, at }: NodeProps) {
     const env = useA2uiEnv();
     const [touched, setTouched] = useState(false);
-    const pointer = boundPointer(c.value, at);
+    const pointer = writablePointer(env, c.value, at);
     const write = (value: unknown) => {
         setTouched(true);
         if (pointer !== null) env.setValue(pointer, value);

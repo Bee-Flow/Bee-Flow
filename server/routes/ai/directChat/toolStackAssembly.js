@@ -280,6 +280,10 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         require('../../../core/conversation/askForm.mts').addAskFormTool(directChatTools, askFormUi === true);
         // show_ui: an A2UI interface for the person (core/conversation/a2uiTool.mts), only where the client draws it.
         require('../../../core/conversation/a2uiTool.mts').addA2uiTool(directChatTools, a2uiUi === true);
+        // show_visual: HTML and CSS in a sandboxed frame (core/conversation/a2uiVisual.mts), only when the organisation
+        // switched rich visuals on and the turn is not on the fast tier; the same flag lets an MCP tool show its own View.
+        const visual = require('../../../core/conversation/a2uiVisual.mts');
+        const richVisuals = visual.addVisualTool(directChatTools, await visual.visualToolOffered({ a2uiUi: a2uiUi === true, tier: resolvedTier, orgId: userOrgForTiers }));
 
         emitPhaseEnd(send, 'loading_tools', Date.now() - _toolsT);
 
@@ -339,7 +343,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
             log.warn('[DirectChat] Tool disclosure failed (sending full toolset):', /** @type {Error} */ (discErr).message);
         }
         // Incognito offers no notebook tools, so the prompt must not announce them either.
-        return { imageSwitchedOff, toolDisclosure, activatedToolGroups, disclosureLazyByGroup, activatedLibrarySkillIds, skillApps, directChatTools, baseDirectToolNames, n8nOrgId, notebooksEnabled, canUseNotebooks: canUseNotebooks && !incognito, toolCatalogText, notebookWriteGate };
+        return { imageSwitchedOff, toolDisclosure, activatedToolGroups, disclosureLazyByGroup, activatedLibrarySkillIds, skillApps, directChatTools, baseDirectToolNames, n8nOrgId, notebooksEnabled, canUseNotebooks: canUseNotebooks && !incognito, toolCatalogText, notebookWriteGate, richVisuals };
 }
 
 module.exports = { assembleToolStack };

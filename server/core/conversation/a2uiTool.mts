@@ -16,12 +16,17 @@
  * `_meta.ui.resourceUri`) is shown the same way (`a2uiFromMcpCall`, called by core/mcpManager.js).
  */
 import {
-    a2uiCatalogPrompt, validateA2uiMessages, applyA2uiMessages, emptyA2uiState, foldA2uiHistory,
+    validateA2uiMessages, applyA2uiMessages, emptyA2uiState, foldA2uiHistory,
     sanitizeA2uiAction, a2uiFromMcpResult, A2UI_MIME_TYPE,
     type A2uiMessage, type A2uiState, type A2uiAction, type A2uiError,
 } from '../../shared/a2ui/index.mjs';
 import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
+import { compileExpress, expressPrompt } from './a2uiBeeflow.mts';
+import { widgetToolDefs, executeA2uiWidget, isWidgetTool } from './a2uiWidgets.mts';
+import { SHOW_UI_NOTE } from './a2uiWidgetKit.mts';
+
+export { SHOW_UI_NOTE };
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../telemetry/log') as { debug: (msg: string) => void };
@@ -42,7 +47,6 @@ export interface A2uiShown {
     surfaceIds: string[];
 }
 
-export const SHOW_UI_NOTE = 'The interface is shown to the user. Do not repeat its content in text. If it waits for the user to act (buttons, a form), end your turn with at most one short sentence.';
 
 const DESCRIPTION = [
     'Show the user a small interface instead of a wall of text: results as cards, lists or tables-like layouts, a',
@@ -54,25 +58,27 @@ const DESCRIPTION = [
     'figures or a status at a glance, a step-by-step choice, or several details you need from the user. Add a button',
     'for an obvious next step ("Tomorrow", "More options", "Book") only when it helps. Do not use it for',
     'explanations, advice, opinions, code, a document or a one-line answer, and not for every answer: most answers',
-    'stay text. Prefer ask_user for one or two simple questions. When the user refines a shown result, update that',
-    'surface instead of creating a new one. Keep the text next to a surface to one or two sentences with the key',
-    'point and the sources as links (a Text component shows no links).',
+    'stay text. Prefer ask_user for one or two simple questions. When the user asks to change that same result (a',
+    'filter, a correction, another day), update that surface; a new question (another measure, another subject) gets',
+    'a new surface. Keep the text next to a surface to one or two sentences with the key point; the sources go at the',
+    'end of the surface as a small link (Icon link and a borderless Button with openUrl), not as a list in the text.',
     'Make it look like a clean, modern app card. The chat draws the card around the surface, so the root is usually',
-    'a Column. One title as a Markdown heading ("## Hillegom"), the key figure large ("# 7 °C"), small labels as',
-    'caption Text in sentence case (never in capitals), figures as a Row of Columns with a caption above a bold value,',
+    'a Column. One title as Text variant h2 ("Hillegom"), the key figure as Text variant display or a Stat ("7 °C"),',
+    'small labels as caption Text in sentence case (never in capitals), each fact shown once,',
     'Icons from the catalogue (an emoji only where none fits), few words per Text, at most one Divider, no Card inside',
     'a Card unless it groups something.',
-    'Send `messages`: an array of A2UI envelopes, each `{"version":"1.0", ...}` with exactly one of createSurface,',
-    'updateComponents, updateDataModel, deleteSurface. Start a surface with createSurface (surfaceId, catalogId) and',
-    'give it components with updateComponents (one component must have id "root"). Use the user\'s language in every',
-    'text. A surfaceId must be unique in this conversation (snake_case with a suffix, e.g. "trip_summary_2"), also',
-    'after a surface was deleted. To change an earlier surface send updateComponents or updateDataModel to its id;',
+    'Prefer the widget tools (show_forecast, show_table, show_chart, show_stats, show_record, show_list,',
+    'show_comparison, show_timeline, show_gallery) whenever one fits: they need no layout from you. Use show_ui for',
+    'anything else.',
+    'Send `express` (preferred): the compact Express text described below, built from the Bee Flow catalogue. Only',
+    'when Express cannot say it, send `messages` instead: an array of A2UI v1.0 envelopes. Exactly one of the two.',
+    'Use the user\'s language in every text. A surfaceId must be unique in this conversation (snake_case with a',
+    'suffix, e.g. "trip_summary_2"), also after a surface was deleted. To change an earlier surface update its id;',
     'do not create it again. A Button with an `action.event` sends the user\'s next message back to you with that',
-    'event; set `sendDataModel` on createSurface when you need the values of a form. After showing a surface that',
-    'waits for the user to act, end your turn with at most one short sentence and do not repeat its content in text.',
-    'On a validation error nothing is shown: fix the listed paths and call again.',
+    'event. After showing a surface that waits for the user to act, end your turn with at most one short sentence and',
+    'do not repeat its content in text. On a validation error nothing is shown: fix the listed paths and call again.',
     '',
-    a2uiCatalogPrompt(),
+    expressPrompt(),
 ].join('\n');
 
 export function showUiToolDef() {
@@ -84,22 +90,30 @@ export function showUiToolDef() {
             parameters: {
                 type: 'object',
                 properties: {
+                    express: {
+                        type: 'string',
+                        description: 'The interface as A2UI Express text (preferred). Give this or `messages`, not both.',
+                    },
                     messages: {
                         type: 'array',
-                        description: 'A2UI v1.0 envelopes, applied in order. All or nothing: one error and nothing is shown.',
+                        description: 'A2UI v1.0 envelopes, applied in order (when Express cannot say it). All or nothing: one error and nothing is shown.',
                         items: { type: 'object' },
                     },
                 },
-                required: ['messages'],
             },
         },
     };
 }
 
-/** Offer `show_ui` once, when the client can draw surfaces. */
+/** Offer `show_ui` and the widget tools once, when the client can draw surfaces. */
 export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean): boolean {
-    if (enabled && !tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) tools.push(showUiToolDef());
+    if (enabled && !tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) tools.push(showUiToolDef(), ...widgetToolDefs());
     return enabled;
+}
+
+/** Whether `name` is one of the tools that show a surface (show_ui or a widget tool). */
+export function isA2uiToolName(name: unknown): boolean {
+    return name === SHOW_UI_TOOL_NAME || isWidgetTool(name);
 }
 
 // ── State ───────────────────────────────────────────────────────────────────
@@ -152,16 +166,39 @@ function showValidated(raw: unknown, turn: A2uiTurn | null | undefined, allowV09
     return { shown: { messages: checked.messages, surfaceIds: surfaceIdsOf(checked.messages) } };
 }
 
+/** The result of a good call; `_messages` is for the person's screen and the stored row only, never the model's copy. */
+function shownResult(shown: A2uiShown) {
+    return { _action: 'a2ui', _messages: shown.messages, shown: true, surfaceIds: shown.surfaceIds, note: SHOW_UI_NOTE };
+}
+
+function validationFailed(toolName: string, errors: A2uiError[]) {
+    return { error: `The interface was not shown: it did not pass validation. Fix the listed paths and call ${toolName} again with the corrected input.`, errors };
+}
+
+/** The messages of a show_ui call: its Express text compiled, or its own messages. An error text when neither fits. */
+function showUiInput(args: unknown, state: A2uiState): { messages: unknown } | { error: string, errors?: A2uiError[] } {
+    const { express, messages } = (args ?? {}) as { express?: unknown, messages?: unknown };
+    if (express !== undefined && messages !== undefined) return { error: 'show_ui takes `express` or `messages`, not both.' };
+    if (express === undefined) {
+        return messages === undefined ? { error: 'show_ui needs `express` (preferred) or `messages`: an array of A2UI envelopes.' } : { messages };
+    }
+    if (typeof express !== 'string' || !express.trim()) return { error: 'show_ui `express` must be a non-empty string.' };
+    const compiled = compileExpress(express, state);
+    return compiled.ok ? { messages: compiled.messages } : { error: 'The Express text did not compile. Fix the listed lines and call show_ui again.', errors: compiled.errors };
+}
+
 /** The executor the tool dispatcher runs (core/tools/builtinToolFamilies.js). */
 export function executeShowUi(_toolName: string, args: unknown, context?: { a2ui?: A2uiTurn | null }) {
-    const raw = (args as { messages?: unknown } | null | undefined)?.messages;
-    if (raw === undefined) return { error: 'show_ui needs `messages`: an array of A2UI envelopes.' };
-    const out = showValidated(raw, context?.a2ui, false);
-    if ('errors' in out) {
-        return { error: 'The interface was not shown: it did not pass validation. Fix the listed paths and call show_ui again with the corrected messages.', errors: out.errors };
-    }
-    // `_messages` is for the person's screen and the stored row only; the model's copy never carries it.
-    return { _action: 'a2ui', _messages: out.shown.messages, shown: true, surfaceIds: out.shown.surfaceIds, note: SHOW_UI_NOTE };
+    const turn = context?.a2ui;
+    const input = showUiInput(args, turn ? turn.getState() : emptyA2uiState());
+    if (!('messages' in input)) return input;
+    const out = showValidated(input.messages, turn, false);
+    return 'errors' in out ? validationFailed(SHOW_UI_TOOL_NAME, out.errors) : shownResult(out.shown);
+}
+
+/** The executor of a widget tool (./a2uiWidgets.mts): compile, validate against the turn's surfaces, same result as show_ui. */
+export function executeWidgetTool(toolName: string, args: unknown, context?: { a2ui?: A2uiTurn | null }) {
+    return executeA2uiWidget(toolName, args, context);
 }
 
 /** The shown messages a tool result carries (a show_ui result, or an MCP result with A2UI), or null. */

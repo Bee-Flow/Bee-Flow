@@ -115,8 +115,12 @@ describe('src/index.css — token hygiene, repo-wide', () => {
         // The two families the artboards and older sections reached for by
         // habit. The repo's names are --success/--warning/--error (+ the
         // --*-ink pair for chip text) and --accent-primary.
+        // The one exception: the stylesheet of the sandboxed visual frame. It is a document of its own, and
+        // --color-* are the host-style names of the MCP Apps spec, declared inside that frame from our tokens.
+        const FRAME_DOCUMENT = 'components/chat/visual/frameKit.ts';
         const offenders = [];
         for (const f of SOURCE_FILES) {
+            if (path.relative(SRC, f).replace(/\\/g, '/') === FRAME_DOCUMENT) continue;
             const src = stripComments(fs.readFileSync(f, 'utf8'));
             for (const m of src.matchAll(/var\(\s*(--(?:color|status)-[a-z-]+)/g)) {
                 offenders.push(`${path.relative(SRC, f).replace(/\\/g, '/')}: ${m[1]}`);

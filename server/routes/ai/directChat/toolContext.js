@@ -27,7 +27,10 @@ function createToolContextFactory(turn) {
     // PDFs made per document this turn (document_download pdf, DOCUMENT_REVIEW_MAX_RENDERS).
     const documentRenders = new Map();
     // The surfaces of the conversation (core/conversation/a2uiTool.mts): folded from the history rows on first use.
+    /** @type {import('../../../core/conversation/a2uiVisual.mts').VisualTurn} */
     const a2ui = require('../../../core/conversation/a2uiTool.mts').createA2uiTurn(turn.a2uiUi === true, () => turn.resolvedHistory, turn.a2uiHeld);
+    // Rich visuals (show_visual, MCP Apps Views) as the tool stack offered them this turn (core/conversation/a2uiVisual.mts).
+    Object.defineProperty(a2ui, 'richVisuals', { get: () => turn.richVisuals === true, enumerable: true });
     /** @param {{ userAuth: Awaited<ReturnType<typeof import('../../../utils/routeHelpers').getUserAuth>>, streamed: boolean }} opts */
     return ({ userAuth, streamed }) => ({
         streamed, userAuth,

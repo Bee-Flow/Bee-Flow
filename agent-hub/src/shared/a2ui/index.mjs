@@ -32,8 +32,13 @@
  * tool itself: every tool call goes through the chat, its approvals and its audit).
  */
 
-export { A2UI_VERSION, BASIC_CATALOG_ID, A2UI_MIME_TYPE, A2UI_V09_MIME_TYPE, A2UI_LIMITS } from './limits.mjs';
-export { BASIC_COMPONENTS, BASIC_COMPONENT_NAMES, BASIC_FUNCTIONS, A2UI_ICON_NAMES, a2uiCatalogPrompt } from './catalog.mjs';
+export { A2UI_VERSION, BASIC_CATALOG_ID, BEEFLOW_CATALOG_ID, A2UI_MIME_TYPE, A2UI_V09_MIME_TYPE, A2UI_LIMITS } from './limits.mjs';
+export { BASIC_COMPONENTS, BASIC_COMPONENT_NAMES, BASIC_FUNCTIONS, A2UI_ICON_NAMES } from './catalog.mjs';
+export {
+    BEEFLOW_COMPONENTS, BEEFLOW_COMPONENT_NAMES, BEEFLOW_EXTRA_COMPONENT_NAMES, BEEFLOW_ICON_NAMES, BEEFLOW_TONES, HTML_COMPONENT_NAMES, a2uiCatalogFor,
+} from './catalogBeeflow.mjs';
+export { a2uiCatalogPrompt, a2uiExpressPrompt } from './catalogPrompt.mjs';
+export { compileA2uiExpress, formatA2uiExpressErrors } from './expressCompile.mjs';
 export { validateA2uiMessages } from './validate.mjs';
 export { upgradeV09Message } from './upgrade.mjs';
 export { emptyA2uiState, applyA2uiMessages, foldA2uiHistory, liveSurface } from './state.mjs';

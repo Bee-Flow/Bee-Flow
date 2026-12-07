@@ -16,6 +16,8 @@ export interface A2uiEnv {
     sendEvent: (component: A2uiComponent, at: NodeAt) => void;
     /** A button can send an event now: the chat can send, no turn is running, the view is not read-only. */
     canSend: boolean;
+    /** An earlier version of the surface: nothing can be entered or pressed (./SurfaceVersions.tsx). */
+    readOnly?: boolean;
 }
 
 /** Where a node is drawn: the scope of the template item it sits in, the item's index, the ids above it. */
@@ -69,10 +71,15 @@ export function evalBool(env: A2uiEnv, at: NodeAt, value: unknown): boolean {
 }
 
 /** The absolute pointer an input writes to, when its value is a `{"@path"}` binding; else null (read-only). */
-export function boundPointer(value: unknown, at: NodeAt): string | null {
+function boundPointer(value: unknown, at: NodeAt): string | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const path = (value as Record<string, unknown>)['@path'];
     return typeof path === 'string' ? resolvePath(path, at.scope) : null;
+}
+
+/** The pointer an input may write to: none in a read-only version, else its `{"@path"}` binding. */
+export function writablePointer(env: A2uiEnv, value: unknown, at: NodeAt): string | null {
+    return env.readOnly ? null : boundPointer(value, at);
 }
 
 /** A string property of a component (an enum like `variant`), else the fallback. */

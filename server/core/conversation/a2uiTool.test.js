@@ -31,7 +31,7 @@ test('the tool is offered once, and only when the client draws surfaces', () => 
     assert.equal(tools.length, 0);
     addA2uiTool(tools, true);
     addA2uiTool(tools, true);
-    assert.equal(tools.length, 1);
+    assert.equal(tools.length, 10, 'show_ui and the nine widget tools, once');
     assert.equal(tools[0].function?.name, SHOW_UI_TOOL_NAME);
 });
 
@@ -39,7 +39,39 @@ test('the description says when to use it and carries the catalogue', () => {
     const def = showUiToolDef();
     assert.match(def.function.description, /ask_user/);
     assert.match(def.function.description, /Text/, 'the component catalogue is part of it');
-    assert.deepEqual(def.function.parameters.required, ['messages']);
+    assert.ok('express' in def.function.parameters.properties && 'messages' in def.function.parameters.properties);
+    assert.match(def.function.description, /Prefer the widget tools \(show_forecast/);
+    assert.match(def.function.description, /`express` \(preferred\)/);
+});
+
+test('show_ui takes express or messages, exactly one', () => {
+    const both = /** @type {any} */ (executeShowUi('show_ui', { express: 'x', messages: [] }, { a2ui: turnOf() }));
+    assert.match(both.error, /not both/);
+    const none = /** @type {any} */ (executeShowUi('show_ui', {}, { a2ui: turnOf() }));
+    assert.match(none.error, /`express` \(preferred\) or `messages`/);
+    const blank = /** @type {any} */ (executeShowUi('show_ui', { express: '  ' }, { a2ui: turnOf() }));
+    assert.match(blank.error, /non-empty string/);
+});
+
+test('an Express text that does not compile shows nothing and hands the errors back', () => {
+    const turn = turnOf();
+    const out = /** @type {any} */ (executeShowUi('show_ui', { express: '@@@ not express @@@' }, { a2ui: turn }));
+    assert.match(out.error, /Express text did not compile/);
+    assert.ok(Array.isArray(out.errors) && out.errors.length > 0);
+    assert.deepEqual(turn.getState().order, []);
+});
+
+test('an Express text compiles to a Bee Flow surface that the turn keeps and the next call can update', () => {
+    const turn = turnOf();
+    const express = 'surface("weather_card")\nroot = Card(Column([Text("Hillegom", variant="h2"), Stat("Now", "7 °C")]))';
+    const out = /** @type {any} */ (executeShowUi('show_ui', { express }, { a2ui: turn }));
+    assert.equal(out._action, 'a2ui', JSON.stringify(out.errors ?? out.error));
+    assert.deepEqual(out.surfaceIds, ['weather_card']);
+    assert.equal(out._messages[0].createSurface.catalogId, 'https://beeflow.nl/a2ui/catalogs/beeflow/v1');
+    assert.ok(turn.getState().surfaces.weather_card, 'the surface is in the turn state');
+    const update = /** @type {any} */ (executeShowUi('show_ui', { express: 'surface("weather_card")\nroot = Card(Text("8 °C"))' }, { a2ui: turn }));
+    assert.equal(update._action, 'a2ui', JSON.stringify(update.errors ?? update.error));
+    assert.ok(!update._messages.some((/** @type {any} */ m) => m.createSurface), 'an existing surface is updated, not created again');
 });
 
 test('a good call shows the messages, names the surfaces and advances the turn state', () => {

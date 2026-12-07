@@ -5,7 +5,6 @@
  * allowed media URL or an ISO date/time.
  */
 
-import { A2UI_ICON_NAMES } from './catalog.mjs';
 import { A2UI_LIMITS } from './limits.mjs';
 import { hasOwn, isA2uiIdentifier, isAllowedA2uiMediaUrl, isPlainObject } from './util.mjs';
 import { RETURNS_FOR, checkCall, checkDirective, checkDynamic, checkLiteral, child, isDirective, onlyKeys } from './validateValues.mjs';
@@ -136,7 +135,7 @@ export function checkMetadata(value, path, c) {
  */
 export function checkIcon(value, path, c) {
     if (typeof value === 'string') {
-        if (!A2UI_ICON_NAMES.includes(value)) c.fail(path, `Unknown icon ${JSON.stringify(value)}; use one of the icon names of the catalogue, such as info, check, warning.`);
+        if (!c.catalog.icons.includes(value)) c.fail(path, `Unknown icon ${JSON.stringify(value)}; use one of the icon names of the catalogue, such as info, check, warning.`);
         return;
     }
     if (isPlainObject(value) && hasOwn(value, '@path')) {

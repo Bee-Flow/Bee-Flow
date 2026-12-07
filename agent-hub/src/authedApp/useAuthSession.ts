@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { API_BASE } from '../utils/helpers';
 import { fetchAuthUser, fetchMyPermissions, fetchSetupDiagnostics, fetchSetupStatus } from '../api/queries/coreAuthSession';
 import { logger } from '../utils/logger';
+import { setSandboxOrigin } from '../components/chat/visual/sandboxConfig';
 import type { BootstrapDiagnostics } from './shellScreens';
 import { NC_ONBOARDING_PENDING_CODE, readSignInRefusal, type SignInRefusal } from './signedOutScreen';
 import type { PendingNcBinding } from '../components/integrations/nextcloud/NcBindingApprovalModal';
@@ -95,6 +96,8 @@ export function useAuthSession({
         if (data.featureFlags?.deploymentMode) {
             setDeploymentMode(data.featureFlags.deploymentMode);
         }
+        // Where visual frames in chat load from: the operator's separate sandbox host, or srcdoc (components/chat/visual/).
+        setSandboxOrigin(data.featureFlags?.sandboxOrigin);
         // Post-auth org branding overrides the pre-auth guess
         if (data.organization?.logo) {
             setOrgLogo(`${API_BASE}${data.organization.logo}`);

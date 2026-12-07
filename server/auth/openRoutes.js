@@ -187,6 +187,9 @@ const OPEN_ROUTES_WALK_ONLY = new Map(/** @type {Array<[string, OpenReason]>} */
     ['GET /integrations/directory', 'server-rendered public integrations directory of the marketing site (routes/publicIntegrationsRender.js)'],
     ['GET /integrations/:id', 'server-rendered public page of one integration, same source as the directory (routes/publicIntegrationsRender.js)'],
     ['GET /^\\/([a-z]{2,3})\\/integrations\\/([a-z0-9][a-z0-9-]*)\\/?$/', 'the same public directory and integration pages in a translation of the site (/nl/integrations/<id>); the locale must be one the site publishes (routes/publicIntegrationsRender.js)'],
+
+    // ── A route the sweep cannot see: mounted from boot/orgSettingsRoutes.js ──
+    ['GET /api/sandbox/frame', 'the sandbox proxy page of rich visuals in chat: served only on the separate SANDBOX_ORIGIN host (404 elsewhere), which carries no session; the same static page for everyone, no data, framed only by the web app (frame-ancestors) under a header CSP that admits only the origins an MCP App declared. (routes/sandboxFrame.mts)'],
 ]));
 
 module.exports = { OPEN_ROUTES, OPEN_ROUTES_WALK_ONLY };

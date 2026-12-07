@@ -2,26 +2,56 @@
  * The A2UI components that only show something: Text (through the chat's own Markdown renderer), Image, Icon, Video,
  * AudioPlayer and Divider.
  *
- * Media addresses: only https or this server's own /api/ paths (the core's isAllowedA2uiMediaUrl); anything else draws
- * nothing. An image on another host waits for a click, as images in an answer do (renderers/remoteImages.tsx). Video
- * and audio fetch nothing until the person presses play, and a poster only shows from this server.
+ * Media addresses: only https or this server's own /api/ paths, resolved like the rest of the chat (./media.ts);
+ * anything else draws nothing. An image on another host waits for a click, as images in an answer do
+ * (renderers/remoteImages.tsx), and an image that fails to load takes no room. Video and audio fetch nothing until the
+ * person presses play, and a poster only shows from this server.
  */
 import type { LucideProps } from 'lucide-react';
-import { createElement, useContext } from 'react';
-import { isAllowedA2uiMediaUrl } from '@shared/a2ui/index.mjs';
+import { createElement, useContext, useState } from 'react';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
-import { isTrustedImageSource, SafeImage } from '@/components/renderers/remoteImages';
-import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { SafeImage } from '@/components/renderers/remoteImages';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { a2uiIcon } from './icons';
+import { a2uiMedia } from './media';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, InlineTextContext, propString, useA2uiEnv } from './renderEnv';
+
+/**
+ * The Bee Flow catalogue's type scale: a display figure, three heading sizes and a small label. Each is plain text in
+ * its own size, never Markdown; headings are headings for a screen reader (below the chat's own levels).
+ */
+const INK = 'font-semibold text-[var(--ui-text)]';
+const TYPE_VARIANT: Readonly<Record<string, { className: string; level?: number }>> = Object.freeze({
+    display: { className: cx('a2ui-figure text-[3rem] leading-none tracking-[-0.035em]', INK) },
+    h1: { className: cx('text-[1.625rem] leading-[1.15] tracking-[-0.02em]', INK), level: 2 },
+    h2: { className: cx('text-[1.25rem] leading-[1.25] tracking-[-0.015em]', INK), level: 3 },
+    h3: { className: cx('text-[1.0625rem] leading-[1.3] tracking-[-0.01em]', INK), level: 4 },
+    label: { className: cx(TEXT_XS, 'font-medium tracking-[0.01em] text-[var(--ui-text-muted)]') },
+});
+
+// A heading the model wrote as Markdown ('## Title') still reads as the title alone.
+const HEADING_MARKS = /^#{1,6}[ \t]+/;
+
+function A2uiTypeText({ text, variant, inline, shell }: { text: string; variant: string; inline: boolean; shell: NodeProps['shell'] }) {
+    const spec = TYPE_VARIANT[variant];
+    const heading = spec.level !== undefined && !inline ? { role: 'heading', 'aria-level': spec.level } : {};
+    const Wrapper = inline ? 'span' : 'div';
+    return (
+        <Wrapper {...shell.aria} {...heading} data-a2ui="Text" data-variant={variant} className={cx('min-w-0 break-words', spec.className, shell.className)}>
+            {text.replace(HEADING_MARKS, '')}
+        </Wrapper>
+    );
+}
 
 export function A2uiText({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
     const inline = useContext(InlineTextContext);
     const text = evalText(env, at, c.text);
     if (!text) return null;
-    const caption = propString(c, 'variant', 'body') === 'caption';
+    const variant = propString(c, 'variant', 'body');
+    if (Object.hasOwn(TYPE_VARIANT, variant)) return <A2uiTypeText text={text} variant={variant} inline={inline} shell={shell} />;
+    const caption = variant === 'caption';
     const Wrapper = inline ? 'span' : 'div';
     return (
         <Wrapper
@@ -53,28 +83,24 @@ const IMAGE_VARIANT: Record<string, string> = {
 
 const COVER_BY_DEFAULT = new Set(['avatar', 'header', 'smallFeature', 'icon']);
 
-/** The media address to load, or null when it may not be loaded. */
-function mediaUrl(value: string): string | null {
-    const url = value.trim();
-    return url && isAllowedA2uiMediaUrl(url) ? url : null;
-}
-
 export function A2uiImage({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
-    const url = mediaUrl(evalText(env, at, c.url));
-    if (!url) return null;
+    // The address that failed to load: the image collapses instead of leaving an empty box with its alt text.
+    const [failed, setFailed] = useState<string | null>(null);
+    const media = a2uiMedia(evalText(env, at, c.url));
+    if (!media || failed === media.src) return null;
     const variant = Object.hasOwn(IMAGE_VARIANT, propString(c, 'variant', '')) ? propString(c, 'variant', '') : 'mediumFeature';
     const fitName = propString(c, 'fit', COVER_BY_DEFAULT.has(variant) ? 'cover' : 'fill');
-    return (
-        <SafeImage
-            {...shell.aria}
-            src={url}
-            alt={evalText(env, at, c.description)}
-            loading="lazy"
-            data-a2ui="Image"
-            className={cx('block shrink-0', IMAGE_VARIANT[variant], FIT[fitName] ?? FIT.fill, shell.className)}
-        />
-    );
+    const alt = evalText(env, at, c.description);
+    const props = {
+        ...shell.aria,
+        src: media.src,
+        loading: 'lazy' as const,
+        'data-a2ui': 'Image',
+        className: cx('block shrink-0', IMAGE_VARIANT[variant], FIT[fitName] ?? FIT.fill, shell.className),
+        onError: () => setFailed(media.src),
+    };
+    return media.trusted ? <img {...props} alt={alt} /> : <SafeImage {...props} alt={alt} />;
 }
 
 // Path data only: commands, numbers, separators. Nothing that could be markup or a reference.
@@ -110,17 +136,17 @@ export function A2uiIcon({ c, at, shell }: NodeProps) {
 
 export function A2uiVideo({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
-    const url = mediaUrl(evalText(env, at, c.url));
-    if (!url) return null;
-    const poster = mediaUrl(evalText(env, at, c.posterUrl));
+    const media = a2uiMedia(evalText(env, at, c.url));
+    if (!media) return null;
+    const poster = a2uiMedia(evalText(env, at, c.posterUrl));
     return (
         <video
             {...shell.aria}
             data-a2ui="Video"
             controls
             preload="none"
-            src={url}
-            poster={poster && isTrustedImageSource(poster) ? poster : undefined}
+            src={media.src}
+            poster={poster?.trusted ? poster.src : undefined}
             className={cx('block max-h-[400px] w-full rounded-[var(--ui-radius-md)]', shell.className)}
         >
             <track kind="captions" />
@@ -130,13 +156,13 @@ export function A2uiVideo({ c, at, shell }: NodeProps) {
 
 export function A2uiAudio({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
-    const url = mediaUrl(evalText(env, at, c.url));
-    if (!url) return null;
+    const media = a2uiMedia(evalText(env, at, c.url));
+    if (!media) return null;
     const description = evalText(env, at, c.description);
     return (
         <div {...shell.aria} data-a2ui="AudioPlayer" className={cx('flex min-w-0 flex-col gap-1.5', shell.className)}>
             {description && <p className={cx(TEXT_SM, 'm-0 text-[var(--ui-text-muted)]')}>{description}</p>}
-            <audio controls preload="none" src={url} aria-label={description || undefined} className="block w-full">
+            <audio controls preload="none" src={media.src} aria-label={description || undefined} className="block w-full">
                 <track kind="captions" />
             </audio>
         </div>
