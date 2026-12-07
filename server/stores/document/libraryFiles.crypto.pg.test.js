@@ -124,6 +124,15 @@ test('the rows go with their document: deleted for good, the owner erased, the o
     assert.equal((await kit.rows(orgs.id)).versions.length, 0);
 });
 
+test('a file kept out of the Documents list (a connected folder\'s working copy) is never the chat file\'s twin', async () => {
+    const pdf = Buffer.from('%PDF the working copy bytes');
+    const copy = await kit.addFile({ title: 'Offer.pdf', versions: [kit.version(pdf, 'pdf', { by: 'import' })], origin: { kind: 'drive', connectionId: 'dc_1', item: '/Offer.pdf' }, originRef: { conversationId: 'drive:dc_1', line: '101' } });
+    await kit.files.markCopy(copy.id, 'ann', 'drive:dc_1', { hidden: true });
+    assert.equal(await kit.files.sameFileOf('ann', pdf, 'pdf'), null, 'the hidden copy is not listed, so it cannot stand for the upload');
+    const listed = await kit.addFile({ title: 'Offer.pdf', versions: [kit.version(pdf, 'pdf')] });
+    assert.equal(await kit.files.sameFileOf('ann', pdf, 'pdf'), listed.id);
+});
+
 test('a chat file with the same bytes as one of the person\'s own library files names that file, sealed or in clear; another person\'s never', async () => {
     for (const tier of ['none', 'managed']) {
         kit.setTier(tier);
