@@ -141,17 +141,19 @@ test('addWebSearch refuses an empty card and cuts at WEB_SEARCH_CARD_MAX_SOURCES
         delete process.env.WEB_SEARCH_CARD_MAX_SOURCES;
         assert.equal(maxCardEntries(), 60);
         const list = [];
-        assert.equal(addWebSearch(list, card(0)), false);
-        assert.equal(addWebSearch(list, null), false);
+        assert.equal(addWebSearch(list, card(0)), null);
+        assert.equal(addWebSearch(list, null), null);
         process.env.WEB_SEARCH_CARD_MAX_SOURCES = '5';
-        assert.equal(addWebSearch(list, card(3)), true);
-        assert.equal(addWebSearch(list, card(3)), true);
-        assert.equal(list[1].sources.length, 2, 'the second card is cut at the cap');
-        assert.equal(addWebSearch(list, card(1)), false, 'nothing left under the cap');
+        const whole = card(3);
+        assert.equal(addWebSearch(list, whole), whole);
+        const cut = addWebSearch(list, card(3));
+        assert.equal(cut.sources.length, 2, 'the second card is cut at the cap');
+        assert.equal(list[1], cut);
+        assert.equal(addWebSearch(list, card(1)), null, 'nothing left under the cap');
         assert.equal(list.length, 2);
         process.env.WEB_SEARCH_CARD_MAX_SOURCES = '0';
         const open = [];
-        for (let i = 0; i < 10; i += 1) assert.equal(addWebSearch(open, card(10)), true);
+        for (let i = 0; i < 10; i += 1) assert.ok(addWebSearch(open, card(10)));
         assert.equal(open.length, 10);
     } finally {
         if (before === undefined) delete process.env.WEB_SEARCH_CARD_MAX_SOURCES;

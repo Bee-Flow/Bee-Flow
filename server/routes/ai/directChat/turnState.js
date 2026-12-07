@@ -163,6 +163,9 @@ function createTurnState({
         // passages (promptContext.js), then every kb_search result
         // (toolResultEvents.js). Stored on the assistant message as `kbSources`.
         kbSources: /** @type {PromptAndHistory['kbSources']} */ ([]),
+        // The web results cards of this turn's web searches (core/webSearch/searchCard.mts), filled by
+        // toolContext.js's onWebResults. Stored on the assistant message as `webSearches`.
+        webSearches: /** @type {import('../../../core/webSearch/searchCard.mts').WebSearchCard[]} */ ([]),
 
         // ── The shared project thread's turn lock ─────────────────────
         // On the state and not in the handler because the `finally` that

@@ -6,7 +6,7 @@
  *   cardFromPipeline({ query, settings, results, serp, knowledgeImage, now })   the in-process search
  *   cardFromService({ query, modeUsed, results, data, images, now })             the search service's answer
  *   cardFromImages(query, rows, now)                                              an image search
- *   addWebSearch(list, card)       the turn's cards, within WEB_SEARCH_CARD_MAX_SOURCES
+ *   addWebSearch(list, card)       the turn's cards, within WEB_SEARCH_CARD_MAX_SOURCES: the card as added, or null
  *   handCard(onResults, card)      give a card to the chat that asked for one; its failure never fails the search
  *   serpDateToIso(text, now)       Google's date text ("3 days ago", "30 nov. 2026") as yyyy-mm-dd, or null
  *
@@ -281,29 +281,24 @@ function entries(card: WebSearchCard): number {
 }
 
 /**
- * Add a search's card to the turn's list. False (and nothing added) for an
- * empty card or when the cap is reached; a card that crosses the cap is cut.
+ * Add a search's card to the turn's list: the card as added (cut when it
+ * crosses the cap), or null (nothing added) for an empty card or a full list.
  */
-export function addWebSearch(list: WebSearchCard[], card: WebSearchCard | null | undefined): boolean {
-    if (!card || entries(card) === 0) return false;
+export function addWebSearch(list: WebSearchCard[], card: WebSearchCard | null | undefined): WebSearchCard | null {
+    if (!card || entries(card) === 0) return null;
     const cap = maxCardEntries();
-    if (cap === 0) {
-        list.push(card);
-        return true;
+    const left = cap === 0 ? Infinity : cap - list.reduce((n, c) => n + entries(c), 0);
+    if (left <= 0) return null;
+    let added = card;
+    if (entries(card) > left) {
+        const sources = card.sources.slice(0, left);
+        const photos = (card.photos ?? []).slice(0, left - sources.length);
+        added = { ...card, sources };
+        if (photos.length) added.photos = photos;
+        else delete added.photos;
     }
-    const left = cap - list.reduce((n, c) => n + entries(c), 0);
-    if (left <= 0) return false;
-    if (entries(card) <= left) {
-        list.push(card);
-        return true;
-    }
-    const sources = card.sources.slice(0, left);
-    const photos = (card.photos ?? []).slice(0, left - sources.length);
-    const cut: WebSearchCard = { ...card, sources };
-    if (photos.length) cut.photos = photos;
-    else delete cut.photos;
-    list.push(cut);
-    return true;
+    list.push(added);
+    return added;
 }
 
 export type OnWebResults = (card: WebSearchCard) => void;

@@ -344,6 +344,8 @@ function buildAssistantRow(t) {
     // The source cards, under the name the agent runtime stores them
     // (core/agentRuntime/finalizeTurn.js) and both clients read back.
     if (Array.isArray(kbSources) && kbSources.length > 0) assistantSave.kbSources = kbSources;
+    // The web results cards of this answer's web searches (core/webSearch/searchCard.mts): the card after a reload.
+    if (Array.isArray(t.webSearches) && t.webSearches.length > 0) assistantSave.webSearches = t.webSearches;
     attachChatSources(assistantSave, chatSources, persistedAttachments);
     // The ask_user card this answer showed (core/conversation/askForm.mts).
     if (t.askForm) assistantSave.askForm = t.askForm;
