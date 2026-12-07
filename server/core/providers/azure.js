@@ -144,6 +144,11 @@ class AzureProvider extends OpenAIProvider {
      */
     _replayModelKey(deployment) { return super._replayModelKey(this._modelFor(deployment)); }
 
+    /** safety_identifier: not sent on Azure, where older deployments reject it (see the base). */
+    supportsSafetyIdentifier() {
+        return false;
+    }
+
     /** prompt_cache_options: see the header — never sent on Azure. */
     supportsPromptCacheTtl() {
         return false;

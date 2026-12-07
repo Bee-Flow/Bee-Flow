@@ -41,6 +41,23 @@ const { normalizeUsage } = require('./usageNormalizer');
 const { newResponsesStreamState, handleResponsesEvent, finishResponsesStream } = require('./openaiResponsesStream.mts');
 const { outputTokenCap } = require('./openaiOutputBudget.mts');
 
+/**
+ * OpenAI's `safety_identifier` for a user: HMAC-SHA256 of the user id under a
+ * key derived from SESSION_SECRET (with a label of its own, so it shares no key
+ * with the session cookies), as 64 hex characters (the API allows 128). Stable
+ * per user, meaningless outside this install. Null without a secret: then
+ * nothing is sent rather than something guessable.
+ * @param {unknown} userId
+ * @returns {string | null}
+ */
+function safetyIdentifierFor(userId) {
+    const secret = process.env.SESSION_SECRET;
+    if (!secret) return null;
+    const crypto = require('node:crypto');
+    const key = crypto.createHmac('sha256', secret).update('beeflow:openai-safety-identifier:v1').digest();
+    return crypto.createHmac('sha256', key).update(String(userId)).digest('hex');
+}
+
 /** A switch in the environment: on for 1, true, on or yes (any case). */
 function envFlagOn(name) {
     const raw = String(process.env[name] || '').trim().toLowerCase();
@@ -131,17 +148,31 @@ class OpenAIProvider extends BaseProvider {
 
     /**
      * Attach cache-routing + abuse-monitoring hints to a request.
-     * `prompt_cache_key` is the dedicated cache-routing hint (better hit rate
-     * than overloading `user`); `user` is retained for abuse monitoring. The
-     * TTL parameter differs per model generation — see cacheTtlParams.
-     * Shared across Chat Completions and Responses, OpenAI and Azure.
+     * `prompt_cache_key` is the dedicated cache-routing hint. The person
+     * behind the request goes as `safety_identifier` (OpenAI's replacement
+     * for the deprecated `user`), as a keyed hash of the user id so OpenAI
+     * never holds a stable internal id. The TTL parameter differs per model
+     * generation — see cacheTtlParams. Shared across Chat Completions and
+     * Responses, OpenAI and Azure.
      */
     _applyCacheHints(params, options = {}, model = null) {
         if (options.promptCacheKey) params.prompt_cache_key = String(options.promptCacheKey);
-        if (options.userId) params.user = String(options.userId);
+        if (options.userId && this.supportsSafetyIdentifier()) {
+            const id = safetyIdentifierFor(options.userId);
+            if (id) params.safety_identifier = id;
+        }
         if (model && this.supportsPromptCacheTtl()) {
             Object.assign(params, cacheTtlParams(model, options));
         }
+    }
+
+    /**
+     * Does this endpoint take `safety_identifier`? OpenAI does, on both APIs.
+     * Azure turns it off: older deployments answer an unknown parameter with
+     * a 400 that fails the whole request.
+     */
+    supportsSafetyIdentifier() {
+        return true;
     }
 
     /**
@@ -811,7 +842,7 @@ module.exports = OpenAIProvider;
  *   tool_choice?: unknown,
  *   parallel_tool_calls?: boolean,
  *   prompt_cache_key?: string,
- *   user?: string,
+ *   safety_identifier?: string,
  *   stream?: boolean,
  *   include?: string[],
  * }} OpenAIResponsesParams
@@ -826,7 +857,7 @@ module.exports = OpenAIProvider;
  *   verbosity?: string,
  *   response_format?: object,
  *   prompt_cache_key?: string,
- *   user?: string,
+ *   safety_identifier?: string,
  *   stream?: boolean,
  *   stream_options?: { include_usage: boolean },
  * }} OpenAICompletionsParams

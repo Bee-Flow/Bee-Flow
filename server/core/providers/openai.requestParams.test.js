@@ -257,3 +257,42 @@ test('OPENAI_RESPONSES_STORE=1 opts back in to server-side storage and chaining'
         delete process.env.OPENAI_RESPONSES_STORE;
     }
 });
+
+test('the user goes as a keyed hash in safety_identifier, never as the raw id in `user`', async () => {
+    const saved = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = 'test-session-secret-0123456789abcdef0123';
+    try {
+        const provider = new OpenAIProvider();
+        const captured = capture(provider);
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { userId: 'user-42' });
+        const first = captured.responses.safety_identifier;
+        assert.strictEqual(captured.responses.user, undefined, '`user` is deprecated and carried the raw id');
+        assert.match(first, /^[0-9a-f]{64}$/, 'an opaque hex digest within the 128-character limit');
+        assert.ok(!first.includes('user-42'));
+
+        await provider.chat('k', null, 'gpt-4o', MSGS, { userId: 'user-42', useChatCompletions: true });
+        assert.strictEqual(captured.completions.safety_identifier, first, 'stable per user, on both APIs');
+        assert.strictEqual(captured.completions.user, undefined);
+
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { userId: 'user-43' });
+        assert.notStrictEqual(captured.responses.safety_identifier, first, 'another user, another identifier');
+
+        // No secret to key it with: nothing is sent rather than something guessable.
+        delete process.env.SESSION_SECRET;
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { userId: 'user-42' });
+        assert.strictEqual(captured.responses.safety_identifier, undefined);
+        assert.strictEqual(captured.responses.user, undefined);
+
+        // Azure: neither field (older deployments do not know safety_identifier).
+        process.env.SESSION_SECRET = 'test-session-secret-0123456789abcdef0123';
+        const AzureProvider = require('./azure');
+        const azure = new AzureProvider();
+        azure._loadDeployments = async () => [];
+        const az = capture(azure);
+        await azure.chat('k', 'https://x.openai.azure.com', 'gpt-5.6-terra', MSGS, { userId: 'user-42' });
+        assert.strictEqual(az.responses.safety_identifier, undefined);
+        assert.strictEqual(az.responses.user, undefined);
+    } finally {
+        if (saved === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = saved;
+    }
+});
