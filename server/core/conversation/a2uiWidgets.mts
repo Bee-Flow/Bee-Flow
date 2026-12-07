@@ -60,7 +60,7 @@ const SPECS: WidgetSpec[] = [
         description: 'Show tabular data as a table: one array per row, values in the order of the columns.',
         properties: {
             title: S, caption: text('a note under the table, or null', true),
-            columns: arrayOf(strict({ key: text('short unique key'), label: S, align: text('start or end'), format: text('text, number, currency, date or percent') }), 12),
+            columns: arrayOf(strict({ key: text('short unique key'), label: S, align: text('start or end'), format: text('text, number, currency, date or percent (percent values as a fraction: 0.25 = 25%)') }), 12),
             rows: arrayOf(arrayOf({ type: ['string', 'number'] }, 12), 100),
             currency: text('ISO code for currency columns, or null', true),
         },

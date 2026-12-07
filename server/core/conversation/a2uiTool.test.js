@@ -61,6 +61,19 @@ test('an Express text that does not compile shows nothing and hands the errors b
     assert.deepEqual(turn.getState().order, []);
 });
 
+test('an Express text compiles to a Bee Flow surface that the turn keeps and the next call can update', () => {
+    const turn = turnOf();
+    const express = 'surface("weather_card")\nroot = Card(Column([Text("Hillegom", variant="h2"), Stat("Now", "7 °C")]))';
+    const out = /** @type {any} */ (executeShowUi('show_ui', { express }, { a2ui: turn }));
+    assert.equal(out._action, 'a2ui', JSON.stringify(out.errors ?? out.error));
+    assert.deepEqual(out.surfaceIds, ['weather_card']);
+    assert.equal(out._messages[0].createSurface.catalogId, 'https://beeflow.nl/a2ui/catalogs/beeflow/v1');
+    assert.ok(turn.getState().surfaces.weather_card, 'the surface is in the turn state');
+    const update = /** @type {any} */ (executeShowUi('show_ui', { express: 'surface("weather_card")\nroot = Card(Text("8 °C"))' }, { a2ui: turn }));
+    assert.equal(update._action, 'a2ui', JSON.stringify(update.errors ?? update.error));
+    assert.ok(!update._messages.some((/** @type {any} */ m) => m.createSurface), 'an existing surface is updated, not created again');
+});
+
 test('a good call shows the messages, names the surfaces and advances the turn state', () => {
     const turn = turnOf();
     const messages = [create('trip_1'), components('trip_1', 'Rome')];

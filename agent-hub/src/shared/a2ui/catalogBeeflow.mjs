@@ -67,7 +67,7 @@ const EXTRA_COMPONENTS = Object.freeze({
         url: { kind: 'mediaUrl', description: 'picture URL' },
     }),
     Table: component('a table of rows', {
-        columns: { kind: 'tableColumns', required: true, description: '[{key, label, align?: start|end, format?: text|number|currency|date|percent}]' },
+        columns: { kind: 'tableColumns', required: true, description: '[{key, label, align?: start|end, format?: text|number|currency|date|percent (a fraction: 0.25 = 25%)}]' },
         rows: { kind: 'tableRows', required: true, description: '[{<key>: value}] or a {"@path"} to such a list' },
         caption: { kind: 'string', description: 'caption' },
         currency: { kind: 'string', description: 'ISO 4217 code for format currency, such as EUR' },

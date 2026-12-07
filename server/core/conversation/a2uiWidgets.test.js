@@ -5,8 +5,7 @@
  * `replaceSurfaceId` update path, actions as Buttons, bad input as an error for the model, and the executor in
  * ./a2uiTool.mts (validation against the conversation's surfaces, same result shape as show_ui).
  *
- * The compile tests need only this module. The executor tests validate against the Bee Flow catalogue, which
- * the shared core (shared/a2ui) provides from the catalogue round on: they are skipped on a core without it.
+ * The executor tests validate against the Bee Flow catalogue of the shared core (shared/a2ui).
  *
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test core/conversation/a2uiWidgets.test.js
  */
@@ -18,10 +17,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { widgetToolDefs, compileWidget, isWidgetTool, WIDGET_TOOL_NAMES } = require('./a2uiWidgets.mts');
 const { executeWidgetTool, createA2uiTurn, addA2uiTool, a2uiModelCopy } = require('./a2uiTool.mts');
-const { coreReady, BEEFLOW_CATALOG_ID } = require('./a2uiBeeflow.mts');
+const { BEEFLOW_CATALOG_ID } = require('./a2uiBeeflow.mts');
 const { emptyA2uiState } = require('../../shared/a2ui/index.mjs');
-
-const needsCore = { skip: coreReady ? false : 'the shared core has no Bee Flow catalogue yet' };
 
 const ICON = 'cloudSun';
 const INPUTS = /** @type {Record<string, any>} */ ({
@@ -166,7 +163,7 @@ test('bad input is an error for the model, naming the field', () => {
     assert.match(/** @type {any} */ (compileWidget('show_table', 'nope', emptyA2uiState())).error, /needs an object/);
 });
 
-test('the executor validates against the surfaces, advances the turn and returns the show_ui result shape', needsCore, () => {
+test('the executor validates against the surfaces, advances the turn and returns the show_ui result shape', () => {
     const turn = turnOf();
     for (const name of Object.keys(INPUTS)) {
         const out = /** @type {any} */ (executeWidgetTool(name, withCommon(name), { a2ui: turn }));
@@ -182,7 +179,7 @@ test('the executor validates against the surfaces, advances the turn and returns
     }
 });
 
-test('replacing a shown widget updates it and keeps the surface count', needsCore, () => {
+test('replacing a shown widget updates it and keeps the surface count', () => {
     const turn = turnOf();
     const first = /** @type {any} */ (executeWidgetTool('show_stats', withCommon('show_stats'), { a2ui: turn }));
     const id = first.surfaceIds[0];
@@ -192,7 +189,7 @@ test('replacing a shown widget updates it and keeps the surface count', needsCor
     assert.deepEqual(/** @type {any} */ (a2uiModelCopy(second)).updated, [id]);
 });
 
-test('a widget the validator rejects shows nothing and hands the errors back', needsCore, () => {
+test('a widget the validator rejects shows nothing and hands the errors back', () => {
     const turn = turnOf();
     const out = /** @type {any} */ (executeWidgetTool('show_forecast', withCommon('show_forecast', { current: { ...INPUTS.show_forecast.current, icon: 'notAnIcon' } }), { a2ui: turn }));
     assert.match(out.error, /did not pass validation/);

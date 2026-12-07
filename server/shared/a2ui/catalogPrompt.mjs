@@ -24,7 +24,7 @@ import { A2UI_LIMITS, BASIC_CATALOG_ID, BEEFLOW_CATALOG_ID } from './limits.mjs'
 /** @type {Partial<Record<A2uiPropKind, string>>} */
 const SHAPE = {
     tabs: '[{title, child}]', options: '[{label, value}]', fraction: '0..1', keyValueItems: '[{label, value}]',
-    tableColumns: '[{key, label, align?:start|end, format?:text|number|currency|date|percent}]', tableRows: '[{<key>: value}]',
+    tableColumns: '[{key, label, align?:start|end, format?:text|number|currency|date|percent (a fraction: 0.25 = 25%)}]', tableRows: '[{<key>: value}]',
     chartLabels: '["Jan",...]', chartSeries: '[{name, values:[numbers]}]', timelineItems: '[{time, title, text?, icon?}]',
 };
 
