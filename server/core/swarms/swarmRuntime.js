@@ -14,9 +14,8 @@
  * already generic over manifests, so v3 can drop in a dynamic LLM planner
  * (mirroring Flow's bootstrap) without touching anything else here.
  *
- * Hive Mind: a per-conversation shared bag of structured findings
- * persisted in `direct_conversations.meta_json.hiveMind`. Researcher
- * workers' summaries land in it; the synthesiser reads them all.
+ * Hive Mind (./hiveMind.mts): a per-conversation shared bag of structured
+ * findings; researcher workers' summaries land in it, the synthesiser reads them all.
  */
 // @typecheck
 const crypto = require('crypto');
@@ -29,6 +28,7 @@ const { streamWorkerRound, runWorkerToolCalls } = require('./swarmWorkerRound');
 const dlpRunner = require('../dlp/dlpRunner');
 const { buildTokenPreservationAddendum } = require('../dlp/tokenPreservationPrompt');
 const { addWebSearch } = require('../webSearch/searchCard.mts');
+const { emptyHiveMind, appendHiveMindEntry, renderHiveMindForPrompt } = require('./hiveMind.mts');
 
 // ─── Built-in registry ───────────────────────────────────────────────────
 
@@ -46,38 +46,6 @@ function loadSwarmById(id) {
 
 function listAvailableSwarms() {
     return Object.values(BUILTINS).map(b => ({ ...b.MANIFEST }));
-}
-
-// ─── Hive Mind ───────────────────────────────────────────────────────────
-
-function emptyHiveMind() {
-    return { entries: [], updatedAt: null };
-}
-
-function appendHiveMindEntry(hive, entry) {
-    if (!hive || !entry) return hive;
-    hive.entries.push({
-        at: Date.now(),
-        byWorker: entry.byWorker || 'system',
-        kind: entry.kind || 'note',
-        title: entry.title || '',
-        body: entry.body || '',
-    });
-    hive.updatedAt = Date.now();
-    return hive;
-}
-
-function renderHiveMindForPrompt(hive, { excludeByWorker = null } = {}) {
-    if (!hive || !Array.isArray(hive.entries) || hive.entries.length === 0) {
-        return '(empty — you are the first worker to write to it)';
-    }
-    return hive.entries
-        .filter(e => excludeByWorker == null || e.byWorker !== excludeByWorker)
-        .map((e, i) => {
-            const head = `## [${i + 1}] ${e.title || e.kind} — by ${e.byWorker}`;
-            return `${head}\n${e.body}`;
-        })
-        .join('\n\n');
 }
 
 // ─── Worker execution ────────────────────────────────────────────────────
@@ -471,8 +439,8 @@ module.exports = {
  * @typedef {import('./swarmWorkerRound').WorkerCard} WorkerCard
  * @typedef {import('./swarmWorkerRound').WorkerMessage} WorkerMessage
  * @typedef {import('./swarmWorkerRound').WorkerRun} WorkerRun
- * @typedef {{ at: number, byWorker: string, kind: string, title: string, body: string }} HiveEntry
- * @typedef {{ entries: HiveEntry[], updatedAt: number | null }} HiveMind
+ * @typedef {import('./hiveMind.mts').HiveEntry} HiveEntry
+ * @typedef {import('./hiveMind.mts').HiveMind} HiveMind
  * @typedef {Awaited<ReturnType<typeof buildDirectChatToolStack>>['tools']} SwarmTools
  * @typedef {Awaited<ReturnType<typeof import('../privacy/orgShield').resolveShieldFor>>} SwarmShield
  */
