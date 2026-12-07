@@ -52,6 +52,45 @@ describe('the web results card', () => {
         expect(within(card).queryByRole('searchbox')).not.toBeInTheDocument();
     });
 
+    it('keeps the compact rows to one line each: no snippet or picture until "Show all"', async () => {
+        const user = userEvent.setup();
+        render(<WebResultsCard searches={[search(5)]} />);
+        expect(screen.queryByText('Snippet about topic 0')).not.toBeInTheDocument();
+        expect(within(rows()[0]).queryByRole('img', { hidden: true })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Show all 5' }));
+        expect(screen.getByText('Snippet about topic 0')).toBeInTheDocument();
+    });
+
+    it('keeps the keyboard on the toggle when the list opens and closes, and on the filter after "Clear filters"', async () => {
+        const user = userEvent.setup();
+        render(<WebResultsCard searches={[search(8)]} />);
+        const toggle = screen.getByRole('button', { name: 'Show all 8' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await user.click(toggle);
+        expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveFocus();
+        expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+        const field = screen.getByRole('searchbox', { name: 'Filter sources' });
+        await user.type(field, 'topic 1');
+        await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+        expect(field).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Show fewer' }));
+        expect(screen.getByRole('button', { name: 'Show all 8' })).toHaveFocus();
+    });
+
+    it('names the photos when only photos are hidden, and opens on them', async () => {
+        const user = userEvent.setup();
+        const photos = Array.from({ length: 9 }, (_, i) => ({ url: own(`p${i}`), title: `Photo ${i}`, host: 'shop.nl' }));
+        render(<WebResultsCard searches={[search(2, { photos })]} />);
+        await user.click(screen.getByRole('button', { name: 'Show all 10 photos' }));
+        expect(screen.getByRole('tab', { name: /Photos/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('button', { name: 'Open photo: Photo 8 (shop.nl)' })).toBeInTheDocument();
+    });
+
+    it('a photo without a site is named by its title alone', () => {
+        render(<WebResultsCard searches={[{ query: 'q', mode: 'images', searchedAt: '', sources: [], photos: [{ url: own('n'), title: 'Bare' }] }]} />);
+        expect(screen.getByRole('button', { name: 'Open photo: Bare' })).toBeInTheDocument();
+    });
+
     it('one result: that row, no controls and no "Show all"', () => {
         render(<WebResultsCard searches={[search(1)]} />);
         expect(titles()).toEqual(['Result 0']);

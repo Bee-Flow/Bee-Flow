@@ -52,7 +52,10 @@ function PhotoButton({ photo, src, onOpen, className }: { photo: WebSearchPhoto;
     const { t } = useTranslation();
     const [broken, setBroken] = useState(false);
     if (broken) return null;
-    const label = t('chat_web_results.open_photo', 'Open photo: {title} ({site})', { title: photo.title, site: siteOf(photo) });
+    const site = siteOf(photo);
+    const label = site
+        ? t('chat_web_results.open_photo', 'Open photo: {title} ({site})', { title: photo.title, site })
+        : t('chat_web_results.open_photo_plain', 'Open photo: {title}', { title: photo.title });
     return (
         <button type="button" onClick={onOpen} aria-label={label} title={photo.title} className={cx(TILE, className)}>
             <img src={src} alt={photo.title} loading="lazy" onError={() => setBroken(true)} className="size-full object-cover" />
@@ -68,7 +71,7 @@ export function PhotoStrip({ photos }: { photos: readonly WebSearchPhoto[] }) {
         <>
             <div className="flex gap-2 overflow-x-auto py-1" data-testid="web-results-strip">
                 {photos.slice(0, STRIP).map((photo, i) => (
-                    <PhotoButton key={photo.url} photo={photo} src={src(photo.url)} onOpen={() => open(i)} className="size-16 shrink-0" />
+                    <PhotoButton key={photo.url} photo={photo} src={src(photo.url)} onOpen={() => open(i)} className="size-12 shrink-0" />
                 ))}
             </div>
             {viewer}

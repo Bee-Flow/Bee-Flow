@@ -3,6 +3,7 @@
  * "PDF", a period and the sort order. Everything works on the list already on screen: nothing is asked again.
  * A control only shows when it can change something (a period needs dated sources, query chips a second search).
  */
+import { useId } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { FilterChip } from '@/ui/FilterChip';
@@ -89,15 +90,21 @@ function Chips({ filter, onFilter, options, t }: Pick<FiltersProps, 'filter' | '
 export function WebResultsFilters(props: FiltersProps) {
     const { t } = useTranslation();
     const { filter, onFilter, onClear } = props;
+    const fieldId = useId();
+    // "Clear filters" goes away once pressed: the keyboard lands on the filter field, not at the top of the page.
+    const clear = () => {
+        onClear();
+        document.getElementById(fieldId)?.focus();
+    };
     return (
         <div className="mb-2 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-                <SearchField value={filter.text} onChange={(text) => onFilter({ ...filter, text })} label={t('chat_web_results.filter_label', 'Filter sources')} wrapperClassName="min-w-[12rem] flex-1" />
+                <SearchField id={fieldId} value={filter.text} onChange={(text) => onFilter({ ...filter, text })} label={t('chat_web_results.filter_label', 'Filter sources')} wrapperClassName="min-w-[12rem] flex-1" />
                 <SortAndPeriod {...props} t={t} />
             </div>
             <Chips filter={filter} onFilter={onFilter} options={props.options} t={t} />
             {isFiltered(filter) && (
-                <button type="button" onClick={onClear} className={cx('self-start text-[var(--ui-text-muted)] underline hover:text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}>
+                <button type="button" onClick={clear} className={cx('self-start text-[var(--ui-text-muted)] underline hover:text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}>
                     {t('chat_web_results.clear', 'Clear filters')}
                 </button>
             )}

@@ -2,8 +2,8 @@
  * "Web results": the sources and photos of every web search the answer ran, drawn by the chat itself (not by the
  * model) from the answer's `webSearches` (SSE `web_results`, stored with the answer; ./webResultsModel.ts).
  *
- * Calm and compact by default: a header with the counts that folds the card (the choice is kept per person), the
- * first three sources and one row of photos. "Show all" opens the full list with a text filter, the sites and
+ * Calm and compact by default: a header with the counts that folds the card (the choice is kept per person), one
+ * small row of photos and the first three sources as one line each (title, site, date). "Show all" opens the full list with a text filter, the sites and
  * searches as chips, a period, a sort order, and the photos on their own tab. All of that works on what is on
  * screen: no request, no model. Only the member's own stored pictures load; a source opens in a new tab without a
  * referrer.
@@ -48,9 +48,9 @@ function Header({ summary, open, onToggle, bodyId, t }: { summary: WebResultsSum
     );
 }
 
-function TextButton({ onClick, children }: { onClick: () => void; children: string }) {
+function ToggleButton({ onClick, expanded, controls, children }: { onClick: () => void; expanded: boolean; controls: string; children: string }) {
     return (
-        <button type="button" onClick={onClick} className={cx('mt-1 text-[var(--ui-text-muted)] underline hover:text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}>
+        <button type="button" onClick={onClick} aria-expanded={expanded} aria-controls={controls} className={cx('mt-1 text-[var(--ui-text-muted)] underline hover:text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}>
             {children}
         </button>
     );
@@ -79,9 +79,9 @@ function FullSources({ sources, summary, list, newTabHint, t }: { sources: Merge
     );
 }
 
-function Expanded({ sources, photos, summary, newTabHint, t }: { sources: MergedSource[]; photos: WebSearchPhoto[]; summary: WebResultsSummary; newTabHint: string; t: TranslateFn }) {
+function Expanded({ sources, photos, summary, initialView, newTabHint, t }: { sources: MergedSource[]; photos: WebSearchPhoto[]; summary: WebResultsSummary; initialView: View; newTabHint: string; t: TranslateFn }) {
     const prefix = useId();
-    const [view, setView] = useState<View>('sources');
+    const [view, setView] = useState<View>(initialView);
     const [filter, setFilter] = useState<WebResultsFilter>(EMPTY_FILTER);
     const [sort, setSort] = useState<WebResultsSort>('relevance');
     const list = { filter, setFilter, sort, setSort };
@@ -100,31 +100,43 @@ function Expanded({ sources, photos, summary, newTabHint, t }: { sources: Merged
     );
 }
 
-function Compact({ sources, photos, onShowAll, newTabHint, t }: { sources: MergedSource[]; photos: WebSearchPhoto[]; onShowAll: () => void; newTabHint: string; t: TranslateFn }) {
-    const more = sources.length > COMPACT || photos.length > STRIP_SIZE;
+/** One small row of photos and the first sources as one line each: the card stays short above the answer. */
+function Compact({ sources, photos, newTabHint }: { sources: MergedSource[]; photos: WebSearchPhoto[]; newTabHint: string }) {
     return (
         <>
             <PhotoStrip photos={photos} />
-            <WebSourceList sources={sources.slice(0, COMPACT)} newTabHint={newTabHint} />
-            {more && <TextButton onClick={onShowAll}>{t('chat_web_results.show_all', 'Show all {count}', { count: sources.length || photos.length })}</TextButton>}
+            <WebSourceList sources={sources.slice(0, COMPACT)} newTabHint={newTabHint} compact />
         </>
     );
 }
 
+/** What "Show all" reveals: the sources when some are hidden, else the photos past the strip. */
+function toggleLabel(t: TranslateFn, all: boolean, sources: number, photos: number): string {
+    if (all) return t('chat_web_results.show_fewer', 'Show fewer');
+    return sources > COMPACT
+        ? t('chat_web_results.show_all', 'Show all {count}', { count: sources })
+        : t('chat_web_results.show_all_photos', 'Show all {count} photos', { count: photos });
+}
+
 function Body({ cards, summary, newTabHint, t }: { cards: ReturnType<typeof readWebSearches>; summary: WebResultsSummary; newTabHint: string; t: TranslateFn }) {
+    const listId = useId();
     const [all, setAll] = useState(false);
     const sources = useMemo(() => mergeSearches(cards), [cards]);
     const photos = useMemo(() => photosOf(cards), [cards]);
     if (!sources.length) return <PhotoGrid photos={photos} />;
+    const hiddenSources = sources.length > COMPACT;
+    // One toggle in one place for both states, so the keyboard stays on it when the list opens or closes.
     return (
         <>
             <QuickAnswer answer={summary.answer} newTabHint={newTabHint} />
-            {all ? (
-                <>
-                    <Expanded sources={sources} photos={photos} summary={summary} newTabHint={newTabHint} t={t} />
-                    <TextButton onClick={() => setAll(false)}>{t('chat_web_results.show_fewer', 'Show fewer')}</TextButton>
-                </>
-            ) : <Compact sources={sources} photos={photos} onShowAll={() => setAll(true)} newTabHint={newTabHint} t={t} />}
+            <div id={listId}>
+                {all
+                    ? <Expanded sources={sources} photos={photos} summary={summary} initialView={hiddenSources ? 'sources' : 'photos'} newTabHint={newTabHint} t={t} />
+                    : <Compact sources={sources} photos={photos} newTabHint={newTabHint} />}
+            </div>
+            {(hiddenSources || photos.length > STRIP_SIZE) && (
+                <ToggleButton onClick={() => setAll(!all)} expanded={all} controls={listId}>{toggleLabel(t, all, sources.length, photos.length)}</ToggleButton>
+            )}
         </>
     );
 }

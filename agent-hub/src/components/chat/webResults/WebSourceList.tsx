@@ -1,7 +1,8 @@
 /**
  * The sources of the web results card, one row each: a small picture when the search kept one (else the site's
  * initial in a ring; no favicon is fetched), the title as a link that opens in a new tab without a referrer, a quiet
- * line with the site, the date and "PDF", and two lines of the snippet.
+ * line with the site, the date and "PDF", and two lines of the snippet. Compact rows (the short card) keep only the
+ * title and the quiet line.
  */
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
@@ -38,29 +39,30 @@ function MetaLine({ source }: { source: MergedSource }) {
     return <p className={cx('m-0 truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{parts.join(' · ')}</p>;
 }
 
-function SourceRow({ source, newTabHint }: { source: MergedSource; newTabHint: string }) {
+/** `compact`: title and the quiet line only, for the short card above the answer. */
+function SourceRow({ source, newTabHint, compact }: { source: MergedSource; newTabHint: string; compact: boolean }) {
     const href = openableUrl(source.url);
     const title = href ? (
         <a href={href} target="_blank" rel="noopener noreferrer" aria-describedby={newTabHint}
             className={cx('font-medium text-[var(--ui-text)] no-underline hover:underline', FOCUS_RING)}>{source.title}</a>
     ) : <span className="font-medium text-[var(--ui-text)]">{source.title}</span>;
     return (
-        <li className="flex gap-3 py-2.5">
-            <Thumb source={source} />
+        <li className={cx('flex gap-3', compact ? 'py-1.5' : 'py-2.5')}>
+            {!compact && <Thumb source={source} />}
             <div className={cx('min-w-0 flex-1', TEXT_SM)}>
                 <div className="truncate">{title}</div>
                 <MetaLine source={source} />
-                {source.snippet && <p className={cx('m-0 mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{source.snippet}</p>}
+                {!compact && source.snippet && <p className={cx('m-0 mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{source.snippet}</p>}
             </div>
         </li>
     );
 }
 
-export function WebSourceList({ sources, newTabHint }: { sources: readonly MergedSource[]; newTabHint: string }) {
+export function WebSourceList({ sources, newTabHint, compact = false }: { sources: readonly MergedSource[]; newTabHint: string; compact?: boolean }) {
     const { t } = useTranslation();
     return (
         <ul aria-label={t('chat_web_results.tab_sources', 'Sources')} className="m-0 list-none divide-y divide-[var(--ui-border)] p-0">
-            {sources.map((s) => <SourceRow key={s.url} source={s} newTabHint={newTabHint} />)}
+            {sources.map((s) => <SourceRow key={s.url} source={s} newTabHint={newTabHint} compact={compact} />)}
         </ul>
     );
 }
