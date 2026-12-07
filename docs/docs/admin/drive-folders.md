@@ -43,7 +43,9 @@ group folder *Finance*. **Add location** opens the folder picker with your own a
 You choose folders with your own account, so only in your own organisation. A platform admin
 working on another organisation sees the stored locations but cannot browse there.
 
-Removing a location removes the connections people made to it. **Disconnect everything** switches
+Removing a location removes the connections people made to it. Choosing another folder for a
+location does the same: the connections made to the old folder are removed, and people connect the
+new one again. **Disconnect everything** switches
 the provider off and removes every connection at once; the locations stay in the list.
 
 ## What people see
@@ -110,5 +112,5 @@ key when the organisation uses encryption. No file is copied.
 The one exception is the preview of a Word, PowerPoint or `.xls` file: the document converter's
 PDF of it is kept under the viewer's own storage for `DRIVE_PREVIEW_CACHE_HOURS` hours (default
 24, `0` = deleted right after it is shown) and deleted earlier when the folder is disconnected,
-its location is removed or **Disconnect everything** is used. The access log records connecting,
+its location is removed or pointed at another folder, or **Disconnect everything** is used. The access log records connecting,
 changing and disconnecting, with provider ids only, never a folder name or path.

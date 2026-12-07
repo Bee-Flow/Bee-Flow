@@ -75,6 +75,30 @@ test('connected-people counts, and a removed location takes its connections with
     assert.deepEqual(w.previewCalls.at(-1), ['purgeLocations', 'org_a', 'nextcloud', [fin.id]], 'the converter\'s pictures of its folders go too');
 });
 
+test('a location pointed at another folder takes the connections made to its old folder with it; a renamed one keeps them', async () => {
+    const saved = await a.adminSave(w.deps, 'org_a', 'admin1', body({
+        locations: [
+            { label: 'Team', access: 'read_write', audience: { mode: 'everyone', groupIds: [] }, path: '/Team Finance' },
+            { label: 'Sales', access: 'read', audience: { mode: 'everyone', groupIds: [] }, path: '/Sales' },
+        ],
+    }));
+    const [team, sales] = saved.providers.nextcloud.locations;
+    await c.connect(w.deps, ANN, { provider: 'nextcloud', locationId: team.id });
+    await c.connect(w.deps, BEN, { provider: 'nextcloud', locationId: team.id });
+    await c.connect(w.deps, ANN, { provider: 'nextcloud', locationId: sales.id });
+    const after = await a.adminSave(w.deps, 'org_a', 'admin1', body({
+        locations: [
+            { id: team.id, label: 'Team', access: 'read_write', audience: { mode: 'everyone', groupIds: [] }, path: '/Mine' },
+            { id: sales.id, label: 'Sales team', access: 'read', audience: { mode: 'everyone', groupIds: [] }, path: '/Sales' },
+        ],
+    }));
+    assert.equal(after.removedConnections, 2);
+    assert.deepEqual([...w.store.rows.values()].map((r) => r.locationId), [sales.id]);
+    assert.equal(after.providers.nextcloud.locations[0].id, team.id, 'the location keeps its id');
+    assert.equal(after.providers.nextcloud.locations[0].path, '/Mine');
+    assert.deepEqual(w.previewCalls.at(-1), ['purgeLocations', 'org_a', 'nextcloud', [team.id]], 'the pictures of the old folder go too');
+});
+
 test('the kill switch: the provider goes off and every connection of it in this organisation is removed', async () => {
     await a.adminSave(w.deps, 'org_a', 'admin1', body({ allowOwnFolders: true }));
     await c.connect(w.deps, ANN, { provider: 'nextcloud', path: '/Mine' });

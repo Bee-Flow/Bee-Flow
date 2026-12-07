@@ -276,6 +276,11 @@ function fakeLibrary() {
         async addVersion(id, actor, input) {
             const d = own(id, actor);
             if (!d) return { status: 'not_found' };
+            // The same turn's change stored again under the newest number (libraryFileWrites.mts replaceable).
+            if (input.replace && input.replace.version === d.versions.length && d.versions.length >= 2) {
+                d.versions[d.versions.length - 1] = { bytes: input.bytes, format: input.format, meta: input.meta };
+                return { status: 'replaced', documentId: id, version: d.versions.length };
+            }
             if (d.versions.at(-1).bytes.equals(input.bytes)) return { status: 'unchanged', documentId: id, version: d.versions.length };
             d.versions.push({ bytes: input.bytes, format: input.format, meta: input.meta });
             return { status: 'written', documentId: id, version: d.versions.length };
@@ -284,9 +289,11 @@ function fakeLibrary() {
             const d = own(id, actor);
             return d ? { id, userId: d.userId, docType: 'file', name: d.title, file: { version: d.versions.length, origin: d.origin } } : null;
         },
-        async readVersion(id, actor) {
+        async readVersion(id, actor, version) {
             const d = own(id, actor);
-            return d ? { bytes: d.versions.at(-1).bytes, format: d.versions.at(-1).format, version: d.versions.length, documentId: id } : null;
+            const n = version || (d ? d.versions.length : 0);
+            const v = d ? d.versions[n - 1] : null;
+            return v ? { bytes: v.bytes, format: v.format, version: n, documentId: id } : null;
         },
         async driveCopyOf(id) { return copies.get(id) ?? null; },
         async saveDriveCopy(state) { copies.set(state.documentId, { ...state }); },
