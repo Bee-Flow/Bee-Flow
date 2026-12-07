@@ -12,10 +12,11 @@
  *   1. Google's hits through Serper (./serperSearch.js), with the answer box and
  *      knowledge panel Google shows above them and the date it shows per hit;
  *      `recency` narrows the hits to the last day, week, month or year.
- *   2. The top pages fetched in parallel within one time budget
- *      (core/webSearch/pageFetch.js): the main content as text with its headings,
- *      lists and tables, in the page's own charset, its publication date, and a
- *      PDF read as text.
+ *   2. The top pages fetched in parallel within one deadline, plus one spare so a
+ *      slow site is passed over (./nodeSearchPages.mts, core/webSearch/pageFetch.js):
+ *      the main content as text with its headings, lists and tables, in the
+ *      page's own charset, its publication date, and a PDF read as text. A page
+ *      not in by the deadline keeps its snippet.
  *   3. Per page, the passages that answer the query (core/webSearch/passages.js):
  *      BM25, fused with the semantic score of the admin's rerank method (the
  *      embeddings by default, the CPU cross-encoder for `cpu`). The model reads
@@ -45,6 +46,7 @@ const { fallback } = require('../utils/bestEffort');
 const { envInt } = require('../utils/envNumber.mts');
 const { createTtlCache } = require('../utils/ttlCache');
 const { fetchPageText, PAGE_FETCH_TIMEOUT_MS, PAGE_BYTE_CAP } = require('../core/webSearch/pageFetch');
+const { fetchTopPages, searchDeadlineMs } = require('./nodeSearchPages.mts');
 const { splitPassages, rankPassages, excerpt } = require('../core/webSearch/passages');
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
 const { createImageCollector, canKeepImages, imagesPerSearch, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
@@ -67,29 +69,6 @@ const RECENCY_LABELS = { day: 'past 24 hours', week: 'past week', month: 'past m
  */
 
 // ─── Pages and their passages ────────────────────────────────────
-
-/**
- * Fetch the top pages in parallel, all within FETCH_BUDGET_MS.
- * @param {SearchResult[]} results @param {number} topN
- * @param {typeof fetchPageText} fetchPage
- */
-async function fetchTopPages(results, topN, fetchPage) {
-    const toFetch = results.slice(0, topN);
-    const docs = await Promise.all(toFetch.map((r) => fetchPage(r.url, {
-        scope: 'main',
-        timeoutMs: Math.min(FETCH_BUDGET_MS, PAGE_FETCH_TIMEOUT_MS),
-        userAgent: 'Mozilla/5.0 (compatible; BeeFlowSearchBot/1.0; +https://beeflow.nl)',
-    }).catch((err) => { log.warn(`[NodeSearch] fetch failed: ${/** @type {Error} */ (err).message}`); return null; })));
-    toFetch.forEach((r, i) => {
-        const doc = docs[i];
-        if (!doc || !doc.ok || !doc.text) return;
-        r.content = doc.text;
-        r.kind = doc.kind;
-        if (doc.published) r.published = doc.published;
-        if (doc.siteName) r.siteName = doc.siteName;
-        if (doc.image) r.pageImage = doc.image;
-    });
-}
 
 /**
  * Each fetched page's passages that answer the query, within `budget` characters.
@@ -149,7 +128,7 @@ function searchSettings(args, defaults) {
     const isWebFast = searchMode === 'web_fast';
     const modeDefaults = (isWebFast ? defaults.web_fast : defaults.web) || {};
     const maxResults = Math.min(Math.max(parseInt(max_results) || parseInt(modeDefaults.max_results) || (isWebFast ? 10 : 5), 1), isWebFast ? 20 : 10);
-    const fetchTopN = isWebFast ? 0 : Math.min(Math.max(parseInt(fetch_top_n) || parseInt(modeDefaults.fetch_top_n) || 3, 1), 5);
+    const fetchTopN = isWebFast ? 0 : Math.min(Math.max(parseInt(fetch_top_n) || parseInt(modeDefaults.fetch_top_n) || 2, 1), 5);
     const detailLevel = ['basic', 'detailed', 'highly_detailed'].includes(detail_level) ? detail_level : (modeDefaults.detail_level || 'detailed');
     const maxChars = parseInt(modeDefaults.max_tokens_markdown) || (isWebFast ? 1500 : 2000);
     const budget = detailLevel === 'basic' ? Math.min(700, maxChars) : detailLevel === 'highly_detailed' ? Math.max(maxChars * 2, 4500) : maxChars;
@@ -230,12 +209,12 @@ async function storedDefaults() {
  * The pipeline after the hits are in: pages, passages, rerank, cleanup.
  * @param {string} query @param {SearchResult[]} hits @param {ReturnType<typeof searchSettings>} settings
  * @param {{ rerank: InferenceEntry, cleanup: InferenceEntry }} targets
- * @param {{ fetchPage: typeof fetchPageText, images: import('../core/webSearch/webImages.mts').ImageCollector }} deps
+ * @param {{ fetchPage: typeof fetchPageText, images: import('../core/webSearch/webImages.mts').ImageCollector, pageDeadline: number }} deps
  */
 async function enrich(query, hits, settings, targets, deps) {
     let results = hits;
     if (settings.fetchTopN > 0) {
-        await fetchTopPages(results, settings.fetchTopN, deps.fetchPage);
+        await fetchTopPages(results, settings.fetchTopN, deps.fetchPage, { deadline: deps.pageDeadline });
         // A hit without Google's picture gets its page's own, when the page was read in time.
         for (const r of results) if (!r.image && r.pageImage) deps.images.add(r.url, [r.pageImage]);
         await attachExcerpts(query, results, settings.budget, passageScorer(targets));
@@ -293,6 +272,8 @@ async function runPipeline(query, settings, deps) {
     const serp = await (deps.search || serperSearch)({ query, num: settings.maxResults, recency: settings.recency }, { apiKey });
     if (serp.hits.length === 0) return { results: [], serp, knowledgeImage: null };
     const hits = serp.hits.map((h) => ({ ...h }));
+    const deadlineMs = searchDeadlineMs();
+    const pageDeadline = deadlineMs > 0 ? Date.now() + deadlineMs : 0;
     // Pictures only where pages are read ("web"): web_fast stays a one-second lookup.
     const images = createImageCollector({
         owner: deps.imageOwner, max: settings.fetchTopN > 0 ? imagesPerSearch() : 0,
@@ -300,7 +281,7 @@ async function runPipeline(query, settings, deps) {
     });
     if (serp.knowledge?.image) images.add('knowledge', [serp.knowledge.image]);
     for (const h of hits) if (h.image) images.add(h.url, [h.image]);
-    const results = await enrich(query, hits, settings, targets, { fetchPage: deps.fetchPage || fetchPageText, images });
+    const results = await enrich(query, hits, settings, targets, { fetchPage: deps.fetchPage || fetchPageText, images, pageDeadline });
     const kept = await images.settle();
     for (const r of results) {
         const image = kept.get(r.url);

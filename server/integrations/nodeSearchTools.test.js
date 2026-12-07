@@ -142,6 +142,56 @@ test('settings: detail level sets the excerpt budget; bounds on counts', () => {
     assert.strictEqual(s({ fetch_top_n: '9' }).fetchTopN, 5);
     assert.strictEqual(s({ mode: 'web_fast' }).fetchTopN, 0);
     assert.strictEqual(s({}, { web: { max_results: '7', detail_level: 'basic' } }).maxResults, 7);
+    assert.strictEqual(s({}).fetchTopN, 2, 'two pages by default, as the tool description says');
+});
+
+// ─── Time ────────────────────────────────────────────────────────
+
+/** A page fetch that answers after `ms` (never, for Infinity) unless the search lets go of it first. */
+function slowPage(ms, text, seen) {
+    return (url, opts) => new Promise((resolve) => {
+        seen.push({ url, opts });
+        const done = () => resolve({ ok: true, url, status: 200, kind: 'html', capped: false, text, title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '' });
+        if (Number.isFinite(ms)) setTimeout(done, ms);
+        opts.signal?.addEventListener('abort', () => resolve({ ok: false, reason: 'timeout' }), { once: true });
+    });
+}
+
+test('a slow page does not hold the search: one extra page is asked, the first two that arrive are used', async () => {
+    const seen = [];
+    const fast = slowPage(5, 'Snel antwoord over tulpen.', seen);
+    const never = slowPage(Infinity, 'Nooit.', seen);
+    const fetchPage = (url, opts) => (url.includes('site2') ? never : fast)(url, opts);
+    const started = Date.now();
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen' }, { search: serp([hit(1), hit(2), hit(3), hit(4)]), fetchPage, now });
+    assert.ok(Date.now() - started < 1000, 'the search does not wait for the slow page');
+    assert.deepStrictEqual(seen.map((s) => s.url), ['https://site1.nl/p', 'https://site2.nl/p', 'https://site3.nl/p'], 'top 2 plus one hedge page');
+    assert.match(out, /### \[2\. Titel 2\]\(https:\/\/site2\.nl\/p\)\n\*site2\.nl\*\n\nSnippet 2/, 'the slow page falls back to its snippet');
+    assert.match(out, /### \[3\. Titel 3\][^\n]*\n[^\n]*\n\nSnel antwoord/, 'the hedge page is read');
+    assert.ok(seen.find((s) => s.url.includes('site2')).opts.signal.aborted, 'the slow fetch is let go');
+});
+
+test('the search deadline: pages not in by then fall back to their snippets', async () => {
+    process.env.WEB_SEARCH_DEADLINE_MS = '120';
+    try {
+        const seen = [];
+        const started = Date.now();
+        const out = await executeNodeSearchTool('agent_search', { query: 'tulpen' }, { search: serp([hit(1), hit(2)]), fetchPage: slowPage(Infinity, 'x', seen), now });
+        const took = Date.now() - started;
+        assert.ok(took >= 100 && took < 1500, `took ${took} ms`);
+        assert.match(out, /Snippet 1/);
+        assert.match(out, /Snippet 2/);
+        assert.ok(seen.every((s) => s.opts.signal.aborted));
+    } finally {
+        delete process.env.WEB_SEARCH_DEADLINE_MS;
+    }
+});
+
+test('search fetches read at most 512 KB of a page and 5 MB of a PDF', async () => {
+    const seen = [];
+    await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search: serp([hit(1)]), fetchPage: slowPage(1, 'x', seen), now });
+    assert.strictEqual(seen[0].opts.byteCap, 512 * 1024);
+    assert.strictEqual(seen[0].opts.pdfByteCap, 5 * 1024 * 1024);
 });
 
 // ─── Pictures ────────────────────────────────────────────────────
