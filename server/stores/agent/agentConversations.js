@@ -21,7 +21,7 @@ const convMessages = require('./conversationMessages');
 const log = require('../../telemetry/log');
 const { searchConversationRows, byUpdatedDesc, AGENT_SEARCH } = require('../lib/conversationSearch');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
-const { readRowsIfMirrored } = require('./mirroredRows.mts');
+const { readRowsIfMirrored, writesLegacyCopy } = require('./mirroredRows.mts');
 const { deleteConversationsWhere } = require('./agentConversationsDelete.mts');
 // A Cowork run's conversation (origin 'cowork') is no chat: every chat read below filters on origin IS NULL.
 const { createNewConversation, getConversationOrigin } = require('./conversationOrigin.mts');
@@ -303,9 +303,10 @@ async function updateConversation(conversationId, messages, encryptionKey = /** 
     const writeMessages = isShared
         ? () => appendNewMessages(conversationId, 'agent', messages, ctx, writerOf(userId, access.ownerId))
         : () => convMessages.replaceMessages(conversationId, 'agent', messages, ctx);
-    await writeMessages().catch(err =>
-        log.error('[AgentConversations] conversation_messages write error:', err.message)
-    );
+    const rowsStored = await writeMessages().then(() => true, (err) => {
+        log.error('[AgentConversations] conversation_messages write error:', err.message);
+        return false;
+    });
 
     // ── Legacy blob ───────────────────────────────────────────────────────────
     // Rollback path for the Phase-4 migration, and a leak once encryption is on:
@@ -315,9 +316,11 @@ async function updateConversation(conversationId, messages, encryptionKey = /** 
     // encrypted table.
     //
     // Once `messages_migrated` is true the blob is never read (see _readMessages),
-    // so skip it entirely rather than trying to encrypt a copy nobody consults.
+    // so skip it entirely rather than trying to encrypt a copy nobody consults; nor is it written in place of
+    // rows that were not stored, or beside rows that mirror it (./mirroredRows.mts writesLegacyCopy).
     const migratedRow = await getOne('SELECT messages_migrated FROM agent_conversations WHERE id = $1', [conversationId]);
-    if (migratedRow?.messages_migrated) {
+    const readsRows = !!migratedRow?.messages_migrated;
+    if (!await writesLegacyCopy({ conversationId, type: 'agent', messages, ctx, rowsStored, readsRows })) {
         await run('UPDATE agent_conversations SET updated_at = NOW() WHERE id = $1', [conversationId]);
         return;
     }

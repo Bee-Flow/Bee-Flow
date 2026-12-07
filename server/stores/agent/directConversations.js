@@ -28,7 +28,7 @@ const log = require('../../telemetry/log');
 const { _restoreTokensInMessages, _displayTokenMap } = require('./tokenDisplay');
 const { searchConversationRows, byUpdatedDesc, DIRECT_SEARCH } = require('../lib/conversationSearch');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
-const { readRowsIfMirrored } = require('./mirroredRows.mts');
+const { readRowsIfMirrored, writesLegacyCopy } = require('./mirroredRows.mts');
 // A shared thread appends what is new, every row with its author.
 const { appendNewMessages, writerOf } = require('./sharedThreadWrite.mts');
 
@@ -504,9 +504,10 @@ async function updateDirectConversation(id, messages, userId, meta = null, optio
     const writeMessages = isShared
         ? () => appendNewMessages(id, 'direct', messages, ctx, writerOf(userId, ownerId))
         : () => convMessages.replaceMessages(id, 'direct', messages, ctx);
-    await writeMessages().catch(err =>
-        log.error('[DirectConversations] conversation_messages write error:', err.message)
-    );
+    const rowsStored = await writeMessages().then(() => true, (err) => {
+        log.error('[DirectConversations] conversation_messages write error:', err.message);
+        return false;
+    });
 
     // ── Legacy blob ───────────────────────────────────────────────────────────
     // The blob was a rollback path for the Phase-4 migration and was written
@@ -516,10 +517,12 @@ async function updateDirectConversation(id, messages, userId, meta = null, optio
     //
     // Once `messages_migrated` is true the blob is never read (see
     // _readDirectMessages), so it is pure leak. Stop writing it; blankMessageBlobs()
-    // clears what is already there.
+    // clears what is already there. Nor is it written in place of rows that were not
+    // stored, or beside rows that mirror it (./mirroredRows.mts writesLegacyCopy).
     // Every predicate below keys on the OWNER. Passing the caller's id worked
     // only while the two were always the same person.
-    const migrated = await _isMigrated(id, ownerId);
+    const readsRows = await _isMigrated(id, ownerId);
+    const migrated = !await writesLegacyCopy({ conversationId: id, type: 'direct', messages, ctx, rowsStored, readsRows });
     const blobSql = migrated ? null : JSON.stringify(messages);
 
     let rowCount;
