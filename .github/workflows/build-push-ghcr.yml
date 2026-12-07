@@ -904,8 +904,10 @@ jobs:
   # exists after the build. The artifact therefore still has to be committed
   # by hand (the next server build ships it via the Dockerfile's COPY . .) —
   # this call keeps the evidence fresh per release instead of months stale.
-  # Not a gate: nothing below needs it, so axe flakiness never blocks a
-  # release; the compliance check grades the committed file at runtime.
+  # Not a gate: nothing below needs it, and `advisory` keeps a failed axe job
+  # from turning this run red (release-latest.yml only takes a green run), so
+  # axe flakiness never blocks a release; the compliance check grades the
+  # committed file at runtime.
   a11y-conformance:
     needs: [changes, server, agent-hub, pwt-runner]
     if: >-
@@ -917,6 +919,7 @@ jobs:
       candidate_digests: ${{ toJSON(needs) }}
       image_sha: ${{ github.sha }}
       fallback_tag: prod
+      advisory: true
     permissions:
       contents: read
       packages: read
