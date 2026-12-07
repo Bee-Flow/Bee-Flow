@@ -106,3 +106,6 @@ shard-durations.json
 
 # Python wheels from a local pip download
 *.whl
+
+# genui-eval results (scripts/genui-eval)
+.genui-eval-out/
