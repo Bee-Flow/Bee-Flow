@@ -17,8 +17,10 @@ import type { ToolTimes } from '../answerTrace.types';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolLabel } from '@/utils/helpers';
+import { INTEGRATION_META, resolveIntegrationFromTool } from '@/utils/integrationIcons';
 import { documentFailureLine } from './documentFailures';
 import { documentStepTitle, isDocumentStep, isSkillStep, skillStepTitle } from './documentSteps';
+import { integrationStepTitle } from './integrationSteps';
 import { isOfficeStep, officeStepRow } from './officeSteps';
 import { pdfDownloadStep } from './pdfDownloadStep';
 import { steeredLine } from './steeredStep';
@@ -145,14 +147,16 @@ export function resultFor(msg: ToolMessage | null | undefined, index: number) {
  */
 export function describeChatTool(entry: ToolEntry | null | undefined, { t = null, sessionSkills = [], result = null, streaming = false, english = true }: DescribeOptions = {}) {
     const name = str(entry?.name) || '';
-    const running = entry?.status === 'running' && streaming;
+    // A call the model is still writing (`preparing`) is the step going on, like one that runs.
+    const live = entry?.status === 'running' || entry?.status === 'preparing';
+    const running = live && streaming;
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
         : isFileStep(name) ? fileStepRow(name, displayArgs, t)
             : isOfficeStep(name) ? officeStepRow(name, entry?.args, result, t, running)
                 : pdfDownloadStep(name, entry?.args, t, running);
     const title = startCapital(step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || skillStepTitle(name, t, running) || documentStepTitle(name, entry?.args, t)
-        || plainStepTitle(name, t, running) || getToolLabel(name));
+        || plainStepTitle(name, t, running) || appStepTitle(name, entry?.effect, t, running) || getToolLabel(name));
     // A document or skill call says what it did in its title; its slot, snippet or ids say nothing more to a reader.
     const detail = step ? step.detail : (isDocumentStep(name) || isSkillStep(name) ? '' : imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
@@ -166,11 +170,24 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const reason = done && !nothing ? failureOf(entry, result) : null;
     const error = reason === null ? null : reasonForMember(reason, t, english);
     let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done' | 'steered';
-    if (entry?.status === 'running') status = streaming ? 'running' : 'interrupted';
+    if (live) status = streaming ? 'running' : 'interrupted';
     else if (nothing) status = 'empty';
     else status = error ? 'failed' : 'done';
     const outcome = status === 'empty' ? sayWith(t, 'chat_steps.nothing_found', 'Nothing found') : null;
     return { title, detail, status, error, outcome, durationMs };
+}
+
+/** The app a tool belongs to, by the name people know it ("Nextcloud Calendar"), or null for a tool of no known app. */
+export function appOfTool(name: string | null | undefined): string | null {
+    const id = resolveIntegrationFromTool(name);
+    // "MCP" is a protocol, not an app a person knows: such a tool keeps its own name.
+    return (id && id !== 'mcp' && INTEGRATION_META[id]?.label) || null;
+}
+
+/** The sentence of a step in a connected app that has none of its own (./integrationSteps.ts). */
+function appStepTitle(name: string, effect: unknown, t: TranslateFn | null, running: boolean): string | null {
+    const app = appOfTool(name);
+    return app ? integrationStepTitle(name, app, t, { running, effect }) : null;
 }
 
 /** Why the step failed ('' when only the stored verdict says so), or null when it did not. */
@@ -195,15 +212,15 @@ function reasonForMember(reason: string, t: TranslateFn | null, english: boolean
 }
 
 /**
- * The file a step was about, lower case, or null: what a later step on the same file is matched by (stepRecovery).
- * Named in its arguments, else in what it answered: a step that names no file (office_inspect on the file the panel
- * shows) still worked on one, and says which (`file.name` in its result, or its stored preview).
+ * The file a step was about, as the person wrote its name, or null: what a later step on the same file is matched by
+ * (stepRecovery, compared without case) and what a sentence names ("changed Budget.xlsx"). Named in its arguments,
+ * else in what it answered: a step that names no file (office_inspect on the file the panel shows) still worked on
+ * one, and says which (`file.name` in its result, or its stored preview).
  */
-export function stepFileOf(entry: ToolEntry | null | undefined, result?: unknown): string | null {
+export function stepFileName(entry: ToolEntry | null | undefined, result?: unknown): string | null {
     const a = isPlainObject(entry?.args) ? entry.args : {};
     const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
-    const file = named || str(a.name) || str(a.saveAs) || str(entry?.filename) || answeredFile(result, entry?.resultPreview);
-    return file ? file.toLowerCase() : null;
+    return named || str(a.name) || str(a.saveAs) || str(entry?.filename) || answeredFile(result, entry?.resultPreview) || null;
 }
 
 const FILE_NAME_MARK = '"file":{';
