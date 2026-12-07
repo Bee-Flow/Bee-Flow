@@ -28,6 +28,7 @@ const { buildDirectChatToolStack } = require('../tools/directChatToolStack');
 const { streamWorkerRound, runWorkerToolCalls } = require('./swarmWorkerRound');
 const dlpRunner = require('../dlp/dlpRunner');
 const { buildTokenPreservationAddendum } = require('../dlp/tokenPreservationPrompt');
+const { addWebSearch } = require('../webSearch/searchCard.mts');
 
 // ─── Built-in registry ───────────────────────────────────────────────────
 
@@ -365,12 +366,20 @@ async function runSwarmTurn({
     const { tools, n8nOrgId } = await buildDirectChatToolStack({
         userId, session, isAdmin, resolvedTier,
     });
+    // The web results cards of the workers' web searches (core/webSearch/searchCard.mts),
+    // shown live and returned for the stored answer.
+    /** @type {import('../webSearch/searchCard.mts').WebSearchCard[]} */
+    const webSearches = [];
     const toolContext = {
         userId,
         session,
         userAuth: session?.user || null,
         n8nOrgId,
         send,    // some tools (image gen) stream their own SSE events
+        onWebResults: (/** @type {import('../webSearch/searchCard.mts').WebSearchCard} */ card) => {
+            const added = addWebSearch(webSearches, card);
+            if (added) send('web_results', { search: added });
+        },
     };
     // The resolved Privacy Shield, for its tool block lists (BFSF-354). Once
     // per turn; a failed lookup leaves the lists unapplied, as a missing
@@ -442,6 +451,7 @@ async function runSwarmTurn({
         finalText: lastResult?.content || '',
         hiveMind: hive,
         snapshot: runSnapshot,
+        webSearches,
     };
 }
 

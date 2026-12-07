@@ -102,3 +102,19 @@ test('a turn that finished while the swarm ran stays below the swarm question', 
     ]);
     assert.deepEqual(db.meta.hiveMind, { notes: 1 }, 'the swarm state is saved with the turn');
 });
+
+test('the web results cards of the workers\' searches are stored on the swarm answer', async () => {
+    db.messages = [{ id: 'h1', role: 'user', content: 'first question' }, { id: 'h2', role: 'assistant', content: 'first answer' }];
+    db.meta = {};
+    const card = { query: 'q', mode: 'web', searchedAt: '2026-12-07T00:00:00.000Z', sources: [{ url: 'https://example.test/', title: 'T', host: 'example.test' }] };
+    const undo = swap(swarmRuntime, 'runSwarmTurn', async () => ({ paused: false, finalText: 'swarm answer', hiveMind: {}, snapshot: null, webSearches: [card] }));
+    try {
+        await runSwarmTierTurn({
+            req: { body: {}, session: { user: { id: USER } } }, res: fakeRes(),
+            userId: USER, message: 'swarm question', conversationId: 'c1', attachments: [],
+        });
+    } finally { undo(); }
+    const answer = /** @type {Record<string, unknown>} */ (db.messages.at(-1));
+    assert.equal(answer.content, 'swarm answer');
+    assert.deepEqual(answer.webSearches, [card]);
+});
