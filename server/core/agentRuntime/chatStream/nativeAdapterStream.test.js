@@ -69,3 +69,18 @@ test('without a guard hit the stream passes through unchanged', async (t) => {
     assert.strictEqual(out.currentToolCalls.length, 1);
     assert.deepStrictEqual(seen.filter(([type]) => type === 'content').map(([, d]) => d.text), ['Hello ', 'world']);
 });
+
+test('tool_args_delta becomes a throttled tool_preparing event without the argument text', async (t) => {
+    t.mock.method(usageStore, 'logUsage', async () => {});
+    const { seen, args } = turnWith([
+        ['tool_args_delta', { name: 'webpage_file_write', partial: '{"path":"index.html","content":"<h1>Jan' }],
+        ['tool_use', { id: 't1', name: 'webpage_file_write', input: { path: 'index.html', content: '<h1>Jan</h1>' } }],
+        ['done', {}],
+    ]);
+
+    await streamNativeAdapterRound(args);
+
+    const preparing = seen.filter(([type]) => type === 'tool_preparing');
+    assert.deepStrictEqual(preparing, [['tool_preparing', { name: 'webpage_file_write', chars: 39, field: 'content' }]]);
+    assert.deepStrictEqual(seen.filter(([type]) => type === 'tool_args_delta'), [], 'the raw delta is not forwarded');
+});

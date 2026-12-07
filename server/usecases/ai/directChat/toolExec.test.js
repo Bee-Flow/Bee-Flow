@@ -471,6 +471,20 @@ test('T11 text: append before streamContent; mute drops both', () => {
     assert.deepStrictEqual(muted.rec.streamed, []);
 });
 
+test('T11b tool_args_delta: the notebook preview and the tool-preparing reporter both see it, nothing else is sent', () => {
+    const seen = [];
+    const { opts, rec } = mkStreamOpts({
+        maybeStreamNotebook: (name, partial) => seen.push(['notebook', name, partial]),
+        reportToolArgs: (name, partial) => seen.push(['preparing', name, partial]),
+    });
+    makeStreamCallback(opts)('tool_args_delta', { name: 'document_write', partial: '{"content":"x' });
+    assert.deepStrictEqual(seen, [
+        ['notebook', 'document_write', '{"content":"x'],
+        ['preparing', 'document_write', '{"content":"x'],
+    ]);
+    assert.deepStrictEqual(rec.sends, []);
+});
+
 test('T12 thinking: partId path + implicit auto-part + untokenised send', () => {
     const { opts, rec } = mkStreamOpts();
     const cb = makeStreamCallback(opts);

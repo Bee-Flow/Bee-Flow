@@ -171,9 +171,9 @@ function mergeToolCallDeltas(currentToolCalls, toolCallDeltas) {
  * the output guard tripped (the caller stops reading this batch of lines).
  * @param {SseFrame} parsed
  * @param {RawRoundState} rs
- * @param {{ splitter: { push: (text: string) => void }, onEvent: OnEvent }} ctx
+ * @param {{ splitter: { push: (text: string) => void }, onEvent: OnEvent, reportToolArgs?: (name: unknown, partial: unknown) => void }} ctx
  */
-function applySseFrame(parsed, rs, { splitter, onEvent }) {
+function applySseFrame(parsed, rs, { splitter, onEvent, reportToolArgs }) {
     // Buffer the latest usage frame — log once after stream completes.
     if (parsed.usage) {
         rs.usage = parsed.usage;
@@ -200,7 +200,14 @@ function applySseFrame(parsed, rs, { splitter, onEvent }) {
     }
 
     // Handle tool calls in streaming
-    if (delta?.tool_calls) mergeToolCallDeltas(rs.currentToolCalls, delta.tool_calls);
+    if (delta?.tool_calls) {
+        mergeToolCallDeltas(rs.currentToolCalls, delta.tool_calls);
+        // The live "tool is being written" row: name and count, never the text.
+        for (const tc of delta.tool_calls) {
+            const call = rs.currentToolCalls[tc.index];
+            if (call?.function.name) reportToolArgs?.(call.function.name, call.function.arguments);
+        }
+    }
     return undefined;
 }
 

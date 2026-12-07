@@ -87,3 +87,31 @@ test('a tool message with object content reaches the wire as a string', async (t
     assert.strictEqual(out.contentBuffer, 'Gemeld.');
     assert.ok(events.some(e => e.type === 'content' && e.data.text === 'Gemeld.'));
 });
+
+test('a tool call being written shows as tool_preparing with a count, never its text', async (t) => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => sseResponse([
+        { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_7', function: { name: 'create_word_document', arguments: '' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '{"title":"Offer for Jan","content":"Dear' } }] } }] },
+        { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+        '[DONE]',
+    ]);
+    t.after(() => { globalThis.fetch = originalFetch; });
+
+    const events = [];
+    const out = await streamRawSseRound({
+        agent: { name: 'A', organization_id: null }, agentId: 'a1', userId: 'u1', messageMetadata: {},
+        modelToUse: 'm', conversation: null, tools: [], signal: undefined,
+        onEvent: (type, data) => events.push({ type, data }),
+        regexConfig: null, guardrailViolation: null, _forceFinalAnswer: false,
+        effectiveSystemPrompt: 's', effectiveVolatilePrompt: '', finalMessages: [{ role: 'user', content: 'x' }], tierSettings: {},
+        headers: {}, apiUrl: 'https://llm.invalid/v1', _streamCallStart: Date.now(), _thinking: '',
+    });
+
+    const preparing = events.filter(e => e.type === 'tool_preparing');
+    assert.ok(preparing.length >= 1);
+    assert.strictEqual(preparing[0].data.name, 'create_word_document');
+    assert.strictEqual(preparing.at(-1).data.field, 'content');
+    assert.ok(!JSON.stringify(preparing).includes('Jan'), 'no argument text in the event');
+    assert.strictEqual(out.currentToolCalls[0].function.name, 'create_word_document');
+});

@@ -227,6 +227,7 @@ function makeStreamCallback(opts) {
         streamContent,
         getThinkingPart,
         maybeStreamNotebook,
+        reportToolArgs = null,
         streamUntok,
         isMuted,
         appendContent,
@@ -242,6 +243,8 @@ function makeStreamCallback(opts) {
     return (type, data) => {
         if (type === 'tool_args_delta') {
             maybeStreamNotebook(data?.name, data?.partial);
+            // The live "writing the document… (n characters)" row: name and count only.
+            reportToolArgs?.(data?.name, data?.partial);
             return;
         }
         if (type === 'text') {
@@ -359,6 +362,7 @@ module.exports = {
  * @typedef {{ send: (event: string, data: unknown) => void, streamContent: (text: string) => void,
  *   getThinkingPart: (partId: string) => import('../../../core/agentRuntime/assistantMessageExtras').ThinkingPart,
  *   maybeStreamNotebook: (name: string, partial: string) => void, streamUntok: { restore(text: string): string },
+ *   reportToolArgs?: ((name: unknown, partial: unknown) => void) | null,
  *   isMuted: () => boolean, appendContent: (text: string) => void, appendThinking: (text: string) => void,
  *   getThinkingParts: () => import('../../../core/agentRuntime/assistantMessageExtras').ThinkingPart[],
  *   pushToolCall: (toolCall: Record<string, unknown>) => void, acceptToolCallEvents?: boolean,

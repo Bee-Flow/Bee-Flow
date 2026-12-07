@@ -23,6 +23,7 @@ const {
 } = require('./adapterRoundSetup');
 const usageStore = require('../../../stores/usageStore');
 const { applyTokenMapToMessages } = require('../../dlp/applyTokenMapToOutbound');
+const { createToolPreparingReporter } = require('../toolPreparing.mts');
 
 // What ./adapterRoundSetup works with, handed in (it stays out of the server's
 // large import cycle). The tier defaults stay lazily required, as they were.
@@ -90,6 +91,8 @@ async function streamNativeAdapterRound({
     let _adapterStreamUsage = null;
     let _guardTripped = false;
     const thinkingCtx = { onEvent, _thinkingParts, _getThinkingPart };
+    // A tool call being written: name, field and a count, never its text.
+    const reportToolArgs = createToolPreparingReporter(onEvent);
     // The adapter's event callback. It closes over this round's live state.
     const onAdapterEvent = (/** @type {string} */ type, /** @type {AdapterEventData} */ data) => {
         if (signal?.aborted) return; // Drop callbacks once client aborted
@@ -123,6 +126,8 @@ async function streamNativeAdapterRound({
             appendThinkingText(data, thinkingCtx);
             onEvent('thinking', { text: data.text, partId: data.partId });
             _thinking += data.text;
+        } else if (type === 'tool_args_delta') {
+            if (!_guardTripped) reportToolArgs(data.name, data.partial);
         } else if (type === 'tool_use') {
             // Accumulate tool calls for post-stream processing
             currentToolCalls.push({

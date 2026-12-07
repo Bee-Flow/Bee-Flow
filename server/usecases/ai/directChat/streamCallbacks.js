@@ -15,6 +15,7 @@
 const { makeStreamCallback } = require('./toolExec');
 const { createDisplaySegments } = require('./displaySegments');
 const { extractPartialJsonString } = require('./partialJson');
+const { createToolPreparingReporter } = require('../../../core/agentRuntime/toolPreparing.mts');
 const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
 
@@ -163,6 +164,8 @@ function createStreamCallbacks(turn) {
         send,
         getThinkingPart: turn.getThinkingPart,
         maybeStreamNotebook: turn.maybeStreamNotebook,
+        // One reporter for the turn: a follow-up round's first delta is a new call and goes out at once.
+        reportToolArgs: createToolPreparingReporter(send),
         streamUntok: turn._streamUntok,
         isMuted: () => turn.muteAssistantText,
         appendContent: /** @param {string} t */ (t) => { turn.fullContent += t; },
