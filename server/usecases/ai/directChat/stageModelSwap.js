@@ -8,6 +8,13 @@
  * Called after each `activate_session_skill`, and once before the first round,
  * so a step-1 stage already runs on its requested model. Moved verbatim out of
  * streamTurn.js; the handler's `let` bindings are now the TurnState's fields.
+ *
+ * A swap sends the whole conversation to a model whose prompt cache is cold.
+ * Up is worth it (the stage needs the heavier model); down is not once the
+ * prefix is large: the cold write on the cheaper model costs more than a read
+ * on the warm one. So a lighter stage stays on the loaded model when the last
+ * round's prompt was over AUTO_TIER_STAGE_SWAP_MIN_PREFIX tokens (0 = always
+ * swap, as before).
  */
 
 const { describeStepMachineState } = require('../../../core/tools/sessionSkillRuntime');
@@ -15,6 +22,10 @@ const { resolveModelForTier } = require('../../../core/llm/modelResolver');
 const { getProviderForModel } = require('../../../core/aiAgent');
 const { getAdapter } = require('../../../core/providers');
 const log = require('../../../telemetry/log');
+const { envInt } = require('../../../utils/envNumber.mts');
+const { isDowngrade, promptPrefixTokens } = require('../../../core/llm/tierStickiness.mts');
+
+const STAGE_SWAP_MIN_PREFIX = envInt('AUTO_TIER_STAGE_SWAP_MIN_PREFIX', 4000, { min: 0 });
 
 async function swapModelForActiveStage(turn) {
     const { send, userId } = turn;
@@ -43,6 +54,12 @@ async function swapModelForActiveStage(turn) {
             targetTier = turn.resolvedTier;
         }
     }
+    const loadedTier = turn.activeStageTier || turn.resolvedTier;
+    const prefix = promptPrefixTokens(turn.streamUsage);
+    if (STAGE_SWAP_MIN_PREFIX > 0 && isDowngrade(loadedTier, targetTier) && prefix > STAGE_SWAP_MIN_PREFIX) {
+        log.info(`[DirectChat] Stage "${stage.name}" asks for ${targetTier}; staying on ${loadedTier}: its cache holds ${prefix} prompt tokens`);
+        return;
+    }
     /** @type {string | null} */
     let stageModelId;
     try {
@@ -58,6 +75,7 @@ async function swapModelForActiveStage(turn) {
         const newConfig = await getProviderForModel(stageModelId);
         const newAdapter = getAdapter(newConfig.providerType, (newConfig.url || '').replace(/\/+$/, ''));
         turn.modelId = stageModelId;
+        turn.activeStageTier = targetTier;
         turn.config = newConfig;
         turn.adapter = newAdapter;
         turn.apiKey = newConfig.apiKey;

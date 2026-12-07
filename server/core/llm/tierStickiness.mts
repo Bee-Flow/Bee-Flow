@@ -120,6 +120,21 @@ export function isDowngrade(from: string, to: string): boolean {
     return a !== undefined && b !== undefined && b < a;
 }
 
+/**
+ * The whole prompt of one call from its normalised usage: Anthropic reports the
+ * uncached remainder in prompt_tokens, OpenAI and Gemini include the cached
+ * part (`prompt_includes_cache`). 0 without usage.
+ */
+export function promptPrefixTokens(usage: {
+    prompt_tokens?: number | null, cached_tokens?: number | null, cache_creation_tokens?: number | null, prompt_includes_cache?: boolean | null,
+} | null | undefined): number {
+    if (!usage) return 0;
+    const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    return usage.prompt_includes_cache
+        ? n(usage.prompt_tokens) + n(usage.cache_creation_tokens)
+        : n(usage.prompt_tokens) + n(usage.cached_tokens) + n(usage.cache_creation_tokens);
+}
+
 /** A verdict confident enough to change tier upward or sideways. */
 export function isConfidentVerdict(classified: ClassifiedTier, escalateMin: number): boolean {
     if (classified.method !== 'classifier') return true;

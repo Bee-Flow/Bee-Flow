@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decideTier, isDowngrade, stickyTier, type StickySettings, type PreviousTurnTier } from './tierStickiness.mts';
+import { decideTier, isDowngrade, promptPrefixTokens, stickyTier, type StickySettings, type PreviousTurnTier } from './tierStickiness.mts';
 
 const ON: StickySettings = { sticky: true, downgradeIdleMs: 300_000, escalateMin: 0.6 };
 const NOW = 1_800_000_000_000;
@@ -94,4 +94,10 @@ test('stickyTier looks up the runtime and vision only for a change, and fails to
 
     const pic = await stickyTier({ previous: prev('vision', { model: 'eyes' }), classified: { tier: 'thinking', method: 'llm' }, tiers }, deps);
     assert.equal(pic.reason, 'images-in-history');
+});
+
+test('promptPrefixTokens counts the cached part once, whichever way the provider reports it', () => {
+    assert.equal(promptPrefixTokens({ prompt_tokens: 100, cached_tokens: 900, cache_creation_tokens: 50 }), 1050);
+    assert.equal(promptPrefixTokens({ prompt_tokens: 1000, cached_tokens: 800, prompt_includes_cache: true }), 1000);
+    assert.equal(promptPrefixTokens(null), 0);
 });
