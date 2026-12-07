@@ -36,9 +36,9 @@ function childEnv() {
 }
 
 /** Run a component as the server does; resolves { code, stdout, stderr, json }. */
-function runComponent(name, inputs) {
+function runComponent(name, inputs, { preload = null } = {}) {
     return new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, ['index.js'], {
+        const child = spawn(process.execPath, [...(preload ? ['--require', preload] : []), 'index.js'], {
             cwd: path.join(ROOT, name),
             env: childEnv(),
             stdio: ['pipe', 'pipe', 'pipe'],
@@ -200,8 +200,21 @@ const CASES = {
         assert.deepEqual(bad.json, { result: null, min: 9, max: 3, error: 'min must be less than max' });
     },
 
-    // Talks only to api.tavily.com, so the smoke stays on the input check.
+    // Talks only to api.tavily.com: the request itself is answered in the
+    // process by smoke.tavilyEcho.cjs, which sends back what it was asked.
     'tavily-search': async () => {
+        const echo = path.join(ROOT, 'smoke.tavilyEcho.cjs');
+        const sent = async (inputs) => {
+            const res = await runComponent('tavily-search', { apiKey: 'not-a-key', query: 'x', debug: true, ...inputs }, { preload: echo });
+            assert.equal(res.code, 0, res.stderr);
+            return res.json.fullResponse.sent;
+        };
+        const plain = await sent({});
+        assert.equal(plain.search_depth, 'fast', 'no depth given: the fast default component.json declares (one credit)');
+        assert.equal(plain.chunks_per_source, 3, 'chunks per source is allowed for fast');
+        assert.equal((await sent({ search_depth: 'basic', chunks_per_source: 2 })).chunks_per_source, 2);
+        assert.equal((await sent({ search_depth: 'ultra-fast' })).chunks_per_source, undefined, 'ultra-fast returns one summary per page');
+
         const r = await runComponent('tavily-search', { apiKey: 'not-a-key' });
         assert.equal(r.code, 1);
         assert.equal(r.stdout, '');

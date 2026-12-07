@@ -132,6 +132,13 @@ test('the model never offers to check a knowledge base: a direct chat has no kb_
     assert.match(DEFAULT_SYSTEM_PROMPT, /search the web yourself instead of offering to/);
 });
 
+test('news searches go out together in one turn, and read_url only where the passages fall short', () => {
+    // Each model round is a full call on a growing prompt; searches in one turn run in parallel.
+    assert.match(DEFAULT_SYSTEM_PROMPT, /issue them together in ONE turn as parallel tool calls/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Web results already contain the matching passages of the top pages: call read_url only for a result whose passage is cut off or too thin, and pass find/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /Read the best results with read_url when the search text is too thin/);
+});
+
 test('one route for charts and dashboards in every text the model reads: a chart in a workbook is office_edit add_chart, a dashboard of files a new workbook', () => {
     const { SPREADSHEET_TOOLS } = require('../../../integrations/spreadsheetTools');
     const { madeDocumentsNote } = require('../../../core/documents/madeDocumentsPrompt.mts');

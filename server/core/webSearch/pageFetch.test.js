@@ -78,3 +78,28 @@ test('the real SSRF guard refuses a private address before any request', async (
     const doc = await fetchPageText('http://127.0.0.1:3101/api/health');
     assert.strictEqual(doc.reason, 'private');
 });
+
+test('a search fetch reads a smaller page and a smaller PDF when the caller says so', async () => {
+    const page = respond(Buffer.from(`<p>${'x'.repeat(200_000)}</p>`));
+    assert.strictEqual((await fetchPageText('https://example.org/', { fetchImpl: page.fetchImpl, byteCap: 100_000 })).capped, true);
+    assert.strictEqual((await fetchPageText('https://example.org/', { fetchImpl: page.fetchImpl })).capped, false, 'read_url keeps the large cap');
+
+    const pdf = respond(Buffer.from(`%PDF-${'x'.repeat(5000)}`), { type: 'application/pdf' });
+    const small = await fetchPageText('https://example.org/r.pdf', { fetchImpl: pdf.fetchImpl, pdfByteCap: 1000, readPdfText: async () => 'tekst' });
+    assert.strictEqual(small.reason, 'too_large');
+    const declared = respond(Buffer.from('%PDF-'), { type: 'application/pdf', length: '2000' });
+    assert.strictEqual((await fetchPageText('https://example.org/r.pdf', { fetchImpl: declared.fetchImpl, pdfByteCap: 1000 })).reason, 'too_large');
+});
+
+test('the caller\'s signal ends the request and a PDF parse that is still running', async () => {
+    let seen = null;
+    const pdf = respond(Buffer.from('%PDF-1.4 body'), { type: 'application/pdf' });
+    const fetchImpl = async (u, init) => { seen = init.signal; return pdf.fetchImpl(u, init); };
+    const controller = new AbortController();
+    const pending = fetchPageText('https://example.org/r.pdf', { fetchImpl, signal: controller.signal, readPdfText: () => new Promise(() => {}) });
+    setTimeout(() => controller.abort(), 20);
+    const doc = await pending;
+    assert.strictEqual(doc.ok, false);
+    assert.strictEqual(doc.reason, 'timeout');
+    assert.ok(seen && seen !== controller.signal, 'the request gets a signal that also carries the time-out');
+});

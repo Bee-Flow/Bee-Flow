@@ -7,7 +7,7 @@
  *   createImageCollector({ owner, max, deadline, deps })
  *     .add(key, candidates)   start one picture: the first candidate address that
  *                             downloads as a picture wins (an original, then a thumbnail)
- *     .settle()               → Map<key, StoredImage>: what was kept by the deadline;
+ *     .settle(by?)            → Map<key, StoredImage>: what was kept by the deadline (or by `by`);
  *                             a slow or failed picture is simply not there
  *   downloadImage(url, { fetchImpl, maxBytes, signal })   one picture's bytes, or why not
  *   storeWebImage(bytes, format, userId, storage)         the member's copy, once per content
@@ -79,6 +79,15 @@ export function imagesPerImageSearch(): number {
  */
 export function imageBudgetMs(): number {
     return envInt('WEB_SEARCH_FETCH_TIMEOUT_MS', 8000, { min: 1000 });
+}
+
+/**
+ * WEB_SEARCH_IMAGE_BUDGET_MS, the pictures of a web search (default 2.5 s from
+ * Google's answer): the text of the answer never waits for a slow picture
+ * host. 0 = the page budget above, as before.
+ */
+export function webSearchImageBudgetMs(): number {
+    return envInt('WEB_SEARCH_IMAGE_BUDGET_MS', 2500, { min: 0 }) || imageBudgetMs();
 }
 
 /** Who the pictures are kept for: the member who reads the answer. */
@@ -261,7 +270,8 @@ export interface CollectorDeps {
 
 export interface ImageCollector {
     add(key: string, candidates: unknown[]): void;
-    settle(): Promise<Map<string, StoredImage>>;
+    /** `by` (ms since the epoch): stop waiting then when it is before the deadline. */
+    settle(by?: number): Promise<Map<string, StoredImage>>;
 }
 
 const NONE: ImageCollector = Object.freeze({ add: () => {}, settle: async () => new Map<string, StoredImage>() });
@@ -315,9 +325,9 @@ export function createImageCollector({ owner, max, deadline, deps = {} }: {
                 failures.push(`${imageHost(urls[0])}:${(err as Error | null)?.name || 'error'}`);
             }));
         },
-        async settle() {
+        async settle(by) {
             if (!tasks.length) return new Map(kept);
-            const left = Math.max(0, deadline - now());
+            const left = Math.max(0, Math.min(deadline, by ?? deadline) - now());
             let timer: ReturnType<typeof setTimeout> | undefined;
             // Not unref'd: a waiting search is work, and the timer is cleared as soon as the pictures are in.
             const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, left); });

@@ -15,6 +15,8 @@ let config = {};
 let rerank = { method: 'disabled' };
 let embed = null; // (texts, opts) => vectors
 const embedCalls = [];
+let cleanup = {};
+const chatCalls = [];
 
 function stub(rel, exportsObj) {
     const p = require.resolve(rel);
@@ -24,11 +26,15 @@ stub('../stores/configStore', {
     getConfig: async (k) => config[k],
     getSecret: async (k) => (k === 'serper_api_key' ? 'serper-key' : null),
 });
-stub('../core/llm/webSearchInferenceResolver', { resolveInferenceTargetsWithSecrets: async () => ({ embed: {}, rerank, cleanup: {} }) });
+stub('../core/llm/webSearchInferenceResolver', { resolveInferenceTargetsWithSecrets: async () => ({ embed: {}, rerank, cleanup }) });
 stub('../core/embed/dispatch', {
     dispatchEmbedTexts: async (texts, opts) => { embedCalls.push({ texts, opts }); return { vectors: embed ? embed(texts, opts) : [] }; },
 });
+stub('../core/providers', {
+    getAdapter: () => ({ chat: async (_key, _url, _model, _messages, opts) => { chatCalls.push(opts); return { content: 'Opgeschoond.' }; } }),
+});
 
+const log = require('../telemetry/log');
 const { executeNodeSearchTool, _internals } = require('./nodeSearchTools');
 
 beforeEach(() => {
@@ -36,6 +42,8 @@ beforeEach(() => {
     rerank = { method: 'disabled' };
     embed = null;
     embedCalls.length = 0;
+    cleanup = {};
+    chatCalls.length = 0;
     _internals.cache.clear();
 });
 
@@ -124,6 +132,36 @@ test('cosine rerank, fused with Google\'s order; the query is embedded as a quer
     assert.ok(embedCalls.some((c) => c.opts.kind === 'query' && c.texts.length === 1));
 });
 
+test('one embedding wave per search: the query once, every page\'s passages and every hit in one call, failing fast', async () => {
+    rerank = { method: 'cosine' };
+    const pageOf = (url) => (url.includes('site2')
+        ? `# Prijzen\n\nDe prijs van tulpen is 3 euro per bos.\n\n${filler(20)}`
+        : `# Over\n\n${filler(20)}\n\nTulpen bloeien in april.`);
+    const fetchPage = async (url) => ({ ok: true, url, status: 200, kind: 'html', capped: false, text: pageOf(url), title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '' });
+    // The passage about prices is the one that answers; hit 2 carries it.
+    embed = (texts, opts) => texts.map((t) => (opts.kind === 'query' || t.includes('prijs van tulpen') ? [1, 0] : [0, 1]));
+    const out = await executeNodeSearchTool('agent_search', { query: 'prijs tulpen' }, { search: serp([hit(1), hit(2), hit(3)]), fetchPage, now });
+    assert.strictEqual(embedCalls.length, 2, `one query call and one passage call, not ${embedCalls.length}`);
+    const [query, passages] = [embedCalls.find((c) => c.opts.kind === 'query'), embedCalls.find((c) => c.opts.kind !== 'query')];
+    assert.deepStrictEqual(query.texts, ['prijs tulpen']);
+    assert.ok(passages.texts.some((t) => t.includes('prijs van tulpen')), 'page passages are in the call');
+    assert.ok(passages.texts.some((t) => t.startsWith('Titel 3\nSnippet 3')), 'the hits are in the same call');
+    for (const c of embedCalls) assert.deepStrictEqual([c.opts.retries, c.opts.parallel, c.opts.cpu, c.opts.timeoutMs > 0], [false, true, 'idle', true]);
+    const order = [...out.matchAll(/### \[\d+\. (Titel \d)\]/g)].map((m) => m[1]);
+    assert.strictEqual(order[0], 'Titel 2', 'the hit whose page answers is lifted');
+    assert.match(out, /De prijs van tulpen is 3 euro/);
+});
+
+test('without vectors (the embedder busy or failing) the passages are picked by BM25 and the hits keep Google\'s order', async () => {
+    rerank = { method: 'cosine' };
+    embed = () => [];
+    const fetchPage = async (url) => ({ ok: true, url, status: 200, kind: 'html', capped: false, text: `# A\n\n${filler(30)}\n\nDe prijs van tulpen is 3 euro.`, title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '' });
+    const out = await executeNodeSearchTool('agent_search', { query: 'prijs tulpen' }, { search: serp([hit(1), hit(2), hit(3)]), fetchPage, now });
+    const order = [...out.matchAll(/### \[\d+\. (Titel \d)\]/g)].map((m) => m[1]);
+    assert.deepStrictEqual(order, ['Titel 1', 'Titel 2', 'Titel 3']);
+    assert.match(out, /De prijs van tulpen is 3 euro/);
+});
+
 test('passage scoring follows the rerank method; fusion keeps Google\'s order without scores', () => {
     assert.strictEqual(_internals.passageScorer({ rerank: { method: 'disabled' } }), null);
     assert.strictEqual(typeof _internals.passageScorer({ rerank: { method: 'cpu' } }), 'function');
@@ -142,6 +180,92 @@ test('settings: detail level sets the excerpt budget; bounds on counts', () => {
     assert.strictEqual(s({ fetch_top_n: '9' }).fetchTopN, 5);
     assert.strictEqual(s({ mode: 'web_fast' }).fetchTopN, 0);
     assert.strictEqual(s({}, { web: { max_results: '7', detail_level: 'basic' } }).maxResults, 7);
+    assert.strictEqual(s({}).fetchTopN, 2, 'two pages by default, as the tool description says');
+});
+
+// ─── Time ────────────────────────────────────────────────────────
+
+/** A page fetch that answers after `ms` (never, for Infinity) unless the search lets go of it first. */
+function slowPage(ms, text, seen) {
+    return (url, opts) => new Promise((resolve) => {
+        seen.push({ url, opts });
+        const done = () => resolve({ ok: true, url, status: 200, kind: 'html', capped: false, text, title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '' });
+        if (Number.isFinite(ms)) setTimeout(done, ms);
+        opts.signal?.addEventListener('abort', () => resolve({ ok: false, reason: 'timeout' }), { once: true });
+    });
+}
+
+test('a slow page does not hold the search: one extra page is asked, the first two that arrive are used', async () => {
+    const seen = [];
+    const fast = slowPage(5, 'Snel antwoord over tulpen.', seen);
+    const never = slowPage(Infinity, 'Nooit.', seen);
+    const fetchPage = (url, opts) => (url.includes('site2') ? never : fast)(url, opts);
+    const started = Date.now();
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen' }, { search: serp([hit(1), hit(2), hit(3), hit(4)]), fetchPage, now });
+    assert.ok(Date.now() - started < 1000, 'the search does not wait for the slow page');
+    assert.deepStrictEqual(seen.map((s) => s.url), ['https://site1.nl/p', 'https://site2.nl/p', 'https://site3.nl/p'], 'top 2 plus one hedge page');
+    assert.match(out, /### \[2\. Titel 2\]\(https:\/\/site2\.nl\/p\)\n\*site2\.nl\*\n\nSnippet 2/, 'the slow page falls back to its snippet');
+    assert.match(out, /### \[3\. Titel 3\][^\n]*\n[^\n]*\n\nSnel antwoord/, 'the hedge page is read');
+    assert.ok(seen.find((s) => s.url.includes('site2')).opts.signal.aborted, 'the slow fetch is let go');
+});
+
+test('the search deadline: pages not in by then fall back to their snippets', async () => {
+    process.env.WEB_SEARCH_DEADLINE_MS = '120';
+    try {
+        const seen = [];
+        const started = Date.now();
+        const out = await executeNodeSearchTool('agent_search', { query: 'tulpen' }, { search: serp([hit(1), hit(2)]), fetchPage: slowPage(Infinity, 'x', seen), now });
+        const took = Date.now() - started;
+        assert.ok(took >= 100 && took < 1500, `took ${took} ms`);
+        assert.match(out, /Snippet 1/);
+        assert.match(out, /Snippet 2/);
+        assert.ok(seen.every((s) => s.opts.signal.aborted));
+    } finally {
+        delete process.env.WEB_SEARCH_DEADLINE_MS;
+    }
+});
+
+test('search fetches read at most 512 KB of a page and 5 MB of a PDF', async () => {
+    const seen = [];
+    await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search: serp([hit(1)]), fetchPage: slowPage(1, 'x', seen), now });
+    assert.strictEqual(seen[0].opts.byteCap, 512 * 1024);
+    assert.strictEqual(seen[0].opts.pdfByteCap, 5 * 1024 * 1024);
+});
+
+test('one timing line per search: ms per stage and counts, no query text and no hosts', async () => {
+    const lines = [];
+    const info = log.info;
+    log.info = (...a) => { lines.push(a.join(' ')); };
+    try {
+        const seen = [];
+        await executeNodeSearchTool('agent_search', { query: 'geheime vraag' }, { search: serp([hit(1), hit(2), hit(3)]), fetchPage: slowPage(1, 'Tekst.', seen), now });
+    } finally {
+        log.info = info;
+    }
+    const timing = lines.filter((l) => l.startsWith('[NodeSearch] timing'));
+    assert.strictEqual(timing.length, 1, lines.join('\n'));
+    assert.match(timing[0], /serper=\d+ms pages=\d+ms \(ok 2, failed 0, late 1\) rank=\d+ms cleanup=\d+ms pictures=\d+ms \(kept 0\) total=\d+ms/);
+    assert.ok(!/geheime|site\d/.test(timing[0]));
+});
+
+test('the cleanup model gets a short time-out, so a late cleanup leaves the excerpt', async () => {
+    cleanup = { providerId: 'p', modelId: 'm', endpoint: 'https://llm.test/v1', providerType: 'openai' };
+    const seen = [];
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search: serp([hit(1)]), fetchPage: slowPage(1, 'Tekst over tulpen.', seen), now });
+    assert.strictEqual(chatCalls.length, 1);
+    assert.strictEqual(chatCalls[0].timeoutMs, 4000);
+    assert.match(out, /Opgeschoond\./);
+});
+
+test('the same search twice at once runs once', async () => {
+    let searches = 0;
+    const search = async () => { searches += 1; await new Promise((r) => setTimeout(r, 20)); return { hits: [hit(1)], answer: null, knowledge: null, questions: [] }; };
+    const [a, b] = await Promise.all([
+        executeNodeSearchTool('agent_search', { query: 'tulpen', mode: 'web_fast' }, { search, now }),
+        executeNodeSearchTool('agent_search', { query: 'Tulpen', mode: 'web_fast' }, { search, now }),
+    ]);
+    assert.strictEqual(searches, 1);
+    assert.strictEqual(a, b);
 });
 
 // ─── Pictures ────────────────────────────────────────────────────
@@ -211,4 +335,19 @@ test('the answer cache is per member when pictures are kept', async () => {
     assert.match(a, /users\/ua\//);
     assert.match(b, /users\/ub\//);
     assert.ok(!b.includes('users/ua/'));
+});
+
+test('a slow picture does not hold the answer once the text is ready', async () => {
+    const { imageDeps } = pictureDeps(() => PNG);
+    const fastFetch = imageDeps.fetchImpl;
+    imageDeps.fetchImpl = (url, init) => (url.includes('slow')
+        ? new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))))
+        : fastFetch(url, init));
+    const search = serp([hit(1, { image: 'https://slow.test/1.png' }), hit(2, { image: 'https://img.google.test/2.png' })]);
+    const started = Date.now();
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search, fetchPage: async () => null, now, imageOwner: { userId: 'u9' }, imageDeps });
+    const took = Date.now() - started;
+    assert.ok(took < 1500, `took ${took} ms: the answer waits a short grace for pictures, not their whole budget`);
+    assert.match(out, /from img\.google\.test\)/, 'the fast picture is kept');
+    assert.ok(!out.includes('slow.test'));
 });
