@@ -11,13 +11,6 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const host = require('./mcpAppHost.mts');
 const { createA2uiTurn } = require('./a2uiTool.mts');
-const { validateA2uiMessages } = require('../../shared/a2ui/index.mjs');
-
-const CORE_HAS_MCP_APP = validateA2uiMessages([
-    { version: '1.0', createSurface: { surfaceId: 'probe', catalogId: 'https://beeflow.nl/a2ui/catalogs/beeflow/v1' } },
-    { version: '1.0', updateComponents: { surfaceId: 'probe', components: [{ id: 'root', component: 'McpApp', title: 't', html: '<p>x</p>', serverName: 's', resourceUri: 'ui://s/v', toolName: 't' }] } },
-], { allowHtml: true }).ok;
-const WAITS_FOR_CORE = CORE_HAS_MCP_APP ? false : 'waits for McpApp in shared/a2ui (the core of this round)';
 
 const VIEW = '<!doctype html><html><body><div id="app"></div><script>/* the app */</script></body></html>';
 
@@ -89,7 +82,7 @@ test('the View is read once with a time-out, from the result\'s own _meta.ui whe
     assert.ok(c.client.reads[0].options.timeout >= 1000);
 });
 
-test('a View becomes one McpApp surface with input, result and the validated network', { skip: WAITS_FOR_CORE }, async () => {
+test('a View becomes one McpApp surface with input, result and the validated network', async () => {
     const c = call();
     const shown = await host.mcpAppFromCall(c);
     assert.ok(shown, 'shown');

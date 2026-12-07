@@ -14,17 +14,9 @@ const { sanitizeVisualCss } = require('./visualCss.mts');
 const visual = require('./a2uiVisual.mts');
 const imageRefs = require('../media/imageAssetRefs.mts');
 const { createA2uiTurn } = require('./a2uiTool.mts');
-const { validateA2uiMessages } = require('../../shared/a2ui/index.mjs');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const clean = (html, extra = {}) => sanitizeVisualHtml(html, { budgetBytes: 200000, resolveImage: null, ...extra });
-
-/** Whether the shared core accepts an HtmlFrame yet (it arrives with the core of this round). */
-const CORE_HAS_HTML = validateA2uiMessages([
-    { version: '1.0', createSurface: { surfaceId: 'probe', catalogId: 'https://beeflow.nl/a2ui/catalogs/beeflow/v1' } },
-    { version: '1.0', updateComponents: { surfaceId: 'probe', components: [{ id: 'root', component: 'HtmlFrame', title: 't', html: '<p>x</p>' }] } },
-], { allowHtml: true }).ok;
-const WAITS_FOR_CORE = CORE_HAS_HTML ? false : 'waits for HtmlFrame in shared/a2ui (the core of this round)';
 
 describe('the HTML sanitizer drops everything that runs or reaches another host', () => {
     const cases = [
@@ -148,7 +140,8 @@ describe('when show_visual is offered', () => {
 
     test('an agent turn: show_ui when surfaces are drawn, show_visual on top only where rich visuals are offered', async () => {
         const on = async () => true;
-        const names = (tools) => tools.map((t) => t.function.name);
+        // the widget tools (show_forecast, show_table, ...) come along with show_ui; only the two surface tools matter here
+        const names = (tools) => tools.map((t) => t.function.name).filter((n) => n === 'show_ui' || n === 'show_visual');
         let tools = [];
         assert.deepStrictEqual(await visual.offerSurfaceTools(tools, { a2uiUi: true, tier: 'thinking', orgId: 'o', orgAllows: on }), { _a2uiOffered: true, _richVisualsOffered: true });
         assert.deepStrictEqual(names(tools), ['show_ui', 'show_visual']);
@@ -171,7 +164,7 @@ describe('executeShowVisual', () => {
         assert.ok((await visual.executeShowVisual('show_visual', { title: 't', html: '<script>x</script>' }, { a2ui: on, resolveImage: null })).error);
     });
 
-    test('a visual becomes one HtmlFrame surface, cleaned, and the model reads what was removed', { skip: WAITS_FOR_CORE }, async () => {
+    test('a visual becomes one HtmlFrame surface, cleaned, and the model reads what was removed', async () => {
         const turn = Object.assign(createA2uiTurn(true, () => []), { richVisuals: true });
         const out = await visual.executeShowVisual('show_visual', { title: 'Sales', html: '<h2>Q3</h2><script>x()</script>' }, { a2ui: turn, resolveImage: null });
         assert.strictEqual(out._action, 'a2ui', JSON.stringify(out));

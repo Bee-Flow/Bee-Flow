@@ -21,7 +21,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
-import * as a2ui from '../../shared/a2ui/index.mjs';
+import { A2UI_LIMITS, BEEFLOW_CATALOG_ID, applyA2uiMessages, validateA2uiMessages } from '../../shared/a2ui/index.mjs';
 import type { A2uiMessage, A2uiState } from '../../shared/a2ui/index.mjs';
 import type { A2uiShown, A2uiTurn } from './a2uiTool.mts';
 import { sanitizeVisualHtml, type ResolveVisualImage } from './visualHtml.mts';
@@ -36,14 +36,10 @@ export interface VisualTurn extends A2uiTurn {
     richVisuals?: boolean;
 }
 
-/** The core's limits and catalogue id, read by name so this module also loads before the core knows them. */
-const coreExports = a2ui as unknown as Record<string, unknown>;
-const LIMITS = coreExports.A2UI_LIMITS as Record<string, number | undefined>;
-/** UTF-8 bytes an HtmlFrame's html may take (A2UI_LIMITS.htmlBytes). */
-export const HTML_FRAME_BYTES = (): number => LIMITS.htmlBytes ?? 200_000;
-/** UTF-8 bytes of an McpApp's html, toolInput and toolResult together (A2UI_LIMITS.mcpAppBytes). */
-export const MCP_APP_BYTES = (): number => LIMITS.mcpAppBytes ?? 1_000_000;
-const CATALOG_ID = (): string => (typeof coreExports.BEEFLOW_CATALOG_ID === 'string' ? coreExports.BEEFLOW_CATALOG_ID : 'https://beeflow.nl/a2ui/catalogs/beeflow/v1');
+/** UTF-8 bytes an HtmlFrame's html may take. */
+export const HTML_FRAME_BYTES = (): number => A2UI_LIMITS.htmlBytes;
+/** UTF-8 bytes of an McpApp's html, toolInput and toolResult together. */
+export const MCP_APP_BYTES = (): number => A2UI_LIMITS.mcpAppBytes;
 
 const TITLE_CHARS = 120;
 /** What one inlined picture may weigh; the html cap holds the total. */
@@ -149,13 +145,12 @@ export function showHtmlSurface(component: Record<string, unknown>, turn: A2uiTu
     const state = turn.getState();
     const surfaceId = freshSurfaceId(prefix, state);
     const raw = [
-        { version: '1.0', createSurface: { surfaceId, catalogId: CATALOG_ID() } },
+        { version: '1.0', createSurface: { surfaceId, catalogId: BEEFLOW_CATALOG_ID } },
         { version: '1.0', updateComponents: { surfaceId, components: [{ id: 'root', ...component }] } },
     ];
-    const options = { state, allowHtml: true } as Parameters<typeof a2ui.validateA2uiMessages>[1];
-    const checked = a2ui.validateA2uiMessages(raw, options);
+    const checked = validateA2uiMessages(raw, { state, allowHtml: true });
     if (!checked.ok) return { errors: checked.errors };
-    turn.setState(a2ui.applyA2uiMessages(state, checked.messages));
+    turn.setState(applyA2uiMessages(state, checked.messages));
     return { shown: { messages: checked.messages as A2uiMessage[], surfaceIds: [surfaceId] } };
 }
 
