@@ -64,18 +64,30 @@ test('a change to the person\'s own file keeps their file: a short pointer to th
     assert.match(DEFAULT_SYSTEM_PROMPT, /Change it in the file itself with `office_inspect` and `office_edit`; their descriptions say how, formatting and pictures included/);
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /Never rebuild it with create_word_document/, 'the how lives in the tool descriptions, built per format');
     assert.match(DEFAULT_SYSTEM_PROMPT, /The create_\* tools are for NEW files and for files Bee Flow built; a completely new look is a new file, made only on request/);
-    assert.match(DEFAULT_SYSTEM_PROMPT, /its `document_download` loses the workbook's formatting, so only when they ask for that copy/);
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /rebuild the WHOLE workbook \(every sheet, every row\)/, 'an uploaded workbook is never rebuilt');
 });
 
-test('an uploaded workbook opens in the file panel; the analysis copy never opens by itself and is only for analysis', () => {
+test('an uploaded workbook opens in the file panel, a chart in it is add_chart; the analysis copy opens beside the chat once it is built in', () => {
     const at = DEFAULT_SYSTEM_PROMPT.indexOf('An UPLOADED workbook');
     assert.ok(at > 0, 'the sentence is there');
     const sentence = DEFAULT_SYSTEM_PROMPT.slice(at, DEFAULT_SYSTEM_PROMPT.indexOf('A NEW tab', at));
     assert.match(sentence, /opens in the file panel and is changed with office_edit/);
-    assert.match(sentence, /it never opens by itself/);
+    assert.match(sentence, /a chart in it is office_edit add_chart/);
+    assert.match(sentence, /once you add a tab or charts to it, it opens beside the chat by itself/);
+    assert.doesNotMatch(sentence, /never opens by itself|only when they ask for that copy/, 'the copy is shown once it holds a result');
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /side panel/i, 'the stable prompt does not say an upload is imported into a side panel');
     assert.ok(sentence.length < 450, `the sentence is ${sentence.length} characters`);
+});
+
+test('two uploaded files for one dashboard: read both and build one new workbook; never "cannot be validated" when the data is there', () => {
+    const at = DEFAULT_SYSTEM_PROMPT.indexOf('Two or more uploaded files');
+    assert.ok(at > 0, 'the line is there');
+    const line = DEFAULT_SYSTEM_PROMPT.slice(at, DEFAULT_SYSTEM_PROMPT.indexOf('\n', at));
+    assert.match(line, /read both/);
+    assert.match(line, /ONE new workbook with create_spreadsheet/);
+    assert.match(line, /combined data/);
+    assert.match(line, /charts/);
+    assert.match(line, /never answer that it cannot be done or validated when the data is there/i);
 });
 
 test('the prompt itself sets no form of address: the reply rule follows the person\'s "u" (core/llm/promptStyle.js)', () => {
@@ -120,15 +132,27 @@ test('the model never offers to check a knowledge base: a direct chat has no kb_
     assert.match(DEFAULT_SYSTEM_PROMPT, /search the web yourself instead of offering to/);
 });
 
-test('a built workbook is changed with office_edit, a new sheet included; only a new chart is a same-title rebuild', () => {
+test('one route for charts and dashboards in every text the model reads: a chart in a workbook is office_edit add_chart, a dashboard of files a new workbook', () => {
     const { SPREADSHEET_TOOLS } = require('../../../integrations/spreadsheetTools');
+    const { madeDocumentsNote } = require('../../../core/documents/madeDocumentsPrompt.mts');
+    const { familyLines } = require('../../../core/integrations/toolHintFamilies');
+    const { EXCEL_ROUTE_RULE } = require('../../../integrations/officeWorkbookRoute.mts');
+    const { importNote } = require('../../../routes/ai/directChat/spreadsheetImportIntake');
     const description = SPREADSHEET_TOOLS[0].function.description;
-    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /adds a sheet or a chart to a workbook you built rebuilds/);
-    assert.doesNotMatch(description, /A workbook this chat built, or one the person attached, is changed with office_edit, never rebuilt/);
-    for (const text of [DEFAULT_SYSTEM_PROMPT, description]) {
-        assert.match(text, /only a new chart, which office_edit cannot make/);
+    const builtLine = madeDocumentsNote([{ id: 'w1', name: 'Q3 sales', kind: 'spreadsheet', tool: 'create_spreadsheet' }]);
+    const [hint] = familyLines([{ function: { name: 'create_spreadsheet' } }]);
+    const copyNote = importNote({ documentId: 'c1', name: 'Omzet', tabs: [{ name: 'Data' }], truncated: [], skippedSheets: [], unsupportedFunctions: [] }, 'Omzet.xlsx', false);
+    const texts = { prompt: DEFAULT_SYSTEM_PROMPT, description, builtLine, hint, rule: EXCEL_ROUTE_RULE, copyNote };
+    for (const [where, text] of Object.entries(texts)) {
+        assert.match(text, /add_chart/, `${where}: a chart in a workbook is office_edit add_chart`);
+        assert.doesNotMatch(text, /only a new chart|office_edit cannot make|which office_edit cannot/, `${where}: no rebuild under the same name for a chart`);
+        assert.doesNotMatch(text, /analysis copy in Documents|not shown in the chat|never opens by itself/, `${where}: the analysis copy is shown once it is built in`);
+    }
+    for (const [where, text] of Object.entries({ prompt: DEFAULT_SYSTEM_PROMPT, description, hint, rule: EXCEL_ROUTE_RULE })) {
+        assert.match(text, /create_spreadsheet|this call/, `${where}: a dashboard over several files is a new workbook`);
     }
     assert.match(description, /A workbook the person attached is changed with office_edit, never rebuilt/);
+    assert.match(copyNote, /opens beside the chat/);
 });
 
 test('a picture in a designed document is an asset ref, never data: bytes, as the document tools say', () => {

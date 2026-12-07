@@ -6,8 +6,10 @@
  *                                        kind (most of that file's facts: amounts, names, dates, codes) is refused:
  *                                        the person's file is changed with office_edit, with saveAs for a separate
  *                                        copy. Their upload always stays as version 1, so "keep my original" asks for
- *                                        no new document; the builders take no flag around this. The upload's facts
- *                                        are read once per turn (cached).
+ *                                        no new document; the builders take no flag around this. A NEW workbook made
+ *                                        from uploaded workbooks is built: a dashboard or an analysis (charts, or
+ *                                        sheets the upload lacks), or one that combines it with another file of the
+ *                                        chat. The files' facts are read once per turn (cached).
  *   createDocumentGuard(args, ctx, …)    create_document `basedOn` an uploaded Word/PowerPoint file of the same kind
  *                                        is refused the same way (a PDF can only be rebuilt, so it is exempt); a
  *                                        second document from the same source in one conversation is refused,
@@ -28,6 +30,7 @@ import { steered, type SteerKind } from '../core/tools/toolOutcome.mts';
 import { latestVersionOf, lineOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { filesOfTurn, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import { MIN_FACTS, MIN_SHARE } from './documentSourceGuess.mts';
+import { addsToWorkbook, sheetNamesOf } from './newWorkbookBuild.mts';
 import { formatFamily, type OfficeFormat } from './officeFileToolDefs.mts';
 import { replaceTurnFile } from './officeTurnVersion.mts';
 
@@ -69,19 +72,26 @@ function uploadsOfKind(ctx: BuilderCtx & { userId: string }, family: OfficeForma
     return out;
 }
 
-/** Facts of a kept upload, per turn (the turn's own objects are the key). */
-const factsCache = new WeakMap<object, Map<string, Set<string>>>();
+/** What the guard reads of a file of the chat: its facts, and the sheet names its text gives (a workbook). */
+interface FileFacts { keys: Set<string>; sheets: string[] }
 
-async function factsOf(entry: { file: ResolvedOfficeFile; chat: ChatFile }, ctx: BuilderCtx, deps: GuardDeps): Promise<Set<string>> {
+/** Facts of the chat's files, per turn (the turn's own objects are the key). */
+const factsCache = new WeakMap<object, Map<string, FileFacts>>();
+
+const factKeys = (text: string): Set<string> => new Set(scanFacts(text).map((f) => f.key));
+
+async function factsOf(chat: ChatFile, ctx: BuilderCtx, deps: GuardDeps): Promise<FileFacts> {
     const owner = (ctx.officeFiles ?? ctx.chatFiles ?? null) as object | null;
-    const table = owner ? factsCache.get(owner) ?? new Map<string, Set<string>>() : new Map<string, Set<string>>();
+    const table = owner ? factsCache.get(owner) ?? new Map<string, FileFacts>() : new Map<string, FileFacts>();
     if (owner) factsCache.set(owner, table);
-    const known = table.get(entry.file.storageKey);
+    const id = chat.extractionKey ?? chat.storageKey ?? `name:${chat.name}`;
+    const known = table.get(id);
     if (known) return known;
-    const full = entry.chat.extractionKey ? await deps.loadText(entry.chat.extractionKey).catch(() => null) : null;
-    const keys = new Set(scanFacts(full || entry.chat.text || '').map((f) => f.key));
-    table.set(entry.file.storageKey, keys);
-    return keys;
+    const full = chat.extractionKey ? await deps.loadText(chat.extractionKey).catch(() => null) : null;
+    const text = full || chat.text || '';
+    const facts = { keys: factKeys(text), sheets: sheetNamesOf(text) };
+    table.set(id, facts);
+    return facts;
 }
 
 /** Every text in a builder call's arguments, one per line. */
@@ -95,26 +105,65 @@ export function contentText(value: unknown, out: string[] = []): string {
 
 const refusal = (name: string): string => `This is the person's own file "${name}": change it with office_edit (formatting included), so they keep their file. Its upload always stays as version 1; for a separate copy add saveAs.`;
 
-/** The uploaded file whose facts the content holds, or null. */
-async function matchingUpload(text: string, ctx: BuilderCtx & { userId: string }, family: OfficeFormat, deps: GuardDeps): Promise<ResolvedOfficeFile | null> {
-    const held = new Set(scanFacts(text).map((f) => f.key));
+/** The same for a workbook, with the one route for a chart in it and the one for a new workbook made from it. */
+const workbookRefusal = (name: string): string => `This is the person's own file "${name}": change it with office_edit (formatting included), so they keep their file; a chart in it is office_edit add_chart. `
+    + 'Its upload always stays as version 1; for a separate copy add saveAs. A NEW workbook (create_spreadsheet) is only for a dashboard or an analysis of it, or one that combines it with another attached file.';
+
+/** The uploaded file whose facts the content holds, with what was read of it, or null. */
+async function matchingUpload(held: Set<string>, ctx: BuilderCtx & { userId: string }, family: OfficeFormat, deps: GuardDeps): Promise<{ file: ResolvedOfficeFile; facts: FileFacts } | null> {
     if (!held.size) return null;
-    let best: { file: ResolvedOfficeFile; share: number } | null = null;
+    let best: { file: ResolvedOfficeFile; facts: FileFacts; share: number } | null = null;
     for (const entry of uploadsOfKind(ctx, family)) {
-        const keys = await factsOf(entry, ctx, deps);
-        if (keys.size < MIN_FACTS) continue;
-        const share = [...keys].filter((k) => held.has(k)).length / keys.size;
-        if (share >= MIN_SHARE && (!best || share > best.share)) best = { file: entry.file, share };
+        const facts = await factsOf(entry.chat, ctx, deps);
+        if (facts.keys.size < MIN_FACTS) continue;
+        const share = [...facts.keys].filter((k) => held.has(k)).length / facts.keys.size;
+        if (share >= MIN_SHARE && (!best || share > best.share)) best = { file: entry.file, facts, share };
     }
-    return best?.file ?? null;
+    return best;
 }
 
-/** create_word_document / create_spreadsheet / create_presentation: refused when the content is an upload of that kind, whatever the call says. */
+/** Other files of the chat read for a combination, newest first, at most. */
+const OTHER_FILES_READ = 6;
+
+/**
+ * Whether the content also holds another file of the chat: at least MIN_FACTS facts of it that the matched upload
+ * does not have (two months of statements share their column names and payees, not their amounts and dates).
+ */
+async function combinesAnotherFile(found: { file: ResolvedOfficeFile; facts: FileFacts }, held: Set<string>, ctx: BuilderCtx & { userId: string }, deps: GuardDeps): Promise<boolean> {
+    const line = lineOf(found.file).toLowerCase();
+    const seen = new Set<string>([line]);
+    const others: ChatFile[] = [];
+    for (const c of [...filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId)].reverse()) {
+        const fileLine = lineOf(c).toLowerCase();
+        if (c.kind === 'image' || !(c.text || c.extractionKey) || seen.has(fileLine)) continue;
+        seen.add(fileLine);
+        others.push(c);
+        if (others.length >= OTHER_FILES_READ) break;
+    }
+    for (const other of others) {
+        let distinct = 0;
+        for (const k of (await factsOf(other, ctx, deps)).keys) {
+            if (held.has(k) && !found.facts.keys.has(k) && ++distinct >= MIN_FACTS) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * create_word_document / create_spreadsheet / create_presentation: refused when the content is an upload of that kind,
+ * whatever the call says. A NEW workbook made from uploaded workbooks is built: a dashboard or an analysis (charts, or
+ * sheets the upload lacks: ./newWorkbookBuild.mts), or one that combines the upload with another file of the chat.
+ */
 export async function builderGuard(toolName: string, args: Record<string, unknown>, ctx: BuilderCtx, deps: GuardDeps = defaultDeps()): Promise<{ error: string } | null> {
     const family = FAMILY_OF_TOOL[toolName];
     if (!family || !ctx.userId) return null;
-    const found = await matchingUpload(contentText(args), { ...ctx, userId: ctx.userId }, family, deps).catch(() => null);
-    return found ? { error: refusal(found.name) } : null;
+    const own = { ...ctx, userId: ctx.userId };
+    const held = factKeys(contentText(args));
+    const found = await matchingUpload(held, own, family, deps).catch(() => null);
+    if (!found) return null;
+    if (family !== 'xlsx') return { error: refusal(found.file.name) };
+    const newWorkbook = addsToWorkbook(args, found.facts.sheets) || await combinesAnotherFile(found, held, own, deps).catch(() => false);
+    return newWorkbook ? null : { error: workbookRefusal(found.file.name) };
 }
 
 /** The document already made in this conversation from a source, if any. */

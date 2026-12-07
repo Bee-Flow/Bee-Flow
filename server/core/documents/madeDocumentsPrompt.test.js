@@ -31,10 +31,11 @@ test('a file the chat built is changed with office_edit on its name, never rebui
     assert.doesNotMatch(text, /change it with document_write \{/, 'the workbook is not steered to document_write');
 });
 
-test('a built workbook gets a new chart from create_spreadsheet under the same name: office_edit cannot make charts', () => {
+test('a chart in a built workbook is office_edit add_chart, never a rebuild under the same name', () => {
     const text = madeDocumentsNote([{ id: 'w1', name: 'Q3 sales', kind: 'spreadsheet', tool: 'create_spreadsheet' }, { id: 'p1', name: 'Plan', kind: 'page', tool: 'create_word_document' }]);
     const workbook = text.split('\n').find((l) => l.includes('"Q3 sales"')) || '';
-    assert.match(workbook, /only a new chart, which office_edit cannot make, is create_spreadsheet again under the same name/);
+    assert.match(workbook, /a chart in it is office_edit operation add_chart/);
+    assert.doesNotMatch(workbook, /create_spreadsheet again|under the same name/);
     const word = text.split('\n').find((l) => l.includes('"Plan"')) || '';
     assert.doesNotMatch(word, /chart/, 'only the workbook line');
 });

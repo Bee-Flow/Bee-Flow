@@ -8,10 +8,12 @@
  * One route per file (opensInFilePanel):
  *   - a workbook whose original was kept and that the file panel shows (xlsx,
  *     xlsm) opens as ITSELF beside the chat, from its chip or when a version
- *     arrives, and is changed with office_edit (versions, restore). The import
- *     is only an analysis copy for calculations, pivots, charts and
- *     dashboards: nothing opens it, the chip does not link it, and the model
- *     is told never to change the person's data there. The upload's sidecar
+ *     arrives, and is changed with office_edit (versions, restore; a chart in
+ *     it with add_chart). The import is only an analysis copy for
+ *     calculations, pivots and dashboards: the upload neither opens nor links
+ *     it, and the model is told never to change the person's data there. Once
+ *     the AI adds a tab or charts to it, the chat opens it beside the chat
+ *     (usecases/ai/directChat/analysisCopyBeside.mts). The upload's sidecar
  *     names it (`analysisCopy`), so later turns may still use it;
  *   - any other spreadsheet (csv, xls, ods, or a workbook whose original could
  *     not be kept) has no file to change: the imported document is the file
@@ -47,11 +49,11 @@ function openedNote(result) {
  * @param {string} fileName
  */
 function analysisCopyNote(result, fileName) {
-    return `[An analysis copy of "${fileName}" is kept as document ${result.documentId} (tabs: ${result.tabs.map((t) => t.name).join(', ')}); it is not shown in the chat. `
-        + 'Use it only for calculations, pivot tables, charts or a dashboard the person asks for: document_read({ documentId, mode: "outline" }), '
+    return `[An analysis copy of "${fileName}" is kept as document ${result.documentId} (tabs: ${result.tabs.map((t) => t.name).join(', ')}); it opens beside the chat once you add a tab or charts to it. `
+        + 'Use it only for calculations, pivot tables or a dashboard the person asks for: document_read({ documentId, mode: "outline" }), '
         + 'and document_write on a NEW tab ({ documentId, tab, createTab: true, cells, charts }). '
         + `Never change the person's data in this copy: when they ask to change their file (values, formulas, formatting, rows, columns, sheets), use office_edit on "${fileName}"; `
-        + 'that makes a new version they see beside the chat and can restore.]';
+        + 'that makes a new version they see beside the chat and can restore; a chart in their file is office_edit add_chart.]';
 }
 
 /**
@@ -127,7 +129,7 @@ async function importUploadedSpreadsheet({ req, send, userId, buffer, att, docum
         const note = `\n${importNote(result, att.name, beside)}`;
         // The analysis copy is the chat's own working copy of the person's workbook: kept out of the Documents list.
         if (!beside) {
-            const markCopy = deps.markCopy || ((id, owner) => require('../../../stores/documentStore').libraryFiles.markCopy(id, owner, 'conversation', { hidden: true }));
+            const markCopy = deps.markCopy || ((id, owner) => require('../../../stores/documentStore').libraryFiles.markCopy(id, owner, require('../../../stores/document/libraryFileList.mts').CHAT_COPY, { hidden: true }));
             // The import itself succeeded: a copy that could not be hidden stays usable, and the model still hears of it.
             await markCopy(result.documentId, userId).catch((/** @type {unknown} */ e) => {
                 log.warn(`[DirectChat] The analysis copy ${result.documentId} could not be kept out of the Documents list: ${/** @type {Error} */ (e).message}`);

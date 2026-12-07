@@ -38,7 +38,7 @@ function resetStubs() {
 }
 
 // Whether the document tools answer (off: every other test's tools are not document tools).
-const documentTools = { on: false };
+const documentTools = { on: false, hiddenCopies: new Set() };
 // The other tool kinds and collaborators the golden cases steer (off: null / false).
 const kinds = { builder: null, db: null, plan: null, integration: null, usageThrows: false, egressThrows: false, calls: [], marked: [], egress: [] };
 
@@ -112,6 +112,8 @@ const restore = installResolveStub({
             return Promise.resolve();
         },
     },
+    // Which documents are a chat's hidden analysis copy (./analysisCopyBeside.mts asks after a sheet write).
+    '../../../stores/documentStore': { libraryFiles: { isHiddenChatCopy: async (id) => documentTools.hiddenCopies.has(id) } },
     // core/privacy/orgShield's own config store (the tool block-list gate
     // loads orgShield for classifyToolClass / isBlockedForTool).
     '../../stores/configStore': { getConfig: async () => null, setConfig: async () => true, getAllConfig: async () => ({}) },
@@ -721,6 +723,28 @@ test('a sheet write hands its undo step to the open sheet with the reload, and n
     } finally {
         documentTools.on = false;
         documentTools.result = null;
+    }
+});
+
+test('a dashboard written into the hidden analysis copy of an upload opens it beside the chat; the model reads that it is open', async () => {
+    documentTools.on = true;
+    documentTools.hiddenCopies = new Set(['copy-1']);
+    const message = 'Saved 6 cell(s) and 2 chart(s) (0 updated, 0 removed) in the new tab "Dashboard" of "Omzet-Q1".';
+    try {
+        documentTools.result = { documentId: 'copy-1', name: 'Omzet-Q1', saved: 6, createdTab: true, charts: 2, message };
+        const { ctx, events } = mkCtx();
+        const out = await executeDirectChatToolCall(mkToolCall('document_write', { documentId: 'copy-1', tab: 'Dashboard', createTab: true }), ctx);
+        assert.deepStrictEqual(events.filter(([t]) => t === 'document_open'), [['document_open', { documentId: 'copy-1', name: 'Omzet-Q1', docType: 'spreadsheet' }]]);
+        assert.match(JSON.parse(out.content).message, /now opens beside the chat/);
+        documentTools.result = { documentId: 'own-1', name: 'Budget', saved: 6, createdTab: true, charts: 2, message };
+        const other = mkCtx();
+        const plain = await executeDirectChatToolCall(mkToolCall('document_write', { documentId: 'own-1' }), other.ctx);
+        assert.strictEqual(other.events.filter(([t]) => t === 'document_open').length, 0, 'a document that is no hidden copy opens nothing');
+        assert.doesNotMatch(JSON.parse(plain.content).message, /beside the chat|next to the user/);
+    } finally {
+        documentTools.on = false;
+        documentTools.result = null;
+        documentTools.hiddenCopies = new Set();
     }
 });
 

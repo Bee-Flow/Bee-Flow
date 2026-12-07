@@ -22,6 +22,9 @@ const documentCrypto = (): { openRow(row: Row): Promise<Row> } => nodeRequire('.
 
 export interface ListedRow { id: string; docType: string; name: string; [key: string]: unknown }
 
+/** `copy_of` of a chat's own working copy of an upload (an analysis copy). */
+export const CHAT_COPY = 'conversation';
+
 /** A sealed title opened, or null when this request cannot open it. */
 async function openTitle(row: Row): Promise<string | null> {
     try {
@@ -193,6 +196,15 @@ export function makeFileList(deps: LibraryFileDeps) {
     }
 
     /**
+     * Whether the owner's document is a chat's own working copy kept out of the list: the analysis copy of a workbook
+     * they uploaded (routes/ai/directChat/spreadsheetImportIntake.js marks it `copy_of = 'conversation'`, hidden).
+     */
+    async function isHiddenChatCopy(documentId: string, ownerId: string): Promise<boolean> {
+        const rows = await deps.rawGetAll('SELECT id FROM studio_documents WHERE id = $1 AND user_id = $2 AND copy_of = $3 AND hidden_from_list = true', [documentId, ownerId, CHAT_COPY]);
+        return rows.length > 0;
+    }
+
+    /**
      * A new, empty file made with its chat ("New" → Word, Excel, PowerPoint): in the list at once, as the chat says it
      * is, with `copy_of = 'blank:<conversation>'` naming the chat it was made with until its first change or a new name
      * (libraryFileWrites finishWrite clears it). While it holds that mark, leaving the chat without a word removes it.
@@ -228,6 +240,6 @@ export function makeFileList(deps: LibraryFileDeps) {
 
     return {
         decorateList, sealedTitleMatches, sealedNamePage: (list: NamePageQuery) => sealedNamePage(deps, list),
-        markCopy, holdBlank, keepBlank, untouchedBlanks, archiveBlank,
+        markCopy, isHiddenChatCopy, holdBlank, keepBlank, untouchedBlanks, archiveBlank,
     };
 }
