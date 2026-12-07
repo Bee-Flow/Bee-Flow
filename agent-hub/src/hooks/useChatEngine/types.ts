@@ -93,6 +93,9 @@ export interface ChatMessage extends CardFields {
     stopped?: boolean;
     /** The answer stopped at the model's output length limit (server: `lengthLimited`, SSE `length_limit`). */
     lengthLimited?: boolean;
+    /** The turn did its work and then lost its answer: its text is a calm line about the steps (server: stored row
+     *  `interrupted`, SSE `done` with `interrupted`). */
+    interrupted?: boolean;
     /** A user message sent with the composer's Image switch on: a regenerate or an edit of it asks for an image again. */
     createImage?: boolean;
     isError?: boolean;
@@ -356,6 +359,8 @@ export interface SseEventData {
 
     // ── session and model ──────────────────────────────────────────────
     conversationId?: string | null;
+    /** `done` of a turn that did its work and then lost its answer (server: interruptedTurn.endWithCalmLine). */
+    interrupted?: boolean;
     /** `turn_busy`: the colleague whose turn holds a shared project thread (null outside the reader's organisation). */
     holderName?: string | null;
     modelId?: string;

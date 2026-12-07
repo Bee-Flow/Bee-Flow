@@ -138,6 +138,9 @@ export const contentHandlers: SseHandlerMap = {
         setMessages(prev => prev.map(m => {
             if (m.id === activeIdRef.current) {
                 const update = { ...m, isStreaming: false, toolCall: null, toolHistory: withoutPreparing(m.toolHistory) };
+                // The work was done and the answer then lost (server: interruptedTurn.endWithCalmLine): marked as the
+                // stored row is, so the steps stay above the calm line now as after a reload.
+                if (data.interrupted === true) update.interrupted = true;
                 if (m.thinkingSteps?.some(s => s.status === 'running')) {
                     update.thinkingSteps = m.thinkingSteps.map(s =>
                         s.status === 'running' ? { ...s, status: 'done' } : s

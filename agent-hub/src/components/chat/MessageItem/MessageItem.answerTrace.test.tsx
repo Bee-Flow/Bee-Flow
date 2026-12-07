@@ -47,6 +47,12 @@ describe('where an answer shows its steps', () => {
         expect(screen.queryByTestId('answer-trace-actions')).toBeNull();
     });
 
+    it('a turn whose answer stopped after its work keeps them above the calm line that points at them', () => {
+        render(<MessageItem idx={0} msg={answer({ content: 'The steps above were done; then the answer stopped.', interrupted: true })} />);
+        expect(above()).toBeInTheDocument();
+        expect(screen.queryByTestId('answer-trace-actions')).toBeNull();
+    });
+
     it('a failed turn keeps them above, beside the error', () => {
         render(<MessageItem idx={0} msg={answer({ isError: true, content: 'Something went wrong' })} />);
         expect(above()).toBeInTheDocument();

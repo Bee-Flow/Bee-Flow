@@ -9,11 +9,12 @@ describe('where a message puts its steps', () => {
         expect(stepsInTraceOf(answer(), false)).toBe(true);
     });
 
-    it('above while written, after an error, a stop, the length limit, in simple mode and without text', () => {
+    it('above while written, after an error, a stop, the length limit, an interrupted turn, in simple mode and without text', () => {
         expect(stepsInTraceOf(answer({ isStreaming: true }), false)).toBe(false);
         expect(stepsInTraceOf(answer({ isError: true }), false)).toBe(false);
         expect(stepsInTraceOf(answer({ stopped: true }), false)).toBe(false);
         expect(stepsInTraceOf(answer({ lengthLimited: true }), false)).toBe(false);
+        expect(stepsInTraceOf(answer({ interrupted: true }), false)).toBe(false);
         expect(stepsInTraceOf(answer(), true)).toBe(false);
         expect(stepsInTraceOf(answer({ content: '' }), false)).toBe(false);
     });

@@ -23,13 +23,14 @@ export function hasPrivacyInfoOf(msg: ChatMessage): boolean {
 /**
  * Whether this answer's steps are shown inside "How I got this answer" rather than above it (stepsPlacement.ts). The
  * panel's own gate is text and no simple mode. One rule for both places, so the steps are never shown twice nor
- * dropped: above while the answer is written, then in the panel.
+ * dropped: above while the answer is written, then in the panel. A turn that lost its answer after its work
+ * (`interrupted`) is cut off: its calm line points at the steps above it.
  */
 export function stepsInTraceOf(msg: ChatMessage, simpleMode: boolean): boolean {
     return stepsInTrace({
         streaming: !!msg.isStreaming,
         failed: !!msg.isError,
-        cutOff: !!(msg.stopped || msg.lengthLimited),
+        cutOff: !!(msg.stopped || msg.lengthLimited || msg.interrupted),
         traceShown: !simpleMode && !!msg.content,
     });
 }
