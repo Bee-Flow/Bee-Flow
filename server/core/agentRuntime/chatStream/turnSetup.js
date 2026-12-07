@@ -12,12 +12,13 @@
 const { getAIConfig, getProviderForModel } = require('../../aiAgent');
 const agentStore = require('../../../stores/agentStore');
 const testChatMod = require('../testChat');
-const { resolveAgentModel } = require('../modelResolver');
+const { resolveAgentModelWithTier } = require('../modelResolver');
 const { assembleToolStack } = require('../toolStackAssembly');
 const { setupSharedThreadTurnLock } = require('../sharedThread');
 const { agentTurnConversation, conversationNotFound } = require('../../conversation/agentTurnConversation.mts');
 const { resolveTurnProvider } = require('./turnProvider.mts');
 const log = require('../../../telemetry/log');
+const { autoTierSource } = require('../../llm/tierStickiness.mts');
 const { bestEffort } = require('../../../utils/bestEffort');
 
 /**
@@ -54,7 +55,14 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
     // Get the model to use - supports tier-based selection (tier:auto, tier:fast, etc.)
     // If client provided a modelTier override (e.g. retry with different model), use it
     const effectiveAgentModel = messageMetadata?.modelTier ? `tier:${messageMetadata.modelTier}` : agent.model;
-    const modelToUse = await resolveAgentModel(effectiveAgentModel, userMessage, { ...globalConfig, organizationId: agent.organization_id, userOrgId: messageMetadata?.userOrgId }, { userId, session: userAuth?.session });
+    // `auto` in a conversation keeps the tier of its previous turn while the
+    // prompt cache is warm (core/llm/tierStickiness.mts); unattended runs that
+    // continue a conversation (mail triggers, Cowork follow-ups) included.
+    const stickyConversationId = messageMetadata.ephemeral === true ? null : (messageMetadata.conversationId || null);
+    const { modelId: modelToUse, tierKey } = await resolveAgentModelWithTier(effectiveAgentModel, userMessage, { ...globalConfig, organizationId: agent.organization_id, userOrgId: messageMetadata?.userOrgId }, { userId, session: userAuth?.session, conversationId: stickyConversationId });
+    // Set here, never taken from the request: the usage rows of this turn
+    // record the tier, and the next `auto` turn starts from it.
+    messageMetadata.turnTier = { tierKey, source: autoTierSource(effectiveAgentModel) };
 
     // Get the correct provider config for this model; none: the member reads why, as in a plain chat.
     const config = await resolveTurnProvider(modelToUse, { getProviderForModel });

@@ -10,6 +10,7 @@
  */
 const { usageLogFields } = require('../../providers/usageNormalizer');
 const testChatMod = require('../testChat');
+const { usageTierFields } = require('../../llm/tierStickiness.mts');
 const { sanitizeMessages } = require('../../../utils/messageUtils');
 const { retryStreamCall } = require('../streamRetry');
 const log = require('../../../telemetry/log');
@@ -229,6 +230,8 @@ async function logRawUsage({ agent, agentId, userId, modelToUse, messageMetadata
             duration_ms: Date.now() - _streamCallStart,
             organization_id: agent.organization_id || null,
             conversation_id: conversation?.id || null,
+            // The tier of this turn (set in ./turnSetup): the next `auto` turn starts from it.
+            ...usageTierFields(messageMetadata.turnTier),
         });
     } catch (e) { bestEffort('core/agentRuntime/chatStream/rawSseParts:logRawUsage', e); /* ignore usage errors */ }
 }

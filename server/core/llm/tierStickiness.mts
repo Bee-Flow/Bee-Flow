@@ -160,6 +160,22 @@ export function decideTier(input: StickyInput): StickyDecision {
     return take(classified, up ? 'escalate' : 'switch');
 }
 
+/** How a turn's tier was chosen, from the model setting it resolved: `tier:auto` and a non-tier model go through `auto`. */
+export function autoTierSource(agentModel: string | null | undefined): 'auto' | 'explicit' {
+    return !agentModel || !agentModel.startsWith('tier:') || agentModel === 'tier:auto' ? 'auto' : 'explicit';
+}
+
+export interface TurnTier {
+    /** The tier key, or null when no tier produced the model. */
+    tierKey: string | null;
+    source: 'auto' | 'explicit';
+}
+
+/** The usage-row fields of a turn's tier (stores/usage: model_tier, tier_source); nothing without a tier. */
+export function usageTierFields(turnTier: TurnTier | null | undefined): { model_tier?: string, tier_source?: 'auto' | 'explicit' } {
+    return turnTier && turnTier.tierKey ? { model_tier: turnTier.tierKey, tier_source: turnTier.source } : {};
+}
+
 // ── The conversation's earlier turn, and the decision with real lookups ──────
 
 export interface StickyDeps {
