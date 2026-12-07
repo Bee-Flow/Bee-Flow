@@ -2,9 +2,10 @@
 'use strict';
 
 // ─────────────────────────────────────────────────────────────────
-// Integration catalog the LLM can pick from. Mirrors the catalog in
-// agent-hub/src/components/admin/AgentDesigner/integrations.jsx so the
-// model picks ids the front-end and runtime actually understand.
+// Integration catalog the LLM can pick from. Every id is an app of
+// server/core/entitlements/capabilityRegistry.js INTEGRATION_CATALOG (and of
+// agent-hub/src/config/integrationCatalog.ts), so the model picks ids the
+// front-end and runtime actually understand (wizardIntegrationCatalog.test.js).
 // ─────────────────────────────────────────────────────────────────
 /** @type {Array<{ id: string, label: string, description: string, group?: string, requiresKey?: string }>} */
 const INTEGRATION_CATALOG = [
@@ -33,7 +34,7 @@ const INTEGRATION_CATALOG = [
     { id: 'scaleway-billing', label: 'Scaleway Billing', description: 'Fetch Scaleway invoices (PDF) for automations (read-only)', requiresKey: 'hasScalewayBillingConfig' },
     { id: 'linkedin', label: 'LinkedIn', description: 'Post and search on LinkedIn', requiresKey: 'hasLinkedInConfig' },
     { id: 'n8n', label: 'n8n', description: 'Run workflows', requiresKey: 'hasN8nConfig' },
-    { id: 'web-search', label: 'Web Search', description: 'Search the web' },
+    { id: 'agent-search', label: 'Web Search', description: 'Search the web and cite the pages it finds' },
     { id: 'image-gen', label: 'Image Generation', description: 'Generate images' },
 ];
 

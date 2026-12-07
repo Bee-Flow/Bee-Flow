@@ -450,6 +450,16 @@ test('refine: a knowledge base id the model was never shown is dropped, a remova
     assert.deepStrictEqual(noCurrent.body.plan.knowledge_base_ids, [], 'without a current list there is no real id to keep');
 });
 
+test('refine: an app the agent already has survives even when the wizard list does not offer it', async () => {
+    // The PRESERVE rule makes the model return every current app; ids outside
+    // the wizard's list (web search, Nextcloud, ...) must not be dropped on the way.
+    chatImpl = () => ({ content: JSON.stringify({ name: 'X', enabledIntegrations: ['agent-search', 'nextcloud-files', 'image-gen', 'made-up'] }) });
+    const res = await refine({ plan: { name: 'X' }, current: { ...CURRENT, enabledIntegrations: ['agent-search', 'nextcloud-files'] }, refinement: 'make it friendlier', modelTier: 'fast', locale: 'en' });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.deepStrictEqual(res.body.plan.enabledIntegrations, ['agent-search', 'nextcloud-files', 'image-gen']);
+    assert.match(chatCalls[0].messages[0].content, /ids already under CURRENT CONFIGURATION may always be kept/);
+});
+
 test('refine: both refine turns say a schedule asked for earlier already exists', async () => {
     chatImpl = () => ({ content: JSON.stringify({ name: 'X' }) });
     await refine({ prompt: 'every Monday 9:00 send me the sales summary', plan: { name: 'X' }, current: CURRENT, refinement: 'make it friendlier', modelTier: 'fast', locale: 'en' });

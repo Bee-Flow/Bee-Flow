@@ -245,7 +245,7 @@ CURRENT CONFIGURATION — preserve unless the feedback explicitly changes it:
 
 ${PLAN_SCHEMA}
 
-Available integrations (pick from these ids only — do NOT invent others):
+Available integrations (new ids must come from this list; ids already under CURRENT CONFIGURATION may always be kept; do NOT invent others):
 ${integrationList}
 
 Existing skills in the user's organization (reuse by setting "id" to one of these; otherwise propose a new skill with id=null):
@@ -432,7 +432,13 @@ async function generatePlan({ userPrompt, priorPlan, refinement, modelTier, loca
         throw err;
     }
 
-    const normalized = normalizePlan(plan, availableIds);
+    // An app the agent already has stays allowed even when this list does not
+    // offer it (Nextcloud, browsing, ...): the PRESERVE rule returns it, and
+    // dropping it here would switch it off on a refine about something else.
+    const currentAppIds = Array.isArray(currentConfig?.enabledIntegrations)
+        ? currentConfig.enabledIntegrations.filter((/** @type {unknown} */ id) => typeof id === 'string')
+        : [];
+    const normalized = normalizePlan(plan, [...availableIds, ...currentAppIds]);
     // The model sees no catalogue of knowledge bases, only the ids already
     // attached, so any other id is invented: keep only those (a removal stays).
     const currentKbIds = new Set(Array.isArray(currentConfig?.knowledge_base_ids) ? currentConfig.knowledge_base_ids : []);
