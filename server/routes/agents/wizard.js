@@ -187,7 +187,7 @@ const PLAN_SCHEMA = `{
       "activation": "static|dynamic"        // static = needed on EVERY task of this agent; dynamic = only in some situations
     }
   ],
-  "knowledge_base_ids": ["id", ...],        // keep the agent's current KBs unless the feedback asks to change them
+  "knowledge_base_ids": ["id", ...],        // copy the ids from CURRENT CONFIGURATION; you may leave out one the feedback asks to remove, never add or invent an id
   "persona": {                              // the agent's ROLE as editable fields — this is what its owner sees and edits
     "who": "string (1-3 sentences: who this agent is, who it is for, what it is responsible for)",
     "tone": {
@@ -252,7 +252,8 @@ Existing skills in the user's organization (reuse by setting "id" to one of thes
 ${skillList}
 ${currentSection}
 Rules:
-- PRESERVE the current configuration. Return ALL currently-enabled integrations and ALL currently-attached skills (with their existing "id"), and the current knowledge_base_ids, UNLESS the feedback explicitly asks to add, remove or replace them. Never drop a curated app/skill/KB the user did not mention.
+- PRESERVE the current configuration. Return ALL currently-enabled integrations and ALL currently-attached skills (with their existing "id"), and the current knowledge_base_ids, UNLESS the feedback explicitly asks to add, remove or replace them (for knowledge_base_ids: remove only). Never drop a curated app/skill/KB the user did not mention.
+- knowledge_base_ids: you have NO list of the organisation's knowledge bases, so you cannot link a new one. Never add or invent an id. If the feedback asks to connect a knowledge base, leave knowledge_base_ids as they are, do not write in systemPrompt or persona that the agent uses that base, and add nothing else for it; the user links knowledge bases in the Knowledge section of the editor.
 - Write all user-facing text (name, description, capabilities, skills.name, skills.description, skills.instructions, systemPrompt) in ${langName}. If the user's prompt is clearly in another language, prefer that language.
 - Keep "name" under 40 characters.
 - Capabilities are short user-visible bullets, not technical jargon.
@@ -263,7 +264,7 @@ Rules:
 - persona is the SOURCE of the agent's role: "who", "tone", "does" and "doesNot" are the fields its owner edits afterwards, so put the real substance there and write them in ${langName}. Say the same things you would put in systemPrompt, split across the fields: scope and responsibility in "who", house style in "tone", the concrete rules in "does", and the hard limits ("never promise a refund") in "doesNot". Keep each does/doesNot entry to one short sentence.
 - persona and systemPrompt must agree. Fill in persona ALWAYS; systemPrompt stays the prose version for agents whose owner writes their instructions by hand.
 - systemPrompt must be self-contained: tone, scope, what to do, what to avoid. When the plan has skills, do NOT repeat their steps in systemPrompt or persona: keep those to the role, the tone and the hard limits, and refer to each skill by name instead (for example: 'For replies, use the skill "Reply drafts".').
-- schedule: leave null UNLESS the user is explicitly asking to SCHEDULE a recurring task ("every morning", "each Monday", "weekly", "every 2 hours", "monthly report"). When set, write title/prompt in ${langName}, and pick the cadence and time that match the user's request. Do NOT invent a schedule for vague capability requests like "summarize emails" — only when there's a clear time signal.
+- schedule: leave null UNLESS the latest request is explicitly asking to SCHEDULE a recurring task ("every morning", "each Monday", "weekly", "every 2 hours", "monthly report"). When refining, a schedule from an earlier message already exists: return null unless the feedback asks for a new or changed one. When set, write title/prompt in ${langName}, and pick the cadence and time that match the user's request. Do NOT invent a schedule for vague capability requests like "summarize emails" — only when there's a clear time signal.
 - Respond with raw JSON only, no markdown fences.`;
 }
 
@@ -391,18 +392,21 @@ async function generatePlan({ userPrompt, priorPlan, refinement, modelTier, loca
         // empty — sending a `{role:'user', content:''}` makes Anthropic 400 with
         // "user messages must have non-empty content". Embed the prior plan in
         // the user turn instead so there's exactly one non-empty user message.
+        // The replayed first request may ask for a schedule ("every Monday …"),
+        // and the client creates one for every plan that carries it.
+        const scheduleNote = 'Schedule: return "schedule": null unless THIS feedback itself asks for a new or different recurring task. Any schedule asked for earlier in this conversation has already been created.';
         const trimmedPrompt = (userPrompt || '').trim();
         if (trimmedPrompt) {
             messages.push({ role: 'user', content: trimmedPrompt });
             messages.push({ role: 'assistant', content: JSON.stringify(priorPlan) });
-            messages.push({ role: 'user', content: `Update the plan to address this feedback. Return the full updated JSON only.\n\nFeedback: ${refinement}` });
+            messages.push({ role: 'user', content: `Update the plan to address this feedback. Return the full updated JSON only. ${scheduleNote}\n\nFeedback: ${refinement}` });
         } else {
             messages.push({
                 role: 'user',
                 content:
                     `Here is the current agent configuration as JSON:\n\n` +
                     `${JSON.stringify(priorPlan)}\n\n` +
-                    `Update it to address this feedback. Return the full updated JSON only.\n\nFeedback: ${refinement}`,
+                    `Update it to address this feedback. Return the full updated JSON only. ${scheduleNote}\n\nFeedback: ${refinement}`,
             });
         }
     } else {
@@ -429,6 +433,10 @@ async function generatePlan({ userPrompt, priorPlan, refinement, modelTier, loca
     }
 
     const normalized = normalizePlan(plan, availableIds);
+    // The model sees no catalogue of knowledge bases, only the ids already
+    // attached, so any other id is invented: keep only those (a removal stays).
+    const currentKbIds = new Set(Array.isArray(currentConfig?.knowledge_base_ids) ? currentConfig.knowledge_base_ids : []);
+    normalized.knowledge_base_ids = normalized.knowledge_base_ids.filter((/** @type {string} */ id) => currentKbIds.has(id));
     // Every NEW skill gets a structured draft (bounded, see wizardSkills); a
     // draft that fails leaves the plain skill and never fails the plan.
     await wizardSkills.draftPlannedSkills(normalized, { userId, userOrgId, existingSkills, ask: askForDraft });

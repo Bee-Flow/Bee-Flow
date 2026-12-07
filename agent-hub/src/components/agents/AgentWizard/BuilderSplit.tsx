@@ -162,6 +162,7 @@ export default function BuilderSplit({ agent: initialAgent, plan, history, tier,
         setDescription, avatar, setAvatar, setInstructions, setModel, setSelectedTier, setEnabledIntegrations,
         setKnowledgeBaseIds, stateRef, plan, chatTier, tier, locale, t, allSkills,
         availableIntegrations, tiers, queueSave, schedulesAllowed: schedules.schedulesAllowed, agent, refreshAgentSchedules: schedules.refreshAgentSchedules,
+        agentSchedules: schedules.agentSchedules,
         // The persona as it stands in the column. Unknown stays undefined: the merge reads that as "leave it
         // alone", not as "there is none".
         currentPersona: agent?.persona ?? conceptFacts.persona ?? undefined,
