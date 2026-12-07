@@ -91,7 +91,7 @@ async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memory
     volatilePrompt += `\n${nowLine(tz)}`;
 
     systemPrompt += await houseStyleSection(messageMetadata?.orgId);
-    const notebook = notebookSections(messageMetadata);
+    const notebook = notebookSections(messageMetadata, tools);
     systemPrompt += notebook.stable;
     volatilePrompt += notebook.volatile;
     volatilePrompt += await sidePanelSections(messageMetadata, userId, SECTION_DEPS);

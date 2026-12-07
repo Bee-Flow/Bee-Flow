@@ -132,11 +132,19 @@ The Notebook panel is currently open. Edit rules: 1) Before notebook_replace, us
  *     closed; `""` = "open but blank".
  * The rules are static (stable); the selection changes as the user clicks
  * around (volatile).
+ *
+ * The flags follow the USER's gates; the agent may still lack the notebook
+ * tools (a curated agent without the workspace app, external tools off). Then
+ * nothing is said: the blocks name tools the model could not call. The tool
+ * set is fixed for the conversation, so the stable half stays the same.
  * @param {import('./chatStream/turnState').MessageMetadata} messageMetadata
+ * @param {ReadonlyArray<{ function?: { name?: string } }>} tools the turn's tool stack
  */
-function notebookSections(messageMetadata) {
+function notebookSections(messageMetadata, tools) {
     let stable = '';
     let volatile = '';
+    const hasNotebook = tools.some(t => t.function?.name === 'notebook_write' || t.function?.name === 'notebook_read');
+    if (!hasNotebook) return { stable, volatile };
     if (messageMetadata?.notebookspaceAvailable) stable += NOTEBOOK_CAPABILITY;
     if (messageMetadata?.notebookspaceContent !== undefined) {
         stable += NOTEBOOK_OPEN;

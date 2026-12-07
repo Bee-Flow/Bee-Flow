@@ -88,16 +88,34 @@ test('the tool hint stays in the cached half', async () => {
     assert.ok(stable.includes('[TOOLS]'), 'tool hints are stable per conversation and should be cached');
 });
 
+/** @param {string} name */
+const toolNamed = (name) => ({ type: 'function', function: { name, description: name, parameters: {} } });
+const NOTEBOOK_TOOLS = ['notebook_read', 'notebook_write', 'notebook_replace', 'notebook_insert'].map(toolNamed);
+
 test('per-turn notebook selection stays out of the cached half', async () => {
     const meta = { timezone: 'UTC', notebookspaceContent: '' };
-    const base = await build({ messageMetadata: meta });
+    const base = await build({ messageMetadata: meta, tools: NOTEBOOK_TOOLS });
     const withSel = await build({
         messageMetadata: { ...meta, notebookspaceSelection: 'the third paragraph' },
+        tools: NOTEBOOK_TOOLS,
     });
 
     assert.strictEqual(base.stable, withSel.stable, 'a selection change must not move the cached prefix');
     assert.ok(withSel.volatile.includes('the third paragraph'));
     assert.ok(base.stable.includes('[NOTEBOOK OPEN]'), 'the static notebook rules stay cached');
+});
+
+test('no notebook blocks for an agent without the notebook tools, whatever the panel flags say', async () => {
+    // The client sets the flags from the user's gates; a curated agent without
+    // the workspace app, or one with external tools off, has no notebook_* tool.
+    const meta = { timezone: 'UTC', notebookspaceAvailable: true, notebookspaceContent: '', notebookspaceSelection: 'the third paragraph' };
+    const { stable, volatile } = await build({ messageMetadata: meta, tools: [toolNamed('kb_search')] });
+    assert.ok(!stable.includes('[NOTEBOOK CAPABILITY]'));
+    assert.ok(!stable.includes('[NOTEBOOK OPEN]'));
+    assert.ok(!volatile.includes('[SELECTED TEXT IN NOTEBOOK]'));
+
+    const offered = await build({ messageMetadata: meta, tools: NOTEBOOK_TOOLS });
+    assert.ok(offered.stable.includes('[NOTEBOOK CAPABILITY]'));
 });
 
 test('strict-knowledge mode still prepends its constraint to the cached half', async () => {
