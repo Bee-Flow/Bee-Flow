@@ -19,6 +19,27 @@ const { agentTurnConversation, conversationNotFound } = require('../../conversat
 const { resolveTurnProvider } = require('./turnProvider.mts');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
+const { emitPhase, emitPhaseEnd } = require('../phaseEvents');
+
+/**
+ * Run one setup step under a named phase on the activity line.
+ * @template T
+ * @param {import('./turnState').OnEvent | undefined} onEvent
+ * @param {string} stage
+ * @param {() => Promise<T>} run
+ * @returns {Promise<T>}
+ */
+async function underPhase(onEvent, stage, run) {
+    // emitPhase skips a missing sink and never lets a failing one break the turn.
+    const send = (/** @type {string} */ event, /** @type {any} */ data) => onEvent?.(event, data);
+    emitPhase(send, stage);
+    const t0 = Date.now();
+    try {
+        return await run();
+    } finally {
+        emitPhaseEnd(send, stage, Date.now() - t0);
+    }
+}
 
 /**
  * @param {{ agentId: string, userId: string, userMessage: string, userAuth: import('./turnState').UserAuth, onEvent: import('./turnState').OnEvent, messageMetadata: import('./turnState').MessageMetadata, _pendingTurnReleases: Map<string, () => Promise<void>>, _turnCallId: string | null }} opts
@@ -54,7 +75,10 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
     // Get the model to use - supports tier-based selection (tier:auto, tier:fast, etc.)
     // If client provided a modelTier override (e.g. retry with different model), use it
     const effectiveAgentModel = messageMetadata?.modelTier ? `tier:${messageMetadata.modelTier}` : agent.model;
-    const modelToUse = await resolveAgentModel(effectiveAgentModel, userMessage, { ...globalConfig, organizationId: agent.organization_id, userOrgId: messageMetadata?.userOrgId }, { userId, session: userAuth?.session });
+    const resolveModel = () => resolveAgentModel(effectiveAgentModel, userMessage, { ...globalConfig, organizationId: agent.organization_id, userOrgId: messageMetadata?.userOrgId }, { userId, session: userAuth?.session });
+    // Auto (and a model that is not a tier, which resolves as auto) is classified: "Selecting best model…".
+    const classifies = !effectiveAgentModel || effectiveAgentModel === 'tier:auto' || !effectiveAgentModel.startsWith('tier:');
+    const modelToUse = classifies ? await underPhase(onEvent, 'tier_classify', resolveModel) : await resolveModel();
 
     // Get the correct provider config for this model; none: the member reads why, as in a plain chat.
     const config = await resolveTurnProvider(modelToUse, { getProviderForModel });
@@ -64,7 +88,7 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
     // tools, set_reminder/set_ai_task builtins, per-tool fixed params).
     // `tools` stays a live array: the agentic loop re-reads it every iteration
     // and onSkillsActivated pushes freshly-enabled integration tools into it.
-    let { tools, disableExternalTools, effectiveTier, isStandardTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld } = await assembleToolStack({ agent, agentId, userId, userAuth, messageMetadata });
+    let { tools, disableExternalTools, effectiveTier, isStandardTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld } = await underPhase(onEvent, 'loading_tools', () => assembleToolStack({ agent, agentId, userId, userAuth, messageMetadata }));
 
     // A test-set run (messageMetadata.testSandbox) needs to know WHICH tools
     // the sandbox took away, or a test expecting one reads as "the agent
