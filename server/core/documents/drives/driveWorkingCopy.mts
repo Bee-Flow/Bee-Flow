@@ -132,7 +132,8 @@ async function takeIn(deps: WorkingCopyDeps, viewer: Viewer, conn: DriveConnecti
  * A marker can move without the bytes (OneDrive's eTag moves on a rename or a move): then only the marker is kept, for
  * the next write's If-Match, and the copy's newer versions stay on top.
  */
-async function bringIn(deps: WorkingCopyDeps, viewer: Viewer, documentId: string, conn: DriveConnection, opened: Awaited<ReturnType<typeof openFile>>, state: DriveCopyState | null): Promise<void> {
+async function bringIn(deps: WorkingCopyDeps, viewer: Viewer, copy: { documentId: string; state: DriveCopyState | null }, conn: DriveConnection, opened: Awaited<ReturnType<typeof openFile>>): Promise<void> {
+    const { documentId, state } = copy;
     const files = deps.files();
     const format = libraryFormatOf(opened.name, opened.contentType);
     const bytes = await collect(opened.chunks);
@@ -164,7 +165,7 @@ export async function workingCopy(deps: WorkingCopyDeps, viewer: Viewer, connect
     }
     const state = await files.driveCopyOf(found);
     if (state && opened.match && state.syncedMarker === opened.match) opened.abort();
-    else await bringIn(deps, viewer, found, conn, opened, state);
+    else await bringIn(deps, viewer, { documentId: found, state }, conn, opened);
     return viewOf(files, viewer.userId, found, access);
 }
 

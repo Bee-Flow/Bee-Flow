@@ -144,18 +144,23 @@ async function oneDriveLocationOf(api: Parameters<typeof oneDriveInside>[0], vie
 }
 
 async function resolveOneDrive(deps: DriveDeps, viewer: Viewer, vp: ViewerPolicy, body: ConnectBody, location: DriveLocation | null): Promise<Resolved> {
-    if (location) {
-        const driveId = String(location.target.driveId);
-        const rootId = String(location.target.itemId);
-        if (body.driveId && body.driveId !== driveId) throw outside();
-        const itemId = odRef(body.itemId, rootId);
-        const { api } = await viewerApi(deps, viewer, 'onedrive', { itemId: rootId }, null);
-        const ref = await onDrive(viewer, 'onedrive', () => oneDriveInside(api, viewer, driveId, rootId, itemId));
-        if (!ref) throw outside();
-        if (!ref.isFolder) throw new HttpError(400, 'drive_not_a_folder', 'That is a file, not a folder.');
-        const id = String(ref.fileId || itemId);
-        return { kind: 'location', location, target: { driveId, itemId: id }, folderName: String(ref.name || ''), ncInstanceId: null };
-    }
+    return location ? resolveOneDriveLocation(deps, viewer, body, location) : resolveOwnOneDrive(deps, viewer, vp, body);
+}
+
+async function resolveOneDriveLocation(deps: DriveDeps, viewer: Viewer, body: ConnectBody, location: DriveLocation): Promise<Resolved> {
+    const driveId = String(location.target.driveId);
+    const rootId = String(location.target.itemId);
+    if (body.driveId && body.driveId !== driveId) throw outside();
+    const itemId = odRef(body.itemId, rootId);
+    const { api } = await viewerApi(deps, viewer, 'onedrive', { itemId: rootId }, null);
+    const ref = await onDrive(viewer, 'onedrive', () => oneDriveInside(api, viewer, driveId, rootId, itemId));
+    if (!ref) throw outside();
+    if (!ref.isFolder) throw new HttpError(400, 'drive_not_a_folder', 'That is a file, not a folder.');
+    const id = String(ref.fileId || itemId);
+    return { kind: 'location', location, target: { driveId, itemId: id }, folderName: String(ref.name || ''), ncInstanceId: null };
+}
+
+async function resolveOwnOneDrive(deps: DriveDeps, viewer: Viewer, vp: ViewerPolicy, body: ConnectBody): Promise<Resolved> {
     const itemId = odRef(body.itemId, 'root');
     const { api } = await viewerApi(deps, viewer, 'onedrive', { itemId }, null);
     const driveId = body.driveId ? odRef(body.driveId, '') : String(await onDrive(viewer, 'onedrive', async () => (api.ownDriveId ? await api.ownDriveId() : null)) || '');
