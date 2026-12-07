@@ -155,6 +155,10 @@ test('attachments are described in the user message, not executed and not in the
     const t = turn2(SMALL, { attachments: [{ name: 'invoices.csv' }, { filename: 'notes.txt' }] });
     assert.ok(t.messages.at(-1).content.includes('[User attached 2 file(s) to this turn: invoices.csv, notes.txt.'));
     assert.ok(!t.sys.includes('invoices.csv') && !t.dynamicContext.includes('invoices.csv'));
+    // Only the names reach the model: it is told so, and not invited to work from the contents.
+    assert.match(t.messages.at(-1).content, /Only the file names reach you, not their contents/);
+    assert.match(t.messages.at(-1).content, /Do not guess columns, fields or values from a file name/);
+    assert.doesNotMatch(t.messages.at(-1).content, /you can refer to them/);
 });
 
 test('with nothing dynamic to say there is no dynamic message, and the prefix runs to the user message', () => {

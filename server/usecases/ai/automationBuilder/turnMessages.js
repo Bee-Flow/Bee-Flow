@@ -54,13 +54,15 @@ const { userTurnContent } = require('./turnImages.mts');
 
 /**
  * Attachments are NOT executed (the Builder is a design-time agent, not a
- * runtime); their names are surfaced so the user can refer to them ("use this
- * CSV as the contact list").
+ * runtime) and their contents are not read here; their names are surfaced so
+ * the user can refer to them ("use this CSV as the contact list"). The line
+ * says so, so the model asks for what is inside instead of inventing it.
  */
 function attachmentSummaryText(attachments) {
     if (!Array.isArray(attachments) || !attachments.length) return '';
     const names = attachments.map(a => a?.name || a?.filename || 'untitled').join(', ');
-    return `\n\n[User attached ${attachments.length} file(s) to this turn: ${names}. They are not executed by the Builder, but you can refer to them when proposing steps.]`;
+    return `\n\n[User attached ${attachments.length} file(s) to this turn: ${names}. Only the file names reach you, not their contents, and the files are not kept with the automation. `
+        + 'Do not guess columns, fields or values from a file name. If the build needs what is inside, say in one sentence that you cannot read the file here and ask the user to paste the column names or a few sample rows into the chat.]';
 }
 
 /**
