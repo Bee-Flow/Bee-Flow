@@ -565,7 +565,7 @@ class ClaudeProvider extends BaseProvider {
         const client = this.createClient(token, oauth);
         // See chat(): stored images are inlined before normalization.
         const withImages = await inlineInternalImages(messages);
-        const params = this._buildSdkParams(model, withImages, options);
+        const params = this._buildSdkParams(model, withImages, { ...options, _stream: true });
         if (oauth) this._injectClaudeCodeIdentity(params);
         await downscaleClaudeMessages(params.messages);
 
@@ -634,6 +634,6 @@ module.exports = ClaudeProvider;
  * @typedef {{ type?: string, text?: string, cache_control?: unknown, [k: string]: unknown }} ClaudeBlock
  * @typedef {{ id?: string, name?: string, arguments?: unknown, input?: unknown, function?: { name?: string, arguments?: unknown, input?: unknown } }} ToolCallIn
  * @typedef {{ role?: string, content?: unknown, tool_call_id?: string, toolCallId?: string, id?: string, tool_calls?: ToolCallIn[], thinking?: unknown }} ClaudeMessage
- * @typedef {{ maxTokens?: number, temperature?: number, tools?: ToolDef[], toolChoice?: unknown, reasoningEffort?: string, budgetTokens?: number, responseFormat?: { type?: string, json_schema?: { schema?: unknown } }, timeoutMs?: number, signal?: AbortSignal | null, _noThinkingReplay?: boolean, _noForcedToolChoice?: boolean, _noContextEditing?: boolean, _noBlockBinding?: boolean }} ClaudeOptions
+ * @typedef {{ maxTokens?: number, temperature?: number, tools?: ToolDef[], toolChoice?: unknown, reasoningEffort?: string, budgetTokens?: number, responseFormat?: { type?: string, json_schema?: { schema?: unknown } }, timeoutMs?: number, signal?: AbortSignal | null, _noThinkingReplay?: boolean, _noForcedToolChoice?: boolean, _noContextEditing?: boolean, _noBlockBinding?: boolean, _stream?: boolean }} ClaudeOptions
  * @typedef {{ type?: string, name?: string, description?: string, parameters?: unknown, input_schema?: unknown, function?: { name?: string, description?: string, parameters?: unknown, input_schema?: unknown } }} ToolDef
  */

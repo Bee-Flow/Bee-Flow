@@ -15,6 +15,17 @@ const { layoutSystemMessages, placeLateSystem } = require("./lateSystem.mts");
 
 const DEFAULT_MAX_TOKENS = 8192;
 
+// Thinking counts toward max_tokens, and max_tokens itself costs nothing (only
+// generated tokens are billed, and the output rate limit counts generated
+// tokens as well). So with thinking on, a caller's small value (a tier's 4096,
+// an admin's model setting) is raised: to 16384 on a non-streamed call (the
+// SDK estimates a time-out from max_tokens there) and to
+// CLAUDE_THINKING_MIN_MAX_TOKENS on a streamed one. Effort, not max_tokens,
+// is the control for how much a turn may think. 0 = no streamed floor beyond
+// the 16384. Never above the model's own output cap.
+const NON_STREAM_THINKING_MIN_MAX_TOKENS = 16384;
+const STREAM_THINKING_MIN_MAX_TOKENS = require('../../../utils/envNumber.mts').envInt('CLAUDE_THINKING_MIN_MAX_TOKENS', 32768, { min: 0 });
+
 // Server-side context editing (Claude-only): Anthropic clears old tool
 // results from the prompt before the model sees it, once a request crosses
 // the trigger. Applied entirely on Anthropic's side — our own history and
@@ -289,9 +300,9 @@ function contextManagementFor(provider, model, options, thinkingActive, hasTools
 
 /**
  * The thinking param and what it implies for effort and max_tokens.
- * @param {DraftParams} params @param {ThinkingConfig} thinkingConfig
+ * @param {DraftParams} params @param {ThinkingConfig} thinkingConfig @param {boolean} [stream]
  */
-function applyThinking(params, thinkingConfig) {
+function applyThinking(params, thinkingConfig, stream = false) {
     params.thinking = thinkingConfig.thinking;
     if (thinkingConfig.thinking.type === 'between_tools') {
         // Thinking off on Sonnet 5.5: no first-response thinking, so no headroom bump.
@@ -299,8 +310,9 @@ function applyThinking(params, thinkingConfig) {
     } else if (thinkingConfig.thinking.type === 'adaptive') {
         // effort belongs inside output_config per SDK v0.78.0 OutputConfig interface
         if (thinkingConfig.effort) params.output_config = { effort: thinkingConfig.effort };
-        // Enough room for thinking + answer
-        if (params.max_tokens < 16384) params.max_tokens = 16384;
+        // Enough room for thinking + answer (see STREAM_THINKING_MIN_MAX_TOKENS).
+        const floor = stream ? Math.max(NON_STREAM_THINKING_MIN_MAX_TOKENS, STREAM_THINKING_MIN_MAX_TOKENS) : NON_STREAM_THINKING_MIN_MAX_TOKENS;
+        if (params.max_tokens < floor) params.max_tokens = floor;
     } else if (thinkingConfig.thinking.budget_tokens && params.max_tokens < thinkingConfig.thinking.budget_tokens + 1024) {
         // Legacy budget_tokens mode
         params.max_tokens = thinkingConfig.thinking.budget_tokens + 1024;
@@ -345,7 +357,11 @@ function buildSdkParams(provider, model, messages, options = {}) {
     const contextManagement = contextManagementFor(provider, model, options, thinkingOn, !!params.tools);
     if (contextManagement) params.context_management = contextManagement;
 
-    if (thinkingConfig) applyThinking(params, thinkingConfig);
+    if (thinkingConfig) applyThinking(params, thinkingConfig, !!options._stream);
+    // A max_tokens above the model's output cap is a 400. Not for an id that
+    // is no Claude id at all: its cap is only a conservative guess.
+    const { maxOutput, family } = describeClaudeModel(model);
+    if (family !== 'other' && maxOutput && params.max_tokens > maxOutput) params.max_tokens = maxOutput;
     if (keepThinking && !options._noBlockBinding && params.thinking?.type === 'adaptive'
         && describeClaudeModel(model).preservedThinking) {
         params.thinking = { ...params.thinking, block_binding: { prefix_mismatch_behavior: 'drop_block' } };

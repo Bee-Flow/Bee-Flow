@@ -374,6 +374,17 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
 | `CHAT_MADE_DOCUMENTS_LISTED` | `20` | How many of the documents a chat made itself (a page, a deck, the Documents copy of a Word file or workbook it built) each later turn of that chat names to the AI, newest first, so a follow-up changes the same document. `0` = all. |
 
+## Claude (Anthropic) requests
+
+How the server shapes requests to Claude models. The defaults suit most installations.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CLAUDE_THINKING_MIN_MAX_TOKENS` | `32768` | The least room a streamed Claude answer with thinking on gets, in tokens (thinking and answer together). A smaller tier or model setting is raised to this, because the thinking counts toward the same limit and a small one cuts the answer short. The room costs nothing by itself: only the tokens the model writes are billed. Never above the model's own output limit. `0` = no raise beyond 16384, the room a call that is not streamed always gets. |
+| `CLAUDE_THINKING_DISPLAY` | `summarized` | `summarized` shows the model's reasoning in the reasoning panel; `omitted` leaves it out (the model still thinks and is billed the same, the first words of the answer come a little sooner). |
+| `CLAUDE_KEEP_THINKING_TURNS` | `all` | How many earlier turns of reasoning the model keeps reading: `all`, a number, or `off` to leave it to the model's default. |
+| `CLAUDE_CONTEXT_EDITING_DISABLED` | unset | `1` turns off Anthropic's context editing (clearing old tool results and reasoning from long conversations on Anthropic's side). |
+
 ## Per-user spend budgets
 
 Requests per minute one signed-in user may make on the routes that spend money or minutes on every call. Each is an integer with a generous default, counted fleet-wide when Redis is there, and `0` means no limit. A user over the budget gets a `429` with `Retry-After`.
