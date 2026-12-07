@@ -173,6 +173,7 @@ function createStreamCallbacks(turn) {
         // The live tool list (load_tools and skills extend it mid-turn): a call being written is announced only for these.
         isOfferedTool: /** @param {string} name */ (name) => (/** @type {Array<{ name?: string, function?: { name?: string } }>} */ (turn.directChatTools || []))
             .some((t) => (t?.function?.name || t?.name) === name),
+        setReasoningSource: /** @param {import('../../../core/providers/reasoningReplay.mts').ReasoningSource} data */ (data) => { turn.streamReasoningSource = data; },
     };
 
     const primary = makeStreamCallback({

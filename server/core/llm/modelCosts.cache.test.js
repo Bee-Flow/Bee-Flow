@@ -98,6 +98,27 @@ test('the OpenAI cached-read discount follows the model, not one flat rate', () 
     assert.strictEqual(round(getCacheDiscount('gpt-7-nova')), 0.1);
 });
 
+test('OpenAI GPT-5.6+ cache writes cost 1.25x (30m) and 2.5x (12h) input, older models 1x', () => {
+    const { getCacheWriteMultiplier } = require('./rateRules');
+    assert.strictEqual(getCacheWriteMultiplier('gpt-6-astra', '5m'), 1.25);
+    assert.strictEqual(getCacheWriteMultiplier('gpt-6-astra', '1h'), 2.5);
+    assert.strictEqual(getCacheWriteMultiplier('gpt-5.6-luna', null), 1.25, 'the default write is the 30m one');
+    assert.strictEqual(getCacheWriteMultiplier('gpt-5.5', '5m'), 1, 'no cache-write charge before 5.6');
+    assert.strictEqual(getCacheWriteMultiplier('gpt-4o', '1h'), 1);
+
+    // A GPT-6 Astra turn with OpenAI's example usage: 4000 read, 3000 written
+    // for 30m and 4000 for 12h, all inside the 20000 prompt tokens.
+    const cost = computeCost('gpt-6-astra', 20000, 300, 4000, 7000, null, {
+        cache_creation_5m_tokens: 3000, cache_creation_1h_tokens: 4000, prompt_includes_cache: true,
+    });
+    const expected = (9000 / 1e6) * 10      // ordinary input = input - read - written
+        + (4000 / 1e6) * 1.0                // cache reads
+        + (3000 / 1e6) * 12.5               // 30m writes at 1.25x
+        + (4000 / 1e6) * 25                 // 12h writes at 2.5x
+        + (300 / 1e6) * 50;                 // output
+    near(cost, expected, 'GPT-6 Astra turn with cache writes');
+});
+
 test('non-OpenAI providers are untouched by the OpenAI split', () => {
     assert.strictEqual(round(getCacheDiscount('claude-opus-5')), 0.1);
     assert.strictEqual(round(getCacheDiscount('gemini-3-pro')), 0.1);

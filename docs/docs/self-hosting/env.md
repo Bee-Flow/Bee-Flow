@@ -403,6 +403,13 @@ How the server shapes requests to Claude models. The defaults suit most installa
 | `CLAUDE_CLEAR_TOOL_USES_TRIGGER` | `120000` | From how many input tokens on Anthropic clears old tool results from a request (the five most recent stay, and so do the results of knowledge search and file, document and web page reads, which answers quote from). Each clear makes the next request rebuild its cache from that point, so a later, larger step is cheaper. `0` = never clear tool results. |
 | `CLAUDE_CLEAR_TOOL_USES_AT_LEAST` | `20000` | The least number of tokens one clear must remove; a smaller clear is skipped. `0` = no minimum. |
 
+## OpenAI and Azure OpenAI
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OPENAI_REASONING_HEADROOM_TOKENS` | `8192` | Extra output room for a reasoning model on OpenAI and Azure OpenAI, at medium effort (low gets half, high twice, xhigh three times, max four times). The output limit of a request counts the model's reasoning as well as its answer, so a short task (a one-word classification, a one-line summary) would otherwise spend its whole limit thinking and come back empty. The answer length a feature asks for is kept; this room is added on top, never past the model's own output ceiling. You pay only for the tokens the model really uses. `0` = no extra room. |
+| `OPENAI_RESPONSES_STORE` | off | Set to `1` to let OpenAI store each request and answer (`store: true` on the Responses API), which OpenAI keeps as application state for at least 30 days. Off by default: Bee Flow keeps the conversation itself and sends the history with every request (prompt caching works the same), and the model's encrypted reasoning travels back with the next tool round. On, direct chat chains its turns through OpenAI (`previous_response_id`) and uploads less per turn. Azure OpenAI never stores, whatever this says. |
+
 ## Per-user spend budgets
 
 Requests per minute one signed-in user may make on the routes that spend money or minutes on every call. Each is an integer with a generous default, counted fleet-wide when Redis is there, and `0` means no limit. A user over the budget gets a `429` with `Retry-After`.

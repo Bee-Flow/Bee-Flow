@@ -58,6 +58,8 @@ export type ResponsesStreamState = {
     fnCalls: Map<string, FnCall>;
     openThinkingParts: Set<string>;
     streamUsage: Usage | null;
+    /** The model encrypted reasoning is tagged with (see ./reasoningReplay.mts); set by the adapter. */
+    reasoningModel?: string;
 };
 
 export function newResponsesStreamState(provider: ResponsesStreamProvider, onEvent: OnEvent): ResponsesStreamState {
@@ -187,9 +189,16 @@ function captureResponse(state: ResponsesStreamState, response: StreamResponse |
     if (response?.id) usage.responseId = response.id;
     if (response?.status) usage.stop_reason = response.status;
     if (response?.incomplete_details?.reason) usage.stop_reason = response.incomplete_details.reason;
-    const items = (response?.output || []).filter(i => i?.type === 'reasoning' && i.encrypted_content);
-    if (items.length) usage.reasoningItems = items;
+    captureReasoning(state, response, usage);
     return usage;
+}
+
+/** The encrypted reasoning items, tagged with the model that wrote them (see ./reasoningReplay.mts). */
+function captureReasoning(state: ResponsesStreamState, response: StreamResponse | undefined, usage: Usage): void {
+    const items = (response?.output || []).filter(i => i?.type === 'reasoning' && i.encrypted_content);
+    if (!items.length) return;
+    usage.reasoningItems = items;
+    if (state.reasoningModel) usage.reasoningModel = state.reasoningModel;
 }
 
 function onCompleted(state: ResponsesStreamState, event: ResponsesEvent): void {

@@ -37,6 +37,8 @@ async function streamRound({ st, req, terminationBaseRow, steps, ...turn }) {
     /** @type {Awaited<ReturnType<import('./turnLoop').RoundSteps['streamNativeAdapterRound']>>['_invalidToolCalls']} */
     let _invalidToolCalls = [];
     let _round;
+    /** @type {import('../../providers/reasoningReplay.mts').ReasoningSource} */
+    let reasoningSource = null;
 
     if (useNativeAdapter) {
         // ─── Adapter streaming (SDK providers + self-hosted runtimes) ─────
@@ -55,6 +57,7 @@ async function streamRound({ st, req, terminationBaseRow, steps, ...turn }) {
         st.promptTokens += _adapterStreamUsage?.prompt_tokens || 0;
         st.completionTokens += _adapterStreamUsage?.completion_tokens || 0;
         _roundStopReason = _adapterStreamUsage?.stop_reason || null;
+        reasoningSource = _adapterStreamUsage;
     } else {
         // ─── Raw fetch SSE streaming (OpenAI-compatible) ──────────────
         _round = await streamRawSseRound({
@@ -81,6 +84,8 @@ async function streamRound({ st, req, terminationBaseRow, steps, ...turn }) {
         guardrailViolation: _round.guardrailViolation,
         _invalidToolCalls,
         _roundStopReason,
+        // The adapter's `done` usage: carries OpenAI's encrypted reasoning (reasoningReplay.mts).
+        reasoningSource,
     };
 }
 

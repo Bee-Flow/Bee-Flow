@@ -34,8 +34,10 @@
  *     (inherited). Azure's default retention is in-memory (5-10 min idle), so
  *     the models that offer it get `prompt_cache_retention: '24h'` — same
  *     price, and a user who comes back after a coffee still hits the cache.
- *     `prompt_cache_options` / breakpoints are NOT sent: '30m' is the only TTL
- *     and already the default, and PTU-M deployments reject the field.
+ *     `prompt_cache_options` / breakpoints are NOT sent: '30m' is already the
+ *     default (the opt-in '12h' costs 2.5x per write), and PTU-M deployments
+ *     reject the field. Cache writes are still billed from the usage
+ *     (`cache_write_tokens`, see rateRules).
  *   - Tool descriptions are capped at 1,024 characters.
  *   - A deployment that does not support the Responses API (non-OpenAI models
  *     on Foundry, old snapshots) answers 400 "model not supported"; it is then
@@ -137,6 +139,17 @@ class AzureProvider extends OpenAIProvider {
      * @param {string} model
      */
     isRestrictedModel(model) { return super.isRestrictedModel(this._modelFor(model)); }
+
+    /**
+     * Encrypted reasoning is tagged with the model behind the deployment.
+     * @param {string} deployment
+     */
+    _replayModelKey(deployment) { return super._replayModelKey(this._modelFor(deployment)); }
+
+    /** safety_identifier: not sent on Azure, where older deployments reject it (see the base). */
+    supportsSafetyIdentifier() {
+        return false;
+    }
 
     /** prompt_cache_options: see the header — never sent on Azure. */
     supportsPromptCacheTtl() {

@@ -207,7 +207,7 @@ function createTurnState({
         regexConfig: /** @type {InputGates['regexConfig']} */ (UNSET),
 
         // ── The tool-calling rounds ───────────────────────────────────
-        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string }} */ (UNSET),
+        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string, promptCacheKey?: string }} */ (UNSET),
         toolCallRounds: 0,
         roundsInCurrentStep: 0,
         // Per-turn webpage builder read-set, shared across every
@@ -236,6 +236,8 @@ function createTurnState({
         thinkingSnapshotFrom: 0,
         streamToolCalls: /** @type {import('../../../core/providers/base').ToolCall[]} */ ([]),
         streamUsage: /** @type {(import('../../../core/providers/usageNormalizer').RawUsage & { stop_reason?: string }) | null} */ (null),
+        // The last stream's `done` payload: OpenAI's encrypted reasoning for the next tool round (reasoningReplay.mts).
+        streamReasoningSource: /** @type {import('../../../core/providers/reasoningReplay.mts').ReasoningSource} */ (null),
         streamStartTime: /** @type {number} */ (UNSET),
         muteAssistantText: false,
         displaySegments: /** @type {ReturnType<typeof import('../../../usecases/ai/directChat/displaySegments').createDisplaySegments>} */ (UNSET),

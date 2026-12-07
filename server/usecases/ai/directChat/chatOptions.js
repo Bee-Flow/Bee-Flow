@@ -66,6 +66,10 @@ function buildChatOptions(turn) {
         budgetTokens: tierSettings.budgetTokens || undefined,
         // OpenAI Responses API chaining — skip re-uploading full history
         previousResponseId: turn.lastResponseId || undefined,
+        // Prompt-cache routing per conversation, the key the agent runtime
+        // uses too: before GPT-5.6, OpenAI and Azure route the cache by it
+        // (Mistral reads the same `conv-` key). An opaque internal id only.
+        promptCacheKey: turn.convId ? `conv-${turn.convId}` : undefined,
     };
 }
 

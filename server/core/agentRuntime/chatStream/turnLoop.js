@@ -182,7 +182,7 @@ async function runTurnLoop(t) {
             });
             _assistantTokenisationInfo = _round._assistantTokenisationInfo;
             guardrailViolation = _round.guardrailViolation;
-            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason } = _round;
+            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason, reasoningSource } = _round;
 
             // Check if we have tool calls to execute. The wrap-up round is
             // TERMINAL: no tools were offered, so anything the model emits here is
@@ -193,7 +193,7 @@ async function runTurnLoop(t) {
             if (currentToolCalls.length > 0 && currentToolCalls[0]?.function?.name && !_forceFinalAnswer) {
                 // The assistant message, the abort check and the dispatch — see
                 // runToolRound below.
-                const _toolRound = await runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow: _terminationBase });
+                const _toolRound = await runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow: _terminationBase, reasoningSource });
                 if (_toolRound.aborted) {
                     _abortLogged = true;
                     break;
@@ -303,8 +303,8 @@ async function runTurnLoop(t) {
  * ./toolRoundGate. Resolves to `{ aborted: true }` (the `aborted` row is
  * already written) or `{ bailReason }`.
  */
-async function runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow }) {
-    const _prepared = buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent: t.onEvent, _snapshotThinkingParts: st.thinking.snapshot });
+async function runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow, reasoningSource }) {
+    const _prepared = buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent: t.onEvent, _snapshotThinkingParts: st.thinking.snapshot, reasoningSource });
     const assistantMessage = _prepared.assistantMessage;
     t.messages.push(assistantMessage);
     t.durableMessages.push(assistantMessage);

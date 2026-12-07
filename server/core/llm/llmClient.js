@@ -15,6 +15,7 @@ const { createUsageAccumulator } = require('../providers/usageNormalizer');
 const { limitedChat } = require('./providerLimiter');
 const { fallback } = require('../../utils/bestEffort');
 const { rejectedTitle, titleRequest } = require('./titleAccept.mts');
+const { attachReasoningReplay } = require('../providers/reasoningReplay.mts');
 
 // How much of an unparsable argument string one warning may carry: enough
 // for a whole compose answer to become a parser fixture, never a batch dump.
@@ -627,12 +628,8 @@ class LLMClient {
                 return { messages: updatedMessages, content: result.content, toolCallRounds: rounds, structured: null, usage: usageTotals };
             }
 
-            // Add assistant message with tool calls
-            updatedMessages.push({
-                role: 'assistant',
-                content: result.content || null,
-                tool_calls: result.toolCalls,
-            });
+            // The tool calls, with OpenAI's encrypted reasoning for the next round (turn-scoped, reasoningReplay.mts).
+            updatedMessages.push(attachReasoningReplay({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls }, result));
 
             // Execute each tool call and add results
             for (const tc of result.toolCalls) {

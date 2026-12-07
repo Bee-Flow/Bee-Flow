@@ -216,6 +216,9 @@ function _shieldEventLogger(ctx) {
  *                          (pass null to keep that behavior)
  *   onUsage              — primary stream captures adapter usage on 'done';
  *                          the follow-up stream does not (pass null)
+ *   setReasoningSource   — both streams hand every 'done' payload over, so the
+ *                          assistant tool-call message of that round can carry
+ *                          OpenAI's encrypted reasoning (reasoningReplay.mts)
  *   responseIdLog        — per-caller 'done' log label
  * Mutable handler state is bridged live: isMuted/appendContent/appendThinking/
  * setLastResponseId are closures over the handler's `let`s, and
@@ -237,6 +240,7 @@ function makeStreamCallback(opts) {
         acceptToolCallEvents = false,
         onImage = null,
         onUsage = null,
+        setReasoningSource = null,
         setLastResponseId,
         responseIdLog,
         isOfferedTool = null,
@@ -329,6 +333,7 @@ function makeStreamCallback(opts) {
         } else if (type === 'done') {
             // Capture usage data from adapter (primary stream only)
             if (onUsage) onUsage(data);
+            if (setReasoningSource) setReasoningSource(data || null);
             // Capture OpenAI response ID for chaining
             if (data?.responseId) {
                 setLastResponseId(data.responseId);
@@ -373,5 +378,6 @@ module.exports = {
  *   getThinkingParts: () => import('../../../core/agentRuntime/assistantMessageExtras').ThinkingPart[],
  *   pushToolCall: (toolCall: Record<string, unknown>) => void, acceptToolCallEvents?: boolean, isOfferedTool?: ((name: string) => boolean) | null,
  *   onImage?: ((data: StreamEventData) => void) | null, onUsage?: ((data: StreamEventData) => void) | null,
+ *   setReasoningSource?: ((data: StreamEventData | null) => void) | null,
  *   setLastResponseId: (id: string) => void, responseIdLog: string }} StreamCallbackOpts
  */

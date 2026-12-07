@@ -318,3 +318,47 @@ test('provider_type survives normalisation only for an adapter type from the clo
     acc.add({ prompt_tokens: 2 });
     assert.strictEqual(acc.total().provider_type, 'azure');
 });
+
+// ─── OpenAI / Azure cache writes ────────────────────────────────────
+
+test('OpenAI Responses: cache writes are read, 30m into the short slot and 12h into the long one', () => {
+    // The example of OpenAI's prompt-caching guide: the two TTL parts sum to the total.
+    const u = normalizeUsage('openai', {
+        input_tokens: 20000,
+        output_tokens: 300,
+        input_tokens_details: {
+            cached_tokens: 4000,
+            cache_write_tokens: 7000,
+            cache_write_tokens_details: { ttl_30m_tokens: 3000, ttl_12h_tokens: 4000 },
+        },
+    });
+    assert.strictEqual(u.prompt_tokens, 20000);
+    assert.strictEqual(u.cached_tokens, 4000);
+    assert.strictEqual(u.cache_creation_tokens, 7000);
+    assert.strictEqual(u.cache_creation_5m_tokens, 3000, '30m writes take the short slot');
+    assert.strictEqual(u.cache_creation_1h_tokens, 4000, '12h writes take the long slot');
+    assert.strictEqual(u.cache_creation_ttl_assumed, false);
+    assert.strictEqual(u.prompt_includes_cache, true, 'writes stay inside input_tokens');
+    // Idempotent: the normalised object normalises to itself.
+    assert.deepStrictEqual(normalizeUsage('openai', u), u);
+});
+
+test('OpenAI: a write total without the TTL split is the 30m default', () => {
+    const u = normalizeUsage('openai', {
+        input_tokens: 5000, output_tokens: 10,
+        input_tokens_details: { cached_tokens: 0, cache_write_tokens: 2500 },
+    });
+    assert.strictEqual(u.cache_creation_tokens, 2500);
+    assert.strictEqual(u.cache_creation_5m_tokens, 2500);
+    assert.strictEqual(u.cache_creation_1h_tokens, 0);
+});
+
+test('Azure Chat Completions: prompt_tokens_details.cache_write_tokens is read', () => {
+    const u = normalizeUsage('azure', {
+        prompt_tokens: 3000, completion_tokens: 50,
+        prompt_tokens_details: { cached_tokens: 1024, cache_write_tokens: 1500 },
+    });
+    assert.strictEqual(u.cached_tokens, 1024);
+    assert.strictEqual(u.cache_creation_tokens, 1500);
+    assert.strictEqual(u.cache_creation_5m_tokens, 1500);
+});

@@ -39,13 +39,17 @@ const {
 const log = require('../../telemetry/log');
 const { normalizeUsage } = require('./usageNormalizer');
 const { newResponsesStreamState, handleResponsesEvent, finishResponsesStream } = require('./openaiResponsesStream.mts');
+const { outputTokenCap } = require('./openaiOutputBudget.mts');
+const {
+    responsesStoreFromEnv, safetyIdentifierFor, replaysReasoning, responsesTools, structuredOutputFormat,
+} = require('./openaiRequestParts.mts');
 
 class OpenAIProvider extends BaseProvider {
     constructor() {
         super('openai');
-        // OpenAI uses server-side response storage so we can chain turns via
-        // previous_response_id. Azure overrides this to false (see azure.js).
-        this.responsesStore = true;
+        // Stateless by default, like Azure: no 30-day copy at OpenAI (see
+        // responsesStoreFromEnv). Azure sets this to false whatever the switch says.
+        this.responsesStore = responsesStoreFromEnv();
     }
 
     // ─── SDK Client ──────────────────────────────────────────────
@@ -119,17 +123,31 @@ class OpenAIProvider extends BaseProvider {
 
     /**
      * Attach cache-routing + abuse-monitoring hints to a request.
-     * `prompt_cache_key` is the dedicated cache-routing hint (better hit rate
-     * than overloading `user`); `user` is retained for abuse monitoring. The
-     * TTL parameter differs per model generation — see cacheTtlParams.
-     * Shared across Chat Completions and Responses, OpenAI and Azure.
+     * `prompt_cache_key` is the dedicated cache-routing hint. The person
+     * behind the request goes as `safety_identifier` (OpenAI's replacement
+     * for the deprecated `user`), as a keyed hash of the user id so OpenAI
+     * never holds a stable internal id. The TTL parameter differs per model
+     * generation — see cacheTtlParams. Shared across Chat Completions and
+     * Responses, OpenAI and Azure.
      */
     _applyCacheHints(params, options = {}, model = null) {
         if (options.promptCacheKey) params.prompt_cache_key = String(options.promptCacheKey);
-        if (options.userId) params.user = String(options.userId);
+        if (options.userId && this.supportsSafetyIdentifier()) {
+            const id = safetyIdentifierFor(options.userId);
+            if (id) params.safety_identifier = id;
+        }
         if (model && this.supportsPromptCacheTtl()) {
             Object.assign(params, cacheTtlParams(model, options));
         }
+    }
+
+    /**
+     * Does this endpoint take `safety_identifier`? OpenAI does, on both APIs.
+     * Azure turns it off: older deployments answer an unknown parameter with
+     * a 400 that fails the whole request.
+     */
+    supportsSafetyIdentifier() {
+        return true;
     }
 
     /**
@@ -145,85 +163,18 @@ class OpenAIProvider extends BaseProvider {
     }
 
     /**
-     * Does this model accept an explicit `prompt_cache_breakpoint`?
-     *
-     * Same generation boundary as the TTL parameter: it arrived with the models
-     * that take `prompt_cache_options`. Anything older rejects it with a 400
-     * that kills the request, so this is checked, never assumed.
-     */
-    supportsCacheBreakpoint(model) {
-        const { CACHE_TTL_OPTIONS } = require('./openaiModels');
-        return this.supportsPromptCacheTtl()
-            && describeOpenAIModel(model).cacheTtlParam === CACHE_TTL_OPTIONS;
-    }
-
-    /**
-     * Convert our internal OpenAI-Chat-shaped tool definitions to the Responses
-     * API's flat shape, and mark the ones whose schema is strict-safe.
-     *
-     * `strict` is worth having: it is what makes a tool call reliably match its
-     * schema. But it rides on structured outputs, which rejects any object that
-     * is not fully closed and fully required — so a blanket `strict: true`
-     * would turn working tool calls into 400s. qualifiesForStrict checks first.
+     * The tools in the Responses API's flat shape, each with an explicit
+     * `strict` (see responsesTools), plus tool choice and parallel calls.
      */
     _applyResponsesToolParams(params, options, effort) {
         if (!options.tools || options.tools.length === 0) return;
-
-        params.tools = options.tools.map(t => {
-            const parameters = t.function?.parameters || t.parameters || {};
-            const tool = {
-                type: 'function',
-                name: t.function?.name || t.name,
-                description: t.function?.description || t.description || '',
-                parameters,
-            };
-            // Always explicit. `strict` is a required field on the Responses
-            // FunctionTool type and the API attempts strict mode by default, so
-            // leaving it off a schema that cannot satisfy structured outputs
-            // invites a rejection — say false rather than stay silent.
-            const wantsStrict = t.function?.strict ?? t.strict;
-            tool.strict = wantsStrict !== false && qualifiesForStrict(parameters);
-            return tool;
-        });
+        params.tools = responsesTools(options.tools);
 
         // Responses spells a forced function flat (`{type:'function', name}`),
         // not wrapped the way Chat Completions does — see mapResponsesToolChoice.
         const tc = mapResponsesToolChoice(options.toolChoice);
         if (tc) params.tool_choice = tc;
         if (!supportsParallelToolCalls(effort)) params.parallel_tool_calls = false;
-    }
-
-    /**
-     * Native structured output. Responses puts the schema under `text.format`;
-     * Chat Completions keeps the older `response_format` envelope.
-     * Returns the value to assign, or null when nothing was requested.
-     */
-    _structuredOutputFormat(options = {}) {
-        const rf = options.responseFormat || options.responseSchema;
-        if (!rf) return null;
-
-        // Already in Chat Completions' {type:'json_schema', json_schema:{…}} shape.
-        if (rf.type === 'json_schema' && rf.json_schema) {
-            const js = rf.json_schema;
-            return {
-                type: 'json_schema',
-                name: js.name || 'response',
-                schema: js.schema,
-                strict: js.strict !== false && qualifiesForStrict(js.schema),
-            };
-        }
-        if (rf.type === 'json_object' || rf.type === 'text') return { type: rf.type };
-        // A bare JSON Schema.
-        if (rf.schema || rf.properties) {
-            const schema = rf.schema || rf;
-            return {
-                type: 'json_schema',
-                name: rf.name || 'response',
-                schema,
-                strict: rf.strict !== false && qualifiesForStrict(schema),
-            };
-        }
-        return null;
     }
 
     /**
@@ -253,6 +204,11 @@ class OpenAIProvider extends BaseProvider {
 
     // ─── Responses API input normalization ────────────────────────
 
+    /**
+     * @param {OpenAIMessage[]} messages
+     * @param {{ replayModel?: string }} [options] `replayModel`: the model
+     *   this request goes to; encrypted reasoning written by another one is left out
+     */
     toResponsesInput(messages, options = {}) {
         const result = [];
         // Remap call_* IDs to fc_* IDs (Responses API requires fc_ prefix)
@@ -264,26 +220,6 @@ class OpenAIProvider extends BaseProvider {
                 idMap[id] = 'fc_' + id.replace(/^call_/, '');
             }
             return idMap[id];
-        };
-
-        // Explicit cache breakpoint. The prefix that is genuinely stable across
-        // turns is the leading developer/system block; everything after it grows
-        // every round, so pinning the boundary there beats letting it land
-        // wherever the conversation happens to end.
-        //
-        // Two hard-won details. It belongs on the input CONTENT object, not on
-        // the input item — at item level the API answers
-        // `400 Unknown parameter: 'input[1].prompt_cache_breakpoint'` and the
-        // whole turn fails. And it only exists on the generation that takes
-        // `prompt_cache_options`; older models reject it outright. So it is
-        // OPT-IN (`cacheBreakpoint: true`) and gated on the model, rather than
-        // on by default: automatic prefix caching works without it, and a
-        // rejected parameter costs the user their entire message.
-        let breakpointPending = options.cacheBreakpoint === true;
-        const markBreakpoint = (content) => {
-            if (!breakpointPending || !Array.isArray(content) || content.length === 0) return;
-            breakpointPending = false;
-            content[content.length - 1].prompt_cache_breakpoint = { mode: 'explicit' };
         };
 
         for (let i = 0; i < messages.length; i++) {
@@ -319,22 +255,21 @@ class OpenAIProvider extends BaseProvider {
                 // a part forwarded as-is 400s the whole turn.
                 content = content.map(part => toResponsesPart(part, role)).filter(Boolean);
                 if (content.length === 0) content = '';
-            } else if (typeof content === 'string' && (role === 'user' || (role === 'developer' && breakpointPending))) {
+            } else if (typeof content === 'string' && role === 'user') {
                 content = [{ type: 'input_text', text: content }];
             }
 
-            // Close the cacheable prefix after the last leading developer
-            // message — that is the system prompt, and it is what repeats.
-            if (role === 'developer' && messages[i + 1]?.role !== 'system') markBreakpoint(content);
             result.push({ role, content });
 
             // Replay the model's own reasoning items before the tool calls they
             // led to. With server-side storage OpenAI does this for us via
-            // previous_response_id, but in stateless mode (Azure, and any
-            // zero-retention deployment) the reasoning context is simply lost
-            // between rounds unless we send it back — the same problem, and the
-            // same fix, as replaying Claude's thinking blocks.
-            if (m.role === 'assistant' && Array.isArray(m.reasoningItems)) {
+            // previous_response_id, but in stateless mode (the default on
+            // OpenAI and Azure, and any zero-retention deployment) the
+            // reasoning context is simply lost between rounds unless we send it
+            // back — the same problem, and the same fix, as replaying Claude's
+            // thinking blocks. The tool loops attach them for the turn only
+            // (reasoningReplay.mts); sent exactly as received (replaysReasoning).
+            if (replaysReasoning(m, options.replayModel)) {
                 for (const ri of m.reasoningItems) {
                     if (ri?.encrypted_content) result.push(ri);
                 }
@@ -357,6 +292,16 @@ class OpenAIProvider extends BaseProvider {
         return result;
     }
 
+    /**
+     * The model id encrypted reasoning is tagged with, and checked against on
+     * replay: the catalog id, so an alias or a dated pin matches its model.
+     * Azure resolves its deployment name first.
+     * @param {string} model
+     */
+    _replayModelKey(model) {
+        return describeOpenAIModel(model).id || model;
+    }
+
     /** Shared Responses request body for both the streaming and non-streaming paths. */
     _buildResponsesParams(model, messages, options = {}) {
         const params = { model, store: this.responsesStore };
@@ -369,17 +314,12 @@ class OpenAIProvider extends BaseProvider {
             // AND any tool results that followed it. Sending only the user
             // message drops the tool output the model is waiting for.
             const newMessages = chainedTail(messages);
-            // A chained request carries no stable prefix of its own — the cached
-            // prefix lives in the stored response.
-            params.input = this.toResponsesInput(newMessages, { cacheBreakpoint: false });
+            params.input = this.toResponsesInput(newMessages);
         } else {
-            params.input = this.toResponsesInput(messages, {
-                ...options,
-                cacheBreakpoint: options.cacheBreakpoint === true && this.supportsCacheBreakpoint(model),
-            });
+            // `model` is already the capability model here (Azure maps before calling in).
+            params.input = this.toResponsesInput(messages, { replayModel: describeOpenAIModel(model).id || model });
         }
 
-        if (options.maxTokens !== undefined) params.max_output_tokens = options.maxTokens;
         // Note: the Responses API takes no temperature on reasoning models, and
         // the current generation refuses it outright — see openaiModels.js.
         if (options.temperature !== undefined && supportsTemperature(model)) {
@@ -389,10 +329,12 @@ class OpenAIProvider extends BaseProvider {
         const reasoning = buildReasoningParams(model, options);
         if (reasoning) params.reasoning = reasoning;
         const effort = reasoning?.effort || null;
+        // The cap covers reasoning AND answer: see openaiOutputBudget.mts.
+        if (options.maxTokens !== undefined) params.max_output_tokens = this._outputCap(model, options.maxTokens, effort);
 
         const text = {};
         if (options.verbosity && supportsVerbosity(model)) text.verbosity = options.verbosity;
-        const format = this._structuredOutputFormat(options);
+        const format = structuredOutputFormat(options);
         if (format) text.format = format;
         if (Object.keys(text).length) params.text = text;
 
@@ -421,7 +363,6 @@ class OpenAIProvider extends BaseProvider {
             }),
         };
 
-        if (options.maxTokens !== undefined) params.max_completion_tokens = options.maxTokens;
         if (options.temperature !== undefined && !this.isRestrictedModel(model)) {
             params.temperature = options.temperature;
         }
@@ -433,11 +374,18 @@ class OpenAIProvider extends BaseProvider {
         if (effort && effort !== 'none' && this.supportsReasoning(model)) {
             params.reasoning_effort = effort;
         }
+        if (options.maxTokens !== undefined) {
+            // No effort sent still means the model reasons at its own default.
+            const effective = this.supportsReasoning(model)
+                ? (effort || describeOpenAIModel(model).defaultEffort || 'medium')
+                : null;
+            params.max_completion_tokens = this._outputCap(model, options.maxTokens, effective);
+        }
         // GPT-5 output-length control (low/medium/high). Only sent for models
         // that support it so gpt-4o/o-series requests stay untouched.
         if (options.verbosity && supportsVerbosity(model)) params.verbosity = options.verbosity;
 
-        const format = this._structuredOutputFormat(options);
+        const format = structuredOutputFormat(options);
         if (format) {
             params.response_format = format.type === 'json_schema'
                 ? { type: 'json_schema', json_schema: { name: format.name, schema: format.schema, strict: format.strict } }
@@ -447,6 +395,19 @@ class OpenAIProvider extends BaseProvider {
         this._applyCacheHints(params, options, model);
         if (options.extraBody) Object.assign(params, options.extraBody);
         return params;
+    }
+
+    /**
+     * `maxTokens` read as the answer budget: the floor of 16 the API demands,
+     * plus reasoning headroom when `effort` is in effect, bounded by the
+     * model's output ceiling (openaiOutputBudget.mts). `model` is the
+     * capability model (on Azure the mapped one, not the deployment name).
+     * @param {string} model @param {number} maxTokens @param {string | null} effort
+     */
+    _outputCap(model, maxTokens, effort) {
+        const cap = outputTokenCap({ maxTokens, effort, modelMaxOutput: describeOpenAIModel(model).maxOutput });
+        if (cap !== maxTokens) log.debug(`[${this.name}] output cap ${maxTokens} -> ${cap} (effort ${effort || 'none'}, ${model})`);
+        return cap;
     }
 
     // ─── High-Level API (all SDK) ────────────────────────────────
@@ -549,6 +510,7 @@ class OpenAIProvider extends BaseProvider {
             stopReason: incompleteReason || null,
             usage,
             reasoningItems: reasoningItems.length ? reasoningItems : null,
+            reasoningModel: reasoningItems.length ? this._replayModelKey(model) : null,
             responseId: this.responsesStore ? (response.id || null) : null, // chaining only when stored
             raw: response,
         };
@@ -671,6 +633,7 @@ class OpenAIProvider extends BaseProvider {
         const stream = await client.responses.create(params);
 
         const state = newResponsesStreamState(this, onEvent);
+        state.reasoningModel = this._replayModelKey(model);
         for await (const event of stream) handleResponsesEvent(state, event);
         finishResponsesStream(state);
     }
@@ -724,7 +687,6 @@ module.exports = OpenAIProvider;
  *   toolChoice?: string | { type?: string, function?: { name?: string }, name?: string },
  *   responseFormat?: OpenAIResponseFormat,
  *   responseSchema?: OpenAIResponseFormat,
- *   cacheBreakpoint?: boolean,
  *   previousResponseId?: string,
  *   maxTokens?: number,
  *   temperature?: number,
@@ -746,7 +708,7 @@ module.exports = OpenAIProvider;
  *   tool_choice?: unknown,
  *   parallel_tool_calls?: boolean,
  *   prompt_cache_key?: string,
- *   user?: string,
+ *   safety_identifier?: string,
  *   stream?: boolean,
  *   include?: string[],
  * }} OpenAIResponsesParams
@@ -761,7 +723,7 @@ module.exports = OpenAIProvider;
  *   verbosity?: string,
  *   response_format?: object,
  *   prompt_cache_key?: string,
- *   user?: string,
+ *   safety_identifier?: string,
  *   stream?: boolean,
  *   stream_options?: { include_usage: boolean },
  * }} OpenAICompletionsParams

@@ -9,8 +9,10 @@
  *   maxInput?: number, maxOutput?: number, efforts?: readonly string[] | null, defaultEffort?: string | null,
  *   vision?: boolean, tools?: boolean, toolsRequireResponses?: boolean, audio?: boolean,
  *   temperature?: boolean, verbosity?: boolean, cacheTtlParam?: string,
- *   price?: { input: number, cachedInput: number, output: number }, cutoff?: string, released?: string,
+ *   price?: { input: number, cachedInput: number, output: number, longCtx?: LongContextPrice },
+ *   cutoff?: string, released?: string,
  *   deprecated?: { sunset: string, replacement: string } }} OpenAIModelEntry
+ * @typedef {{ threshold: number, input: number, cachedInput: number, output: number }} LongContextPrice
  */
 
 // ─── Reasoning-effort vocabularies ───────────────────────────────────────────
@@ -19,6 +21,8 @@
 
 /** gpt-6: no `none` (400), no `minimal`; `max` is the new ceiling. */
 const EFFORT_GPT6 = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+/** gpt-6 Luna and 6.1 Terra: the gpt-6 ladder plus `none` (OpenAI models page, 2026-12-07). */
+const EFFORT_GPT6_WITH_NONE = Object.freeze(['none', 'low', 'medium', 'high', 'xhigh', 'max']);
 /** gpt-5.6+: `minimal` is gone, `xhigh`/`max` are generally available. */
 const EFFORT_GPT56 = Object.freeze(['none', 'low', 'medium', 'high', 'xhigh', 'max']);
 /** gpt-5.0 … gpt-5.5: has `minimal`, tops out at `high`. */
@@ -31,11 +35,26 @@ const EFFORT_PRO = Object.freeze(['high']);
 const EFFORT_O_SERIES = Object.freeze(['none', 'low', 'medium', 'high']);
 
 // ─── Prompt-cache TTL parameter ──────────────────────────────────────────────
-// gpt-5.6+ take `prompt_cache_options: { ttl: '30m' }`; earlier models take
+// gpt-5.6+ take `prompt_cache_options: { ttl: '30m' | '12h' }`; earlier models take
 // `prompt_cache_retention: 'in_memory' | '24h'` (OpenAI's own default moved to
 // '24h' on 2026-05-29). Sending the wrong one is rejected.
 const CACHE_TTL_OPTIONS = 'options';
 const CACHE_TTL_RETENTION = 'retention';
+
+// ─── Long-context tier ───────────────────────────────────────────────────────
+// The 1.05M-context models bill a request whose input is above 272K tokens at
+// a long-context rate for the WHOLE request: input and cached input at 2x,
+// output at 1.5x (OpenAI price list, 2026-12-07).
+const LONG_CONTEXT_THRESHOLD = 272_000;
+
+/**
+ * The list price of a 1.05M-context model, with its long-context tier.
+ * @param {number} input @param {number} cachedInput @param {number} output
+ * @param {{ input: number, cachedInput: number, output: number }} long
+ */
+function priced(input, cachedInput, output, long) {
+    return { input, cachedInput, output, longCtx: { threshold: LONG_CONTEXT_THRESHOLD, ...long } };
+}
 
 /**
  * The catalog.
@@ -51,8 +70,37 @@ const CACHE_TTL_RETENTION = 'retention';
  *                          than derived, because the discount is NOT uniform:
  *                          0.1x on the GPT-5/5.6/6 line, 0.25x on o4-mini,
  *                          0.5x on o3-mini.
+ *   price.longCtx        — the long-context tier (input above 272K tokens),
+ *                          absolute rates. Cache writes are not listed: they
+ *                          follow from the input rate (rateRules).
  */
 const OPENAI_MODELS = {
+    // ── GPT-6.2 ──────────────────────────────────────────────────────────────
+    // OpenAI's recommended starting point (models page, 2026-12-07). Neither
+    // takes `none`; prices from the price list of the same date.
+    'gpt-6.2-astra': {
+        name: 'GPT-6.2 Astra', cat: 'Reasoning', family: 'gpt-6.2',
+        desc: 'Flagship model for complex reasoning and coding',
+        context: 1_050_000, maxInput: 922_000, maxOutput: 128_000,
+        efforts: EFFORT_GPT6, defaultEffort: 'medium',
+        vision: true, tools: true, toolsRequireResponses: true,
+        temperature: false, verbosity: false,
+        cacheTtlParam: CACHE_TTL_OPTIONS,
+        price: priced(8.0, 0.40, 40.0, { input: 16.0, cachedInput: 0.80, output: 60.0 }),
+        cutoff: '2026-05-18',
+    },
+    'gpt-6.2-sol': {
+        name: 'GPT-6.2 Sol', cat: 'Reasoning', family: 'gpt-6.2',
+        desc: 'Balances intelligence and cost',
+        context: 1_050_000, maxInput: 922_000, maxOutput: 128_000,
+        efforts: EFFORT_GPT6, defaultEffort: 'medium',
+        vision: true, tools: true, toolsRequireResponses: true,
+        temperature: false, verbosity: false,
+        cacheTtlParam: CACHE_TTL_OPTIONS,
+        price: priced(2.0, 0.10, 10.0, { input: 4.0, cachedInput: 0.20, output: 15.0 }),
+        cutoff: '2026-06-01',
+    },
+
     // ── GPT-6 ────────────────────────────────────────────────────────────────
     'gpt-6-astra': {
         name: 'GPT-6 Astra', cat: 'Reasoning', family: 'gpt-6',
@@ -62,24 +110,24 @@ const OPENAI_MODELS = {
         vision: true, tools: true, toolsRequireResponses: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
-        price: { input: 10.0, cachedInput: 1.0, output: 50.0 },
+        price: priced(10.0, 1.0, 50.0, { input: 20.0, cachedInput: 2.0, output: 75.0 }),
         cutoff: '2026-04-30', released: '2026-09-03',
     },
-    // Prices of the three below verified 2026-11-04 against OpenAI's list. No
+    // Prices of the three below verified 2026-11-04 against OpenAI's list
+    // (re-checked with the long-context rates 2026-12-07). No
     // release date is published for them; their training cutoff stands in for
-    // it (see euUpliftApplies). Luna and Terra also accept `none` according to
-    // OpenAI's model pages; they keep the gpt-6 vocabulary here, which rounds
-    // `none` up to `low` instead of risking a 400 on a value we have not seen
-    // a deployment accept.
+    // it (see euUpliftApplies). Luna and Terra accept `none` (OpenAI's models
+    // page lists it for both, re-checked 2026-12-07), so utility calls on them
+    // really skip reasoning instead of being rounded up to `low`.
     'gpt-6-luna': {
         name: 'GPT-6 Luna', cat: 'Reasoning', family: 'gpt-6',
         desc: 'Optimised for cost-sensitive workloads',
         context: 1_050_000, maxInput: 922_000, maxOutput: 128_000,
-        efforts: EFFORT_GPT6, defaultEffort: 'medium',
+        efforts: EFFORT_GPT6_WITH_NONE, defaultEffort: 'medium',
         vision: true, tools: true, toolsRequireResponses: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
-        price: { input: 0.10, cachedInput: 0.01, output: 0.50 },
+        price: priced(0.10, 0.01, 0.50, { input: 0.20, cachedInput: 0.02, output: 0.75 }),
         cutoff: '2026-05-18',
     },
 
@@ -92,18 +140,18 @@ const OPENAI_MODELS = {
         vision: true, tools: true, toolsRequireResponses: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
-        price: { input: 2.0, cachedInput: 0.10, output: 10.0 },
+        price: priced(2.0, 0.10, 10.0, { input: 4.0, cachedInput: 0.20, output: 15.0 }),
         cutoff: '2026-04-30',
     },
     'gpt-6.1-terra': {
         name: 'GPT-6.1 Terra', cat: 'Reasoning', family: 'gpt-6.1',
         desc: 'Balances intelligence and cost',
         context: 1_050_000, maxInput: 922_000, maxOutput: 128_000,
-        efforts: EFFORT_GPT6, defaultEffort: 'medium',
+        efforts: EFFORT_GPT6_WITH_NONE, defaultEffort: 'medium',
         vision: true, tools: true, toolsRequireResponses: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
-        price: { input: 1.0, cachedInput: 0.05, output: 5.0 },
+        price: priced(1.0, 0.05, 5.0, { input: 2.0, cachedInput: 0.10, output: 7.5 }),
         cutoff: '2026-06-01',
     },
 
@@ -116,7 +164,7 @@ const OPENAI_MODELS = {
         vision: true, tools: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
-        price: { input: 4.0, cachedInput: 0.40, output: 20.0 },
+        price: priced(5.0, 0.50, 30.0, { input: 10.0, cachedInput: 1.0, output: 45.0 }),
         released: '2026-07-09',
     },
     'gpt-5.6-terra': {
@@ -127,7 +175,7 @@ const OPENAI_MODELS = {
         vision: true, tools: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
-        price: { input: 2.0, cachedInput: 0.20, output: 12.0 },
+        price: priced(2.0, 0.20, 12.0, { input: 4.0, cachedInput: 0.40, output: 18.0 }),
         cutoff: '2026-02-16', released: '2026-07-09',
     },
     'gpt-5.6-luna': {
@@ -138,7 +186,7 @@ const OPENAI_MODELS = {
         vision: true, tools: true,
         temperature: false, verbosity: false,
         cacheTtlParam: CACHE_TTL_OPTIONS,
-        price: { input: 0.20, cachedInput: 0.02, output: 1.20 },
+        price: priced(0.20, 0.02, 1.20, { input: 0.40, cachedInput: 0.04, output: 1.80 }),
         cutoff: '2026-02-16', released: '2026-07-09',
     },
 
@@ -289,6 +337,7 @@ const OPENAI_MODELS = {
 module.exports = {
     OPENAI_MODELS,
     EFFORT_GPT6,
+    EFFORT_GPT6_WITH_NONE,
     EFFORT_GPT56,
     EFFORT_GPT5,
     EFFORT_CODEX_MAX,
@@ -296,4 +345,5 @@ module.exports = {
     EFFORT_O_SERIES,
     CACHE_TTL_OPTIONS,
     CACHE_TTL_RETENTION,
+    LONG_CONTEXT_THRESHOLD,
 };
