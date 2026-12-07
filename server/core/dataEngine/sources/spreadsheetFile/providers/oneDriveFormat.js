@@ -51,11 +51,14 @@ const DOWNLOAD_MAX_REDIRECTS = 3;
  *     consumer", row 2);
  *   - up.1drv.com: the consumer upload-session host of Graph's own examples
  *     ("driveItem: createUploadSession", Graph v1.0).
+ *   - microsoftpersonalcontent.com: where personal accounts' download links
+ *     point now (my.microsoftpersonalcontent.com/personal/…/download.aspx),
+ *     in place of files.1drv.com; not in Graph's documentation.
  * A host matches a domain when it is that domain or a subdomain of it. Graph is
  * reached at the worldwide endpoint only (integrations/msGraphClient.js
  * GRAPH_BASE), so the national-cloud domains are not on the list.
  */
-const DRIVE_CONTENT_HOSTS = Object.freeze(['sharepoint.com', 'files.1drv.com', 'storage.live.com', 'livefilestore.com', 'onedrive.live.com', 'up.1drv.com']);
+const DRIVE_CONTENT_HOSTS = Object.freeze(['sharepoint.com', 'files.1drv.com', 'storage.live.com', 'livefilestore.com', 'onedrive.live.com', 'up.1drv.com', 'microsoftpersonalcontent.com']);
 
 /**
  * Is this a link a drive download or upload may use: https, on a documented
