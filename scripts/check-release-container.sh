@@ -70,7 +70,7 @@ elif [[ "$service" == office-render ]]; then
         test -z "$(find /usr -type f -path "*/Archive/Tar*" -print)"
         node -e '\''require("assert/strict").equal(process.version,"v22.23.5")'\''
         grep -q DisableMacrosExecution /opt/office-render/profile/user/registrymodifications.xcu
-        # raptor2 rebuilt with the upstream fix of CVE-2025-71436 (office-render/patches), not the distribution's own build.
+        # raptor2 rebuilt with the upstream fix of CVE-2025-71436 (office-render/patches), not the build the distribution ships.
         dpkg-query -W -f="\${Version}" libraptor2-0 | grep -q "+beeflow1\$"
         node src/selfTest.mjs
     '
