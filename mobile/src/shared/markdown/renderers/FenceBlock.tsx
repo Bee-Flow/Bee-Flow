@@ -90,6 +90,9 @@ export function FenceBlock({ raw, info, text, live }: { raw: string; info?: stri
         const rich = RICH[kind](text);
         if (rich) return <>{rich}</>;
     }
-    if (isCompactSnippet(text, language)) return <CompactCode code={text} />;
-    return <CodeBlock code={text} language={language} />;
+    // A fence still being written is the full block from its first line (not
+    // a chip that grows a header on its third), and folds to its newest lines.
+    const writing = live && !isClosedFence(raw);
+    if (!writing && isCompactSnippet(text, language)) return <CompactCode code={text} />;
+    return <CodeBlock code={text} language={language} live={writing} />;
 }

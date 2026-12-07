@@ -413,7 +413,13 @@
             "source": "agent-hub/src/components/renderers/markdownRules.ts",
             "target": "mobile/src/shared/markdown/mirror/markdownRules.ts",
             "transform": "none",
-            "why": "The pure rules of the web's MarkdownRenderer (wrapping-fence and :::directive patterns, webpage/document link cards, heading slug and anchor key, code-block language labels): the phone's parse/ and renderers/ tests run the web's own copy beside their ports."
+            "why": "The pure rules of the web's MarkdownRenderer (wrapping-fence and :::directive patterns, webpage/document link cards, heading slug and anchor key, code-block language labels, whether a fence is closed): the phone's parse/ and renderers/ tests run the web's own copy beside their ports."
+        },
+        {
+            "source": "agent-hub/src/components/renderers/codeFold.ts",
+            "target": "mobile/src/shared/markdown/mirror/codeFold.ts",
+            "transform": "none",
+            "why": "When a code block in an answer folds (a line count, never a measured height): the phone's CodeBlock folds at the same length as the web's CollapsibleCodeBlock, with a smaller window."
         },
         {
             "source": "agent-hub/src/components/chat/MessageItem",

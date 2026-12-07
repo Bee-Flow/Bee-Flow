@@ -4,9 +4,12 @@
  * text changes on every flush, so the tokenizer runs when the stream pauses
  * or the fence closes — not twenty times a second.
  *
- * Runs computed for an older text are never shown against a newer one: until
- * the current text is highlighted it is drawn plain, so the words on screen
- * are always the words in the answer.
+ * While the text only grows (a block streaming in), the runs of the text that
+ * was highlighted stay on screen and the new characters follow them plain, so
+ * the colours do not drop out on every chunk and come back in each pause. Runs
+ * computed for a text the current one does not start with are never shown: it
+ * is drawn plain until highlighted, so the words on screen are always the
+ * words in the answer.
  */
 
 import { useEffect, useState } from 'react';
@@ -39,5 +42,9 @@ export function useHighlight(code: string, language: string): CodeRun[] | null {
         return () => clearTimeout(timer);
     }, [code, language, current]);
 
-    return current ? done.runs : null;
+    if (current) return done.runs;
+    if (done && done.runs && done.language === language && code.startsWith(done.code)) {
+        return [...done.runs, { text: code.slice(done.code.length), scope: null }];
+    }
+    return null;
 }

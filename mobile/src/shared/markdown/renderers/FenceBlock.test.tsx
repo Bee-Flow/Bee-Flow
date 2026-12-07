@@ -38,6 +38,33 @@ describe('code', () => {
         expect(screen.queryByLabelText('Copy code')).toBeNull();
     });
 
+    it('draws a no-language fence still being written as the full block from its first line', async () => {
+        await renderMarkdown(`Run this:\n\n${fence('', 'npm run build', false)}`);
+        expect(screen.getByLabelText('Copy code')).toBeTruthy();
+    });
+
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `const v${i} = ${i};`).join('\n');
+
+    it('shows a short block whole, without a toggle', async () => {
+        await renderMarkdown(fence('ts', lines(25)));
+        expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+    });
+
+    it('folds a long block by its line count, and says how long it is and whether it is open', async () => {
+        await renderMarkdown(fence('ts', lines(40)));
+        const toggle = screen.getByRole('button', { name: 'Show all 40 lines' });
+        expect(toggle.props.accessibilityState).toEqual({ expanded: false });
+        await fireEvent.press(toggle);
+        expect(screen.getByRole('button', { name: 'Show less' }).props.accessibilityState).toEqual({ expanded: true });
+    });
+
+    it('keeps a long block being written to its newest lines, with a live count', async () => {
+        await renderMarkdown(`Here:\n\n${fence('ts', lines(40), false)}`);
+        expect(screen.getByText('● Writing… 40 lines')).toBeTruthy();
+        expect(screen.getByText(/const v39 = 39;/)).toBeTruthy();
+        expect(screen.queryByText(/const v0 = 0;/)).toBeNull();
+    });
+
     it('hides a workspace block, which the workspace tool shows', async () => {
         await renderMarkdown(`Before\n\n${fence('workspace', 'secret draft')}\n\nAfter`);
         expect(screen.queryByText(/secret draft/)).toBeNull();

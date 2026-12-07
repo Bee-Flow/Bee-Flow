@@ -5,17 +5,18 @@
  * from the stylesheet the web imports.
  */
 
+import { act, renderHook } from '@testing-library/react-native';
 import hljs from 'highlight.js/lib/core';
 import fs from 'node:fs';
 import path from 'node:path';
 
-
 import { webSourceText } from '@/shared/testing/webModule';
 
+import { lastLinesStart, runsFrom } from './CodeBlock';
 import { CODE_PANEL, GITHUB_DARK, paintedScope } from './codeTheme';
 import { htmlToRuns, scopeKey } from './hljsHtml';
 import { GRAMMAR_OF, isCompactSnippet, languageLabel } from './languages';
-import { highlightDelay, highlightRuns } from './useHighlight';
+import { highlightDelay, highlightRuns, useHighlight } from './useHighlight';
 
 const WEB = ['MarkdownRenderer.tsx', 'CollapsibleCodeBlock.tsx', 'codeHighlight.ts'].map((f) => webSourceText(`components/renderers/${f}`)).join('\n');
 const MOBILE = path.resolve(__dirname, '../../../../..');
@@ -138,6 +139,34 @@ describe('highlighting', () => {
         const names = hljs.listLanguages();
         expect(names).toHaveLength(new Set(Object.values(GRAMMAR_OF)).size);
         expect(names).not.toContain('py');
+    });
+
+    it('keeps the colours of the code already highlighted while more streams in', async () => {
+        jest.useFakeTimers();
+        try {
+            const first = 'const a = 1;';
+            const { result, rerender } = await renderHook(({ code }: { code: string }) => useHighlight(code, 'ts'), { initialProps: { code: first } });
+            await act(async () => {
+                jest.advanceTimersByTime(200);
+            });
+            expect(result.current).toContainEqual({ text: 'const', scope: 'keyword' });
+            await rerender({ code: `${first}\nconst b` });
+            // No timer has run: the old runs stay, the new text follows plain.
+            expect(result.current).toContainEqual({ text: 'const', scope: 'keyword' });
+            expect(result.current?.map((r) => r.text).join('')).toBe(`${first}\nconst b`);
+            expect(result.current?.[result.current.length - 1]).toEqual({ text: '\nconst b', scope: null });
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('cuts the runs where the streaming window starts', () => {
+        const code = 'a\nb\nc\nd';
+        expect(lastLinesStart(code, 2)).toBe(4);
+        expect(lastLinesStart(code, 9)).toBe(0);
+        const runs = [{ text: 'a\nb', scope: 'keyword' }, { text: '\nc\nd', scope: null }];
+        expect(runsFrom(runs, 2)).toEqual([{ text: 'b', scope: 'keyword' }, { text: '\nc\nd', scope: null }]);
+        expect(runsFrom(runs, 4)).toEqual([{ text: 'c\nd', scope: null }]);
     });
 
     it('waits longer before highlighting a long block', () => {
