@@ -22,7 +22,12 @@ export interface ProblemReport {
 const MAX_MESSAGES = 200;
 
 export async function postProblemReport(report: ProblemReport): Promise<void> {
-    const messages = report.conversation ? conversationSnapshot(report.conversation).slice(-MAX_MESSAGES) : [];
+    // Only the keys the report route accepts: it refuses any other (a rating's id or model) with a 400.
+    const messages = report.conversation
+        ? conversationSnapshot(report.conversation)
+              .slice(-MAX_MESSAGES)
+              .map(({ role, content, timestamp }) => ({ role, content, timestamp: timestamp ?? null }))
+        : [];
     await api.post('/api/feedback/report', {
         comment: report.comment.trim(),
         conversationId: report.conversationId ?? null,
