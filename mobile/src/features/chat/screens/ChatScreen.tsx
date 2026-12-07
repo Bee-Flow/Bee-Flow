@@ -102,6 +102,7 @@ export function ChatScreen(props: ChatScreenProps) {
         streaming: stream.streaming,
         tiers: composer.tiers,
         conversation: chat.conversation,
+        incognito,
         onRetry: chat.handleRetry,
         onEdit: chat.handleEdit,
         onSend: (text) => chat.handleSend(text, []),

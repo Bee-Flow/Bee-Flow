@@ -100,6 +100,15 @@ export function chatFileItems(conversations: readonly ChatFilesConversation[]): 
     });
 }
 
+/**
+ * Whether the server can keep this in Documents: a file line of a direct chat
+ * (POST /files/from-chat reads direct chats and their Office files and PDFs
+ * only). A picture is not kept, as on the web.
+ */
+export function canKeep(item: ChatFileItem): boolean {
+    return item.id.startsWith('chat:') && item.conversation.kind === 'direct';
+}
+
 /** Where the chat a file came from opens: a direct chat, or the agent's chat. */
 export function chatOf(conversation: ChatFileItem['conversation']): string {
     if (conversation.kind === 'agent' && conversation.agentId) return `/agents/${encodeURIComponent(conversation.agentId)}?c=${encodeURIComponent(conversation.id)}`;

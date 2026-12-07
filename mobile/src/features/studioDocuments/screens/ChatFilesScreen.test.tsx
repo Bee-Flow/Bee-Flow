@@ -1,7 +1,8 @@
 /**
  * Files from my chats against canned answers: a file line listed once with
- * its versions, keeping it in Documents, going back to its chat, and the
- * next older window on request.
+ * its versions, keeping it in Documents (a project chat's in its project; no
+ * keep where the server cannot), going back to its chat, and the next older
+ * window on request.
  */
 
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
@@ -62,6 +63,43 @@ describe('ChatFilesScreen', () => {
         fireEvent.press(screen.getByText('Plan.docx'));
         fireEvent.press(await screen.findByText('Keep in Documents'));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/studio-documents/files/from-chat', { conversationId: 'c1', name: 'Plan.docx' }));
+    });
+
+    it("keeps a project chat's file in that project", async () => {
+        const inProject = { ...NEWER, conversations: [{ ...NEWER.conversations[0], projectId: 'p1' }], more: false };
+        get.mockResolvedValue(inProject);
+        await renderScreen(<ChatFilesScreen />);
+        fireEvent.press(await screen.findByText('Plan.docx'));
+        expect(screen.queryByText('Keep in Documents')).toBeNull();
+        fireEvent.press(await screen.findByText('Save to the project'));
+        await waitFor(() =>
+            expect(post).toHaveBeenCalledWith('/api/studio-documents/files/from-chat', { conversationId: 'c1', name: 'Plan.docx', projectId: 'p1' }),
+        );
+        expect(await screen.findByText('"Plan.docx" is in the project\'s Library.')).toBeTruthy();
+    });
+
+    it('offers no keep for a picture or for a file of an agent chat, which the server cannot keep', async () => {
+        get.mockResolvedValue({
+            conversations: [
+                {
+                    id: 'c2',
+                    kind: 'direct',
+                    title: 'Charts',
+                    messages: [{ role: 'assistant', images: [{ url: '/api/storage/file/users/me/img/1.png', filename: 'chart.png' }] }],
+                },
+                { id: 'c3', kind: 'agent', agentId: 'a1', title: 'Agent', messages: [{ role: 'user', attachments: [{ name: 'Budget.xlsx', url: '/x.xlsx' }] }] },
+            ],
+            more: false,
+            before: null,
+        });
+        await renderScreen(<ChatFilesScreen />);
+        fireEvent.press(await screen.findByText('chart.png'));
+        expect(await screen.findByText('Go to the chat')).toBeTruthy();
+        expect(screen.queryByText('Keep in Documents')).toBeNull();
+        fireEvent.press(screen.getByText('Budget.xlsx'));
+        expect(await screen.findByText('Go to the chat')).toBeTruthy();
+        expect(screen.queryByText('Keep in Documents')).toBeNull();
+        expect(screen.queryByText('Save to the project')).toBeNull();
     });
 
     it('goes back to the chat, and shows older chats on request', async () => {

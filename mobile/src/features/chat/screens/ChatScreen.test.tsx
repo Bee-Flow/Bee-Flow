@@ -135,6 +135,56 @@ it('keeps a new chat’s first answer on screen while the chat is fetched', asyn
     expect(screen.getByText('Hi there')).toBeTruthy();
 });
 
+describe('reporting a failed turn', () => {
+    const failing = () =>
+        mockStreamSse.mockImplementation(async function* () {
+            yield frame('error', { error: 'boom' });
+        });
+
+    async function openReport(chat: React.ReactElement) {
+        serve(() => new Promise(() => {}));
+        failing();
+        await renderScreen(chat);
+        await fireEvent.press(await screen.findByText('Report to my administrator'));
+        await screen.findByText('Send to my administrator');
+    }
+
+    it('offers to add the conversation in a regular chat', async () => {
+        await openReport(<ChatScreen id="new" draft="Hello" />);
+        expect(screen.getByText('Add this conversation')).toBeTruthy();
+    });
+
+    it('never offers to add the conversation of an incognito chat', async () => {
+        await openReport(<ChatScreen id="new" draft="Hello" incognito />);
+        expect(screen.queryByText('Add this conversation')).toBeNull();
+    });
+});
+
+describe('an incognito chat', () => {
+    it('rates an answer without offering to include the conversation', async () => {
+        serve(() => new Promise(() => {}));
+        jest.mocked(api.post).mockResolvedValue({});
+        mockStreamSse.mockImplementation(async function* () {
+            yield frame('content', { text: 'Hi there' });
+            yield frame('done', {});
+        });
+        await renderScreen(<ChatScreen id="new" draft="Hello" incognito />);
+        await screen.findByText('Hi there');
+        await fireEvent.press(await screen.findByLabelText('Bad response'));
+        expect(await screen.findByText('Submit')).toBeTruthy();
+        expect(screen.queryByText(/Include conversation/)).toBeNull();
+    });
+
+    it('still offers Continue on a stopped answer', async () => {
+        serve(() => new Promise(() => {}));
+        streamHanging([frame('content', { text: 'The first half' })]);
+        await renderScreen(<ChatScreen id="new" draft="Hello" incognito />);
+        await screen.findByText('The first half');
+        await fireEvent.press(screen.getByLabelText('Stop generating'));
+        expect(await screen.findByText('Continue')).toBeTruthy();
+    });
+});
+
 it('asks before leaving while an answer is being written, and lets go on "Stop and leave"', async () => {
     serve(async (id) => conversation(id, EARLIER));
     streamHanging([frame('content', { text: 'Working' })]);

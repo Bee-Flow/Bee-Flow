@@ -23,6 +23,8 @@ export interface ChatSurfaceInput {
     streaming: boolean;
     tiers: TierMap;
     conversation: () => readonly ChatMessage[];
+    /** An incognito chat: its conversation never goes along with a rating or a report. */
+    incognito: boolean;
     onRetry: (answer: ChatMessage, tier?: string | null) => void;
     onEdit: (question: ChatMessage, text: string) => void;
     /** Sends a plain message in this conversation. */
@@ -37,7 +39,7 @@ export function useChatSurface(input: ChatSurfaceInput): { actions: TranscriptAc
     const router = useRouter();
     const shield = useShieldLine();
     const mediaGates = useMediaGates();
-    const { conversationId, streaming, tiers, conversation, onRetry, onEdit, onSend, kbRefusal, thread } = input;
+    const { conversationId, streaming, tiers, conversation, incognito, onRetry, onEdit, onSend, kbRefusal, thread } = input;
 
     const actions = useMemo<TranscriptActions>(
         () => ({
@@ -45,13 +47,14 @@ export function useChatSurface(input: ChatSurfaceInput): { actions: TranscriptAc
             // dashboard groups feedback on this string.
             feedback: { conversationId, source: 'direct' },
             conversation,
+            incognito,
             onRetry: streaming ? undefined : onRetry,
             onEdit: streaming ? undefined : onEdit,
             onContinue: streaming ? undefined : () => onSend(t('chat_flow.continue_prompt', 'Please continue where you stopped.')),
             tiers,
             showSources: true,
         }),
-        [conversationId, conversation, streaming, onRetry, onEdit, onSend, tiers, t],
+        [conversationId, conversation, incognito, streaming, onRetry, onEdit, onSend, tiers, t],
     );
 
     const threadTitle = thread?.title ?? null;

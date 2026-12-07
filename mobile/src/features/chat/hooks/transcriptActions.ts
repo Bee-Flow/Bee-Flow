@@ -26,6 +26,8 @@ export interface TranscriptActions {
     feedback?: Omit<FeedbackTarget, 'messageId'>;
     /** The conversation, oldest first — what "Include conversation" sends with a rating. */
     conversation?: () => readonly ChatMessage[];
+    /** An incognito chat: its conversation never goes along with a rating or a report, as on the web. */
+    incognito?: boolean;
     /** Ask the question behind `answer` again, on `tier` when given. Absent while a turn streams. */
     onRetry?: (answer: ChatMessage, tier?: string | null) => void;
     /** Replace a question with new words and answer it again. Absent while a turn streams. */

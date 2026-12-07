@@ -13,7 +13,10 @@ import { Button, CheckRow, Sheet, Text, TextField, useToast } from '@/shared/ui'
 export function ReportProblemSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
     const t = useTranslation();
     const { toast } = useToast();
-    const { feedback, conversation } = useTranscriptActions();
+    const actions = useTranscriptActions();
+    const { feedback } = actions;
+    // Never from an incognito chat: the report is stored for the administrator.
+    const conversation = actions.incognito ? undefined : actions.conversation;
     const [comment, setComment] = useState('');
     const [include, setInclude] = useState(false);
     const [sending, setSending] = useState(false);

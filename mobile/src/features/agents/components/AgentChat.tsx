@@ -133,10 +133,11 @@ export function AgentChat({ agent, conversationId, onConversationId, initialText
         () => ({
             feedback: { conversationId, agentId: agent.id, agentName: agent.name, source: 'agent' },
             conversation: () => transcript.messages.slice().reverse(),
+            incognito: incognito !== null,
             onContinue: stream.streaming ? undefined : () => handleSend(t('chat_flow.continue_prompt', 'Please continue where you stopped.'), []),
             showSources: true,
         }),
-        [conversationId, agent.id, agent.name, transcript.messages, stream.streaming, handleSend, t],
+        [conversationId, agent.id, agent.name, incognito, transcript.messages, stream.streaming, handleSend, t],
     );
 
     const extras = useMemo<ComposerExtras>(() => (incognito ? INCOGNITO_EXTRAS : NO_EXTRAS), [incognito]);
