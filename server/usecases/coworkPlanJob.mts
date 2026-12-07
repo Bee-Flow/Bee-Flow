@@ -171,7 +171,8 @@ async function run(job: PlanJob, input: StartInput, listeners: Set<(p: JobProgre
             onTryId: (id) => { tryId = id; writer.note({ tryId: id }); },
         });
         // Stop ends the job at once: a model call that does not hear the signal may take minutes more, and its owner
-        // waits for none of it. What the work still does after that stores nothing (draftWithin checks the signal).
+        // waits for none of it. What the work still does after that stores nothing (draftWithin, and propose after
+        // its replay, check the signal).
         work.catch(settledAfterStop);
         const done = await Promise.race([work, abortOf(control.signal)]);
         await writer.settled();
