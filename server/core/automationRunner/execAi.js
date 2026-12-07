@@ -30,9 +30,6 @@ const { inferAiStepOutputSchema } = require('./aiOutputInference');
 const safety = require('./safety');
 const log = require('../../telemetry/log');
 const { execIntegrationAction: runIntegrationAction } = require('./execIntegrationAction');
-
-// The output cap of a step whose tier map carries neither a value nor a default: the fast tier's default.
-const AI_STEP_DEFAULT_MAX_TOKENS = 16384;
 // Grounding, and the label of a dry-run answer made without its knowledge (RM-6).
 const { groundAiStep, markNoKnowledge } = require('./aiStepGrounding');
 const { trackAnswer } = require('../kb/queryLog/hook.mts');
@@ -199,16 +196,6 @@ async function resolveAiStepTier(step, ctx) {
     return { resolvedTier, tier: tiers[resolvedTier] || {}, aiStepOverride };
 }
 
-/** Output tokens for a step on `tier`: its stored cap, else the tier's default, held to the model's ceiling. */
-function aiStepMaxOutputTokens(tier, resolvedTier, modelId) {
-    const { resolveMaxOutputTokens } = require('../llm/outputBudget.mts');
-    /** @type {Record<string, { maxTokens?: number } | undefined>} */
-    const defaults = require('../llm/modelResolver').TIER_DEFAULTS || {};
-    const stored = Number.isFinite(tier.maxTokens) && tier.maxTokens >= 0 ? tier.maxTokens : null;
-    const fallback = defaults[resolvedTier]?.maxTokens ?? defaults.fast?.maxTokens ?? AI_STEP_DEFAULT_MAX_TOKENS;
-    return resolveMaxOutputTokens(modelId, stored ?? fallback, { fromDefault: stored === null });
-}
-
 /** The model, provider config and adapter for a resolved tier, plus its output budget. */
 async function resolveAiStepModel(tier, aiStepOverride, resolvedTier) {
     // How long the answer may be.
@@ -225,18 +212,14 @@ async function resolveAiStepModel(tier, aiStepOverride, resolvedTier) {
     // give the same answer twice, which is a different goal from the chat tiers
     // these numbers were written for. It is the step's own `temperature`
     // (default 0.2, see automationModel/aiStepReliability).
-    //
-    // A tier the admin never gave a ceiling uses the tier's default, the number
-    // the admin screen shows for it (the stored tier map carries no defaults);
-    // 0 is the model's maximum, and every value is held to the model's own
-    // ceiling (core/llm/outputBudget.mts).
+    // A tier without a ceiling uses its default (what the admin screen shows), 0 is the model's maximum (core/llm/outputBudget.mts).
     let modelId = aiStepOverride || tier.modelId;
     if (!modelId) {
         const globalConfig = await require('../aiAgent').getAIConfig();
         modelId = globalConfig?.model || null;
     }
     if (!modelId) throw new Error(`Could not resolve model for tier ${resolvedTier}`);
-    const maxOutputTokens = aiStepMaxOutputTokens(tier, resolvedTier, modelId);
+    const maxOutputTokens = require('../llm/outputBudget.mts').tierMaxTokensFor(modelId, tier.maxTokens, resolvedTier, require('../llm/modelResolver').TIER_DEFAULTS);
 
     const cfg = await getProviderForModel(modelId);
     const adapter = getAdapter(cfg.providerType, cfg.url);

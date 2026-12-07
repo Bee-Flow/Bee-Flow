@@ -70,7 +70,8 @@ async function persistTurn(t, conv) {
     const { req, send, userId, convId, modelTier, history, _sharedThread, clearInterruptedTurnHook, turnMark } = t;
     const userSave = buildUserRow(t);
     const tokenisationInfo = resolveTokenisationInfo(t);
-    const turnRows = [userSave, buildAssistantRow({ ...t, tokenisationInfo })];
+    // `lengthLimited`: the answer stopped at the output cap, and the notice under it survives a reload.
+    const turnRows = [userSave, { ...buildAssistantRow({ ...t, tokenisationInfo }), ...(t.lengthLimited ? { lengthLimited: true } : {}) }];
     const anchorId = turnAnchorId(t);
     // Right after the message this turn was asked on: another turn on this
     // conversation may have finished while this one ran (see placeTurnRows).

@@ -8,12 +8,6 @@
 const express = require('express');
 const log = require('../../telemetry/log');
 const router = express.Router();
-
-// A translation batch (a JSON object of strings) or a whole prompt answers in
-// one reply: cut off, a batch does not parse and is lost, and a prompt is
-// stored half-translated. Translated text can be longer than its source, so
-// the cap is roomy (was 4096 and 8192); only generated tokens are billed.
-const TRANSLATE_BATCH_MAX_TOKENS = 16384;
 const languageStore = require('../../stores/languageStore');
 const { PROMPT_IDS, PROMPT_LABELS, PROMPT_CATEGORIES, getAllDefaults } = require('../../i18n/defaults/promptDefaults');
 const { GUI_DEFAULTS, getGUINamespaces } = require('../../i18n/defaults/en');
@@ -428,7 +422,7 @@ Do NOT add any explanation, markdown formatting, or code fences — output raw J
             const result = await llmClient.chat(modelId, [
                 { role: 'system', content: systemPrompt },
                 { role: 'user', content: JSON.stringify(batchObj, null, 2) },
-            ], { maxTokens: TRANSLATE_BATCH_MAX_TOKENS, temperature: 0.3 });
+            ], { maxTokens: 16384, temperature: 0.3 }); // a cut-off JSON batch does not parse and is lost: roomy (was 4096)
 
             // Parse the response — handle possible markdown code fences
             let responseText = (result.content || '').trim();
@@ -543,7 +537,7 @@ RULES:
                 const result = await llmClient.chat(modelId, [
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: defaultText },
-                ], { maxTokens: TRANSLATE_BATCH_MAX_TOKENS, temperature: 0.3 });
+                ], { maxTokens: 16384, temperature: 0.3 }); // a whole prompt in one reply (was 8192)
 
                 const translated = (result.content || '').trim();
                 if (translated && translated.length > 20) {

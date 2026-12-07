@@ -215,8 +215,8 @@ test('custom tiers: no cap gets the editor default, 0 stays the model maximum', 
     ] } });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     const saved = writes.at(-1)[1];
-    assert.strictEqual(saved.find((/** @type {any} */ t) => t.id === 'custom:a').maxTokens, 32768);
-    assert.strictEqual(saved.find((/** @type {any} */ t) => t.id === 'custom:b').maxTokens, 0);
+    assert.strictEqual(saved.find((/** @type {{ id: string }} */ t) => t.id === 'custom:a').maxTokens, 32768);
+    assert.strictEqual(saved.find((/** @type {{ id: string }} */ t) => t.id === 'custom:b').maxTokens, 0);
 });
 
 test('org custom tiers: an unknown key is refused before the organisation is resolved', async () => {

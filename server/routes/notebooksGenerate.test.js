@@ -31,7 +31,7 @@ const usageStore = require('../stores/usageStore');
 
 const { swap, restore } = makeSwaps();
 
-const state = { notebook: null, lastOptions: /** @type {any} */ (null) };
+const state = { notebook: null, lastOptions: /** @type {{ maxTokens?: number } | null} */ (null) };
 /** The usage rows the generation wrote (core/llm/surfaceUsage.js). */
 const usageRows = [];
 

@@ -16,10 +16,10 @@ const { buildChatOptions } = require('./chatOptions');
 const { TIER_DEFAULTS } = require('../../../core/llm/modelResolver');
 
 function turnFor({ modelId = 'claude-haiku-4-5', tier = {}, tools = [] } = {}) {
-    return /** @type {any} */ ({
+    return /** @type {Parameters<typeof buildChatOptions>[0]} */ (/** @type {unknown} */ ({
         tiers: { fast: tier }, resolvedTier: 'fast', modelId, directChatTools: tools,
         clientAbort: new AbortController(), lastResponseId: null, persistedAttachments: [],
-    });
+    }));
 }
 
 test('a stored cap above the model ceiling is clamped', () => {

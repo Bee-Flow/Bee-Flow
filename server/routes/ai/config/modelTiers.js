@@ -359,15 +359,6 @@ async function loadMergedCustomTiers(orgId) {
     return Array.from(byId.values());
 }
 
-/**
- * A custom tier's output cap: 0 is the model's maximum, a missing or negative
- * value gets 32768, the editor's default for a new custom tier.
- * @param {unknown} v
- */
-function customTierMaxTokens(v) {
-    return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 32768;
-}
-
 /** @param {Record<string, unknown>} t */
 function normalizeCustomTier(t) {
     if (!t || typeof t !== 'object') return null;
@@ -385,7 +376,7 @@ function normalizeCustomTier(t) {
         // Optional EU-hosted override used when the org's Privacy Shield forces EU mode.
         // Empty string → no override; falls back to the global modelId.
         euModelId: typeof t.euModelId === 'string' ? t.euModelId : '',
-        maxTokens: customTierMaxTokens(t.maxTokens),
+        maxTokens: require('../../../core/llm/outputBudget.mts').storedTierMaxTokens(t.maxTokens, 32768), // 0 = model maximum; 32768 = the editor's default
         temperature: Number.isFinite(t.temperature) ? t.temperature : 0.7,
         reasoningEffort: typeof t.reasoningEffort === 'string' ? t.reasoningEffort : undefined,
         reasoningSummary: !!t.reasoningSummary,

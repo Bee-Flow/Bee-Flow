@@ -218,7 +218,7 @@ test('the model list carries each model\'s output ceiling where a catalog knows 
     try {
         const res = await dispatch({ method: 'GET', url: '/providers/p1/models' });
         assert.strictEqual(res.statusCode, 200);
-        assert.deepStrictEqual(res.body.models.map((/** @type {any} */ m) => [m.id, m.maxOutput]), [
+        assert.deepStrictEqual(res.body.models.map((/** @type {{ id: string, maxOutput: number | null }} */ m) => [m.id, m.maxOutput]), [
             ['claude-haiku-4-5', 64000], ['served-elsewhere', 8192], ['unknown-local', null],
         ]);
     } finally {

@@ -14,6 +14,8 @@ const { installResolveStub } = require('../../testUtils/stubRequire');
 
 /** @type {Record<string, unknown>[]} */
 const logged = [];
+/** @type {Array<number | undefined>} */
+const sentCaps = [];
 let usageSinkDown = false;
 
 const MODEL_REPLY = JSON.stringify({
@@ -30,6 +32,8 @@ const MODEL_REPLY = JSON.stringify({
 const restore = installResolveStub({
     '../llm/modelResolver': {
         resolveModelForTier: async () => 'model-x',
+        // The admin's tier setting: a Cowork conversation turn answers within it.
+        getTierConfig: async () => ({ maxTokens: 32768 }),
         TIER_DEFAULTS: { fast: { maxTokens: 1500 } },
     },
     '../aiAgent': {
@@ -37,7 +41,7 @@ const restore = installResolveStub({
     },
     '../providers/index': {
         getAdapter: () => ({
-            chat: async () => ({
+            chat: async (/** @type {unknown} */ _k, /** @type {unknown} */ _u, /** @type {unknown} */ _m, /** @type {unknown} */ _msgs, /** @type {{ maxTokens?: number }} */ options) => sentCaps.push(options.maxTokens) && ({
                 content: MODEL_REPLY,
                 usage: { prompt_tokens: 11, completion_tokens: 4 },
             }),
@@ -96,3 +100,12 @@ test('een falende usage-log duwt de spec niet naar de fallback', async () => {
 });
 
 test.after(() => restore());
+
+test('a Cowork conversation turn answers within the tier cap the admin set; the composer keeps 1500', async () => {
+    sentCaps.length = 0;
+    usageSinkDown = false;
+    const { coworkTextTurn } = require('./coworkCompose');
+    await coworkTextTurn({ tier: 'thinking', userId: 'u1', userOrgId: 'o1', source: 'cowork_conversation', messages: [{ role: 'user', content: 'Draft the mail.' }] });
+    await composeCowork({ brief: 'Wens me elke ochtend een goede morgen.', userId: 'u1', userOrgId: 'o1' });
+    assert.deepStrictEqual(sentCaps, [32768, 1500]);
+});

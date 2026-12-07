@@ -58,7 +58,7 @@ const cutOffNote = (maxTokens) => `The answer was cut off at the output limit${m
 /**
  * An answer that did not parse: when it stopped at max_tokens, the error says
  * so first. Returns the short reason the repair round quotes.
- * @param {any} e the parse error (its message is extended in place)
+ * @param {unknown} e the parse error (its message is extended in place)
  * @param {{ stopReason?: string | null }} answer
  * @param {number | null | undefined} maxTokens
  */

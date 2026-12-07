@@ -254,33 +254,8 @@ const COWORK_COMPOSE_MAX_TOKENS = 1500;
 // summary) may answer, whatever its tier.
 const COWORK_MIN_MAX_TOKENS = 8192;
 
-/**
- * How long a Cowork turn may answer: the owner's tier cap as the admin set it
- * (getTierConfig), at least COWORK_MIN_MAX_TOKENS, within the model's ceiling
- * (core/llm/outputBudget.mts).
- * @param {string} tier
- * @param {string} modelId
- * @param {{ userOrgId?: string|null, userId?: string|null }} who
- * @returns {Promise<number>}
- */
-async function coworkOutputBudget(tier, modelId, { userOrgId = null, userId = null } = {}) {
-    const resolver = require('../llm/modelResolver');
-    /** @type {number | undefined} */
-    let stored;
-    if (typeof resolver.getTierConfig === 'function') {
-        try {
-            stored = (await resolver.getTierConfig(tier, { userOrgId, userId }))?.maxTokens;
-        } catch (e) { log.warn(`[Cowork] tier ${tier} unreadable, its default cap applies: ${/** @type {Error} */ (e).message}`); }
-    }
-    /** @type {Record<string, { maxTokens?: number } | undefined>} */
-    const defaults = resolver.TIER_DEFAULTS || {};
-    const cap = stored ?? defaults[tier]?.maxTokens ?? defaults.fast?.maxTokens ?? COWORK_MIN_MAX_TOKENS;
-    const { outputBudget } = require('../llm/outputBudget.mts');
-    return outputBudget(modelId, cap, { floor: COWORK_MIN_MAX_TOKENS });
-}
-
 /** One tool-free Cowork model turn with the owner's tier, input shield and usage accounting.
- * `maxTokens` fixes the cap (the composer); without it the owner's tier decides (coworkOutputBudget).
+ * `maxTokens` fixes the cap (the composer); without it the owner's tier decides.
  * @param {{messages: {role: string, content: string}[], tier: string, userId: string|null, userOrgId: string|null, source: string, stream?: {onText:(raw:string)=>void,signal:AbortSignal}, maxTokens?: number}} options
  */
 async function coworkTextTurn({ messages, tier, userId, userOrgId, source, stream, maxTokens }) {
@@ -307,7 +282,8 @@ async function coworkTextTurn({ messages, tier, userId, userOrgId, source, strea
 
     const callStart = Date.now();
     const options = {
-        maxTokens: maxTokens ?? await coworkOutputBudget(tier, modelId, { userOrgId, userId }),
+        // The owner's tier as the admin set it, at least COWORK_MIN_MAX_TOKENS (core/llm/tierOutputBudget.mts).
+        maxTokens: maxTokens ?? (await require('../llm/tierOutputBudget.mts').tierOutputBudget({ tierName: tier, modelId, userOrgId, userId, floor: COWORK_MIN_MAX_TOKENS, resolver: require('../llm/modelResolver') })).maxTokens,
         // Deterministic: the same brief should not schedule differently on
         // two tries.
         temperature: 0,
@@ -375,7 +351,6 @@ async function composeCowork({ brief, agents = [], timezone = 'Europe/Amsterdam'
 module.exports = {
     composeCowork,
     coworkTextTurn,
-    coworkOutputBudget,
     normaliseSpec,
     fallbackSpec,
     buildComposePrompt,

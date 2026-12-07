@@ -118,6 +118,22 @@ export function resolveMaxOutputTokens(modelId: string | null | undefined, reque
     return fromDefault ? Math.min(asked, unknownModelMaxOutput()) : asked;
 }
 
+/** A tier cap as stored: a whole number of 0 (the model maximum) or more, else `fallback`. */
+export function storedTierMaxTokens<T>(value: unknown, fallback: T): number | T {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+/**
+ * The cap of a call on a tier read from the stored tier map (which carries no
+ * defaults): the stored value, else the tier's built-in default (`defaults`,
+ * TIER_DEFAULTS), else the fast tier's, held to the model's ceiling.
+ */
+export function tierMaxTokensFor(modelId: string | null | undefined, stored: unknown, tierName: string, defaults: Record<string, { maxTokens?: number } | undefined> | undefined): number {
+    const value = storedTierMaxTokens(stored, null);
+    const fallback = defaults?.[tierName]?.maxTokens ?? defaults?.fast?.maxTokens ?? 16384;
+    return resolveMaxOutputTokens(modelId, value ?? fallback, { fromDefault: value === null });
+}
+
 export interface BudgetOptions extends ResolveOptions {
     /** The least this call needs (a whole document, a JSON answer); still bounded by the model's ceiling. */
     floor?: number;

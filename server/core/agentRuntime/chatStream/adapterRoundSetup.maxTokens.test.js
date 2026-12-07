@@ -21,7 +21,7 @@ function optionsFor({ model = 'claude-haiku-4-5', tier = 'tier:fast', tierSettin
     return buildAdapterOptions({
         agent: { model: tier }, userId: 'u1', messageMetadata, modelToUse: model, conversation: { id: 'c1' },
         tools: [], tierSettings, effectiveSystemPrompt: 'sys',
-    }, /** @type {any} */ (deps));
+    }, /** @type {Parameters<typeof buildAdapterOptions>[1]} */ (/** @type {unknown} */ (deps)));
 }
 
 test('a tier value above the round model ceiling is clamped', () => {

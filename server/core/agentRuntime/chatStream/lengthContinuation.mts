@@ -103,3 +103,53 @@ export function nextAfterCutOff(state: CutOffState, { content, roundMaxTokens, r
     state.text = joinContinuation(state.text, content);
     return { step: 'continue' };
 }
+
+/** What the cut-off steps of a turn read and write: the agent runtime's turn (./turnLoop). */
+export interface CutOffTurn {
+    modelToUse: string;
+    messageMetadata: Record<string, unknown>;
+    messages: unknown[];
+    onEvent: (event: string, data: Record<string, unknown>) => void;
+}
+
+const log = nodeRequire('../../../telemetry/log') as { info(msg: string): void; warn(msg: string): void };
+
+/**
+ * A round that stopped at the output cap without a tool call. 'again' when the
+ * loop should run another round (a continuation, or a re-run with the model's
+ * maximum), else 'settle': the round is final, and `cut.limited` says the
+ * answer stays cut off (the turn then says so: `length_limit`, and the stored
+ * answer carries `lengthLimited`). What is pushed here is prompt-only.
+ */
+export function afterCutOffRound(t: CutOffTurn, cut: CutOffState, { contentBuffer, roundMaxTokens }: { contentBuffer: string; roundMaxTokens: number | null | undefined }): 'again' | 'settle' {
+    const { resolveMaxOutputTokens, MODEL_MAX_OUTPUT } = nodeRequire('../../llm/outputBudget.mts') as typeof import('../../llm/outputBudget.mts');
+    const raiseTo = resolveMaxOutputTokens(t.modelToUse, MODEL_MAX_OUTPUT);
+    const { step } = nextAfterCutOff(cut, { content: contentBuffer, roundMaxTokens, raiseTo });
+    if (step === 'raise') {
+        log.warn(`[AgentRuntime] Round hit the output cap (${roundMaxTokens}) before any text — re-running with ${raiseTo}`);
+        t.messageMetadata._maxTokensOverride = raiseTo;
+        return 'again';
+    }
+    if (step === 'continue') {
+        log.info(`[AgentRuntime] Answer hit the output cap — asking for the rest (continuation ${cut.count})`);
+        t.messages.push(...continuationMessages(contentBuffer));
+        return 'again';
+    }
+    if (cut.limited) {
+        t.messageMetadata._lengthLimited = true;
+        t.onEvent('length_limit', {});
+    }
+    return 'settle';
+}
+
+/**
+ * The final round's text after any continued pieces, as one answer. When the
+ * join dropped a repeat the model started with, the client's bubble is replaced
+ * with the joined text, so what is shown is what is stored.
+ */
+export function joinCutOffText(t: Pick<CutOffTurn, 'onEvent'>, cut: CutOffState, contentBuffer: string): string {
+    if (!cut.text) return contentBuffer;
+    const joined = joinContinuation(cut.text, contentBuffer || '');
+    if (joined.length < cut.streamed + (contentBuffer || '').length) t.onEvent('content_replace', { text: joined });
+    return joined;
+}
