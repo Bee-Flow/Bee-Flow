@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { findMaskedToken } from '../core/privacy/maskedTokens.mts';
 import { renderWordTemplate, wordTemplateFields, type WordTemplate } from '../core/documents/wordTemplateFill.mts';
 import { registerFileOfFamily, type BuilderCtx } from './builtFileGuard.mts';
+import { filesOfTurn } from '../core/documents/officeFileVersions.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -89,6 +90,25 @@ export async function startWordFill(source: WordSource, templateId: string, user
     };
 }
 
+/**
+ * A name no file of this conversation goes by yet: "Offer_filled.docx", else "Offer_filled (2).docx", and so on. Every
+ * fill is a file of its own (a letter for another client), never a rebuild that takes an earlier fill's place under the
+ * reply nor a new version of it; a correction goes through office_edit on the name.
+ */
+function freeName(base: string, ctx: BuilderCtx, userId: string): string {
+    const taken = new Set<string>();
+    for (const f of filesOfTurn(ctx.chatFiles, ctx.officeFiles, userId)) {
+        if (typeof f.name === 'string') taken.add(f.name.toLowerCase());
+        if (typeof f.line === 'string') taken.add(f.line.toLowerCase());
+    }
+    if (!taken.has(base.toLowerCase())) return base;
+    const stem = base.toLowerCase().endsWith('.docx') ? base.slice(0, -'.docx'.length) : base;
+    for (let n = 2; ; n++) {
+        const name = `${stem} (${n}).docx`;
+        if (!taken.has(name.toLowerCase())) return name;
+    }
+}
+
 /** template_fill_finish for a Word template: the filled .docx as a file card, version 1 of a file of this chat. */
 export async function finishWordFill(source: WordSource, args: { templateId?: unknown; values?: unknown }, ctx: BuilderCtx, userId: string): Promise<Record<string, unknown>> {
     const templateId = String(args.templateId);
@@ -108,12 +128,13 @@ export async function finishWordFill(source: WordSource, args: { templateId?: un
         if (status && status < 500) return { templateId, error: (e as Error).message };
         throw e;
     }
-    const kept = await source.keep(userId, made.buffer, made.fileName, made.contentType);
+    const fileName = freeName(made.fileName, ctx, userId);
+    const kept = await source.keep(userId, made.buffer, fileName, made.contentType);
     if ('error' in kept) return { templateId, error: kept.error };
     const result = {
-        templateId, success: true, filename: made.fileName, downloadUrl: kept.url, size: made.buffer.length,
-        file: { kind: 'word', name: made.fileName, url: kept.url, mimeType: made.contentType, size: made.buffer.length, source: 'template_fill_finish' },
-        message: `Word file "${made.fileName}" filled in from the template. A chat shows it as a card with Open and Download, so write no link there; change it later with office_edit on its name.`,
+        templateId, success: true, filename: fileName, downloadUrl: kept.url, size: made.buffer.length,
+        file: { kind: 'word', name: fileName, url: kept.url, mimeType: made.contentType, size: made.buffer.length, source: 'template_fill_finish' },
+        message: `Word file "${fileName}" filled in from the template. A chat shows it as a card with Open and Download, so write no link there; change it later with office_edit on its name.`,
     };
     return registerFileOfFamily(result, 'docx', ctx);
 }
