@@ -21,13 +21,14 @@
  * collects every system message in order (block 0 keeps its breakpoint),
  * Google folds them into systemInstruction, OpenAI/Azure accept a system or
  * developer item anywhere, Mistral's API aggregates system prompts. The local
- * adapter folds a late system message into the following user turn
- * (local.js foldLateSystemMessages) because strict chat templates reject a
- * non-leading system role — which is also why Scaleway (vLLM with the
- * models' own templates, Gemma among them, and no fold) is NOT in the safe set.
+ * adapter and the hosted open-weight catalogs (Scaleway, IONOS: vLLM-style
+ * servers rendering the models' own templates, Gemma among them) fold a late
+ * system message into the following user turn
+ * (providers/lateSystemFold.mts) because strict chat templates reject a
+ * non-leading system role.
  */
 
-const LATE_SYSTEM_SAFE_TYPES = new Set(['claude', 'google', 'google-vertex', 'openai', 'azure', 'mistral']);
+const LATE_SYSTEM_SAFE_TYPES = new Set(['claude', 'google', 'google-vertex', 'openai', 'azure', 'mistral', 'scaleway', 'ionos']);
 
 /**
  * May the volatile block be placed after the history for this provider?

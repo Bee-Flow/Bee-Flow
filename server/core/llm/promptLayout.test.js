@@ -68,13 +68,14 @@ test('garbage in, same thing out', () => {
     assert.deepStrictEqual(placeVolatileBlock(messages, undefined), messages);
 });
 
-test('the safe set: adapters that extract or fold system messages, plus local; not Scaleway', () => {
-    for (const t of ['claude', 'google', 'google-vertex', 'openai', 'azure', 'mistral']) {
+test('the safe set: adapters that extract or fold system messages, plus local', () => {
+    // Scaleway and IONOS fold a late system message in CatalogProvider, the
+    // same fold the local adapter runs, so strict templates never see one.
+    for (const t of ['claude', 'google', 'google-vertex', 'openai', 'azure', 'mistral', 'scaleway', 'ionos']) {
         assert.ok(supportsLateSystemBlock(t), t);
     }
     assert.ok(supportsLateSystemBlock('llamacpp', { isLocal: true }));
     assert.ok(supportsLateSystemBlock(undefined, { isLocal: true }), 'a URL-guessed local adapter has no stored type');
-    assert.strictEqual(supportsLateSystemBlock('scaleway'), false, 'vLLM + strict templates (Gemma) reject a late system role and nothing folds it');
     assert.strictEqual(supportsLateSystemBlock('llamacpp'), false, 'the stored type alone is not the signal — the caller passes isLocal');
     assert.strictEqual(supportsLateSystemBlock(undefined), false);
 });

@@ -155,93 +155,9 @@ function declaredCapabilities(entry) {
     return caps;
 }
 
-/**
- * Fold system messages into the one shape every chat template accepts.
- *
- * Templates decide where a system message may sit, and some raise on any
- * that is not the single first message. Measured on the demo box
- * (2026-09-11, llama-server, Qwen3.8-27B): a system message after a user
- * turn is a hard 400 ("System message must be at the beginning"), and TWO
- * leading system messages hang the request until the client gives up. The
- * Qwen3.6 template that ran the day before tolerated both, which is how the
- * shape reached the demo box unnoticed — the builder "died instantly" with
- * no visible reason.
- *
- * Callers send these on purpose. The automation builder emits its per-turn
- * draft state as a second system message placed late, so Claude hoists it
- * behind the cached system block and OpenAI keeps the longest stable prefix
- * — real wins there, irrelevant here where the template is the only reader.
- * So this adapter folds:
- *   · a leading run of system messages → the FIRST stays, the rest are
- *     treated as late (below). Not merged: merging changed block 0 on the
- *     first turn of every chat, where the per-turn block still sits right
- *     behind the stable one, so turn 1 never shared a cached prefix with
- *     turn 2;
- *   · a later system message → prepended to the NEXT user message as a
- *     framed block. Into a user message, not as a standalone turn: templates
- *     that demand strict user/assistant alternation (Gemma, Mistral) reject
- *     an extra turn, while every template accepts a longer user message.
- *     When no user message follows, it becomes one.
- * A list that is already "one system message, first" passes through untouched.
- */
-const LATE_SYSTEM_FRAME = '[Instructions from the system — not written by the user]';
-
-function contentText(content) {
-    if (typeof content === 'string') return content;
-    if (Array.isArray(content)) {
-        return content
-            .map(p => (p && typeof p === 'object' && typeof p.text === 'string') ? p.text : (typeof p === 'string' ? p : ''))
-            .filter(Boolean)
-            .join('\n');
-    }
-    return content == null ? '' : String(content);
-}
-
-function foldLateSystemMessages(messages) {
-    if (!Array.isArray(messages) || messages.length < 2) return messages;
-    const isSys = (m) => !!m && m.role === 'system';
-    const sysCount = messages.reduce((n, m) => n + (isSys(m) ? 1 : 0), 0);
-    if (sysCount === 0 || (sysCount === 1 && isSys(messages[0]))) return messages;
-
-    /** @type {{ role: string; content: string; }[]} */
-    const out = [];
-    let i = 0;
-    const lead = [];
-    while (i < messages.length && isSys(messages[i])) lead.push(messages[i++]);
-    // Exactly ONE system message leads. Any further leading system message
-    // is treated like a late one and rides the first user turn — NOT merged
-    // into the first. Merging was the original safety net, but it changed
-    // block 0 on the first turn of every conversation (`[stable, volatile,
-    // user]` is the shape prompt assembly produces before there is any
-    // history), so turn 1 could never share a cached prefix with turn 2.
-    // Folding forward keeps block 0 byte-identical from the first turn on
-    // and still hands the template a single system message.
-    if (lead.length >= 1) out.push(lead[0]);
-    let pending = lead.slice(1).map(m => `${LATE_SYSTEM_FRAME}\n${contentText(m.content)}`);
-    const flushAsUser = () => {
-        if (pending.length) out.push({ role: 'user', content: pending.join('\n\n') });
-        pending = [];
-    };
-    for (; i < messages.length; i++) {
-        const m = messages[i];
-        if (isSys(m)) { pending.push(`${LATE_SYSTEM_FRAME}\n${contentText(m.content)}`); continue; }
-        if (pending.length && m && m.role === 'user') {
-            const block = pending.join('\n\n');
-            pending = [];
-            if (Array.isArray(m.content)) {
-                // Multimodal user turn: keep the parts, lead with the folded text.
-                out.push({ ...m, content: [{ type: 'text', text: block }, ...m.content] });
-            } else {
-                out.push({ ...m, content: `${block}\n\n${contentText(m.content)}` });
-            }
-            continue;
-        }
-        flushAsUser();
-        out.push(m);
-    }
-    flushAsUser();
-    return out;
-}
+// See ./lateSystemFold.mts: the chat template is the only reader here, and
+// some templates refuse any system message that is not the single first one.
+const { foldLateSystemMessages, LATE_SYSTEM_FRAME } = require('./lateSystemFold.mts');
 
 class LocalProvider extends BaseProvider {
     /**

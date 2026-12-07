@@ -5,8 +5,11 @@
  * this class holds the two behaviours that are identical across them:
  *
  *  - `buildRequestBody`: `max_tokens` clamped to the catalog's cap, a
- *    `reasoning_effort` only where the model's vocabulary accepts it, and
- *    `stream_options.include_usage` so streamed turns report real token counts.
+ *    `reasoning_effort` only where the model's vocabulary accepts it,
+ *    `stream_options.include_usage` so streamed turns report real token counts,
+ *    and late system messages folded into the next user turn (the models' own
+ *    chat templates render the request, and strict ones such as Gemma reject a
+ *    system message that is not the single first one).
  *  - `listModels`: the live `/v1/models` list, enriched from the catalog, with
  *    every served id registered so cost accounting bills the host's own tariff.
  *
@@ -15,6 +18,7 @@
 
 const BaseProvider = require('./base');
 const log = require('../../telemetry/log');
+const { foldLateSystemMessages } = require('./lateSystemFold.mts');
 
 // Discovery must not hang a config screen. Chat calls use the caller's
 // options.timeoutMs instead (see BaseProvider).
@@ -63,6 +67,11 @@ class CatalogProvider extends BaseProvider {
     buildRequestBody(model, messages, options = {}) {
         /** @type {{ model: string, messages: unknown, [key: string]: unknown }} */
         const body = super.buildRequestBody(model, messages, options);
+
+        // The per-turn block arrives behind the history (core/llm/promptLayout.js)
+        // so a prefix cache keeps everything before it; folding it into the last
+        // user turn is what makes that shape safe for a strict template.
+        body.messages = foldLateSystemMessages(body.messages);
 
         // Output caps can sit far below the context window, and asking for
         // more than the cap is rejected outright. No known cap: pass through.

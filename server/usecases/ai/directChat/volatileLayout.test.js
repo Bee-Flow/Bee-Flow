@@ -144,13 +144,21 @@ test('for a provider that folds or extracts system messages the block moves behi
     }
 });
 
-test('for a strict-template provider the block is hoisted back to index 1', () => {
-    const turn = makeTurn({ providerType: 'scaleway' });
+test('for a provider whose template rules are unknown the block is hoisted back to index 1', () => {
+    const turn = makeTurn({ providerType: 'custom-thing' });
     layoutVolatile(turn);
     assert.strictEqual(
         turn.messages.indexOf(turn.volatileMessage), 1,
-        'Scaleway serves the models\' own chat templates and does not fold a late system message',
+        'an untyped endpoint may render a strict template and nothing folds a late system message for it',
     );
+});
+
+test('Scaleway and IONOS get the late block: their adapter folds it into the last user turn', () => {
+    for (const providerType of ['scaleway', 'ionos']) {
+        const turn = makeTurn({ providerType });
+        layoutVolatile(turn);
+        assert.strictEqual(turn.messages.indexOf(turn.volatileMessage), turn.messages.length - 2, providerType);
+    }
 });
 
 test('a self-hosted runtime gets the late block even though its stored type is not in the safe set', () => {
@@ -176,7 +184,7 @@ test('the layout is idempotent and survives a mid-turn adapter swap', () => {
     assert.strictEqual(turn.messages.filter(m => m === turn.volatileMessage).length, 1, 'exactly one copy of the block');
 
     // swapModelForActiveStage reassigns config/adapter between rounds.
-    turn.config = { providerType: 'scaleway' };
+    turn.config = { providerType: 'custom-thing' };
     layoutVolatile(turn);
     assert.strictEqual(turn.messages.indexOf(turn.volatileMessage), 1, 'the swap must move the block back');
 });

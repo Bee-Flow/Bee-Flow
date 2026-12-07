@@ -45,9 +45,10 @@ function buildRawRequestBody({ agentId, modelToUse, conversation, tools, _forceF
     const isRestrictedTemp = /^o\d|nano|^gpt-5/i.test(modelToUse);
     // Outbound-prompt guard — same invariant as the native-adapter
     // branch. See applyTokenMapToOutbound.
-    // This path is OpenAI-compatible and has no prompt cache to
-    // protect, so the two halves are joined back into one system
-    // message.
+    // This path serves untyped OpenAI-compatible endpoints only (every
+    // typed host takes the adapter branch, see roundRequest.js), whose
+    // template rules are unknown, so the two halves are joined back into
+    // one leading system message: the one shape every server accepts.
     const _guardedRaw = d.applyTokenMapToOutbound({
         conversationId: conversation?.id,
         systemPrompt: effectiveSystemPrompt + effectiveVolatilePrompt,
