@@ -166,7 +166,7 @@ ${sections.join('\n\n---\n\n')}
 ## Sources
 ${sourcesList}${related}
 
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url). Mind the dates: a result without a recent date may be out of date.${images}`;
+> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Cite inline like [Source Title](url), or as the links of a card when you show the results as one. Mind the dates: a result without a recent date may be out of date.${images}`;
 }
 
 function noResults(query, searchMode) {

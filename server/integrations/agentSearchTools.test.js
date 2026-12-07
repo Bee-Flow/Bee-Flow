@@ -205,3 +205,19 @@ test('the service path: a hit\'s picture (image or metadata.image) is downloaded
     const anonymous = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }));
     assert.ok(!anonymous.includes('Image:') && !anonymous.includes('img.a.example'));
 });
+
+test('the citation rules leave room for a card: its links replace the Sources section in the text', () => {
+    const { AGENT_SEARCH_TOOLS } = require('./agentSearchTools');
+    const description = AGENT_SEARCH_TOOLS[0].function.description;
+    assert.match(description, /NEVER invent URLs/);
+    assert.match(description, /unless you show the results as a card: then the links go in the card and the text needs no Sources section/);
+});
+
+test('the citation example is a fact from an article, not the weather answered as one sentence', () => {
+    const { AGENT_SEARCH_TOOLS } = require('./agentSearchTools');
+    const description = AGENT_SEARCH_TOOLS[0].function.description;
+    const example = description.split('\n').find((/** @type {string} */ line) => line.includes('Use inline citations naturally'));
+    assert.ok(example);
+    assert.doesNotMatch(example, /°C|weer|weather/i);
+    assert.match(example, /\]\(https:\/\//);
+});

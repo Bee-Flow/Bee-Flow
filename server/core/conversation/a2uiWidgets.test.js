@@ -73,28 +73,48 @@ test('nine widget tools, each with a strict-friendly schema', () => {
     }
 });
 
-test('every widget says when to choose it and when not, without a shared boilerplate sentence', () => {
+test('every widget says when to choose it, and names the neighbour instead of forbidding itself', () => {
     const defs = widgetToolDefs();
     for (const def of defs) {
         const { name, description } = def.function;
-        assert.match(description, /Use (when|only|for)|Not for|when the user is choosing|More than four options/, `${name} says when`);
+        assert.match(description, /Use (when|whenever|only|for)/, `${name} says when`);
         assert.doesNotMatch(description, /Prefer a widget tool over show_ui|do not repeat its content in text|Put the sources in `sources`/, `${name}: the shared sentences live in the tool result note and the prompt block`);
+        assert.doesNotMatch(description, /Not for|four or more/, `${name}: no threshold or ban that keeps a model in text`);
     }
     const of = (/** @type {string} */ name) => /** @type {any} */ (defs.find((d) => d.function.name === name)).function.description;
-    assert.match(of('show_table'), /four or more rows/);
     assert.match(of('show_table'), /show_comparison/);
     assert.match(of('show_table'), /a markdown table in your text/);
-    assert.match(of('show_chart'), /at least three data points/);
-    assert.match(of('show_stats'), /Not for a single number/);
-    assert.match(of('show_record'), /four or more facts/);
+    assert.match(of('show_chart'), /three or more data points/);
+    assert.match(of('show_stats'), /A single number is a sentence/);
+    assert.match(of('show_record'), /a few facts/);
+    assert.match(of('show_list'), /news headlines, search results/);
+    assert.match(of('show_list'), /give each item the `url` of the page it comes from/);
     assert.match(of('show_list'), /a markdown list/);
     assert.match(of('show_comparison'), /More than four options: show_table/);
-    assert.match(of('show_timeline'), /Not for how-to steps/);
+    assert.match(of('show_timeline'), /How-to steps stay a numbered list/);
     assert.match(of('show_forecast'), /never from memory/);
     assert.match(of('show_forecast'), /Use whenever the answer is the weather for a place/);
     assert.match(of('show_gallery'), /never invent one/);
     const named = defs.flatMap((d) => d.function.description.match(/\bshow_[a-z]+\b/g) || []);
     for (const name of named) assert.ok(isWidgetTool(name), `${name} is a widget`);
+});
+
+test('a list item with a url opens its source: a headline keeps the page it comes from', () => {
+    const items = [
+        { title: 'Storm closes the bridge', subtitle: 'Regional news, 7 December', meta: null, imageUrl: null, badge: null, url: 'https://www.news.example/storm' },
+        { title: 'Council agrees the budget', subtitle: null, meta: null, imageUrl: null, badge: null, url: null },
+    ];
+    const out = compile('show_list', { items });
+    assert.equal(out.error, undefined);
+    const components = out.messages.flatMap((/** @type {any} */ m) => m.updateComponents?.components || []);
+    const links = components.filter((/** @type {any} */ c) => c.component === 'Button' && c.action?.functionCall?.['@call'] === 'openUrl');
+    assert.deepEqual(links.map((/** @type {any} */ c) => c.action.functionCall.args.url), ['https://www.news.example/storm']);
+    const label = components.find((/** @type {any} */ c) => c.id === links[0].child);
+    assert.equal(label.text, 'news.example', 'the link reads as the site it opens');
+    assert.match(compile('show_list', { items: [{ ...items[0], url: 'javascript:alert(1)' }] }).error, /items\[0\]\.url must be an https/);
+    assert.match(compile('show_list', { items: [{ ...items[0], url: 'https://[bad' }] }).error, /items\[0\]\.url must be an https/, 'an address that does not parse is an input error the model can fix');
+    const schema = /** @type {any} */ (widgetToolDefs().find((d) => d.function.name === 'show_list')).function.parameters.properties.items.items;
+    assert.ok(schema.required.includes('url'));
 });
 
 test('replaceSurfaceId says when to use it, and the definitions stay within their size', () => {
@@ -319,5 +339,5 @@ test('the widget tools join the a2ui family, are read-only and show the model wh
 
 test('the shared card rules point the model to the widget tools first', () => {
     const { SURFACE_GUIDANCE } = require('./surfaceGuidance.mts');
-    assert.match(SURFACE_GUIDANCE, /the show_\* tool that fits, show_ui only when none fits/);
+    assert.ok(SURFACE_GUIDANCE.indexOf('(show_list)') < SURFACE_GUIDANCE.indexOf('anything else with structure (show_ui)'), 'show_ui comes last, for what no widget fits');
 });

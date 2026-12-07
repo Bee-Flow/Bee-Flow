@@ -55,9 +55,9 @@ IMAGES:
 
 CITATION RULES:
 • ALWAYS cite sources from the search results — NEVER invent URLs
-• Use inline citations naturally: "It's 15°C in Amsterdam ([Weeronline](https://weeronline.nl/...))."
+• Use inline citations naturally: "The law takes effect on 1 July ([Rijksoverheid](https://www.rijksoverheid.nl/...))."
 • Use the link of the result a fact came from as its citation; mention the date when it matters (results show the publication date where known)
-• End with a "**Sources**" section listing all used sources as numbered markdown links`,
+• End with a "**Sources**" section listing all used sources as numbered markdown links, unless you show the results as a card: then the links go in the card and the text needs no Sources section`,
             parameters: {
                 type: 'object',
                 properties: {

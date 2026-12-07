@@ -106,6 +106,10 @@ test('the chat prompts add implicit requests and hard negatives; a question that
         assert.doesNotMatch(p.text, /\b(chart|table|card|grafiek|tabel|kaart|timeline|tijdlijn|dashboard)\b/i, `${p.id} does not name the form`);
         assert.ok(p.widgets.length > 0, p.id);
     }
+    const byId = Object.fromEntries(CHAT_PROMPTS.map((/** @type {{id: string}} */ p) => [p.id, p]));
+    assert.deepEqual(expectedTools(byId['news-today-nl'], 'chat'), ['show_list'], 'headlines of today are a list card, unasked');
+    assert.match(byId['news-today-nl'].text, /https:\/\/example\.org\/nieuws\//, 'with the sources the card has to keep');
+    assert.deepEqual(expectedTools(byId['weather-short-nl'], 'chat'), ['show_forecast'], 'a one-line weather question is a forecast card');
     for (const id of ['form-en', 'form-nl']) {
         const form = PROMPTS.find((/** @type {{id: string}} */ p) => p.id === id);
         assert.deepEqual(expectedTools(form, 'chat'), ['ask_user']);
