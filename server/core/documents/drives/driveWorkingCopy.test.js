@@ -147,6 +147,22 @@ test('OneDrive: written back by item id with the eTag as If-Match', async () => 
     assert.deepEqual(uploads().map((u) => [u.as, u.id, u.ifMatch]), [['ann', 'brief', 'e-brief']]);
 });
 
+test('OneDrive: a rename or move at the drive (a new eTag, the same bytes) keeps Bee\'s newer version on top', async () => {
+    w.allow('onedrive', { allowOwnFolders: true, ownAccess: 'read' });
+    const conn = (await c.connect(w.deps, ANN, { provider: 'onedrive', driveId: 'd-ann', itemId: 'plans', access: 'read' })).connection;
+    const { documentId } = await wc.workingCopy(deps, ANN, conn.id, { item: 'brief', create: true });
+    const bees = Buffer.from([0x50, 0x4b, 0x03, 0x04, 7]);
+    await lib.addVersion(documentId, 'ann', { bytes: bees, format: 'docx', meta: { by: 'edit' }, maxVersions: 50 });
+    assert.equal(await wc.pushWorkingCopy(documentId, 'ann', deps), 'kept');
+    w.od.item('ann', { id: 'brief', name: 'Brief final.docx', parentId: 'plans', bytes: DOCX, eTag: 'e-renamed' });
+    const again = await wc.workingCopy(deps, ANN, conn.id, { item: 'brief' });
+    assert.deepEqual({ version: again.version, inSync: again.inSync }, { version: 2, inSync: false });
+    assert.ok(lib.docs.get(documentId).versions.at(-1).bytes.equals(bees), 'Bee\'s change stays the newest version');
+    assert.equal(lib.copies.get(documentId).syncedMarker, 'e-renamed', 'the new eTag guards the next write');
+    w.od.item('ann', { id: 'brief', name: 'Brief final.docx', parentId: 'plans', bytes: Buffer.from([0x50, 0x4b, 0x03, 0x04, 9]), eTag: 'e-changed' });
+    assert.equal((await wc.workingCopy(deps, ANN, conn.id, { item: 'brief' })).version, 3, 'changed bytes at the drive still come in');
+});
+
 test('only its owner reaches a copy: another person\'s push does nothing, their Edit on the folder is a 404', async () => {
     const conn = await ncConn('read_write');
     const { documentId } = await wc.workingCopy(deps, ANN, conn.id, { item: '/Offer.pdf', create: true });

@@ -39,7 +39,7 @@ export interface OpenedFile {
     abort: () => void;
     /** The drive's own id of the file (Nextcloud file id, OneDrive item id). */
     providerId: string;
-    /** The drive's marker of these bytes, the one a write is guarded by (Nextcloud etag, OneDrive eTag), or null. */
+    /** The drive's marker of the file as read, the one a write is guarded by (Nextcloud etag, OneDrive eTag, which also moves on a rename or a move), or null. */
     match: string | null;
 }
 

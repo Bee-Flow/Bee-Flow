@@ -289,9 +289,11 @@ function fakeLibrary() {
             const d = own(id, actor);
             return d ? { id, userId: d.userId, docType: 'file', name: d.title, file: { version: d.versions.length, origin: d.origin } } : null;
         },
-        async readVersion(id, actor) {
+        async readVersion(id, actor, version) {
             const d = own(id, actor);
-            return d ? { bytes: d.versions.at(-1).bytes, format: d.versions.at(-1).format, version: d.versions.length, documentId: id } : null;
+            const n = version || (d ? d.versions.length : 0);
+            const v = d ? d.versions[n - 1] : null;
+            return v ? { bytes: v.bytes, format: v.format, version: n, documentId: id } : null;
         },
         async driveCopyOf(id) { return copies.get(id) ?? null; },
         async saveDriveCopy(state) { copies.set(state.documentId, { ...state }); },
