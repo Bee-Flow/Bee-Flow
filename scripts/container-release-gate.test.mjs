@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectContainer, explainContainer, debianStillUnfixed } from './container-release-gate.mjs';
 const image = `ghcr.io/bee-flow/guard@sha256:${'a'.repeat(64)}`;
-const report = { SchemaVersion: 2, ArtifactName: image, Results: [{ Vulnerabilities: [{ Severity: 'HIGH', VulnerabilityID: 'CVE-2026-1', PkgName: 'mount', InstalledVersion: '2.41.5' }] }] };
+const report = { SchemaVersion: 2, ArtifactName: image, Results: [{ Class: 'os-pkgs', Vulnerabilities: [{ Severity: 'HIGH', VulnerabilityID: 'CVE-2026-1', PkgName: 'mount', InstalledVersion: '2.41.5' }] }] };
 const entry = { id: 'CVE-2026-1', images: ['guard'], packages: ['mount'], debianTracker: { source: 'util-linux', release: 'trixie' },
     expires: '2099-01-01', reviewedAt: '2026-10-28', reason: 'No fixed trixie build', reachability: 'mount is removed from the image' };
 const tracker = trixie => ({ 'util-linux': { 'CVE-2026-1': { releases: { trixie } } } });
@@ -37,7 +37,7 @@ test('an exception without debianTracker ignores the tracker', () => {
 });
 
 const openssl = version => ({ Severity: 'HIGH', VulnerabilityID: 'CVE-2026-2', PkgName: 'openssl', InstalledVersion: version });
-const opensslReport = version => ({ SchemaVersion: 2, ArtifactName: image, Results: [{ Vulnerabilities: [openssl(version)] }] });
+const opensslReport = version => ({ SchemaVersion: 2, ArtifactName: image, Results: [{ Class: 'os-pkgs', Vulnerabilities: [openssl(version)] }] });
 const review = { id: 'CVE-2026-2', images: ['guard'], packages: ['openssl'], versions: ['3.5.9'],
     expires: '2026-12-09', reviewedAt: '2026-12-02', reason: 'No fixed trixie build', reachability: 'QUIC is not used' };
 const today = '2026-12-02';
@@ -63,4 +63,9 @@ test('the notes never change the verdict', () => {
         const notes = explainContainer(opensslReport(version), image, exceptions, today);
         assert.deepEqual(Object.keys(notes.why), verdict.open);
     }
+});
+
+test('a scan without an OS package result is refused, so an OS the scanner does not know never passes blind', () => {
+    const blind = { SchemaVersion: 2, ArtifactName: image, Results: [{ Class: 'lang-pkgs', Target: 'Node.js', Vulnerabilities: [] }] };
+    assert.throws(() => inspectContainer(blind, image, []), /no OS package result/);
 });

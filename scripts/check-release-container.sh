@@ -62,14 +62,16 @@ elif [[ "$service" == office-render ]]; then
     # baked in, and converts a document under the settings the compose files give it.
     [[ "$(docker image inspect --format '{{.Config.User}}' "$image")" == node ]]
     docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --entrypoint /bin/sh "$image" -ec '
-        test "$(id -u)" = 1000
-        for binary in mount umount nsenter infocmp npm npx corepack yarn java; do
+        test "$(id -u)" = 1000 && test "$(id -un)" = node
+        for binary in mount umount nsenter infocmp npm npx corepack yarn java python3; do
             if command -v "$binary" >/dev/null 2>&1; then echo "Unexpected entry point: $binary" >&2; exit 1; fi
         done
         test -z "$(find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -print)"
         test -z "$(find /usr -type f -path "*/Archive/Tar*" -print)"
         node -e '\''require("assert/strict").equal(process.version,"v22.23.5")'\''
         grep -q DisableMacrosExecution /opt/office-render/profile/user/registrymodifications.xcu
+        # raptor2 rebuilt with the upstream fix of CVE-2025-71436 (office-render/patches), not the distribution's own build.
+        dpkg-query -W -f="\${Version}" libraptor2-0 | grep -q "+beeflow1\$"
         node src/selfTest.mjs
     '
 elif [[ "$service" == pwt-runner ]]; then
