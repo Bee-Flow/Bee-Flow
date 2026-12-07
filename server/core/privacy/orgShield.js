@@ -326,9 +326,7 @@ function synthesizeToolPiiPolicy(shield) {
  * internal-prefixed/unknown tools and sets `isLocal` for on-box integrations.
  *
  * Web-search tools are forced 'external' explicitly so the absorbed Web Search
- * Guard always fires; keep this regex in sync with the chatStream tool loop
- * (core/agentRuntime/toolRound/piiPolicy.js). web_screenshot opens its
- * address in the browser sidecar, so the address leaves like read_url's.
+ * Guard always fires; keep this regex in sync with toolRound/piiPolicy.js.
  *
  * `toolArgs` matters for tools whose destination depends on the call: a
  * create_word_document / create_spreadsheet / create_presentation with
