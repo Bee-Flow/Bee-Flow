@@ -50,6 +50,7 @@ export const EMPTY_LAYOUT: MenuLayout = { top: [], pinned: [], groups: [] };
 const MAX_GROUPS = 30;
 const MAX_SUBMENUS = 30;
 const MAX_LABEL = 60;
+const MAX_ITEM_LABEL = 200;
 
 export const leafKey = (entry: Pick<MenuEntry, 'kind' | 'id'>): string => `${entry.kind}:${entry.id}`;
 export const isSubMenu = (entry: MenuEntry): entry is SubMenu => entry.kind === SUBMENU;
@@ -273,6 +274,17 @@ export function withPinnedShift(layout: MenuLayout, drawn: readonly MenuEntry[],
     const rows = [...drawn];
     const order = shiftIn(rows, rows.findIndex((entry) => leafKey(entry) === key), delta);
     return order === rows ? layout : withPinnedOrder(layout, order);
+}
+
+/**
+ * Every item's name cut to the length the server keeps. The name is only the caption drawn until the thing's own
+ * list answers, but a longer one (an agent or a meeting may have one) would make the server refuse the whole menu.
+ */
+export function withShortItemLabels(layout: MenuLayout): MenuLayout {
+    const clip = (entry: MenuEntry): MenuEntry => (
+        isLeaf(entry) && entry.label && entry.label.length > MAX_ITEM_LABEL ? { ...entry, label: entry.label.slice(0, MAX_ITEM_LABEL) } : entry
+    );
+    return mapItems(layout, (items) => items.map(clip));
 }
 
 /** Something of this kind is kept somewhere in the menu. */

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryWrapper } from '@/test/queryWrapper';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import scopedStorage from '@/utils/scopedStorage';
+import { PINNED, withLeaf } from './menuLayout';
 import { useMenuLayout } from './useMenuLayout';
 import { useMorePins } from './useMorePins';
 
@@ -67,5 +68,18 @@ describe('useMorePins', () => {
         const menu = renderHook(() => useMenuLayout(), { wrapper });
         act(() => pins.result.current.toggle('tasks'));
         await waitFor(() => expect(menu.result.current.layout.top).toEqual([place('tasks')]));
+    });
+});
+
+describe('useMenuLayout', () => {
+    const openMenu = () => renderHook(() => useMenuLayout(), { wrapper: queryWrapper() });
+
+    it('stores a kept thing with a long name under a name the server takes (at most 200 characters)', async () => {
+        const { result } = openMenu();
+        await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+        const meeting = { kind: 'meeting' as const, id: 'm1', label: 'M'.repeat(250) };
+        act(() => result.current.change((now) => withLeaf(now, meeting, PINNED)));
+        await waitFor(() => expect(saved()).toHaveLength(1));
+        expect(saved()[0]).toEqual({ menuLayout: { top: [], pinned: [{ ...meeting, label: 'M'.repeat(200) }], groups: [] } });
     });
 });

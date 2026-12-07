@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readMenuSettings, saveMenuLayout } from '@/api/menuPins';
 import scopedStorage from '@/utils/scopedStorage';
-import { EMPTY_LAYOUT, layoutFromPins, layoutOf, type MenuLayout } from './menuLayout';
+import { EMPTY_LAYOUT, layoutFromPins, layoutOf, withShortItemLabels, type MenuLayout } from './menuLayout';
 
 /** This browser's copy, for the first paint. */
 const MIRROR = 'sidebar_menu_layout';
@@ -47,8 +47,9 @@ export function useMenuLayout(): { layout: MenuLayout; change: (next: (now: Menu
         // A read still on its way would put the old menu back.
         void qc.cancelQueries({ queryKey: KEY });
         const now = qc.getQueryData<MenuLayout>(KEY) ?? readMirror();
-        const after = next(now);
-        if (after === now) return;
+        const changed = next(now);
+        if (changed === now) return;
+        const after = withShortItemLabels(changed);
         writeMirror(after);
         qc.setQueryData(KEY, after);
         void saveMenuLayout(after);
