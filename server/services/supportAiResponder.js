@@ -234,8 +234,10 @@ async function _grantedKbIds(cfg) {
 async function _composeAiReply({ thread, messages, lastRequester, cfg, aiUserId }) {
     let kbHits = [];
     const supportLogs = {}; // KB query log: every search of this reply registers here
+    // One visibility-filtered list for the first-pass search AND the
+    // support_search_knowledge_base tool, so the tool cannot reach further.
+    const kbIds = await _grantedKbIds(cfg);
     try {
-        const kbIds = await _grantedKbIds(cfg);
         if (kbIds.length) {
             kbHits = await _withTimeout(
                 quickKBSearch(aiUserId, kbIds, lastRequester.body, { topK: 4, log: supportQueryLog(thread, cfg, supportLogs) }),
@@ -304,7 +306,7 @@ Reply only to the customer's most recent message. If the knowledge base does not
     // tokenising shield would not put placeholders in the customer's mail; the
     // override is 'allow' because the customer's own data is what the reply is about.)
     // `aiUserId` is synthetic: the KB query log names the requester (null for one without an account), never that id.
-    const chatAuth = { userOrgId: thread.organization_id || null, piiActionOverride: 'allow', queryLogCarrier: supportLogs, queryLogAsker: { userId: thread.requester_user_id || null } };
+    const chatAuth = { userOrgId: thread.organization_id || null, piiActionOverride: 'allow', queryLogCarrier: supportLogs, queryLogAsker: { userId: thread.requester_user_id || null }, supportKbIds: kbIds };
     let actionPolicy = null;
     const extraTools = [...supportToolset, ...integrationTools];
     if (extraTools.length) {

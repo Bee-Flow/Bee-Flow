@@ -84,3 +84,31 @@ test('set_status: resolved only at full, with resolved_at, and the clobber signa
         assert.equal(typeof writes[0][1].resolved_at, 'string');
     });
 });
+
+test('search_knowledge_base searches only the bases the responder granted this inbox, never the singleton agent', async () => {
+    const knowledgeSearch = require('../core/agentRuntime/knowledgeSearch');
+    const agentStore = require('../stores/agentStore');
+    const origSearch = knowledgeSearch.quickKBSearch;
+    const origGetAgent = agentStore.getAgent;
+    /** @type {unknown[]} */
+    const searched = [];
+    knowledgeSearch.quickKBSearch = async (/** @type {string} */ _u, /** @type {string[]} */ kbIds) => {
+        searched.push(kbIds);
+        return [{ title: 'Refunds', content: 'Within 14 days.', score: 0.9, source_uri: null }];
+    };
+    agentStore.getAgent = async () => ({ config: { knowledge_base_ids: ['singleton-kb'] } });
+    try {
+        await withStores({}, async () => {
+            const hits = await executeSupportTool('support_search_knowledge_base', { query: 'refund' },
+                { supportThreadId: 't1', userAuth: { supportKbIds: ['inbox-kb'] } });
+            assert.deepEqual(searched, [['inbox-kb']]);
+            assert.deepEqual(hits, [{ title: 'Refunds', content: 'Within 14 days.', score: 0.9, source: null }]);
+            // No granted base: nothing is searched, the answer is an empty list.
+            assert.deepEqual(await executeSupportTool('support_search_knowledge_base', { query: 'refund' }, { supportThreadId: 't1' }), []);
+            assert.equal(searched.length, 1);
+        });
+    } finally {
+        knowledgeSearch.quickKBSearch = origSearch;
+        agentStore.getAgent = origGetAgent;
+    }
+});
