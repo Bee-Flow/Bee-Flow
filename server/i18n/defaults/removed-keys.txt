@@ -4132,3 +4132,8 @@ help_member.meetings
 help_member.approvals
 help_member.docs_link
 help_member.how_admin.step2
+
+# Vertex location field (2026-12): the hint named single regions that serve no
+# current Gemini model; replaced by the vertex_location namespace.
+admin_ai_config.vertex_location_placeholder
+admin_ai_config.vertex_location_title

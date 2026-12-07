@@ -290,8 +290,6 @@ export default {
     "admin_ai_config.vertex_key_label": "Service Account JSON Key",
     "admin_ai_config.vertex_key_placeholder": "Paste your service account JSON key here...",
     "admin_ai_config.vertex_key_removed": "Vertex AI service account key removed",
-    "admin_ai_config.vertex_location_placeholder": "europe-west4",
-    "admin_ai_config.vertex_location_title": "GCP Location (e.g. europe-west4, us-central1)",
     "admin_ai_config.vertex_project_delete_failed": "Failed to delete project",
     "admin_ai_config.vertex_project_placeholder": "GCP Project ID",
     "admin_ai_config.vertex_project_removed": "Vertex AI project removed",

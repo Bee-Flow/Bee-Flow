@@ -16,6 +16,28 @@ const GoogleProvider = require('./google');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
+/**
+ * Without a configured location: the EU multi-region. Current Gemini models
+ * run on `global`, `us` and `eu` only, not in single regions such as
+ * europe-west4, and `eu` keeps the data in the EU (the SDK maps it to
+ * aiplatform.eu.rep.googleapis.com). Multi-region endpoints need Gemini 3 or
+ * newer; an older model needs an explicit region.
+ */
+const DEFAULT_VERTEX_LOCATION = 'eu';
+
+/** @param {{ location?: string }} options */
+function vertexLocation(options) {
+    return options.location || process.env.GOOGLE_CLOUD_LOCATION || DEFAULT_VERTEX_LOCATION;
+}
+
+let warnedGlobal = false;
+/** `global` gives no regional isolation or data-residency guarantee: say so once. */
+function warnGlobalOnce() {
+    if (warnedGlobal) return;
+    warnedGlobal = true;
+    log.warn('[GoogleVertex] location is "global": Google gives no data-residency guarantee there; use "eu" to keep requests in the EU');
+}
+
 class GoogleVertexProvider extends GoogleProvider {
     constructor() {
         super();
@@ -33,13 +55,14 @@ class GoogleVertexProvider extends GoogleProvider {
         const { GoogleGenAI } = require('@google/genai');
 
         const project = options.project || process.env.GOOGLE_CLOUD_PROJECT;
-        const location = options.location || process.env.GOOGLE_CLOUD_LOCATION || 'europe-west4';
+        const location = vertexLocation(options);
 
         if (!project) {
             throw new Error('Google Vertex AI requires a project ID. Configure it in AI Settings → API Keys.');
         }
 
         log.info(`[GoogleVertex] Creating client for project=${project}, location=${location}`);
+        if (location === 'global') warnGlobalOnce();
 
         const clientConfig = {
             vertexai: true,
@@ -148,7 +171,9 @@ class GoogleVertexProvider extends GoogleProvider {
         const { GoogleGenAI } = require('@google/genai');
 
         const project = options.project || process.env.GOOGLE_CLOUD_PROJECT;
-        const location = options.location || process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
+        // The configured location, like every other Vertex call: a hard
+        // us-central1 sent EU prompts to the US when none was set.
+        const location = vertexLocation(options);
 
         const clientConfig = {
             vertexai: true,

@@ -5249,11 +5249,6 @@
       "count": 1
     }
   },
-  "core/providers/googleVertex.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/providers/local.js": {
     "complexity": {
       "count": 1
