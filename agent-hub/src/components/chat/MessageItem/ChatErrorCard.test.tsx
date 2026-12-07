@@ -59,13 +59,13 @@ describe('the error card under a failed answer', () => {
         expect(screen.queryByTestId('msg-thumbs-up')).not.toBeInTheDocument();
         expect(screen.queryByTestId('msg-thumbs-down')).not.toBeInTheDocument();
         expect(screen.queryByTestId('msg-retry-btn')).not.toBeInTheDocument();
-        expect(screen.queryByText('How I got this answer')).not.toBeInTheDocument();
+        expect(screen.queryByText('Details of this answer')).not.toBeInTheDocument();
         expect(screen.queryByText('Failed to send')).not.toBeInTheDocument();
     });
 
     it('keeps the privacy info under an error turn, without a second retry (LOSS-AUDIT 2.17)', async () => {
         const onRetry = renderFailed(failed({ tokenisationInfo: { count: 2 }, toolHistory: [{ name: 'search', startTime: 1, endTime: 2 }] as ChatMessage['toolHistory'] }));
-        expect(screen.getByText('How I got this answer')).toBeVisible();
+        expect(screen.getByText('Details of this answer')).toBeVisible();
         expect(screen.getAllByTestId('chat-error-retry')).toHaveLength(1);
         expect(screen.queryByTestId('msg-retry-btn')).not.toBeInTheDocument();
         expect(screen.queryByText(/1 tool/)).not.toBeInTheDocument();
