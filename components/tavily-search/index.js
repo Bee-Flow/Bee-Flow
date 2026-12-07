@@ -10,7 +10,7 @@
  * Optional tuning fields (camelCase, or the snake_case names of component.json):
  *   searchDepth: "basic" | "advanced" | "fast" | "ultra-fast"
  *   maxResults: number (0..20)
- *   chunksPerSource: number (1..3)   // only used when searchDepth === "advanced"
+ *   chunksPerSource: number (1..3)   // not with searchDepth "ultra-fast"
  *   topic: "general" | "news" | "finance"
  *   timeRange: "day"|"week"|"month"|"year"|"d"|"w"|"m"|"y"
  *   startDate: "YYYY-MM-DD"
@@ -100,18 +100,19 @@ process.stdin.on("end", async () => {
       return out;
     };
 
-    // ---- Defaults tuned for quality
+    // ---- Defaults: "fast", as component.json declares (one credit, lower latency;
+    // "advanced" costs two credits and is slower)
     const searchDepth = pickOneOf(
       input("searchDepth", "search_depth"),
       ["basic", "advanced", "fast", "ultra-fast"],
-      "advanced"
+      "fast"
     );
 
     const maxResults = clampInt(input("maxResults", "max_results"), 0, 20, 8);
 
-    // Only valid when searchDepth === "advanced"
+    // Tavily takes chunks per source for advanced, basic and fast; ultra-fast returns one summary per page.
     const chunksPerSource =
-      searchDepth === "advanced" ? clampInt(input("chunksPerSource", "chunks_per_source"), 1, 3, 3) : undefined;
+      searchDepth !== "ultra-fast" ? clampInt(input("chunksPerSource", "chunks_per_source"), 1, 3, 3) : undefined;
 
     const includeAnswer = normalizeIncludeAnswer(input("includeAnswer", "include_answer"), false);
     const includeRawContent = normalizeIncludeRawContent(input("includeRawContent", "include_raw_content"), false);
