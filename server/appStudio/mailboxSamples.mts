@@ -19,10 +19,11 @@ import { createRequire } from 'node:module';
 import { envCap } from '../utils/envNumber.mts';
 import { valueShapeProblem } from '../core/dataEngine/fieldFormats.mts';
 import {
-    DEFAULT_SAMPLE_ROWS, HEADER_SCAN_ROWS, detectColumns, fieldKinds, looksLikeHeader, proposeTable, tableNameFrom, type DetectedColumn,
+    DEFAULT_SAMPLE_ROWS, detectColumns, fieldKinds, findHeaderRow, proposeTable, tableNameFrom, type DetectedColumn,
 } from './columnTypeDetect.mts';
 import { attachmentGrainOf, formatOfFile, importCandidates, planColumns, type Candidate, type FileImportConfig, type ImportField } from './mailboxFileImport.mts';
-import { fetchChecked, importCaps, readJson, type ImportDeps } from './mailboxFileImportRun.mts';
+import { fetchChecked, importCaps, type ImportDeps } from './mailboxFileImportRun.mts';
+import { readJson } from './mailboxFileImportRead.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const cells = nodeRequire('../core/dataEngine/sources/spreadsheetFile/cells') as {
@@ -117,21 +118,6 @@ function sheetIndex(sheet: unknown): string | number | null {
     return typeof sheet === 'number' ? sheet - 1 : (typeof sheet === 'string' && sheet ? sheet : null);
 }
 
-/**
- * The header row when none is set: the first of the first rows that looks like column names (a title
- * line above the table is skipped), else 1. Each try reads a handful of rows only.
- */
-async function findHeaderRow(read: (o: Obj) => Promise<SheetRead>, base: Obj): Promise<number> {
-    for (let h = 1; h <= HEADER_SCAN_ROWS; h += 1) {
-        try {
-            if (looksLikeHeader((await read({ ...base, headerRow: h, maxRows: 1 })).header)) return h;
-        } catch {
-            // A blank row there: try the next one.
-        }
-    }
-    return 1;
-}
-
 /** A workbook or CSV read for the sample: the header row as given, else found. */
 async function readSpreadsheet(buffer: Buffer, candidate: Candidate, settings: FileSampleSettings, maxRows: number, deps: SampleDeps) {
     const formats = nodeRequire('../core/dataEngine/sources/spreadsheetFile/formats');
@@ -140,7 +126,8 @@ async function readSpreadsheet(buffer: Buffer, candidate: Candidate, settings: F
     const format = candidate.format === 'tsv' ? 'csv' : candidate.format;
     const sheets = format === 'csv' ? [] : (await list(buffer, format)).filter((s: { hidden?: unknown; name?: unknown }) => !s.hidden && s.name).map((s: { name?: unknown }) => String(s.name));
     const sheet = sheetIndex(settings.sheet);
-    const headerRow = settings.headerRow || await findHeaderRow((o) => read(buffer, o), { format, sheet });
+    // Each try reads a handful of rows only.
+    const headerRow = settings.headerRow || await findHeaderRow(async (h) => (await read(buffer, { format, sheet, headerRow: h, maxRows: 1 })).header);
     const sheetRead = await read(buffer, { format, sheet, headerRow, maxRows });
     return { ...sheetRead, sheets, headerRow, detectedHeaderRow: !settings.headerRow };
 }

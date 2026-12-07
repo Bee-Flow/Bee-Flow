@@ -230,14 +230,19 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
         }
         setSaving(true);
         let sent = model;
+        let kept = model;
         try {
-            sent = withoutPendingImports(await prepareForSave(model, setModel));
+            // `kept` is the draft as it now is (an added messages table, a file import still waiting for
+            // its table); `sent` is what the server gets. The snapshot is of the draft, so a pending
+            // import does not leave the model unsaved after a save that went through.
+            kept = await prepareForSave(model, setModel);
+            sent = withoutPendingImports(kept);
             // `opts` may be a click event when save is an onClick handler: read the one flag.
             const clear = !!opts && (opts as { onUnconvertible?: unknown }).onUnconvertible === 'clear';
             const res: SaveResult = await studioAppsApi.saveSchema(appId, sent, modelVersion || undefined, clear ? { onUnconvertible: 'clear' } : {});
             if (res.ok) {
                 setModelVersion(res.version ?? modelVersion);
-                setSavedSnapshot(JSON.stringify(sent));
+                setSavedSnapshot(JSON.stringify(kept));
                 setRefusal(null);
                 toast.success(savedMessage(res, t));
                 refetchSaved();

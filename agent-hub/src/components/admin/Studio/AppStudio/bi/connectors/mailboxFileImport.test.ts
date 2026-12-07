@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    importTargetTables, mailAccountsFrom, providerOptions, sheetFromInput, signedInAccountName, withImportKey,
+    importTargetTables, mailAccountsFrom, providerOptions, retargetImport, sheetFromInput, signedInAccountName, withImportKey,
 } from './mailboxFileImport';
 import type { Connector } from './connectorModel';
 
@@ -47,5 +47,21 @@ describe('the import setting', () => {
         const connector = { id: 'c', kind: 'mailbox', sync: { tableId: 'mail', children: [{ tableId: 'files' }] } } as unknown as Connector;
         const tables = [{ id: 'mail', key: 'mail' }, { id: 'files', key: 'files' }, { id: 'orders', key: 'orders' }];
         expect(importTargetTables(connector, tables).map((t) => t.id)).toEqual(['orders']);
+    });
+
+    it('pointed at another table, keeps the keys, columns and file-name field that table has and drops the rest', () => {
+        const invoices = { id: 'tbl_inv', key: 'invoices', fields: [
+            { key: 'number', name: 'Number', type: 'text' }, { key: 'amount', name: 'Amount', type: 'number' }, { key: 'scan', name: 'Scan', type: 'file' },
+        ] };
+        const setting = {
+            tableId: 'tbl_orders', nameContains: 'week', matchOn: ['order_no', 'number'],
+            columns: { order_no: 'Order', amount: 'Total', scan: 'Scan' }, fileNameField: 'source', removeMissing: true,
+        };
+        expect(retargetImport(setting, 'tbl_inv', invoices)).toEqual({
+            tableId: 'tbl_inv', nameContains: 'week', matchOn: ['number'], columns: { amount: 'Total' }, removeMissing: true,
+        });
+        expect(retargetImport({ ...setting, matchOn: ['order_no'] }, 'tbl_inv', invoices).matchOn, 'no key of the new table: none').toBeUndefined();
+        expect(retargetImport({ ...setting, fileNameField: 'number' }, 'tbl_inv', invoices).fileNameField).toBe('number');
+        expect(retargetImport(setting, '', null), 'no table chosen: the rest waits as it is').toEqual({ ...setting, tableId: undefined });
     });
 });

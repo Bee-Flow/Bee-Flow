@@ -221,6 +221,23 @@ export function looksLikeHeader(row: unknown[]): boolean {
         && filled.every((v) => typeof v === 'string' && !Number.isFinite(cells.parseNumberish(v)));
 }
 
+/**
+ * The header row when none is set: the first of the first HEADER_SCAN_ROWS rows that looks like
+ * column names (a title line above the table is skipped), else 1. `headerAt` reads one row as the
+ * header; a row it cannot read (a blank one) is passed over. The file sample and the import both
+ * use it, so a file is imported with the column names its sample showed.
+ */
+export async function findHeaderRow(headerAt: (row: number) => Promise<unknown[]>): Promise<number> {
+    for (let h = 1; h <= HEADER_SCAN_ROWS; h += 1) {
+        try {
+            if (looksLikeHeader(await headerAt(h))) return h;
+        } catch {
+            // A blank row there: try the next one.
+        }
+    }
+    return 1;
+}
+
 export type ProposedTable = {
     name: string;
     fields: Array<{ key: string; name: string } & FieldSpec>;

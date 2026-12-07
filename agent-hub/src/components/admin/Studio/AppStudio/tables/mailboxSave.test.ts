@@ -54,4 +54,11 @@ describe('mailboxSave', () => {
         expect(next.tables.map((t) => t.id)).toEqual(['tbl_new']);
         expect(next.connectors?.[0].fileImport).toEqual({ nameContains: 'order', tableId: 'tbl_new', columns: { order_nr: 'Order nr' } });
     });
+
+    it('a table made from a file does not keep the key fields or file-name field of a table chosen before', () => {
+        const m = model([{ id: 'conn_a', kind: 'mailbox', fileImport: { tableId: 'tbl_old', matchOn: ['article'], fileNameField: 'source' } }]);
+        const table = { id: 'tbl_new', key: 'orders', name: 'Orders', fields: [{ key: 'order_nr', name: 'Order nr', type: 'text' }] };
+        const next = withImportTable(m, 'conn_a', table, { order_nr: 'Order nr' });
+        expect(next.connectors?.[0].fileImport).toEqual({ tableId: 'tbl_new', columns: { order_nr: 'Order nr' } });
+    });
 });

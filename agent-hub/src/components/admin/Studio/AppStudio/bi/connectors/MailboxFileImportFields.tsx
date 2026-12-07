@@ -7,7 +7,7 @@ import FileSamplePanel from './FileSamplePanel';
 import { INPUT, LABEL } from './connectorModel';
 import type { Connector } from './connectorModel';
 import {
-    IMPORT_FORMATS, importableFields, importTargetTables, sheetFromInput, textFields, withImportKey,
+    IMPORT_FORMATS, importableFields, importTargetTables, retargetImport, sheetFromInput, textFields, withImportKey,
 } from './mailboxFileImport';
 import type { FileImportSetting, ImportFormat } from './mailboxFileImport';
 
@@ -15,7 +15,7 @@ type Patch = (p: Record<string, unknown>) => void;
 type Update = (key: keyof FileImportSetting, value: unknown) => void;
 
 /** Which table, which files. */
-function TargetFields({ connector, setting, tables, update, disabled }: { connector: Connector; setting: FileImportSetting; tables: ModelTable[]; update: Update; disabled?: boolean }) {
+function TargetFields({ connector, setting, tables, update, onTable, disabled }: { connector: Connector; setting: FileImportSetting; tables: ModelTable[]; update: Update; onTable: (tableId: string) => void; disabled?: boolean }) {
     const { t } = useTranslation();
     const types = setting.fileTypes || [];
     const toggleType = (f: ImportFormat) => update('fileTypes', types.includes(f) ? types.filter((x) => x !== f) : [...types, f]);
@@ -23,7 +23,7 @@ function TargetFields({ connector, setting, tables, update, disabled }: { connec
         <>
             <label className="flex flex-col gap-1">
                 <span className={LABEL}>{t('studio_mail_import.table', 'Rows go into')}</span>
-                <select className={INPUT} value={setting.tableId || ''} onChange={(e) => update('tableId', e.target.value)} disabled={disabled} aria-label={t('studio_mail_import.table', 'Rows go into')}>
+                <select className={INPUT} value={setting.tableId || ''} onChange={(e) => onTable(e.target.value)} disabled={disabled} aria-label={t('studio_mail_import.table', 'Rows go into')}>
                     <option value="">{t('studio_mail_import.choose_table', 'Choose a table…')}</option>
                     {importTargetTables(connector, tables).map((tb) => <option key={tb.id} value={tb.id}>{tb.name || tb.key}</option>)}
                 </select>
@@ -123,6 +123,7 @@ export default function MailboxFileImportFields({ connector, tables, patch, disa
     const { t } = useTranslation();
     const setting = (connector.fileImport || null) as FileImportSetting | null;
     const update: Update = (key, value) => patch({ fileImport: withImportKey(setting || {}, key, value) });
+    const onTable = (tableId: string) => patch({ fileImport: retargetImport(setting || {}, tableId, tables.find((tb) => tb.id === tableId) || null) });
     const table = setting?.tableId ? tables.find((tb) => tb.id === setting.tableId) || null : null;
     return (
         <div className="flex flex-col gap-2 rounded-md border border-[var(--border-default)] p-2.5">
@@ -135,7 +136,7 @@ export default function MailboxFileImportFields({ connector, tables, patch, disa
             </p>
             {setting ? (
                 <>
-                    <TargetFields connector={connector} setting={setting} tables={tables} update={update} disabled={disabled} />
+                    <TargetFields connector={connector} setting={setting} tables={tables} update={update} onTable={onTable} disabled={disabled} />
                     {table ? null : (
                         <p className="text-xs text-[var(--text-secondary)]">
                             {t('studio_mail_import.no_table_yet', 'Choose a table, or show the newest file and create a table from it. Until there is a table, no files are imported.')}

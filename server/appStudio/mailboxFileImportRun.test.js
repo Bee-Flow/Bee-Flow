@@ -15,6 +15,7 @@ const XLSX = require('@e965/xlsx');
 
 const { runFileImport, importCaps, GIVE_UP_AFTER } = require('./mailboxFileImportRun.mts');
 const { previewFileImport } = require('./mailboxFileImportPreview.mts');
+const { fileImportKey } = require('../stores/studioAppData/mailFileImports.mts');
 
 const app = { id: 'app-1', userId: 'owner-1', organizationId: 'org-1' };
 const MESSAGES = { id: 'tbl_msgs01', key: 'messages', fields: [{ key: 'provider_message_id', type: 'text', unique: true }] };
@@ -74,6 +75,10 @@ function deps({ stored = [], failing = {}, env = {} } = {}) {
         compileKeyIndex: (_t, column, keys) => { assert.equal(column, 'provider_message_id'); return { sql: 'SELECT', params: keys }; },
         query: async (_o, _a, _s, keys) => ({ rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
         recordFileImports: async (a, connectorId, entries) => { log.logged.push({ appId: a.id, connectorId, entries }); },
+        // The files the import log has as imported, from what this test logged (the store's query, in memory).
+        importedKeys: async (_a, _c, messageIds) => new Set(log.logged.flatMap((l) => l.entries)
+            .filter((e) => e.outcome === 'imported' && e.ref && messageIds.includes(e.ref.messageId))
+            .map((e) => fileImportKey(e.ref.messageId, e.file, e.ref.size))),
         tableRoom: async () => ({ rows: 0, cap: 0 }),
         ensureKeyIndex: async () => ({ created: null, dropped: [] }),
         deleteRows: async (_a, _t, ids) => { log.deleted = [...(log.deleted || []), ...ids]; return ids.length; },
@@ -177,6 +182,41 @@ test('a passing provider failure ends the sync to try again; after repeated fail
     assert.deepEqual(summary.problems.map((p) => p.code), ['provider_failed']);
 });
 
+test('a file that went in before a later file failed is logged as imported, and the next sync does not import it again', async () => {
+    const failing = { 'tok-xlsx': Object.assign(new Error('throttled'), { status: 429 }) };
+    const d = deps({ failing });
+    const connector = mailbox();
+    const files = grains(att('m1', 'prices.csv', 'tok-csv'), att('m2', 'Orders.xlsx', 'tok-xlsx'));
+    await assert.rejects(runFileImport({ app, model: MODEL, connector, deps: d }, files), /throttled/);
+    assert.deepEqual(d.log.logged.flatMap((l) => l.entries).map((e) => [e.file, e.outcome]), [['prices.csv', 'imported']],
+        'the file that went in is logged, although the sync ends');
+    // The sync failed, so no message was stored; the next one lists the same mail.
+    delete failing['tok-xlsx'];
+    d.log.fetched = [];
+    const summary = await runFileImport({ app, model: MODEL, connector, deps: d }, files);
+    assert.deepEqual(summary, { files: 1, imported: 1, rows: 2, problems: [] });
+    assert.deepEqual(d.log.fetched, ['tok-xlsx']);
+    assert.equal(d.log.writes.filter((w) => w.rows.some((r) => r.source === 'prices.csv')).length, 1, 'its rows are written once');
+});
+
+test('a sync that fails after its files went in imports none of them again on the next run', async () => {
+    const d = deps();
+    const connector = mailbox();
+    const files = grains(att('m1', 'prices.csv', 'tok-csv'), att('m2', 'Orders.xlsx', 'tok-xlsx'));
+    assert.equal((await runFileImport({ app, model: MODEL, connector, deps: d }, files)).imported, 2);
+    // Writing the messages failed afterwards: they are still not stored.
+    const again = await runFileImport({ app, model: MODEL, connector, deps: d }, files);
+    assert.deepEqual(again, { files: 0, imported: 0, rows: 0, problems: [] });
+    assert.equal(d.log.writes.length, 2);
+});
+
+test('a log that cannot be read leaves the import as it was: the stored messages decide', async () => {
+    const d = deps();
+    d.importedKeys = async () => { throw new Error('db away'); };
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d }, grains(att('m1', 'prices.csv', 'tok-csv')));
+    assert.equal(summary.imported, 1);
+});
+
 test('the attachment the provider no longer has, and a refused table write, are the file\'s problems', async () => {
     const gone = Object.assign(new Error('gone'), { status: 404 });
     const d = deps({ failing: { 'tok-xlsx': gone } });
@@ -205,6 +245,17 @@ test('a sheet is picked by name or by position, and the header row may sit lower
     }
     const missing = await runFileImport({ app, model: MODEL, connector: mailbox({ sheet: 'Nope' }), deps: deps() }, grains(att('m1', 'o.xlsx', 'tok-two')));
     assert.deepEqual(missing.problems.map((p) => p.code), ['sheet_missing']);
+});
+
+test('without a header row set, the import finds the column names below a title line, as the file sample does', async () => {
+    FILES['tok-title'] = xlsx([['Orders week 12'], [], ['Article', 'Quantity'], ['F-600', 4], ['G-700', 8]]);
+    const d = deps();
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox({ fileNameField: undefined }), deps: d }, grains(att('m1', 'week.xlsx', 'tok-title')));
+    assert.deepEqual(summary.problems, []);
+    assert.deepEqual(d.log.writes.flatMap((w) => w.rows), [{ article: 'F-600', quantity: 4 }, { article: 'G-700', quantity: 8 }]);
+    const plain = deps();
+    await runFileImport({ app, model: MODEL, connector: mailbox({ fileNameField: undefined }), deps: plain }, grains(att('m1', 'Orders.xlsx', 'tok-xlsx')));
+    assert.deepEqual(plain.log.writes[0].rows, [{ article: 'A-100', quantity: 12 }, { article: 'B-200', quantity: 3 }], 'a header on the first row stays the header');
 });
 
 test('no file import, or nothing new: nothing is asked of the mailbox', async () => {
@@ -256,11 +307,13 @@ test('the preview refuses a connector without an import or with a missing table'
 
 test('import again: the skipped file is fetched again from where it was and imported with the current limits', async () => {
     const { importAgain } = require('./mailboxFileImportAgain.mts');
-    const d = deps({ env: { STUDIO_MAIL_IMPORT_MAX_ROWS: '0' } });
+    const d = deps({ stored: ['m1'], env: { STUDIO_MAIL_IMPORT_MAX_ROWS: '0' } });
     const claims = [];
+    const entry = (entryId) => (entryId === '41' ? { file: 'Orders.xlsx', ref: { messageId: 'm1', attachmentId: 'tok-xlsx', threadKey: null, size: 100, format: 'xlsx' } } : null);
+    d.retryable = async (_a, _c, entryId) => entry(entryId);
     d.claimRetry = async (appId, connectorId, entryId) => {
         claims.push([appId, connectorId, entryId]);
-        return entryId === '41' ? { file: 'Orders.xlsx', ref: { messageId: 'm1', attachmentId: 'tok-xlsx', threadKey: null, size: 100, format: 'xlsx' } } : null;
+        return entry(entryId);
     };
     const result = await importAgain(app, MODEL, mailbox(), '41', d);
     assert.equal(result.rows, 2);
@@ -268,6 +321,19 @@ test('import again: the skipped file is fetched again from where it was and impo
     assert.deepEqual(d.log.fetched, ['tok-xlsx'], 'the message is in the table already; the file is fetched anyway');
     assert.deepEqual(d.log.logged.at(-1).entries.map((e) => [e.file, e.outcome, e.rows, e.ref.attachmentId]), [['Orders.xlsx', 'imported', 2, 'tok-xlsx']]);
     await assert.rejects(importAgain(app, MODEL, mailbox(), '42', d), (e) => e.status === 409 && e.code === 'not_retryable');
+});
+
+test('import again leaves a file whose mail is not stored yet to the next sync, which imports it by itself', async () => {
+    const { importAgain } = require('./mailboxFileImportAgain.mts');
+    const d = deps({ stored: [] });
+    const ref = { messageId: 'm1', attachmentId: 'tok-xlsx', threadKey: null, size: 100, format: 'xlsx' };
+    let claimed = 0;
+    d.retryable = async () => ({ file: 'Orders.xlsx', ref });
+    d.claimRetry = async () => { claimed += 1; return { file: 'Orders.xlsx', ref }; };
+    await assert.rejects(importAgain(app, MODEL, mailbox(), '41', d), (e) => e.status === 409 && e.code === 'sync_retries');
+    assert.equal(claimed, 0, 'the entry is not spent: it can still be imported again later');
+    assert.deepEqual(d.log.fetched, []);
+    assert.equal(d.log.writes.length, 0);
 });
 
 test('the preview counts what a keyed import would do before anything is written', async () => {
