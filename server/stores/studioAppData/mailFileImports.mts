@@ -26,6 +26,14 @@ const MESSAGE_MAX = 300;
 const REF_MAX = 1000;
 /** An import that has not written for this long is shown as stopped part-way. */
 export const STALE_IMPORT_MINUTES = 15;
+/**
+ * An importing attempt whose entry has not written for this long is no longer running: the next
+ * attempt at its file removes the rows it added. A running attempt writes its entry at least every
+ * HEARTBEAT_MS (30 s, appStudio/mailboxFileImportAttempt.mts), so this sits well above that and well
+ * below the 15-minute claim of a connector's sync (./connectorSync.js SYNC_STALE_MS): an attempt a
+ * crash cut off is dead by the time the next sync can bring the same file in again.
+ */
+export const LIVE_ATTEMPT_SECONDS = 120;
 const LEDGER_CHUNK = 1000;
 
 export { MAIL_IMPORT_DDL } from './mailFileImportsSchema.mts';
@@ -96,6 +104,7 @@ function countParams(counts: Partial<ImportCounts> | null | undefined): unknown[
 }
 
 const STALE = `NOW() - INTERVAL '${STALE_IMPORT_MINUTES} minutes'`;
+const LIVE = `NOW() - INTERVAL '${LIVE_ATTEMPT_SECONDS} seconds'`;
 
 /** The key of one attached file in the log: its message, its name as the log keeps it, and its size. */
 export function fileImportKey(messageId: string, file: string, size: unknown): string {
@@ -173,14 +182,15 @@ function makeRowLedger(db: Queryable) {
 
     /**
      * The rows earlier, unfinished attempts of this file inserted: tagged with an attempt other
-     * than `attempt` whose log entry is not one that is importing right now.
+     * than `attempt` whose log entry is not one that is importing right now (importing, and
+     * written within LIVE_ATTEMPT_SECONDS).
      */
     async function earlierAttemptRows(appId: string, connectorId: string, fileRef: string, attempt: string): Promise<string[]> {
         const { rows } = await db.query(
             `SELECT record_id FROM studio_app_mail_import_rows r
               WHERE r.app_id = $1 AND r.connector_id = $2 AND r.file_ref = $3 AND r.attempt IS NOT NULL AND r.attempt <> $4
                 AND NOT EXISTS (SELECT 1 FROM studio_app_mail_file_imports e
-                                 WHERE e.id::text = r.attempt AND e.outcome = 'importing' AND COALESCE(e.updated_at, e.created_at) >= ${STALE})`,
+                                 WHERE e.id::text = r.attempt AND e.outcome = 'importing' AND COALESCE(e.updated_at, e.created_at) >= ${LIVE})`,
             [appId, connectorId, fileRef, attempt],
         );
         return rows.map((r) => String(r.record_id));

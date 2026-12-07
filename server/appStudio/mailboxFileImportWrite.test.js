@@ -24,6 +24,7 @@ const { standInOutbox } = require('../testUtils/recordOutboxStandIn.testkit');
 const { validateDataModel } = require('./dataModel');
 const { writeRecordBatch } = require('./actionExecutor/records');
 const { importFile, dryRunCounts, WRITE_BATCH } = require('./mailboxFileImportWrite.mts');
+const { HEARTBEAT_MS } = require('./mailboxFileImportAttempt.mts');
 const { readerFor } = require('./mailboxFileImportRead.mts');
 
 const app = { id: 'app-imp', userId: 'owner-1', organizationId: 'org-1' };
@@ -82,8 +83,9 @@ function target(fi = {}) {
     return { app, model: MODEL, connectorId: 'conn_list01', table: PRICES, fi: { tableId: PRICES.id, ...fi }, file: 'list.csv', ref: { messageId: 'm-1', attachmentId: 'att-1', threadKey: null, size: 100, format: 'csv' } };
 }
 
+/** The seams of a run; the heartbeat's clock stands still (progress every ten batches) unless a test moves it. */
 function deps(log, extra = {}) {
-    return { writeRecordBatch, importLog: log, tableRoom: async () => ({ rows: 0, cap: 0 }), ...extra };
+    return { writeRecordBatch, importLog: log, tableRoom: async () => ({ rows: 0, cap: 0 }), now: () => 0, ...extra };
 }
 
 async function onBoth(fn) {
@@ -109,6 +111,34 @@ test('a file far past the mirror\'s 10,000 rows lands whole, in batches, with it
         assert.deepEqual([done.counts.total, done.counts.inserted, done.entryId], [12_000, 12_000, 'entry-1']);
         assert.deepEqual(log.progressed.at(-1), ['entry-1', 10_000]);
         assert.equal(outbox.recorded.length, 0, 'no record trigger fires for an import');
+    });
+});
+
+/** A clock that moves `step` ms on every write, as slow batches would. */
+function slowWrites(step) {
+    let at = 1_000_000;
+    return {
+        now: () => at,
+        writeRecordBatch: (...a) => { at += step; return writeRecordBatch(...a); },
+    };
+}
+
+test('the attempt beats on time with few batches: a write slower than the heartbeat writes progress after every batch', async () => {
+    await onBoth(async (engine) => {
+        const log = memoryLog();
+        await run(csv(priceLines(3000)), {}, deps(log, slowWrites(HEARTBEAT_MS + 1)));
+        assert.deepEqual(log.progressed, [['entry-1', 1000], ['entry-1', 2000], ['entry-1', 3000]], engine.dialect);
+    });
+});
+
+test('fast batches beat only every ten batches, and a beat is never later than the heartbeat', async () => {
+    await onBoth(async () => {
+        const quick = memoryLog();
+        await run(csv(priceLines(3000)), {}, deps(quick, slowWrites(1000)));
+        assert.deepEqual(quick.progressed, [], 'three quick batches: the entry\'s start is fresh enough');
+        const steady = memoryLog();
+        await run(csv(priceLines(5000)), {}, deps(steady, slowWrites(Math.ceil(HEARTBEAT_MS / 2))));
+        assert.deepEqual(steady.progressed, [['entry-1', 2000], ['entry-1', 4000]], 'every second batch, as each takes half a heartbeat');
     });
 });
 
