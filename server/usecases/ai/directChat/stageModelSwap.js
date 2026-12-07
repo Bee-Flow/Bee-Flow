@@ -27,10 +27,18 @@ const { isDowngrade, promptPrefixTokens } = require('../../../core/llm/tierStick
 
 const STAGE_SWAP_MIN_PREFIX = envInt('AUTO_TIER_STAGE_SWAP_MIN_PREFIX', 4000, { min: 0 });
 
-async function swapModelForActiveStage(turn) {
+/** The lookups a swap makes; a test hands in its own. */
+const DEFAULT_DEPS = { describeStepMachineState, resolveModelForTier, getProviderForModel, getAdapter };
+
+/**
+ * @param {ReturnType<typeof import('../../../routes/ai/directChat/turnState').createTurnState>} turn
+ * @param {Partial<typeof DEFAULT_DEPS>} [deps]
+ */
+async function swapModelForActiveStage(turn, deps = {}) {
+    const d = { ...DEFAULT_DEPS, ...deps };
     const { send, userId } = turn;
     if (!turn.isStandardTier || !Array.isArray(turn.sessionSkills) || turn.sessionSkills.length === 0) return;
-    const state = describeStepMachineState(turn.sessionSkills, turn.activatedSessionSkillIds, turn.completedSessionSkillIds);
+    const state = d.describeStepMachineState(turn.sessionSkills, turn.activatedSessionSkillIds, turn.completedSessionSkillIds);
     const stageId = state.currentActiveId;
     if (!stageId || stageId === turn.activeStageModelStageId) return;
     turn.activeStageModelStageId = stageId;
@@ -63,7 +71,7 @@ async function swapModelForActiveStage(turn) {
     /** @type {string | null} */
     let stageModelId;
     try {
-        stageModelId = await resolveModelForTier(`tier:${targetTier}`, {
+        stageModelId = await d.resolveModelForTier(`tier:${targetTier}`, {
             userOrgId: turn.userOrgForTiers, userId, fallbackTier: turn.resolvedTier,
         });
     } catch (e) {
@@ -72,8 +80,8 @@ async function swapModelForActiveStage(turn) {
     }
     if (!stageModelId || stageModelId === turn.modelId) return;
     try {
-        const newConfig = await getProviderForModel(stageModelId);
-        const newAdapter = getAdapter(newConfig.providerType, (newConfig.url || '').replace(/\/+$/, ''));
+        const newConfig = await d.getProviderForModel(stageModelId);
+        const newAdapter = d.getAdapter(newConfig.providerType, (newConfig.url || '').replace(/\/+$/, ''));
         turn.modelId = stageModelId;
         turn.activeStageTier = targetTier;
         turn.config = newConfig;

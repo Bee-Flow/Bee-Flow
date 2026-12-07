@@ -239,34 +239,40 @@ export interface StickyTierArgs {
     compacted?: boolean;
 }
 
-/**
- * decideTier with the facts looked up: the cache minimum and the runtime of the
- * earlier model, and whether the classifier's pick can see the history's images.
- * A lookup that fails counts as "no": never local, never sees images.
- */
-export async function stickyTier({ previous, classified, tiers, compacted = false }: StickyTierArgs, deps: StickyDeps = {}): Promise<StickyDecision> {
-    const settings = deps.settings || stickySettings();
-    const pool = Object.entries(tiers || {}).filter(([, t]) => !!t?.modelId).map(([k]) => k);
-    const prevModel = previous?.model || (previous ? tiers[previous.tier]?.modelId : null) || null;
-    const base = { previous, classified, pool, now: (deps.now || Date.now)(), settings, compacted };
-    // Most turns are a first turn or stay on their tier: no lookups for those.
-    if (!settings.sticky || !previous || !pool.includes(previous.tier) || previous.tier === classified.tier) return decideTier(base);
-    const imagesInHistory = !!previous && VISION_TIERS.includes(previous.tier);
+interface LookedUp {
+    cacheMinTokens: number;
+    imagesInHistory: boolean;
+    classifiedSeesImages: boolean;
+    providerIsLocal: boolean;
+}
+
+/** The facts a change of tier needs. A lookup that fails counts as "no": never local, never sees images. */
+async function lookUpFacts(previous: PreviousTurnTier, classified: ClassifiedTier, tiers: StickyTierArgs['tiers'], deps: StickyDeps): Promise<LookedUp> {
+    const prevModel = previous.model || tiers[previous.tier]?.modelId || null;
     const classifiedModel = tiers[classified.tier]?.modelId || null;
-    const acceptsImages = deps.modelAcceptsImages
-        || ((id: string) => nodeRequire('./modelVision.mts').modelAcceptsImages(id));
+    const imagesInHistory = VISION_TIERS.includes(previous.tier);
+    const acceptsImages = deps.modelAcceptsImages || defaultAcceptsImages;
     const isLocal = deps.isLocalModel || defaultIsLocalModel;
     const [classifiedSeesImages, providerIsLocal] = await Promise.all([
         imagesInHistory && classifiedModel ? acceptsImages(classifiedModel).catch(() => false) : false,
-        prevModel && isDowngrade(previous?.tier || '', classified.tier) ? isLocal(prevModel).catch(() => false) : false,
+        prevModel && isDowngrade(previous.tier, classified.tier) ? isLocal(prevModel).catch(() => false) : false,
     ]);
-    return decideTier({
-        ...base,
-        cacheMinTokens: (deps.cacheMinTokensFor || cacheMinTokensFor)(prevModel || ''),
-        imagesInHistory,
-        classifiedSeesImages,
-        providerIsLocal,
-    });
+    const cacheMin = (deps.cacheMinTokensFor || cacheMinTokensFor)(prevModel || '');
+    return { cacheMinTokens: cacheMin, imagesInHistory, classifiedSeesImages, providerIsLocal };
+}
+
+/** decideTier with the facts looked up: the earlier model's cache minimum and runtime, and whether the pick sees images. */
+export async function stickyTier({ previous, classified, tiers, compacted = false }: StickyTierArgs, deps: StickyDeps = {}): Promise<StickyDecision> {
+    const settings = deps.settings || stickySettings();
+    const pool = Object.entries(tiers || {}).filter(([, t]) => !!t?.modelId).map(([k]) => k);
+    const base = { previous, classified, pool, now: (deps.now || Date.now)(), settings, compacted };
+    // Most turns are a first turn or stay on their tier: no lookups for those.
+    if (!settings.sticky || !previous || !pool.includes(previous.tier) || previous.tier === classified.tier) return decideTier(base);
+    return decideTier({ ...base, ...(await lookUpFacts(previous, classified, tiers, deps)) });
+}
+
+async function defaultAcceptsImages(modelId: string): Promise<boolean> {
+    return nodeRequire('./modelVision.mts').modelAcceptsImages(modelId);
 }
 
 async function defaultIsLocalModel(modelId: string): Promise<boolean> {

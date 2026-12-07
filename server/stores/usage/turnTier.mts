@@ -17,9 +17,8 @@
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
-const { getOne, getAll } = nodeRequire('../../db') as {
+const { getOne } = nodeRequire('../../db') as {
     getOne: (sql: string, params?: unknown[]) => Promise<Record<string, unknown> | null | undefined>,
-    getAll: (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>,
 };
 const { initDB } = nodeRequire('./schema') as { initDB: () => Promise<void> };
 const { buildFilters } = nodeRequire('./filters') as {

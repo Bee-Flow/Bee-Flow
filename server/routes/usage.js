@@ -696,9 +696,7 @@ router.get('/prompt-cache', async (req, res) => {
     delete scope.startDate;
     delete scope.endDate;
 
-    /**
-     * @param {number} endMs
-     */
+    /** @param {number} endMs */
     const window = (endMs) => ({
         ...scope,
         startDate: new Date(endMs - WEEK_MS).toISOString(),
@@ -709,9 +707,7 @@ router.get('/prompt-cache', async (req, res) => {
         usageStore.getPromptCacheStats(window(now)),
         usageStore.getPromptCacheHitRate(window(now)),
         usageStore.getPromptCacheHitRate(window(now - WEEK_MS)),
-        // What changing model inside `auto` conversations cost this week: each
-        // switch writes the prompt cache again (core/llm/tierStickiness.mts).
-        usageStore.getAutoTierSwitchStats(window(now)),
+        usageStore.getAutoTierSwitchStats(window(now)), // what model switches in `auto` chats cost (core/llm/tierStickiness.mts)
     ]);
 
     const curRate = Number(current?.hit_rate) || 0;

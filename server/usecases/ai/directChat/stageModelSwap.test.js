@@ -17,25 +17,21 @@
 
 'use strict';
 
-const { test, after } = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { installResolveStub } = require('../../../testUtils/stubRequire');
+
+const { swapModelForActiveStage } = require('./stageModelSwap');
 
 const MODELS = /** @type {Record<string, string>} */ ({ fast: 'm-fast', thinking: 'm-think', deep_thinking: 'm-deep', standard: 'm-flow' });
 
-const restore = installResolveStub({
-    '../../../core/tools/sessionSkillRuntime': {
-        describeStepMachineState: (/** @type {Array<{ id: string }>} */ skills, /** @type {string[]} */ activated) => ({ currentActiveId: activated[activated.length - 1] || skills[0].id }),
-    },
-    '../../../core/llm/modelResolver': {
-        resolveModelForTier: async (/** @type {string} */ tier) => MODELS[tier.slice(5)] || null,
-    },
-    '../../../core/aiAgent': { getProviderForModel: async (/** @type {string} */ id) => ({ providerType: 'test', url: '', apiKey: 'k', id }) },
-    '../../../core/providers': { getAdapter: () => ({ name: 'test' }) },
+/** The swap's lookups, handed in. */
+const DEPS = /** @type {any} */ ({
+    describeStepMachineState: (/** @type {Array<{ id: string }>} */ skills, /** @type {string[]} */ activated) => ({ currentActiveId: activated[activated.length - 1] || skills[0].id }),
+    resolveModelForTier: async (/** @type {string} */ tier) => MODELS[tier.slice(5)] || null,
+    getProviderForModel: async (/** @type {string} */ id) => ({ providerType: 'test', url: '', apiKey: 'k', id }),
+    getAdapter: () => ({ name: 'test' }),
 });
-after(restore);
-
-const { swapModelForActiveStage } = require('./stageModelSwap');
+const swap = (/** @type {any} */ turn) => swapModelForActiveStage(turn, DEPS);
 
 /**
  * @param {string} stageTier
@@ -55,24 +51,24 @@ function turnFor(stageTier, usage, loaded = 'deep_thinking') {
 
 test('a lighter stage stays on the loaded model once the prefix is large', async () => {
     const turn = turnFor('fast', { prompt_tokens: 200, cached_tokens: 12_000, cache_creation_tokens: 300 });
-    await swapModelForActiveStage(turn);
+    await swap(turn);
     assert.equal(turn.modelId, 'm-deep');
     assert.deepEqual(turn.sent, []);
 });
 
 test('a heavier stage is always swapped to', async () => {
     const turn = turnFor('deep_thinking', { prompt_tokens: 200, cached_tokens: 12_000 }, 'fast');
-    await swapModelForActiveStage(turn);
+    await swap(turn);
     assert.equal(turn.modelId, 'm-deep');
     assert.equal(turn.activeStageTier, 'deep_thinking');
 });
 
 test('a lighter stage still swaps on a small prefix, or before the first round', async () => {
     const small = turnFor('fast', { prompt_tokens: 900 });
-    await swapModelForActiveStage(small);
+    await swap(small);
     assert.equal(small.modelId, 'm-fast');
     assert.equal(small.activeStageTier, 'fast');
     const first = turnFor('fast', null);
-    await swapModelForActiveStage(first);
+    await swap(first);
     assert.equal(first.modelId, 'm-fast');
 });
