@@ -220,9 +220,15 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         timezone: messageMetadata.timezone || null,
         nanoBananaSettings: messageMetadata.nanoBananaSettings || null,
         // The tool already sent the image to the client; here it is only kept
-        // for the answer (where it is stored and its reference, not the bytes).
+        // for the answer (where it is stored, its reference and its name, not the bytes).
         onImageGenerated: (/** @type {Record<string, unknown>} */ data) => {
-            if (typeof data.url === 'string') rc._images.push({ url: data.url, mimeType: data.mimeType ?? null, ...(typeof data.ref === 'string' ? { ref: data.ref } : {}) });
+            if (typeof data.url === 'string') {
+                rc._images.push({
+                    url: data.url, mimeType: data.mimeType ?? null,
+                    ...(typeof data.ref === 'string' ? { ref: data.ref } : {}),
+                    ...(typeof data.filename === 'string' && data.filename ? { filename: data.filename } : {}),
+                });
+            }
         },
         incognito: messageMetadata.incognito === true,
         // The surfaces of the conversation, for show_ui and MCP results with A2UI (core/conversation/a2uiTool.mts).
