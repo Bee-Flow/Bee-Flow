@@ -11,6 +11,7 @@
  */
 
 const { describeClaudeModel, resolveEffort } = require("../claudeModels");
+const { layoutSystemMessages, placeLateSystem } = require("./lateSystem.mts");
 
 const DEFAULT_MAX_TOKENS = 8192;
 
@@ -22,6 +23,15 @@ const DEFAULT_MAX_TOKENS = 8192;
 // history; this handles heavy in-turn tool loops). Escape hatch:
 // CLAUDE_CONTEXT_EDITING_DISABLED=1 turns it off without a code change.
 const CONTEXT_EDITING_BETA = 'context-management-2025-06-27';
+
+// Preserved thinking (Fable / Mythos 5.1+, Opus / Sonnet / Haiku 5.5): a
+// replayed thinking block is bound to the conversation that produced it, and
+// a block whose prefix changed is a 400 by default. Our history is not
+// append-only (each turn's volatile block is not kept, see
+// claude/lateSystem.mts), so the adapter asks the API to DROP such blocks
+// instead; each drop is reported in the response's `input_transformations`.
+// Not with `between_tools` (Sonnet 5.5's off-switch takes no other field).
+const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
 const CONTEXT_EDITING_DISABLED = process.env.CLAUDE_CONTEXT_EDITING_DISABLED === '1';
 
 /**
@@ -93,7 +103,7 @@ function stripUnsupportedSchemaKeywords(node) {
     return out;
 }
 
-/** @typedef {{ thinking: { type: string, budget_tokens?: number, display?: string }, effort?: string }} ThinkingConfig */
+/** @typedef {{ thinking: { type: string, budget_tokens?: number, display?: string, block_binding?: { prefix_mismatch_behavior: string } }, effort?: string }} ThinkingConfig */
 /** @type {ThinkingConfig} */
 const THINKING_DISABLED = Object.freeze({ thinking: Object.freeze({ type: 'disabled' }) });
 
@@ -308,13 +318,19 @@ function buildSdkParams(provider, model, messages, options = {}) {
     const thinkingActive = !!thinkingConfig && thinkingConfig.thinking.type !== 'disabled';
     const keepThinking = thinkingActive && !options._noThinkingReplay;
 
+    // Only the first system message is top-level `system` (cached for 1h);
+    // later ones go after the user turn they precede, so a per-turn block no
+    // longer rewrites the cached history. See claude/lateSystem.mts.
+    const { stable, body } = layoutSystemMessages(messages);
+    const placed = placeLateSystem(provider.normalizeMessages(body, { keepThinking, lateSystem: true }),
+        describeClaudeModel(model).midConvSystem);
     const params = {
         model,
-        messages: provider.normalizeMessages(messages, { keepThinking }),
+        messages: /** @type {any[]} */ (placed.messages),
         max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
     };
 
-    const system = provider.extractSystem(messages);
+    const system = provider.extractSystem([...stable, ...placed.lifted.map((text) => ({ role: 'system', content: text }))]);
     if (system) params.system = system;
 
     // No sampling params, ever: the SDK sends anthropic-version 2026-10-21,
@@ -330,6 +346,10 @@ function buildSdkParams(provider, model, messages, options = {}) {
     if (contextManagement) params.context_management = contextManagement;
 
     if (thinkingConfig) applyThinking(params, thinkingConfig);
+    if (keepThinking && !options._noBlockBinding && params.thinking?.type === 'adaptive'
+        && describeClaudeModel(model).preservedThinking) {
+        params.thinking = { ...params.thinking, block_binding: { prefix_mismatch_behavior: 'drop_block' } };
+    }
 
     if (options.responseFormat?.type === 'json_schema' && options.responseFormat.json_schema?.schema) {
         params.output_config = { ...params.output_config,
@@ -346,14 +366,17 @@ function buildSdkParams(provider, model, messages, options = {}) {
  * @param {boolean} oauth
  */
 function requestOptionsFor(params, oauth) {
-    if (!params.context_management) return undefined;
-    const betas = oauth ? `oauth-2025-04-20,${CONTEXT_EDITING_BETA}` : CONTEXT_EDITING_BETA;
-    return { headers: { 'anthropic-beta': betas } };
+    const betas = [];
+    if (params.context_management) betas.push(CONTEXT_EDITING_BETA);
+    if (params.thinking?.block_binding) betas.push(THINKING_BINDING_BETA);
+    if (betas.length === 0) return undefined;
+    return { headers: { 'anthropic-beta': (oauth ? ['oauth-2025-04-20', ...betas] : betas).join(',') } };
 }
 
 module.exports = {
     DEFAULT_MAX_TOKENS,
     CONTEXT_EDITING_BETA,
+    THINKING_BINDING_BETA,
     CONTEXT_EDITING_DISABLED,
     THINKING_DISPLAY,
     KEEP_THINKING_TURNS,

@@ -82,7 +82,8 @@ test('sonnet 5.5 with none sends between_tools (disabled is a 400 there), no oth
 
 test('sonnet 5.5 with a real effort keeps adaptive thinking', () => {
     const params = p._buildSdkParams('claude-sonnet-5-5', MSGS, { reasoningEffort: 'medium' });
-    assert.deepStrictEqual(params.thinking, { type: 'adaptive', display: 'summarized' });
+    assert.strictEqual(params.thinking?.type, 'adaptive');
+    assert.strictEqual(params.thinking?.display, 'summarized');
     assert.deepStrictEqual(params.output_config, { effort: 'medium' });
 });
 

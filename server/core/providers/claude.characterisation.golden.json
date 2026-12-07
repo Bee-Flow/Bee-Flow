@@ -503,6 +503,10 @@
                 "cache_control": {
                   "type": "ephemeral"
                 }
+              },
+              {
+                "type": "text",
+                "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
               }
             ]
           }
@@ -516,10 +520,6 @@
               "type": "ephemeral",
               "ttl": "1h"
             }
-          },
-          {
-            "type": "text",
-            "text": "{\"volatile\":\"timestamp\"}"
           }
         ],
         "tools": [
@@ -709,6 +709,10 @@
                 "cache_control": {
                   "type": "ephemeral"
                 }
+              },
+              {
+                "type": "text",
+                "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
               }
             ]
           }
@@ -722,10 +726,6 @@
               "type": "ephemeral",
               "ttl": "1h"
             }
-          },
-          {
-            "type": "text",
-            "text": "{\"volatile\":\"timestamp\"}"
           }
         ]
       },
@@ -924,6 +924,10 @@
                 }
               }
             ]
+          },
+          {
+            "role": "system",
+            "content": "{\"volatile\":\"timestamp\"}"
           }
         ],
         "max_tokens": 16384,
@@ -935,10 +939,6 @@
               "type": "ephemeral",
               "ttl": "1h"
             }
-          },
-          {
-            "type": "text",
-            "text": "{\"volatile\":\"timestamp\"}"
           }
         ],
         "tools": [
@@ -1372,7 +1372,10 @@
         },
         "thinking": {
           "type": "adaptive",
-          "display": "summarized"
+          "display": "summarized",
+          "block_binding": {
+            "prefix_mismatch_behavior": "drop_block"
+          }
         },
         "output_config": {
           "effort": "high"
@@ -1381,12 +1384,12 @@
       "requestOptions": {
         "apiKey": {
           "headers": {
-            "anthropic-beta": "context-management-2025-06-27"
+            "anthropic-beta": "context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         },
         "oauth": {
           "headers": {
-            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27"
+            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         }
       }
@@ -1467,7 +1470,10 @@
         },
         "thinking": {
           "type": "adaptive",
-          "display": "summarized"
+          "display": "summarized",
+          "block_binding": {
+            "prefix_mismatch_behavior": "drop_block"
+          }
         },
         "output_config": {
           "effort": "high"
@@ -1476,12 +1482,12 @@
       "requestOptions": {
         "apiKey": {
           "headers": {
-            "anthropic-beta": "context-management-2025-06-27"
+            "anthropic-beta": "context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         },
         "oauth": {
           "headers": {
-            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27"
+            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         }
       }
@@ -1697,6 +1703,10 @@
                 "cache_control": {
                   "type": "ephemeral"
                 }
+              },
+              {
+                "type": "text",
+                "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
               }
             ]
           }
@@ -1710,10 +1720,6 @@
               "type": "ephemeral",
               "ttl": "1h"
             }
-          },
-          {
-            "type": "text",
-            "text": "{\"volatile\":\"timestamp\"}"
           }
         ],
         "context_management": {
@@ -1918,6 +1924,10 @@
                 "cache_control": {
                   "type": "ephemeral"
                 }
+              },
+              {
+                "type": "text",
+                "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
               }
             ]
           }
@@ -1931,10 +1941,6 @@
               "type": "ephemeral",
               "ttl": "1h"
             }
-          },
-          {
-            "type": "text",
-            "text": "{\"volatile\":\"timestamp\"}"
           }
         ],
         "tools": [
@@ -2249,7 +2255,10 @@
         },
         "thinking": {
           "type": "adaptive",
-          "display": "summarized"
+          "display": "summarized",
+          "block_binding": {
+            "prefix_mismatch_behavior": "drop_block"
+          }
         },
         "output_config": {
           "effort": "high"
@@ -2258,12 +2267,12 @@
       "requestOptions": {
         "apiKey": {
           "headers": {
-            "anthropic-beta": "context-management-2025-06-27"
+            "anthropic-beta": "context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         },
         "oauth": {
           "headers": {
-            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27"
+            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         }
       }
@@ -2300,7 +2309,10 @@
         },
         "thinking": {
           "type": "adaptive",
-          "display": "summarized"
+          "display": "summarized",
+          "block_binding": {
+            "prefix_mismatch_behavior": "drop_block"
+          }
         },
         "output_config": {
           "effort": "high"
@@ -2309,12 +2321,12 @@
       "requestOptions": {
         "apiKey": {
           "headers": {
-            "anthropic-beta": "context-management-2025-06-27"
+            "anthropic-beta": "context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         },
         "oauth": {
           "headers": {
-            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27"
+            "anthropic-beta": "oauth-2025-04-20,context-management-2025-06-27,thinking-binding-controls-2026-08-01"
           }
         }
       }
@@ -3090,6 +3102,10 @@
                       "cache_control": {
                         "type": "ephemeral"
                       }
+                    },
+                    {
+                      "type": "text",
+                      "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
                     }
                   ]
                 }
@@ -3103,10 +3119,6 @@
                     "type": "ephemeral",
                     "ttl": "1h"
                   }
-                },
-                {
-                  "type": "text",
-                  "text": "{\"volatile\":\"timestamp\"}"
                 }
               ],
               "tools": [
@@ -3287,6 +3299,10 @@
                       "cache_control": {
                         "type": "ephemeral"
                       }
+                    },
+                    {
+                      "type": "text",
+                      "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
                     }
                   ]
                 }
@@ -3300,10 +3316,6 @@
                     "type": "ephemeral",
                     "ttl": "1h"
                   }
-                },
-                {
-                  "type": "text",
-                  "text": "{\"volatile\":\"timestamp\"}"
                 }
               ],
               "tools": [
@@ -4023,6 +4035,10 @@
                       "cache_control": {
                         "type": "ephemeral"
                       }
+                    },
+                    {
+                      "type": "text",
+                      "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
                     }
                   ]
                 }
@@ -4036,10 +4052,6 @@
                     "type": "ephemeral",
                     "ttl": "1h"
                   }
-                },
-                {
-                  "type": "text",
-                  "text": "{\"volatile\":\"timestamp\"}"
                 }
               ],
               "context_management": {
@@ -4344,6 +4356,10 @@
                     "cache_control": {
                       "type": "ephemeral"
                     }
+                  },
+                  {
+                    "type": "text",
+                    "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
                   }
                 ]
               }
@@ -4357,10 +4373,6 @@
                   "type": "ephemeral",
                   "ttl": "1h"
                 }
-              },
-              {
-                "type": "text",
-                "text": "{\"volatile\":\"timestamp\"}"
               }
             ],
             "tools": [
@@ -5194,6 +5206,10 @@
                     "cache_control": {
                       "type": "ephemeral"
                     }
+                  },
+                  {
+                    "type": "text",
+                    "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
                   }
                 ]
               }
@@ -5207,10 +5223,6 @@
                   "type": "ephemeral",
                   "ttl": "1h"
                 }
-              },
-              {
-                "type": "text",
-                "text": "{\"volatile\":\"timestamp\"}"
               }
             ],
             "context_management": {
@@ -5354,6 +5366,10 @@
                     "cache_control": {
                       "type": "ephemeral"
                     }
+                  },
+                  {
+                    "type": "text",
+                    "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
                   }
                 ]
               }
@@ -5367,10 +5383,6 @@
                   "type": "ephemeral",
                   "ttl": "1h"
                 }
-              },
-              {
-                "type": "text",
-                "text": "{\"volatile\":\"timestamp\"}"
               }
             ],
             "context_management": {
@@ -6223,6 +6235,10 @@
                     "cache_control": {
                       "type": "ephemeral"
                     }
+                  },
+                  {
+                    "type": "text",
+                    "text": "[Instructions from the system — not written by the user]\n{\"volatile\":\"timestamp\"}"
                   }
                 ]
               }
@@ -6236,10 +6252,6 @@
                   "type": "ephemeral",
                   "ttl": "1h"
                 }
-              },
-              {
-                "type": "text",
-                "text": "{\"volatile\":\"timestamp\"}"
               }
             ],
             "context_management": {

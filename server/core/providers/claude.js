@@ -20,6 +20,7 @@ const {
     isContextWindowStop,
     isThinkingReplayRejection,
     isForcedToolChoiceRejection,
+    isBlockBindingRejection,
     isContextManagementRejection,
 } = require("./claude/errors");
 const { buildThinking, buildSdkParams, requestOptionsFor } = require("./claude/params");
@@ -28,6 +29,7 @@ const {
     newStreamState,
     handleStreamEvent,
     finishFromFinalMessage,
+    logDroppedThinking,
     streamRetryFor,
     enrichStreamError,
 } = require("./claude/streamSteps.mts");
@@ -231,15 +233,20 @@ class ClaudeProvider extends BaseProvider {
 
     /**
      * @param {Array} messages OpenAI-shape history.
-     * @param {{ keepThinking?: boolean }} [opts] `keepThinking`: Replay stored thinking blocks. Set
+     * @param {{ keepThinking?: boolean, lateSystem?: boolean }} [opts] `keepThinking`: Replay stored thinking blocks. Set
      *   false when this request runs with thinking off (the blocks would be dead weight) or when
-     *   retrying after Anthropic rejected a signature (default true)
+     *   retrying after Anthropic rejected a signature (default true). `lateSystem`: keep system
+     *   messages in place as `{role:'system'}` (claude/lateSystem.mts places them); by default
+     *   they are dropped, for extractSystem.
      */
     normalizeMessages(messages, opts = {}) {
         const keepThinking = opts.keepThinking !== false;
         const normalized = mergeToolResultRuns(messages
-            .filter((m) => m && m.role && m.role !== "system")
+            .filter((m) => m && m.role && (opts.lateSystem || m.role !== "system"))
             .map((m) => {
+                if (m.role === "system") {
+                    return { role: "system", content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) };
+                }
                 if (m.role === "tool") {
                     // Convert OpenAI tool response → Claude tool_result block
                     const toolUseId = m.tool_call_id || m.toolCallId || m.id;
@@ -325,10 +332,10 @@ class ClaudeProvider extends BaseProvider {
         //     context. Gets a 1-hour ephemeral breakpoint so an active user
         //     hitting the same agent for an afternoon reads from cache for
         //     hours at -90%, paying the +100% write only once.
-        //   - Subsequent system messages (the volatile block: timestamp,
-        //     retrieved memory, per-query KB chunks) get NO cache_control so
-        //     they don't churn writes. Anthropic still serves the cached
-        //     prefix from the first breakpoint.
+        //   - Later system messages normally never get here: _buildSdkParams
+        //     puts them after the user turn they precede (claude/lateSystem.mts).
+        //     Only one that cannot be placed there is lifted in, with NO
+        //     cache_control so it does not churn writes.
         //
         // Callers MUST keep block 0 byte-identical across a conversation's
         // turns — see core/agentRuntime/contextBuilder.js for the contract and
@@ -477,6 +484,11 @@ class ClaudeProvider extends BaseProvider {
         try {
             response = await client.messages.create(params, options.signal ? { ...this._requestOptionsFor(params, oauth), signal: options.signal } : this._requestOptionsFor(params, oauth));
         } catch (err) {
+            // No thinking-binding beta on this API: send the blocks without the binding.
+            if (!options._noBlockBinding && params.thinking?.block_binding && isBlockBindingRejection(err)) {
+                log.warn('[Claude] thinking.block_binding rejected — retrying without it:', /** @type {Error} */ (err).message);
+                return this.chat(apiKey, baseUrl, model, messages, { ...options, _noBlockBinding: true });
+            }
             // A replayed thinking block the API won't verify (usually a model
             // switch mid-conversation) — drop the blocks and retry once. They
             // are context, never the request itself.
@@ -499,6 +511,8 @@ class ClaudeProvider extends BaseProvider {
             delete params.context_management;
             response = await client.messages.create(params);
         }
+
+        logDroppedThinking(response);
 
         const textContent = response.content
             ?.filter(c => c.type === 'text')
@@ -620,6 +634,6 @@ module.exports = ClaudeProvider;
  * @typedef {{ type?: string, text?: string, cache_control?: unknown, [k: string]: unknown }} ClaudeBlock
  * @typedef {{ id?: string, name?: string, arguments?: unknown, input?: unknown, function?: { name?: string, arguments?: unknown, input?: unknown } }} ToolCallIn
  * @typedef {{ role?: string, content?: unknown, tool_call_id?: string, toolCallId?: string, id?: string, tool_calls?: ToolCallIn[], thinking?: unknown }} ClaudeMessage
- * @typedef {{ maxTokens?: number, temperature?: number, tools?: ToolDef[], toolChoice?: unknown, reasoningEffort?: string, budgetTokens?: number, responseFormat?: { type?: string, json_schema?: { schema?: unknown } }, timeoutMs?: number, signal?: AbortSignal | null, _noThinkingReplay?: boolean, _noForcedToolChoice?: boolean, _noContextEditing?: boolean }} ClaudeOptions
+ * @typedef {{ maxTokens?: number, temperature?: number, tools?: ToolDef[], toolChoice?: unknown, reasoningEffort?: string, budgetTokens?: number, responseFormat?: { type?: string, json_schema?: { schema?: unknown } }, timeoutMs?: number, signal?: AbortSignal | null, _noThinkingReplay?: boolean, _noForcedToolChoice?: boolean, _noContextEditing?: boolean, _noBlockBinding?: boolean }} ClaudeOptions
  * @typedef {{ type?: string, name?: string, description?: string, parameters?: unknown, input_schema?: unknown, function?: { name?: string, description?: string, parameters?: unknown, input_schema?: unknown } }} ToolDef
  */
