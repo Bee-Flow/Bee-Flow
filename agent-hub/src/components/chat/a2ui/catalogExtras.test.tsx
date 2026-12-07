@@ -406,3 +406,37 @@ describe('the widget compositions', () => {
         expect(surface.querySelector('[data-a2ui="Image"]')).toBeNull();
     });
 });
+
+describe('Image crop', () => {
+    const image = (surface: HTMLElement, name: string) => within(surface).getByRole('img', { name }) as HTMLImageElement;
+
+    it('crops around the focal point its address carries; an explicit focus wins', () => {
+        const surface = showSurface([
+            { id: 'auto', component: 'Image', url: '/api/storage/file/users/u/images/web-a.jpg#focus=30,10', variant: 'header', description: 'Auto' },
+            { id: 'top', component: 'Image', url: '/api/storage/file/users/u/images/web-b.jpg#focus=30,90', variant: 'header', focus: 'top', description: 'Top' },
+            { id: 'plain', component: 'Image', url: '/api/storage/file/users/u/images/web-c.jpg', variant: 'header', description: 'Plain' },
+        ]);
+        expect(image(surface, 'Auto').style.objectPosition).toBe('30% 10%');
+        expect(image(surface, 'Top').style.objectPosition).toBe('50% 0%');
+        expect(image(surface, 'Plain').getAttribute('style')).toBeNull();
+    });
+
+    it('an aspect shapes the frame and crops (cover) unless a fit is given', () => {
+        const surface = showSurface([
+            { id: 'wide', component: 'Image', url: '/api/storage/file/w.jpg', aspect: '16:9', description: 'Wide' },
+            { id: 'whole', component: 'Image', url: '/api/storage/file/x.jpg', aspect: '1:1', fit: 'contain', description: 'Whole' },
+        ]);
+        expect(image(surface, 'Wide').style.aspectRatio).toBe('16 / 9');
+        expect(image(surface, 'Wide')).toHaveClass('object-cover');
+        expect(image(surface, 'Whole')).toHaveClass('object-contain');
+    });
+
+    it('a focus bound per item of a list crops each picture on its own', () => {
+        const surface = showSurface([
+            { id: 'list', component: 'Column', children: { componentId: 'pic', path: '/items' } },
+            { id: 'pic', component: 'Image', url: { '@path': 'url' }, focus: { '@path': 'focus' }, description: { '@path': 'title' }, nested: true },
+        ], { items: [{ url: '/api/storage/file/1.jpg', focus: '20% 80%', title: 'First' }, { url: '/api/storage/file/2.jpg#focus=70,30', title: 'Second' }] });
+        expect(image(surface, 'First').style.objectPosition).toBe('20% 80%');
+        expect(image(surface, 'Second').style.objectPosition).toBe('70% 30%');
+    });
+});
