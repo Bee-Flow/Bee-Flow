@@ -40,6 +40,15 @@ map $upstream_http_content_security_policy $uploads_csp_fallback {
     default '';
 }
 
+# /api/sandbox/: the backend serves the sandbox proxy page under its own policy
+# (frame-ancestors the app origin, routes/sandboxFrame.mts). A response that
+# arrives without one (the 404 on any host but the sandbox one, an error page)
+# gets a closed policy that nothing may frame.
+map $upstream_http_content_security_policy $sandbox_csp_fallback {
+    ''      "default-src 'none'; frame-ancestors 'none'";
+    default '';
+}
+
 # The renderer builds every public page by fetching THIS file as its shell
 # (server/core/seo/shell.js, header X-Beeflow-Internal: seo-shell). That fetch
 # must get the file from disk. Sent to the renderer like a visitor's request it
@@ -693,6 +702,7 @@ server {
         add_header X-XSS-Protection        "0" always;
         add_header Referrer-Policy         "no-referrer" always;
         add_header Permissions-Policy      "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(), payment=(), usb=()" always;
+        add_header Content-Security-Policy $sandbox_csp_fallback always;
     }
 
     # ── Proxy ALL /api/* requests to the backend server ──────────────────────────
