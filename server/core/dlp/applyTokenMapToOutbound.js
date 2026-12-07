@@ -25,6 +25,7 @@
  */
 
 const { getConversationTokenMap } = require('./dlpRunner');
+const { carryReasoningReplay } = require('../providers/reasoningReplay.mts');
 
 function _escapeRegex(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -132,7 +133,9 @@ function applyTokenMapToMessages({ conversationId, messages }) {
     const map = conversationId ? (getConversationTokenMap(conversationId) || {}) : {};
     const replace = buildReverseReplacer(map);
     if (!replace) return messages || [];
-    return (messages || []).map(m => ({
+    // The spread drops the turn-scoped (non-enumerable) reasoning replay
+    // fields; carry them over so OpenAI's encrypted reasoning still goes back.
+    return (messages || []).map(m => carryReasoningReplay(m, {
         ...m,
         content: _applyToContent(m.content, replace, m.role),
         ...(m.thinking ? { thinking: _applyToThinking(m.thinking, replace) } : {}),

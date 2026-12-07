@@ -27,6 +27,7 @@ const { emitToolResultEvents } = require('../../../usecases/ai/directChat/toolRe
 const { logTurnUsage } = require('../../../usecases/ai/directChat/turnUsage');
 const { bestEffort } = require('../../../utils/bestEffort');
 const roundPictures = require('../../../usecases/ai/directChat/roundPictures.mts');
+const { attachReasoningReplay } = require('../../../core/providers/reasoningReplay.mts');
 
 const MAX_STREAM_TOOL_ROUNDS = 15;
 const SHAPE_REJECTED = /invalid_request_message_order|Unexpected role|invalid.*tool_choice/i;
@@ -176,12 +177,13 @@ async function runPrecheckLoop(turn, loop, persistInterruptedTurn) {
         }
         if (!(result.toolCalls && result.toolCalls.length > 0)) break;
         countStepRound(turn, result.toolCalls, tc => tc.function?.name || /** @type {{ name?: string }} */ (tc).name);
-        // Add assistant message with tool calls to history
-        turn.messages.push({
+        // Add assistant message with tool calls to history, with OpenAI's
+        // encrypted reasoning for the next round of this turn (reasoningReplay.mts).
+        turn.messages.push(attachReasoningReplay({
             role: 'assistant',
             content: result.content || null,
             tool_calls: result.toolCalls,
-        });
+        }, result));
         turn.toolCallRounds++;
         await executeToolRound(turn, loop, result.toolCalls, { streamed: false });
         // If the AI proposed a webpage plan this round, halt the tool loop so
@@ -352,7 +354,7 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback) {
         log.info(`[DirectChat] Streamed tool round ${toolRound}: ${turn.streamToolCalls.map(t => t.function?.name).join(', ')}`);
         // Step-machine bookkeeping: mirror the pre-check path.
         countStepRound(turn, turn.streamToolCalls, tc => tc.function?.name);
-        turn.messages.push({
+        turn.messages.push(attachReasoningReplay({
             role: 'assistant',
             // null, not an absent key, when the round said nothing: that is the
             // shape the provider adapters send for a tool-call-only message.
@@ -363,7 +365,10 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback) {
             // and without them the next round reads a history where the model
             // called tools for no stated reason.
             thinking: snapshotThinkingParts(turn),
-        });
+        }, turn.streamReasoningSource));
+        // OpenAI's encrypted reasoning of the stream that ended in these calls
+        // (set on every `done`, see streamCallbacks.js); used once.
+        turn.streamReasoningSource = null;
         await executeToolRound(turn, loop, turn.streamToolCalls, { streamed: true });
         // If the AI proposed a webpage plan, stop the streaming tool loop and
         // let the next streamed text come out (the AI's summary alongside the

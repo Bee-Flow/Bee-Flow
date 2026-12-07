@@ -234,6 +234,8 @@ function createTurnState({
         thinkingSnapshotFrom: 0,
         streamToolCalls: /** @type {import('../../../core/providers/base').ToolCall[]} */ ([]),
         streamUsage: /** @type {(import('../../../core/providers/usageNormalizer').RawUsage & { stop_reason?: string }) | null} */ (null),
+        // The last stream's `done` payload: OpenAI's encrypted reasoning for the next tool round (reasoningReplay.mts).
+        streamReasoningSource: /** @type {import('../../../core/providers/reasoningReplay.mts').ReasoningSource} */ (null),
         streamStartTime: /** @type {number} */ (UNSET),
         muteAssistantText: false,
         displaySegments: /** @type {ReturnType<typeof import('../../../usecases/ai/directChat/displaySegments').createDisplaySegments>} */ (UNSET),

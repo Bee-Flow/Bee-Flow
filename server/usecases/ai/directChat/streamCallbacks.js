@@ -170,6 +170,7 @@ function createStreamCallbacks(turn) {
         getThinkingParts: () => turn.thinkingParts,
         pushToolCall: /** @param {Record<string, unknown>} tc */ (tc) => turn.streamToolCalls.push(tc),
         setLastResponseId: /** @param {string} id */ (id) => { turn.lastResponseId = id; },
+        setReasoningSource: /** @param {import('../../../core/providers/reasoningReplay.mts').ReasoningSource} data */ (data) => { turn.streamReasoningSource = data; },
     };
 
     const primary = makeStreamCallback({

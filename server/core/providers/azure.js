@@ -138,6 +138,12 @@ class AzureProvider extends OpenAIProvider {
      */
     isRestrictedModel(model) { return super.isRestrictedModel(this._modelFor(model)); }
 
+    /**
+     * Encrypted reasoning is tagged with the model behind the deployment.
+     * @param {string} deployment
+     */
+    _replayModelKey(deployment) { return super._replayModelKey(this._modelFor(deployment)); }
+
     /** prompt_cache_options: see the header — never sent on Azure. */
     supportsPromptCacheTtl() {
         return false;

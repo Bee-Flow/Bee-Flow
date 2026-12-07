@@ -265,6 +265,11 @@ class OpenAIProvider extends BaseProvider {
 
     // ─── Responses API input normalization ────────────────────────
 
+    /**
+     * @param {OpenAIMessage[]} messages
+     * @param {{ cacheBreakpoint?: boolean, replayModel?: string }} [options] `replayModel`: the model
+     *   this request goes to; encrypted reasoning written by another one is left out
+     */
     toResponsesInput(messages, options = {}) {
         const result = [];
         // Remap call_* IDs to fc_* IDs (Responses API requires fc_ prefix)
@@ -342,11 +347,16 @@ class OpenAIProvider extends BaseProvider {
 
             // Replay the model's own reasoning items before the tool calls they
             // led to. With server-side storage OpenAI does this for us via
-            // previous_response_id, but in stateless mode (the default on OpenAI and Azure, and any
-            // zero-retention deployment) the reasoning context is simply lost
-            // between rounds unless we send it back — the same problem, and the
-            // same fix, as replaying Claude's thinking blocks.
-            if (m.role === 'assistant' && Array.isArray(m.reasoningItems)) {
+            // previous_response_id, but in stateless mode (the default on
+            // OpenAI and Azure, and any zero-retention deployment) the
+            // reasoning context is simply lost between rounds unless we send it
+            // back — the same problem, and the same fix, as replaying Claude's
+            // thinking blocks. The tool loops attach them for the turn only
+            // (reasoningReplay.mts). Sent exactly as received, only in front of
+            // the function calls they led to (a reasoning item without its
+            // following item is a 400), and only to the model that wrote them:
+            // a stage swap mid-turn drops them rather than risk the request.
+            if (this._replays(m, options.replayModel)) {
                 for (const ri of m.reasoningItems) {
                     if (ri?.encrypted_content) result.push(ri);
                 }
@@ -369,6 +379,25 @@ class OpenAIProvider extends BaseProvider {
         return result;
     }
 
+    /**
+     * Should this message's encrypted reasoning go back to `replayModel`?
+     * @param {OpenAIMessage & { reasoningModel?: string }} m @param {string | undefined} replayModel
+     */
+    _replays(m, replayModel) {
+        if (m.role !== 'assistant' || !Array.isArray(m.reasoningItems) || !m.tool_calls?.length) return false;
+        return !m.reasoningModel || !replayModel || m.reasoningModel === replayModel;
+    }
+
+    /**
+     * The model id encrypted reasoning is tagged with, and checked against on
+     * replay: the catalog id, so an alias or a dated pin matches its model.
+     * Azure resolves its deployment name first.
+     * @param {string} model
+     */
+    _replayModelKey(model) {
+        return describeOpenAIModel(model).id || model;
+    }
+
     /** Shared Responses request body for both the streaming and non-streaming paths. */
     _buildResponsesParams(model, messages, options = {}) {
         const params = { model, store: this.responsesStore };
@@ -388,6 +417,8 @@ class OpenAIProvider extends BaseProvider {
             params.input = this.toResponsesInput(messages, {
                 ...options,
                 cacheBreakpoint: options.cacheBreakpoint === true && this.supportsCacheBreakpoint(model),
+                // `model` is already the capability model here (Azure maps before calling in).
+                replayModel: describeOpenAIModel(model).id || model,
             });
         }
 
@@ -581,6 +612,7 @@ class OpenAIProvider extends BaseProvider {
             stopReason: incompleteReason || null,
             usage,
             reasoningItems: reasoningItems.length ? reasoningItems : null,
+            reasoningModel: reasoningItems.length ? this._replayModelKey(model) : null,
             responseId: this.responsesStore ? (response.id || null) : null, // chaining only when stored
             raw: response,
         };
@@ -703,6 +735,7 @@ class OpenAIProvider extends BaseProvider {
         const stream = await client.responses.create(params);
 
         const state = newResponsesStreamState(this, onEvent);
+        state.reasoningModel = this._replayModelKey(model);
         for await (const event of stream) handleResponsesEvent(state, event);
         finishResponsesStream(state);
     }
