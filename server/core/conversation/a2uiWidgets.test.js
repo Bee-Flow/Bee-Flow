@@ -112,6 +112,7 @@ test('a list item with a url opens its source: a headline keeps the page it come
     const label = components.find((/** @type {any} */ c) => c.id === links[0].child);
     assert.equal(label.text, 'news.example', 'the link reads as the site it opens');
     assert.match(compile('show_list', { items: [{ ...items[0], url: 'javascript:alert(1)' }] }).error, /items\[0\]\.url must be an https/);
+    assert.match(compile('show_list', { items: [{ ...items[0], url: 'https://[bad' }] }).error, /items\[0\]\.url must be an https/, 'an address that does not parse is an input error the model can fix');
     const schema = /** @type {any} */ (widgetToolDefs().find((d) => d.function.name === 'show_list')).function.parameters.properties.items.items;
     assert.ok(schema.required.includes('url'));
 });
