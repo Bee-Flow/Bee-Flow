@@ -15,6 +15,8 @@ let config = {};
 let rerank = { method: 'disabled' };
 let embed = null; // (texts, opts) => vectors
 const embedCalls = [];
+let cleanup = {};
+const chatCalls = [];
 
 function stub(rel, exportsObj) {
     const p = require.resolve(rel);
@@ -24,11 +26,15 @@ stub('../stores/configStore', {
     getConfig: async (k) => config[k],
     getSecret: async (k) => (k === 'serper_api_key' ? 'serper-key' : null),
 });
-stub('../core/llm/webSearchInferenceResolver', { resolveInferenceTargetsWithSecrets: async () => ({ embed: {}, rerank, cleanup: {} }) });
+stub('../core/llm/webSearchInferenceResolver', { resolveInferenceTargetsWithSecrets: async () => ({ embed: {}, rerank, cleanup }) });
 stub('../core/embed/dispatch', {
     dispatchEmbedTexts: async (texts, opts) => { embedCalls.push({ texts, opts }); return { vectors: embed ? embed(texts, opts) : [] }; },
 });
+stub('../core/providers', {
+    getAdapter: () => ({ chat: async (_key, _url, _model, _messages, opts) => { chatCalls.push(opts); return { content: 'Opgeschoond.' }; } }),
+});
 
+const log = require('../telemetry/log');
 const { executeNodeSearchTool, _internals } = require('./nodeSearchTools');
 
 beforeEach(() => {
@@ -36,6 +42,8 @@ beforeEach(() => {
     rerank = { method: 'disabled' };
     embed = null;
     embedCalls.length = 0;
+    cleanup = {};
+    chatCalls.length = 0;
     _internals.cache.clear();
 });
 
@@ -222,6 +230,42 @@ test('search fetches read at most 512 KB of a page and 5 MB of a PDF', async () 
     await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search: serp([hit(1)]), fetchPage: slowPage(1, 'x', seen), now });
     assert.strictEqual(seen[0].opts.byteCap, 512 * 1024);
     assert.strictEqual(seen[0].opts.pdfByteCap, 5 * 1024 * 1024);
+});
+
+test('one timing line per search: ms per stage and counts, no query text and no hosts', async () => {
+    const lines = [];
+    const info = log.info;
+    log.info = (...a) => { lines.push(a.join(' ')); };
+    try {
+        const seen = [];
+        await executeNodeSearchTool('agent_search', { query: 'geheime vraag' }, { search: serp([hit(1), hit(2), hit(3)]), fetchPage: slowPage(1, 'Tekst.', seen), now });
+    } finally {
+        log.info = info;
+    }
+    const timing = lines.filter((l) => l.startsWith('[NodeSearch] timing'));
+    assert.strictEqual(timing.length, 1, lines.join('\n'));
+    assert.match(timing[0], /serper=\d+ms pages=\d+ms \(ok 2, failed 0, late 1\) rank=\d+ms cleanup=\d+ms pictures=\d+ms \(kept 0\) total=\d+ms/);
+    assert.ok(!/geheime|site\d/.test(timing[0]));
+});
+
+test('the cleanup model gets a short time-out, so a late cleanup leaves the excerpt', async () => {
+    cleanup = { providerId: 'p', modelId: 'm', endpoint: 'https://llm.test/v1', providerType: 'openai' };
+    const seen = [];
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen', fetch_top_n: 1 }, { search: serp([hit(1)]), fetchPage: slowPage(1, 'Tekst over tulpen.', seen), now });
+    assert.strictEqual(chatCalls.length, 1);
+    assert.strictEqual(chatCalls[0].timeoutMs, 4000);
+    assert.match(out, /Opgeschoond\./);
+});
+
+test('the same search twice at once runs once', async () => {
+    let searches = 0;
+    const search = async () => { searches += 1; await new Promise((r) => setTimeout(r, 20)); return { hits: [hit(1)], answer: null, knowledge: null, questions: [] }; };
+    const [a, b] = await Promise.all([
+        executeNodeSearchTool('agent_search', { query: 'tulpen', mode: 'web_fast' }, { search, now }),
+        executeNodeSearchTool('agent_search', { query: 'Tulpen', mode: 'web_fast' }, { search, now }),
+    ]);
+    assert.strictEqual(searches, 1);
+    assert.strictEqual(a, b);
 });
 
 // ─── Pictures ────────────────────────────────────────────────────

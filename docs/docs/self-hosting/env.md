@@ -509,6 +509,7 @@ a member, or without object storage.
 | `WEB_SEARCH_DEADLINE_MS` | `3500` | How long after Google's answer the CPU web search waits for its pages together. It asks one page more than it needs and goes on as soon as enough are in; a page not in by the deadline is answered from its snippet. `0` = no overall deadline (only the per-page time-out). |
 | `WEB_SEARCH_PAGE_BYTE_CAP` | `524288` | HTML read per page of a web search (512 KB; the main content is nearly always early). `read_url` keeps its own 1.5 MB. At most 1.5 MB. |
 | `WEB_SEARCH_EMBED_TIMEOUT_MS` | `2500` | One embedding request of a web search (the query, and every read page's passages with every hit, in one call). A search does not retry a failed or slow request and does not wait for a busy CPU embedder: it then picks passages by keyword match and keeps Google's order. At least 250. |
+| `WEB_SEARCH_CLEANUP_TIMEOUT_MS` | `4000` | Only with a cleanup model set for web search: how long it may take per page; a later page keeps its picked passages. At least 500. |
 | `WEB_SEARCH_PDF_BYTE_CAP` | `5242880` | The largest PDF a web search reads (5 MB); a larger one keeps its snippet. `read_url` keeps its own 20 MB. |
 | `WEB_SEARCH_CACHE_TTL_MS` | `600000` | How long the CPU web search keeps the answer to a query, so the same search again costs no Serper credit. `0` = no cache. |
 | `WEB_SEARCH_IMAGES_PER_SEARCH` | `6` | Pictures downloaded with the hits of one web search ("web" mode), within `WEB_SEARCH_IMAGE_BUDGET_MS`, and kept as the member's own files (object storage). `0` = none; at most 20. |
