@@ -22,6 +22,7 @@ export const PHASE_LABELS: Readonly<Record<string, PhaseLabel>> = {
     memory_lookup: { i18nKey: 'chat.phase.memory_lookup', en: 'Recalling memory…' },
     model_resolved: { i18nKey: 'chat.phase.model_resolved', en: 'Using {detail}' },
     privacy_scan: { i18nKey: 'chat.phase.privacy_scan', en: 'Protecting your data…' },
+    privacy_scan_file: { i18nKey: 'chat.phase.privacy_scan_file', en: 'Protecting personal data in {detail}…' },
     privacy_scan_large: {
         i18nKey: 'chat.phase.privacy_scan_large',
         en: 'Protecting a large document — part {detail}, this can take a moment…',

@@ -60,8 +60,10 @@ const realDetectPii = azurePii.detectPii;
 let mockDelayMs = 0;
 let mockDegraded = false;   // when true, every scan returns degraded=true
 let lastCategories;         // category list the scanner asked the detector for
-function mockDetectPii(text, categories) {
+let lastDetectOpts;         // the options the scanner handed the detector
+function mockDetectPii(text, categories, _threshold, opts) {
     lastCategories = categories;
+    lastDetectOpts = opts;
     const entities = [];
     const emailRegex = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
     const ibanRegex = /\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b/g;
@@ -175,6 +177,31 @@ test('per-page offsets resolve correctly', async () => {
     // Per-page summary populated.
     assert.ok(r.summary.pages[2]);
     assert.ok(r.summary.pages[3]);
+});
+
+test('a paged scan reports its progress page by page', async () => {
+    const pages = [
+        { pageNumber: 1, text: 'cover page no pii' },
+        { pageNumber: 2, text: 'contact: jane@example.org' },
+        { pageNumber: 3, text: 'nothing here either' },
+    ];
+    const progress = [];
+    await scanAttachmentText({
+        text: pages.map(p => p.text).join('\n\n'), pages, filename: 'cv.pdf',
+        orgShield: SHIELD_TOKENIZE, conversationId: 'conv-progress-' + Date.now(), concurrency: 1,
+        onProgress: (p) => progress.push(p),
+    });
+    assert.deepStrictEqual(progress, [{ done: 1, total: 3 }, { done: 2, total: 3 }, { done: 3, total: 3 }]);
+});
+
+test('a whole-text scan hands its progress callback to the detector', async () => {
+    const onProgress = () => {};
+    await scanAttachmentText({
+        text: 'plain text with mail a@b.co inside', filename: 'note.txt',
+        orgShield: SHIELD_TOKENIZE, conversationId: 'conv-progress2-' + Date.now(), onProgress,
+    });
+    assert.strictEqual(lastDetectOpts?.onProgress, onProgress);
+    assert.strictEqual(lastDetectOpts?.priority, 'bulk');
 });
 
 test('empty pages do not drift later-page offsets', async () => {

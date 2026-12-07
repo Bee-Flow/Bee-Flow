@@ -28,6 +28,7 @@ const STAGE_ICONS: Record<string, LucideIcon> = {
     building_prompt:        Sparkles,
     guardrails:             Shield,
     privacy_scan:           Shield,
+    privacy_scan_file:      Shield,
     privacy_scan_large:     Shield,
     privacy_scan_results:   Shield,
     tool_pre_check:         ListTree,

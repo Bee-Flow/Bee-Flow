@@ -28,4 +28,9 @@ describe('the waiting line', () => {
         render(<ActivityIndicator msg={{ currentPhase: { stage: 'kb_search' } }} />);
         expect(screen.queryByText('Thinking…')).toBeNull();
     });
+
+    it('names the file whose personal data is being protected, and the part it is on', () => {
+        render(<ActivityIndicator msg={{ currentPhase: { stage: 'privacy_scan_file', detail: 'cv.pdf (2/3)' } }} />);
+        expect(screen.getByText('Protecting personal data in cv.pdf (2/3)…')).toBeInTheDocument();
+    });
 });

@@ -66,6 +66,7 @@ module.exports = {
     "chat.phase.memory_lookup": "Recalling memory…",
     "chat.phase.model_resolved": "Using {detail}",
     "chat.phase.privacy_scan": "Protecting your data…",
+    "chat.phase.privacy_scan_file": "Protecting personal data in {detail}…",
     "chat.phase.privacy_scan_large": "Protecting a large document — part {detail}, this can take a moment…",
     "chat.phase.processed_history": "Loading history…",
     "chat.phase.processing_attachments": "Reading attachment {detail}…",
