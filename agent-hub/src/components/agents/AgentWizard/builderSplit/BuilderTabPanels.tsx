@@ -117,7 +117,9 @@ const TEST_CHAT = { enabled: true };
  * test set. An unsaved agent has nothing to hang questions on.
  */
 export function TestTabPanel({ t, ro, rel, agent, testSet }: Loose) {
-    const chat = useChatEngine({ selectedAgent: agent?.id ? agent : null, testChat: TEST_CHAT });
+    // The same cards and forms as the chat the agent is used in (ask_user, show_ui and the show_* widgets), so the
+    // owner tunes the instructions against what people will get.
+    const chat = useChatEngine({ selectedAgent: agent?.id ? agent : null, testChat: TEST_CHAT, askForms: true, a2ui: true });
     const addFromChat = useAddFromChat({ t, testSet });
     const turn = chat.isLoading ? null : lastCompletedTurn(chat.messages);
     return (
@@ -132,6 +134,7 @@ export function TestTabPanel({ t, ro, rel, agent, testSet }: Loose) {
                         onSend={(text: string) => { void chat.sendMessage(text); }}
                         onStop={chat.stopGenerating}
                         onToolDecision={chat.decideTool as never}
+                        onAnswerForm={ro ? null : chat.answerForm}
                         toolDecisions={chat.toolDecisions}
                     />
                     {addFromChat.turn && (

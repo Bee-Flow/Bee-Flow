@@ -16,6 +16,8 @@ interface TestChatPanelProps {
     onStop: () => void;
     onToolDecision: ToolDecisionHandler;
     toolDecisions: Record<string, string>;
+    /** Sends the answer of a form or a card's button the agent showed (useChatEngine.answerForm); null shows them read-only. */
+    onAnswerForm?: React.ComponentProps<typeof MessageItem>['onAnswerForm'];
 }
 
 /**
@@ -24,7 +26,7 @@ interface TestChatPanelProps {
  * `testChat`), so this only draws what it is given. The chat is ephemeral on the server:
  * nothing asked here is stored unless it is turned into a test.
  */
-export default function TestChatPanel({ t, ro = false, messages, isLoading, onSend, onStop, onToolDecision, toolDecisions }: TestChatPanelProps) {
+export default function TestChatPanel({ t, ro = false, messages, isLoading, onSend, onStop, onToolDecision, toolDecisions, onAnswerForm = null }: TestChatPanelProps) {
     const [draft, setDraft] = useState('');
     const text = draft.trim();
 
@@ -37,10 +39,7 @@ export default function TestChatPanel({ t, ro = false, messages, isLoading, onSe
     const label = t('agent_studio.test.chat_input', 'Ask this agent a question');
 
     return (
-        <section
-            data-testid="agent-test-chat"
-            className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card,#fff)] overflow-hidden mb-6"
-        >
+        <section data-testid="agent-test-chat" className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card,#fff)] overflow-hidden mb-6">
             <div className="px-4 py-3 border-b border-[var(--border-default)] text-[14px] font-semibold text-[var(--text-primary)]">
                 {t('agent_studio.test.chat_title', 'Try this agent')}
             </div>
@@ -57,9 +56,11 @@ export default function TestChatPanel({ t, ro = false, messages, isLoading, onSe
                         idx={idx}
                         isUser={msg.role === 'user'}
                         allMessages={messages}
+                        chatBusy={isLoading}
                         showAnswerChips
                         onToolDecision={onToolDecision}
                         toolDecisions={toolDecisions}
+                        onAnswerForm={onAnswerForm}
                     />
                 ))}
             </div>
