@@ -38,7 +38,7 @@ const { encryptField, decryptField, isEnvelope } = require('../lib/fieldEnvelope
 const { conversationKey, messageAad, PLAINTEXT_CONTEXT } = require('./messageCrypto');
 const { fallback } = require('../../utils/bestEffort');
 // The one read order, and the per-conversation write lock that keeps seq unique.
-const { READ_ORDER, lockConversation: _lockConversation } = require('./conversationOrder.mts');
+const { READ_ORDER, lockConversation: _lockConversation, readFromRows } = require('./conversationOrder.mts');
 // Which objects in storage the messages point at, recorded with them by the insert.
 const { CONVERSATION_FILES_DDL, fileKeysOfMessage } = require('./conversationFiles.mts');
 const { insertMessageRows } = require('./messageRowsInsert.mts');
@@ -356,8 +356,7 @@ async function getMessages(conversationId, ctx = PLAINTEXT_CONTEXT) {
  * Replace all messages for a conversation (mirrors the old updateConversation behaviour).
  * Deletes existing rows and inserts the new full array atomically inside a transaction.
  * This is called by the dual-write shim in agentConversations / directConversations.
- * A failed write leaves the old messages intact (ROLLBACK); a write that lands
- * marks the conversation migrated and empties its legacy blob.
+ * A failed write leaves the old messages intact (ROLLBACK).
  * @param {string} conversationId
  * @param {string} type
  * @param {Readonly<CryptoContext>} [ctx]
@@ -380,15 +379,7 @@ async function replaceMessages(conversationId, type, messagesArray, ctx = PLAINT
             const rows = messagesToRows(conversationId, type, messagesArray, ctx);
             await _bulkInsert(rows, client);
         }
-
-        // 3. The rows are now the whole conversation, so readers read them: a conversation still on its legacy
-        // blob (every new chat, until this write) would otherwise keep being read from a copy whose messages carry
-        // no id, and a chat draws an answer's cards by that id. The blob goes with it: it is a plaintext copy.
-        const parentTable = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
-        await client.query(
-            `UPDATE ${parentTable} SET messages_migrated = TRUE, messages_json = '[]' WHERE id = $1 AND messages_migrated IS NOT TRUE`,
-            [conversationId]
-        );
+        await readFromRows(client, type, conversationId); // 3. The rows are the whole conversation now: readers read them.
     });
 }
 

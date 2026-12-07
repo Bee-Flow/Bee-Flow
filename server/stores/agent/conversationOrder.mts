@@ -46,6 +46,20 @@ export async function lockConversation(client: QueryClient, type: string, conver
     await client.query(`SELECT id FROM ${parentTableOf(type)} WHERE id = $1 FOR UPDATE`, [conversationId]);
 }
 
+/**
+ * Once the rows hold the whole conversation (a full replace, or a new chat's
+ * first turn), readers read them, and the legacy messages_json blob, a
+ * plaintext copy whose messages carry no id, is emptied. A conversation left on
+ * its blob loses what needs a message id after a reload: a chat draws an
+ * answer's cards (A2UI surfaces) under the answer with that id.
+ */
+export async function readFromRows(client: QueryClient, type: string, conversationId: string): Promise<void> {
+    await client.query(
+        `UPDATE ${parentTableOf(type)} SET messages_migrated = TRUE, messages_json = '[]' WHERE id = $1 AND messages_migrated IS NOT TRUE`,
+        [conversationId],
+    );
+}
+
 // ── Saving a finished turn ──────────────────────────────────────────────────
 
 /**
@@ -205,7 +219,7 @@ export async function writeTurnRows(client: RowsClient, w: TurnWrite): Promise<b
         // chat) reads the same from this table: switch it over and go on.
         const blob = parent.rows[0]?.messages_json;
         if (!parent.rows[0] || rows.length > 0 || !(blob === null || blob === '' || blob === '[]')) return false;
-        await client.query(`UPDATE ${parentTableOf(w.type)} SET messages_migrated = TRUE WHERE id = $1`, [w.conversationId]);
+        await readFromRows(client, w.type, w.conversationId);
     }
 
     const plan = planTurnPlacement(
