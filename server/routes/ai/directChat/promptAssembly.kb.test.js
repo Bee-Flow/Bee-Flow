@@ -71,7 +71,10 @@ const MOCKS = {
     },
     '../../../core/integrations/integrationTools': { buildToolHint: async () => '' },
     '../../../core/agentRuntime/phaseEvents': { emitPhase: noop, emitPhaseEnd: noop, withPhase: async (s, p, fn) => fn() },
-    '../../../usecases/ai/directChat/systemPrompt': { DEFAULT_SYSTEM_PROMPT: 'You are a helpful assistant.' },
+    '../../../usecases/ai/directChat/systemPrompt': {
+        DEFAULT_SYSTEM_PROMPT: 'You are a helpful assistant.',
+        defaultSystemPrompt: ({ webpageBuilder } = {}) => `You are a helpful assistant.${webpageBuilder ? ' [WEBPAGE BUILDER]' : ' [NO WEBPAGE BUILDER]'}`,
+    },
     './shared': { encryptionOpts: () => ({}) },
     '../../../core/llm/promptStyle': { buildWritingStyleAddendum: () => '', buildResponseLanguageRule: () => '' },
     '../../../auth/projectAccess': {
@@ -570,4 +573,16 @@ test('Image off: the note asks for one practical line in the person\'s language,
     assert.match(note, /under \+ in the message box/);
     assert.match(note, /not as a refusal/);
     assert.doesNotMatch(note, /cannot/, 'what to do, not what is impossible');
+});
+
+// ═══ The web page builder rules ═════════════════════════════════
+
+test('the default prompt carries the web page builder rules only when create_webpage is offered', async () => {
+    reset();
+    const without = promptText(await runTurn({ directChatTools: [] }));
+    assert.match(without, /\[NO WEBPAGE BUILDER\]/);
+    reset();
+    const tools = [{ type: 'function', function: { name: 'create_webpage' } }];
+    const withTools = promptText(await runTurn({ directChatTools: tools }));
+    assert.match(withTools, /\[WEBPAGE BUILDER\]/);
 });

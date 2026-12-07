@@ -11,7 +11,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { DEFAULT_SYSTEM_PROMPT } = require('./systemPrompt');
+const { DEFAULT_SYSTEM_PROMPT, defaultSystemPrompt } = require('./systemPrompt');
 
 test('the default prompt names the assistant Bee and says it is an AI assistant', () => {
     const first = DEFAULT_SYSTEM_PROMPT.split('\n')[0];
@@ -100,4 +100,22 @@ test('a document is opened beside a direct chat with the + in the message box or
         assert.doesNotMatch(text, /button above/, 'the header button is only in an agent chat');
         assert.match(text, /with the \+ in the message box, or by typing @ and its name/);
     }
+});
+
+test('the web page builder rules are in the prompt only when create_webpage is offered (the webpages licence)', () => {
+    assert.equal(defaultSystemPrompt({ webpageBuilder: true }), DEFAULT_SYSTEM_PROMPT);
+    const without = defaultSystemPrompt({ webpageBuilder: false });
+    assert.doesNotMatch(without, /Always use create_webpage|webpage_db_exec|webpage_file_write/);
+    assert.match(without, /create_webpage\) is not offered in this chat/);
+    assert.match(without, /do not refuse: build what your tools can/);
+    assert.match(without, /Do not emit ```html-app``` blocks/);
+    assert.ok(without.includes('### Documents — call create_document'), 'the rest of the prompt stays');
+    assert.ok(without.includes('## Tool Usage'), 'the rest of the prompt stays');
+});
+
+test('the model never offers to check a knowledge base: a direct chat has no kb_search, the matching passages are added for it', () => {
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /offer to check the web or the user's knowledge base/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /\[ATTACHED KNOWLEDGE BASES\] or \[PROJECT KNOWLEDGE BASE\]/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Unless a kb_search tool is offered, you cannot search a knowledge base yourself, so never offer to check one/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /search the web yourself instead of offering to/);
 });

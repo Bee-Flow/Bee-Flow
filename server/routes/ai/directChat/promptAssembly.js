@@ -13,7 +13,7 @@ const configStore = require('../../../stores/configStore');
 const { protectMemoryContext } = require('../../../usecases/ai/directChat/memoryProtection');
 const { buildToolHint } = require('../../../core/integrations/integrationTools');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
-const { DEFAULT_SYSTEM_PROMPT } = require('../../../usecases/ai/directChat/systemPrompt');
+const { defaultSystemPrompt } = require('../../../usecases/ai/directChat/systemPrompt');
 const { formatLocalNow } = require('../../../core/llm/clock');
 const {
     makeKbPassagesText, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
@@ -26,13 +26,14 @@ const { resolveHistory, appendHistory } = require('./promptHistory');
  * unconditionally (custom admin prompts included). `basePrompt` opens the
  * CACHED system block, so it carries no date: a `Today is …` here, ahead of the tool hint,
  * would rewrite the whole prefix at midnight. The date rides the volatile
- * block next to the `Now:` line.
- * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean }} p
+ * block next to the `Now:` line. The default prompt carries the web page
+ * builder rules only when create_webpage is among this chat's tools.
+ * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean, webpageBuilder?: boolean }} p
  * @returns {Promise<string>}
  */
-async function basePromptFor({ requestSystemPrompt, notebooksEnabled }) {
+async function basePromptFor({ requestSystemPrompt, notebooksEnabled, webpageBuilder = false }) {
     const customPrompt = await configStore.getConfig('direct_chat_system_prompt');
-    let systemPromptText = customPrompt || DEFAULT_SYSTEM_PROMPT;
+    let systemPromptText = customPrompt || defaultSystemPrompt({ webpageBuilder });
     // Strip notebook instructions from prompt when feature is disabled
     if (!notebooksEnabled) {
         systemPromptText = systemPromptText.replace(/\n*When the user has a notebook open[^\n]*\n*/g, '\n');
@@ -122,7 +123,8 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     emitPhase(send, 'building_prompt');
     const _spT = Date.now();
     const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    const basePrompt = await basePromptFor({ requestSystemPrompt, notebooksEnabled });
+    const webpageBuilder = directChatTools.some((t) => t.function?.name === 'create_webpage');
+    const basePrompt = await basePromptFor({ requestSystemPrompt, notebooksEnabled, webpageBuilder });
     // Per-turn system context, kept out of the first system block so the 1h
     // cache breakpoint the Claude adapter places there stays valid for the
     // whole conversation (core/agentRuntime/contextBuilder.js has the contract).
