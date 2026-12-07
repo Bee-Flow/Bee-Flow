@@ -15,6 +15,7 @@
  */
 import React, { useState } from 'react';
 import type { Components } from 'react-markdown';
+import { useStoredFileUrl } from '../chat/storedFileScope';
 import { useTranslation } from '../../hooks/useTranslation';
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -73,22 +74,23 @@ function DeferredImage({ src, alt }: { src: string; alt?: string }) {
     );
 }
 
-/** The `img` renderer the shared Markdown renderer uses unless a view opts out. */
-export const guardedImage: Components['img'] = ({ node: _node, src, alt, ...rest }) => {
-    const source = typeof src === 'string' ? src : '';
-    // An empty source (react-markdown drops the schemes it does not allow,
-    // `data:` among them) fetches nothing; it renders as it always did.
-    if (source === '' || isTrustedImageSource(source)) return <img src={source} alt={alt ?? ''} {...rest} />;
-    return <DeferredImage src={source} alt={alt} />;
-};
+/**
+ * The `img` renderer the shared Markdown renderer uses unless a view opts out.
+ * An empty source (react-markdown drops the schemes it does not allow, `data:`
+ * among them) fetches nothing; it renders as it always did.
+ */
+export const guardedImage: Components['img'] = ({ node: _node, ...props }) => <SafeImage {...props} />;
 
 /**
  * An `<img>` for an image URL taken from model or tool output outside the
  * Markdown path (fenced page, research and test-report blocks): the same rule
  * as `guardedImage`, with the element's own attributes kept when it loads.
+ * A stored file of this server names the shared chat it is shown in
+ * (chat/storedFileScope.ts), so the other members of the project see it too.
  */
 export function SafeImage({ src, alt, ...rest }: React.ImgHTMLAttributes<HTMLImageElement>) {
+    const scoped = useStoredFileUrl();
     const source = typeof src === 'string' ? src : '';
-    if (source === '' || isTrustedImageSource(source)) return <img src={source} alt={alt ?? ''} {...rest} />;
+    if (source === '' || isTrustedImageSource(source)) return <img src={scoped(source)} alt={alt ?? ''} {...rest} />;
     return <DeferredImage src={source} alt={alt} />;
 }
