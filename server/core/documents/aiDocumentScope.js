@@ -4,8 +4,8 @@
  *
  * Privacy rule: the AI reads a person's documents ONLY when the person pointed
  * at them. A document is in scope when
- *   (a) it is the one open next to the chat (`sidePanelDocument`, the Documents
- *       button above the chat),
+ *   (a) it is the one open next to the chat (`sidePanelDocument`, opened with
+ *       the composer's "+" menu or an "@" mention),
  *   (b) the chat itself created it: a result of one of CREATE_TOOLS
  *       (`create_document`, `create_presentation`, `template_fill_start`, and
  *       the Word document or workbook whose copy is kept in Documents)
@@ -68,7 +68,9 @@ const UUID_ONLY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 const NOT_SHARED_HEAD = 'This document has not been shared with this chat.';
 const STILL_STANDS = 'A change made to it earlier in this chat that its tool result confirmed still stands: do not call it into question.';
-const NOT_SHARED = `${NOT_SHARED_HEAD} Ask the user to open it beside this chat (the button above the chat), or to paste its link. ${STILL_STANDS}`;
+// Where a person opens a document beside the chat; the words name no English page, the model copies them into its answer.
+const OPEN_IT = 'open it beside this chat (with the + in the message box, or by typing @ and its name), or to paste its link';
+const NOT_SHARED = `${NOT_SHARED_HEAD} Ask the user to ${OPEN_IT}. ${STILL_STANDS}`;
 /** Names the refusal lists, at most. */
 const MAX_FILES_NAMED = 12;
 
@@ -86,7 +88,7 @@ function notSharedAnswer(fileNames) {
     return `${NOT_SHARED_HEAD} If you meant a file attached to this chat (${names.map((n) => `"${n}"`).join(', ')}), it needs no sharing: `
         + 'read it by its name with read_file, or with office_inspect for a Word, Excel, PowerPoint or PDF file (the cells of a workbook: view "cells"), '
         + 'and never ask the user to attach them again or to open them beside the chat. '
-        + `Only for another document, ask the user to open it beside this chat (the button above the chat), or to paste its link. ${STILL_STANDS}`;
+        + `Only for another document, ask the user to ${OPEN_IT}. ${STILL_STANDS}`;
 }
 
 /**
