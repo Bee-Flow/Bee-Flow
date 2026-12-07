@@ -5,7 +5,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github-dark.min.css';
-import { PreContext, StreamingContext, CodeRenderer } from './CodeRenderer';
+import { PreContext, StreamingContext, MarkdownSourceContext, CodeRenderer } from './CodeRenderer';
 import WebpageLinkCard from '../webpages/WebpageLinkCard';
 import DocumentLinkCard from '../documents/DocumentLinkCard';
 import { guardedImage } from './remoteImages';
@@ -271,14 +271,16 @@ function MarkdownRendererReactMarkdown({ inline, isLoading, allowRemoteImages, p
     }), [allowRemoteImages, overrides]);
     return (
         <StreamingContext.Provider value={isLoading}>
-            <ReactMarkdown
-                remarkPlugins={inline ? INLINE_REMARK : BLOCK_REMARK}
-                rehypePlugins={inline ? INLINE_REHYPE : BLOCK_REHYPE}
-                {...(inline ? INLINE_OPTIONS : {})}
-                components={components}
-            >
-                {cleanContent}
-            </ReactMarkdown>
+            <MarkdownSourceContext.Provider value={cleanContent}>
+                <ReactMarkdown
+                    remarkPlugins={inline ? INLINE_REMARK : BLOCK_REMARK}
+                    rehypePlugins={inline ? INLINE_REHYPE : BLOCK_REHYPE}
+                    {...(inline ? INLINE_OPTIONS : {})}
+                    components={components}
+                >
+                    {cleanContent}
+                </ReactMarkdown>
+            </MarkdownSourceContext.Provider>
         </StreamingContext.Provider>
     );
 }

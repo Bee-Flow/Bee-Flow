@@ -106,10 +106,14 @@ function regionLabel(t: Translate, displayLang: string, lineCount: number): stri
  * that follows its newest line, so the page does not grow with the code; once
  * the answer is complete it shows its first lines and "Show all N lines". The
  * reader's own choice to expand always wins.
+ *
+ * `writing` says whether this block's fence is still open (CodeRenderer reads
+ * it from the source); without it, the whole message streaming counts.
  */
-export const CollapsibleCodeBlock = ({ className, children, ...props }: import('./MarkdownRenderer.types').CodeProps) => {
+export const CollapsibleCodeBlock = ({ className, children, writing, ...props }: import('./MarkdownRenderer.types').CodeProps & { writing?: boolean }) => {
     const { t } = useTranslation();
-    const live = useContext(StreamingContext);
+    const streaming = useContext(StreamingContext);
+    const live = writing ?? streaming;
     const [userExpanded, setUserExpanded] = useState<boolean>(false);
     const headRef = useRef<HTMLDivElement>(null);
     const preId = useId();
@@ -133,8 +137,10 @@ export const CollapsibleCodeBlock = ({ className, children, ...props }: import('
         setUserExpanded(!userExpanded);
     };
 
-    // A short snippet (1-2 lines, no explicit language) is a compact chip.
-    if (lineCount <= 2 && !language) {
+    // A short snippet (1-2 lines, no explicit language) is a compact chip, once
+    // it is complete: a fence still being written is the full block from its
+    // first line, so it does not grow a header on its third.
+    if (lineCount <= 2 && !language && !live) {
         return (
             <code className="inline-code" style={{ display: 'inline' }}>
                 {codeText}

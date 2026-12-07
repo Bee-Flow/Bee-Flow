@@ -5,6 +5,7 @@ import ResearchRenderer from './ResearchRenderer';
 import TestReportRenderer from './TestReportRenderer';
 import { CollapsibleCodeBlock } from './CollapsibleCodeBlock';
 import MapEmbedRenderer from './MapEmbedRenderer';
+import { isClosedFence } from './markdownRules';
 
 const VegaLiteRenderer = lazy(() => import('./VegaLiteRenderer'));
 
@@ -45,6 +46,20 @@ export const PreContext = React.createContext(false);
  */
 export const StreamingContext = React.createContext(false);
 
+/** The markdown text being rendered, so a code block can tell whether its fence is closed yet. */
+export const MarkdownSourceContext = React.createContext('');
+
+type Positioned = { position?: { start?: { offset?: number }; end?: { offset?: number } } };
+
+/** Whether this fenced block is still open: the answer has not written its closing fence yet. */
+function fenceStillOpen(source: string, node: unknown): boolean {
+    const position = (node as Positioned | undefined)?.position;
+    const start = position?.start?.offset;
+    const end = position?.end?.offset;
+    if (start === undefined || end === undefined) return false;
+    return !isClosedFence(source.slice(start, end));
+}
+
 /**
  * Renderer for every fenced/inline code span in a message.
  *
@@ -64,6 +79,7 @@ export const CodeRenderer = ({ node, className, children, isLoading: isLoadingPr
     // context means this span is inline.
     const inline = !React.useContext(PreContext);
     const streaming = React.useContext(StreamingContext);
+    const source = React.useContext(MarkdownSourceContext);
     const isLoading = isLoadingProp ?? streaming;
     // Match language tag including hyphens (e.g., html-app)
     const match = /language-([\w-]+)/.exec(className || '');
@@ -214,7 +230,7 @@ export const CodeRenderer = ({ node, className, children, isLoading: isLoadingPr
             {children}
         </code>
     ) : (
-        <CollapsibleCodeBlock className={className} {...props}>
+        <CollapsibleCodeBlock className={className} writing={isLoading && fenceStillOpen(source, node)} {...props}>
             {children}
         </CollapsibleCodeBlock>
     );

@@ -77,6 +77,19 @@ describe('BFSF-273 — inline vs fenced code routing (PreContext)', () => {
         expect(chip!.textContent).toContain('xxx');
     });
 
+    it('a no-language fence still being written is the full block from its first line', () => {
+        // Otherwise it is a chip for two lines and grows a header on the third.
+        const { container } = render(<MarkdownRenderer content={'Run this:\n\n```\nnpm install'} isLoading />);
+        expect(container.querySelector('.code-surface')).not.toBeNull();
+        expect(container.querySelector('pre code.inline-code')).toBeNull();
+    });
+
+    it('a closed short no-language fence is a chip, also while the answer streams on', () => {
+        const { container } = render(<MarkdownRenderer content={'Run this:\n\n```\nnpm install\n```\n\nThen'} isLoading />);
+        expect(container.querySelector('pre code.inline-code')).not.toBeNull();
+        expect(container.querySelector('.code-surface')).toBeNull();
+    });
+
     it('language-tagged multi-line blocks still mount the full code block UI', () => {
         const { container } = render(<MarkdownRenderer content={'intro\n\n```js\nconst a = 1;\nconst b = 2;\nconst c = 3;\n```'} />);
         // Full block: no compact chip, real highlighted <pre><code> present.
@@ -196,6 +209,13 @@ describe('streaming keeps the rendered blocks mounted', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('a block whose fence is closed counts as complete while the answer streams on', () => {
+        const { container } = render(<MarkdownRenderer content={`${answer(30)}\`\`\`\n\nAnd then`} isLoading />);
+        expect((container.querySelector('.code-surface') as HTMLElement).dataset.fold).toBe('folded');
+        const open = render(<MarkdownRenderer content={answer(30)} isLoading />);
+        expect((open.container.querySelector('.code-surface') as HTMLElement).dataset.fold).toBe('streaming-tail');
     });
 
     it('reuses heading and table nodes across updates', async () => {
