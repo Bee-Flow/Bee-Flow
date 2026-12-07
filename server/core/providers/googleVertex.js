@@ -16,6 +16,28 @@ const GoogleProvider = require('./google');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
+/**
+ * Without a configured location: the EU multi-region. Current Gemini models
+ * run on `global`, `us` and `eu` only, not in single regions such as
+ * europe-west4, and `eu` keeps the data in the EU (the SDK maps it to
+ * aiplatform.eu.rep.googleapis.com). Multi-region endpoints need Gemini 3 or
+ * newer; an older model needs an explicit region.
+ */
+const DEFAULT_VERTEX_LOCATION = 'eu';
+
+/** @param {{ location?: string }} options */
+function vertexLocation(options) {
+    return options.location || process.env.GOOGLE_CLOUD_LOCATION || DEFAULT_VERTEX_LOCATION;
+}
+
+let warnedGlobal = false;
+/** `global` gives no regional isolation or data-residency guarantee: say so once. */
+function warnGlobalOnce() {
+    if (warnedGlobal) return;
+    warnedGlobal = true;
+    log.warn('[GoogleVertex] location is "global": Google gives no data-residency guarantee there; use "eu" to keep requests in the EU');
+}
+
 class GoogleVertexProvider extends GoogleProvider {
     constructor() {
         super();
@@ -33,13 +55,14 @@ class GoogleVertexProvider extends GoogleProvider {
         const { GoogleGenAI } = require('@google/genai');
 
         const project = options.project || process.env.GOOGLE_CLOUD_PROJECT;
-        const location = options.location || process.env.GOOGLE_CLOUD_LOCATION || 'europe-west4';
+        const location = vertexLocation(options);
 
         if (!project) {
             throw new Error('Google Vertex AI requires a project ID. Configure it in AI Settings → API Keys.');
         }
 
         log.info(`[GoogleVertex] Creating client for project=${project}, location=${location}`);
+        if (location === 'global') warnGlobalOnce();
 
         const clientConfig = {
             vertexai: true,
@@ -65,14 +88,9 @@ class GoogleVertexProvider extends GoogleProvider {
         return new GoogleGenAI(clientConfig);
     }
 
-    // Vertex mode does not use the SDK explicit context-cache API — the
-    // inherited GoogleProvider.chat/stream skip it based on this. chat, stream
-    // and generateImage are inherited unchanged (now passing options to
-    // this.createClient), which also gives Vertex the thought_signature,
+    // chat, stream and generateImage are inherited unchanged (passing options
+    // to this.createClient), which also gives Vertex the thought_signature,
     // stop_reason and reasoning-token accounting its old copies were missing.
-    _supportsExplicitCache() {
-        return false;
-    }
 
 
     /**
@@ -84,16 +102,20 @@ class GoogleVertexProvider extends GoogleProvider {
      * returns only the well-known models without making an API call.
      */
     async listModels(apiKey, baseUrl, options = {}) {
+        // Current Vertex line-up (checked 2026-12-07 against Google's model
+        // list): no 2.0 ids (shut down) and no dated previews.
         const knownModels = [
+            { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+            { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
+            { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+            { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
+            { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' },
+            { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite' },
+            { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash-Lite' },
+            { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro (preview)' },
             { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
-            { id: 'gemini-2.5-pro-preview-06-05', name: 'Gemini 2.5 Pro Preview' },
             { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-            { id: 'gemini-2.5-flash-preview-05-20', name: 'Gemini 2.5 Flash Preview' },
-            { id: 'gemini-2.5-flash-lite-preview-06-17', name: 'Gemini 2.5 Flash Lite Preview' },
-            { id: 'gemini-2.0-flash-001', name: 'Gemini 2.0 Flash 001' },
-            { id: 'gemini-2.0-flash-lite', name: 'Gemini 2.0 Flash Lite' },
-            { id: 'gemini-2.0-flash-exp', name: 'Gemini 2.0 Flash Experimental' },
-            { id: 'gemini-2.0-flash-thinking-exp', name: 'Gemini 2.0 Flash Thinking' },
+            { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite' },
         ];
 
         // Skip API call if no credentials are available — avoids noisy auth errors
@@ -153,7 +175,9 @@ class GoogleVertexProvider extends GoogleProvider {
         const { GoogleGenAI } = require('@google/genai');
 
         const project = options.project || process.env.GOOGLE_CLOUD_PROJECT;
-        const location = options.location || process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
+        // The configured location, like every other Vertex call: a hard
+        // us-central1 sent EU prompts to the US when none was set.
+        const location = vertexLocation(options);
 
         const clientConfig = {
             vertexai: true,

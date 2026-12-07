@@ -19,7 +19,9 @@
  *
  * The hosted adapters are indifferent to the position: Claude's extractSystem
  * collects every system message in order (block 0 keeps its breakpoint),
- * Google folds them into systemInstruction, OpenAI/Azure accept a system or
+ * Google keeps only the first in systemInstruction and folds a later one into
+ * the next user turn (googleMessages.mts: Gemini's implicit cache is a byte
+ * prefix, so the per-turn block may not sit in the instruction), OpenAI/Azure accept a system or
  * developer item anywhere, Mistral's API aggregates system prompts. The local
  * adapter folds a late system message into the following user turn
  * (local.js foldLateSystemMessages) because strict chat templates reject a

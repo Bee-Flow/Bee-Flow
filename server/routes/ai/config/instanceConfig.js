@@ -108,7 +108,7 @@ router.get('/config', requireAuth, async (req, res) => {
         hasIonosKey: !!(await configStore.getSecret('ionos_api_key')),
         hasElevenLabsKey: !!(await configStore.getSecret('elevenlabs_api_key')),
         hasGoogleVertexProject: !!(await configStore.getConfig('google_vertex_project')),
-        googleVertexLocation: await configStore.getConfig('google_vertex_location') || 'europe-west4',
+        googleVertexLocation: await configStore.getConfig('google_vertex_location') || 'eu',
         hasGoogleVertexServiceAccountKey: !!(await configStore.getSecret('google_vertex_service_account_key')),
         hasAzureEndpoint: !!(await configStore.getConfig('azure_endpoint')),
         hasAzureApiKey: !!(await configStore.getSecret('azure_api_key')),

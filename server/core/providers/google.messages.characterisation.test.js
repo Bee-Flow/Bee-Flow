@@ -9,8 +9,7 @@
  * assistant and user part shapes, and the merge of consecutive same-role
  * turns.
  *
- * No network: createClient is replaced with a fake SDK client, and the system
- * prompts are too short for the explicit context cache.
+ * No network: createClient is replaced with a fake SDK client.
  *
  * Regenerate the golden file ONLY for an intended behaviour change:
  *   UPDATE_GOLDEN=1 node --test core/providers/google.messages.characterisation.test.js

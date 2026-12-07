@@ -376,9 +376,7 @@ function isReasoningModel(modelId) {
         const { describeMistralModel } = require('../providers/mistralModels');
         if (describeMistralModel(modelId).reasoning) return true;
     }
-    if (/gemini-(2\.5|3)/i.test(modelId)) {
-        return true;
-    }
+    if (/gemini-/i.test(modelId)) return require('../providers/geminiModels.mts').geminiSupportsThinking(modelId);
     try {
         const { describeLocalModel } = require('../providers/localModels');
         return describeLocalModel(modelId).reasoning;
@@ -406,6 +404,7 @@ function _cheapestEffort(modelId) {
         const { cheapestMistralEffort } = require('../providers/mistralModels');
         return cheapestMistralEffort(modelId);
     }
+    if (/gemini-/i.test(modelId || '')) return require('../providers/geminiModels.mts').cheapestGeminiEffort(modelId);
     if (!/^gpt-|^o\d/i.test(modelId || '')) return null;
     const { describeOpenAIModel } = require('../providers/openaiModels');
     const { efforts } = describeOpenAIModel(modelId);
@@ -474,6 +473,7 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
     const defaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
     // Merge: defaults provide baselines, user config overrides
     const merged = { ...defaults, ...userConfig };
+    require('../providers/geminiModels.mts').dropGeminiTierTemperature(merged, userConfig);
     return applyReasoningDefaults(merged, userConfig, tierName);
 }
 

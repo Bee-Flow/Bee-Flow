@@ -27,9 +27,9 @@ const VertexForm = ({ onMessage }: ProviderPaneProps) => {
                         type="text"
                         value={location}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocation(e.target.value)}
-                        placeholder={t('admin_ai_config.vertex_location_placeholder', 'europe-west4')}
+                        placeholder={t('vertex_location.placeholder', 'eu')}
                         className="w-40"
-                        title={t('admin_ai_config.vertex_location_title', 'GCP Location (e.g. europe-west4, us-central1)')}
+                        title={t('vertex_location.hint', 'GCP location: eu (data stays in the EU), us, or global (no data-residency guarantee)')}
                     />
                 </div>
 

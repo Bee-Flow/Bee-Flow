@@ -31,7 +31,7 @@ test('Vertex keeps its own listModels and generateMusic', () => {
     assert.notStrictEqual(v.generateMusic, g.generateMusic);
 });
 
-test('context-cache gate: Google supports it, Vertex does not', () => {
-    assert.strictEqual(g._supportsExplicitCache(), true);
-    assert.strictEqual(v._supportsExplicitCache(), false);
+test('neither creates explicit context caches (implicit caching only)', () => {
+    assert.strictEqual(/** @type {any} */ (g)._getOrCreateCache, undefined);
+    assert.strictEqual(/** @type {any} */ (v)._getOrCreateCache, undefined);
 });
