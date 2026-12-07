@@ -46,7 +46,12 @@ const TIERS = {
     deep_thinking: { modelId: 'model-deep', maxTokens: 64000 },
     // A tier that forgot to declare a ceiling — the fallback has to hold.
     odd: { modelId: 'model-odd' },
+    // A standard tier the admin never gave a ceiling: the screen shows its default, so the step gets it too.
+    writer: { modelId: 'model-writer' },
+    // 0 is the model's maximum.
+    max: { modelId: 'claude-haiku-4-5', maxTokens: 0 },
 };
+const TIER_DEFAULTS = { fast: { maxTokens: 16384 }, writer: { maxTokens: 64000 } };
 
 async function fakeChat(_key, _url, modelId, messages, options) {
     chatCalls.push({ modelId, options, messages });
@@ -55,7 +60,7 @@ async function fakeChat(_key, _url, modelId, messages, options) {
 }
 
 const restore = installResolveStub({
-    '../llm/modelResolver': { async getUserTierMap() { return TIERS; } },
+    '../llm/modelResolver': { async getUserTierMap() { return TIERS; }, TIER_DEFAULTS },
     '../entitlements/userTiers': { async getPermittedTierKeys() { return null; } },
     '../llm/promptClassifier': { async classifyWithLLM() { return { tier: 'fast' }; } },
     '../aiAgent': {
@@ -124,9 +129,19 @@ test('the fast tier is unchanged — this is not a blanket raise', async () => {
     assert.strictEqual(chatCalls[0].options.maxTokens, 4096);
 });
 
-test('a tier with no declared ceiling falls back to 4096 rather than undefined', async () => {
+test('a tier with no declared ceiling falls back to the fast default rather than undefined', async () => {
     await execAiStep(step({ modelTier: 'odd', outputSchema: { ok: 'boolean' } }), CTX, {}, 'live');
-    assert.strictEqual(chatCalls[0].options.maxTokens, 4096);
+    assert.strictEqual(chatCalls[0].options.maxTokens, 16384);
+});
+
+test('a standard tier without a stored ceiling gets the default the admin screen shows, not 4096', async () => {
+    await execAiStep(step({ modelTier: 'writer', outputSchema: { ok: 'boolean' } }), CTX, {}, 'live');
+    assert.strictEqual(chatCalls[0].options.maxTokens, 64000);
+});
+
+test('0 on a tier is the model maximum', async () => {
+    await execAiStep(step({ modelTier: 'max', outputSchema: { ok: 'boolean' } }), CTX, {}, 'live');
+    assert.strictEqual(chatCalls[0].options.maxTokens, 64000);
 });
 
 test('temperature stays pinned — a step must answer the same way twice', async () => {
