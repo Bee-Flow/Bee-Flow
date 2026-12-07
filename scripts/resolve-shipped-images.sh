@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Resolve, per service, the image a release of a commit ships: the newest :dev-sha-<c> tag for c
-# on the first-parent history at or before that commit (500 commits back), and for pwt-runner the
-# runner of the server's commit. Writes one "<service> <commit> <digest>" line per service found
-# to <plan file>.
+# on the first-parent history at or before that commit (500 commits back). The one exception is
+# pwt-runner: the runner of the server's commit (see below). Writes one "<service> <commit> <digest>"
+# line per service found to <plan file>.
 # Used by .github/workflows/release-latest.yml (which tags exactly these digests) and by the
 # shipped-images job in build-push-ghcr.yml (which gates them before the release), so both
 # always mean the same images.
