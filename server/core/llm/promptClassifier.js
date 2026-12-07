@@ -77,7 +77,7 @@ function cacheGet(key) {
 
 /**
  * @param {string} key
- * @param {{ tier: string; reason: string; }} value
+ * @param {{ tier: string; reason: string; score?: number }} value
  */
 function cacheSet(key, value) {
     if (cache.size >= CACHE_MAX) {
@@ -96,8 +96,9 @@ function clearClassifierCache() {
  * @param {string} message
  * @param {string[]} availableTiers
  * @param {crypto.BinaryLike} classifierModel
+ * @param {string} [previousTier] the conversation's earlier tier: the LLM sees it, so the verdict depends on it
  */
-function buildCacheKey(message, availableTiers, classifierModel) {
+function buildCacheKey(message, availableTiers, classifierModel, previousTier = '') {
     const msg = typeof message === 'string' ? message : JSON.stringify(message);
     const shape = [...availableTiers].sort().join(',');
     const h = crypto.createHash('sha1');
@@ -106,6 +107,8 @@ function buildCacheKey(message, availableTiers, classifierModel) {
     h.update(shape);
     h.update('');
     h.update(classifierModel || '');
+    h.update('\x01');
+    h.update(previousTier);
     return h.digest('hex');
 }
 
@@ -287,6 +290,7 @@ function buildClassifierPrompt(availableTiers) {
     const longFormTier = availableTiers.includes('writer')
         ? 'writer'
         : (availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking');
+    const followTier = availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking';
     const flowExample = availableTiers.includes('standard')
         ? '\n"plan a 3-phase migration from MySQL to Postgres, then write the runbook" → standard'
         + '\n"research current EU AI Act articles, summarise findings, and produce a compliance checklist" → standard'
@@ -314,8 +318,13 @@ Examples:
 "investiga a fondo el impacto regulatorio del AI Act y dame un análisis" → ${availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking'}
 "prove that the halting problem is undecidable" → ${availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking'}
 
+Follow-ups: the message may start with a line such as "[context: previous tier=thinking]". It names the tier the conversation's previous turn ran on; it is not part of the message. A follow-up that continues the earlier work ("continue", "ga door", "same for Germany", "en nu voor Frankrijk", "make it shorter") keeps that previous tier. Only a clearly different, lighter or heavier request changes it.
+"[context: previous tier=${followTier}]\ncontinue" → ${followTier}
+"[context: previous tier=${followTier}]\nen nu hetzelfde voor Duitsland, met bronnen" → ${followTier}
+"[context: previous tier=thinking]\nthanks, what time is it in Tokyo?" → fast
+
 Hard rules:
-- Default to "fast" for anything ambiguous or short.
+- Default to "fast" for anything ambiguous or short, unless a context line says the conversation already runs on a heavier tier and this continues it.
 - "standard" is the WORKFLOW tier — only pick it when the user clearly asks the assistant to run multiple distinct phases (plan → do → verify, or research → write → check). When in doubt between standard and any other tier, do NOT pick standard.
 - "deep_thinking" is for ONE big careful answer, not for multi-phase work.
 - "writer" is for prose deliverables, not for analysis or planning.
@@ -403,12 +412,14 @@ async function isLocalModel(modelId) {
  *
  * @param {string} message
  * @param {Record<string, { modelId?: string, [key: string]: unknown } | null | undefined> | null | undefined} tiers - Tier config map (key → { modelId, ... })
- * @param {{ userOrgId?: string|null, userId?: string|null }} [opts] `userOrgId`: Org ID for EU-mode
+ * @param {{ userOrgId?: string|null, userId?: string|null, previousTier?: string|null }} [opts] `userOrgId`: Org ID for EU-mode
  *   tier overrides and the Privacy Shield; `userId`: User ID, for a personal account's own Privacy
- *   Shield
- * @returns {Promise<{tier: string, method: string, reason: string}>}
+ *   Shield; `previousTier`: the tier the conversation's previous turn ran on (none on a first turn).
+ *   A short confirmation after a heavier turn inherits it (method 'inherit'), and the LLM stage sees
+ *   it as one context line, never the earlier text.
+ * @returns {Promise<{tier: string, method: string, reason: string, score?: number}>}
  */
-async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null } = {}) {
+async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null, previousTier = null } = {}) {
     if (!tiers) {
         const { getEUAwareTiers } = require('./modelResolver');
         tiers = await getEUAwareTiers({ userOrgId });
@@ -424,8 +435,18 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
 
     const msgText = typeof message === 'string' ? message : JSON.stringify(message);
 
+    // A previous tier that is still configured; anything else is a first turn.
+    const prevTier = typeof previousTier === 'string' && tiers[previousTier]?.modelId ? previousTier : null;
+
     // Stage 1: heuristic shortcut for high-confidence cases.
     const heuristic = classifyPromptComplexity(msgText);
+    // "ja", "doe maar", a short plain question: in a conversation that already
+    // runs on a heavier tier this continues its work, so it stays there (with
+    // that tier's output ceiling and its warm cache) instead of going to fast.
+    if (heuristic.confident && heuristic.tier === 'fast' && prevTier && prevTier !== 'fast') {
+        log.info(`[Classifier] inherit: tier="${prevTier}" (${heuristic.reason} after a ${prevTier} turn)`);
+        return { tier: prevTier, method: 'inherit', reason: `${heuristic.reason}, continues the previous turn` };
+    }
     if (heuristic.confident) {
         const tier = tiers[heuristic.tier]?.modelId
             ? heuristic.tier
@@ -444,11 +465,11 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         : tiers.fast?.modelId;
 
     // Stage 2: cache lookup.
-    const cacheKey = buildCacheKey(msgText, availableTiers, classifyModel || '');
+    const cacheKey = buildCacheKey(msgText, availableTiers, classifyModel || '', prevTier || '');
     const cached = cacheGet(cacheKey);
     if (cached) {
         log.info(`[Classifier] cache: tier="${cached.tier}"`);
-        return { tier: cached.tier, method: 'cache', reason: cached.reason };
+        return { tier: cached.tier, method: 'cache', reason: cached.reason, ...(typeof cached.score === 'number' ? { score: cached.score } : {}) };
     }
 
     // Stage 3: classify-service (CPU, a few hundred ms) when it is installed.
@@ -456,8 +477,8 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         .classifyTierViaService(msgText, tiers, { heuristic })
         .catch((e) => fallback('core/llm/promptClassifier:classifyWithLLM#2', e, null));
     if (viaService && tiers[viaService.tier]?.modelId) {
-        const out = { tier: viaService.tier, method: 'classifier', reason: `classifier (${viaService.score.toFixed(2)})` };
-        cacheSet(cacheKey, { tier: out.tier, reason: out.reason });
+        const out = { tier: viaService.tier, method: 'classifier', reason: `classifier (${viaService.score.toFixed(2)})`, score: viaService.score };
+        cacheSet(cacheKey, { tier: out.tier, reason: out.reason, score: out.score });
         return out;
     }
 
@@ -486,7 +507,8 @@ async function classifyWithLLM(message, tiers, { userOrgId = null, userId = null
         const result = await Promise.race([
             llmClient.chat(classifyModel, [
                 { role: 'system', content: prompt },
-                { role: 'user', content: truncateForLLM(msgText) },
+                // The previous tier as one line of context: no earlier text leaves the turn.
+                { role: 'user', content: `${prevTier ? `[context: previous tier=${prevTier}]\n` : ''}${truncateForLLM(msgText)}` },
             ], { maxTokens: 8, temperature: 0, reasoningEffort: 'none', budgetTokens: 0, timeoutMs: LLM_DEADLINE_MS, signal: deadline }),
             new Promise((_, reject) => {
                 timer = setTimeout(() => reject(new Error(`no answer within ${LLM_DEADLINE_MS}ms`)), LLM_DEADLINE_MS);
