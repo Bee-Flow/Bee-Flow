@@ -4,14 +4,14 @@
  * every connection of it in the organisation.
  *
  * Replacing a provider's policy removes the connections of shared locations that are no longer listed (counted from
- * the rows, so a retry after a failure still cleans up). Switching a provider off keeps the connections, hidden and
+ * the rows, so a retry after a failure still cleans up), and those of a location pointed at another folder. Switching a provider off keeps the connections, hidden and
  * unusable, so switching it on again restores what people chose; the kill switch is the way to remove them.
  */
 
 import type { DriveProvider } from '../../../stores/driveConnections.mts';
 import {
     DRIVE_PROVIDERS, normaliseLocations, saveDrivePolicy,
-    type Audience, type DriveAccess, type DrivePolicy, type ProviderPolicy, type ProviderPolicyInput,
+    type Audience, type DriveAccess, type DrivePolicy, type LocationTarget, type ProviderPolicy, type ProviderPolicyInput,
 } from './drivePolicy.mts';
 import type { DriveDeps } from './driveDeps.mts';
 
@@ -65,7 +65,13 @@ export async function adminView(deps: DriveDeps, orgId: string): Promise<AdminVi
     return viewOf(deps, orgId, await deps.getPolicy(orgId));
 }
 
-/** Replace one provider's policy (audited); connections of locations no longer listed are removed. */
+const sameTarget = (a: LocationTarget, b: LocationTarget): boolean =>
+    (a.path ?? null) === (b.path ?? null) && (a.driveId ?? null) === (b.driveId ?? null) && (a.itemId ?? null) === (b.itemId ?? null);
+
+/**
+ * Replace one provider's policy (audited). Connections of locations no longer listed are removed, and so are those of a
+ * location that now points at another folder: they were made inside the old folder, which is no longer shared.
+ */
 export async function adminSave(deps: DriveDeps, orgId: string, actorId: string, body: ProviderPolicyInput): Promise<AdminView & { removedConnections: number }> {
     const policy = await deps.getPolicy(orgId);
     const provider = body.provider;
@@ -73,11 +79,17 @@ export async function adminSave(deps: DriveDeps, orgId: string, actorId: string,
     const locations = normaliseLocations(provider, body.locations, before, await deps.orgGroupIds(orgId));
     const nextProvider: ProviderPolicy = { enabled: body.enabled, allowOwnFolders: body.allowOwnFolders, ownAccess: body.ownAccess, locations };
     const next: DrivePolicy = { ...policy, providers: { ...policy.providers, [provider]: nextProvider } };
+    const moved = locations.filter((l) => {
+        const was = before.locations.find((b) => b.id === l.id);
+        return !!was && !sameTarget(was.target, l.target);
+    }).map((l) => l.id);
     const listed = new Set(locations.map((l) => l.id));
     const gone = Object.keys(await deps.store.countByLocation(orgId, provider)).filter((id) => !listed.has(id));
-    const saved = await saveDrivePolicy(next, { orgId, actorId, provider, before, extra: gone.length ? { removedLocations: gone.length } : {} }, deps.policyDeps());
-    const removedConnections = await deps.store.removeForLocations(orgId, provider, gone);
-    await deps.previews.purgeLocations(orgId, provider, gone);
+    const extra = { ...(gone.length ? { removedLocations: gone.length } : {}), ...(moved.length ? { movedLocations: moved.length } : {}) };
+    const saved = await saveDrivePolicy(next, { orgId, actorId, provider, before, extra }, deps.policyDeps());
+    const drop = [...new Set([...gone, ...moved])];
+    const removedConnections = await deps.store.removeForLocations(orgId, provider, drop);
+    await deps.previews.purgeLocations(orgId, provider, drop);
     return { ...(await viewOf(deps, orgId, saved)), removedConnections };
 }
 
