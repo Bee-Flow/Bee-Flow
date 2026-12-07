@@ -190,7 +190,7 @@ function headingText(child: React.ReactNode): string {
 }
 
 // Headings with auto-generated IDs for anchor links (table of contents)
-function makeHeading(tag: string): React.ComponentType<import('./MarkdownRenderer.types').HeadingProps> {
+function makeHeading(tag: string) {
     const Heading = ({ node, children, ...hProps }: import('./MarkdownRenderer.types').HeadingProps) => {
         const text = React.Children.toArray(children).map(headingText).join('');
         return React.createElement(tag, { id: headingSlug(text), 'data-heading': text, ...hProps }, children);
