@@ -13,26 +13,7 @@ const assert = require('node:assert');
 
 const OpenAIProvider = require('./openai');
 
-function capture(provider) {
-    const captured = {};
-    provider.createClient = () => ({
-        responses: {
-            create: async (params) => {
-                captured.responses = params;
-                return { id: 'r', output: [], output_text: 'ok', usage: {} };
-            },
-        },
-        chat: {
-            completions: {
-                create: async (params) => {
-                    captured.completions = params;
-                    return { choices: [{ message: { content: 'ok' } }], usage: {} };
-                },
-            },
-        },
-    });
-    return captured;
-}
+const { capture } = require('../../testUtils/openaiCapture.mts');
 
 const MSGS = [{ role: 'user', content: 'hi' }];
 

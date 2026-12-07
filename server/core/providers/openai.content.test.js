@@ -30,26 +30,7 @@ const OpenAIProvider = require('./openai');
 const AzureProvider = require('./azure');
 const { toResponsesPart, toCompletionsContent } = require('./openaiContent');
 
-function capture(provider) {
-    const captured = {};
-    provider.createClient = () => ({
-        responses: {
-            create: async (params) => {
-                captured.responses = params;
-                return { id: 'r', output: [], output_text: 'ok', usage: {} };
-            },
-        },
-        chat: {
-            completions: {
-                create: async (params) => {
-                    captured.completions = params;
-                    return { choices: [{ message: { content: 'ok' } }], usage: {} };
-                },
-            },
-        },
-    });
-    return captured;
-}
+const { capture } = require('../../testUtils/openaiCapture.mts');
 
 const PDF_B64 = Buffer.from('%PDF-1.7 fake').toString('base64');
 

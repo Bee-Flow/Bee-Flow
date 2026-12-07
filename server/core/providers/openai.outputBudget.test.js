@@ -15,26 +15,7 @@ const { outputTokenCap, reasoningHeadroom, OPENAI_MIN_OUTPUT_TOKENS } = require(
 
 const MSGS = [{ role: 'user', content: 'hi' }];
 
-function capture(provider) {
-    const captured = {};
-    provider.createClient = () => ({
-        responses: {
-            create: async (params) => {
-                captured.responses = params;
-                return { id: 'r', output: [], output_text: 'ok', usage: {} };
-            },
-        },
-        chat: {
-            completions: {
-                create: async (params) => {
-                    captured.completions = params;
-                    return { choices: [{ message: { content: 'ok' } }], usage: {} };
-                },
-            },
-        },
-    });
-    return captured;
-}
+const { capture } = require('../../testUtils/openaiCapture.mts');
 
 afterEach(() => { delete process.env.OPENAI_REASONING_HEADROOM_TOKENS; });
 

@@ -17,19 +17,13 @@
  *                               (billed at the output rate).
  *   total_tokens
  *   cached_tokens               input tokens served from cache (cache READ).
- *   cache_creation_tokens       input tokens written to cache. Anthropic, and
- *                               OpenAI/Azure (`cache_write_tokens`, GPT-5.6 and
- *                               later; inside `prompt_tokens` there). Gemini
- *                               reports no write count.
- *   cache_creation_5m_tokens    the short-TTL part of the write ...
- *   cache_creation_1h_tokens    ... and the long-TTL part. They always sum to
+ *   cache_creation_tokens       input tokens written to cache: Anthropic, OpenAI/
+ *                               Azure `cache_write_tokens` (5.6+). Gemini: none.
+ *   cache_creation_5m_tokens    the short-TTL part of the write (OpenAI: 30m) ...
+ *   cache_creation_1h_tokens    ... and the long-TTL part (OpenAI: 12h). They sum to
  *                               `cache_creation_tokens`, so a mixed write can be
- *                               priced per part instead of attributing it all to
- *                               one "dominant" TTL. Anthropic: 5m and 1h (1.25x
- *                               and 2x input). OpenAI/Azure: the slots carry
- *                               OpenAI's two TTLs, 30m in the short slot and 12h
- *                               in the long one (1.25x and 2.5x input, see
- *                               rateRules.getCacheWriteMultiplier).
+ *                               priced per part (rateRules.getCacheWriteMultiplier)
+ *                               instead of attributing it all to one dominant TTL.
  *   cache_creation_ttl_assumed  true when Anthropic reported a write total
  *                               without the per-TTL breakdown and the remainder
  *                               was attributed to 1h (extractSystem in claude.js
@@ -282,22 +276,13 @@ function fromGeneric(raw, hint, meta) {
         raw.reasoningTokens,
     ));
 
-    // Cache writes. Anthropic reports a total plus (on current API versions) a
-    // per-TTL breakdown; either may be missing. OpenAI (Responses) reports
-    // `input_tokens_details.cache_write_tokens` with a 30m/12h split, Azure Chat
-    // Completions `prompt_tokens_details.cache_write_tokens`: 30m goes to the
-    // short slot, 12h to the long one, an unsplit remainder to the short (30m
-    // is OpenAI's default TTL).
-    const openaiWrites = raw.input_tokens_details?.cache_write_tokens_details;
-    const split5m = num(firstNum(
-        raw.cache_creation?.ephemeral_5m_input_tokens, openaiWrites?.ttl_30m_tokens, raw.cache_creation_5m_tokens));
-    const split1h = num(firstNum(
-        raw.cache_creation?.ephemeral_1h_input_tokens, openaiWrites?.ttl_12h_tokens, raw.cache_creation_1h_tokens));
+    // Cache writes: a total plus a per-TTL split, either may be missing. OpenAI/Azure: 30m -> short slot, 12h -> long.
+    const ow = raw.input_tokens_details?.cache_write_tokens_details;
+    const split5m = num(firstNum(raw.cache_creation?.ephemeral_5m_input_tokens, ow?.ttl_30m_tokens, raw.cache_creation_5m_tokens));
+    const split1h = num(firstNum(raw.cache_creation?.ephemeral_1h_input_tokens, ow?.ttl_12h_tokens, raw.cache_creation_1h_tokens));
     const reportedTotal = num(firstNum(
-        raw.cache_creation_input_tokens,
-        typeof raw.cache_creation === 'number' ? raw.cache_creation : undefined,
-        raw.input_tokens_details?.cache_write_tokens,
-        raw.prompt_tokens_details?.cache_write_tokens,
+        raw.cache_creation_input_tokens, typeof raw.cache_creation === 'number' ? raw.cache_creation : undefined,
+        raw.input_tokens_details?.cache_write_tokens, raw.prompt_tokens_details?.cache_write_tokens,
         raw.cache_creation_tokens,
         raw.cacheCreationTokens,
     ));
@@ -475,8 +460,7 @@ module.exports = {
  *   [key: string]: unknown,
  *   prompt_tokens?: number,
  *   completion_tokens?: number,
- *   input_tokens_details?: { cached_tokens?: unknown, cache_write_tokens?: unknown,
- *     cache_write_tokens_details?: { ttl_30m_tokens?: unknown, ttl_12h_tokens?: unknown } },
+ *   input_tokens_details?: { cached_tokens?: unknown, cache_write_tokens?: unknown, cache_write_tokens_details?: { ttl_30m_tokens?: unknown, ttl_12h_tokens?: unknown } },
  *   prompt_tokens_details?: { cached_tokens?: unknown, cache_write_tokens?: unknown },
  *   promptTokensDetails?: { cachedTokens?: unknown },
  *   output_tokens_details?: { reasoning_tokens?: unknown },
