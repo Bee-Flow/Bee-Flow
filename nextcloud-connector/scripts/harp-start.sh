@@ -57,6 +57,10 @@ if [ -n "$HP_SHARED_KEY" ]; then
             fi
         fi
     fi
+    # A restart finds the previous config, owned by $RUN_AS. Root may not
+    # reopen it: /tmp is sticky and world-writable, and fs.protected_regular
+    # refuses root an O_CREAT open of another user's file there. Remove it first.
+    rm -f /tmp/frpc.toml
     if [ -d "/certs/frp" ]; then
         cat > /tmp/frpc.toml <<EOF
 serverAddr = "$HP_FRP_ADDRESS"
