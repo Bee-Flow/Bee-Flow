@@ -18,9 +18,6 @@ const { applyPromptCacheBreakpoints } = require("./claude/promptCache");
 const {
     refusalMessage,
     isContextWindowStop,
-    isThinkingReplayRejection,
-    isForcedToolChoiceRejection,
-    isBlockBindingRejection,
     isContextManagementRejection,
 } = require("./claude/errors");
 const { buildThinking, buildSdkParams, requestOptionsFor } = require("./claude/params");
@@ -484,32 +481,17 @@ class ClaudeProvider extends BaseProvider {
         try {
             response = await client.messages.create(params, options.signal ? { ...this._requestOptionsFor(params, oauth), signal: options.signal } : this._requestOptionsFor(params, oauth));
         } catch (err) {
-            // No thinking-binding beta on this API: send the blocks without the binding.
-            if (!options._noBlockBinding && params.thinking?.block_binding && isBlockBindingRejection(err)) {
-                log.warn('[Claude] thinking.block_binding rejected — retrying without it:', /** @type {Error} */ (err).message);
-                return this.chat(apiKey, baseUrl, model, messages, { ...options, _noBlockBinding: true });
-            }
-            // A replayed thinking block the API won't verify (usually a model
-            // switch mid-conversation) — drop the blocks and retry once. They
-            // are context, never the request itself.
-            if (!options._noThinkingReplay && isThinkingReplayRejection(err)) {
-                log.warn('[Claude] thinking replay rejected — retrying without stored thinking blocks:', /** @type {Error} */ (err).message);
-                return this.chat(apiKey, baseUrl, model, messages, { ...options, _noThinkingReplay: true });
-            }
-            // A forced tool_choice on a model the catalog still thinks accepts
-            // one: rerun with `auto` plus the instruction rather than failing.
-            if (!options._noForcedToolChoice && isForcedToolChoiceRejection(err)
-                && ['tool', 'any'].includes(params.tool_choice?.type)) {
-                log.warn(`[Claude] forced tool_choice rejected for ${model} — retrying with auto:`, /** @type {Error} */ (err).message);
-                return this.chat(apiKey, baseUrl, model, messages, { ...options, _noForcedToolChoice: true });
-            }
-            // A rejection of the context-management beta (unexpected model /
-            // beta drift) must not take down chat for the whole model — strip
-            // the param and retry once without it.
-            if (!params.context_management || !this._isContextManagementRejection(err)) throw err;
-            log.warn('[Claude] context_management rejected — retrying without it:', /** @type {Error} */ (err).message);
+            // A rejection with a known way round (no thinking-binding beta, a
+            // replayed thinking block the API won't verify, a forced tool_choice
+            // the model refuses, the context-management beta): rerun once
+            // without it, exactly as stream() does. Anything else is thrown.
+            const retry = streamRetryFor(err, params, options, 0, model);
+            if (!retry) throw err;
+            log.warn(retry.warning, /** @type {Error} */ (err).message);
+            if (retry.option !== '_noContextEditing') return this.chat(apiKey, baseUrl, model, messages, { ...options, [retry.option]: true });
+            // Same client, same params, only the beta param stripped.
             delete params.context_management;
-            response = await client.messages.create(params);
+            response = await client.messages.create(params, this._requestOptionsFor(params, oauth));
         }
 
         logDroppedThinking(response);

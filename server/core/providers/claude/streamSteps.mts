@@ -239,23 +239,24 @@ function usageOf(finalMessage: FinalMessage): Record<string, unknown> {
  * first event: a connect-time 400 fires before anything reached the caller,
  * so a restart cannot duplicate output. A context-management rejection would
  * otherwise loop forever in upstream retries (the 400 is permanent for
- * identical params); an unverifiable thinking block and a forced tool_choice
- * the model refuses get the same one rerun as in chat().
+ * identical params); an unverifiable thinking block, a forced tool_choice
+ * the model refuses and a thinking binding the API does not know get one
+ * rerun too. chat() uses the same decision (eventCount 0).
  */
 export function streamRetryFor(err: unknown, params: RetryParams, options: RetryOptions, eventCount: number, model: string): StreamRetry | null {
     if (eventCount !== 0) return null;
     if (!options._noBlockBinding && params.thinking?.block_binding && errors.isBlockBindingRejection(err)) {
-        return { option: '_noBlockBinding', warning: '[Claude] thinking.block_binding rejected — retrying stream without it:' };
+        return { option: '_noBlockBinding', warning: '[Claude] thinking.block_binding rejected — retrying without it:' };
     }
     if (params.context_management && errors.isContextManagementRejection(err)) {
-        return { option: '_noContextEditing', warning: '[Claude] context_management rejected — retrying stream without it:' };
+        return { option: '_noContextEditing', warning: '[Claude] context_management rejected — retrying without it:' };
     }
     if (!options._noThinkingReplay && errors.isThinkingReplayRejection(err)) {
-        return { option: '_noThinkingReplay', warning: '[Claude] thinking replay rejected — retrying stream without stored thinking blocks:' };
+        return { option: '_noThinkingReplay', warning: '[Claude] thinking replay rejected — retrying without stored thinking blocks:' };
     }
     if (!options._noForcedToolChoice && errors.isForcedToolChoiceRejection(err)
         && ['tool', 'any'].includes(params.tool_choice?.type as string)) {
-        return { option: '_noForcedToolChoice', warning: `[Claude] forced tool_choice rejected for ${model} — retrying stream with auto:` };
+        return { option: '_noForcedToolChoice', warning: `[Claude] forced tool_choice rejected for ${model} — retrying with auto:` };
     }
     return null;
 }
