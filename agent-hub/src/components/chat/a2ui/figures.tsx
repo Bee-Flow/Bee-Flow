@@ -10,6 +10,7 @@ import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { toNumber } from './format';
 import { a2uiIcon } from './icons';
+import { useStoredFileUrl } from '@/components/chat/storedFileScope';
 import { a2uiMedia } from './media';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, propString, useA2uiEnv, type A2uiEnv, type NodeAt } from './renderEnv';
@@ -199,9 +200,10 @@ function initialsOf(name: string): string {
  */
 export function A2uiAvatar({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
+    const scoped = useStoredFileUrl();
     const [failed, setFailed] = useState<string | null>(null);
     const name = evalText(env, at, c.name);
-    const media = a2uiMedia(evalText(env, at, c.url));
+    const media = a2uiMedia(scoped(evalText(env, at, c.url)));
     const label = shell.aria['aria-label'] || name;
     if (media?.trusted && failed !== media.src) {
         const src = media.src;

@@ -299,7 +299,7 @@ const DirectChatView = ({
 
                         {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow); both know the chat's files */}
                         <ChatFilesContext.Provider value={chatFiles}>
-                        <ChatPlaceProvider conversationId={openChatId} project={currentDirectConversationRow?.project_id}>
+                        <ChatPlaceProvider conversationId={openChatId} project={currentDirectConversationRow?.project_id} sharedScope={currentDirectConversation?.shared_scope}>
                         <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>

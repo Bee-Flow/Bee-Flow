@@ -13,6 +13,7 @@ import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { SafeImage } from '@/components/renderers/remoteImages';
 import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { a2uiIcon } from './icons';
+import { useStoredFileUrl } from '@/components/chat/storedFileScope';
 import { a2uiMedia } from './media';
 import type { NodeProps } from './nodeProps';
 import { evalProp, evalText, InlineTextContext, propString, useA2uiEnv } from './renderEnv';
@@ -85,9 +86,10 @@ const COVER_BY_DEFAULT = new Set(['avatar', 'header', 'smallFeature', 'icon']);
 
 export function A2uiImage({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
+    const scoped = useStoredFileUrl();
     // The address that failed to load: the image collapses instead of leaving an empty box with its alt text.
     const [failed, setFailed] = useState<string | null>(null);
-    const media = a2uiMedia(evalText(env, at, c.url));
+    const media = a2uiMedia(scoped(evalText(env, at, c.url)));
     if (!media || failed === media.src) return null;
     const variant = Object.hasOwn(IMAGE_VARIANT, propString(c, 'variant', '')) ? propString(c, 'variant', '') : 'mediumFeature';
     const fitName = propString(c, 'fit', COVER_BY_DEFAULT.has(variant) ? 'cover' : 'fill');
@@ -136,9 +138,10 @@ export function A2uiIcon({ c, at, shell }: NodeProps) {
 
 export function A2uiVideo({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
-    const media = a2uiMedia(evalText(env, at, c.url));
+    const scoped = useStoredFileUrl();
+    const media = a2uiMedia(scoped(evalText(env, at, c.url)));
     if (!media) return null;
-    const poster = a2uiMedia(evalText(env, at, c.posterUrl));
+    const poster = a2uiMedia(scoped(evalText(env, at, c.posterUrl)));
     return (
         <video
             {...shell.aria}
@@ -156,7 +159,8 @@ export function A2uiVideo({ c, at, shell }: NodeProps) {
 
 export function A2uiAudio({ c, at, shell }: NodeProps) {
     const env = useA2uiEnv();
-    const media = a2uiMedia(evalText(env, at, c.url));
+    const scoped = useStoredFileUrl();
+    const media = a2uiMedia(scoped(evalText(env, at, c.url)));
     if (!media) return null;
     const description = evalText(env, at, c.description);
     return (

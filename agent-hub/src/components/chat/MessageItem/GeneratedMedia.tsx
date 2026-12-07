@@ -1,6 +1,7 @@
 import useNow from '@/hooks/useNow';
 import AudioPlayerInline from './AudioPlayer';
 import { resolveUrl } from './messageItemHelpers';
+import { useStoredFileUrl } from '../storedFileScope';
 import useTranslation from '@/hooks/useTranslation';
 import ImageGallery from './ImageGallery';
 import type { GeneratedImage, ImagesLeft } from './imageGallery';
@@ -50,9 +51,10 @@ export const GeneratedImages = ({ msg, images, setLightboxImage }: { msg: ChatMe
 // AI Generated Audio — Premium Player with Album Art
 export const GeneratedAudio = ({ msg }: { msg: ChatMessage }) => {
     const { t } = useTranslation();
+    const scoped = useStoredFileUrl();
     // Use first image in the message as album art (generated in parallel)
     const albumArt = msg.images && msg.images.length > 0
-        ? (resolveUrl((msg.images as GeneratedImage[])[0].url) || `data:${(msg.images as GeneratedImage[])[0].mimeType};base64,${(msg.images as GeneratedImage[])[0].data}`)
+        ? (scoped(resolveUrl((msg.images as GeneratedImage[])[0].url)) || `data:${(msg.images as GeneratedImage[])[0].mimeType};base64,${(msg.images as GeneratedImage[])[0].data}`)
         : null;
     // Brand names: those do not translate, and that is the reason they stand here as plain strings instead of
     // behind a key.
@@ -64,7 +66,7 @@ export const GeneratedAudio = ({ msg }: { msg: ChatMessage }) => {
     return (
         <div className="mt-3 flex flex-col gap-2">
             {(msg.audioFiles as GeneratedAudioFile[]).map((audio: GeneratedAudioFile, i: number) => {
-                const audioSrc = resolveUrl(audio.url) || (audio.data ? `data:${audio.mimeType};base64,${audio.data}` : null);
+                const audioSrc = scoped(resolveUrl(audio.url)) || (audio.data ? `data:${audio.mimeType};base64,${audio.data}` : null);
                 if (!audioSrc) return null;
                 return (
                     <AudioPlayerInline
@@ -90,6 +92,7 @@ export const GeneratedAudio = ({ msg }: { msg: ChatMessage }) => {
 // AI Generated Videos — Modern Player
 export const GeneratedVideos = ({ msg }: { msg: ChatMessage }) => {
     const { t } = useTranslation();
+    const scoped = useStoredFileUrl();
     const stamp = useNow(60_000);
     return (
     <div className="mt-3 flex flex-col gap-2">
@@ -108,11 +111,11 @@ export const GeneratedVideos = ({ msg }: { msg: ChatMessage }) => {
                     <video
                         controls
                         className="w-full rounded-xl max-h-[400px] [background:#000] [box-shadow:0_8px_32px_rgba(0,0,0,0.4)]"
-                        src={resolveUrl(vid.url)}
+                        src={scoped(resolveUrl(vid.url))}
                     />
                 </div>
                 <div className="px-4 pb-3 flex justify-end">
-                    <a href={resolveUrl(vid.url)} download={`ai-video-${stamp}.mp4`}
+                    <a href={scoped(resolveUrl(vid.url))} download={`ai-video-${stamp}.mp4`}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all duration-200 [color:#7c3aed]! [background:rgba(124,58,237,0.1)] [border:1px_solid_rgba(124,58,237,0.2)]"
                         onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => { e.currentTarget.style.background = 'rgba(124,58,237,0.2)'; }}
                         onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => { e.currentTarget.style.background = 'rgba(124,58,237,0.1)'; }}>
