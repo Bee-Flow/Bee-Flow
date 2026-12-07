@@ -298,3 +298,14 @@ test('updateUser can write both new columns — no key silently dropped', async 
     assert.equal(set.get('last_seen_at'), seen);
     assert.equal(set.get('password_changed_at'), seen);
 });
+
+test('the account language a signup stored is read back as preferredLocale, the name every reader uses', async () => {
+    // updateUser writes preferredLocale to preferred_locale; the reads handed back the raw row, so every
+    // "their account's language" branch (previews, office tools, mails, bells) never ran.
+    getOneImpl = (sql) => (/FROM users WHERE/i.test(sql) ? { id: 'u1', organizationId: 'org-1', status: 'active', preferred_locale: 'nl', groups: '[]' } : null);
+    assert.equal((await users.getUser('u1'))?.preferredLocale, 'nl');
+    assert.equal((await users.getUserByEmail('a@x.nl'))?.preferredLocale, 'nl');
+    assert.equal((await users.getUserByNcUid('org-1', 'alice'))?.preferredLocale, 'nl');
+    getOneImpl = (sql) => (/FROM users WHERE/i.test(sql) ? { id: 'u1', organizationId: 'org-1', status: 'active', groups: '[]' } : null);
+    assert.equal((await users.getUser('u1'))?.preferredLocale, null, 'an account without one falls back as before');
+});
