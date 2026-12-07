@@ -48,12 +48,32 @@ const mailFileImportLogKeys = {
 const SHOWN = 10;
 /** How often the list is read again while a file is on its way in. */
 const IMPORTING_POLL_MS = 3000;
+/** How long the list waits for the entry of an "Import again" that went on in the background. */
+export const IMPORT_AGAIN_WATCH_MS = 5 * 60_000;
 
-export function useMailFileImportLog(appId: string | null, connectorId: string, enabled: boolean) {
+/**
+ * An "Import again" that went on in the background: its new entry comes only once the file is
+ * downloaded and counted, so the list is read again until an entry newer than `afterId` (the
+ * newest one when the button was pressed) has its outcome, or until `until`.
+ */
+export interface ImportAgainWatch {
+    afterId: number;
+    until: number;
+}
+
+/** Whether the list still waits for the outcome of an "Import again" that went on. */
+export function stillWatching(watch: ImportAgainWatch | null | undefined, entries: MailFileImportEntry[] | undefined, now = Date.now()): boolean {
+    if (!watch || now > watch.until) return false;
+    return !(entries || []).some((e) => Number(e.id) > watch.afterId && e.outcome !== 'importing');
+}
+
+const importing = (entries: MailFileImportEntry[] | undefined) => (entries || []).some((e) => e.outcome === 'importing');
+
+export function useMailFileImportLog(appId: string | null, connectorId: string, enabled: boolean, watch: ImportAgainWatch | null = null) {
     return useQuery<MailFileImportEntry[], Error>({
         queryKey: mailFileImportLogKeys.connector(appId || '', connectorId),
         enabled: enabled && !!appId,
-        refetchInterval: (query) => ((query.state.data || []).some((e) => e.outcome === 'importing') ? IMPORTING_POLL_MS : false),
+        refetchInterval: (query) => (importing(query.state.data) || stillWatching(watch, query.state.data) ? IMPORTING_POLL_MS : false),
         queryFn: async ({ signal }) => {
             const body = await apiJson<'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log', { entries?: MailFileImportEntry[] }>(
                 'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log',
@@ -64,14 +84,18 @@ export function useMailFileImportLog(appId: string | null, connectorId: string, 
     });
 }
 
-/** "Import again" on a skipped file; the list is read again afterwards. */
-export function useImportAgain(appId: string, connectorId: string) {
+/**
+ * "Import again" on a skipped file; the list is read again afterwards. `onStarted` runs when the
+ * import goes on in the background (before that read, and also when the button is gone by then).
+ */
+export function useImportAgain(appId: string, connectorId: string, onStarted?: (() => void) | null) {
     const queryClient = useQueryClient();
     return useMutation<ImportAgainAnswer, Error, string>({
         mutationFn: (entryId) => apiJson<'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-log/{entryId}/import-again', ImportAgainAnswer>(
             'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-log/{entryId}/import-again',
             { params: { id: appId, connectorId, entryId: Number(entryId) }, body: {} },
         ),
+        onSuccess: (data) => { if (data?.done === false) onStarted?.(); },
         onSettled: () => queryClient.invalidateQueries({ queryKey: mailFileImportLogKeys.connector(appId, connectorId) }),
     });
 }
