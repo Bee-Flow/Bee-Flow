@@ -14,7 +14,7 @@ import { Linking, Pressable, ScrollView, View } from 'react-native';
 
 import { authHeaders } from '@/core/api/client';
 import { getServerUrl } from '@/core/api/server';
-import { useTranslation, type TranslateFn } from '@/core/i18n';
+import { formatDay, useTranslation, type TranslateFn } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import {
     EMPTY_FILTER, filterSources, mergeSearches, photosOf, siteCounts, sortSources, summaryOf,
@@ -44,7 +44,8 @@ function counted(t: TranslateFn, n: number, kind: 'sources' | 'photos'): string 
 
 function SourceRow({ source }: { source: MergedSource }) {
     const styles = useThemedStyles(makeStyles);
-    const meta = [source.site || source.host, source.date || source.dateText || '', source.kind === 'pdf' ? 'PDF' : ''].filter(Boolean).join(' · ');
+    const when = source.date ? formatDay(`${source.date}T12:00:00Z`) : source.dateText ?? '';
+    const meta = [source.site || source.host, when, source.kind === 'pdf' ? 'PDF' : ''].filter(Boolean).join(' · ');
     return (
         <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(source.url).catch(() => undefined)} style={styles.row}>
             <Text variant="body" weight="medium" numberOfLines={2}>{source.title}</Text>
