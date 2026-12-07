@@ -254,15 +254,11 @@ function contextManagementFor(provider, model, options, thinkingActive, hasTools
 }
 
 /**
- * The thinking param and what it implies for temperature, effort and
- * max_tokens.
- * @param {DraftParams} params @param {ThinkingConfig} thinkingConfig @param {boolean} adaptiveOnly @param {boolean} thinkingActive
+ * The thinking param and what it implies for effort and max_tokens.
+ * @param {DraftParams} params @param {ThinkingConfig} thinkingConfig
  */
-function applyThinking(params, thinkingConfig, adaptiveOnly, thinkingActive) {
+function applyThinking(params, thinkingConfig) {
     params.thinking = thinkingConfig.thinking;
-    // Legacy 4.x require temperature=1 when thinking is enabled; the
-    // adaptive-only family rejects sampling params, so leave it unset.
-    if (!adaptiveOnly && thinkingActive) params.temperature = 1;
     if (thinkingConfig.thinking.type === 'adaptive') {
         // effort belongs inside output_config per SDK v0.78.0 OutputConfig interface
         if (thinkingConfig.effort) params.output_config = { effort: thinkingConfig.effort };
@@ -294,17 +290,17 @@ function buildSdkParams(provider, model, messages, options = {}) {
     const system = provider.extractSystem(messages);
     if (system) params.system = system;
 
-    // The adaptive-only family (Opus 4.7/4.8, Sonnet 5, Fable/Mythos 5) rejects
-    // sampling params with a 400: a caller-supplied temperature is never forwarded.
-    const adaptiveOnly = provider.isAdaptiveOnlyReasoning(model);
-    if (options.temperature !== undefined && !adaptiveOnly && describeClaudeModel(model).temperature) params.temperature = options.temperature;
+    // No sampling params, ever: the SDK sends anthropic-version 2026-10-21,
+    // where `temperature` / `top_p` / `top_k` are a 400 on EVERY model, even at
+    // their default value (the legacy 4.6 / Haiku 4.5 / 3.x models included).
+    // A caller's `options.temperature` is therefore ignored for Claude.
 
     applyTools(provider, params, options, choice);
 
     const contextManagement = contextManagementFor(provider, model, options, thinkingActive, !!params.tools);
     if (contextManagement) params.context_management = contextManagement;
 
-    if (thinkingConfig) applyThinking(params, thinkingConfig, adaptiveOnly, thinkingActive);
+    if (thinkingConfig) applyThinking(params, thinkingConfig);
 
     if (options.responseFormat?.type === 'json_schema' && options.responseFormat.json_schema?.schema) {
         params.output_config = { ...params.output_config,
@@ -353,5 +349,5 @@ module.exports = {
 /**
  * The request while buildSdkParams fills it in.
  * @typedef {{ max_tokens: number, system?: unknown[], tools?: unknown[], tool_choice?: { type: string, name?: string },
- *   temperature?: number, thinking?: ThinkingConfig['thinking'], output_config?: { effort?: string } }} DraftParams
+ *   thinking?: ThinkingConfig['thinking'], output_config?: { effort?: string } }} DraftParams
  */

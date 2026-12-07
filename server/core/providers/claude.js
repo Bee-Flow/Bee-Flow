@@ -353,9 +353,9 @@ class ClaudeProvider extends BaseProvider {
 
     // ─── Thinking/Reasoning ──────────────────────────────────────
 
-    // Claude models that reject sampling params (temperature/top_p/top_k) and
-    // manual budget_tokens — adaptive thinking only. Opus 4.6 / Sonnet 4.6
-    // still accept temperature + budgets.
+    // Claude models that reject manual budget_tokens — adaptive thinking
+    // only. Opus 4.6 / Sonnet 4.6 still accept budgets. (Sampling params are
+    // never sent to any model: see claude/params.js.)
     //
     // This must not be a regex spelling the Opus generation as `4-[78]`, which
     // no 5-series id can match: claude-opus-5 would be treated as a legacy
@@ -559,7 +559,6 @@ class ClaudeProvider extends BaseProvider {
         log.info('[Claude] Params:', JSON.stringify({
             model: params.model,
             max_tokens: params.max_tokens,
-            temperature: params.temperature,
             thinking: params.thinking || 'disabled',
             output_config: params.output_config || 'n/a',
             tools: params.tools ? `${params.tools.length} tool(s)` : 'none',

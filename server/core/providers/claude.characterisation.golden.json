@@ -517,7 +517,6 @@
             "text": "{\"volatile\":\"timestamp\"}"
           }
         ],
-        "temperature": 1,
         "tools": [
           {
             "name": "agent_search",
@@ -723,8 +722,7 @@
             "type": "text",
             "text": "{\"volatile\":\"timestamp\"}"
           }
-        ],
-        "temperature": 0.2
+        ]
       },
       "requestOptions": {
         "apiKey": null,
@@ -764,8 +762,7 @@
         "thinking": {
           "type": "enabled",
           "budget_tokens": 20000
-        },
-        "temperature": 1
+        }
       },
       "requestOptions": {
         "apiKey": {
@@ -1562,7 +1559,6 @@
           "type": "adaptive",
           "display": "summarized"
         },
-        "temperature": 1,
         "output_config": {
           "effort": "medium"
         }
@@ -1729,7 +1725,6 @@
           "type": "adaptive",
           "display": "summarized"
         },
-        "temperature": 1,
         "output_config": {
           "effort": "medium"
         }
@@ -1793,7 +1788,6 @@
           "type": "adaptive",
           "display": "summarized"
         },
-        "temperature": 1,
         "output_config": {
           "effort": "medium"
         }
@@ -1938,7 +1932,6 @@
             "text": "{\"volatile\":\"timestamp\"}"
           }
         ],
-        "temperature": 0.5,
         "tools": [
           {
             "name": "agent_search",
@@ -1986,8 +1979,7 @@
               "ttl": "1h"
             }
           }
-        ],
-        "temperature": 0.1
+        ]
       },
       "requestOptions": {
         "apiKey": null,
@@ -2356,7 +2348,6 @@
           "type": "adaptive",
           "display": "summarized"
         },
-        "temperature": 1,
         "output_config": {
           "effort": "medium"
         }
@@ -2407,8 +2398,7 @@
         "thinking": {
           "type": "enabled",
           "budget_tokens": 2000
-        },
-        "temperature": 1
+        }
       },
       "requestOptions": {
         "apiKey": {
@@ -2545,7 +2535,6 @@
             }
           }
         ],
-        "temperature": 0.4,
         "tools": [
           {
             "name": "agent_search",
@@ -3166,7 +3155,6 @@
                 "type": "adaptive",
                 "display": "summarized"
               },
-              "temperature": 1,
               "output_config": {
                 "effort": "medium"
               }
@@ -3364,7 +3352,6 @@
                 "type": "adaptive",
                 "display": "summarized"
               },
-              "temperature": 1,
               "output_config": {
                 "effort": "medium"
               }
@@ -3570,7 +3557,6 @@
                 "type": "adaptive",
                 "display": "summarized"
               },
-              "temperature": 1,
               "output_config": {
                 "effort": "medium"
               }
@@ -3692,7 +3678,6 @@
                 "type": "adaptive",
                 "display": "summarized"
               },
-              "temperature": 1,
               "output_config": {
                 "effort": "medium"
               }
@@ -3750,7 +3735,6 @@
                 "type": "adaptive",
                 "display": "summarized"
               },
-              "temperature": 1,
               "output_config": {
                 "effort": "medium"
               }
@@ -3868,7 +3852,6 @@
                 "type": "adaptive",
                 "display": "summarized"
               },
-              "temperature": 1,
               "output_config": {
                 "effort": "medium"
               }
@@ -4068,7 +4051,6 @@
                 "type": "adaptive",
                 "display": "summarized"
               },
-              "temperature": 1,
               "output_config": {
                 "effort": "medium"
               }
@@ -4427,7 +4409,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -4829,7 +4810,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -4895,7 +4875,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -4992,7 +4971,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -5050,7 +5028,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -5245,7 +5222,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -5406,7 +5382,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -5582,7 +5557,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -5642,7 +5616,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -5697,7 +5670,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -5852,7 +5824,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -6003,7 +5974,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -6058,7 +6028,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -6113,7 +6082,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -6283,7 +6251,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }
@@ -6378,7 +6345,6 @@
               "type": "adaptive",
               "display": "summarized"
             },
-            "temperature": 1,
             "output_config": {
               "effort": "medium"
             }

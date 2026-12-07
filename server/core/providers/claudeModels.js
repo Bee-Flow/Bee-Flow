@@ -29,7 +29,7 @@
  *     capability flags. `/v1/models` hands back bare ids and nothing else.
  *
  *  2. REQUEST SHAPING FACTS — per-model effort vocabulary, whether the model
- *     accepts `temperature` / `budget_tokens` at all, whether forced
+ *     accepts `budget_tokens` at all, whether forced
  *     `tool_choice` is allowed, and the minimum cacheable prefix. Every one of
  *     these is a 400 (or a silently uncached prompt) when you get it wrong.
  *
@@ -59,13 +59,15 @@ const EFFORT_NO_XHIGH = Object.freeze(['low', 'medium', 'high', 'max']);
 // How a model wants extended thinking configured. This is the single fact that
 // the old `isAdaptiveOnlyReasoning` regex was trying (and failing) to express.
 //
-//   'adaptive' — `{type:'adaptive'}` only. Rejects `budget_tokens` AND sampling
-//                params (temperature/top_p/top_k) with a 400.
+//   'adaptive' — `{type:'adaptive'}` only. Rejects `budget_tokens` with a 400.
 //   'always'   — thinking cannot be turned off at all (Fable/Mythos). Same
 //                request surface as 'adaptive' otherwise.
-//   'budget'   — legacy 4.x: accepts `{type:'enabled', budget_tokens:N}` and
-//                still accepts `temperature`. Adaptive is preferred but not
-//                required.
+//   'budget'   — legacy 4.x: accepts `{type:'enabled', budget_tokens:N}`.
+//                Adaptive is preferred but not required.
+//
+// Sampling params (temperature/top_p/top_k) are no per-model fact any more:
+// the SDK sends anthropic-version 2026-10-21, where they are a 400 on every
+// model, so the adapter never sends them (claude/params.js).
 //   'none'     — the product does not drive thinking on this model.
 const THINKING_ADAPTIVE = 'adaptive';
 const THINKING_ALWAYS = 'always';
@@ -90,7 +92,6 @@ const FAMILY_RANK = Object.freeze({ fable: 3, mythos: 3, opus: 2, sonnet: 1, hai
  * Field notes:
  *   thinking          — see the THINKING_* constants above.
  *   efforts           — null means the model rejects `output_config.effort`.
- *   temperature       — false when the model rejects temperature/top_p/top_k.
  *   forcedToolChoice  — false when `tool_choice: {type:'any'|'tool'}` returns a
  *                       400. The adapter uses forced tool choice to get
  *                       structured output, so this gates that path.
@@ -115,7 +116,7 @@ const CLAUDE_MODELS = {
         desc: "Anthropic's most capable model — long-horizon agentic work",
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: false, midConvSystem: true, contextEditing: true,
         refusalStop: true, cacheMinTokens: 512,
         price: { input: 10.0, cachedInput: 0.25, output: 50.0 },
@@ -126,7 +127,7 @@ const CLAUDE_MODELS = {
         desc: 'Project Glasswing counterpart to Fable 5.1',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: false, midConvSystem: true, contextEditing: true,
         refusalStop: true, cacheMinTokens: 512,
         price: { input: 10.0, cachedInput: 0.25, output: 50.0 },
@@ -140,7 +141,7 @@ const CLAUDE_MODELS = {
         desc: 'Previous Fable release — still served',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: true, contextEditing: true,
         refusalStop: true, cacheMinTokens: 512,
         price: { input: 10.0, cachedInput: 1.0, output: 50.0 },
@@ -150,7 +151,7 @@ const CLAUDE_MODELS = {
         desc: 'Project Glasswing counterpart to Fable 5',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: true, contextEditing: true,
         // Mythos 5 runs no safety classifiers, so `refusal` never occurs.
         refusalStop: false, cacheMinTokens: 512,
@@ -167,7 +168,7 @@ const CLAUDE_MODELS = {
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'high',
         thinkingOnByDefault: true, disableThinkingMaxEffort: 'high',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: true, contextEditing: true,
         refusalStop: true, cacheMinTokens: 512,
         price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
@@ -180,7 +181,7 @@ const CLAUDE_MODELS = {
         desc: 'Adaptive thinking, agentic coding, 1M context',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: true, contextEditing: true,
         cacheMinTokens: 1024,
         price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
@@ -190,21 +191,21 @@ const CLAUDE_MODELS = {
         desc: 'Adaptive thinking, agentic coding, 1M context',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: false, contextEditing: true,
         cacheMinTokens: 2048,
         price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
     },
 
     // ── Opus 4.6 ─────────────────────────────────────────────────────────────
-    // The last Opus that still accepts `temperature` and `budget_tokens`, and
+    // The last Opus that still accepts `budget_tokens`, and
     // the last without `xhigh`. Cache minimum is 4096 — eight times Opus 5's.
     'claude-opus-4-6': {
         name: 'Claude Opus 4.6', cat: 'Reasoning', family: 'opus', generation: 4.6,
         desc: 'Powerful reasoning with adaptive thinking',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_BUDGET, efforts: EFFORT_NO_XHIGH, defaultEffort: 'medium',
-        temperature: true, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: false, contextEditing: true,
         cacheMinTokens: 4096,
         price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
@@ -218,7 +219,7 @@ const CLAUDE_MODELS = {
         desc: 'Balanced speed and intelligence, 1M context',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'medium',
-        temperature: false, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: false, contextEditing: true,
         cacheMinTokens: 1024,
         price: { input: 2.0, cachedInput: 0.20, output: 10.0 },
@@ -228,7 +229,7 @@ const CLAUDE_MODELS = {
         desc: 'Balanced speed and intelligence, 1M context',
         context: 1_000_000, maxOutput: 128_000,
         thinking: THINKING_BUDGET, efforts: EFFORT_NO_XHIGH, defaultEffort: 'medium',
-        temperature: true, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: false, contextEditing: true,
         cacheMinTokens: 1024,
         price: { input: 3.0, cachedInput: 0.30, output: 15.0 },
@@ -245,7 +246,7 @@ const CLAUDE_MODELS = {
         desc: 'Fastest Claude with near-frontier intelligence',
         context: 200_000, maxOutput: 64_000,
         thinking: THINKING_NONE, efforts: null, defaultEffort: null,
-        temperature: true, vision: true, tools: true,
+        vision: true, tools: true,
         forcedToolChoice: true, midConvSystem: false, contextEditing: true,
         cacheMinTokens: 4096,
         price: { input: 1.0, cachedInput: 0.10, output: 5.0 },
@@ -350,7 +351,7 @@ function _parseClaudeVersion(id) {
  * send `temperature: 1` to a model that 400s on it.
  *
  * The bias is deliberately toward the NEWER surface: a wrongly-omitted
- * `temperature` costs nothing, while a wrongly-sent one is a hard 400.
+ * parameter costs little, while a wrongly-sent one is a hard 400.
  * @param {string} id
  */
 function _guessProfile(id) {
@@ -362,14 +363,14 @@ function _guessProfile(id) {
             name: id, cat: 'Generalist', family: 'other', generation: 0,
             context: 200_000, maxOutput: 8192,
             thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'medium',
-            temperature: false, vision: false, tools: true,
+            vision: false, tools: true,
             forcedToolChoice: true, midConvSystem: false, contextEditing: false,
             cacheMinTokens: 4096,
         };
     }
 
     const { family, generation } = v;
-    const modern = generation >= 4.7;   // temperature + budget_tokens removed
+    const modern = generation >= 4.7;   // budget_tokens removed
     const gen5 = generation >= 5;
 
     // Fable/Mythos are an always-thinking family regardless of generation.
@@ -397,10 +398,6 @@ function _guessProfile(id) {
         thinking, ...(haiku && gen5 ? { thinkingOnByDefault: true, disableThinkingMaxEffort: 'high' } : {}),
         efforts: (haiku || legacy3x) ? null : (modern || fableLike ? EFFORT_FULL : EFFORT_NO_XHIGH),
         defaultEffort: (haiku || legacy3x) ? null : 'medium',
-        // Only 4.6 and older accept sampling params — and only in the
-        // opus/sonnet line. Haiku still accepts them.
-        // Haiku 5.x rejects them too (`temperature` is deprecated for this model).
-        temperature: legacy3x ? true : (haiku ? !gen5 : !(modern || fableLike)),
         vision: true,
         tools: true,
         // Forced tool choice was removed from Fable 5.1 on, and from Opus 5.5
@@ -453,7 +450,6 @@ function describeClaudeModel(modelId) {
         disableThinkingMaxEffort: base.disableThinkingMaxEffort || null,
         efforts: base.efforts || null,
         defaultEffort: base.defaultEffort || null,
-        temperature: base.temperature !== false,
         vision: !!base.vision,
         // Native PDF document blocks ride the same capability: anything that
         // can see an image can take a document block.
@@ -617,7 +613,7 @@ module.exports = {
  *   context: number, maxOutput: number, thinking: string,
  *   efforts: readonly string[] | null, defaultEffort: string | null,
  *   thinkingOnByDefault?: boolean, disableThinkingMaxEffort?: string,
- *   temperature: boolean, vision: boolean, tools: boolean,
+ *   vision: boolean, tools: boolean,
  *   forcedToolChoice: boolean, midConvSystem: boolean, contextEditing: boolean,
  *   refusalStop?: boolean, cacheMinTokens: number,
  *   price?: { input: number, cachedInput: number, output: number },

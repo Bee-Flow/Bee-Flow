@@ -27,7 +27,6 @@ test('claude-opus-5 is adaptive-only and rejects sampling params', () => {
     const d = describeClaudeModel('claude-opus-5');
     assert.strictEqual(d.known, true, 'Opus 5 must be in the catalog');
     assert.strictEqual(d.adaptiveOnly, true);
-    assert.strictEqual(d.temperature, false, 'Opus 5 400s on temperature');
     assert.strictEqual(d.thinking, 'adaptive');
     assert.strictEqual(d.reasoning, true);
 });
@@ -104,12 +103,11 @@ test('no capability drifts from the adapter regexes the catalog replaced', () =>
     }
 });
 
-test('Claude 3.x takes no thinking param and still accepts temperature', () => {
+test('Claude 3.x takes no thinking param', () => {
     for (const id of ['claude-3-5-sonnet-20241022', 'claude-3-opus-20240229']) {
         const d = describeClaudeModel(id);
         assert.strictEqual(d.reasoning, false, `${id} must not be sent thinking`);
         assert.strictEqual(d.efforts, null, id);
-        assert.strictEqual(d.temperature, true, `${id} still accepts sampling params`);
     }
 });
 
@@ -121,7 +119,6 @@ test('an unreleased Claude id inherits its generation rules, not undefined', () 
     const d = describeClaudeModel('claude-opus-6');
     assert.strictEqual(d.known, false, 'should be a guess, not a catalog hit');
     assert.strictEqual(d.adaptiveOnly, true);
-    assert.strictEqual(d.temperature, false, 'must not send temperature to a gen-6 model');
     assert.ok(Array.isArray(d.efforts) && d.efforts.includes('xhigh'));
     assert.strictEqual(d.context, 1_000_000);
     assert.strictEqual(d.price, null, 'never invent a tariff for a guessed model');
@@ -135,7 +132,6 @@ test('a future Fable keeps forced tool choice disabled', () => {
 test('legacy number-first 3.x ids still parse and keep the old surface', () => {
     const d = describeClaudeModel('claude-3-5-sonnet-20241022');
     assert.strictEqual(d.family, 'sonnet');
-    assert.strictEqual(d.temperature, true, '3.x still accepts temperature');
     assert.strictEqual(d.context, 200_000);
 });
 
@@ -257,7 +253,6 @@ test('the legacy budget_tokens family is exactly Opus 4.6 and Sonnet 4.6', () =>
         .sort();
     assert.deepStrictEqual(budget, ['claude-opus-4-6', 'claude-sonnet-4-6']);
     for (const id of budget) {
-        assert.strictEqual(describeClaudeModel(id).temperature, true);
         assert.strictEqual(describeClaudeModel(id).adaptiveOnly, false);
     }
 });
@@ -277,10 +272,6 @@ test('every catalog entry is internally consistent', () => {
         assert.ok(FAMILY_RANKED.includes(e.family), `${id}: unexpected family ${e.family}`);
         // A model with an effort ladder must name a default on it.
         if (e.efforts) assert.ok(e.efforts.includes(e.defaultEffort), `${id} default effort`);
-        // Adaptive/always models never accept sampling params.
-        if (e.thinking === 'adaptive' || e.thinking === 'always') {
-            assert.strictEqual(e.temperature, false, `${id} must reject temperature`);
-        }
     }
 });
 
