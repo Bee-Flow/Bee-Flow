@@ -326,15 +326,10 @@ async function migrateConversationIfNeeded(conversationId, type, messagesArray, 
         );
         if (present.length > 0) return false;
         await _bulkInsert(rows, client, 'ON CONFLICT (id) DO NOTHING');
+        await readFromRows(client, type, conversationId); // the rows are the copy now: readers read them, the copy goes
         return true;
     });
-    if (!inserted) return false;
-    await run(
-        `UPDATE ${parentTable} SET messages_migrated = TRUE WHERE id = $1`,
-        [conversationId]
-    );
-
-    return true;
+    return inserted;
 }
 
 /**
