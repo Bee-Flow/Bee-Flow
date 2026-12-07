@@ -4,7 +4,8 @@
  * removed together with it when the user turned web search off or the
  * disableSearchOnUpload policy applies; browse_web leaves with them (it is a
  * deeper way onto the internet). And generate_image and browse_web, taken out
- * for a message the composer's Image or Browse switch was off for.
+ * for a message the composer's Image or Browse switch was off for; list_images,
+ * offered whether or not an image model is set up.
  */
 
 const test = require('node:test');
@@ -15,7 +16,9 @@ const { AGENT_SEARCH_TOOLS } = require('../../../integrations/agentSearchTools')
 
 const IMAGE_TOOL = { type: 'function', function: { name: 'generate_image', description: 'Make an image', parameters: { type: 'object', properties: {} } } };
 const BROWSE_TOOL = { type: 'function', function: { name: 'browse_web', description: 'Open a site', parameters: { type: 'object', properties: {} } } };
-const searchTools = () => [...AGENT_SEARCH_TOOLS.map(t => ({ ...t })), { ...IMAGE_TOOL }, { ...BROWSE_TOOL }];
+/** What the stack builder adds besides the search tools: the image app's tools, when an image model is set up. */
+let imageAppTools = [IMAGE_TOOL];
+const searchTools = () => [...AGENT_SEARCH_TOOLS.map(t => ({ ...t })), ...imageAppTools.map(t => ({ ...t })), { ...BROWSE_TOOL }];
 
 const restore = installResolveStub({
     '../../../stores/agentStore': { getDirectConversation: async () => null, getDirectConversationMeta: async () => null },
@@ -99,4 +102,19 @@ test('the files-attached search policy takes browse_web out with web search', as
     const n = await names({ disableSearchOnUpload: true, attachments: [{ name: 'a.pdf' }], browseWebEnabled: true });
     assert.ok(!n.includes('browse_web'));
     assert.ok((await names({ disableSearchOnUpload: true })).includes('browse_web'), 'no file in the conversation: nothing changes');
+});
+
+test('list_images is offered without an image model, and once when the image app brings it too', async () => {
+    const { LIST_IMAGES_TOOL } = require('../../../core/tools/imageGenTool');
+    try {
+        imageAppTools = [];
+        const without = await names();
+        assert.ok(!without.includes('generate_image'));
+        assert.strictEqual(without.filter(n => n === 'list_images').length, 1, 'the pictures the person attached still get a ref');
+        imageAppTools = [IMAGE_TOOL, LIST_IMAGES_TOOL];
+        assert.strictEqual((await names()).filter(n => n === 'list_images').length, 1);
+        assert.ok((await names({ createImage: false })).includes('list_images'), 'the Image switch takes only generate_image');
+    } finally {
+        imageAppTools = [IMAGE_TOOL];
+    }
 });

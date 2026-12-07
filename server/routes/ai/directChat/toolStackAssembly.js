@@ -101,6 +101,10 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         // effective.integration).
 
         directChatTools.push(require('../../../core/tools/imageCropTool.mts').CROP_IMAGE_TOOL);
+        // list_images too, with or without an image model: it is how a picture the person attached gets the ref a
+        // designed document or a template field takes (core/documents/chatFilesPrompt.mts names it). Read-only, own images.
+        const { LIST_IMAGES_TOOL } = require('../../../core/tools/imageGenTool');
+        if (!directChatTools.some(t => t.function?.name === LIST_IMAGES_TOOL.function.name)) directChatTools.push(LIST_IMAGES_TOOL);
 
         // ─── Built-in: set_reminder tool ────────────────────────────
         directChatTools.push({

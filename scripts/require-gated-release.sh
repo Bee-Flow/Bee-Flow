@@ -11,7 +11,8 @@
 #     plan, or
 #   - every image already carries <release tag>: the release is being published again (a rollback
 #     or a repair), and these are the images it shipped before.
-# Needs crane and gh on PATH, IMAGE_PREFIX, REPO (owner/name) and GH_TOKEN with actions: read.
+# Needs crane and gh on PATH, IMAGE_PREFIX, REPO (owner/name) and GH_TOKEN with actions: read;
+# GITHUB_EVENT_NAME (set by Actions) decides which way out a refusal names.
 set -euo pipefail
 
 SHA="${1:?usage: require-gated-release.sh <commit> <release tag> <plan file>}"
@@ -55,5 +56,13 @@ while read -r run url; do
   sort "$dir/shipped-images-${latest}/shipped-images.txt" | diff - "$WORK/plan.txt" || true
 done < "$WORK/runs.txt"
 
-echo "::error::No green channel=prod run of build-push-ghcr.yml on ${SHA:0:9} gated these images, so ${TAG} does not move :latest. Run it on that commit (gh workflow run build-push-ghcr.yml --ref main -f channel=prod -f version=${TAG}) and when it is green publish the images again (gh workflow run release-latest.yml -f tag=${TAG})."
+# A published release that fails here goes back to being a draft (release-latest.yml unpublish-on-failure), and
+# only publishing it again runs the whole release (the images, the installer, the latest mark); a release published
+# again by hand (workflow_dispatch) stays published, so that run is started again.
+if [[ "${GITHUB_EVENT_NAME:-}" == "release" ]]; then
+  again="publish the release again: gh release edit ${TAG} --draft=false"
+else
+  again="publish the images again: gh workflow run release-latest.yml -f tag=${TAG}"
+fi
+echo "::error::No green channel=prod run of build-push-ghcr.yml on ${SHA:0:9} gated these images, so ${TAG} does not move :latest. A prod run builds the head of main: start it while main is at ${SHA:0:9} (gh workflow run build-push-ghcr.yml --ref main -f channel=prod -f version=${TAG}; once main has moved on, release a newer commit instead), and when it is green ${again}."
 exit 1

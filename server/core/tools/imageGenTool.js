@@ -299,8 +299,11 @@ async function executeImageGenTool(args, send, req, caller = null) {
  * Run list_images: the member's images of this conversation (or their most
  * recent ones), each with its reference. The images of this conversation are
  * registered on the way, so every upload of the conversation has a reference.
+ * `conversationRows` is the conversation as the chat turn holds it: the earlier
+ * rows it read (an agent chat's own conversation, rows opened with the session
+ * key) and this turn's message, whose pictures are stored only when the turn ends.
  * @param {{ scope?: unknown }} args
- * @param {{ userId?: string | null, orgId?: string | null, conversationId?: string | null, convId?: string | null, incognito?: boolean }} context
+ * @param {{ userId?: string | null, orgId?: string | null, conversationId?: string | null, convId?: string | null, incognito?: boolean, conversationRows?: (() => unknown) | null }} context
  */
 async function executeListImages(args, context) {
     const userId = context.userId || null;
@@ -309,7 +312,7 @@ async function executeListImages(args, context) {
     const conversationId = context.conversationId || context.convId || null;
     const scope = args.scope === 'recent' ? 'recent' : 'conversation';
     if (scope === 'conversation' && conversationId && !context.incognito) {
-        await registerConversationImages(userId, context.orgId || null, conversationId);
+        await registerConversationImages(userId, context.orgId || null, conversationId, context.conversationRows);
     }
     const assets = scope === 'conversation' && conversationId
         ? await store.listForConversation(userId, conversationId, 20)
@@ -325,14 +328,15 @@ async function executeListImages(args, context) {
 
 /**
  * Register the stored images of one conversation (uploads and generated ones)
- * that have no asset yet. Best effort.
+ * that have no asset yet: from the rows the turn holds, else (a caller without
+ * them) from the stored direct conversation. Best effort.
  * @param {string} userId @param {string | null} orgId @param {string} conversationId
+ * @param {(() => unknown) | null | undefined} turnRows
  */
-async function registerConversationImages(userId, orgId, conversationId) {
+async function registerConversationImages(userId, orgId, conversationId, turnRows) {
     try {
-        const agentStore = require('../../stores/agentStore');
-        const conv = await agentStore.getDirectConversation(conversationId, userId, { restore: false });
-        const messages = Array.isArray(conv?.messages) ? conv.messages : [];
+        const rows = typeof turnRows === 'function' ? turnRows() : (await require('../../stores/agentStore').getDirectConversation(conversationId, userId, { restore: false }))?.messages;
+        const messages = Array.isArray(rows) ? rows : [];
         const { imageKeysOfMessages } = require('../media/imageHistory.mts');
         const store = toolSeams.assets();
         for (const found of imageKeysOfMessages(messages, userId)) {

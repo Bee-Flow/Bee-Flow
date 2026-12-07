@@ -88,6 +88,8 @@ function buildDispatchOptions(ctx, tierOverrides) {
         // The earlier files of this conversation, for read_file / view_image
         // (core/documents/chatFiles.mts). Without them those tools find nothing.
         chatFiles: ctx.chatFiles || [],
+        // The conversation as this turn holds it, this message included (list_images, core/tools/imageGenTool.js).
+        conversationRows: ctx.conversationRows,
         onViewImage: ctx.onViewImage || null,
         // This turn's uploads and stored versions, for office_inspect / office_edit (integrations/officeFileTools.mts).
         ...(ctx.officeFiles ? { officeFiles: ctx.officeFiles } : {}),

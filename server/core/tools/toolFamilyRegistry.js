@@ -111,7 +111,7 @@ module.exports = {
  *   send?: (type: string, data?: unknown) => void,
  *   req?: import('express').Request,
  *   nanoBananaSettings?: NanoBananaSettings,
- *   onImageGenerated?: (image: { data: string, mimeType: string | null, url?: string, ref?: string }) => void,
+ *   onImageGenerated?: (image: { data: string, mimeType: string | null, url?: string, ref?: string, filename?: string }) => void,
  *   incognito?: boolean,
  *   a2ui?: import('../conversation/a2uiTool.mts').A2uiTurn | null,
  *   onSkillsActivated?: (skillIds: string[]) => Promise<{ addedTools?: string[], unavailableApps?: string[] } | null | undefined>,

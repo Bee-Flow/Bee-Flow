@@ -904,8 +904,10 @@ jobs:
   # exists after the build. The artifact therefore still has to be committed
   # by hand (the next server build ships it via the Dockerfile's COPY . .) —
   # this call keeps the evidence fresh per release instead of months stale.
-  # Not a gate: nothing below needs it, so axe flakiness never blocks a
-  # release; the compliance check grades the committed file at runtime.
+  # Not a gate: nothing below needs it, and `advisory` keeps a failed axe job
+  # from turning this run red (release-latest.yml only takes a green run), so
+  # axe flakiness never blocks a release; the compliance check grades the
+  # committed file at runtime.
   a11y-conformance:
     needs: [changes, server, agent-hub, pwt-runner]
     if: >-
@@ -917,6 +919,7 @@ jobs:
       candidate_digests: ${{ toJSON(needs) }}
       image_sha: ${{ github.sha }}
       fallback_tag: prod
+      advisory: true
     permissions:
       contents: read
       packages: read
@@ -1313,8 +1316,12 @@ jobs:
         if: failure()
         env:
           SERVICE: ${{ matrix.service }}
+        # A release ships the runner of the server's commit (scripts/resolve-shipped-images.sh), so a
+        # runner is rebuilt by rebuilding the server, which builds both.
         run: |
-          echo "::error::The ${SERVICE} image this release would ship fails the container gate. When candidate-containers (${SERVICE}) has no such finding, the :dev image predates the base-image patches the candidate was built with: rebuild it (gh workflow run build-push-ghcr.yml -f channel=dev -f services=${SERVICE}) and release again. Otherwise review or fix the findings above."
+          rebuild="$SERVICE"
+          if [[ "$SERVICE" == "pwt-runner" ]]; then rebuild=server; fi
+          echo "::error::The ${SERVICE} image this release would ship fails the container gate. When candidate-containers (${SERVICE}) has no such finding, the :dev image predates the base-image patches the candidate was built with: rebuild it (gh workflow run build-push-ghcr.yml -f channel=dev -f services=${rebuild}) and release again. Otherwise review or fix the findings above."
 
   # Nothing after a failed shipped-images or shipped-containers can lead to a
   # release, so the run stops as soon as every leg has reported, instead of

@@ -100,3 +100,13 @@ test('server and pwt-runner from different commits fail the Playwright lockstep'
     assert.equal(status, 1);
     assert.match(out, /they must ship together/);
 });
+test('a runner rebuilt later without the server ships the runner of the server commit', t => {
+    // A push that touched only agent-hub files, or a manual run with services=pwt-runner, builds the
+    // runner alone; the server it pairs with is still the one from c1.
+    const r = setup(c => ({ server: [c[1]], 'agent-hub': [c[0]], 'pwt-runner': [c[1], c[3]] }));
+    t.after(r.cleanup);
+    const { status, out, plan } = r.run(r.commits[3]);
+    assert.equal(status, 0, out);
+    assert.deepEqual(plan['pwt-runner'], { commit: r.commits[1], digest: digestOf('pwt-runner', r.commits[1]) });
+    assert.equal(plan.server.commit, r.commits[1]);
+});
