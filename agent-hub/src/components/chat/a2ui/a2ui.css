@@ -53,3 +53,43 @@
     margin: 0;
     padding-left: 1.25rem;
 }
+
+/*
+ * Big standalone figures (a display Text, a Stat's value) keep the font's own proportional digits: tabular digits
+ * are for columns that line up, and look loose at this size.
+ */
+.a2ui-surface .a2ui-figure {
+    font-variant-numeric: proportional-nums;
+}
+
+/*
+ * Stats in a Row share it: a KPI row, or the hours of a forecast, wrapping on a narrow screen. In the components
+ * layer, so a Stat's own `weight` (a utility class) still wins.
+ */
+@layer components {
+    .a2ui-surface [data-a2ui="Row"] > [data-a2ui="Stat"] {
+        flex: 1 1 7rem;
+    }
+}
+
+/* An icon beside a display figure (the sky next to the temperature) grows with it. */
+.a2ui-surface [data-a2ui="Row"]:has(> [data-a2ui="Text"][data-variant="display"]) > [data-a2ui="Icon"] {
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
+/* A Row of nothing but images is a gallery: an even grid of same-shaped tiles. */
+.a2ui-surface [data-a2ui="Row"]:has(> [data-a2ui="Image"]):not(:has(> :not([data-a2ui="Image"]))) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+    gap: 0.5rem;
+}
+
+.a2ui-surface [data-a2ui="Row"]:has(> [data-a2ui="Image"]):not(:has(> :not([data-a2ui="Image"]))) > [data-a2ui="Image"] {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--ui-radius-md);
+}

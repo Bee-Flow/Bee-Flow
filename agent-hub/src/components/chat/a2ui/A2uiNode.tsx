@@ -6,12 +6,16 @@
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import { A2UI_LIMITS } from '@shared/a2ui/index.mjs';
 import { A2uiButton } from './A2uiButton';
+import { A2uiChart } from './chart';
 import { A2uiChoicePicker } from './ChoicePicker';
 import { A2uiAudio, A2uiDivider, A2uiIcon, A2uiImage, A2uiText, A2uiVideo } from './display';
+import { A2uiAvatar, A2uiBadge, A2uiCallout, A2uiKeyValue, A2uiProgress, A2uiStat } from './figures';
 import { A2uiCheckBox, A2uiDateTimeInput, A2uiSlider, A2uiTextField } from './inputs';
 import { A2uiCard, A2uiColumn, A2uiList, A2uiModal, A2uiRow, A2uiTabs } from './layout';
 import { ariaOf, weightClass, type NodeProps } from './nodeProps';
 import { useA2uiEnv, type NodeAt } from './renderEnv';
+import { A2uiTable } from './table';
+import { A2uiTimeline } from './timeline';
 
 const RENDERERS: Readonly<Record<string, ComponentType<NodeProps>>> = Object.freeze({
     Text: A2uiText,
@@ -32,6 +36,16 @@ const RENDERERS: Readonly<Record<string, ComponentType<NodeProps>>> = Object.fre
     ChoicePicker: A2uiChoicePicker,
     Slider: A2uiSlider,
     DateTimeInput: A2uiDateTimeInput,
+    // The Bee Flow catalogue's extras (HtmlFrame and McpApp are drawn by the visual layer's own renderers).
+    Stat: A2uiStat,
+    KeyValue: A2uiKeyValue,
+    Badge: A2uiBadge,
+    Callout: A2uiCallout,
+    Progress: A2uiProgress,
+    Avatar: A2uiAvatar,
+    Table: A2uiTable,
+    Chart: A2uiChart,
+    Timeline: A2uiTimeline,
 });
 
 function A2uiNode({ id, at }: { id: string; at: NodeAt }) {
