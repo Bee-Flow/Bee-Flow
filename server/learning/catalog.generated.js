@@ -3510,7 +3510,7 @@ const PRACTICE_TOPICS = {
             "The Memory Extraction Model card says it defaults to the Fast tier model when unset, and its picker shows '— Use Fast tier model —' while empty.",
             "EU Chat Model Tiers is a second table of EU-hosted models, used when an organisation has EU mode enabled in its Privacy Shield.",
             "Admin → Platform services → Transcription has one Active Provider for the whole workspace — Voxtral, Azure Speech, WhisperX, Scaleway, pyannoteAI or the local CPU Whisper — and users do not choose per upload.",
-            "Admin → AI configuration → Search & retrieval offers Disabled, Azure Bing Search, Cloud-only (Serper + provider APIs) or Self-hosted (Agent Search + Serper), plus an Agent Search Service URL and Agent Search Default Options."
+            "Admin → AI configuration → Search & retrieval offers Self-hosted (Agent Search + Serper), Cloud-only (Serper + provider APIs) or Disabled, plus an Agent Search Service URL and Agent Search Default Options."
         ]
     },
     "org-meeting-settings-and-templates": {
