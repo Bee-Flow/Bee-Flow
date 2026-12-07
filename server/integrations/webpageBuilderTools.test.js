@@ -36,3 +36,11 @@ test('webpage_file_write stores the content it was given', async () => {
     assert.deepEqual(writes, [{ file: 'css', content: 'body { color: red }' }]);
     assert.equal(out.webpageUpdate?.content, 'body { color: red }');
 });
+
+test('create_webpage says where the page is found again: Studio to change it, More to open it', async () => {
+    mock.method(webpageStore, 'createWebpage', async () => ({ id: 'w2' }));
+    const out = await executeBuilderTool('create_webpage', { name: 'Launch' }, { userId: 'u1' });
+    assert.match(out.result.message, /Studio → Webpages/);
+    assert.match(out.result.message, /More → Webpages/);
+    assert.doesNotMatch(out.result.message, /Toolbox/);
+});
