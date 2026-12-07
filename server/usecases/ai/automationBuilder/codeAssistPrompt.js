@@ -58,7 +58,6 @@ The code runs in a sandbox, a bare JavaScript engine, as one step of an automati
 /**
  * Adds VAT to an amount.
  *
- * @param {object} inputs
  * @param {number} inputs.amount - The amount without VAT
  * @param {number} [inputs.vatRate=21] - VAT percentage
  * @param {'EUR'|'USD'} [inputs.currency='EUR'] - Currency of the amount

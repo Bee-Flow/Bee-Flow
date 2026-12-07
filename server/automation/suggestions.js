@@ -26,11 +26,9 @@ const VALID_GROUNDING = ['activity', 'integration'];
 const MAX_TITLE_LEN = 80;
 const MAX_DESCRIPTION_LEN = 200;
 // Generous so the model can hand the automation builder the FULL grounding —
-// the trigger, each step, the data flow, AND the concrete specifics it observed
-// during the scan (labels/folders/recurrence, senders by organisation or role).
-// The builder gets this verbatim, so detail here directly improves the built
-// automation. The scan prompt names this cap and the address masking
-// (patterns/ideation.js withoutContacts), so the model writes to fit both.
+// the trigger, each step, the data flow, AND the specifics it observed (labels,
+// folders, recurrence, senders by organisation or role), verbatim. The scan
+// prompt names this cap and the address masking (patterns/ideation.js).
 const MAX_BUILD_PROMPT_LEN = 1200;
 const DEFAULT_MAX_SUGGESTIONS = 6;
 

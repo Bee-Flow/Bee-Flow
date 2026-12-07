@@ -131,10 +131,9 @@ function toolAllowed(name, mode, { planAllowsRemoval = false } = {}) {
     return mode === 'approve' && MUTATING_TOOLS.has(name) && !PREVIEW_BLOCKED.has(name);
 }
 
-// What the model reads when a tool is refused in a work mode. A table in Plan
-// first is the one refusal with a better answer than the generic line: the
-// table belongs in the plan, and is created when the user approves it and the
-// build runs.
+// What the model reads when a tool is refused in a work mode. A table in Plan first
+// belongs in the plan; a removal in build mode (no plan tool, no proposal) names the
+// modes that can remove; only Plan first has builder_write_plan to point to.
 function previewRefusal(name, mode) {
     if (name === 'builder_create_datatable' && asksFirst(mode)) {
         return 'No table was created in Plan first. Put it in builder_write_plan\'s "datatables" list (name and typed columns); it is created when the user approves the plan and the build runs.';
@@ -145,13 +144,9 @@ function previewRefusal(name, mode) {
     if (mode === 'discuss') {
         return 'Nothing was changed: discuss mode cannot change or test the flow. Describe the change as a suggestion and tell the user to switch to "Show me before changing" to have it staged.';
     }
-    // Build mode has no plan tool and no proposal: name the modes that can remove.
-    if (name === 'builder_remove_step' && mode === 'build') return BUILD_REMOVAL_REFUSAL;
-    // Only Plan first (and Describe it) has builder_write_plan.
+    if (name === 'builder_remove_step' && mode === 'build') return 'Nothing was removed: "Change it right away" cannot remove steps. Tell the user to switch to "Show me before changing" to have the removal staged for them to apply, or to "Ask, plan, then build" with a plan that names the step.';
     return `This tool is not permitted in ${mode} mode.${asksFirst(mode) ? ' Put the change in builder_write_plan instead.' : ' Read or explain instead.'} Removing a step needs a human-approved proposal.`;
 }
-
-const BUILD_REMOVAL_REFUSAL = 'Nothing was removed: "Change it right away" cannot remove steps. Tell the user to switch to "Show me before changing" to have the removal staged for them to apply, or to "Ask, plan, then build" with a plan that names the step.';
 
 // `workMode` is the mode the user chose; Describe it adds its rule to the plan turn and to the build of its approved plan.
 function modeInstruction(mode, plan = null, workMode = mode) {
@@ -178,8 +173,7 @@ function modeBody(mode, plan = null) {
         + 'To change a step\'s TYPE (e.g. a Nextcloud Tables action into a Bee Flow table step) use builder_replace_step with newType:"datatable".';
     return common + 'BUILD DIRECTLY. Make changes visible. You cannot remove a step in this mode'
         + (planMentionsRemoval(plan) ? ', except a step this approved plan names for removal' : '')
-        + '. When the user asks to remove another step, say it was not removed and tell them to switch to "Show me before changing" (you then stage the removal and they apply it) or to "Ask, plan, then build" (a plan that names the step). '
-        + 'Never activate or publish. '
+        + '. When the user asks to remove another step, say it was not removed and tell them to switch to "Show me before changing" (you then stage the removal and they apply it) or to "Ask, plan, then build" (a plan that names the step). Never activate or publish. '
         + (plan ? `The user has APPROVED this plan: build it now, do not wait for approval again. Follow this approved plan; report any deviation and ask before changing its scope: ${JSON.stringify(plan)}. `
             + 'The checklist is the approved plan\'s steps; mark them done with builder_set_plan({markDone}) and do not replace the list. '
             + 'If the plan asks to fold a flowlet into the main flow, use builder_inline_layer. When the last step is done, say the plan is complete. ' + HANDOVER_RULE
