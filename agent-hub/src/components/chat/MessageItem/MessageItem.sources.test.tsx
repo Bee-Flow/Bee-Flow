@@ -91,15 +91,16 @@ describe('the sources panel on a public embed', () => {
 
     it('still shows the rest of the line: only the sources are held back', () => {
         // The line also carries the model and its depth, and those are not what this gate is about. The steps
-        // are told above the answer, never counted here.
+        // are only counted here when they are handed over (withSteps), never as a tool count.
         render(<HowIGotThisAnswer
             msg={partial<ComponentProps<typeof HowIGotThisAnswer>['msg']>(msg({ modelId: 'vendor/model-1', toolHistory: [{ name: 'kb_search', startTime: 1000, endTime: 1400 }] }))}
             idx={0} allMessages={[]} showSources={false}
         />);
         expect(screen.getByTestId('answer-model')).toHaveTextContent('model-1');
         expect(screen.queryByText(/1 tool/)).toBeNull();
-        // Nothing to open, so no disclosure and no caret onto nothing.
-        expect(screen.queryByText(/Details of this answer/)).toBeNull();
+        // Nothing to open, so the box carries its line without a disclosure: no caret onto nothing.
+        expect(screen.getByText(/How I got this answer/)).toBeInTheDocument();
+        expect(screen.queryByTestId('answer-trace-fold')).toBeNull();
         expectNoLeak();
     });
 });
@@ -158,14 +159,14 @@ describe('MessageItem, which owns the gate', () => {
         // still counted there, an embed would render the panel, the caret and
         // the heading with nothing at all inside them.
         render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(sourcesOnly)} showSources={false} />);
-        expect(screen.queryByText(/Details of this answer/)).toBeNull();
+        expect(screen.queryByText(/How I got this answer/)).toBeNull();
         expectNoLeak();
     });
 
     it('opens it as it always has inside the product', () => {
         // No prop: the signed-in app never passes one, and nothing there moves.
         render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(sourcesOnly)} />);
-        expect(screen.getByText(/Details of this answer/)).toBeInTheDocument();
+        expect(screen.getByText(/How I got this answer/)).toBeInTheDocument();
         // The chip under the answer carries the title in its own element too
         // (only the title truncates there, BFSF-352), hence getAll.
         expect(screen.getAllByText('Personeelshandboek').length).toBeGreaterThan(0);

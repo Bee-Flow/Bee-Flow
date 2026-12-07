@@ -5,9 +5,11 @@
  */
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { settleSteps, stepKindOf, webSourcesOf, type ActivityStep, type StepEffect, type WebSource } from './activityModel';
+import {
+    problemsOf, settleSteps, stepKindOf, webSourcesOf, type ActivityStep, type Problems, type StepEffect, type StepStatus, type WebSource,
+} from './activityModel';
 import { appOfTool, describeChatTool, resultFor, stepFileName, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
-import { isPlainObject, str } from './stepText';
+import { isPlainObject, say, str } from './stepText';
 
 type DescribedRow = ReturnType<typeof describeChatTool>;
 
@@ -82,6 +84,43 @@ export function messageSteps(msg: StepsMessage | null | undefined, { t = null, s
         sources: sourcesOfEntry(entry),
     }));
     return { entries, results, rows, steps, streaming };
+}
+
+/** A step as the list shows it: described, then weighed by what its failure means (retrying, a detour). */
+export type Row = Omit<DescribedRow, 'status'> & { status: StepStatus };
+
+export interface SettledActivity {
+    entries: ToolEntry[];
+    results: unknown[];
+    rows: Row[];
+    steps: ActivityStep[];
+    statuses: StepStatus[];
+    problems: Problems;
+    streaming: boolean;
+}
+
+const resultCount = (count: number, t: TranslateFn | null): string => (count === 1
+    ? say(t, 'chat_steps.results_one', '1 result')
+    : say(t, 'chat_steps.results_other', '{count} results', { count }));
+
+/**
+ * A message's steps as the step list shows them, live above the answer and after it inside "How I got this answer":
+ * each row weighed by what its failure means for the answer (made good later, still being worked around, a look-up
+ * the answer did not need, a change that was not made), and the problems that leaves.
+ */
+export function settledActivity(msg: StepsMessage | null | undefined, options: StepsOptions = {}): SettledActivity {
+    const t = options.t ?? null;
+    const { entries, results, rows: described, steps, streaming } = messageSteps(msg, options);
+    const { statuses, recovered } = settleSteps(steps, streaming);
+    const rows = described.map((r, i): Row => {
+        const status = statuses[i];
+        if (recovered.has(i)) return { ...r, status: 'done', error: null, outcome: say(t, 'chat_file_steps.after_retry', 'after a second try') };
+        if (status === 'retrying') return { ...r, status, outcome: say(t, 'chat_steps.retrying', 'trying another way') };
+        if (status === 'detour') return { ...r, status, outcome: say(t, 'chat_steps.detour', 'Tried another way') };
+        if (status === 'done' && stepKindOf(steps[i]) === 'search' && steps[i].sources.length > 0) return { ...r, status, outcome: resultCount(steps[i].sources.length, t) };
+        return { ...r, status };
+    });
+    return { entries, results, rows, steps, statuses, problems: problemsOf(steps, statuses, t), streaming };
 }
 
 /** The web pages behind a finished answer, the ones its text links to first. */

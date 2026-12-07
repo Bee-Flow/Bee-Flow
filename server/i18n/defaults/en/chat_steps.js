@@ -5,8 +5,9 @@
 // The steps of an answer in the chat (what the assistant looked up or did), said in words: the header of the list,
 // what a step was asked and what came back, and the way to the technical details.
 module.exports = {
+    "chat_steps.actions_one": "1 action",
+    "chat_steps.actions_other": "{count} actions",
     "chat_steps.and_more": "and {count} more",
-    "chat_steps.answer_details": "Details of this answer",
     "chat_steps.app.added": "Added to {app}",
     "chat_steps.app.adding": "Adding to {app}",
     "chat_steps.app.changed": "Changed in {app}",
