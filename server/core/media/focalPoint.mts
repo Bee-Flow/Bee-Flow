@@ -8,8 +8,8 @@
  *
  * Computed once, when Bee Flow stores the picture, with libvips' attention
  * strategy (sharp): skin tones, saturated colour and edges weigh most. The
- * picture is first scaled down, so the cost is a few milliseconds whatever
- * its size. The point travels with the stored picture's address
+ * picture is first scaled down to raw pixels, so the cost is a few
+ * milliseconds whatever its size. The point travels with the stored picture's address
  * (shared/a2ui/imageFrame.mjs withImageFocus).
  */
 
@@ -31,24 +31,33 @@ const SAMPLE = 256;
 const MIN_SIDE = 32;
 const MAX_PIXELS = 40_000_000;
 
+interface RawInfo { width: number; height: number; channels: 1 | 2 | 3 | 4 }
+
 type Sharp = {
     metadata(): Promise<{ autoOrient?: { width?: number; height?: number } }>;
-    resize(width: number, height: number, options: { fit: 'cover'; position: 'attention' }): Sharp;
-    toBuffer(options: { resolveWithObject: true }): Promise<{ info: { attentionX?: number; attentionY?: number } }>;
+    resize(width: number, height: number, options?: { fit: 'cover'; position: 'attention' }): Sharp;
+    raw(): Sharp;
+    toBuffer(options: { resolveWithObject: true }): Promise<{ data: Buffer; info: RawInfo & { attentionX?: number; attentionY?: number } }>;
 };
 
+type SharpFactory = (input: Buffer, options: { limitInputPixels?: number; autoOrient?: boolean; raw?: RawInfo }) => Sharp;
+
+const sharpOf = (): SharpFactory => nodeRequire('sharp') as SharpFactory;
+
 function openUpright(bytes: Buffer): Sharp {
-    const sharp = nodeRequire('sharp') as (input: Buffer, options: { limitInputPixels: number; autoOrient: boolean }) => Sharp;
-    return sharp(bytes, { limitInputPixels: MAX_PIXELS, autoOrient: true });
+    return sharpOf()(bytes, { limitInputPixels: MAX_PIXELS, autoOrient: true });
 }
 
 const clampPercent = (n: number): number => Math.round(Math.min(100, Math.max(0, n)) * 10) / 10;
 
 /**
  * Where the subject of the picture is. The picture is scaled to SAMPLE on its
- * longest side and cropped to half its width with the attention strategy:
- * libvips reports the centre of attention it found (attentionX/Y, in the
- * scaled picture before the crop), on both axes.
+ * longest side and decoded to raw pixels, then cropped to half its width with
+ * the attention strategy: libvips reports the centre of attention it found
+ * (attentionX/Y, in the sample before the crop), on both axes. The crop runs
+ * on the raw sample and not on the encoded bytes, because sharp multiplies
+ * attentionX/Y by the factor a JPEG or WebP decoder shrinks a large picture
+ * by while loading it, which would push the point towards the bottom right.
  */
 export async function focalPointOf(bytes: Buffer): Promise<FocalPoint | null> {
     if (!bytes.length) return null;
@@ -58,7 +67,8 @@ export async function focalPointOf(bytes: Buffer): Promise<FocalPoint | null> {
         const scale = Math.min(1, SAMPLE / Math.max(size.width, size.height));
         const height = Math.max(2, Math.round(size.height * scale));
         const width = Math.max(2, Math.round(size.width * (height / size.height)));
-        const { info } = await openUpright(bytes)
+        const sample = await openUpright(bytes).resize(width, height).raw().toBuffer({ resolveWithObject: true });
+        const { info } = await sharpOf()(sample.data, { raw: { width: sample.info.width, height: sample.info.height, channels: sample.info.channels } })
             .resize(Math.max(1, Math.floor(width / 2)), height, { fit: 'cover', position: 'attention' })
             .toBuffer({ resolveWithObject: true });
         if (typeof info.attentionX !== 'number' || typeof info.attentionY !== 'number') return null;
