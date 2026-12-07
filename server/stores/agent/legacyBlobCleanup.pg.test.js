@@ -10,18 +10,11 @@
 
 'use strict';
 
-const { test, before, after } = require('node:test');
-const assert = require('node:assert');
-
-process.env.NODE_ENV = 'test';
-
-const { usePglitePool } = require('../../testUtils/pglitePool');
-
-const { pg, close } = usePglitePool();
-const { initDB } = require('./initSchema');
-const directConversations = require('./directConversations');
-const agentConversations = require('./agentConversations');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { pg, close } = require('../../testUtils/pglitePool').usePglitePool();
 const { cleanUpLegacyBlobs } = require('./legacyBlobCleanup.mts');
+const stores = { direct: require('./directConversations'), agent: require('./agentConversations') };
 
 const USER = 'user-1';
 const MESSAGES = [
@@ -29,12 +22,12 @@ const MESSAGES = [
     { role: 'assistant', content: 'The budget review.' },
 ];
 
-before(async () => {
-    await initDB();
+test.before(async () => {
+    await require('./initSchema').initDB();
     await require('./conversationMessages').initMessagesTable();
     await pg.query("INSERT INTO agents (id, name, owner_id) VALUES ('agent-1', 'Agent', $1)", [USER]);
 });
-after(close);
+test.after(close);
 
 /** @param {'direct' | 'agent'} type */
 const tableOf = (type) => (type === 'direct' ? 'direct_conversations' : 'agent_conversations');
@@ -47,10 +40,10 @@ const tableOf = (type) => (type === 'direct' ? 'direct_conversations' : 'agent_c
  */
 async function legacy(type, blob = MESSAGES) {
     const conv = type === 'direct'
-        ? await directConversations.createDirectConversation(USER, 'fast')
-        : await agentConversations.createConversation('agent-1', USER);
-    if (type === 'direct') await directConversations.updateDirectConversation(conv.id, MESSAGES, USER);
-    else await agentConversations.updateConversation(conv.id, MESSAGES, null, USER);
+        ? await stores.direct.createDirectConversation(USER, 'fast')
+        : await stores.agent.createConversation('agent-1', USER);
+    if (type === 'direct') await stores.direct.updateDirectConversation(conv.id, MESSAGES, USER);
+    else await stores.agent.updateConversation(conv.id, MESSAGES, null, USER);
     await pg.query(`UPDATE ${tableOf(type)} SET messages_migrated = FALSE, messages_json = $1 WHERE id = $2`, [JSON.stringify(blob), conv.id]);
     return /** @type {string} */ (conv.id);
 }
@@ -81,7 +74,7 @@ test('a conversation whose rows mirror its copy reads from its rows, and the cop
         assert.strictEqual(row.messages_migrated, true, `${type}: reads from its rows`);
         assert.strictEqual(row.messages_json, '[]', `${type}: the readable copy is gone`);
     }
-    const loaded = /** @type {any} */ (await directConversations.getDirectConversation(direct, USER)).messages;
+    const loaded = /** @type {any} */ (await stores.direct.getDirectConversation(direct, USER)).messages;
     assert.deepStrictEqual(loaded.map((/** @type {any} */ m) => m.content), MESSAGES.map((m) => m.content));
     assert.ok(loaded.every((/** @type {any} */ m) => typeof m.id === 'string' && m.id), 'read from the rows, which carry ids');
 });
@@ -90,7 +83,7 @@ test('a conversation whose rows do not mirror its copy, or that has no rows, is 
     await clear();
     const other = [...MESSAGES, { role: 'user', content: 'And the date?' }];
     const differs = await legacy('direct', other);
-    const noRows = await directConversations.createDirectConversation(USER, 'fast');
+    const noRows = await stores.direct.createDirectConversation(USER, 'fast');
     await pg.query('UPDATE direct_conversations SET messages_json = $1 WHERE id = $2', [JSON.stringify(MESSAGES), noRows.id]);
 
     const out = await cleanUpLegacyBlobs();
@@ -139,13 +132,13 @@ test('every conversation is reached when they span several batches, and a second
 
 test('the background migration of a conversation without rows switches it to the rows it made, and empties the copy', async () => {
     await clear();
-    const conv = await directConversations.createDirectConversation(USER, 'fast');
+    const conv = await stores.direct.createDirectConversation(USER, 'fast');
     await pg.query('UPDATE direct_conversations SET messages_json = $1 WHERE id = $2', [JSON.stringify(MESSAGES), conv.id]);
 
     const { migrateConversationIfNeeded } = require('./conversationMessages');
     assert.strictEqual(await migrateConversationIfNeeded(conv.id, 'direct', MESSAGES), true);
 
     assert.deepStrictEqual(await parent('direct', conv.id), { messages_migrated: true, messages_json: '[]' });
-    const loaded = /** @type {any} */ (await directConversations.getDirectConversation(conv.id, USER)).messages;
+    const loaded = /** @type {any} */ (await stores.direct.getDirectConversation(conv.id, USER)).messages;
     assert.deepStrictEqual(loaded.map((/** @type {any} */ m) => m.content), MESSAGES.map((m) => m.content));
 });
