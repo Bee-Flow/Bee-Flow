@@ -119,3 +119,14 @@ test('the model never offers to check a knowledge base: a direct chat has no kb_
     assert.match(DEFAULT_SYSTEM_PROMPT, /Unless a kb_search tool is offered, you cannot search a knowledge base yourself, so never offer to check one/);
     assert.match(DEFAULT_SYSTEM_PROMPT, /search the web yourself instead of offering to/);
 });
+
+test('a built workbook is changed with office_edit, a new sheet included; only a new chart is a same-title rebuild', () => {
+    const { SPREADSHEET_TOOLS } = require('../../../integrations/spreadsheetTools');
+    const description = SPREADSHEET_TOOLS[0].function.description;
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /adds a sheet or a chart to a workbook you built rebuilds/);
+    assert.doesNotMatch(description, /A workbook this chat built, or one the person attached, is changed with office_edit, never rebuilt/);
+    for (const text of [DEFAULT_SYSTEM_PROMPT, description]) {
+        assert.match(text, /only a new chart, which office_edit cannot make/);
+    }
+    assert.match(description, /A workbook the person attached is changed with office_edit, never rebuilt/);
+});
