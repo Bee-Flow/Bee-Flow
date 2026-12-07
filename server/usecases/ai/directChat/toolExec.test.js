@@ -252,7 +252,7 @@ test('T3 PII monitor-only: audit row pii_detected, dispatch still runs', async (
     assert.strictEqual(guardrails.rows.length, 1);
     assert.strictEqual(guardrails.rows[0].action_taken, 'pii_detected');
     assert.strictEqual(dispatcher.calls.length, 1);
-    assert.deepStrictEqual(events[events.length - 1], ['tool_end', { name: 'agent_search', result: { found: true } }]);
+    assert.deepStrictEqual(events[events.length - 1], ['tool_end', { name: 'agent_search', result: { found: true }, effect: 'reads' }]);
 });
 
 test('search and URL tools receive mapped values unless the tool policy refuses the call', async () => {
@@ -646,7 +646,7 @@ test('BFSF-354 a blocked category in an own-server result is stripped before the
         assert.ok(!out.content.includes(SYNTH_EMAIL), `streamed=${streamed}: the model still reads the blocked value`);
         assert.match(out.content, /\[blocked:email\]/);
         // The UI's tool_end carries the raw result, as in the agent loop.
-        assert.deepStrictEqual(events[events.length - 1], ['tool_end', { name: 'kb_search', result: { passage: `reach ${SYNTH_EMAIL}` } }]);
+        assert.deepStrictEqual(events[events.length - 1], ['tool_end', { name: 'kb_search', result: { passage: `reach ${SYNTH_EMAIL}` }, effect: 'reads' }]);
         assert.ok(guardrails.rows.some(r => r.action_taken === 'tool_result_redacted'));
     }
 });

@@ -11,6 +11,7 @@
 const { persistedMemoryUsed } = require('../../../core/memory/memoryUsed');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
+const { restoreStepFacts } = require('../../../core/tools/stepFacts.mts');
 
 const TOKEN_CATEGORY = /^\[([a-z0-9_]+)_\d+\]$/;
 
@@ -234,6 +235,7 @@ function restoreToolHistory(collectedToolHistory, convId) {
             if (typeof t?.resultPreview === 'string') {
                 t.resultPreview = restoreTokens(t.resultPreview, convMap);
             }
+            if (t) restoreStepFacts(t, (/** @type {string} */ text) => restoreTokens(text, convMap));
             if (t?.args && typeof t.args === 'object') {
                 for (const k of Object.keys(t.args)) {
                     if (typeof t.args[k] === 'string') t.args[k] = restoreTokens(t.args[k], convMap);

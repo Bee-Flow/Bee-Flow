@@ -569,7 +569,8 @@
     "tool_end",
     {
      "name": "kb_search",
-     "result": "{\"hits\":2}"
+     "result": "{\"hits\":2}",
+     "effect": "reads"
     }
    ]
   ],
@@ -590,7 +591,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "{\"hits\":2}"
+    "resultPreview": "{\"hits\":2}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -707,7 +709,8 @@
     "tool_end",
     {
      "name": "kb_search",
-     "result": "{\"hits\":2}"
+     "result": "{\"hits\":2}",
+     "effect": "reads"
     }
    ]
   ],
@@ -728,7 +731,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "{\"hits\":2}"
+    "resultPreview": "{\"hits\":2}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -845,7 +849,8 @@
     "tool_end",
     {
      "name": "kb_search",
-     "result": "two hits"
+     "result": "two hits",
+     "effect": "reads"
     }
    ]
   ],
@@ -866,7 +871,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "two hits"
+    "resultPreview": "two hits",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -983,7 +989,8 @@
     "tool_end",
     {
      "name": "kb_search",
-     "result": "two hits"
+     "result": "two hits",
+     "effect": "reads"
     }
    ]
   ],
@@ -1004,7 +1011,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "two hits"
+    "resultPreview": "two hits",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -1125,7 +1133,8 @@
      "name": "kb_search",
      "result": {
       "text": "x×400"
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -1146,7 +1155,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "{\"text\":\"x×191"
+    "resultPreview": "{\"text\":\"x×191",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -1269,7 +1279,8 @@
      "name": "kb_search",
      "result": {
       "text": "x×400"
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -1290,7 +1301,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "{\"text\":\"x×191"
+    "resultPreview": "{\"text\":\"x×191",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -3469,7 +3481,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -3491,7 +3504,8 @@
      "url": "https://example.test/someone@example.test"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -3627,7 +3641,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -3649,7 +3664,8 @@
      "url": "https://example.test/someone@example.test"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -4733,7 +4749,8 @@
      "name": "browse_web",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -4755,7 +4772,8 @@
      "url": "https://example.test/someone@example.test"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -4891,7 +4909,8 @@
      "name": "browse_web",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -4913,7 +4932,8 @@
      "url": "https://example.test/someone@example.test"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -5049,7 +5069,14 @@
      "name": "read_url",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads",
+     "sources": [
+      {
+       "title": "",
+       "url": "https://example.test/someone@example.test"
+      }
+     ]
     }
    ]
   ],
@@ -5071,7 +5098,14 @@
      "url": "https://example.test/someone@example.test"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads",
+    "sources": [
+     {
+      "title": "",
+      "url": "https://example.test/someone@example.test"
+     }
+    ]
    }
   ],
   "guardrails": [],
@@ -5207,7 +5241,14 @@
      "name": "read_url",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads",
+     "sources": [
+      {
+       "title": "",
+       "url": "https://example.test/someone@example.test"
+      }
+     ]
     }
    ]
   ],
@@ -5229,7 +5270,14 @@
      "url": "https://example.test/someone@example.test"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads",
+    "sources": [
+     {
+      "title": "",
+      "url": "https://example.test/someone@example.test"
+     }
+    ]
    }
   ],
   "guardrails": [],
@@ -6064,7 +6112,8 @@
      "name": "notebook_insert",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -6085,7 +6134,8 @@
      "content": "x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -6208,7 +6258,8 @@
      "name": "notebook_insert",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -6229,7 +6280,8 @@
      "content": "x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -6746,7 +6798,8 @@
      "name": "kb_search",
      "result": {
       "passage": "reach someone@example.test"
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -6767,7 +6820,8 @@
      "query": "contact"
     },
     "status": "done",
-    "resultPreview": "{\"passage\":\"reach someone@example.test\"}"
+    "resultPreview": "{\"passage\":\"reach someone@example.test\"}",
+    "effect": "reads"
    }
   ],
   "guardrails": [
@@ -6917,7 +6971,8 @@
      "name": "kb_search",
      "result": {
       "passage": "reach someone@example.test"
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -6938,7 +6993,8 @@
      "query": "contact"
     },
     "status": "done",
-    "resultPreview": "{\"passage\":\"reach someone@example.test\"}"
+    "resultPreview": "{\"passage\":\"reach someone@example.test\"}",
+    "effect": "reads"
    }
   ],
   "guardrails": [
@@ -7088,7 +7144,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -7109,7 +7166,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -7234,7 +7292,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -7255,7 +7314,8 @@
      "query": "x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -8052,7 +8112,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -8073,7 +8134,8 @@
      "query": "fine"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -8196,7 +8258,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -8217,7 +8280,8 @@
      "query": "fine"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -8340,7 +8404,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -8361,7 +8426,8 @@
      "query": "BLOCKME now"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -8484,7 +8550,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -8505,7 +8572,8 @@
      "query": "BLOCKME now"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -8756,7 +8824,8 @@
      "name": "read_url",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -8777,7 +8846,8 @@
      "url": 7
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -8900,7 +8970,8 @@
      "name": "read_url",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -8921,7 +8992,8 @@
      "url": 7
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -9458,7 +9530,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -9479,7 +9552,8 @@
      "query": "who is x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [
@@ -9616,7 +9690,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -9637,7 +9712,8 @@
      "query": "who is x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [
@@ -9774,7 +9850,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -9795,7 +9872,8 @@
      "query": "weather"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -9919,7 +9997,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -9940,7 +10019,8 @@
      "query": "weather"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -10064,7 +10144,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -10085,7 +10166,8 @@
      "query": "weather"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -10209,7 +10291,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -10230,7 +10313,8 @@
      "query": "weather"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -10354,7 +10438,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -10375,7 +10460,8 @@
      "query": "weather"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -10499,7 +10585,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -10520,7 +10607,8 @@
      "query": "weather"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -10644,7 +10732,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -10665,7 +10754,8 @@
      "query": "who is x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -10788,7 +10878,8 @@
      "name": "agent_search",
      "result": {
       "ok": 1
-     }
+     },
+     "effect": "reads"
     }
    ]
   ],
@@ -10809,7 +10900,8 @@
      "query": "who is x"
     },
     "status": "done",
-    "resultPreview": "{\"ok\":1}"
+    "resultPreview": "{\"ok\":1}",
+    "effect": "reads"
    }
   ],
   "guardrails": [],
@@ -13180,7 +13272,8 @@
      "name": "webpage_db_exec",
      "result": {
       "error": "webpageId is required — pass the id returned by create_webpage."
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -13202,7 +13295,8 @@
     },
     "status": "done",
     "resultPreview": "{\"error\":\"webpageId is required — pass the id returned by create_webpage.\"}",
-    "failed": true
+    "failed": true,
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -13278,7 +13372,8 @@
      "name": "webpage_db_exec",
      "result": {
       "error": "webpageId is required — pass the id returned by create_webpage."
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -13300,7 +13395,8 @@
     },
     "status": "done",
     "resultPreview": "{\"error\":\"webpageId is required — pass the id returned by create_webpage.\"}",
-    "failed": true
+    "failed": true,
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -13385,7 +13481,8 @@
      "result": {
       "_action": "webpage_db_update",
       "changes": 1
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -13407,7 +13504,8 @@
      "sql": "insert"
     },
     "status": "done",
-    "resultPreview": "{\"_action\":\"webpage_db_update\",\"changes\":1}"
+    "resultPreview": "{\"_action\":\"webpage_db_update\",\"changes\":1}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -13506,7 +13604,8 @@
      "result": {
       "_action": "webpage_db_update",
       "changes": 1
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -13528,7 +13627,8 @@
      "sql": "insert"
     },
     "status": "done",
-    "resultPreview": "{\"_action\":\"webpage_db_update\",\"changes\":1}"
+    "resultPreview": "{\"_action\":\"webpage_db_update\",\"changes\":1}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -13619,7 +13719,8 @@
      "name": "webpage_db_exec",
      "result": {
       "rows": []
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -13641,7 +13742,8 @@
      "sql": "select 1"
     },
     "status": "done",
-    "resultPreview": "{\"rows\":[]}"
+    "resultPreview": "{\"rows\":[]}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -13731,7 +13833,8 @@
      "name": "webpage_db_exec",
      "result": {
       "rows": []
-     }
+     },
+     "effect": "writes"
     }
    ]
   ],
@@ -13753,7 +13856,8 @@
      "sql": "select 1"
     },
     "status": "done",
-    "resultPreview": "{\"rows\":[]}"
+    "resultPreview": "{\"rows\":[]}",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -13835,7 +13939,8 @@
    [
     "tool_end",
     {
-     "name": "webpage_db_exec"
+     "name": "webpage_db_exec",
+     "effect": "writes"
     }
    ]
   ],
@@ -13856,7 +13961,8 @@
      "webpageId": "w1"
     },
     "status": "done",
-    "resultPreview": "\"\""
+    "resultPreview": "\"\"",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
@@ -13932,7 +14038,8 @@
    [
     "tool_end",
     {
-     "name": "webpage_db_exec"
+     "name": "webpage_db_exec",
+     "effect": "writes"
     }
    ]
   ],
@@ -13953,7 +14060,8 @@
      "webpageId": "w1"
     },
     "status": "done",
-    "resultPreview": "\"\""
+    "resultPreview": "\"\"",
+    "effect": "writes"
    }
   ],
   "guardrails": [],
