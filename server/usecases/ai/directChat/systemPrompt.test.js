@@ -149,6 +149,11 @@ test('news searches go out together in one turn, and read_url only where the pas
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /Read the best results with read_url when the search text is too thin/);
 });
 
+test('the news rule asks for the source and date of each fact, not for a form: a card may carry them', () => {
+    assert.match(DEFAULT_SYSTEM_PROMPT, /the facts a named source supports, each with that source and its date \(a link in your text, or the link of its item on a card\)/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /each with that source as a link and with its date/);
+});
+
 test('one route for charts and dashboards in every text the model reads: a chart in a workbook is office_edit add_chart, a dashboard of files a new workbook', () => {
     const { SPREADSHEET_TOOLS } = require('../../../integrations/spreadsheetTools');
     const { madeDocumentsNote } = require('../../../core/documents/madeDocumentsPrompt.mts');

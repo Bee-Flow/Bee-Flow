@@ -351,3 +351,12 @@ test('a slow picture does not hold the answer once the text is ready', async () 
     assert.match(out, /from img\.google\.test\)/, 'the fast picture is kept');
     assert.ok(!out.includes('slow.test'));
 });
+
+test('the result note asks for the sources that were given, inline or as the links of a card', () => {
+    const out = _internals.formatResults({
+        query: 'nieuws', settings: { searchMode: 'web', budget: 500 }, serp: { questions: [] }, today: '2026-12-07',
+        results: [{ title: 'Storm', url: 'https://news.example/storm', snippet: 'Storm.' }],
+    });
+    assert.match(out, /Only cite URLs listed above\. Never invent URLs\./);
+    assert.match(out, /Cite inline like \[Source Title\]\(url\), or as the links of a card when you show the results as one\./);
+});
