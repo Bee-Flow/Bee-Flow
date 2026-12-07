@@ -170,8 +170,9 @@ async function executeBuilderTool(toolName, args, ctx) {
         const url = require('../utils/appPaths').webpagePath(webpage.id);
         log.info(`[WebpageBuilder] create_webpage: "${name}" → ${webpage.id}`);
         return {
-            // Where the person finds it again: the Toolbox's Webpages tab (the url forwards to the page's view there).
-            result: { webpageId: webpage.id, url, name, message: `Webpage created: "${name}". It is in the Toolbox, under Webpages. URL: ${url}` },
+            // Where the person finds it again: Studio → Webpages to change it, More → Webpages to open it (the url
+            // forwards to the page's view).
+            result: { webpageId: webpage.id, url, name, message: `Webpage created: "${name}". It is changed in Studio → Webpages and opened under More → Webpages. URL: ${url}` },
         };
     }
 

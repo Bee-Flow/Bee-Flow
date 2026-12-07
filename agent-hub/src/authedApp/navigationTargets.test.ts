@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getChatListFilter, resetChatListFilter } from '../components/shell/sidebar/chatListFilter';
+import { morePlaces } from './morePlaces';
 import { resolveNavigationTarget, type NavigationContextInfo } from './navigationTargets';
 
 const desktop: NavigationContextInfo = { isMobile: false, isConsumerAccount: false, currentPathname: '/app' };
@@ -75,6 +76,15 @@ describe('resolveNavigationTarget: one address per page name', () => {
         expect(resolve('studio/approvals/apr1', { isMobile: true }).path).toBe('/app/approvals/apr1');
         expect(resolve('/app/studio/approvals/apr1', { isMobile: true }).path).toBe('/app/studio/approvals/apr1');
         expect(resolve('cowork/cw1', { isMobile: true }).path).toBe('/app/cowork/cw1');
+        expect(resolve('tasks', { isMobile: true }).path).toBe('/app/tasks');
+        expect(resolve('tasks/board/t1', { isMobile: true }).path).toBe('/app/tasks/board/t1');
+    });
+
+    it('on a phone, opens every place More shows there', () => {
+        const all = { meetings: true, tasks: true, apps: true, forms: true, webpages: true, approvals: true, learning: true, simpleMode: false, isMobile: true };
+        for (const place of morePlaces((_key: string, fallback?: string) => fallback ?? '', all)) {
+            expect(resolve(place.page, { isMobile: true }).path, place.id).not.toBe('/app');
+        }
     });
 
     it('honours replace for every page name', () => {

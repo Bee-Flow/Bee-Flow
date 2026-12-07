@@ -7,7 +7,7 @@ import type { ActivePlace, MorePlace } from '@/authedApp/morePlaces';
 import { toast } from '@/components/shared/Toast';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import {
-    PINNED, SUBMENU, hasKind, hasLeaf, leafKey, renamed, shiftedGroup, shiftedLeaf, withGroup, withLeaf, withPinnedOrder, withSubMenu, withoutGroup,
+    PINNED, SUBMENU, hasKind, hasLeaf, leafKey, renamed, shiftedGroup, shiftedLeaf, withGroup, withLeaf, withPinnedShift, withSubMenu, withoutGroup,
     withoutLeaf, withoutSubMenu, type MenuEntry, type MenuLayout, type MenuLeaf, type Where,
 } from './menuLayout';
 import { leafOfDrawn, menuView, type DrawnLeaf, type MenuSources, type MenuView } from './menuView';
@@ -120,11 +120,11 @@ export function useOwnMenu(a: OwnMenuArgs): OwnMenu {
         if (isFavourite(entry)) a.onToggleFavorite?.(entry.id);
         change((now) => withoutLeaf(now, leafKey(entry)));
     };
-    const shift: OwnMenu['shift'] = (leaf, delta) => change((now) => {
-        // Pinned also draws projects and agents the layout never placed: their order is written down first.
-        const base = leaf.where === PINNED ? withPinnedOrder(now, view.pinned.map(leafOfDrawn)) : now;
-        return shiftedLeaf(base, leafKey(leaf), delta);
-    });
+    // Pinned also draws projects and agents the layout never placed, and may keep things this device does not draw:
+    // a row there moves among the rows drawn, and the order is written down.
+    const shift: OwnMenu['shift'] = (leaf, delta) => change((now) => (leaf.where === PINNED
+        ? withPinnedShift(now, view.pinned.map(leafOfDrawn), leafKey(leaf), delta)
+        : shiftedLeaf(now, leafKey(leaf), delta)));
     const addGroup: OwnMenu['addGroup'] = (name, leaf) => {
         const planned = withGroup(layout, name);
         if (!planned) return null;

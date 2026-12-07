@@ -277,7 +277,7 @@ test('org subject: a published webpage without a frozen snapshot → fail', asyn
     assert.equal(r.status, 'fail');
     assert.equal(r.evidence.kind, 'webpage');
     assert.match(r.details, /no frozen published snapshot/);
-    assert.match(r.details, /Toolbox → Webpages/);
+    assert.match(r.details, /Studio → Webpages/);
 });
 
 test('org subject: modified more than 7 days after the last release → warn (substantial modification)', async () => {

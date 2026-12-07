@@ -174,6 +174,8 @@ export function mobilePageKey(page: string | null | undefined): string {
     // phone keeps them out like Studio.
     if (head === 'webpages') return 'studio';
     if (head === 'meetingNotes' || head === 'meeting-notes') return 'meetings';
+    // Tasks is the projects page at its own address (/app/tasks).
+    if (head === 'tasks') return 'projects';
     return head;
 }
 
