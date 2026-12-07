@@ -93,3 +93,11 @@ test('a document that is no longer open beside the chat does not make earlier co
         assert.match(text, /never (call|question)|do not (call|question)/i);
     }
 });
+
+test('a document is opened beside a direct chat with the + in the message box or an @ mention: there is no button above it', () => {
+    const { NOT_SHARED, notSharedAnswer } = require('../../../core/documents/aiDocumentScope');
+    for (const text of [DEFAULT_SYSTEM_PROMPT, NOT_SHARED, notSharedAnswer(['Budget.xlsx'])]) {
+        assert.doesNotMatch(text, /button above/, 'the header button is only in an agent chat');
+        assert.match(text, /with the \+ in the message box, or by typing @ and its name/);
+    }
+});
