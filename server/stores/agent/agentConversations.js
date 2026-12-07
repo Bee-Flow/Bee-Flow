@@ -2,12 +2,12 @@
 /**
  * Agent Conversations - CRUD, search, multi-conversation support for agent chat
  *
- * Phase 4: Dual-write architecture.
- *   - Reads: try conversation_messages table first (new); fall back to messages_json blob (legacy).
- *   - Writes: write to both conversation_messages (new) AND messages_json (legacy backup).
- *   - Old conversations are lazily migrated on first read.
+ * Messages live in conversation_messages.
+ *   - Reads: the rows once messages_migrated is set; before that the legacy messages_json copy.
+ *   - Writes: the rows; a write switches the conversation to them and empties the copy.
+ *   - Old conversations are switched or lazily migrated on first read.
  *
- * Rolling back is safe: old code still reads messages_json which stays in sync.
+ * The copy is only still written for a conversation whose rows say something else (./mirroredRows.mts).
  */
 
 const { randomUUID } = require('crypto');
@@ -278,8 +278,8 @@ async function getOrCreateConversation(agentId, userId, encryptionKey = /** @typ
 }
 
 /**
- * Phase 4 dual-write: persist messages to conversation_messages table (new, fast) AND
- * keep messages_json updated as a backup for rollback safety.
+ * Write the whole conversation to conversation_messages; the legacy messages_json copy
+ * only as ./mirroredRows.mts writesLegacyCopy says.
  */
 async function updateConversation(conversationId, messages, encryptionKey = /** @type {string | null | undefined} */ (null), userId = /** @type {string | null | undefined} */ (null)) {
     await initDB();

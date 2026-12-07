@@ -2,9 +2,9 @@
 /**
  * Direct Conversations - Chat without an agent (direct LLM access)
  *
- * Phase 4: Dual-write architecture (same pattern as agentConversations.js).
- *   - Reads prefer conversation_messages table; fall back to messages_json blob.
- *   - Writes go to both; blob kept for rollback safety.
+ * Messages live in conversation_messages (same pattern as agentConversations.js).
+ *   - Reads prefer conversation_messages table; fall back to the legacy messages_json copy.
+ *   - Writes go to the rows; the copy is emptied once the conversation reads them.
  */
 
 const { randomUUID } = require('crypto');
@@ -480,7 +480,7 @@ async function setDirectConversationLabels(id, labels, userId) {
 }
 
 /**
- * Phase 4 dual-write: write to conversation_messages (new) + messages_json blob (legacy).
+ * Write the whole conversation to conversation_messages; the legacy copy only as ./mirroredRows.mts writesLegacyCopy says.
  */
 async function updateDirectConversation(id, messages, userId, meta = null, options = {}) {
     await initDB();
