@@ -11,7 +11,7 @@ import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Checkbox, SearchField } from '@/ui/fields';
 import { CheckMessages, failingChecks } from './checks';
 import type { NodeProps } from './nodeProps';
-import { boundPointer, evalContext, evalProp, evalText, propString, useA2uiEnv } from './renderEnv';
+import { evalContext, evalProp, evalText, propString, useA2uiEnv, writablePointer } from './renderEnv';
 
 interface Option { label: string; value: string }
 
@@ -91,7 +91,7 @@ export function A2uiChoicePicker(props: NodeProps) {
     const [filter, setFilter] = useState('');
     const [touched, setTouched] = useState(false);
     const options = useOptions(props);
-    const pointer = boundPointer(c.value, at);
+    const pointer = writablePointer(env, c.value, at);
     const selected = selectionOf(evalProp(env, at, c.value));
     const multi = propString(c, 'variant', 'mutuallyExclusive') === 'multipleSelection';
     const chips = propString(c, 'displayStyle', 'checkbox') === 'chips';

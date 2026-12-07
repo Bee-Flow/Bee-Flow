@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASIC_CATALOG_ID } from '@shared/a2ui/index.mjs';
 import { API_BASE } from '@/utils/helpers';
 import type { A2uiReply } from './actions';
+import { forgetA2uiEdits } from './liveEdits';
 import { AnswerA2ui, UserA2uiAction } from './MessageA2ui';
 
 type Msg = { id: string; role: string; content?: string; a2ui?: unknown[]; a2uiAction?: unknown };
@@ -58,7 +59,10 @@ const CONTACT_FORM = [
     data('contact_form_1', '/contact', { firstName: 'John', lastName: 'Doe', email: 'john.doe@example.com', preference: ['email'], subscribe: true }),
 ];
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.restoreAllMocks();
+    forgetA2uiEdits();
+});
 
 describe('an A2UI surface under an answer', () => {
     it('draws the contact form with the data model filled in', () => {
@@ -141,7 +145,8 @@ describe('two-way binding', () => {
         await user.type(screen.getByLabelText('Name'), 'ie');
         expect(screen.getByLabelText('Name')).toHaveValue('Annie');
         const later = [...first, { id: 'u2', role: 'user', content: 'x' }, answer('a2', [data('s', '/name', 'Bob')])];
-        rerender(<AnswerA2ui msg={later[0]} allMessages={later} onReply={null} />);
+        // The card moved to a2, the answer that changed it.
+        rerender(<AnswerA2ui msg={later[2]} allMessages={later} onReply={null} />);
         expect(screen.getByLabelText('Name')).toHaveValue('Bob');
     });
 });
@@ -189,7 +194,7 @@ describe('checks', () => {
 });
 
 describe('the surfaces of a conversation', () => {
-    it('a later answer updates a surface where it was created; a deleted surface disappears', () => {
+    it('a later answer\'s update moves the card under that answer; a deleted surface disappears', () => {
         const first = answer('a1', [
             create('s'),
             components('s', [{ id: 'root', component: 'Text', text: { '@path': '/status' } }]),
@@ -197,13 +202,15 @@ describe('the surfaces of a conversation', () => {
         ]);
         const second = answer('a2', [data('s', '/status', 'Done')]);
         const messages = [first, { id: 'u2', role: 'user', content: 'go' }, second];
-        const { unmount } = show(messages, 'a1');
+        const { unmount } = show(messages, 'a2');
         expect(screen.getByTestId('a2ui-surface')).toHaveTextContent('Done');
         unmount();
-        show(messages, 'a2');
+        const earlier = show(messages, 'a1');
         expect(screen.queryByTestId('a2ui-surface')).toBeNull();
+        expect(screen.getByTestId('a2ui-stub')).toBeInTheDocument();
+        earlier.unmount();
         const deleted = [...messages, answer('a3', [{ version: '1.0', deleteSurface: { surfaceId: 's' } }])];
-        show(deleted, 'a1');
+        show(deleted, 'a2');
         expect(screen.queryByTestId('a2ui-surface')).toBeNull();
     });
 });

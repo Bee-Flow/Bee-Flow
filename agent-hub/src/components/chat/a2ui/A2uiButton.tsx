@@ -46,7 +46,8 @@ export function A2uiButton({ c, at, shell }: NodeProps) {
     const blocked = failing.some(r => (r.severity ?? 'error') === 'error');
     const action = actionOf(c);
     const isEvent = !!action.event;
-    const disabled = blocked || (!override && isEvent && !env.canSend);
+    // A read-only version keeps only what opens in place (a Modal's trigger); its actions are inert.
+    const disabled = blocked || (!override && (env.readOnly || (isEvent && !env.canSend)));
     const onClick = () => {
         if (override) override();
         else if (isEvent) env.sendEvent(c, at);

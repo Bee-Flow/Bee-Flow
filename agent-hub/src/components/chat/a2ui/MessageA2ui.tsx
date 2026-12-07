@@ -1,15 +1,16 @@
 /**
  * The two places A2UI shows in a message (./A2uiSurface.tsx):
  *
- *   AnswerA2ui        under the AI's answer: the surfaces it created, in their latest state
+ *   AnswerA2ui        under the AI's answer: the surfaces it was the latest to create or change, live, and a one-line
+ *                     stub for each one a later answer changed (./SurfaceVersions.tsx)
  *   UserA2uiAction    in the person's message: the button they pressed, instead of the text the AI read
  */
 import { MousePointerClick } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { friendlyActionName, userActionOf, type A2uiReply } from './actions';
-import A2uiSurfaceView from './A2uiSurface';
-import { a2uiConversationOf, surfacesOwnedBy, updatesOf } from './conversation';
+import { a2uiConversationOf, placesOf } from './conversation';
+import { LiveSurface, SurfaceStub } from './SurfaceVersions';
 
 interface Msg { id?: string; role?: string; content?: string; a2ui?: unknown; a2uiAction?: unknown; isStreaming?: boolean }
 
@@ -21,19 +22,13 @@ export function AnswerA2ui({ msg, allMessages, onReply, busy }: {
 }) {
     const messages = allMessages.length > 0 ? allMessages : [msg];
     const conv = a2uiConversationOf(messages);
-    const surfaces = surfacesOwnedBy(conv, msg.id);
-    if (surfaces.length === 0) return null;
+    const places = placesOf(conv, msg.id);
+    if (places.length === 0) return null;
     return (
         <>
-            {surfaces.map(surface => (
-                <A2uiSurfaceView
-                    key={surface.surfaceId}
-                    surface={surface}
-                    updates={updatesOf(conv, surface.surfaceId)}
-                    onReply={onReply ?? null}
-                    busy={!!busy || !!msg.isStreaming}
-                />
-            ))}
+            {places.map(place => (place.live
+                ? <LiveSurface key={place.surfaceId} conv={conv} surfaceId={place.surfaceId} onReply={onReply ?? null} busy={!!busy || !!msg.isStreaming} />
+                : <SurfaceStub key={place.surfaceId} place={place} />))}
         </>
     );
 }
