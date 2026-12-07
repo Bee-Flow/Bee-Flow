@@ -283,7 +283,7 @@ test('the widget tools join the a2ui family, are read-only and show the model wh
     assert.ok(!copy.includes('updateComponents'), 'the model reads no messages');
 });
 
-test('the direct-chat system prompt points the model to the widget tools', () => {
-    const { DEFAULT_SYSTEM_PROMPT } = require('../../usecases/ai/directChat/systemPrompt.js');
-    assert.match(DEFAULT_SYSTEM_PROMPT, /Prefer a widget tool \(show_forecast, show_table[^)]*show_gallery\) when one fits, show_ui for anything else/);
+test('the shared card rules point the model to the widget tools first', () => {
+    const { SURFACE_GUIDANCE } = require('./surfaceGuidance.mts');
+    assert.match(SURFACE_GUIDANCE, /the show_\* tool that fits, show_ui only when none fits/);
 });

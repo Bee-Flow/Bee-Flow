@@ -158,6 +158,29 @@ test('agent chat carries the reply-language rule in the cached half, whatever th
     assert.match(stable, /Active Memory never overrides the language of the user's latest message/);
 });
 
+test('an agent with its own prompt gets the card and form rules in the cached half when the tools are offered', async () => {
+    const { SURFACE_GUIDANCE, ASK_ONLY_GUIDANCE } = require('../conversation/surfaceGuidance.mts');
+    const { WIDGET_TOOL_NAMES } = require('../conversation/a2uiWidgets.mts');
+    const tools = ['web_search', 'ask_user', 'show_ui', ...WIDGET_TOOL_NAMES].map(toolNamed);
+    const turn1 = await build({ tools, memoryContext: '[MEMORY]\nUser prefers Dutch.' });
+    const turn2 = await build({ tools, memoryContext: '[MEMORY]\nUser is based in Utrecht.' });
+    assert.ok(turn1.stable.includes(SURFACE_GUIDANCE), 'the block is in the stable half');
+    assert.ok(turn1.stable.indexOf('## Reply language') < turn1.stable.indexOf('## Cards, charts and forms'), 'after the language rule');
+    assert.ok(!turn1.volatile.includes('## Cards, charts and forms'), 'never in the volatile half');
+    assert.strictEqual(systemPrefixFingerprint(turn1.stable), systemPrefixFingerprint(turn2.stable));
+
+    const askOnly = await build({ tools: ['web_search', 'ask_user'].map(toolNamed) });
+    assert.ok(askOnly.stable.includes(ASK_ONLY_GUIDANCE));
+    assert.ok(!askOnly.stable.includes('## Cards, charts and forms'));
+});
+
+test('a run without the tools (unattended, or a client that draws no cards) gets no card or form rules', async () => {
+    for (const tools of [[], ['web_search', 'kb_search'].map(toolNamed)]) {
+        const { stable, volatile } = await build({ tools });
+        assert.doesNotMatch(stable + volatile, /## Cards, charts and forms|## Asking the user|ask_user|show_ui/);
+    }
+});
+
 test('an open side-panel document is injected read-only, as plain text, in the volatile half', async () => {
     const { stable, volatile } = await build({ messageMetadata: { timezone: 'UTC', sidePanelDocument: { id: 'doc1', name: 'client hint' } } });
     assert.match(volatile, /\[DOCUMENT OPEN: Offerte\]/);
