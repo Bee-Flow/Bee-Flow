@@ -167,3 +167,43 @@ test('a surface without the classifier (template chat) leaves `auto` as it is', 
     assert.deepEqual(await turn({ modelTier: 'auto', tiers: null, classifyAuto: false, deps: { classifyWithLLM: classify.fn } }), { tier: 'auto' });
     assert.equal(classify.calls.length, 0);
 });
+
+// ── Sticky `auto` inside a conversation (core/llm/tierStickiness.mts) ──
+
+const STICKY_ON = { sticky: true, downgradeIdleMs: 300_000, escalateMin: 0.6 };
+const NOW = 1_800_000_000_000;
+
+function stickyDeps(previous, reads = []) {
+    return {
+        settings: STICKY_ON, now: () => NOW,
+        lastTurnTier: async (args) => { reads.push(args); return previous; },
+        isLocalModel: async () => false,
+    };
+}
+
+test('`auto` in a warm conversation keeps its heavier tier over a lighter verdict, and tells the classifier', async () => {
+    const reads = [];
+    const calls = [];
+    const classify = async (message, pool, who) => { calls.push(who); return { tier: 'fast', method: 'llm', reason: 'x' }; };
+    const previous = { tier: 'pro', model: 'big', at: NOW - 60_000, prefixTokens: 30_000 };
+    const out = await turn({ modelTier: 'auto', conversationId: 'conv-1', deps: { classifyWithLLM: classify, sticky: stickyDeps(previous, reads) } });
+    assert.deepEqual(out, { tier: 'pro' });
+    assert.deepEqual(reads, [{ conversationId: 'conv-1', userId: 'u1' }]);
+    assert.equal(calls[0].previousTier, 'pro');
+});
+
+test('`auto` moves down once the conversation was idle past the cache lifetime', async () => {
+    const classify = classifierSpy({ tier: 'fast', method: 'llm', reason: 'x' });
+    const previous = { tier: 'pro', model: 'big', at: NOW - 600_000, prefixTokens: 30_000 };
+    assert.deepEqual(await turn({ modelTier: 'auto', conversationId: 'conv-1', deps: { classifyWithLLM: classify.fn, sticky: stickyDeps(previous) } }), { tier: 'fast' });
+});
+
+test('`auto` never holds a tier the groups no longer allow, and a first turn reads nothing', async () => {
+    inGroups(['thinking']);
+    const classify = classifierSpy({ tier: 'fast', method: 'llm', reason: 'x' });
+    const previous = { tier: 'pro', model: 'big', at: NOW - 60_000, prefixTokens: 30_000 };
+    assert.deepEqual(await turn({ modelTier: 'auto', conversationId: 'conv-1', deps: { classifyWithLLM: classify.fn, sticky: stickyDeps(previous) } }), { tier: 'fast' });
+    const reads = [];
+    await turn({ modelTier: 'auto', deps: { classifyWithLLM: classify.fn, sticky: stickyDeps(previous, reads) } });
+    assert.deepEqual(reads, []);
+});

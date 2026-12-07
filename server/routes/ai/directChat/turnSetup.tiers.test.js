@@ -149,6 +149,26 @@ test('auto classifies only over the tiers the groups allow, plus fast', async ()
     assert.deepEqual(fx.classifierPools[1], ['fast', 'pro', 'standard', 'thinking'], 'unrestricted: the pool as before (no swarm, no custom)');
 });
 
+test('auto in a conversation keeps the tier its previous turn ran on while the cache is warm', async () => {
+    const usageStore = require('../../../stores/usageStore');
+    const reads = [];
+    const sw = makeSwaps();
+    sw.swap(usageStore, 'getLastTurnTier', async (args) => {
+        reads.push(args);
+        return { tier: 'pro', model: 'model-pro', at: Date.now() - 60_000, prefixTokens: 20_000 };
+    });
+    try {
+        const res = fakeRes();
+        const req = { session: { user: { id: 'u1', organizationId: 'org-1' } }, body: {} };
+        const setup = await resolveTurnSetup({ req, res, userId: 'u1', message: 'and now for France', modelTier: 'auto', conversationId: 'conv-9', attachments: [] });
+        assert.equal(setup.resolvedTier, 'pro', 'the classifier said thinking; the warm pro conversation stays on pro');
+        assert.equal(setup.modelId, 'model-pro');
+        assert.deepEqual(reads, [{ conversationId: 'conv-9', userId: 'u1' }]);
+    } finally {
+        sw.restore();
+    }
+});
+
 test('Swarm with its beta but outside the groups is refused', async () => {
     fx.betas = true;
     allow('fast');
