@@ -36,6 +36,8 @@ function createToolContextFactory(turn) {
         streamed, userAuth,
         convId: turn.convId, resolvedTier: turn.resolvedTier, userOrgId: turn.userOrgId, userId: turn.userId,
         n8nOrgId: turn.n8nOrgId, req: turn.req,
+        // The project this turn validated (./promptContext.js): read_project_meeting reads its meeting notes only.
+        projectId: typeof turn.validProjectId === 'string' && turn.validProjectId ? turn.validProjectId : null,
         regexConfig: turn.regexConfig, webSearchGuardPiiCategories: turn.webSearchGuardPiiCategories,
         webSearchGuardEnabled: turn.webSearchGuardEnabled,
         // The resolved shield, for its tool block lists (core/privacy/toolPiiGate.js).

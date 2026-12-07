@@ -128,6 +128,37 @@ function noteMadeDocuments(turn) {
 }
 
 /**
+ * The session the entitlement gates read, and the organisation it acts in (as ./toolStackAssembly.js reads it).
+ * @param {{ session?: any } | null | undefined} req
+ */
+function askerOf(req) {
+    const session = req?.session ?? null;
+    return { session, req: req ?? null, orgId: session?.user?.organizationId || session?.user?.orgId || null };
+}
+
+/**
+ * A chat in a project: the meeting notes linked to the project, named in the
+ * volatile system block, and read_project_meeting to read one
+ * (projects/workTools.mts). Only for the project this turn validated
+ * (./promptContext.js projectContextFor); the tool call takes that project from
+ * the turn (./toolContext.js), never from the model.
+ * @param {{ validProjectId?: unknown, req?: { session?: any } | null, directChatTools?: Array<{ function?: { name?: string } }>, volatileMessage?: { content?: unknown } | null }} turn
+ * @param {string} userId
+ * @param {typeof import('../../../projects/workTools.mts').projectMeetingsForChat} [forChat]
+ */
+async function offerProjectMeetings(turn, userId, forChat) {
+    const projectId = typeof turn.validProjectId === 'string' ? turn.validProjectId : '';
+    if (!projectId || !Array.isArray(turn.directChatTools)) return;
+    const load = forChat || require('../../../projects/workTools.mts').projectMeetingsForChat;
+    const { tools, note } = await load({ userId, projectId, ...askerOf(turn.req) });
+    const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
+    for (const tool of tools) {
+        if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
+    }
+    if (note && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += note;
+}
+
+/**
  * A selection in the file panel beside the chat (usecases/ai/directChat/fileSelection.mts): resolved
  * against the latest version of that file and scanned by the Privacy Shield like a file's text; the block
  * (turn.fileSelectionBlock) goes in front of the person's message once the input gates ran
@@ -187,6 +218,8 @@ async function runSetupPhases(turn, body) {
     }));
     // Incognito: why the tools that keep something are missing (core/conversation/incognito.mts).
     if (turn.volatileMessage) turn.volatileMessage.content += incognitoPromptNote(turn.incognito);
+    // A chat in a project reads the meeting notes linked to it (projects/workTools.mts).
+    await offerProjectMeetings(turn, userId);
 
     // What the document tools may touch this turn: the open document, what
     // this chat made, what the person's own messages point at.
@@ -240,4 +273,4 @@ async function runSetupPhases(turn, body) {
     return true;
 }
 
-module.exports = { runSetupPhases, noteFileSelection, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments };
+module.exports = { runSetupPhases, noteFileSelection, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments, offerProjectMeetings };

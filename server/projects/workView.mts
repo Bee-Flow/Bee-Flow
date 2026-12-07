@@ -17,6 +17,13 @@
  * that became a task shows the task's state, since the task is where that
  * state lives (the meeting page does the same).
  *
+ * A person's own chat that belongs to a project also reads the meeting notes
+ * filed in THAT project: their names for the prompt, and one note's content
+ * (summary, decisions, open questions, action items, transcript) on request.
+ * The project is the one the chat validated, the member must still be able to
+ * read it (the tasks gates above), the store's read rule decides per note, and
+ * a note filed elsewhere is refused even when the member could open it.
+ *
  * Offered as tools to a person's own chat (projects/workTools.mts) and to a
  * project's team chat (projects/chatItemTools.mts).
  */
@@ -29,7 +36,8 @@ export type Role = 'owner' | 'editor' | 'viewer' | null;
 export type WorkProject = { id: string, name?: string | null, kind?: string | null, archivedAt?: string | null, organizationId?: string | null, ownerId?: string };
 type TaskRow = { id: string, title: string, status: string, assigneeIds?: string[] | null, createdBy?: string | null, dueDate?: string | null };
 type Box = { openTitle: (id: string, sealed: string) => string };
-type NoteRow = { id: string, title?: string | null, status?: string | null, createdAt?: string | null, projectId?: string | null, actionItems?: unknown };
+type NoteRow = { id: string, title?: string | null, status?: string | null, createdAt?: string | null, projectId?: string | null, actionItems?: unknown,
+    summary?: string | null, decisions?: unknown, questions?: unknown, transcript?: string | null };
 type NoteCard = { id: string, title?: string | null, status?: string | null, createdAt?: string | null };
 type Access = { orgIds: string[], userGroupIds: string[] };
 
@@ -44,7 +52,7 @@ export type WorkDeps = {
     boxFor?: (project: WorkProject) => Promise<Box>,
     nameOf?: (userId: string) => Promise<string>,
     listNotes?: (userId: string, access: Access) => Promise<NoteCard[]>,
-    listProjectMeetings?: (projectId: string) => Promise<NoteCard[]>,
+    listProjectMeetings?: (projectId: string, limit?: number) => Promise<NoteCard[]>,
     readNote?: (id: string, userId: string, access: Access) => Promise<NoteRow | null>,
     orgIdsOf?: (req: unknown) => Promise<string[]>,
 };
@@ -72,7 +80,7 @@ function resolve(deps: WorkDeps): Required<WorkDeps> {
             return user ? String(req('../core/documents/documentPeople').displayNameOf(user) || '') : '';
         }),
         listNotes: deps.listNotes || ((userId, access) => req('../stores/transcriptionStore').getTranscriptions(userId, { limit: 50, ...access, isSuperAdmin: false })),
-        listProjectMeetings: deps.listProjectMeetings || ((projectId) => req('../stores/transcriptionStore').listProjectMeetings(projectId, { limit: 20 })),
+        listProjectMeetings: deps.listProjectMeetings || ((projectId, limit) => req('../stores/transcriptionStore').listProjectMeetings(projectId, { limit: limit ?? 20 })),
         readNote: deps.readNote || ((id, userId, access) => req('../stores/transcriptionStore').getTranscription(id, userId, { ...access, isSuperAdmin: false })),
         orgIdsOf: deps.orgIdsOf || (async (request) => {
             if (!request) return [];
@@ -291,5 +299,82 @@ export async function listMeetings(deps: WorkDeps, q: MeetingQuery): Promise<Mee
         meetings,
         ...(picked.length > meetings.length && meetings.length >= limit ? { note: 'Older meetings were left out; ask with a word from the title.' } : {}),
         ...(meetings.length ? {} : { message: wanted ? `No meeting note with "${wanted}" in its title.` : 'No meeting notes yet.' }),
+    };
+}
+
+/** What one meeting read hands the model at most; a longer transcript is cut there (the team chat's read does the same). */
+export const MEETING_READ_MAX = 30_000;
+/** How many of a project's meeting notes are looked through. */
+const PROJECT_MEETINGS_FETCH = 200;
+const NOT_IN_PROJECT = 'There is no such meeting note in this project, or the member cannot open it.';
+
+/** A meeting note as a name on a list: id, title and date, nothing of its content. */
+export type MeetingCard = { id: string, title: string, date: string | null };
+/** The meeting notes filed in one project: the readable ones and the ones still being processed, each newest first. */
+export type ProjectMeetings = { project: WorkProject, meetings: MeetingCard[], processing: MeetingCard[] };
+export type ProjectMeetingQuery = { userId: string, req?: unknown, projectId?: string | null, id?: string, title?: string };
+/** What the model reads: one meeting note, or a sentence (and for a title several notes match, their cards). */
+export type MeetingRead = { ok: boolean, error?: string, id?: string, title?: string, date?: string | null, content?: string, note?: string, message?: string, matches?: MeetingCard[] };
+
+const isDone = (c: { status?: string | null }): boolean => (c.status ?? 'completed') === 'completed';
+const cardOf = (c: NoteCard): MeetingCard => ({ id: String(c.id), title: clip(c.title, 200) || '(untitled meeting)', date: dayOf(c.createdAt) });
+const newestFirst = (a: NoteCard, b: NoteCard): number => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+
+/** The project, when this member may read what is filed in it (the gates listMeetings applies to a project), else null. */
+async function memberProject(d: Required<WorkDeps>, userId: string, projectId: string | null | undefined): Promise<WorkProject | null> {
+    if (!projectId) return null;
+    return (await readableProjects(d, userId, (p) => p.id === projectId))[0] ?? null;
+}
+
+/** The meeting notes filed in a project the member can read, as cards; null when they cannot read the project. */
+export async function projectMeetings(deps: WorkDeps, q: { userId: string, projectId?: string | null }): Promise<ProjectMeetings | null> {
+    const d = resolve(deps);
+    const project = await memberProject(d, q.userId, q.projectId);
+    if (!project) return null;
+    const cards = [...await d.listProjectMeetings(project.id, PROJECT_MEETINGS_FETCH)].sort(newestFirst);
+    return { project, meetings: cards.filter(isDone).map(cardOf), processing: cards.filter((c) => !isDone(c)).map(cardOf) };
+}
+
+/** The note a call names: its `id`, or the one note of the project with `title` in its title; else the refusal. */
+async function namedMeeting(d: Required<WorkDeps>, project: WorkProject, q: ProjectMeetingQuery): Promise<{ id: string } | { refusal: MeetingRead }> {
+    const id = clip(q.id, QUERY_MAX);
+    if (id) return { id };
+    const wanted = clip(q.title, QUERY_MAX).toLowerCase();
+    if (!wanted) return { refusal: { ok: false, error: 'Give the id of a meeting note linked to this project, or a word from its title.' } };
+    const hits = (await d.listProjectMeetings(project.id, PROJECT_MEETINGS_FETCH))
+        .filter((c) => String(c.title || '').toLowerCase().includes(wanted)).sort(newestFirst);
+    if (!hits.length) return { refusal: { ok: false, error: `No meeting note linked to this project has "${wanted}" in its title.` } };
+    if (hits.length > 1) return { refusal: { ok: false, error: 'Several meeting notes match: call again with the id of the one you mean.', matches: hits.slice(0, MEETINGS_MAX).map(cardOf) } };
+    return { id: String(hits[0]?.id) };
+}
+
+/**
+ * One meeting note filed in the chat's project, read as the member: its
+ * summary, decisions, open questions and action items, then the transcript.
+ * A note filed elsewhere (or nowhere) is refused, even one the member owns.
+ */
+export async function readProjectMeeting(deps: WorkDeps, q: ProjectMeetingQuery): Promise<MeetingRead> {
+    const d = resolve(deps);
+    if (!q.projectId) return { ok: false, error: 'This chat does not belong to a project, so no meeting notes are linked to it.' };
+    const project = await memberProject(d, q.userId, q.projectId);
+    if (!project) return { ok: false, error: 'The member cannot open this project.' };
+    const named = await namedMeeting(d, project, q);
+    if ('refusal' in named) return named.refusal;
+    const access: Access = { orgIds: await d.orgIdsOf(q.req), userGroupIds: await d.userGroups(q.userId) };
+    // The store's read rule decides for this member, and the note must be filed in THIS project.
+    const note = await d.readNote(named.id, q.userId, access);
+    if (!note || note.projectId !== project.id) return { ok: false, error: NOT_IN_PROJECT };
+    if (!isDone(note)) return { ok: false, error: 'This meeting note is still being processed and cannot be read yet.' };
+    const { meetingText } = nodeRequire('./chatTaggedItems') as { meetingText: (n: NoteRow) => string };
+    const text = meetingText(note);
+    const cut = text.length > MEETING_READ_MAX;
+    return {
+        ok: true,
+        id: String(note.id),
+        title: clip(note.title, 200) || '(untitled meeting)',
+        date: dayOf(note.createdAt),
+        content: cut ? `${text.slice(0, MEETING_READ_MAX)}\n…` : text,
+        ...(cut ? { note: 'The transcript was cut short here.' } : {}),
+        ...(text.trim() ? {} : { message: 'This meeting note holds no summary, action items or transcript.' }),
     };
 }

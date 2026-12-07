@@ -295,7 +295,7 @@ function runTool(toolName, toolArgs, ctx, tierOverrides, streamed) {
     if (isDocumentTool(toolName)) return runDocumentTool(toolName, toolArgs, ctx).then(ran);
     if (isBuilderTool(toolName)) return runWebpageBuilderTool(toolName, toolArgs, ctx).then(ran);
     if (isDbTool(toolName)) return runWebpageDbTool(toolName, toolArgs, ctx).then(ran);
-    if (isWorkTool(toolName)) return executeWorkTool(toolName, toolArgs, { userId: ctx.userId, req: ctx.req }).then(ran);
+    if (isWorkTool(toolName)) return executeWorkTool(toolName, toolArgs, { userId: ctx.userId, req: ctx.req, projectId: ctx.projectId }).then(ran);
     return dispatchUnderProbe(toolName, toolArgs, ctx, tierOverrides, streamed);
 }
 
