@@ -1,0 +1,38 @@
+// @typecheck strict
+// English GUI defaults — namespace "chat_web_results": every key whose part before the first "." is "chat_web_results".
+// Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
+// is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
+module.exports = {
+    "chat_web_results.clear": "Clear filters",
+    "chat_web_results.filter_label": "Filter sources",
+    "chat_web_results.no_match": "No sources match",
+    "chat_web_results.open_photo": "Open photo: {title} ({site})",
+    "chat_web_results.opens_new_tab": "(opens in a new tab)",
+    "chat_web_results.pdf": "PDF",
+    "chat_web_results.period_any": "Any time",
+    "chat_web_results.period_label": "Period",
+    "chat_web_results.period_month": "Past month",
+    "chat_web_results.period_week": "Past week",
+    "chat_web_results.period_year": "Past year",
+    "chat_web_results.photos_many": "{count} photos",
+    "chat_web_results.photos_one": "1 photo",
+    "chat_web_results.queries_label": "Searches",
+    "chat_web_results.quick_answer": "Quick answer",
+    "chat_web_results.shown": "{shown} of {total} sources",
+    "chat_web_results.show_all": "Show all {count}",
+    "chat_web_results.show_fewer": "Show fewer",
+    "chat_web_results.sites_label": "Sites",
+    "chat_web_results.sort_label": "Sort",
+    "chat_web_results.sort_newest": "Newest first",
+    "chat_web_results.sort_oldest": "Oldest first",
+    "chat_web_results.sort_relevance": "Relevance",
+    "chat_web_results.sort_site": "Site A–Z",
+    "chat_web_results.source": "Source",
+    "chat_web_results.sources_many": "{count} sources",
+    "chat_web_results.sources_one": "1 source",
+    "chat_web_results.tab_photos": "Photos",
+    "chat_web_results.tab_sources": "Sources",
+    "chat_web_results.tabs_label": "Web results",
+    "chat_web_results.title": "Web results",
+    "chat_web_results.with_photo": "With photo",
+};

@@ -34,6 +34,7 @@ import { SequentialThinking } from './ThinkingSteps';
 import MapEmbedRenderer from '../../renderers/MapEmbedRenderer';
 import MemoryUsedDisclosure, { memoryUsedOf } from '../memory/MemoryUsedDisclosure';
 import RememberedChip from '../memory/RememberedChip';
+import WebResultsCard from '../webResults/WebResultsCard';
 
 type Translate = TranslateFn;
 
@@ -48,6 +49,8 @@ export interface PreambleProps {
     reasoningVisible: boolean;
     onToolDecision: ToolDecisionHandler | null;
     toolDecisions: Record<string, string>;
+    /** Where sources may be shown (not on a public embed): the web results card hangs on it too. */
+    showSources: boolean;
     t: Translate;
 }
 
@@ -94,6 +97,10 @@ export function AssistantPreamble(p: PreambleProps) {
                 Live rows spin, finished rows tick, and the card stays after the
                 turn: the tools are the story of the answer. */}
             <ChatActivity msg={msg} sessionSkills={sessionSkills} t={t} />
+
+            {/* What the web searches of this turn found: their sources and kept photos, drawn by the chat (not the
+                model), filterable on the spot. Above the answer, so it stays put while the text streams below. */}
+            <WebResultsCard searches={msg.webSearches} allowed={p.showSources} />
 
             {/* What the agent WANTED to do and has not done, with the decision
                 buttons. Above the answer: the model talks about it below, and

@@ -194,3 +194,25 @@ describe('BIJT — de chiprij is dezelfde poort onderworpen', () => {
         expect(container.querySelector('[data-testid="answer-chips"]')).toBeNull();
     });
 });
+
+describe('the web results card of an answer', () => {
+    const webSearches = [{
+        query: 'e-bike', mode: 'web', searchedAt: '2026-12-07T10:00:00.000Z',
+        sources: [{ url: 'https://a.nl/e-bike', title: 'Beste e-bikes', host: 'a.nl', snippet: 'De top tien' }],
+    }];
+    const answer = { id: 'a1', role: 'assistant', content: 'Hier zijn ze.', webSearches };
+
+    it('shows after a reload, in direct chat and in agent chat', () => {
+        for (const chatSource of ['direct', 'agent']) {
+            const { unmount } = render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(answer)} chatSource={chatSource} />);
+            expect(screen.getByRole('region', { name: 'Web results' })).toBeInTheDocument();
+            expect(screen.getByRole('link', { name: 'Beste e-bikes' })).toHaveAttribute('href', 'https://a.nl/e-bike');
+            unmount();
+        }
+    });
+
+    it('stays away where sources may not be shown (a public embed)', () => {
+        render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(answer)} showSources={false} />);
+        expect(screen.queryByRole('region', { name: 'Web results' })).toBeNull();
+    });
+});
