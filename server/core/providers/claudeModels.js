@@ -393,7 +393,7 @@ function _guessProfile(id) {
         cat: (fableLike || family === 'opus') ? 'Reasoning' : 'Generalist',
         family, generation,
         context: (fableLike || gen5 || generation >= 4.6) && !haiku ? 1_000_000 : 200_000,
-        maxOutput: haiku ? 64_000 : 128_000,
+        maxOutput: _guessMaxOutput(family, generation),
         thinking, ...(haiku && gen5 ? { thinkingOnByDefault: true, disableThinkingMaxEffort: 'high' } : {}),
         efforts: (haiku || legacy3x) ? null : (modern || fableLike ? EFFORT_FULL : EFFORT_NO_XHIGH),
         defaultEffort: (haiku || legacy3x) ? null : 'medium',
@@ -415,6 +415,21 @@ function _guessProfile(id) {
         cacheMinTokens: gen5 || fableLike ? 512 : (generation >= 4.8 ? 1024 : 4096),
         // No price: a guessed tariff on a real invoice is worse than no tariff.
     };
+}
+
+/**
+ * Output ceiling for a Claude id the catalog does not list (Anthropic's models
+ * overview): 128K from 4.6 on and on every 5.x model, Haiku included; 64K for
+ * Haiku 4.x, Sonnet 4.x and Opus 4.5; 32K for Opus 4.0/4.1; 8192 for 3.x.
+ * Too high is a 400, too low only wastes room, so the guess errs low.
+ * @param {string} family
+ * @param {number} generation
+ */
+function _guessMaxOutput(family, generation) {
+    if (generation >= 4.6) return 128_000;
+    if (generation < 4) return 8192;
+    if (family === 'opus' && generation < 4.5) return 32_000;
+    return 64_000;
 }
 
 /**
