@@ -22,7 +22,7 @@ const dayKey = (days: unknown) => (Array.isArray(days) ? days.map(String).sort()
  * Does the agent already run this schedule? A refine replays the first request
  * ("every Monday 9:00 …"), so a plan can carry the same schedule on every round.
  */
-export function hasMatchingSchedule(existing: Schedule[], planned: PlannedSchedule): boolean {
+function hasMatchingSchedule(existing: Schedule[], planned: PlannedSchedule): boolean {
     return existing.some(s => s.triggerKind !== 'app_event' && (
         (s.repeatInterval === planned.repeatInterval
             && (s.timeOfDay ?? null) === (planned.timeOfDay ?? null)
