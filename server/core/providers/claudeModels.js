@@ -43,7 +43,7 @@
  * accounting and from route handlers, so it must not pull in anything that
  * could cycle.
  *
- * Catalog verified 2026-09-15 against the Anthropic model and pricing docs.
+ * Catalog verified 2026-12-07 against the Anthropic model and pricing docs.
  * Prices are USD per 1M tokens.
  */
 
@@ -98,15 +98,103 @@ const FAMILY_RANK = Object.freeze({ fable: 3, mythos: 3, opus: 2, sonnet: 1, hai
  *   midConvSystem     — accepts `{role:'system'}` entries inside `messages[]`,
  *                       the cache-preserving way to inject an operator
  *                       instruction mid-conversation. Notably NOT Sonnet 5.
+ *   thinkingOff       — how thinking is switched off: 'omit' (leave `thinking`
+ *                       out), 'disabled' (`{type:'disabled'}`, the API thinks
+ *                       when it is omitted), 'between_tools' (Sonnet 5.5:
+ *                       `disabled` is a 400) or 'never' (cannot be switched
+ *                       off; Opus 5.5, Fable, Mythos). Derived from `thinking`
+ *                       / `thinkingOnByDefault` unless an entry sets it.
+ *   preservedThinking — replayed thinking blocks are bound to the conversation
+ *                       that produced them: an edited system prompt, tool list
+ *                       or earlier message invalidates them (Fable/Mythos 5.1+,
+ *                       Opus / Sonnet / Haiku 5.5).
  *   cacheMinTokens    — minimum cacheable prefix. Below this a cache_control
  *                       breakpoint is silently ignored. NOT monotonic across
  *                       generations: 512 on the newest, 4096 on Opus 4.6.
  *   price.cachedInput — explicit per-model cached-read rate. Stored rather than
  *                       derived, because the discount is NOT uniform: it is
- *                       0.1x input across most of the family but 0.025x on
- *                       Fable 5.1 / Mythos 5.1.
+ *                       0.1x input across most of the family, 0.05x on
+ *                       Opus 5.5 / Sonnet 5.5 and 0.025x on Fable / Mythos
+ *                       5.1 and 5.2.
+ *   price.longCtx     — rates for a request whose prompt is above `threshold`
+ *                       input tokens (the whole request, Haiku 5.5).
  */
 const CLAUDE_MODELS = {
+    // ── Fable / Mythos 5.2 ───────────────────────────────────────────────────
+    // Same surface as 5.1 at a lower price. The history-editing check on
+    // replayed thinking is enforced on every account here.
+    'claude-fable-5-2': {
+        name: 'Claude Fable 5.2', cat: 'Reasoning', family: 'fable', generation: 5.2,
+        desc: "Anthropic's most capable model — long-horizon agentic work",
+        context: 1_000_000, maxOutput: 128_000,
+        thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
+        vision: true, tools: true,
+        forcedToolChoice: false, midConvSystem: true, contextEditing: true,
+        refusalStop: true, cacheMinTokens: 512, preservedThinking: true,
+        price: { input: 8.0, cachedInput: 0.20, output: 40.0 },
+    },
+    'claude-mythos-5-2': {
+        name: 'Claude Mythos 5.2', cat: 'Reasoning', family: 'mythos', generation: 5.2,
+        desc: 'Limited-availability counterpart to Fable 5.2',
+        context: 1_000_000, maxOutput: 128_000,
+        thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
+        vision: true, tools: true,
+        forcedToolChoice: false, midConvSystem: true, contextEditing: true,
+        refusalStop: true, cacheMinTokens: 512, preservedThinking: true,
+        price: { input: 8.0, cachedInput: 0.20, output: 40.0 },
+    },
+
+    // ── Opus 5.5 ─────────────────────────────────────────────────────────────
+    // Thinking cannot be turned off (`disabled` is a 400 at every effort), so
+    // it is an always-thinking model like Fable. Effort defaults to `medium`.
+    // Forced tool choice is a 400. Cache reads are 0.05x.
+    'claude-opus-5-5': {
+        name: 'Claude Opus 5.5', cat: 'Reasoning', family: 'opus', generation: 5.5,
+        desc: 'Current Opus — agentic coding and knowledge work, 1M context',
+        context: 1_000_000, maxOutput: 128_000,
+        thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'medium',
+        vision: true, tools: true,
+        forcedToolChoice: false, midConvSystem: true, contextEditing: true,
+        refusalStop: true, cacheMinTokens: 512, preservedThinking: true,
+        price: { input: 4.0, cachedInput: 0.20, output: 20.0 },
+    },
+
+    // ── Sonnet 5.5 ───────────────────────────────────────────────────────────
+    // Thinking is on when `thinking` is omitted; `disabled` is a 400, the
+    // off-switch is `{type:'between_tools'}` (effort `high` or below, no other
+    // field). Forced tool choice is a 400. Cache reads are 0.05x.
+    'claude-sonnet-5-5': {
+        name: 'Claude Sonnet 5.5', cat: 'Generalist', family: 'sonnet', generation: 5.5,
+        desc: 'Current Sonnet — speed and capability for everyday work, 1M context',
+        context: 1_000_000, maxOutput: 128_000,
+        thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'high',
+        thinkingOff: 'between_tools',
+        vision: true, tools: true,
+        forcedToolChoice: false, midConvSystem: true, contextEditing: true,
+        refusalStop: true, cacheMinTokens: 512, preservedThinking: true,
+        price: { input: 2.0, cachedInput: 0.10, output: 10.0 },
+    },
+
+    // ── Haiku 5.5 ────────────────────────────────────────────────────────────
+    // Priced by prompt length: above 100K input tokens the whole request is
+    // billed at the higher rates. The product drives no thinking on Haiku, and
+    // the API thinks adaptively when `thinking` is omitted, so the adapter
+    // always sends the explicit off-switch (accepted at effort `high` or below).
+    'claude-haiku-5-5': {
+        name: 'Claude Haiku 5.5', cat: 'Generalist', family: 'haiku', generation: 5.5,
+        desc: 'Current Haiku — fast, low-cost, 1M context',
+        context: 1_000_000, maxOutput: 128_000,
+        thinking: THINKING_NONE, efforts: null, defaultEffort: null,
+        thinkingOnByDefault: true, disableThinkingMaxEffort: 'high',
+        vision: true, tools: true,
+        forcedToolChoice: true, midConvSystem: true, contextEditing: true,
+        refusalStop: true, cacheMinTokens: 512, preservedThinking: true,
+        price: {
+            input: 0.10, cachedInput: 0.01, output: 0.50,
+            longCtx: { threshold: 100_000, input: 0.50, cachedInput: 0.05, output: 2.50 },
+        },
+    },
+
     // ── Fable / Mythos 5.1 ───────────────────────────────────────────────────
     // Thinking is always on; explicit `{type:'disabled'}` or a budget is a 400.
     // Forced tool choice was REMOVED here — the adapter must fall back to
@@ -118,7 +206,7 @@ const CLAUDE_MODELS = {
         thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
         vision: true, tools: true,
         forcedToolChoice: false, midConvSystem: true, contextEditing: true,
-        refusalStop: true, cacheMinTokens: 512,
+        refusalStop: true, cacheMinTokens: 512, preservedThinking: true,
         price: { input: 10.0, cachedInput: 0.25, output: 50.0 },
         released: '2026-08-31',
     },
@@ -129,7 +217,7 @@ const CLAUDE_MODELS = {
         thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
         vision: true, tools: true,
         forcedToolChoice: false, midConvSystem: true, contextEditing: true,
-        refusalStop: true, cacheMinTokens: 512,
+        refusalStop: true, cacheMinTokens: 512, preservedThinking: true,
         price: { input: 10.0, cachedInput: 0.25, output: 50.0 },
     },
 
@@ -255,11 +343,11 @@ const CLAUDE_MODELS = {
 
 /** Aliases Anthropic publishes alongside the concrete ids. */
 const MODEL_ALIASES = Object.freeze({
-    'claude-fable': 'claude-fable-5-1',
-    'claude-mythos': 'claude-mythos-5-1',
-    'claude-opus': 'claude-opus-5',
-    'claude-sonnet': 'claude-sonnet-5',
-    'claude-haiku': 'claude-haiku-4-5',
+    'claude-fable': 'claude-fable-5-2',
+    'claude-mythos': 'claude-mythos-5-2',
+    'claude-opus': 'claude-opus-5-5',
+    'claude-sonnet': 'claude-sonnet-5-5',
+    'claude-haiku': 'claude-haiku-5-5',
 });
 
 /**
@@ -393,8 +481,8 @@ function _guessProfile(id) {
         name: id,
         cat: (fableLike || family === 'opus') ? 'Reasoning' : 'Generalist',
         family, generation,
-        context: (fableLike || gen5 || generation >= 4.6) && !haiku ? 1_000_000 : 200_000,
-        maxOutput: haiku ? 64_000 : 128_000,
+        context: (fableLike || gen5 || generation >= 4.6) && !(haiku && generation < 5.5) ? 1_000_000 : 200_000,
+        maxOutput: haiku && generation < 5.5 ? 64_000 : 128_000,
         thinking, ...(haiku && gen5 ? { thinkingOnByDefault: true, disableThinkingMaxEffort: 'high' } : {}),
         efforts: (haiku || legacy3x) ? null : (modern || fableLike ? EFFORT_FULL : EFFORT_NO_XHIGH),
         defaultEffort: (haiku || legacy3x) ? null : 'medium',
@@ -406,7 +494,8 @@ function _guessProfile(id) {
         // generations are assumed to keep it removed: a wrongly-unforced call still answers through the adapter's
         // `auto` fallback, a wrongly-forced one is a hard 400.
         forcedToolChoice: !((fableLike && generation >= 5.1) || (!haiku && generation >= 5.5)),
-        midConvSystem: fableLike || (family === 'opus' && generation >= 4.8),
+        midConvSystem: fableLike || (family === 'opus' && generation >= 4.8) || generation >= 5.5,
+        preservedThinking: (fableLike && generation >= 5.1) || generation >= 5.5,
         contextEditing: generation >= 4,
         refusalStop: fableLike || gen5,
         cacheMinTokens: gen5 || fableLike ? 512 : (generation >= 4.8 ? 1024 : 4096),
@@ -429,6 +518,9 @@ function describeClaudeModel(modelId) {
     const base = entry || _guessProfile(id);
 
     const thinking = base.thinking || THINKING_NONE;
+    let thinkingOff = base.thinkingOff || 'omit';
+    if (!base.thinkingOff && thinking === THINKING_ALWAYS) thinkingOff = 'never';
+    else if (!base.thinkingOff && base.thinkingOnByDefault) thinkingOff = 'disabled';
     return {
         id,
         known: !!entry,
@@ -448,6 +540,8 @@ function describeClaudeModel(modelId) {
         adaptiveOnly: thinking === THINKING_ADAPTIVE || thinking === THINKING_ALWAYS,
         thinkingOnByDefault: !!base.thinkingOnByDefault,
         disableThinkingMaxEffort: base.disableThinkingMaxEffort || null,
+        thinkingOff,
+        preservedThinking: !!base.preservedThinking,
         efforts: base.efforts || null,
         defaultEffort: base.defaultEffort || null,
         vision: !!base.vision,
@@ -520,14 +614,17 @@ function getClaudeListPrice(modelId) {
  * upper-bound rates.
  */
 function listPricedModels() {
-    /** @type {Record<string, { input: number; output: number; cacheRead: number; }>} */
+    /** @type {Record<string, { input: number; output: number; cacheRead: number; longCtx?: { threshold: number; input: number; output: number; cacheRead: number } }>} */
     const out = {};
     for (const [id, entry] of Object.entries(CLAUDE_MODELS)) {
         if (!entry.price) continue;
+        const { longCtx } = /** @type {ModelEntry['price'] & {}} */ (entry.price);
         out[id] = {
             input: entry.price.input,
             output: entry.price.output,
             cacheRead: entry.price.cachedInput,
+            // pricingService's long-context shape (what it reads from the community data).
+            ...(longCtx ? { longCtx: { threshold: longCtx.threshold, input: longCtx.input, output: longCtx.output, cacheRead: longCtx.cachedInput } } : {}),
         };
     }
     return out;
@@ -613,10 +710,12 @@ module.exports = {
  *   context: number, maxOutput: number, thinking: string,
  *   efforts: readonly string[] | null, defaultEffort: string | null,
  *   thinkingOnByDefault?: boolean, disableThinkingMaxEffort?: string,
+ *   thinkingOff?: 'omit' | 'disabled' | 'between_tools' | 'never', preservedThinking?: boolean,
  *   vision: boolean, tools: boolean,
  *   forcedToolChoice: boolean, midConvSystem: boolean, contextEditing: boolean,
  *   refusalStop?: boolean, cacheMinTokens: number,
- *   price?: { input: number, cachedInput: number, output: number },
+ *   price?: { input: number, cachedInput: number, output: number,
+ *     longCtx?: { threshold: number, input: number, cachedInput: number, output: number } },
  *   released?: string, deprecated?: Record<string, string> | null,
  * }} ModelEntry
  */

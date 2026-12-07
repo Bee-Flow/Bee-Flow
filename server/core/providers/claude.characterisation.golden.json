@@ -313,7 +313,7 @@
             "type": "adaptive",
             "display": "summarized"
           },
-          "effort": "medium"
+          "effort": "high"
         },
         "thinkingNone": null,
         "thinkingBudget": {
@@ -321,7 +321,7 @@
             "type": "adaptive",
             "display": "summarized"
           },
-          "effort": "medium"
+          "effort": "high"
         }
       },
       "claude-haiku-4-5": {
@@ -1370,7 +1370,7 @@
           "display": "summarized"
         },
         "output_config": {
-          "effort": "medium"
+          "effort": "high"
         }
       },
       "requestOptions": {
@@ -1465,7 +1465,7 @@
           "display": "summarized"
         },
         "output_config": {
-          "effort": "medium"
+          "effort": "high"
         }
       },
       "requestOptions": {
@@ -2247,7 +2247,7 @@
           "display": "summarized"
         },
         "output_config": {
-          "effort": "medium"
+          "effort": "high"
         }
       },
       "requestOptions": {
@@ -2298,7 +2298,7 @@
           "display": "summarized"
         },
         "output_config": {
-          "effort": "medium"
+          "effort": "high"
         }
       },
       "requestOptions": {
