@@ -9,7 +9,7 @@
 import type { FrameAdapter } from '../chatFrameReducer';
 import { dlpAttachmentPreview, dlpPreview, imageAdded, toolEnded, toolStarted } from '../handlers';
 import type { AnswerParts, DlpDecision, TurnImage } from '../types';
-import { audioAdded, draftAdded, fileAdded, kbSourcesMerged, mapEmbedded, toolConfirmed, videoAdded } from './media';
+import { audioAdded, draftAdded, fileAdded, kbSourcesMerged, mapEmbedded, toolConfirmed, videoAdded, webResultsAdded } from './media';
 import {
     dlpResolvedWithInfo,
     historyLocked,
@@ -40,6 +40,7 @@ export const ANSWER_FRAMES: FrameAdapter<AnswerTurn> = {
     tool_confirm: toolConfirmed,
 
     kb_sources: kbSourcesMerged,
+    web_results: webResultsAdded,
     image: imageAdded,
     audio: audioAdded,
     video: videoAdded,

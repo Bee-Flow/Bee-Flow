@@ -25,6 +25,7 @@ import {
     type UserPrivacy,
 } from '@/shared/stream';
 
+import { readWebSearches } from '../mirror/webResultsModel';
 import type { ChatImage, ChatMessage, KbSource, ToolActivity } from '../model/types';
 
 const readAttachmentFields = shapeOf({
@@ -206,6 +207,11 @@ const readMessageFields = shapeOf({
     thinkingParts,
     tools,
     sources,
+    // The results card of each web search, read as the web reads it (only own stored pictures survive).
+    webSearches: (raw: unknown) => {
+        const list = readWebSearches(raw);
+        return list.length ? list : undefined;
+    },
     images,
     audio: media('audio/mpeg'),
     video: media('video/mp4'),

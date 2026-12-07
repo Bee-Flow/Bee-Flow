@@ -288,6 +288,12 @@ export interface UserPrivacy {
 }
 
 /**
+ * One web search's results card as the stream delivers it (`web_results`): kept as sent here, read strictly where it
+ * is drawn (features/chat/mirror/webResultsModel.ts, the web's reader).
+ */
+export type WebSearchFrame = Record<string, unknown>;
+
+/**
  * Everything an assistant turn can carry besides its text, shared by direct
  * chat and agents so the transcript draws one anatomy from either.
  */
@@ -301,6 +307,8 @@ export interface AnswerParts {
     phaseTrail: PhaseTrailEntry[];
     tools: ToolActivity[];
     sources: KbSource[];
+    /** The results card of each web search of the turn, in order. */
+    webSearches: WebSearchFrame[];
     images: TurnImage[];
     audio: AudioFile[];
     video: VideoFile[];
@@ -333,6 +341,7 @@ export function emptyAnswerParts(): AnswerParts {
         phaseTrail: [],
         tools: [],
         sources: [],
+        webSearches: [],
         images: [],
         audio: [],
         video: [],

@@ -22,6 +22,14 @@ export const kbSourcesMerged: FrameHandler<Pick<AnswerParts, 'sources'>> = (turn
     turn.sources = mergeKbSources(turn.sources, incoming);
 };
 
+/** A web search finished: its card of sources and kept photos, when it has any (the web's handlers/webResults.ts). */
+export const webResultsAdded: FrameHandler<Pick<AnswerParts, 'webSearches'>> = (turn, d) => {
+    const search = recordOf(d.search);
+    const photos = search?.photos;
+    if (!search || !Array.isArray(search.sources) || !(search.sources.length > 0 || (Array.isArray(photos) && photos.length > 0))) return false;
+    turn.webSearches = [...turn.webSearches, search];
+};
+
 /** Speech, music or a sound a tool generated. Its album art is the turn's first image. */
 export const audioAdded: FrameHandler<Pick<AnswerParts, 'audio'>> = (turn, d) => {
     const url = str(d.url);
