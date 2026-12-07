@@ -12,6 +12,24 @@ import { logger } from '@/utils/logger';
 import { ApiError } from '@/api/mutate';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
 import { splitPlannedSkills } from '../plannedSkills';
+import type { Schedule } from './useAgentSchedules';
+
+interface PlannedSchedule { title?: string; repeatInterval?: string; daysOfWeek?: string[] | null; timeOfDay?: string | null }
+
+const dayKey = (days: unknown) => (Array.isArray(days) ? days.map(String).sort().join(',') : '');
+
+/**
+ * Does the agent already run this schedule? A refine replays the first request
+ * ("every Monday 9:00 …"), so a plan can carry the same schedule on every round.
+ */
+export function hasMatchingSchedule(existing: Schedule[], planned: PlannedSchedule): boolean {
+    return existing.some(s => s.triggerKind !== 'app_event' && (
+        (s.repeatInterval === planned.repeatInterval
+            && (s.timeOfDay ?? null) === (planned.timeOfDay ?? null)
+            && dayKey(s.daysOfWeek) === dayKey(planned.daysOfWeek))
+        || (!!planned.title && typeof s.title === 'string' && s.title.trim().toLowerCase() === planned.title.trim().toLowerCase())
+    ));
+}
 
 export interface RefineDeps {
     chat: ChatMessage[];
@@ -51,6 +69,8 @@ export interface RefineDeps {
     schedulesAllowed: boolean;
     agent?: { id?: string | null } | null;
     refreshAgentSchedules: () => unknown;
+    /** The Cowork items that already run as this agent. */
+    agentSchedules?: Schedule[];
     currentPersona?: ConceptPersona;
     noStoredPersona?: boolean;
 }
@@ -59,7 +79,7 @@ export interface RefineDeps {
 // is called once per render (right after the derived values it needs are
 // computed), and the returned handler closes over the deps object properties
 // exactly as it closed over the parent scope before. No hooks in this module.
-export function createHandleRefine({ chat, setChat, chatInput, setChatInput, chatBusy, setChatBusy, setRefining, setInstructionsEditing, dirtyRef, flush, attachedSkillIds, setAttachedSkillIds, skillNamesById, name, setName, description, setDescription, avatar, setAvatar, setInstructions, setModel, setSelectedTier, setEnabledIntegrations, setKnowledgeBaseIds, stateRef, plan, chatTier, tier, locale, t, allSkills, availableIntegrations, tiers, queueSave, schedulesAllowed, agent, refreshAgentSchedules, currentPersona, noStoredPersona = false }: RefineDeps) {
+export function createHandleRefine({ chat, setChat, chatInput, setChatInput, chatBusy, setChatBusy, setRefining, setInstructionsEditing, dirtyRef, flush, attachedSkillIds, setAttachedSkillIds, skillNamesById, name, setName, description, setDescription, avatar, setAvatar, setInstructions, setModel, setSelectedTier, setEnabledIntegrations, setKnowledgeBaseIds, stateRef, plan, chatTier, tier, locale, t, allSkills, availableIntegrations, tiers, queueSave, schedulesAllowed, agent, refreshAgentSchedules, agentSchedules = [], currentPersona, noStoredPersona = false }: RefineDeps) {
     const handleRefine = async (overrideText: unknown = null) => {
         // Callers pass either a string (programmatic refine from the wizard
         // hand-off) or nothing (button/Enter). React event objects and similar
@@ -241,7 +261,7 @@ export function createHandleRefine({ chat, setChat, chatInput, setChatInput, cha
             // Schedule action: when the LLM detected a clear scheduling intent
             // and the user has the agent_routines beta, create the schedule
             // for this agent and surface a confirmation in the chat.
-            if (updated.schedule && schedulesAllowed && agent?.id) {
+            if (updated.schedule && schedulesAllowed && agent?.id && !hasMatchingSchedule(agentSchedules, updated.schedule)) {
                 try {
                     const r = updated.schedule;
                     const tz = r.timezone || (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');

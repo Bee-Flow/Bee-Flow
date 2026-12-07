@@ -23,7 +23,7 @@ const NEXTCLOUD_SUB_PREFIXES = ['nextcloud_calendar_', 'nextcloud_contacts_', 'n
 
 /** @type {ReadonlyArray<FamilyLine>} */
 const FAMILY_LINES = [
-    { prefix: 'gmail_', line: 'Gmail (search, read, compose, send, and reply to emails — the user approves before anything is sent)' },
+    { prefix: 'gmail_', line: 'Gmail (search, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly, use gmail_create_draft for a draft)' },
     { prefix: 'calendar_', line: 'Google Calendar (list, search, create, update, delete events)' },
     { prefix: 'drive_', line: 'Google Drive (search, list, manage files and folders)' },
     { prefix: 'docs_', line: 'Google Docs (create, read, append, replace text in documents)' },
@@ -82,7 +82,7 @@ const FAMILY_LINES = [
         // Without outlook_compose the mailbox is read-only.
         prefix: 'outlook_',
         line: (tools) => (tools.some(t => t.function.name === 'outlook_compose')
-            ? 'Outlook Mail (search, list recent, read, compose, send, and reply to emails — the user approves before anything is sent)'
+            ? 'Outlook Mail (search, list recent, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly)'
             : 'Outlook Mail (search, list recent, and read emails only — read-only access, no sending capability)'),
     },
     { prefix: 'ms_calendar_', line: 'Microsoft Calendar (list, search, create, update, delete events — create/update/delete require user approval)' },

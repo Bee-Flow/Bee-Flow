@@ -25,6 +25,7 @@ const {
     renderedPromptFor,
     applyPersonaToConfig,
 } = require('./personaPrompt');
+const { handoffLabelOf } = require('./handoffLine.mts');
 
 const FIELDS = {
     who: 'You are the support agent for Acme.',
@@ -151,6 +152,20 @@ test('a hand-off without a VERIFIED automation renders the honest line, never a 
 
     const verified = renderSystemPrompt(persona, { handoffLabel: 'automation_auto_1' });
     assert.match(verified, /hand it over with the "automation_auto_1" action/);
+});
+
+test('the hand-off line never promises more than the action does, and its label can be read back', () => {
+    const persona = { ...FIELDS, unknown: { mode: 'handoff', automationId: 'auto-1' } };
+    const verified = renderSystemPrompt(persona, { handoffLabel: 'automation_auto_1' });
+    // Some runs withhold the action (a public embed visitor, an unattended run),
+    // while the stored prompt stays the same.
+    assert.match(verified, /tell the user only after that action has run/);
+    assert.match(verified, /not among your tools in this conversation, say plainly that you cannot answer this/);
+    assert.strictEqual(handoffLabelOf(verified), 'automation_auto_1');
+    assert.strictEqual(handoffLabelOf(renderSystemPrompt(persona)), null);
+    assert.strictEqual(handoffLabelOf('When you cannot answer a question yourself, hand it over with the "automation_x" action instead of guessing. Tell the user you are handing it over.'),
+        'automation_x', 'a prompt stored before this wording reads back too');
+    assert.strictEqual(handoffLabelOf(null), null);
 });
 
 test('an empty persona renders to nothing — and renderedPromptFor says "not my decision"', () => {

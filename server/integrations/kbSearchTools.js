@@ -44,15 +44,15 @@ SEARCH STRATEGY — ONE FOCUSED QUERY BY DEFAULT:
 3. Do NOT run more than 2 searches per user turn. Additional searches waste tokens and delay the user.
 
 QUERY FORMAT:
-- 2–5 keywords. Not full sentences. Not email fragments.
+- 1–4 keywords (a single category label is fine). Not full sentences. Not email fragments.
 - Strip names, dates, and specific identifiers — search the underlying topic.
-- BAD: "Hilverzorg AI update werkt niet meer" → GOOD: "update werkt niet applicatie"
+- BAD: "Klant meldt: de update werkt niet meer" → GOOD: "update werkt niet applicatie"
 - BAD: "Hoi, kun je me helpen met inloggen" → GOOD: "inloggen probleem account"
 - KB docs are often titled by category (e.g. "Facturatie", "Account", "E-mail", "Netwerk", "Hardware", "Applicatie", "Toegang"). Putting a likely category word IN the single query helps — you don't need a separate category-only search.
 
 EMAIL ARCHIVE KBs:
 - If the KB is an email archive (docs titled "{Sender} — {Subject}"), you can query by sender name/email, subject keywords, or date fragments — the From/To/Date/Subject metadata header is indexed alongside the body.
-- Example queries: "Joost fix bevestigd", "invoice mistral maart", "openwebui bug".`,
+- Example queries: "j.jansen@example.com fix bevestigd", "invoice leverancier maart", "inlog bug".`,
             parameters: {
                 type: 'object',
                 properties: {
