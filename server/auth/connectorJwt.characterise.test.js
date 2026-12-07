@@ -842,6 +842,18 @@ test('success: defaults for a sparse user row (role user, empty orgRole, provide
     assert.equal(req.session.isAdmin, false);
 });
 
+test('a connector session says it came through the connector, whichever provider made the account', async () => {
+    const { isMicrosoftLoginSession } = require('./microsoftIdentity');
+    for (const provider of ['microsoft', 'google', 'nextcloud']) {
+        const id = `u${++uid}`;
+        userStore.getUserByNcUid = async () => ({ id, email: 'ann@acme.example', organizationId: ORG, provider, auto_provisioned: true });
+        const req = connectorReq(goodPayload());
+        assertNextOnce(await run(req));
+        assert.equal(req.session.user.provider, 'nextcloud_connector', provider);
+        assert.equal(isMicrosoftLoginSession(req.session), false, 'not a Microsoft sign-in, so not held to one');
+    }
+});
+
 test('encryption key: SSO key preferred; fallback derivation when SSO gives none; none at all -> no key; cached per user', async () => {
     const id = `u${++uid}`;
     let ssoCalls = 0;

@@ -354,6 +354,21 @@ async function microsoftCallback() {
     nextSession = { oauthProvider: 'microsoft', oauthState: 's', oauthNonce: 'nonce' };
     return realFetch(`${baseUrl}/auth/callback/microsoft?code=C&state=s`, { redirect: 'manual' });
 }
+
+test('an account a Google or Microsoft sign-in creates says which provider made it', async () => {
+    const original = userStoreStub.createUserWithSeatCheck;
+    const created = [];
+    userStoreStub.createUserWithSeatCheck = async (row) => { created.push(row); return { created: false, reason: 'not used in these tests' }; };
+    try {
+        resetState();
+        nextSession = { oauthProvider: 'google', oauthState: 's' };
+        await realFetch(`${baseUrl}/auth/callback/google?code=C&state=s`, { redirect: 'manual' });
+        resetState();
+        await microsoftCallback();
+    } finally { userStoreStub.createUserWithSeatCheck = original; }
+    assert.deepStrictEqual(created.map((row) => [row.provider, row.autoProvisioned]), [['google', true], ['microsoft', true]]);
+    assert.strictEqual(created[1].azureUserId, '22222222-2222-2222-2222-222222222222');
+});
 test('same email with a different Microsoft object or tenant creates only a validated linking request', async () => {
     for (const identity of [{ azureTenantId: '11111111-1111-1111-1111-111111111111', azureUserId: '33333333-3333-3333-3333-333333333333' },
         { azureTenantId: '44444444-4444-4444-4444-444444444444', azureUserId: '22222222-2222-2222-2222-222222222222' }]) {

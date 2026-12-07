@@ -136,3 +136,13 @@ test('a run the brake holds back removes nothing, keeps the counts in the status
     assert.equal(confirmed.heldBack, undefined);
     assert.deepEqual(f.removals.sort(), ['multi:azure-A', 'multi:azure-B']);
 });
+test('a directory member nobody knows yet gets an account that says the directory made it', async () => {
+    const brandNew = '88888888-8888-8888-8888-888888888888';
+    const f = fixture({ memberB: [{ id: oid }, { id: brandNew, mail: 'new@example.test', displayName: 'New' }] });
+    const result = await f.sync.syncAzureGroupsToOrg('B');
+    assert.equal(result.ok, true);
+    const made = f.users.find(u => u.azureUserId === brandNew);
+    assert.equal(made.id, `azure-${tid}-${brandNew}`);
+    assert.equal(made.provider, 'microsoft');
+    assert.equal(made.autoProvisioned, true);
+});

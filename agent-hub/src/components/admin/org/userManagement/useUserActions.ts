@@ -39,9 +39,13 @@ function formFromUser(user: AdminUser): UserFormData {
     };
 }
 
-/** A work account gets no password from an administrator: only the permission to use one. */
+/**
+ * A work account gets no password from an administrator: only the permission to use one. The server's rule
+ * (secondFactorDuty.mts isSsoAccount): an account the identity provider made, not a local one it was linked to.
+ */
 function workAccountFields(user: AdminUser): Pick<UserFormData, 'passwordSignInAllowed' | 'workAccount'> {
     if (!user.provider || user.provider === 'local') return {};
+    if ('auto_provisioned' in user && user.auto_provisioned !== true) return {};
     return { passwordSignInAllowed: !!user.passwordSignInAllowed, workAccount: { passwordSet: !!user.passwordSet } };
 }
 
