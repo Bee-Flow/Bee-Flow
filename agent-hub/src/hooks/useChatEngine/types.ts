@@ -342,7 +342,6 @@ export interface SseEventData {
     automatic?: boolean;
     autoRedactSeconds?: number;
     autoDeleteSeconds?: number;
-
     // ── attachment scanning ────────────────────────────────────────────
     filename?: string;
     kind?: string;
@@ -353,7 +352,6 @@ export interface SseEventData {
     refinedQuery?: string;
     truncated?: boolean;
     paused?: boolean;
-
     // ── session and model ──────────────────────────────────────────────
     conversationId?: string | null;
     /** `turn_busy`: the colleague whose turn holds a shared project thread (null outside the reader's organisation). */
