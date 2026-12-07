@@ -150,6 +150,9 @@ const LOOSE_MIGRATIONS = [
     // Renumbers conversation_messages rows that share a seq (in read order)
     // and builds the unique (conversation_id, seq) index CONCURRENTLY.
     'conversation-messages-seq-unique-2026-10',
+    // Removes the legacy unencrypted messages_json copy of agent and direct conversations: switches a conversation
+    // whose rows mirror its copy to its rows, empties the copy of migrated ones; the rest is left and counted.
+    'conversation-legacy-copy-cleanup-2026-12',
     // Strips from every organisation's default groups the ids that are not its
     // own group or a plain global group (no admin permission, role or orgRole).
     'org-default-groups-cleanup-2026-11',

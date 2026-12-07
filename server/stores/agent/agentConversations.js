@@ -539,6 +539,7 @@ module.exports = {
     getConversationById, createConversation,
     updateConversationTitle, pinConversation, setConversationLabels, updateThreadTitles, deleteConversationById,
     updateConversationMeta, getConversationMeta, _resolveAgentWriteContext, ConversationWriteDenied, // ./conversationTurns.js
+    _rowCrypto, // ./legacyBlobCleanup.mts opens the rows with the same rule
     // sharedConversations re-keys meta_json when crypto_scope flips and must
     // bind the SAME AAD this table uses — exported rather than copied.
     _metaAad,

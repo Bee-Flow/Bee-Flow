@@ -741,7 +741,7 @@ module.exports = {
     // Shared-thread plumbing, reused by agentConversations.js and asserted on
     // by the chat routes (they map the code onto an SSE error frame).
     ConversationWriteDenied,
-    _resolveWriteContext,
+    _resolveWriteContext, _rowCrypto, // ./legacyBlobCleanup.mts opens the rows with the same rule
     // sharedConversations re-keys meta_json when crypto_scope flips, and must
     // bind the SAME AAD this table uses. Exported rather than copied — a second
     // copy of the prefix would open the replay hole _directMetaAad exists to close.
