@@ -301,3 +301,72 @@ test('legacy Azure config: a 429 is waited out instead of falling to the CPU emb
     assert.strictEqual(source, 'azure');
     assert.strictEqual(calls.length, 2);
 });
+
+// ── A search is not an ingestion ─────────────────────────────────────────────
+// A web search waits for its embeddings: a 429 backoff of tens of seconds, or a
+// CPU embedder busy with a document, holds the user's turn. The search passes
+// options that fail fast instead, and ranks lexically without the vectors.
+
+/** Swap the CPU embedder for the duration of one test. */
+function withCpuEmbed(fake, fn) {
+    const p = require.resolve('./cpuEmbed');
+    const saved = require.cache[p];
+    stub(p, fake);
+    return Promise.resolve(fn()).finally(() => { if (saved) require.cache[p] = saved; else delete require.cache[p]; });
+}
+
+test('retries: false — a 429 fails at once, no backoff', async () => {
+    waits.length = 0;
+    scriptedFetch([{ status: 429 }, { status: 200 }]);
+    target = { providerType: 'openai', endpoint: 'https://api.example.com/v1', apiKey: 'k', modelId: 'm' };
+    await withCpuEmbed({ cpuEmbed: async () => [], cpuEmbedBusy: () => false }, async () => {
+        const res = await dispatchEmbedTexts(['a'], { retries: false });
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(waits.length, 0);
+        assert.match(String(res.providerError), /embed 429/);
+    });
+});
+
+test('timeoutMs: the caller\'s time-out per request instead of 30 s', async () => {
+    global.fetch = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+    target = { providerType: 'openai', endpoint: 'https://api.example.com/v1', apiKey: 'k', modelId: 'm' };
+    const started = Date.now();
+    // AbortSignal.timeout does not hold the event loop open; this timer does, until the answer.
+    const keepAlive = setTimeout(() => {}, 5000);
+    await withCpuEmbed({ cpuEmbed: async () => [], cpuEmbedBusy: () => false }, async () => {
+        const res = await dispatchEmbedTexts(['a'], { retries: false, timeoutMs: 50 });
+        assert.strictEqual(res.vectors.length, 0);
+    }).finally(() => clearTimeout(keepAlive));
+    assert.ok(Date.now() - started < 2000);
+});
+
+test('parallel: the batches of 16 go out together', async () => {
+    let inFlight = 0;
+    let most = 0;
+    global.fetch = async (url, init) => {
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        await new Promise((r) => setTimeout(r, 20));
+        inFlight -= 1;
+        const n = JSON.parse(init.body).input.length;
+        return new Response(JSON.stringify({ data: Array.from({ length: n }, (_, index) => ({ index, embedding: [index, 1] })) }), { status: 200 });
+    };
+    target = { providerType: 'openai', endpoint: 'https://api.example.com/v1', apiKey: 'k', modelId: 'm' };
+    const texts = Array.from({ length: 40 }, (_, i) => `t${i}`);
+    const { vectors } = await dispatchEmbedTexts(texts, { parallel: true });
+    assert.strictEqual(most, 3);
+    assert.deepStrictEqual(vectors.map((v) => v[0]), texts.map((_, i) => i % 16), 'order kept across batches');
+});
+
+test('cpu: "idle" — a busy CPU embedder is passed over, an idle one used', async () => {
+    let used = 0;
+    const cpu = (busy) => ({ cpuEmbed: async (texts) => { used += 1; return texts.map(() => [1, 0]); }, cpuEmbedBusy: () => busy });
+    await withCpuEmbed(cpu(true), async () => {
+        const res = await dispatchEmbedTexts(['a'], { cpu: 'idle' });
+        assert.deepStrictEqual([res.source, res.vectors.length, used], [null, 0, 0]);
+    });
+    await withCpuEmbed(cpu(false), async () => {
+        const res = await dispatchEmbedTexts(['a'], { cpu: 'idle' });
+        assert.deepStrictEqual([res.source, used], ['cpu', 1]);
+    });
+});

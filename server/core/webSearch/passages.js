@@ -14,6 +14,8 @@
  *   fuseRanks(rankings)                       reciprocal rank fusion of several orders
  *   rankPassages(query, passages, { score })  BM25, fused with a semantic score when the
  *                                             caller has one (embeddings, a cross-encoder)
+ *   passageCandidates(query, passages)        the same in two steps, for a caller that scores
+ *   rankFromScores(plan, semantic)            the candidates of several pages in one call
  *   excerpt(passages, ranked, budget)         the best passages within a character budget,
  *                                             in page order, gaps marked
  *
@@ -38,6 +40,7 @@ const STOP_WORDS = new Set(('de het een en of van in op te voor met aan door bij
 /**
  * @typedef {{ text: string, heading: string, index: number }} Passage
  * @typedef {(query: string, texts: string[]) => Promise<number[] | null>} SemanticScore
+ * @typedef {{ lexical: number[], byLexical: number[], anyHit: boolean, candidates: number[] }} PassagePlan
  */
 
 /**
@@ -161,6 +164,26 @@ function fuseRanks(rankings, k = RRF_K) {
 }
 
 /**
+ * The lexical side of ranking ONE page: BM25 per passage, and the candidates a
+ * semantic score is asked about. A caller that scores several pages at once
+ * (one embedding call for a whole search) takes the candidates of each, scores
+ * them together and hands each page its share to rankFromScores.
+ * @param {string} query
+ * @param {Passage[]} passages
+ * @param {{ limit?: number }} [opts]  candidates at most (SEMANTIC_CANDIDATES)
+ * @returns {PassagePlan}
+ */
+function passageCandidates(query, passages, { limit = SEMANTIC_CANDIDATES } = {}) {
+    const lexical = bm25(tokenize(query), passages.map((p) => tokenize(p.text)));
+    const byLexical = orderOf(lexical);
+    const anyHit = lexical.some((s) => s > 0);
+    // BM25 picks the candidates; without a single word in common (a synonym, another
+    // language) the first passages of the page are the candidates instead.
+    const candidates = anyHit ? byLexical.slice(0, limit).filter((i) => lexical[i] > 0) : byLexical.slice(0, limit);
+    return { lexical, byLexical, anyHit, candidates };
+}
+
+/**
  * The passages of ONE page, best first, each with its score (0 = no evidence).
  * @param {string} query
  * @param {Passage[]} passages
@@ -169,15 +192,21 @@ function fuseRanks(rankings, k = RRF_K) {
  */
 async function rankPassages(query, passages, { score = null } = {}) {
     if (!passages.length) return [];
-    const lexical = bm25(tokenize(query), passages.map((p) => tokenize(p.text)));
-    const byLexical = orderOf(lexical);
-    const anyHit = lexical.some((s) => s > 0);
-    // BM25 picks the candidates; without a single word in common (a synonym, another
-    // language) the first passages of the page are the candidates instead.
-    const candidates = anyHit ? byLexical.slice(0, SEMANTIC_CANDIDATES).filter((i) => lexical[i] > 0) : byLexical.slice(0, SEMANTIC_CANDIDATES);
+    const plan = passageCandidates(query, passages);
     const semantic = score
-        ? await score(query, candidates.map((i) => passages[i].text)).catch((e) => fallback('core/webSearch/passages:semantic', e, null))
+        ? await score(query, plan.candidates.map((i) => passages[i].text)).catch((e) => fallback('core/webSearch/passages:semantic', e, null))
         : null;
+    return rankFromScores(plan, semantic);
+}
+
+/**
+ * A page's passages, best first, from its plan and the semantic scores of its
+ * candidates (null or the wrong length: BM25 alone).
+ * @param {PassagePlan} plan
+ * @param {number[] | null} semantic
+ * @returns {{ index: number, score: number }[]}
+ */
+function rankFromScores({ lexical, byLexical, anyHit, candidates }, semantic) {
     if (!semantic || semantic.length !== candidates.length) {
         return byLexical.map((index) => ({ index, score: lexical[index] }));
     }
@@ -228,6 +257,8 @@ module.exports = {
     bm25,
     fuseRanks,
     rankPassages,
+    passageCandidates,
+    rankFromScores,
     excerpt,
     _internals: { orderOf, splitLongBlock, TARGET_CHARS, MAX_BLOCK_CHARS, SEMANTIC_CANDIDATES },
 };

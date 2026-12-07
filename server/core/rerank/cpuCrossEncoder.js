@@ -149,7 +149,31 @@ async function scorePairs(ranker, query, docs) {
  */
 async function rerankCpu(query, documents, topN = null, options = {}) {
     if (!query || !Array.isArray(documents) || documents.length === 0) return [];
+    _active += 1;
+    try {
+        return await rerankNow(query, documents, topN, options);
+    } finally {
+        _active -= 1;
+    }
+}
 
+/** rerankCpu calls under way, the model load included. */
+let _active = 0;
+
+/**
+ * Is the cross-encoder working for someone (a KB search, another web search,
+ * its own load)? A caller that waits on the answer and can rank without it
+ * skips it then instead of queueing behind that work.
+ */
+function cpuRerankBusy() {
+    return _active > 0;
+}
+
+/**
+ * @param {string} query @param {string[]} documents @param {number | null} topN @param {{ warmup?: boolean }} options
+ * @returns {Promise<Array<{index: number, relevance_score: number}>>}
+ */
+async function rerankNow(query, documents, topN, options) {
     const ranker = await getPipeline();
     if (!ranker) return [];
 
@@ -197,6 +221,7 @@ async function warmup() {
 
 module.exports = {
     rerankCpu,
+    cpuRerankBusy,
     scorePairs,
     warmup,
     CPU_RERANK_MODEL_ID,

@@ -14,6 +14,7 @@ const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const {
     webImageFormat, downloadImage, storeWebImage, createImageCollector, imageLine, canKeepImages,
+    webSearchImageBudgetMs, imageBudgetMs,
 } = require('./webImages.mts');
 
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -180,6 +181,26 @@ test('the collector: a slow picture is left out at the deadline; the fast one is
     const kept = await c.settle();
     assert.deepEqual([...kept.keys()], ['fast']);
     assert.ok(Date.now() - started < 2000, 'settles by the deadline');
+});
+
+test('the collector: settle(by) stops waiting before the deadline, for a search whose text is ready', async () => {
+    const fetchImpl = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))));
+    const started = Date.now();
+    const c = createImageCollector({ owner: { userId: 'u1' }, max: 6, deadline: Date.now() + 60_000, deps: { fetchImpl, storage: fakeStorage(), measure } });
+    c.add('slow', ['https://slow.test/a.png']);
+    const kept = await c.settle(Date.now() + 50);
+    assert.equal(kept.size, 0);
+    assert.ok(Date.now() - started < 1000, 'does not wait for the deadline');
+});
+
+test('WEB_SEARCH_IMAGE_BUDGET_MS: the pictures of a web search get their own short budget', () => {
+    assert.equal(webSearchImageBudgetMs(), 2500);
+    process.env.WEB_SEARCH_IMAGE_BUDGET_MS = '0';
+    try {
+        assert.equal(webSearchImageBudgetMs(), imageBudgetMs(), '0 = the page budget, as before');
+    } finally {
+        delete process.env.WEB_SEARCH_IMAGE_BUDGET_MS;
+    }
 });
 
 test('the real measure reads the size from the header', async () => {

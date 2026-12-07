@@ -80,6 +80,18 @@ async function getPipeline() {
 }
 
 let _inferenceChain = Promise.resolve();
+/** cpuEmbed calls under way, the model load included. */
+let _active = 0;
+
+/**
+ * Is the embedder working for someone (a KB ingestion, another search, its
+ * own load)? A caller that waits on the answer and can do without vectors
+ * skips it then instead of queueing behind that work.
+ */
+function cpuEmbedBusy() {
+    return _active > 0;
+}
+
 function runSerialized(fn) {
     const next = _inferenceChain.then(() => fn(), () => fn());
     _inferenceChain = next.catch((e) => fallback('core/embed/cpuEmbed:runSerialized', e));
@@ -111,6 +123,20 @@ function withTimeout(promise, ms, label) {
  */
 async function cpuEmbed(texts, options = {}) {
     if (!Array.isArray(texts) || texts.length === 0) return [];
+    _active += 1;
+    try {
+        return await embedTexts(texts, options);
+    } finally {
+        _active -= 1;
+    }
+}
+
+/**
+ * @param {string[]} texts
+ * @param {{ kind?: 'query'|'passage', warmup?: boolean }} options
+ * @returns {Promise<number[][]>}
+ */
+async function embedTexts(texts, options) {
     const extractor = await getPipeline();
     if (!extractor) return [];
 
@@ -157,6 +183,7 @@ async function warmup() {
 
 module.exports = {
     cpuEmbed,
+    cpuEmbedBusy,
     warmup,
     CPU_EMBED_MODEL_ID,
     CPU_EMBED_DIM,

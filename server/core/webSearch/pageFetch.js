@@ -8,7 +8,9 @@
  * JSON as they are, a PDF through pdfjs (core/documents/pdfExtractor). No
  * browser and no model, so it runs on any CPU-only install.
  *
- *   fetchPageText(url, { scope, userAgent, timeoutMs, fetchImpl, readPdfText })
+ *   fetchPageText(url, { scope, userAgent, timeoutMs, signal, byteCap, pdfByteCap, fetchImpl, readPdfText })
+ *     signal: the caller's own end (web search stops waiting at its deadline), on top of the time-out
+ *     byteCap / pdfByteCap: smaller caps for a web search (read_url keeps the defaults)
  *     → { ok: true, url, status, kind: 'html' | 'text' | 'pdf', capped, text,
  *         title, description, siteName, published, modified, lang, canonical, image }
  *     image: the page's og:image / twitter:image, absolute and https, else ''
@@ -35,7 +37,8 @@ const PDF_BYTE_CAP = 20 * 1024 * 1024;
  * @typedef {{ ok: false, reason: 'private' | 'timeout' | 'network' | 'http' | 'type' | 'too_large' | 'not_pdf' | 'read',
  *   status?: number, contentType?: string, detail?: string }} PageFailure
  * @typedef {(url: string, init: Record<string, unknown>) => Promise<Response>} PageFetch
- * @typedef {{ scope?: 'main' | 'full', userAgent?: string, timeoutMs?: number, fetchImpl?: PageFetch,
+ * @typedef {{ scope?: 'main' | 'full', userAgent?: string, timeoutMs?: number, signal?: AbortSignal,
+ *   byteCap?: number, pdfByteCap?: number, fetchImpl?: PageFetch,
  *   readPdfText?: (bytes: Buffer, url: string) => Promise<string> }} FetchOptions
  */
 
@@ -98,16 +101,33 @@ function nameFromUrl(url) {
 const NO_META = { title: '', description: '', siteName: '', published: '', modified: '', lang: '', canonical: '', image: '' };
 
 /**
+ * The parse, given up when the caller's signal ends first (pdfjs cannot be
+ * stopped, but nobody waits for it any more).
+ * @param {Promise<string>} parse @param {AbortSignal | undefined} signal
+ * @returns {Promise<string>}
+ */
+function parseUntil(parse, signal) {
+    if (!signal) return parse;
+    if (signal.aborted) return Promise.reject(signal.reason);
+    return new Promise((resolve, reject) => {
+        const stop = () => reject(signal.reason);
+        signal.addEventListener('abort', stop, { once: true });
+        parse.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+    });
+}
+
+/**
  * @param {Response} res @param {string} url @param {(bytes: Buffer, url: string) => Promise<string>} readPdfText
+ * @param {{ cap: number, signal?: AbortSignal }} limits
  * @returns {Promise<PageDocument | PageFailure>}
  */
-async function pdfDocument(res, url, readPdfText) {
+async function pdfDocument(res, url, readPdfText, { cap, signal }) {
     const declared = Number(res.headers.get('content-length') || 0);
-    if (declared > PDF_BYTE_CAP) return { ok: false, reason: 'too_large', detail: `${Math.round(declared / 1e6)} MB` };
-    const { bytes, capped } = await readCapped(res, PDF_BYTE_CAP + 1);
-    if (capped) return { ok: false, reason: 'too_large', detail: `more than ${Math.round(PDF_BYTE_CAP / 1e6)} MB` };
+    if (declared > cap) return { ok: false, reason: 'too_large', detail: `${Math.round(declared / 1e6)} MB` };
+    const { bytes, capped } = await readCapped(res, cap + 1);
+    if (capped) return { ok: false, reason: 'too_large', detail: `more than ${Math.round(cap / 1e6)} MB` };
     if (bytes.length < 5 || bytes.subarray(0, 5).toString('latin1') !== '%PDF-') return { ok: false, reason: 'not_pdf' };
-    const text = String(await readPdfText(bytes, url) || '').replace(/\n{3,}/g, '\n\n').trim();
+    const text = String(await parseUntil(readPdfText(bytes, url), signal) || '').replace(/\n{3,}/g, '\n\n').trim();
     return { ok: true, url, status: res.status, kind: 'pdf', capped: false, text, ...NO_META, title: nameFromUrl(url) };
 }
 
@@ -138,7 +158,7 @@ async function requestPage(url, opts, timeoutMs) {
                 'Accept-Language': 'nl,en;q=0.8,*;q=0.5',
             },
             redirect: 'follow',
-            signal: AbortSignal.timeout(timeoutMs),
+            signal: opts.signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), opts.signal]) : AbortSignal.timeout(timeoutMs),
         });
         return res.ok ? { res } : { ok: false, reason: 'http', status: res.status };
     } catch (e) {
@@ -153,9 +173,9 @@ async function requestPage(url, opts, timeoutMs) {
 async function documentOf(res, finalUrl, kind, contentType, opts) {
     if (kind === 'pdf') {
         const readPdfText = opts.readPdfText || ((bytes, u) => require('../documents/pdfExtractor').extractTextFromPDF(bytes, u));
-        return pdfDocument(res, finalUrl, readPdfText);
+        return pdfDocument(res, finalUrl, readPdfText, { cap: opts.pdfByteCap || PDF_BYTE_CAP, signal: opts.signal });
     }
-    const { bytes, capped } = await readCapped(res, PAGE_BYTE_CAP);
+    const { bytes, capped } = await readCapped(res, opts.byteCap || PAGE_BYTE_CAP);
     const body = decodeHtml(bytes, contentType);
     if (kind === 'text') return { ok: true, url: finalUrl, status: res.status, kind, capped, text: body.trim(), ...NO_META };
     return { ok: true, url: finalUrl, status: res.status, kind, capped, ...pageText(body, { scope: opts.scope || 'main', baseUrl: finalUrl }) };

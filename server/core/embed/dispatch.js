@@ -53,17 +53,23 @@ function retryAfterMs(res) {
     return Number.isFinite(at) ? Math.min(Math.max(at - Date.now(), 0), MAX_RETRY_AFTER_MS) : null;
 }
 
+/** One request's time-out, unless the caller sets its own. */
+const REQUEST_TIMEOUT_MS = 30000;
+
 /**
  * @param {string} url
  * @param {string} label
+ * @param {{ retries?: boolean, timeoutMs?: number }} [policy]  a search fails fast: no retries, a short time-out
  */
-async function postEmbedBatch(url, init, label) {
+async function postEmbedBatch(url, init, label, policy = {}) {
+    const retries = policy.retries === false ? 0 : RETRY_DELAYS_MS.length;
+    const timeoutMs = policy.timeoutMs && policy.timeoutMs > 0 ? policy.timeoutMs : REQUEST_TIMEOUT_MS;
     for (let attempt = 0; ; attempt++) {
-        const last = attempt >= RETRY_DELAYS_MS.length;
+        const last = attempt >= retries;
         /** @type {Response} */
         let res;
         try {
-            res = await fetch(url, { ...init, signal: AbortSignal.timeout(30000) });
+            res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
         } catch (err) {
             // Timeout or connection reset: temporary by nature.
             if (last) throw err;
@@ -90,9 +96,10 @@ async function postEmbedBatch(url, init, label) {
  * @param {string} endpoint — Azure OpenAI endpoint
  * @param {string} apiKey — Azure OpenAI API key
  * @param {string} model — deployment name (e.g. 'text-embedding-3-small')
+ * @param {{ retries?: boolean, timeoutMs?: number }} [policy]  see dispatchEmbedTexts
  * @returns {Promise<number[][]>} — array of embedding vectors
  */
-async function azureEmbed(texts, endpoint, apiKey, model) {
+async function azureEmbed(texts, endpoint, apiKey, model, policy = {}) {
     // Azure v1 GA: no api-version, the deployment name goes in the body as `model`.
     const url = `${toV1BaseUrl(endpoint)}/embeddings`;
 
@@ -110,7 +117,7 @@ async function azureEmbed(texts, endpoint, apiKey, model) {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({ model, input: batch }),
-        }, 'Azure');
+        }, 'Azure', policy);
         const sorted = data.data
             .sort((a, b) => a.index - b.index)
             .map(item => item.embedding);
@@ -156,7 +163,7 @@ function applyModelPrefix(texts, modelId, kind) {
  * Dispatch an embedding call through the configured chain (provider → Azure → CPU).
  *
  * @param {string[]} texts
- * @param {{kind?: 'query'|'passage', strict?: boolean}} [options]
+ * @param {{kind?: 'query'|'passage', strict?: boolean, retries?: boolean, timeoutMs?: number, parallel?: boolean, cpu?: 'idle'}} [options]
  *   'passage' (the default, and what every caller that passes nothing gets) is
  *   for text being STORED; 'query' is for text being SEARCHED WITH. On a
  *   symmetric model the distinction is a no-op — but on an asymmetric one,
@@ -166,6 +173,12 @@ function applyModelPrefix(texts, modelId, kind) {
  *   live in a different space (and usually a different dimension). For work
  *   that must not mix models: re-embedding the stored vectors after a model
  *   switch (core/kb/embeddingMigration.js).
+ *   For a caller that waits on the answer (web search) and ranks without
+ *   vectors when they are not there: `retries: false` (a 429 or 5xx fails at
+ *   once instead of the ingestion backoff), `timeoutMs` (per request instead of
+ *   30 s), `parallel` (the batches of 16 go out together, not one after the
+ *   other) and `cpu: 'idle'` (the in-process CPU embedder only when nothing else
+ *   is using it: it runs one batch at a time, shared with KB ingestion).
  */
 /**
  * A self-hosted runtime (Ollama, vLLM, llama.cpp, …) normally has no API key
@@ -225,23 +238,30 @@ async function dispatchEmbedTexts(texts, options = {}) {
                 : (root.endsWith('/v1') ? `${root}/embeddings` : `${root}/v1/embeddings`);
 
             const BATCH = 16;
-            const out = [];
             const prepared = applyModelPrefix(texts, target.modelId, kind);
-            for (let i = 0; i < prepared.length; i += BATCH) {
-                const batch = prepared.slice(i, i + BATCH);
-                // An empty `Bearer ` header is rejected outright by some
-                // servers, so a keyless local target sends no auth header.
-                const headers = isAzure
-                    ? { 'Content-Type': 'application/json', 'api-key': target.apiKey }
-                    : {
-                        'Content-Type': 'application/json',
-                        ...(target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {}),
-                    };
+            // An empty `Bearer ` header is rejected outright by some
+            // servers, so a keyless local target sends no auth header.
+            const headers = isAzure
+                ? { 'Content-Type': 'application/json', 'api-key': target.apiKey }
+                : {
+                    'Content-Type': 'application/json',
+                    ...(target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {}),
+                };
+            const label = target.providerName || target.providerType || 'provider';
+            /** @param {string[]} batch */
+            const embedBatch = async (batch) => {
                 const body = JSON.stringify({ model: target.modelId, input: batch });
-                const data = await postEmbedBatch(url, { method: 'POST', headers, body }, target.providerName || target.providerType || 'provider');
+                const data = await postEmbedBatch(url, { method: 'POST', headers, body }, label, options);
                 // A stored length (./outputDimensions.mts) shortens the native vector here.
-                const sorted = (data.data || []).sort((a, b) => a.index - b.index).map(e => reduceVector(e.embedding, target.dimensions));
-                out.push(...sorted);
+                return (data.data || []).sort((a, b) => a.index - b.index).map(e => reduceVector(e.embedding, target.dimensions));
+            };
+            const batches = [];
+            for (let i = 0; i < prepared.length; i += BATCH) batches.push(prepared.slice(i, i + BATCH));
+            const out = [];
+            if (options.parallel) {
+                for (const vectors of await Promise.all(batches.map(embedBatch))) out.push(...vectors);
+            } else {
+                for (const batch of batches) out.push(...await embedBatch(batch));
             }
             log.info(`[Embed] Embeddings via ${target.providerName || target.providerType} / ${target.modelId} (dim=${out[0]?.length})`);
             recordEmbedCall({ source: 'provider', status: 'ok' });
@@ -261,7 +281,7 @@ async function dispatchEmbedTexts(texts, options = {}) {
     const { endpoint: azureEndpoint, key: azureKey, model: azureModel } = await readLegacyAzureEmbedConfig();
     if (azureEndpoint && azureKey) {
         try {
-            const out = await azureEmbed(texts, azureEndpoint, azureKey, azureModel);
+            const out = await azureEmbed(texts, azureEndpoint, azureKey, azureModel, options);
             log.info(`[Embed] Embeddings via legacy Azure config / ${azureModel} (dim=${out[0]?.length})`);
             recordEmbedCall({ source: 'azure', status: 'ok' });
             return { vectors: out, source: 'azure', model: azureModel, providerError };
@@ -272,7 +292,11 @@ async function dispatchEmbedTexts(texts, options = {}) {
 
     // (3) CPU in-process fallback (Xenova/multilingual-e5-small, 384-dim)
     try {
-        const { cpuEmbed } = require('./cpuEmbed');
+        const { cpuEmbed, cpuEmbedBusy } = require('./cpuEmbed');
+        if (options.cpu === 'idle' && cpuEmbedBusy()) {
+            log.info('[Embed] CPU embedder busy; this caller goes on without vectors');
+            return { vectors: [], source: null, model: null, providerError };
+        }
         const vectors = await cpuEmbed(texts, { kind });
         if (vectors.length > 0) {
             log.info(`[Embed] Embeddings via in-process CPU embedder (dim=${vectors[0]?.length})`);

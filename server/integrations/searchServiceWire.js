@@ -51,7 +51,7 @@ function webRequestOf(body, { recency = null, apiKey }) {
     return {
         query: body.query,
         maxResults: body.web?.max_results || 5,
-        fetchTopN: body.mode === 'web_fast' ? 0 : Math.min(positiveInt(body.web?.fetch_top_n, 3), 5),
+        fetchTopN: body.mode === 'web_fast' ? 0 : Math.min(positiveInt(body.web?.fetch_top_n, 2), 5),
         budget,
         recency,
         apiKey,
