@@ -1225,6 +1225,73 @@
         "https://security-tracker.debian.org/tracker/CVE-2026-124709",
         "https://openssl-library.org/news/secadv/20261117.txt"
       ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-07",
+      "expires": "2027-03-07",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "node",
+      "id": "CVE-2026-119374",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Renewal of the expired 2026-11-06 review: Debian now marks this CVE no-dsa (minor issue) for trixie and ships no fixed build; the overflow is in fts5DoSecureDelete(), reached only through an FTS5 table with secure-delete enabled.",
+      "reachability": "In the server image libsqlite3-0 is pulled in only by liblastlog2-2; the only binaries linked against it are /usr/bin/lslogins and liblastlog2, which the server never runs. The application uses better-sqlite3 with its own bundled SQLite and the image has no Python. The default process is UID 1000.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-119374"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-07",
+      "expires": "2027-03-07",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "node",
+      "id": "CVE-2026-119379",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Renewal of the expired 2026-11-06 review: Debian now marks this CVE no-dsa (minor issue) for trixie and ships no fixed build; the overflow is in sqlite3changeset_apply() of the session extension, reached only by applying an attacker-supplied changeset.",
+      "reachability": "In the server image libsqlite3-0 is pulled in only by liblastlog2-2; the only binaries linked against it are /usr/bin/lslogins and liblastlog2, which the server never runs. The application uses better-sqlite3 with its own bundled SQLite and the image has no Python. The default process is UID 1000.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-119379"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-07",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140229",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar denial of service (unbounded memory allocation past maxDecompressionRatio), fixed only in tar 8. tar 8 breaks node-gyp 13, and npm 12.2.3 and node-gyp 13.1.0 still depend on tar ^7, so the fix waits for releases on tar 8; same expiry as the other node-tar reviews.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp. node-gyp runs at image build time only. npm runs as a separate child process for allow-listed CMS components and administrator-approved MCP packages from the npm registry, so a crafted archive could at most exhaust the memory of that child, not the server process. The server process never imports tar; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
     }
   ]
 }

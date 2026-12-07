@@ -191,6 +191,12 @@ test('download: a link to a host outside the drive content hosts is refused befo
     }
 });
 
+test('download: a personal account\'s link on my.microsoftpersonalcontent.com is fetched', () => {
+    // Personal OneDrive accounts hand out download links on this host instead of files.1drv.com.
+    assert.equal(oneDrive.isDriveContentUrl('https://my.microsoftpersonalcontent.com/personal/abc123/_layouts/15/download.aspx?UniqueId=x&tempauth=t'), true);
+    assert.equal(oneDrive.isDriveContentUrl('https://microsoftpersonalcontent.com.attacker.example/x'), false);
+});
+
 test('download: an http link is refused', async () => {
     route('GET', /^\/drives\/me-drive\/items\/x2\?\$select=/, () => json(item('x2', { '@microsoft.graph.downloadUrl': 'http://example-my.sharepoint.com/download/x2' })));
     await assert.rejects(() => api().download({ fileId: 'x2' }, { maxBytes: 20e6 }), (e) => e.code === 'spreadsheet_unavailable' && e.status === 502);
