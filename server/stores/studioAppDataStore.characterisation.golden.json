@@ -40,6 +40,7 @@
   "getSyncState": "function",
   "listSyncStates": "function",
   "claimSync": "function",
+  "touchSync": "function",
   "finishSync": "function",
   "listDueSyncs": "function",
   "deleteSyncState": "function",
@@ -1729,18 +1730,20 @@
    "watermark": "w1",
    "rowsWritten": 5,
    "lastError": null,
-   "consecutiveErrors": 1
+   "consecutiveErrors": 1,
+   "claimToken": null
   },
   "trace": [
    {
     "ch": "getOne",
-    "sql": "INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, table_key, status, started_at) VALUES ($1, $2, $3, $4, 'running', NOW()) ON CONFLICT (app_id, connector_id) DO UPDATE SET status = 'running', started_at = NOW(), table_key = $4, updated_at = NOW() WHERE studio_app_connector_sync.status <> 'running' OR studio_app_connector_sync.started_at IS NULL OR studio_app_connector_sync.started_at < $5 RETURNING *",
+    "sql": "INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, table_key, status, started_at, claim_token) VALUES ($1, $2, $3, $4, 'running', NOW(), $6) ON CONFLICT (app_id, connector_id) DO UPDATE SET status = 'running', started_at = NOW(), table_key = $4, claim_token = $6, updated_at = NOW() WHERE studio_app_connector_sync.status <> 'running' OR studio_app_connector_sync.started_at IS NULL OR studio_app_connector_sync.started_at < $5 RETURNING *",
     "params": [
      "app-1",
      "con-1",
      "u1",
      "people",
-     "2026-03-01T11:45:00.000Z"
+     "2026-03-01T11:45:00.000Z",
+     "uuid-1"
     ]
    }
   ]

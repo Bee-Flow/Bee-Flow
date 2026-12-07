@@ -64,6 +64,8 @@ export type ImportDeps = WriteDeps & {
     finishFileImport?: (entryId: string, entry: FileImportEntry) => Promise<void>;
     /** The files of these messages the import log has as imported (fileImportKey keys). */
     importedKeys?: (app: App, connectorId: string, messageIds: string[]) => Promise<Set<string>>;
+    /** Refreshes the claim on the connector's sync, for its holder only (stores/studioAppData/connectorSync.js). */
+    touchSync?: (appId: string, connectorId: string, claimToken: string) => Promise<boolean>;
 };
 
 /** `limit` and `total`: the numbers a limit's sentence names (a cap and the file's rows), for the log to show. */
@@ -201,7 +203,7 @@ export function resolveIdentity(connector: Obj, app: App, deps: ImportDeps): Pro
 
 export const refOf = (c: Candidate) => ({ messageId: c.messageId, attachmentId: c.attachmentId, threadKey: c.threadKey, size: c.size, format: c.format });
 
-type RunCtx = { app: App; model: Model; connector: Obj; claim?: { consecutiveErrors?: number } | null; deps: ImportDeps };
+type RunCtx = { app: App; model: Model; connector: Obj; claim?: { consecutiveErrors?: number; claimToken?: string | null } | null; deps: ImportDeps };
 export type FileResult = { rows: number; counts: import('../stores/studioAppData/mailFileImports.mts').ImportCounts; entryId: string | null } | FileProblem;
 
 /** A refused table write, worded with the limit it hit when there is one. */
@@ -248,9 +250,25 @@ function stoppedPartWay(candidate: Candidate, err: ImportError): FileProblem | n
     };
 }
 
+/**
+ * The seams of the write, with the claim on the sync the import runs in kept fresh by each file's
+ * heartbeat (mailboxFileImportAttempt.mts). Only inside a claimed sync: "Import again" and a forced
+ * run hold no claim. Best effort: a refresh that fails is tried again at the next beat, and never
+ * fails the import.
+ */
+function withClaimKept(ctx: RunCtx): ImportDeps {
+    const token = ctx.claim?.claimToken;
+    const touch = ctx.deps.touchSync;
+    if (!token || !touch) return ctx.deps;
+    const appId = ctx.app.id;
+    const connectorId = String(ctx.connector.id);
+    return { ...ctx.deps, keepClaim: () => touch(appId, connectorId, token).catch(() => false) };
+}
+
 /** Import one file; answers its counts, or a problem. Throws only a failure the sync should retry. */
 export async function importOne(ctx: RunCtx, candidate: Candidate, table: ImportTable, identity: Identity, giveUp: boolean): Promise<FileResult> {
-    const { app, model, connector, deps } = ctx;
+    const { app, model, connector } = ctx;
+    const deps = withClaimKept(ctx);
     const fi = connector.fileImport as FileImportConfig;
     const caps = importCaps(deps.env);
     let writing = false;

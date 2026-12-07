@@ -142,6 +142,20 @@ test('fast batches beat only every ten batches, and a beat is never later than t
     });
 });
 
+test('the claim on the sync is kept with the attempt: when its entry is written and at every beat', async () => {
+    await onBoth(async (engine) => {
+        const slow = memoryLog();
+        let kept = 0;
+        const keepClaim = async () => { kept += 1; };
+        await run(csv(priceLines(3000)), {}, deps(slow, { ...slowWrites(HEARTBEAT_MS + 1), keepClaim }));
+        assert.equal(slow.progressed.length, 3, engine.dialect);
+        assert.equal(kept, 1 + 3, 'the entry\'s start, then each of its beats');
+        kept = 0;
+        await run(csv(priceLines(3000)), {}, deps(memoryLog(), { ...slowWrites(1000), keepClaim }));
+        assert.equal(kept, 1, 'three quick batches: the start is fresh enough for both');
+    });
+});
+
 test('with a key the same file twice leaves one row per key, and the second import changes nothing', async () => {
     await onBoth(async (engine) => {
         const file = csv(priceLines(2500));

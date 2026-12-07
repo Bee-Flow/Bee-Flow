@@ -86,6 +86,7 @@ module.exports = {
     getSyncState: connectorSync.getSyncState,
     listSyncStates: connectorSync.listSyncStates,
     claimSync: connectorSync.claimSync,
+    touchSync: connectorSync.touchSync,
     finishSync: connectorSync.finishSync,
     listDueSyncs: connectorSync.listDueSyncs,
     deleteSyncState: connectorSync.deleteSyncState,

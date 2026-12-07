@@ -217,6 +217,27 @@ test('an attempt counts as running while its heartbeat is inside the liveness wi
     assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new'), ['dead1'], 'a running attempt is never touched');
 });
 
+test('a finished file settles its own rows and those of dead attempts, never those of another attempt still running', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await attemptLastSeen(store, LIVE_ATTEMPT_SECONDS + 60, ['dead1']);
+    const other = await attemptLastSeen(store, 0, ['other1']);
+    const mine = await attemptLastSeen(store, 0, ['mine1']);
+    await store.settleAttempts('app-1', 'conn-1', 'm-1/list.csv', true, mine);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['dead1', 'mine1', 'other1'], 'kept');
+    // The other attempt is cut off after all: its rows are still tagged, so the next attempt removes them.
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [other]);
+    assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new'), ['other1']);
+});
+
+test('a finished file that keeps no ledger lets go of its own and dead attempts\' rows only', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await attemptLastSeen(store, LIVE_ATTEMPT_SECONDS + 60, ['dead1']);
+    await attemptLastSeen(store, 0, ['other1']);
+    const mine = await attemptLastSeen(store, 0, ['mine1']);
+    await store.settleAttempts('app-1', 'conn-1', 'm-1/list.csv', false, mine);
+    assert.deepEqual(await store.rowIds('app-1', 'conn-1', 'tbl-1'), ['other1'], 'the running attempt\'s row stays tagged in the ledger');
+});
+
 test('the liveness window sits well above the heartbeat and well below the sync lease', () => {
     assert.ok(LIVE_ATTEMPT_SECONDS * 1000 >= 3 * HEARTBEAT_MS, 'a beat or two may be late without the attempt looking dead');
     assert.ok(LIVE_ATTEMPT_SECONDS * 1000 * 4 <= SYNC_STALE_MS, 'a crashed attempt is dead long before the next sync can claim the connector');

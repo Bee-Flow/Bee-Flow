@@ -183,6 +183,8 @@ async function _initDB() {
         // forever — which for a 2-minute mailbox means hammering a provider
         // that is already throttling us.
         `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS consecutive_errors INTEGER NOT NULL DEFAULT 0`,
+        // Whose claim a running sync is: only the holder of the current token keeps it alive (connectorSync.js touchSync).
+        `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS claim_token TEXT`,
         ...PAUSED_RUN_DDL,
         ...TRIGGER_RUN_DDL,
         // The import log's attachment reference, counts and progress, and the import's row ledger.

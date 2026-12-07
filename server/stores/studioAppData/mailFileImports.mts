@@ -30,8 +30,10 @@ export const STALE_IMPORT_MINUTES = 15;
  * An importing attempt whose entry has not written for this long is no longer running: the next
  * attempt at its file removes the rows it added. A running attempt writes its entry at least every
  * HEARTBEAT_MS (30 s, appStudio/mailboxFileImportAttempt.mts), so this sits well above that and well
- * below the 15-minute claim of a connector's sync (./connectorSync.js SYNC_STALE_MS): an attempt a
- * crash cut off is dead by the time the next sync can bring the same file in again.
+ * below the 15-minute claim of a connector's sync (./connectorSync.js SYNC_STALE_MS). The same beat
+ * keeps that claim fresh (touchSync), so the claim lapses only 15 minutes after the attempt was last
+ * heard from: an attempt a crash cut off is dead by the time the next sync can bring the same file
+ * in again, however long its sync had been running.
  */
 export const LIVE_ATTEMPT_SECONDS = 120;
 const LEDGER_CHUNK = 1000;
@@ -158,7 +160,6 @@ function retryTargetOf(r: Record<string, unknown> | undefined): RetryTarget | nu
     };
 }
 
-/** The import's row ledger: which rows a connector's import inserted, per table. */
 /**
  * The import's row ledger: which rows a connector's import inserted, per table. A row an import
  * attempt is still writing carries that attempt (its log entry id) and the file it came from
@@ -196,12 +197,21 @@ function makeRowLedger(db: Queryable) {
         return rows.map((r) => String(r.record_id));
     }
 
-    /** The file is done: its attempts' rows stay in the ledger untagged (`keep`) or leave it. */
-    async function settleAttempts(appId: string, connectorId: string, fileRef: string, keep: boolean): Promise<void> {
+    /**
+     * The file is done: the rows of this attempt, and those of earlier attempts that are no longer
+     * running, stay in the ledger untagged (`keep`) or leave it. Rows of another attempt at the
+     * file that is still running keep their tag (an "Import again" beside a sync): were it cut off
+     * later, the next attempt must still find them.
+     */
+    async function settleAttempts(appId: string, connectorId: string, fileRef: string, keep: boolean, attempt: string | null): Promise<void> {
+        const settled = `app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL
+            AND (attempt = $4 OR NOT EXISTS (SELECT 1 FROM studio_app_mail_file_imports e
+                                              WHERE e.id::text = studio_app_mail_import_rows.attempt AND e.outcome = 'importing'
+                                                AND COALESCE(e.updated_at, e.created_at) >= ${LIVE}))`;
         await db.query(keep
-            ? 'UPDATE studio_app_mail_import_rows SET attempt = NULL, file_ref = NULL WHERE app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL'
-            : 'DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL',
-        [appId, connectorId, fileRef]);
+            ? `UPDATE studio_app_mail_import_rows SET attempt = NULL, file_ref = NULL WHERE ${settled}`
+            : `DELETE FROM studio_app_mail_import_rows WHERE ${settled}`,
+        [appId, connectorId, fileRef, attempt ?? null]);
     }
 
     /** Every row id the connector's import inserted into a table. */
