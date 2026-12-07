@@ -62,7 +62,7 @@ function assertBounded(/** @type {any} */ node, /** @type {string} */ name) {
 test('nine widget tools, each with a strict-friendly schema', () => {
     assert.equal(WIDGET_TOOL_NAMES.length, 9);
     for (const def of widgetToolDefs()) {
-        const { parameters } = def.function;
+        const parameters = /** @type {{ required: string[], properties: Record<string, unknown>, additionalProperties: boolean }} */ (def.function.parameters);
         assert.ok(isWidgetTool(def.function.name));
         assert.equal(parameters.additionalProperties, false);
         assert.deepEqual([...parameters.required].sort(), Object.keys(parameters.properties).sort(), `${def.function.name}: every field required`);
