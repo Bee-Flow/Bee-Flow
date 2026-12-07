@@ -4137,3 +4137,6 @@ help_member.how_admin.step2
 # current Gemini model; replaced by the vertex_location namespace.
 admin_ai_config.vertex_location_placeholder
 admin_ai_config.vertex_location_title
+
+# Chat code blocks (2026-12): the fold button names the length ("Show all {count} lines").
+chat.code.show_more

@@ -36,10 +36,17 @@ const GRAMMARS: Readonly<Record<string, Grammar>> = {
     bash, cpp, csharp, css, go, java, javascript, json, markdown, php, python, ruby, rust, sql, typescript, xml, yaml,
 };
 
-for (const [name, grammar] of Object.entries(GRAMMAR_OF)) {
+// Each grammar once, under its own name, as the web does: registered again
+// under an alias it became a second language, and auto-detection runs every
+// registered language over the text.
+for (const grammar of new Set(Object.values(GRAMMAR_OF))) {
     const definition = GRAMMARS[grammar];
     // hljs catches a grammar that fails to compile and carries on without it.
-    if (definition) hljs.registerLanguage(name, definition);
+    if (definition) hljs.registerLanguage(grammar, definition);
+}
+// The short names: most are the grammars' own aliases, the rest (shell, c) are added.
+for (const [name, grammar] of Object.entries(GRAMMAR_OF)) {
+    if (!hljs.getLanguage(name)) hljs.registerAliases([name], { languageName: grammar });
 }
 
 /**

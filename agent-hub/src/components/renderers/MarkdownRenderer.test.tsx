@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
@@ -75,6 +75,19 @@ describe('BFSF-273 — inline vs fenced code routing (PreContext)', () => {
         const chip = container.querySelector('pre code.inline-code');
         expect(chip, 'compact chip keeps the pre>code.inline-code DOM shape the wrap CSS targets').not.toBeNull();
         expect(chip!.textContent).toContain('xxx');
+    });
+
+    it('a no-language fence still being written is the full block from its first line', () => {
+        // Otherwise it is a chip for two lines and grows a header on the third.
+        const { container } = render(<MarkdownRenderer content={'Run this:\n\n```\nnpm install'} isLoading />);
+        expect(container.querySelector('.code-surface')).not.toBeNull();
+        expect(container.querySelector('pre code.inline-code')).toBeNull();
+    });
+
+    it('a closed short no-language fence is a chip, also while the answer streams on', () => {
+        const { container } = render(<MarkdownRenderer content={'Run this:\n\n```\nnpm install\n```\n\nThen'} isLoading />);
+        expect(container.querySelector('pre code.inline-code')).not.toBeNull();
+        expect(container.querySelector('.code-surface')).toBeNull();
     });
 
     it('language-tagged multi-line blocks still mount the full code block UI', () => {
@@ -169,5 +182,56 @@ describe('images from another host', () => {
     it('renders external images straight away where a view opts out (the reader\'s own text)', () => {
         const { container } = render(<MarkdownRenderer content="![x](https://example.com/a.png)" allowRemoteImages />);
         expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.com/a.png');
+    });
+});
+
+// The components map handed to react-markdown is its element types: a map
+// rebuilt on every render gives React a new type for every code block, which
+// unmounts and remounts it on each streamed update (colour, fold and the
+// reader's "Show all" all reset).
+describe('streaming keeps the rendered blocks mounted', () => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `const v${i} = ${i};`).join('\n');
+    const answer = (n: number) => `Here it is:\n\n\`\`\`ts\n${lines(n)}\n`;
+
+    it('reuses the same code block node when more lines stream in', async () => {
+        vi.useFakeTimers();
+        try {
+            const { container, rerender } = render(<MarkdownRenderer content={answer(30)} isLoading />);
+            const before = container.querySelector('.code-surface');
+            expect(before).not.toBeNull();
+            rerender(<MarkdownRenderer content={answer(35)} isLoading />);
+            // Only the markdown throttle (150 ms) stands between a chunk and the
+            // screen: the new lines show, coloured, with no highlight delay.
+            await act(() => vi.advanceTimersByTimeAsync(200));
+            expect(container.querySelector('pre')!.textContent).toContain('const v34 = 34;');
+            expect(container.querySelector('pre .hljs-keyword')).not.toBeNull();
+            expect(container.querySelector('.code-surface')).toBe(before);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('a block whose fence is closed counts as complete while the answer streams on', () => {
+        const { container } = render(<MarkdownRenderer content={`${answer(30)}\`\`\`\n\nAnd then`} isLoading />);
+        expect((container.querySelector('.code-surface') as HTMLElement).dataset.fold).toBe('folded');
+        const open = render(<MarkdownRenderer content={answer(30)} isLoading />);
+        expect((open.container.querySelector('.code-surface') as HTMLElement).dataset.fold).toBe('streaming-tail');
+    });
+
+    it('reuses heading and table nodes across updates', async () => {
+        vi.useFakeTimers();
+        try {
+            const md = '# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nmore';
+            const { container, rerender } = render(<MarkdownRenderer content={md} isLoading />);
+            const h1 = container.querySelector('h1');
+            const table = container.querySelector('.table-wrapper');
+            rerender(<MarkdownRenderer content={`${md} text`} isLoading />);
+            await act(() => vi.advanceTimersByTimeAsync(200));
+            expect(container.textContent).toContain('more text');
+            expect(container.querySelector('h1')).toBe(h1);
+            expect(container.querySelector('.table-wrapper')).toBe(table);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
