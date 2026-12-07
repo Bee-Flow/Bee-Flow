@@ -36,9 +36,10 @@ async function show(message: ChatMessage, actions: TranscriptActions = {}) {
 it('draws the reasoning, the tools, the answer and its tally', async () => {
     await show(ANSWER, { showSources: true });
     expect(screen.getByText('Thought for 3.4s')).toBeTruthy();
-    expect(screen.getByText('Tools Used')).toBeTruthy();
-    // The row's time and the card's total, which for one tool are the same.
-    expect(screen.getAllByText('840ms')).toHaveLength(2);
+    // The steps are one line that says what was done; they open on a tap, each with its time.
+    expect(screen.queryByText('840ms')).toBeNull();
+    await fireEvent.press(screen.getByText('1 step'));
+    expect(screen.getAllByText('840ms')).toHaveLength(1);
     expect(screen.getByText('How I got this answer')).toBeTruthy();
     expect(screen.getByText('Auto → Fast')).toBeTruthy();
     expect(screen.getByText('Handbook · p. 12')).toBeTruthy();

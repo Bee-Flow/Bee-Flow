@@ -170,6 +170,9 @@ function createStreamCallbacks(turn) {
         getThinkingParts: () => turn.thinkingParts,
         pushToolCall: /** @param {Record<string, unknown>} tc */ (tc) => turn.streamToolCalls.push(tc),
         setLastResponseId: /** @param {string} id */ (id) => { turn.lastResponseId = id; },
+        // The live tool list (load_tools and skills extend it mid-turn): a call being written is announced only for these.
+        isOfferedTool: /** @param {string} name */ (name) => (/** @type {Array<{ name?: string, function?: { name?: string } }>} */ (turn.directChatTools || []))
+            .some((t) => (t?.function?.name || t?.name) === name),
     };
 
     const primary = makeStreamCallback({

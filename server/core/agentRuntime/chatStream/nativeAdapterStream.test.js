@@ -13,7 +13,7 @@ const assert = require('node:assert');
 const usageStore = require('../../../stores/usageStore');
 const { streamNativeAdapterRound } = require('./nativeAdapterStream');
 
-function turnWith(events, { regexConfig } = {}) {
+function turnWith(events, { regexConfig, toolNames = [] } = {}) {
     const seen = [];
     const parts = [];
     return {
@@ -21,7 +21,7 @@ function turnWith(events, { regexConfig } = {}) {
         args: {
             agent: { name: 'A', model: 'tier:fast' }, agentId: 'a1', userId: 'u1', messageMetadata: {},
             config: { providerType: 'fake', apiKey: 'k', url: 'http://x' }, modelToUse: 'fake-model', conversation: null,
-            tools: [], signal: null, onEvent: (type, data) => seen.push([type, data]), regexConfig,
+            tools: toolNames.map((name) => ({ type: 'function', function: { name } })), signal: null, onEvent: (type, data) => seen.push([type, data]), regexConfig,
             guardrailViolation: null, _forceFinalAnswer: false,
             effectiveSystemPrompt: 'sys', effectiveVolatilePrompt: '', finalMessages: [{ role: 'user', content: 'hi' }],
             tierSettings: {}, _adapterIsLocal: false, _streamCallStart: Date.now(),
@@ -68,4 +68,37 @@ test('without a guard hit the stream passes through unchanged', async (t) => {
     assert.strictEqual(out.contentBuffer, 'Hello world');
     assert.strictEqual(out.currentToolCalls.length, 1);
     assert.deepStrictEqual(seen.filter(([type]) => type === 'content').map(([, d]) => d.text), ['Hello ', 'world']);
+});
+
+// ── A tool call announced while the model is still writing it (core/tools/toolPending.mts) ──
+const pendingOf = (seen) => seen.filter(([type]) => type.startsWith('tool_pending'));
+
+test('a tool call being written is announced by name, once, and only for a tool offered this round', async (t) => {
+    t.mock.method(usageStore, 'logUsage', async () => {});
+    const { seen, args } = turnWith([
+        ['tool_args_delta', { name: 'create_word_document', partial: '{"title":"Pla' }],
+        ['tool_args_delta', { name: 'create_word_document', partial: '{"title":"Plan","body":"..."' }],
+        ['tool_use', { id: 't1', name: 'create_word_document', input: { title: 'Plan' } }],
+        ['tool_args_delta', { name: 'not_offered', partial: '{"a":1' }],
+        ['done', {}],
+    ], { toolNames: ['create_word_document'] });
+
+    await streamNativeAdapterRound(args);
+
+    assert.deepStrictEqual(pendingOf(seen), [['tool_pending', { name: 'create_word_document' }]]);
+});
+
+test('a call the adapter dropped as malformed takes its announced row back', async (t) => {
+    t.mock.method(usageStore, 'logUsage', async () => {});
+    const { seen, args } = turnWith([
+        ['tool_args_delta', { name: 'office_edit', partial: '{"file":' }],
+        ['tool_use_invalid', { name: 'office_edit', error: 'bad json' }],
+        ['text', { text: 'ok' }],
+        ['done', {}],
+    ], { toolNames: ['office_edit'] });
+
+    const out = await streamNativeAdapterRound(args);
+
+    assert.deepStrictEqual(pendingOf(seen).map(([type]) => type), ['tool_pending', 'tool_pending_clear']);
+    assert.strictEqual(out._invalidToolCalls.length, 1, 'the dropped call is still collected for the nudge');
 });

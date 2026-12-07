@@ -23,7 +23,7 @@ const SWITCH_EVENTS = [
     'swarm_worker_started', 'swarm_worker_content', 'swarm_worker_tool',
     'swarm_worker_completed', 'session_skills_bootstrap_started', 'session_skills_bootstrapped',
     'session_skills_updated', 'session_skill_completed', 'tool_confirm', 'test_chat',
-    'tool_start', 'tool_end', 'browser_session_queued', 'browser_session_start',
+    'tool_pending', 'tool_pending_clear', 'tool_start', 'tool_end', 'browser_session_queued', 'browser_session_start',
     'browser_frame', 'browser_action', 'browser_session_end', 'model_selected',
     'document_truncated', 'email_draft', 'linkedin_draft', 'calendar_draft', 'contacts_draft',
     'keep_draft', 'map_embed', 'image', 'audio', 'file', 'video', 'kb_sources', 'memory_used',

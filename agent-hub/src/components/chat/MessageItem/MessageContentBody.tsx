@@ -4,6 +4,7 @@ import MarkdownRenderer from '../../renderers/MarkdownRenderer';
 import ActivityIndicator, { type ToolRow } from './ActivityIndicator';
 import ChatErrorCard from './ChatErrorCard';
 import { withoutFileLinks } from './fileLinks';
+import StreamingTail from './StreamingTail';
 import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
@@ -89,7 +90,11 @@ const MessageContentBody = ({ msg, fileNames, reasoningVisible, sessionSkills, o
         return <div className="whitespace-pre-wrap break-words" data-testid="user-message-text">{errText.trim()}</div>;
     }
     return errorCard || (msg.content ? (
-        <MarkdownRenderer content={Number(msg.images?.length) > 0 ? errText.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim() : errText} isLoading={msg.isStreaming} allowRemoteImages={msg.role === 'user'} />
+        <>
+            <MarkdownRenderer content={Number(msg.images?.length) > 0 ? errText.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim() : errText} isLoading={msg.isStreaming} allowRemoteImages={msg.role === 'user'} />
+            {/* Text has streamed and may stand still during a later step: the bottom of the message says what goes on. */}
+            {msg.isStreaming && msg.role !== 'user' && <StreamingTail msg={msg} text={errText} sessionSkills={sessionSkills} />}
+        </>
     ) : msg.isStreaming && (!msg.thinking || !reasoningVisible) ? (
         // BFSF-263: keep the indicator during a reasoning-only
         // phase whenever the ThinkingPanel is NOT visible —

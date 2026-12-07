@@ -23,6 +23,7 @@ const {
 } = require('./adapterRoundSetup');
 const usageStore = require('../../../stores/usageStore');
 const { applyTokenMapToMessages } = require('../../dlp/applyTokenMapToOutbound');
+const { createPendingAnnouncer } = require('../../tools/toolPending.mts');
 
 // What ./adapterRoundSetup works with, handed in (it stays out of the server's
 // large import cycle). The tier defaults stay lazily required, as they were.
@@ -90,6 +91,9 @@ async function streamNativeAdapterRound({
     let _adapterStreamUsage = null;
     let _guardTripped = false;
     const thinkingCtx = { onEvent, _thinkingParts, _getThinkingPart };
+    // The step row of a call the model is still writing: its name only, and only for a tool offered this round.
+    const offeredNames = new Set(tools.map((t) => t?.function?.name).filter(Boolean));
+    const pending = createPendingAnnouncer(onEvent, (name) => offeredNames.has(name));
     // The adapter's event callback. It closes over this round's live state.
     const onAdapterEvent = (/** @type {string} */ type, /** @type {AdapterEventData} */ data) => {
         if (signal?.aborted) return; // Drop callbacks once client aborted
@@ -123,7 +127,10 @@ async function streamNativeAdapterRound({
             appendThinkingText(data, thinkingCtx);
             onEvent('thinking', { text: data.text, partId: data.partId });
             _thinking += data.text;
+        } else if (type === 'tool_args_delta') {
+            pending.onArgsDelta(data?.name, /** @type {{ partial?: unknown }} */ (data)?.partial);
         } else if (type === 'tool_use') {
+            pending.callEnded();
             // Accumulate tool calls for post-stream processing
             currentToolCalls.push({
                 id: data.id || `call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -139,6 +146,7 @@ async function streamNativeAdapterRound({
             // empty, the caller's guard nudges the model with what
             // exactly failed to parse instead of a generic retry.
             _invalidToolCalls.push(data || {});
+            pending.callInvalid(data?.name);
         } else if (type === 'done') {
             // Capture usage data from adapter
             _adapterStreamUsage = data;
@@ -172,6 +180,7 @@ async function streamNativeAdapterRound({
         if (contentBuffer) onEvent('content_replace', { text: '' });
         currentToolCalls = [];
         _invalidToolCalls = [];
+        pending.callEnded();
         contentBuffer = '';
         _adapterStreamUsage = null;
         _guardTripped = false;

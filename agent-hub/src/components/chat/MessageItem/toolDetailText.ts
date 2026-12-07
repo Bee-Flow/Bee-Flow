@@ -157,3 +157,12 @@ export function readableResult(value: unknown): ReadableResult {
     }
     return { text, items: null, empty: false };
 }
+
+/** The names a step kept with its row (server core/tools/stepFacts.mts `summary`), shape-checked; null when it kept none. */
+export function storedSummary(summary: unknown): ReadableResult['items'] {
+    if (!isDict(summary) || !Array.isArray(summary.items)) return null;
+    const names = summary.items.filter((n): n is string => typeof n === 'string' && !!n);
+    if (names.length === 0) return null;
+    const total = typeof summary.total === 'number' && summary.total >= names.length ? summary.total : names.length;
+    return { names, total };
+}

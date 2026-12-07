@@ -12,6 +12,7 @@ import EmailDraftCard from './EmailDraftCard';
 import { GeneratedImages, GeneratedAudio, GeneratedVideos } from './GeneratedMedia';
 import { GeneratedFiles } from './GeneratedFiles';
 import HowIGotThisAnswer from './HowIGotThisAnswer';
+import WebSourceChips from './WebSourceChips';
 import ImagesUsedRow from './ImagesUsedRow';
 import { splitImagesUsedInFiles } from './imagesUsedInFiles';
 import { withoutImagesInCards } from './imagesInCards';
@@ -230,6 +231,8 @@ export function AnswerFooter(p: AnswerFooterProps): ReactNode {
                 showProcess={p.showAnswerChips}
                 t={t}
             />
+            {/* The web pages behind the answer (gated like every other source of it). */}
+            {p.showSources && <WebSourceChips msg={msg} t={t} />}
             {/* What memory did for this answer: what it read, and what it saved. */}
             <MemoryUsedDisclosure items={memoryUsedOf(msg)} />
             {msg.memoryWatch && (

@@ -3,6 +3,7 @@ import { completedTools, summarizeWorkItem } from '../../workSummary';
 import { logger } from '@/utils/logger';
 import { noteFailedReference, referenceOf } from '@/api/recentFailures';
 import type { SseHandlerMap } from '../handlerTypes';
+import { withoutPreparing } from './tools';
 
 /**
  * The reply's own stream: keepalive, text tokens, the pre-LLM phase line, the
@@ -129,7 +130,7 @@ export const contentHandlers: SseHandlerMap = {
         flusher.flushNow();
         setMessages(prev => prev.map(m => {
             if (m.id === activeIdRef.current) {
-                const update = { ...m, isStreaming: false, toolCall: null };
+                const update = { ...m, isStreaming: false, toolCall: null, toolHistory: withoutPreparing(m.toolHistory) };
                 if (m.thinkingSteps?.some(s => s.status === 'running')) {
                     update.thinkingSteps = m.thinkingSteps.map(s =>
                         s.status === 'running' ? { ...s, status: 'done' } : s

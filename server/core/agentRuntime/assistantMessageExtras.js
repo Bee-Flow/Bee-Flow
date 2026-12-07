@@ -11,6 +11,7 @@
  */
 const log = require('../../telemetry/log');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
+const { restoreStepFacts } = require('../tools/stepFacts.mts');
 
 /**
  * @typedef {import('../providers/base').OnEvent} OnEvent
@@ -78,6 +79,7 @@ function restoreToolHistoryTokens(toolHistory, conversation, privacy) {
             if (typeof t?.resultPreview === 'string') {
                 t.resultPreview = restoreTokens(t.resultPreview, _convMapTH);
             }
+            if (t) restoreStepFacts(t, (/** @type {string} */ text) => restoreTokens(text, _convMapTH));
             if (t?.args && typeof t.args === 'object') {
                 for (const k of Object.keys(t.args)) {
                     if (typeof t.args[k] === 'string') {

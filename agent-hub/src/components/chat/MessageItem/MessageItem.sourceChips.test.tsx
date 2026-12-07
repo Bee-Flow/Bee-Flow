@@ -89,7 +89,7 @@ describe('C6 — de bron staat onder het antwoord', () => {
         try {
             render(<MessageItem idx={0} msg={stub<ComponentProps<typeof MessageItem>['msg']>(msg({ kbSources: [OPEN_SOURCE] }))} />);
             expect(screen.getByTestId('citation-chip').textContent).toBe('Personeelshandboek · p. 12');
-            expect(screen.queryByText(/How I got this answer/)).toBeNull();
+            expect(screen.queryByText(/Details of this answer/)).toBeNull();
         } finally {
             delete window.__beeflowSimpleMode;
         }

@@ -16,6 +16,7 @@ import {
     readPrivacyAttachment,
     readTokenMap,
     recordOf,
+    stepFactsOf,
     toKbSources,
     type DraftRecord,
     type Drafts,
@@ -68,7 +69,7 @@ const readTool = shapeOf({
 function tools(value: unknown): ToolActivity[] | undefined {
     if (!Array.isArray(value)) return undefined;
     return value.map((raw, i) => {
-        const tool = readTool(raw);
+        const tool = { ...readTool(raw), ...stepFactsOf(recordOf(raw) ?? {}) };
         return tool.id ? tool : { ...tool, id: `tool-${i}` };
     });
 }

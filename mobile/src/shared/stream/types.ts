@@ -30,6 +30,14 @@ export interface ToolActivity {
     result?: unknown;
     /** The file a saved crop, image or view call made or looked at (server toolExec). */
     filename?: string;
+    /** The model is still writing this call (`tool_pending`): it shows as the step going on, and has no arguments yet. */
+    preparing?: boolean;
+    /** What the step did, for a tool the server's side-effect map lists (server core/tools/stepFacts.mts). */
+    effect?: 'reads' | 'writes' | 'sends';
+    /** The web pages a search listed or a page read opened. */
+    sources?: { title: string; url: string }[];
+    /** The names of what the step listed (the first few) and how many there were. */
+    summary?: { items: string[]; total: number };
 }
 
 /**
