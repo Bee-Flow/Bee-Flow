@@ -68,7 +68,7 @@ test('direct chat: the card of the first answer of a new chat is there when the 
     assertCardsDrawable(/** @type {any} */ (loaded).messages, ['forecast_1']);
     const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM direct_conversations WHERE id = $1', [conv.id]);
     assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
-    assert.strictEqual(rows[0].messages_json, '[]', 'no plaintext copy of the conversation beside its rows');
+    assert.strictEqual(rows[0].messages_json, '[]', 'no legacy copy of the conversation beside its rows');
 });
 
 test('direct chat: a second turn is placed after the first, and both cards are there after a reload', async () => {
@@ -100,7 +100,7 @@ test('agent chat: a card is there after a turn, and after an edit rewrote the co
     assertCardsDrawable(/** @type {any} */ (await agentConversations.getConversationById(edited.id)).messages, ['list_1']);
     const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM agent_conversations WHERE id = $1', [edited.id]);
     assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
-    assert.strictEqual(rows[0].messages_json, '[]', 'no plaintext copy of the conversation beside its rows');
+    assert.strictEqual(rows[0].messages_json, '[]', 'no legacy copy of the conversation beside its rows');
 });
 
 test('direct chat: a chat shared into a project before its first turn shows its card when it is opened again', async () => {
@@ -112,7 +112,7 @@ test('direct chat: a chat shared into a project before its first turn shows its 
     assertCardsDrawable(/** @type {any} */ (await directConversations.getDirectConversation(conv.id, USER)).messages, ['forecast_1']);
     const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM direct_conversations WHERE id = $1', [conv.id]);
     assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
-    assert.strictEqual(rows[0].messages_json, '[]', 'no plaintext copy of the conversation beside its rows');
+    assert.strictEqual(rows[0].messages_json, '[]', 'no legacy copy of the conversation beside its rows');
 });
 
 test('agent chat: a chat shared into a project before its first turn shows its card when it is opened again', async () => {
@@ -146,7 +146,7 @@ test('direct chat: an old conversation whose rows mirror its blob shows its card
     assertCardsDrawable(/** @type {any} */ (await directConversations.getDirectConversation(id, USER)).messages, ['forecast_1', 'list_1']);
     const { rows } = await pg.query('SELECT messages_migrated, messages_json FROM direct_conversations WHERE id = $1', [id]);
     assert.strictEqual(rows[0].messages_migrated, true, 'the read switched it to its rows');
-    assert.strictEqual(rows[0].messages_json, '[]', 'and dropped the plaintext copy');
+    assert.strictEqual(rows[0].messages_json, '[]', 'and dropped the legacy copy');
 });
 
 test('agent chat: an old conversation whose rows mirror its blob shows its cards on the FIRST open', async () => {
@@ -174,7 +174,7 @@ for (const type of /** @type {const} */ (['direct', 'agent'])) {
 
         const { rows } = await pg.query(`SELECT messages_migrated, messages_json FROM ${table} WHERE id = $1`, [id]);
         assert.strictEqual(rows[0].messages_migrated, true, 'the conversation reads from its rows');
-        assert.strictEqual(rows[0].messages_json, '[]', 'no plaintext copy of the conversation beside its rows');
+        assert.strictEqual(rows[0].messages_json, '[]', 'no legacy copy of the conversation beside its rows');
     });
 
     test(`${type} chat: a write whose rows could not be stored fails, and does not put the conversation into the copy`, async () => {

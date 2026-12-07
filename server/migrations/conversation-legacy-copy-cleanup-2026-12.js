@@ -2,9 +2,9 @@
 /**
  * Migration: remove the legacy messages_json copy of agent and direct conversations (2026-12).
  *
- * A full write of a conversation used to store its messages twice: as rows in conversation_messages, encrypted per
- * the organisation's policy, and as an unencrypted JSON copy in messages_json. Writes no longer keep that copy, and a
- * conversation that is opened again drops it; this does the same once for every conversation nobody opens again
+ * A conversation's messages live as rows in conversation_messages, stored per the organisation's policy. The older
+ * JSON copy in messages_json is no longer kept by writes, and a conversation that is opened again drops it; this does
+ * the same once for every conversation nobody opens again
  * (stores/agent/legacyBlobCleanup.mts): a conversation whose rows mirror its copy is switched to its rows, and the
  * copy of one that already reads from its rows is emptied. One without rows is left to the background migration, one
  * whose rows do not mirror its copy or that cannot be read here stays as it is; all are counted.
