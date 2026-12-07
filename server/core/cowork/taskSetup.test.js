@@ -53,13 +53,14 @@ test('who a task sends to: "me" apart, each address once, anything else left out
 });
 
 test('the recipients reach whoever does the work as the last line of the brief; the brief itself stays as written', () => {
-    assert.strictEqual(recipientsLine({ me: true, others: ['sam@example.com'] }), 'Send the result to: me, sam@example.com.');
-    assert.strictEqual(recipientsLine({ me: true, others: [] }), 'Send the result to: me.');
+    assert.strictEqual(recipientsLine({ me: true, others: ['sam@example.com'] }), 'Send the result to: sam@example.com. The owner gets the result in Bee Flow when the run ends: do not mail it to them.');
+    assert.strictEqual(recipientsLine({ me: true, others: [] }), 'The owner gets the result in Bee Flow when the run ends: do not mail it to them.', '"me" is no address: the run is not asked to mail the owner');
+    assert.strictEqual(recipientsLine({ me: false, others: ['sam@example.com'] }), 'Send the result to: sam@example.com.');
     assert.strictEqual(recipientsLine({ me: false, others: [] }), 'Send the result to nobody: only write it.');
     assert.strictEqual(recipientsLine(null), null);
     assert.strictEqual(
         briefWithRecipients('Summarise last week’s meetings. ', { sendsTo: { me: true, others: ['sam@example.com'] } }),
-        'Summarise last week’s meetings.\n\nSend the result to: me, sam@example.com.',
+        'Summarise last week’s meetings.\n\nSend the result to: sam@example.com. The owner gets the result in Bee Flow when the run ends: do not mail it to them.',
     );
     assert.strictEqual(briefWithRecipients('Summarise.', null), 'Summarise.', 'nothing chosen: nothing added');
     assert.strictEqual(briefWithRecipients('Summarise.', { sendsTo: null }), 'Summarise.');

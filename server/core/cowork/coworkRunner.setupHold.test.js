@@ -75,6 +75,6 @@ test('who its owner chose to send to is the last line of what the AI reads; the 
     mock.method(require('../../stores/coworkStarts.mts').coworkStarts(), 'latestRunId', async () => null);
     const task = schedule({ setup: { ...waits, steps: 'ai', sendsTo: { me: true, others: ['sam@example.com'] } } });
     await executeCowork(task, { due: true }, deps);
-    assert.equal(ran[0].prompt, 'Summarise my meetings.\n\nSend the result to: me, sam@example.com.');
+    assert.equal(ran[0].prompt, 'Summarise my meetings.\n\nSend the result to: sam@example.com. The owner gets the result in Bee Flow when the run ends: do not mail it to them.');
     assert.equal(task.prompt, 'Summarise my meetings.');
 });

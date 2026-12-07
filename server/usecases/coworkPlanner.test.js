@@ -120,14 +120,14 @@ test('who the owner chose to send to on the confirmation reaches the model as th
     const item = { ...ITEM, setup: { sendsTo: { me: true, others: ['sam@example.com'] } } };
     await makePlan(input({ item }), deps);
     const system = seen.chats[0].messages[0].content;
-    assert.ok(system.includes(`${ITEM.prompt}\n\nSend the result to: me, sam@example.com.`), 'the plan is drafted for exactly these recipients');
+    assert.ok(system.includes(`${ITEM.prompt}\n\nSend the result to: sam@example.com. The owner gets the result in Bee Flow when the run ends: do not mail it to them.`), 'the plan is drafted for exactly these recipients');
     assert.strictEqual(item.prompt, ITEM.prompt, 'the sentence of the task stays as its owner wrote it');
 });
 
 test('the apps the owner chose on the confirmation are the ones the model is told to build with', async () => {
     const chosen = world();
     await makePlan(chosen.input({ item: { ...ITEM, enabledApps: ['outlook'], setup: { sendsTo: { me: true, others: [] } } } }), chosen.deps);
-    assert.ok(chosen.seen.chats[0].messages[0].content.includes(`${ITEM.prompt}\n\nUse only these apps: outlook.\n\nSend the result to: me.`));
+    assert.ok(chosen.seen.chats[0].messages[0].content.includes(`${ITEM.prompt}\n\nUse only these apps: outlook.\n\nThe owner gets the result in Bee Flow when the run ends: do not mail it to them.`));
 
     const none = world();
     await makePlan(none.input({ item: { ...ITEM, enabledApps: [], setup: { sendsTo: null } } }), none.deps);
