@@ -20,15 +20,10 @@
  * before the failure keep their new values; importing the file again brings the rest in line
  * (an upsert is idempotent).
  *
- * NO ROW TWICE AFTER AN INTERRUPTION. Every file gets a log entry before its first row is written
- * (its "attempt"), and every row it adds goes into the row ledger tagged with that attempt and the
- * file. A server that stops in the middle (or a take-back that fails) leaves those rows tagged;
- * the log shows the entry as stopped part-way, with how far it got. The next attempt at the SAME
- * file (Import again, or the next sync finding the mail again) first deletes the rows earlier
- * unfinished attempts of that file added, then imports it whole. A keyed import needs no such
- * clean-up: its rows are matched by key, so a second attempt updates them instead of adding them.
- * A finished file settles its attempts: the rows stay in the ledger untagged when the import
- * removes rows missing from later files, and leave it otherwise.
+ * NO ROW TWICE AFTER AN INTERRUPTION. Every file is an attempt with a log entry, written before its
+ * first row and kept fresh by a heartbeat; the rows it adds are tagged with it in the row ledger,
+ * and the next attempt at the same file first removes what an attempt a crash cut off added
+ * (mailboxFileImportAttempt.mts).
  *
  * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
  * read and written, and only rows this connector's import inserted earlier (the row ledger in
@@ -39,6 +34,7 @@ import { createRequire } from 'node:module';
 import type { FileImportConfig, ImportTable } from './mailboxFileImport.mts';
 import type { AttachmentRef, ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
 import type { UpsertResult } from './actionExecutor/upsertByKey.mts';
+import { clearEarlierAttempts, heartbeat, settle, startAttempt, type Attempt } from './mailboxFileImportAttempt.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -51,8 +47,6 @@ type ImportError = Error & { status?: number; code?: string; limit?: number; tot
 
 /** Rows per write batch. */
 export const WRITE_BATCH = 1000;
-/** Batches between two progress writes. */
-const PROGRESS_EVERY = 10;
 const DELETE_CHUNK = 500;
 
 /** The import log and row ledger, as the write needs them (stores/studioAppData/mailFileImports.mts). */
@@ -75,6 +69,8 @@ export type WriteDeps = {
     tableRoom?: (app: App, table: ImportTable) => Promise<{ rows: number; cap: number }>;
     /** The log and ledger; null turns progress and removal off (a test of the write alone). */
     importLog?: ImportLogStore | null;
+    /** The clock of the heartbeat, in ms (Date.now; a test moves it). */
+    now?: () => number;
 };
 
 /** Reads a file whole, handing its rows over in batches; with null only counts them. */
@@ -135,6 +131,7 @@ function resolved(deps: WriteDeps) {
         deleteRows: deps.deleteRows || defaultDeleteRows,
         tableRoom: deps.tableRoom || defaultTableRoom,
         importLog: deps.importLog === undefined ? lazyLogStore() : deps.importLog,
+        now: deps.now || Date.now,
     };
 }
 
@@ -244,15 +241,13 @@ async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: {
     const keyFields = keyFieldsOf(target.fi, target.table);
     const extra = target.fi.fileNameField ? { [target.fi.fileNameField]: target.file } : {};
     const seen = new Set<string>();
-    let batches = 0;
+    const beat = heartbeat(ctx.attempt, ctx.seams);
     await read(async (rows) => {
         const { values, unreadableCells } = mapRows(rows, target.table, p.plan, extra);
         ctx.tally.unreadableCells += unreadableCells;
         await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
         ctx.tally.done += rows.length;
-        batches += 1;
-        const entryId = ctx.attempt.entryId;
-        if (entryId && ctx.seams.importLog && batches % PROGRESS_EVERY === 0) await ctx.seams.importLog.progress(entryId, ctx.tally.done);
+        await beat(ctx.tally.done);
     });
 }
 
@@ -270,36 +265,6 @@ async function rollBack(target: FileTarget, tally: Tally, seams: Seams): Promise
     } catch {
         return false;
     }
-}
-
-type Attempt = { entryId: string | null; fileRef: string | null };
-
-/** Where the file came from, the same on every attempt: the message, the name and the size. */
-const fileRefOf = (target: FileTarget): string | null => (target.ref ? `${target.ref.messageId}\u0000${target.file}\u0000${target.ref.size}` : null);
-
-/** The log entry of this attempt, written before the first row is. */
-async function startAttempt(target: FileTarget, total: number, seams: Seams): Promise<Attempt> {
-    const log = seams.importLog;
-    const entryId = log ? await log.start(target.app.id, target.connectorId, target.app.userId, { file: target.file, ref: target.ref, total }) : null;
-    return { entryId, fileRef: fileRefOf(target) };
-}
-
-/** A keyless file imported again: the rows earlier unfinished attempts of it added go first. */
-async function clearEarlierAttempts(target: FileTarget, attempt: Attempt, keyed: boolean, seams: Seams): Promise<void> {
-    const log = seams.importLog;
-    if (keyed || !log || !attempt.entryId || !attempt.fileRef) return;
-    const left = await log.earlierAttemptRows(target.app.id, target.connectorId, attempt.fileRef, attempt.entryId);
-    if (!left.length) return;
-    await seams.deleteRows(target.app, target.table, left);
-    await log.dropRows(target.app.id, target.connectorId, left);
-}
-
-/** A finished file: its attempts are settled in the ledger (see the header). */
-async function settle(target: FileTarget, attempt: Attempt, tally: Tally, seams: Seams): Promise<void> {
-    const log = seams.importLog;
-    if (!log) return;
-    if (attempt.fileRef) { await log.settleAttempts(target.app.id, target.connectorId, attempt.fileRef, Boolean(target.fi.removeMissing)); return; }
-    if (target.fi.removeMissing && tally.inserted.length) await log.addRows(target.app.id, target.connectorId, target.table.id, tally.inserted);
 }
 
 /** What a failed write leaves, for the entry to say: how far it got and whether its added rows are gone. */
@@ -347,7 +312,7 @@ export async function importFile(read: SheetReader, target: FileTarget, opts: { 
         throw failure(e, attempt, tally, p.total, await rollBack(target, tally, seams));
     }
     const removed = await removeMissing(target, tally, seams);
-    await settle(target, attempt, tally, seams);
+    await settle(target, attempt, tally.inserted, seams);
     const counts = countsOf(p.total, tally, removed);
     return { rows: counts.inserted + counts.updated, counts, unreadableCells: tally.unreadableCells, entryId: attempt.entryId };
 }
