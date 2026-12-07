@@ -32,6 +32,7 @@ const {
     TEST_CHAT_SOURCE, STUDIO_APP_ACTION_SOURCE, RUN_COUNT_WINDOWS, getTestChatCounts, getStudioAppRunCounts,
     IMAGE_GENERATION_SOURCE, getUserImageCounts, getImageWindowResetAt,
 } = require('./usage/counts');
+const { getLastTurnTier, getAutoTierSwitchStats } = require('./usage/turnTier.mts');
 
 const { logUsage } = createLogUsage({
     rateUsage: require('./usage/unitPrice').withUnitPrice(rateUsage), // an image carries its own price
@@ -73,6 +74,8 @@ module.exports = {
     getUsageBySwarmRun,
     getPromptCacheStats,
     getPromptCacheHitRate,
+    getLastTurnTier,
+    getAutoTierSwitchStats,
     invalidatePaygCache,
     widenCostColumns,
     // Awaitbare init-ingang voor migrateDb (memoised — zelfde promise als de load-time init).

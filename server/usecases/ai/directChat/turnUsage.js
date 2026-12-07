@@ -28,6 +28,10 @@ async function logTurnUsage(turn) {
             duration_ms: Date.now() - turn.streamStartTime,
             organization_id: turn.userOrgId || null,
             conversation_id: turn.convId || null,
+            // The tier this turn ran on and who chose it: the next `auto` turn
+            // of the conversation starts from it (core/llm/tierStickiness.mts).
+            model_tier: turn.resolvedTier || null,
+            tier_source: turn.modelTier === 'auto' ? 'auto' : 'explicit',
         });
     } catch (e) {
         log.warn('[DirectChat] Failed to log usage:', /** @type {Error} */ (e).message);
