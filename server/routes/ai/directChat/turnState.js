@@ -205,7 +205,7 @@ function createTurnState({
         regexConfig: /** @type {InputGates['regexConfig']} */ (UNSET),
 
         // ── The tool-calling rounds ───────────────────────────────────
-        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string }} */ (UNSET),
+        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string, promptCacheKey?: string, orgId?: string }} */ (UNSET),
         toolCallRounds: 0,
         roundsInCurrentStep: 0,
         // Per-turn webpage builder read-set, shared across every

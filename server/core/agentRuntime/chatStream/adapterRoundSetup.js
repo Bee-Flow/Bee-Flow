@@ -28,7 +28,7 @@ const { bestEffort } = require('../../../utils/bestEffort');
  * @typedef {import('../../providers/usageNormalizer').RawUsage} RawUsage
  * @typedef {{ applyTokenMapToMessages: typeof import('../../dlp/applyTokenMapToOutbound').applyTokenMapToMessages, usageStore: typeof import('../../../stores/usageStore'), tierDefaults: () => typeof import('../../llm/modelResolver').TIER_DEFAULTS }} SetupDeps
  * @typedef {{ type?: string, name?: string, function?: { name?: string }, [key: string]: unknown }} AdapterTool
- * @typedef {{ maxTokens: number, temperature: number, budgetTokens?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, promptCacheKey?: string, signal?: AbortSignal, timeoutMs?: number, tools?: AdapterTool[], toolChoice?: unknown, userId?: string }} AdapterOptions
+ * @typedef {{ maxTokens: number, temperature: number, budgetTokens?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, promptCacheKey?: string, signal?: AbortSignal, timeoutMs?: number, tools?: AdapterTool[], toolChoice?: unknown, userId?: string, orgId?: string }} AdapterOptions
  * @typedef {{ partId?: string, text?: string, redacted?: boolean, signature?: string, redactedData?: string }} ThinkingEventData
  * @typedef {{ onEvent: OnEvent, _thinkingParts?: ThinkingPart[], _getThinkingPart: (partId: string) => ThinkingPart }} ThinkingCtx
  */
@@ -134,6 +134,10 @@ function buildAdapterOptions({ agent, userId, messageMetadata, modelToUse, conve
         // cut while a wedged one is.
         adapterOptions.signal = signal || undefined;
         adapterOptions.timeoutMs = 120000;
+        // Scopes a shared self-hosted prefix cache to the organisation
+        // (providers/localCacheSalt.mts).
+        const orgId = messageMetadata?.userOrgId || agent?.organization_id;
+        if (orgId) adapterOptions.orgId = String(orgId);
     }
 
     // `_forceFinalAnswer` withholds the whole tool list for the

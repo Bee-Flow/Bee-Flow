@@ -374,6 +374,15 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
 | `CHAT_MADE_DOCUMENTS_LISTED` | `20` | How many of the documents a chat made itself (a page, a deck, the Documents copy of a Word file or workbook it built) each later turn of that chat names to the AI, newest first, so a follow-up changes the same document. `0` = all. |
 
+## Self-hosted model runtimes
+
+How Bee Flow talks to a connected Ollama or vLLM server (see [Local models](../admin/local-models.md)).
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OLLAMA_KEEP_ALIVE_DEFAULT` | `30m` | How long Ollama keeps a model loaded after a request from Bee Flow, sent as `keep_alive` on every request: a duration (`30m`, `2h`) or seconds (`-1` keeps it loaded, `0` unloads it at once). Empty: nothing is sent and the Ollama server's own default (5 minutes, or its `OLLAMA_KEEP_ALIVE`) applies. |
+| `LOCAL_VLLM_CACHE_SALT` | on | A vLLM server gets a `cache_salt` per organisation, so organisations sharing it never reuse each other's cached prompts. `0` switches it off, for an old vLLM build (the V0 engine) that refuses the field. |
+
 ## Per-user spend budgets
 
 Requests per minute one signed-in user may make on the routes that spend money or minutes on every call. Each is an integer with a generous default, counted fleet-wide when Redis is there, and `0` means no limit. A user over the budget gets a `429` with `Retry-After`.

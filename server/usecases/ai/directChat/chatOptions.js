@@ -66,6 +66,12 @@ function buildChatOptions(turn) {
         budgetTokens: tierSettings.budgetTokens || undefined,
         // OpenAI Responses API chaining — skip re-uploading full history
         previousResponseId: turn.lastResponseId || undefined,
+        // Conversation-stable prompt-cache routing (OpenAI prompt_cache_key,
+        // Mistral prompt_cache_key): an opaque server id, never the user id.
+        promptCacheKey: turn.convId ? `conv-${turn.convId}` : undefined,
+        // Scopes a shared self-hosted prefix cache to the organisation
+        // (providers/localCacheSalt.mts); only the vLLM adapter reads it.
+        orgId: turn.userOrgId || undefined,
     };
 }
 
