@@ -354,6 +354,8 @@ export interface SseEventData {
 
     // ── session and model ──────────────────────────────────────────────
     conversationId?: string | null;
+    /** `turn_busy`: the colleague whose turn holds a shared project thread (null outside the reader's organisation). */
+    holderName?: string | null;
     modelId?: string;
     tier?: string;
     /** A name on the model events, the provider record on the shield ones. */
