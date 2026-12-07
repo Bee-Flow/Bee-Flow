@@ -147,6 +147,9 @@ function fakeStream(events) {
 
 async function run(events, options = {}) {
     const provider = new OpenAIProvider();
+    // Storage is the opt-in (OPENAI_RESPONSES_STORE); the previousResponseId
+    // case characterises the chaining it enables.
+    provider.responsesStore = true;
     const sent = [];
     provider.createClient = () => ({ responses: { create: async (params) => { sent.push(clone({ stream: params.stream, previous_response_id: params.previous_response_id ?? null })); return fakeStream(events); } } });
     const seen = [];

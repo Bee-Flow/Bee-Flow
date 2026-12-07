@@ -46,6 +46,7 @@ function historyWithHydratedFile() {
 
 test('chaining sends ONLY the last user message — hydrated history is dropped', async () => {
     const provider = new OpenAIProvider();
+    provider.responsesStore = true; // chaining is the opt-in (OPENAI_RESPONSES_STORE)
     const captured = {};
     provider.createClient = () => fakeClient(captured);
 
@@ -63,6 +64,7 @@ test('chaining sends ONLY the last user message — hydrated history is dropped'
 
 test('chaining sends the per-turn system block that sits before the last user message, not the system prompt', async () => {
     const provider = new OpenAIProvider();
+    provider.responsesStore = true; // chaining is the opt-in (OPENAI_RESPONSES_STORE)
     const captured = {};
     provider.createClient = () => fakeClient(captured);
 
@@ -86,6 +88,7 @@ test('chaining sends the per-turn system block that sits before the last user me
 
 test('chaining with only a system prompt before the user message sends the user message alone', async () => {
     const provider = new OpenAIProvider();
+    provider.responsesStore = true; // chaining is the opt-in (OPENAI_RESPONSES_STORE)
     const captured = {};
     provider.createClient = () => fakeClient(captured);
     await provider.chat('k', null, REASONING_MODEL, [

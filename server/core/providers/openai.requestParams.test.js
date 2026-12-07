@@ -230,3 +230,30 @@ test('strict is stated explicitly, never left to the default', async () => {
     // it must say so rather than stay silent.
     assert.strictEqual(captured.responses.tools[0].strict, false);
 });
+
+test('OpenAI keeps no copy of the conversation by default: store is false and nothing chains', async () => {
+    delete process.env.OPENAI_RESPONSES_STORE;
+    const provider = new OpenAIProvider();
+    const captured = capture(provider);
+
+    const res = await provider.chat('k', null, 'gpt-6-astra', MSGS, { previousResponseId: 'resp_prev' });
+    assert.strictEqual(captured.responses.store, false, 'no 30-day application state at OpenAI');
+    assert.strictEqual(captured.responses.previous_response_id, undefined, 'full history instead of chaining');
+    assert.strictEqual(res.responseId, null, 'no id to chain from');
+});
+
+test('OPENAI_RESPONSES_STORE=1 opts back in to server-side storage and chaining', async () => {
+    process.env.OPENAI_RESPONSES_STORE = '1';
+    try {
+        const provider = new OpenAIProvider();
+        const captured = capture(provider);
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { previousResponseId: 'resp_prev' });
+        assert.strictEqual(captured.responses.store, true);
+        assert.strictEqual(captured.responses.previous_response_id, 'resp_prev');
+
+        const AzureProvider = require('./azure');
+        assert.strictEqual(new AzureProvider().responsesStore, false, 'Azure stays stateless whatever the switch says');
+    } finally {
+        delete process.env.OPENAI_RESPONSES_STORE;
+    }
+});

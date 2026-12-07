@@ -41,12 +41,23 @@ const { normalizeUsage } = require('./usageNormalizer');
 const { newResponsesStreamState, handleResponsesEvent, finishResponsesStream } = require('./openaiResponsesStream.mts');
 const { outputTokenCap } = require('./openaiOutputBudget.mts');
 
+/** A switch in the environment: on for 1, true, on or yes (any case). */
+function envFlagOn(name) {
+    const raw = String(process.env[name] || '').trim().toLowerCase();
+    return raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes';
+}
+
 class OpenAIProvider extends BaseProvider {
     constructor() {
         super('openai');
-        // OpenAI uses server-side response storage so we can chain turns via
-        // previous_response_id. Azure overrides this to false (see azure.js).
-        this.responsesStore = true;
+        // Stateless by default, like Azure: `store: true` keeps every prompt
+        // and answer at OpenAI as application state for at least 30 days, and
+        // Bee Flow keeps the conversation itself. Without storage the full
+        // history goes with every request (prompt caching works the same), no
+        // turn chains via previous_response_id, and the encrypted reasoning
+        // items come back in the response to be replayed between tool rounds.
+        // OPENAI_RESPONSES_STORE=1 opts back in to storage and chaining.
+        this.responsesStore = envFlagOn('OPENAI_RESPONSES_STORE');
     }
 
     // ─── SDK Client ──────────────────────────────────────────────
@@ -331,7 +342,7 @@ class OpenAIProvider extends BaseProvider {
 
             // Replay the model's own reasoning items before the tool calls they
             // led to. With server-side storage OpenAI does this for us via
-            // previous_response_id, but in stateless mode (Azure, and any
+            // previous_response_id, but in stateless mode (the default on OpenAI and Azure, and any
             // zero-retention deployment) the reasoning context is simply lost
             // between rounds unless we send it back — the same problem, and the
             // same fix, as replaying Claude's thinking blocks.

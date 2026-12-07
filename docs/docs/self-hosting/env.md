@@ -379,6 +379,7 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `OPENAI_REASONING_HEADROOM_TOKENS` | `8192` | Extra output room for a reasoning model on OpenAI and Azure OpenAI, at medium effort (low gets half, high twice, xhigh three times, max four times). The output limit of a request counts the model's reasoning as well as its answer, so a short task (a one-word classification, a one-line summary) would otherwise spend its whole limit thinking and come back empty. The answer length a feature asks for is kept; this room is added on top, never past the model's own output ceiling. You pay only for the tokens the model really uses. `0` = no extra room. |
+| `OPENAI_RESPONSES_STORE` | off | Set to `1` to let OpenAI store each request and answer (`store: true` on the Responses API), which OpenAI keeps as application state for at least 30 days. Off by default: Bee Flow keeps the conversation itself and sends the history with every request (prompt caching works the same), and the model's encrypted reasoning travels back with the next tool round. On, direct chat chains its turns through OpenAI (`previous_response_id`) and uploads less per turn. Azure OpenAI never stores, whatever this says. |
 
 ## Per-user spend budgets
 
