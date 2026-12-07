@@ -17,7 +17,7 @@
  */
 import {
     validateA2uiMessages, applyA2uiMessages, emptyA2uiState, foldA2uiHistory,
-    sanitizeA2uiAction, a2uiFromMcpResult, A2UI_MIME_TYPE,
+    sanitizeA2uiAction, a2uiFromMcpResult, A2UI_MIME_TYPE, A2UI_LIMITS,
     type A2uiMessage, type A2uiState, type A2uiAction, type A2uiError,
 } from '../../shared/a2ui/index.mjs';
 import { createRequire } from 'node:module';
@@ -41,11 +41,19 @@ export interface A2uiTurn {
     setState(state: A2uiState): void;
 }
 
-/** What a shown call hands the chat: the messages (for the person's screen and the stored row) and the surface ids. */
+/**
+ * What a shown call hands the chat: the messages (for the person's screen and the stored row) and the surface ids.
+ * `retired`: the oldest surfaces deleted to stay within A2UI_LIMITS.surfacesPerConversation (their deleteSurface is
+ * in `messages`; the answers that showed them keep a read-only version).
+ */
 export interface A2uiShown {
     messages: A2uiMessage[];
     surfaceIds: string[];
+    retired?: string[];
 }
+
+/** What the model reads when a call retired old surfaces to make room. */
+export const RETIRED_NOTE = `To stay within ${A2UI_LIMITS.surfacesPerConversation} surfaces per conversation, the oldest (retired) were removed to make room; their earlier answers keep a read-only copy and their ids cannot be used again.`;
 
 
 const DESCRIPTION = [
@@ -157,18 +165,26 @@ function surfaceIdsOf(messages: A2uiMessage[]): string[] {
 
 // ── The executor ────────────────────────────────────────────────────────────
 
-/** Validate against the turn's surfaces and, when good, advance them. Null: the errors. */
+/**
+ * Validate against the turn's surfaces and, when good, advance them. At the surface cap the oldest surfaces the call
+ * does not name are retired to make room. Else the errors.
+ */
 function showValidated(raw: unknown, turn: A2uiTurn | null | undefined, allowV09: boolean): { shown: A2uiShown } | { errors: A2uiError[] } {
     const state = turn ? turn.getState() : emptyA2uiState();
-    const checked = validateA2uiMessages(raw, { state, allowV09 });
+    const checked = validateA2uiMessages(raw, { state, allowV09, retireOldest: true });
     if (!checked.ok) return { errors: checked.errors };
     turn?.setState(applyA2uiMessages(state, checked.messages));
-    return { shown: { messages: checked.messages, surfaceIds: surfaceIdsOf(checked.messages) } };
+    const { retired } = checked;
+    const surfaceIds = surfaceIdsOf(checked.messages).filter((id) => !retired.includes(id));
+    return { shown: { messages: checked.messages, surfaceIds, ...(retired.length ? { retired } : {}) } };
 }
 
 /** The result of a good call; `_messages` is for the person's screen and the stored row only, never the model's copy. */
 function shownResult(shown: A2uiShown) {
-    return { _action: 'a2ui', _messages: shown.messages, shown: true, surfaceIds: shown.surfaceIds, note: SHOW_UI_NOTE };
+    return {
+        _action: 'a2ui', _messages: shown.messages, shown: true, surfaceIds: shown.surfaceIds, note: SHOW_UI_NOTE,
+        ...(shown.retired?.length ? { retired: shown.retired } : {}),
+    };
 }
 
 function validationFailed(toolName: string, errors: A2uiError[]) {
@@ -210,18 +226,27 @@ export function a2uiOf(result: unknown): A2uiShown | null {
     return { messages, surfaceIds: Array.isArray(r.surfaceIds) ? r.surfaceIds.filter((x): x is string => typeof x === 'string') : surfaceIdsOf(messages) };
 }
 
+/** The surfaces a result retired to make room (see A2uiShown), or none. */
+function retiredOf(result: unknown): string[] {
+    const retired = (result as { retired?: unknown }).retired;
+    return Array.isArray(retired) ? retired.filter((x): x is string => typeof x === 'string') : [];
+}
+
 /**
- * The model's copy of a result that showed an interface: which surfaces were created, updated or deleted, never
- * the messages (they are in its own tool call already, and may hold values the shield restored).
+ * The model's copy of a result that showed an interface: which surfaces were created, updated, deleted or retired
+ * (removed to make room), never the messages (they are in its own tool call already, and may hold values the
+ * shield restored).
  */
 export function a2uiModelCopy(result: unknown): unknown {
     const shown = a2uiOf(result);
     if (!shown) return result;
+    const retired = retiredOf(result);
     const created: string[] = [], updated: string[] = [], deleted: string[] = [];
     for (const m of shown.messages) {
         if (m.createSurface) created.push(m.createSurface.surfaceId);
-        else if (m.deleteSurface) deleted.push(m.deleteSurface.surfaceId);
-        else if (m.updateComponents) updated.push(m.updateComponents.surfaceId);
+        else if (m.deleteSurface) {
+            if (!retired.includes(m.deleteSurface.surfaceId)) deleted.push(m.deleteSurface.surfaceId);
+        } else if (m.updateComponents) updated.push(m.updateComponents.surfaceId);
         else if (m.updateDataModel) updated.push(m.updateDataModel.surfaceId);
     }
     const text = (result as { result?: unknown }).result;
@@ -230,7 +255,8 @@ export function a2uiModelCopy(result: unknown): unknown {
         ...(created.length ? { created } : {}),
         ...(updated.length ? { updated: [...new Set(updated)].filter((id) => !created.includes(id)) } : {}),
         ...(deleted.length ? { deleted } : {}),
-        note: SHOW_UI_NOTE,
+        ...(retired.length ? { retired } : {}),
+        note: retired.length ? `${SHOW_UI_NOTE} ${RETIRED_NOTE}` : SHOW_UI_NOTE,
         // An MCP tool's own text answer still reaches the model unchanged.
         ...(typeof text === 'string' ? { result: text } : {}),
     };
