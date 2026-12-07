@@ -69,6 +69,22 @@ describe('useMorePins', () => {
         act(() => pins.result.current.toggle('tasks'));
         await waitFor(() => expect(menu.result.current.layout.top).toEqual([place('tasks')]));
     });
+
+    it('changes the menu the server holds, also when the change comes before the server answered', async () => {
+        // A new browser: nothing of its own yet. The server holds a menu arranged on another device.
+        const handy = { id: 'g1', label: 'Handy', items: [place('forms')] };
+        let answer: (response: Response) => void = () => undefined;
+        calls = stubRecordingFetch((call) => (call.method === 'GET'
+            ? new Promise<Response>((resolve) => { answer = resolve; })
+            : jsonResponse({ success: true })));
+        const { result } = open();
+        await waitFor(() => expect(calls).toHaveLength(1));
+        act(() => result.current.toggle('tasks'));
+        await act(async () => { answer(jsonResponse({ menuPins: null, menuLayout: { top: [place('apps')], pinned: [], groups: [handy] } })); });
+        await waitFor(() => expect(saved()).toHaveLength(1));
+        expect(saved()[0]).toEqual({ menuLayout: { top: [place('apps'), place('tasks')], pinned: [], groups: [handy] } });
+        expect(result.current.pins).toEqual(['apps', 'tasks', 'forms']);
+    });
 });
 
 describe('useMenuLayout', () => {
