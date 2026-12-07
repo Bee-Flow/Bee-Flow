@@ -96,7 +96,12 @@ function pausesCall(turn, { name, args }) {
 /** @type {RouteAnswer} */
 function pauseGate(turn, _round, call) {
     if (!pausesCall(turn, call)) return false;
-    return answer(turn, call, { error: 'Pause after each step is enabled. Make one step change, then wait for the user to continue. Batch changes and run actions need a separate turn.' });
+    // A buffered build refuses a removal (a staged one would be applied at close),
+    // but the reason is the mode, not a pause the user set.
+    const removal = turn.bufferedBuild && !turn.pausedAfterStep && call.name === 'builder_remove_step';
+    return answer(turn, call, { error: removal
+        ? previewRefusal('builder_remove_step', 'build')
+        : 'Pause after each step is enabled. Make one step change, then wait for the user to continue. Batch changes and run actions need a separate turn.' });
 }
 
 /** A tool the work mode does not allow. @type {RouteAnswer} */

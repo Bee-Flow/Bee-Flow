@@ -26,9 +26,9 @@ const VALID_GROUNDING = ['activity', 'integration'];
 const MAX_TITLE_LEN = 80;
 const MAX_DESCRIPTION_LEN = 200;
 // Generous so the model can hand the automation builder the FULL grounding —
-// the trigger, each step, the data flow, AND the concrete specifics it observed
-// during the scan (real senders/labels/folders/recurrence). The builder gets
-// this verbatim, so detail here directly improves the built automation.
+// the trigger, each step, the data flow, AND the specifics it observed (labels,
+// folders, recurrence, senders by organisation or role), verbatim. The scan
+// prompt names this cap and the address masking (patterns/ideation.js).
 const MAX_BUILD_PROMPT_LEN = 1200;
 const DEFAULT_MAX_SUGGESTIONS = 6;
 
@@ -65,7 +65,7 @@ const SUGGESTIONS_TOOL = {
                             complexity: { type: 'string', enum: COMPLEXITY_TIERS },
                             requiredIntegrations: { type: 'array', items: { type: 'string' } },
                             triggerKind: { type: 'string', enum: VALID_TRIGGER_KINDS },
-                            buildPrompt: { type: 'string', description: 'A COMPLETE, self-contained spec the automation builder can follow with NO extra context: the trigger, each step in order, the data flow between steps, AND the concrete specifics you observed during the scan (the actual senders/labels/folders/recurrence/frequency). Never include secrets or full personal data.' },
+                            buildPrompt: { type: 'string', description: `A COMPLETE, self-contained spec the automation builder can follow with NO extra context: the trigger, each step in order, the data flow between steps, AND the concrete specifics you observed during the scan (the actual labels/folders/recurrence/frequency, senders by organisation or role). At most ${MAX_BUILD_PROMPT_LEN} characters; longer text is cut off. E-mail addresses, links and host names are removed, so never rely on them. Never include secrets or full personal data.` },
                             groundedIn: { type: 'string', enum: ['activity', 'integration'] },
                         },
                     },
@@ -393,7 +393,7 @@ function buildScanSystemPrompt({ selectedIntegrations = [], activityHints = [], 
         'RULES:',
         '- Only propose automations buildable from the listed integrations.',
         '- Prefer ideas grounded in the user\'s ACTUAL recent activity over generic ones; mark those with "groundedIn":"activity".',
-        '- Be specific and concrete (reference the real senders/labels/folders you observed when you can), but never include secrets or full personal data in the text.',
+        '- Be specific and concrete: name the real labels, folders and recurrence you observed, and describe a sender by organisation or role ("invoices from the supplier Acme"), never by e-mail address or website, because addresses, links and host names are removed before anyone sees the suggestion. Never include secrets or full personal data in the text.',
         '- Do not invent tools or apps the user does not have.',
         '',
         'COMPLEXITY guidance for each suggestion:',
@@ -402,7 +402,7 @@ function buildScanSystemPrompt({ selectedIntegrations = [], activityHints = [], 
         '',
         `When you are done inspecting, call the return_suggestions tool EXACTLY ONCE with up to ${maxSuggestions} suggestions.`,
         'For each suggestion include a short imperative "title", a one-sentence plain-language "description" for a non-technical user, a "complexity" tier, the "requiredIntegrations" ids it needs, a "triggerKind", and "groundedIn" set to "activity" if you saw evidence in the scanned data, else "integration".',
-        'The "buildPrompt" is the most important field: write a COMPLETE, self-contained spec the automation builder can follow with no extra context — the trigger, each step in order, the data flow between steps, AND the concrete specifics you actually observed (the real senders/labels/folders/recurrence/frequency that make this idea worth automating). Be detailed; the builder receives this verbatim. Never include secrets or full personal data.',
+        `The "buildPrompt" is the most important field: write a COMPLETE, self-contained spec the automation builder can follow with no extra context — the trigger, each step in order as a short numbered list, the data flow between steps, AND the concrete specifics you actually observed (the labels/folders/recurrence/frequency, senders by organisation or role, that make this idea worth automating). The builder receives it verbatim. Keep it under ${MAX_BUILD_PROMPT_LEN} characters; longer text is cut off. Do not write e-mail addresses, links or host names: they are removed, so a filter on them would arrive empty. Never include secrets or full personal data.`,
         'If you find nothing worth automating, call return_suggestions with an empty list.',
     ].join('\n');
 }

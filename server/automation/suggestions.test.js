@@ -263,6 +263,14 @@ test('buildScanSystemPrompt handles the cold-start (no activity) case', () => {
     const p = buildScanSystemPrompt({ selectedIntegrations: ['gmail'] });
     assert.match(p, /No prior in-app tool usage/);
 });
+test('the scan prompt states the buildPrompt length cap and that addresses and links are removed', () => {
+    const p = buildScanSystemPrompt({ selectedIntegrations: ['gmail'] });
+    assert.match(p, /under 1200 characters/);
+    assert.match(p, /e-mail addresses, links or host names/);
+    assert.doesNotMatch(p, /Be detailed/);
+    const schemaText = SUGGESTIONS_TOOL.function.parameters.properties.suggestions.items.properties.buildPrompt.description;
+    assert.match(schemaText, /at most 1200 characters/i);
+});
 
 // sanity: tiers exported in order
 test('COMPLEXITY_TIERS ordered low→high', () => {
