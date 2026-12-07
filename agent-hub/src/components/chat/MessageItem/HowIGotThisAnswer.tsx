@@ -131,7 +131,6 @@ function TraceLine({ msg, t, actionCount, activity, hasKb, open }: TraceLineProp
         ? t('chat.msg.auto_picked', 'Auto → {tier}', { tier: depthName(msg.autoSelectedTier) })
         : msg.modelTier ? depthName(msg.modelTier) : '';
     const model = modelNameOf(msg.modelId);
-    const problems = activity ? problemLabels(activity.problems, t) : [];
     return (
         <>
             <Brain size={14} className="shrink-0 opacity-70" aria-hidden="true" />
@@ -144,21 +143,30 @@ function TraceLine({ msg, t, actionCount, activity, hasKb, open }: TraceLineProp
                 {/* The model that answered, by name: the depth says how hard it thought, not which model it was. */}
                 {model && <span className={CHIP} title={t('chat_flow.answered_by', 'The AI model that wrote this answer')} data-testid="answer-model">{model}</span>}
                 <PrivacyChip info={msg.tokenisationInfo as TokenisationInfo | undefined} t={t} />
-                {/* No search worked, so the answer did not come from the web: said calmly, not as a warning. */}
-                {activity?.problems.noSearch && (
-                    <span className="whitespace-nowrap" data-testid="answer-trace-no-search">{t('chat_steps.problem.no_search', 'Could not search the internet')}</span>
-                )}
-                {problems.length > 0 && (
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--warning)]" data-testid="answer-trace-problems">
-                        <TriangleAlert size={11} aria-hidden="true" />
-                        {problems.join(' · ')}
-                    </span>
-                )}
-                {/* Closed, the count alone says nothing: the first problem in plain words beside it. Open, its row says it. */}
-                {problems.length > 0 && !open && activity?.problems.lines[0] && (
-                    <span className="min-w-0 truncate" title={activity.problems.lines[0]} data-testid="answer-trace-failed-reason">{activity.problems.lines[0]}</span>
-                )}
+                {activity && <ActionProblems problems={activity.problems} open={open} t={t} />}
             </span>
+        </>
+    );
+}
+
+/** What went wrong with the actions, on the line: a change that was not made in the warning colour, and calmly that no search worked. */
+function ActionProblems({ problems, open, t }: { problems: SettledActivity['problems']; open: boolean; t: TranslateFn }): ReactNode {
+    const labels = problemLabels(problems, t);
+    // Closed, the count alone says nothing: the first problem in plain words beside it. Open, its row says it.
+    const reason = labels.length > 0 && !open ? problems.lines[0] : '';
+    return (
+        <>
+            {/* No search worked, so the answer did not come from the web: said calmly, not as a warning. */}
+            {problems.noSearch && (
+                <span className="whitespace-nowrap" data-testid="answer-trace-no-search">{t('chat_steps.problem.no_search', 'Could not search the internet')}</span>
+            )}
+            {labels.length > 0 && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--warning)]" data-testid="answer-trace-problems">
+                    <TriangleAlert size={11} aria-hidden="true" />
+                    {labels.join(' · ')}
+                </span>
+            )}
+            {reason && <span className="min-w-0 truncate" title={reason} data-testid="answer-trace-failed-reason">{reason}</span>}
         </>
     );
 }
