@@ -117,6 +117,9 @@ async function executeBrowseStep(app, def, step, ctx, helpers) {
         allowedHosts,
         isCancelled,
         maxSteps: Number.isInteger(step.maxSteps) ? /** @type {number} */ (step.maxSteps) : null,
+        // The step stream carries only the live browser, not a picture: a kept screenshot would be
+        // stored in the owner's library and named in the answer while nobody sees it.
+        keepShots: false,
     }));
 
     // executeBrowseWebTool returns a markdown STRING (its own answer/queue/error
