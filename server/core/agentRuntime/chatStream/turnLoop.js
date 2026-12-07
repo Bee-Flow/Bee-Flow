@@ -41,6 +41,7 @@ const { wrapUpAnswer, attributeTestChatTurn, rethrowRoundError, throwLoopExit } 
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { finishTurnLogs, failTurnLogs } = require('../../kb/queryLog/hook.mts');
+const { newCutOffState, nextAfterCutOff, continuationMessages, joinContinuation } = require('./lengthContinuation.mts');
 
 // The once-per-turn phases, handed to ./turnPrepare, and one round's phases,
 // handed to ./roundStream: both modules stay out of the server's large import
@@ -152,6 +153,8 @@ async function runTurnLoop(t) {
     let _bailReason = null;
     let _truncationRetried = false;
     let _emptyReplyRetried = false;
+    // Rounds cut off at the output cap: continued or re-run with more room (./lengthContinuation.mts).
+    const _cutOff = newCutOffState();
 
     // The `_forceFinalAnswer` clause lets the tool-free wrap-up round run even
     // when the tool budget is already spent. `_forcedFinalRoundUsed` only caps
@@ -182,7 +185,7 @@ async function runTurnLoop(t) {
             });
             _assistantTokenisationInfo = _round._assistantTokenisationInfo;
             guardrailViolation = _round.guardrailViolation;
-            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason } = _round;
+            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason, _roundMaxTokens } = _round;
 
             // Check if we have tool calls to execute. The wrap-up round is
             // TERMINAL: no tools were offered, so anything the model emits here is
@@ -232,7 +235,12 @@ async function runTurnLoop(t) {
                 continue;
             }
 
-            let fullResponse = contentBuffer;
+            // ── Cut off at the output cap ── (./lengthContinuation.mts): text
+            // continues, a cut-off tool call re-runs once with more room.
+            if (!_forceFinalAnswer && isTruncatedStop(_roundStopReason)) {
+                if (afterCutOffRound(t, _cutOff, { contentBuffer, _roundMaxTokens }) === 'again') continue;
+            }
+            let fullResponse = joinCutOffText(t, _cutOff, contentBuffer);
 
             // ── Empty-round guard ──
             // Reaching this line means the round produced NO tool calls. If it
@@ -294,6 +302,52 @@ async function runTurnLoop(t) {
 
     // Loop exits without a final response — see throwLoopExit in ./turnExits.
     return throwLoopExit({ signal, abortLogged: _abortLogged, terminationBaseRow: _terminationBase });
+}
+
+/**
+ * A round that stopped at the output cap without a tool call. Returns 'again'
+ * when the loop should run another round (a continuation or a raised re-run),
+ * else 'settle': the round is final, and `cut.limited` says the answer stays
+ * cut off. Every message pushed here is prompt-only, never durableMessages.
+ * @param {LoopTurn} t
+ * @param {import('./lengthContinuation.mts').CutOffState} cut
+ * @param {{ contentBuffer: string, _roundMaxTokens: number | null | undefined }} round
+ * @returns {'again' | 'settle'}
+ */
+function afterCutOffRound(t, cut, { contentBuffer, _roundMaxTokens }) {
+    const { resolveMaxOutputTokens, MODEL_MAX_OUTPUT } = require('../../llm/outputBudget.mts');
+    const raiseTo = resolveMaxOutputTokens(t.modelToUse, MODEL_MAX_OUTPUT);
+    const { step } = nextAfterCutOff(cut, { content: contentBuffer, roundMaxTokens: _roundMaxTokens, raiseTo });
+    if (step === 'raise') {
+        log.warn(`[AgentRuntime] Round hit the output cap (${_roundMaxTokens}) before any text — re-running with ${raiseTo}`);
+        t.messageMetadata._maxTokensOverride = raiseTo;
+        return 'again';
+    }
+    if (step === 'continue') {
+        log.info(`[AgentRuntime] Answer hit the output cap — asking for the rest (continuation ${cut.count})`);
+        t.messages.push(...continuationMessages(contentBuffer));
+        return 'again';
+    }
+    if (cut.limited) {
+        t.messageMetadata._lengthLimited = true;
+        t.onEvent('length_limit', {});
+    }
+    return 'settle';
+}
+
+/**
+ * The final round's text after any continued pieces, as one answer. When the
+ * join dropped a repeat the model started with, the client's bubble is
+ * replaced with the joined text, so what is shown is what is stored.
+ * @param {LoopTurn} t
+ * @param {import('./lengthContinuation.mts').CutOffState} cut
+ * @param {string} contentBuffer
+ */
+function joinCutOffText(t, cut, contentBuffer) {
+    if (!cut.text) return contentBuffer;
+    const joined = joinContinuation(cut.text, contentBuffer || '');
+    if (joined.length < cut.streamed + (contentBuffer || '').length) t.onEvent('content_replace', { text: joined });
+    return joined;
 }
 
 /**

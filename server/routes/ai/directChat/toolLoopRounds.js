@@ -393,8 +393,60 @@ async function runToolLoop(turn, loop, persistInterruptedTurn) {
     // TurnState, and the follow-up one must survive the primary round.
     const { primary: streamCallback, follow: followStreamCallback } = createStreamCallbacks(turn);
     await streamPrimary(turn, loop, streamCallback);
+    await continueCutOffAnswer(turn, loop, streamCallback);
     await runStreamedToolRounds(turn, loop, followStreamCallback);
     return true;
+}
+
+/**
+ * The primary answer stopped at the output cap without a tool call: ask for
+ * the rest (the partial text and a short note, prompt-only), or re-run once
+ * with the model's maximum when it was cut off before any text, until the
+ * answer ends or the continuations are spent; then the turn is marked as cut
+ * off (core/agentRuntime/chatStream/lengthContinuation.mts). The pieces stream
+ * into the same bubble; a repeat the model starts with is dropped from the
+ * stored answer and the bubble replaced with it.
+ * @param {Turn} turn
+ * @param {ToolLoop} loop
+ * @param {ReturnType<typeof import('../../../usecases/ai/directChat/streamCallbacks').createStreamCallbacks>['primary']} streamCallback
+ */
+async function continueCutOffAnswer(turn, loop, streamCallback) {
+    const { isTruncatedStop } = require('../../../core/llm/toolLoop');
+    const cont = require('../../../core/agentRuntime/chatStream/lengthContinuation.mts');
+    const { resolveMaxOutputTokens, MODEL_MAX_OUTPUT } = require('../../../core/llm/outputBudget.mts');
+    const cut = cont.newCutOffState();
+    let roundStart = 0;
+    while (!turn.clientGone && turn.streamToolCalls.length === 0 && !turn.askForm && isTruncatedStop(turn.streamUsage?.stop_reason ?? null)) {
+        const piece = turn.fullContent.slice(roundStart);
+        const raiseTo = resolveMaxOutputTokens(turn.modelId, MODEL_MAX_OUTPUT);
+        const { step } = cont.nextAfterCutOff(cut, { content: piece, roundMaxTokens: turn.chatOptions.maxTokens, raiseTo });
+        if (step === 'settle') break;
+        turn.streamUsage = null;
+        roundStart = turn.fullContent.length;
+        if (step === 'raise') {
+            log.warn(`[DirectChat] Answer hit the output cap (${turn.chatOptions.maxTokens}) before any text — re-running with ${raiseTo}`);
+            turn.chatOptions = { ...turn.chatOptions, maxTokens: raiseTo };
+            await streamPrimary(turn, loop, streamCallback);
+            continue;
+        }
+        log.info(`[DirectChat] Answer hit the output cap — asking for the rest (continuation ${cut.count})`);
+        turn.messages.push(...cont.continuationMessages(piece));
+        const tools = turn.directChatTools.length > 0 ? turn.directChatTools : undefined;
+        // The whole history, not a chained response id: the continuation reads its own partial text.
+        await streamRound(turn, { ...turn.chatOptions, previousResponseId: undefined, tools, toolChoice: tools ? 'auto' : undefined }, streamCallback);
+        await logTurnUsage(turn);
+    }
+    if (cut.limited) {
+        turn.lengthLimited = true;
+        turn.send('length_limit', {});
+    }
+    if (cut.text) {
+        const joined = cont.joinContinuation(cut.text, turn.fullContent.slice(roundStart));
+        if (joined !== turn.fullContent) {
+            turn.fullContent = joined;
+            turn.send('content_replace', { text: joined });
+        }
+    }
 }
 
 module.exports = { runToolLoop };

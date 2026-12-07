@@ -8,16 +8,17 @@ interface StoppedNoteProps {
 }
 
 /**
- * Under an answer the person stopped: it ends where it was cut off, so it says
- * so, and the last one offers to pick up from there.
+ * Under an answer that ends where it was cut off (the person stopped it, or it
+ * reached the model's output length limit): it says so, and the last one
+ * offers to pick up from there.
  */
 export default function StoppedNote({ msg, allMessages, onContinue }: StoppedNoteProps) {
     const { t } = useTranslation();
-    if (!msg.stopped || msg.isStreaming || msg.isError) return null;
+    if (!(msg.stopped || msg.lengthLimited) || msg.isStreaming || msg.isError) return null;
     const isLast = allMessages?.at(-1)?.id === msg.id;
     return (
         <div className="mt-2 flex items-center gap-2 text-[length:var(--ui-text-sm,0.8125rem)] text-[var(--text-tertiary)]" data-testid="answer-stopped">
-            <span>{t('chat_flow.stopped', 'Stopped')}</span>
+            <span>{msg.stopped ? t('chat_flow.stopped', 'Stopped') : t('output_limit.cut_off', 'This answer stopped at the length limit.')}</span>
             {onContinue && isLast && (
                 <button
                     type="button"

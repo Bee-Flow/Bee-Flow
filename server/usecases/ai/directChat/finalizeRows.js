@@ -347,6 +347,8 @@ function buildAssistantRow(t) {
     attachChatSources(assistantSave, chatSources, persistedAttachments);
     // The ask_user card this answer showed (core/conversation/askForm.mts).
     if (t.askForm) assistantSave.askForm = t.askForm;
+    // Stopped at the output cap: the client shows the notice after a reload too.
+    if (t.lengthLimited) assistantSave.lengthLimited = true;
     // The A2UI messages this answer showed, in order: later turns rebuild the surfaces from them (core/conversation/a2uiTool.mts).
     if (t.a2uiShown?.length) assistantSave.a2ui = t.a2uiShown;
     return assistantSave;

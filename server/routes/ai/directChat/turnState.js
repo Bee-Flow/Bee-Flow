@@ -216,6 +216,8 @@ function createTurnState({
         webpagePlanProposedThisTurn: false,
         // Set by ask_user: the form the person answers next; the loops stop like after a plan.
         askForm: /** @type {import('../../../core/conversation/askForm.mts').AskForm | null} */ (null),
+        // The answer stopped at the output cap with no continuation left (core/agentRuntime/chatStream/lengthContinuation.mts).
+        lengthLimited: false,
         notebookWriteCommitted: false,
         generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string, ref?: string, filename?: string }>} */ ([]),
         // Uploads of streamed images still running: their storage keys (usecases/ai/directChat/streamedImageUploads.mts).
