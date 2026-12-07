@@ -195,6 +195,26 @@ describe('TablesManager', () => {
         expect(asMock(studioAppsApi.saveSchema).mock.calls[0][1].tables.map((t: { id: string }) => t.id)).toEqual(['tbl_a', 'tbl_b']);
     });
 
+    it('a file import still waiting for its table is not sent, and does not keep the model unsaved after a save', async () => {
+        const MAIL = { id: 'tbl_mail', key: 'mail', name: 'Mail', fields: [{ id: 'fld_mmm111', key: 'provider_message_id', name: 'Message id', type: 'text' }] };
+        asMock(studioAppsApi.getSchema).mockResolvedValue({
+            model: {
+                modelVersion: 1, tables: [TABLE, MAIL],
+                connectors: [{ id: 'conn_mail01', kind: 'mailbox', name: 'Orders inbox', provider: 'outlook', sync: { tableId: 'tbl_mail' }, fileImport: {} }],
+            },
+            modelVersion: 3,
+        });
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+
+        editTableName('Bills');
+        const saveButton = screen.getByRole('button', { name: /save changes/i }) as HTMLButtonElement;
+        await userEvent.click(saveButton);
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalled());
+        expect(asMock(studioAppsApi.saveSchema).mock.calls[0][1].connectors[0].fileImport).toBeUndefined();
+        await waitFor(() => expect(saveButton.disabled).toBe(true));
+    });
+
     it('says which connector is unfinished instead of failing the whole save', async () => {
         asMock(studioAppsApi.getSchema).mockResolvedValue({
             model: { modelVersion: 1, tables: [TABLE], connectors: [{ id: 'conn_aaa111', kind: 'rest', name: 'Prices' }] },
