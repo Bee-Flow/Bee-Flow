@@ -245,7 +245,7 @@ async function runPiiGate(g) {
  * @returns {Promise<GateOut>}
  */
 async function runDlpGate(g) {
-    const { req, send, res, messages, orgShield, userOrgId, convId, userId, modelId, hasAttachments, config, chatSignal, appendVolatile } = g;
+    const { req, send, res, messages, orgShield, userOrgId, convId, userId, modelId, hasAttachments, config, chatSignal } = g;
     const { runDlpPreflight } = require('../../../core/dlp/dlpPreflight');
     const dlp = await runDlpPreflight({
         messages,
@@ -285,6 +285,16 @@ async function runDlpGate(g) {
         send('done', {}); res.end();
         return { blocked: true };
     }
+    return dlpGateOut(dlp, g);
+}
+
+/**
+ * The privacy state a DLP review that let the turn go on leaves for it.
+ * @param {Awaited<ReturnType<typeof import('../../../core/dlp/dlpPreflight').runDlpPreflight>>} dlp
+ * @param {Pick<GateCtx, 'convId' | 'appendVolatile'>} g
+ * @returns {GateOut}
+ */
+function dlpGateOut(dlp, { convId, appendVolatile }) {
     /** @type {GateOut} */
     const out = {};
     if (dlp.outcome === 'redacted') {

@@ -82,6 +82,15 @@ function isBrowseWebTool(toolName) {
  */
 
 /**
+ * Whether the caller has a chat to show a kept screenshot in.
+ * @param {BrowseContext} context
+ */
+function canShowShots(context) {
+    if (context.keepShots === false) return false;
+    return typeof context.send === 'function' || typeof context.onImageGenerated === 'function';
+}
+
+/**
  * Hand the screenshots the agent kept to the chat. Answers a line for the
  * model per picture, or '' when there was nothing to deliver. A caller with
  * nowhere to show them (`keepShots: false`, an App Studio browse step, whose
@@ -92,9 +101,7 @@ function isBrowseWebTool(toolName) {
  * @returns {Promise<string>}
  */
 async function deliverKeptShots(shots, context) {
-    if (!Array.isArray(shots) || shots.length === 0) return '';
-    if (context.keepShots === false) return '';
-    if (typeof context.send !== 'function' && typeof context.onImageGenerated !== 'function') return '';
+    if (!Array.isArray(shots) || shots.length === 0 || !canShowShots(context)) return '';
     const { deliverScreenshot, screenshotFilename } = require('./webScreenshotTools');
     const used = new Set();
     const lines = [];

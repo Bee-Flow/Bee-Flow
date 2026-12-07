@@ -310,6 +310,41 @@ function checkLoopsAndDepth(surface, source, c) {
 }
 
 /**
+ * A template's items as the chat draws them: the list it repeats over, from the scope it sits in, and how many items
+ * (at most A2UI_LIMITS.templateItems). Null when the value is not a template.
+ * @param {unknown} value  a childList value
+ * @param {string} scope
+ * @param {unknown} model
+ * @returns {{ id: string, list: string, items: number } | null}
+ */
+function templateItems(value, scope, model) {
+    if (!isPlainObject(value) || typeof value.componentId !== 'string' || typeof value.path !== 'string') return null;
+    const list = resolvePath(value.path, scope);
+    const items = getPointer(model, list);
+    return { id: value.componentId, list, items: Array.isArray(items) ? Math.min(items.length, A2UI_LIMITS.templateItems) : 0 };
+}
+
+/**
+ * Where a component's children are drawn: each listed child (a child, a tab, a list of ids) in the component's own
+ * scope, and each template with its items. Null for a component the catalogue does not have (nothing is drawn).
+ * @param {A2uiComponent} comp
+ * @param {string} scope
+ * @param {unknown} model
+ * @returns {{ listed: string[], templates: Array<{ id: string, list: string, items: number }> } | null}
+ */
+function childrenDrawn(comp, scope, model) {
+    if (!hasOwn(BEEFLOW_COMPONENTS, comp.component)) return null;
+    /** @type {Array<{ id: string, list: string, items: number }>} */
+    const templates = [];
+    for (const [prop, propSpec] of Object.entries(BEEFLOW_COMPONENTS[comp.component].props)) {
+        const template = propSpec.kind === 'childList' && hasOwn(comp, prop) ? templateItems(comp[prop], scope, model) : null;
+        if (template) templates.push(template);
+    }
+    const isTemplate = (/** @type {string} */ suffix) => suffix.endsWith('/componentId');
+    return { listed: referencesOf(comp).filter((r) => !isTemplate(r.suffix)).map((r) => r.id), templates };
+}
+
+/**
  * How many components a surface draws from `root`, walked the way the chat draws it: every listed child, every
  * template item (at most A2UI_LIMITS.templateItems per template, in the scope of its item), a node that would
  * contain itself or lies deeper than A2UI_LIMITS.depth stops there. A component listed twice is counted twice.
@@ -324,25 +359,13 @@ export function countA2uiNodes(components, model, cap) {
     /** @param {string} id @param {string} scope @param {string[]} trail */
     const walk = (id, scope, trail) => {
         if (count > cap || trail.includes(id) || trail.length >= A2UI_LIMITS.depth || !hasOwn(components, id)) return;
-        const comp = components[id];
-        const spec = hasOwn(BEEFLOW_COMPONENTS, comp.component) ? BEEFLOW_COMPONENTS[comp.component] : null;
-        if (!spec) return;
+        const drawn = childrenDrawn(components[id], scope, model);
+        if (!drawn) return;
         count += 1;
         const below = [...trail, id];
-        for (const [prop, propSpec] of Object.entries(spec.props)) {
-            const value = hasOwn(comp, prop) ? comp[prop] : undefined;
-            if (propSpec.kind === 'componentId' && typeof value === 'string') walk(value, scope, below);
-            if (propSpec.kind === 'tabs' && Array.isArray(value)) value.forEach((tab) => isPlainObject(tab) && typeof tab.child === 'string' && walk(tab.child, scope, below));
-            if (propSpec.kind !== 'childList') continue;
-            if (Array.isArray(value)) {
-                for (const childId of value) if (typeof childId === 'string') walk(childId, scope, below);
-            } else if (isPlainObject(value) && typeof value.componentId === 'string' && typeof value.path === 'string') {
-                const list = resolvePath(value.path, scope);
-                const items = getPointer(model, list);
-                const n = Array.isArray(items) ? Math.min(items.length, A2UI_LIMITS.templateItems) : 0;
-                for (let i = 0; i < n && count <= cap; i++) walk(value.componentId, `${list}/${i}`, below);
-            }
-            if (count > cap) return;
+        for (const childId of drawn.listed) walk(childId, scope, below);
+        for (const t of drawn.templates) {
+            for (let i = 0; i < t.items && count <= cap; i++) walk(t.id, `${t.list}/${i}`, below);
         }
     };
     walk('root', '', []);
