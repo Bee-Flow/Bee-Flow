@@ -26,9 +26,9 @@ const { shouldBootstrapSessionSkills } = require('../../../usecases/ai/directCha
 /** @typedef {Awaited<ReturnType<typeof import('./promptAssembly').buildPromptAndHistory>>} PromptAndHistory */
 
 /**
- * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, convId: string, config: TurnSetup['config'], clientHistoryProvided: PromptAndHistory['clientHistoryProvided'], modelId: string, disableSearchOnUpload: boolean, directChatTools: ToolStack['directChatTools'], resolvedTier: string, requestSessionSkills?: unknown, requestActivatedSessionSkillIds?: string[] | null, message?: string | null, timezone?: string | null, tier: TurnSetup['tier'], adapter: TurnSetup['adapter'], apiKey: TurnSetup['apiKey'], apiUrl: string, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], volatileMessage?: PromptAndHistory['volatileMessage'] | null, autoSelected?: boolean, worksOnFile?: boolean }} p
+ * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, convId: string, config: TurnSetup['config'], clientHistoryProvided: PromptAndHistory['clientHistoryProvided'], modelId: string, disableSearchOnUpload: boolean, directChatTools: ToolStack['directChatTools'], resolvedTier: string, requestSessionSkills?: unknown, requestActivatedSessionSkillIds?: string[] | null, message?: string | null, timezone?: string | null, tier: TurnSetup['tier'], adapter: TurnSetup['adapter'], apiKey: TurnSetup['apiKey'], apiUrl: string, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], volatileMessage?: PromptAndHistory['volatileMessage'] | null, autoSelected?: boolean, worksOnFile?: boolean, loadConversation?: import('./conversationLoad.mts').ConversationLoader | null }} p
  */
-async function setupSessionSkills({ req, send, userId, convId, config, clientHistoryProvided, modelId, disableSearchOnUpload, directChatTools, resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone, tier, adapter, apiKey, apiUrl, messages, volatileMessage = null, autoSelected = false, worksOnFile = false }) {
+async function setupSessionSkills({ req, send, userId, convId, config, clientHistoryProvided, modelId, disableSearchOnUpload, directChatTools, resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone, tier, adapter, apiKey, apiUrl, messages, volatileMessage = null, autoSelected = false, worksOnFile = false, loadConversation = null }) {
         let lastResponseId = null; // OpenAI Responses API chaining
         let conversationSummary = null; // Compaction summary
         let conversationSummaryUpTo = 0; // Watermark: non-system messages already folded into the summary
@@ -48,7 +48,10 @@ async function setupSessionSkills({ req, send, userId, convId, config, clientHis
         // Load metadata from existing conversation
         if (convId) {
             try {
-                const existingConv = await agentStore.getDirectConversation(convId, userId, encryptionOpts(req));
+                // The turn's one read (./conversationLoad.mts): meta and the message
+                // count are all this needs, so its unrestored copy serves.
+                const existingConv = /** @type {any} */ (await (loadConversation?.(convId)
+                    ?? agentStore.getDirectConversation(convId, userId, encryptionOpts(req))));
                 if (existingConv) {
                     hadEarlierMessages = Array.isArray(existingConv.messages) && existingConv.messages.length > 0;
                     // Load compaction summary + watermark (summaryUpTo rides

@@ -26,7 +26,7 @@ const { withholdIncognitoTools } = require('../../../core/conversation/incognito
 /** What Search the internet off takes out of a turn: the search, reading or photographing a page, and the browser. */
 const { withoutInternetTools } = require('../../../core/tools/internetTools.mts');
 
-async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null), askFormUi = false, a2uiUi = false }) {
+async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null), askFormUi = false, a2uiUi = false, loadConversation = /** @type {import('./conversationLoad.mts').ConversationLoader | null} */ (null) }) {
         // ─── Progressive tool disclosure: prior activations ─────────────
         // Which heavy integration groups has this conversation already
         // expanded? Those keep their full schemas (eager) instead of being
@@ -37,7 +37,9 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         let disclosureLazyByGroup = null;
         if (conversationId) {
             try {
-                const _convGroups = await agentStore.getDirectConversation(conversationId, userId, { restore: false, ...encryptionOpts(req) });
+                // The turn's one read of the conversation (./conversationLoad.mts), shared with the history and the skill setup.
+                const _convGroups = await (loadConversation?.(conversationId)
+                    ?? agentStore.getDirectConversation(conversationId, userId, { restore: false, ...encryptionOpts(req) }));
                 if (Array.isArray(_convGroups?.activatedToolGroups)) {
                     activatedToolGroups = new Set(_convGroups.activatedToolGroups);
                 }

@@ -18,6 +18,8 @@ const { claimSharedThreadTurn } = require('./sharedThreadLock');
 const { swapModelForActiveStage } = require('../../../usecases/ai/directChat/stageModelSwap');
 const { processAttachmentsAndUserMessage } = require('./attachmentIntake');
 const { withholdIncognitoTools, incognitoPromptNote } = require('../../../core/conversation/incognito.mts');
+const { createConversationLoader } = require('./conversationLoad.mts');
+const { encryptionOpts } = require('./shared');
 
 /**
  * What the earlier files of this conversation are worth to this answer, for
@@ -197,7 +199,10 @@ async function runSetupPhases(turn, body) {
         requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
     } = body;
 
+    // One read of the stored conversation for the whole setup (./conversationLoad.mts).
+    const loadConversation = createConversationLoader({ conversationId, userId, encryption: encryptionOpts(req) });
     Object.assign(turn, await assembleToolStack({
+        loadConversation,
         req, send, userId, conversationId, resolvedTier: turn.resolvedTier, attachments, history, disabledMedia,
         webSearchEnabled, disableSearchOnUpload: turn.disableSearchOnUpload, message, notebookspaceContent,
         activeSkillIds, userOrgForTiers: turn.userOrgForTiers, incognito: turn.incognito, createImage, browseWebEnabled,
@@ -214,7 +219,7 @@ async function runSetupPhases(turn, body) {
         sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage: createImage === true || (turn.imageSwitchedOff ? false : null), userOrgForTiers: turn.userOrgForTiers,
         orgIdsForTiers: turn.orgIdsForTiers, notebooksEnabled: turn.notebooksEnabled,
         canUseNotebooks: turn.canUseNotebooks, toolCatalogText: turn.toolCatalogText,
-        directChatTools: turn.directChatTools, filesOnDemand: turn.filesOnDemand,
+        directChatTools: turn.directChatTools, filesOnDemand: turn.filesOnDemand, loadConversation,
     }));
     // Incognito: why the tools that keep something are missing (core/conversation/incognito.mts).
     if (turn.volatileMessage) turn.volatileMessage.content += incognitoPromptNote(turn.incognito);
@@ -243,6 +248,7 @@ async function runSetupPhases(turn, body) {
         tier: turn.tier, adapter: turn.adapter, apiKey: turn.apiKey, apiUrl: turn.apiUrl,
         messages: turn.messages, volatileMessage: turn.volatileMessage, autoSelected: modelTier === 'auto',
         // A turn that works on a file goes straight to the file tools: Auto starts no step pipeline for it.
+        loadConversation,
         worksOnFile: require('../../../usecases/ai/directChat/sessionBootstrapRule.mts').turnWorksOnFile({ attachments, fileSelection, hasOfficeFile: hasOfficeFile(turn, userId) }),
     }));
 
