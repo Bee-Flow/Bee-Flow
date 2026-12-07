@@ -125,6 +125,19 @@ test('a single system message is still the cached top-level system', () => {
     assert.deepEqual(params.messages, [{ role: 'user', content: 'q' }]);
 });
 
+test('a first-turn tool loop caches its tool result from round 2 on', () => {
+    // [user, assistant(tool_use), user(tool_result)] is three messages: the
+    // old `length >= 4` gate re-billed a large fetched page in round 2.
+    const params = /** @type {any} */ (p._buildSdkParams('claude-sonnet-5', [
+        STABLE,
+        { role: 'user', content: 'read this page' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'tu_1', type: 'function', function: { name: 'read_url', arguments: '{}' } }] },
+        { role: 'tool', tool_call_id: 'tu_1', content: 'a long page' },
+    ], {}));
+    assert.equal(params.messages.length, 3);
+    assert.deepEqual(params.messages[2].content[0].cache_control, { type: 'ephemeral' });
+});
+
 test('the history breakpoint stays on the user message before the block', () => {
     const params = /** @type {any} */ (p._buildSdkParams('claude-opus-5-5', [
         STABLE,

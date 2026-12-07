@@ -48,7 +48,10 @@ function applyPromptCacheBreakpoints(normalized) {
     // exactly at the 4-breakpoint cap.
     //
     // All skipped for very short conversations (<4 messages) where
-    // caching overhead isn't worth it.
+    // caching overhead isn't worth it, EXCEPT when the last message carries
+    // tool results: a first-turn tool loop is [user, assistant(tool_use),
+    // user(tool_result)], and its next round would re-bill a large result
+    // (a fetched page, a document) at full price.
     const hasCacheControl = (msg) => {
         if (!Array.isArray(msg.content)) return false;
         return msg.content.some(b => b && typeof b === 'object' && b.cache_control);
@@ -105,7 +108,10 @@ function applyPromptCacheBreakpoints(normalized) {
         return text.startsWith('[Conversation Summary');
     };
 
-    if (normalized.length >= 4) {
+    const last = normalized[normalized.length - 1];
+    const endsInToolResult = !!last && last.role === 'user' && Array.isArray(last.content)
+        && last.content.some(b => b?.type === 'tool_result');
+    if (normalized.length >= 4 || endsInToolResult) {
         let breakpointsUsed = 0;
         const BREAKPOINT_BUDGET = 3; // (a) summary, (b) last-user, (c) last-tool_result, (d) previous-user
 
