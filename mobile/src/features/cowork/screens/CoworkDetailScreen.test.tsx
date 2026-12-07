@@ -168,6 +168,23 @@ describe('CoworkDetailScreen', () => {
                 return Promise.resolve([]);
             });
 
+        const SAID = 'Each run reads the new mail and sends you a digest. Slack is not connected, so it is not posted there.';
+        const MADE = { id: 'j1', kind: 'make', status: 'done', phase: null, error: null, summary: SAID, stale: false };
+
+        it('says what Bee said about the steps it made while they wait for a yes', async () => {
+            serve({ ...PLAN, job: MADE });
+            await open();
+            expect(await screen.findByText('1. Get the new mail')).toBeTruthy();
+            expect(screen.getByTestId('cowork-planner-words')).toHaveTextContent(`What Bee said about these steps: ${SAID}`);
+        });
+
+        it('says nothing of a making from other instructions', async () => {
+            serve({ ...PLAN, job: { ...MADE, stale: true } });
+            await open();
+            expect(await screen.findByText('1. Get the new mail')).toBeTruthy();
+            expect(screen.queryByTestId('cowork-planner-words')).toBeNull();
+        });
+
         it('lists the steps with their words and what they may do', async () => {
             serve(PLAN);
             await open();

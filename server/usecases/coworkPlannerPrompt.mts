@@ -140,8 +140,8 @@ ${approvals ? '- A step that waits for a decision (approval) asks the owner: nev
 - END with ONE notification step that gives the owner the result: a short title and a body built from the steps before it.
 - Do NOT add or change a trigger: the item's own start (its schedule, or an event) starts the plan.
 ${startsOnMail ? `${MAIL_START}\n` : ''}- Every run knows when the last good run was: {{trigger.output.since}} (an ISO time, empty on the first run). When the brief is about what is NEW, read only what came in since then (a search "newer than" it) instead of everything.
-- Use only actions from the catalog below. Never invent a tool name. If the brief needs an app that is not connected, build what can be built and say what is missing.
-- After each change you get a PLAN REPORT. Fix every error in it. When the report has no errors, STOP and reply with one or two plain sentences: what the plan does each run, and anything from the brief it could not do. Do not ask questions.
+- Use only actions from the catalog below. Never invent a tool name. If the brief needs an app that is not connected, build what can be built and name what is missing in your final sentences: the owner reads them before approving the plan.
+- After each change you get a PLAN REPORT. Fix every error in it. When the report has no errors, STOP and reply with one or two short plain sentences for the owner: what the plan does each run, then each part of the brief the plan leaves out or could not do, and why (for example an app that is not connected). When it leaves nothing out, say only what it does. Use no markup, ids, tool names or {{ }} references in them. Do not ask questions.
 
 THE WORK
 Title: ${title}

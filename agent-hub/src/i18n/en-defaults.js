@@ -42135,6 +42135,7 @@ const EN_DEFAULTS = {
     "cowork_task.run.waits_owner": "Waits for a decision.",
     "cowork_task.run.by_owner": "Its owner stopped it.",
     "cowork_task.result.waits_owner": "Waits · {when}",
+    "cowork_task.planner_words": "What Bee said about these steps",
     "cowork_teamwork.no_matching_tasks": "None of your assignments can make this change on this desk.",
     "cowork_teamwork.pick_anchor": "Which of your assignments should join this desk?",
     "cowork_teamwork.create_desk": "Create desk",

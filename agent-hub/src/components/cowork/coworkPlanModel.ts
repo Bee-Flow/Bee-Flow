@@ -43,6 +43,17 @@ export function canReplay(state: PlanState): boolean {
     return planStatusOf(state) === 'changed' && canApprove(state);
 }
 
+/**
+ * What Bee said about the steps it made (the planner's closing words, kept by the server only as plain sentences): what
+ * they do each run and what of the instructions they leave out. Said while those steps wait for a yes; null for a change,
+ * a making that did not end in steps, one made from other instructions than the saved ones, or approved steps.
+ */
+export function plannerWordsOf(state: PlanState | null | undefined): string | null {
+    const job = state?.job;
+    if (!state?.draft || state.upToDate || state.stale || !job || job.kind !== 'make' || job.status !== 'done' || job.stale) return null;
+    return job.summary?.trim() || null;
+}
+
 /** The kinds in the order a person reads them, with how many steps of each; kinds without a step are left out. */
 export function makeUpParts(makeUp: Record<PlanStepKind, number> | null | undefined): Array<{ kind: PlanStepKind; count: number }> {
     const order: PlanStepKind[] = ['fixed', 'ai', 'ask', 'deliver'];

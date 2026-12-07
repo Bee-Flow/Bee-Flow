@@ -13,6 +13,7 @@ import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { keepLineBreaks } from '../task/coworkTaskModel';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import CoworkEffectPreview from '../task/CoworkEffectPreview';
+import CoworkPlannerWords from '../task/CoworkPlannerWords';
 import { recipientWord } from '../task/coworkTaskSendsModel';
 import type { TestPhase } from './useAssignmentTest';
 import { MUTED, PANEL } from './assignmentUi';
@@ -158,13 +159,15 @@ function TestOutput({ plan, t }: { plan: PlanOfTest; t: TranslateFn }) {
     );
 }
 
-/** The test of the fixed steps: what it produced, or what went wrong in plain words. */
+/** The test of the fixed steps: what it produced, or what went wrong in plain words; and what Bee said about the steps. */
 function TestedResult({ state, good, t }: { state: Tested; good: boolean; t: TranslateFn }) {
     const { plan } = state;
-    if (good) return <GoodTest plan={plan} t={t} />;
+    const said = <CoworkPlannerWords plan={plan} className={MUTED} t={t} />;
+    if (good) return <>{said}<GoodTest plan={plan} t={t} /></>;
     return (
         <>
             <Banner tone="warning" message={problemWords(state, t)} />
+            {said}
             <TestOutput plan={plan} t={t} />
             <Technical lines={plan.tried?.problems ?? []} t={t} />
         </>
