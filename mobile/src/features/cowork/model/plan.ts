@@ -1,6 +1,6 @@
 /**
  * What the Steps section of a task says, worked out from its plan. The web's plan helpers `coworkPlanModel.ts` (planStatusOf,
- * canApprove, canTry, appLabel, appsByEffect) and `coworkWiringModel.ts` triedLines are generated into ../mirror;
+ * canApprove, canTry, appLabel, appsByEffect, plannerWordsOf) and `coworkWiringModel.ts` triedLines are generated into ../mirror;
  * ports pinned by plan.lockstep.test.ts: `task/coworkTaskModel.ts` (inRunOrder, planSteps, stepWord, planMayDo), `coworkOverviewModel.ts` plainStepTitle,
  * `task/coworkTaskSendsModel.ts` recipientWord.
  */
@@ -13,7 +13,7 @@ import { plainStepTitle } from '../mirror/coworkStepTitle';
 
 export type { PlanStatus } from '../mirror/coworkPlanModel';
 export { plainStepTitle };
-export { appLabel, appsByEffect, canApprove, canTry, planStatusOf } from '../mirror/coworkPlanModel';
+export { appLabel, appsByEffect, canApprove, canTry, plannerWordsOf, planStatusOf } from '../mirror/coworkPlanModel';
 export { triedLines, type TriedLines } from '../mirror/coworkWiringModel';
 
 export function inRunOrder<S extends { id: string }>(steps: readonly S[], runOrder: readonly string[] | undefined): S[] {

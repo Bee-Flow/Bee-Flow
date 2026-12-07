@@ -12,6 +12,11 @@ const AUTO_FIX = {
     createdAt: null, decidedAt: '2026-11-24T08:00:00.000Z', changes: [], widens: [], replay: null, undoVersion: 1,
 };
 const FAILED_RUN = { id: 'r0', status: 'error', startedAt: '2026-11-22T08:00:00.000Z', error: 'datetime: input "{{steps.dtac3ed7.output.iso}}" did not resolve to a parseable date' };
+/** The making that made the steps of PLAN_WAITING, with what Bee said about them. */
+const MADE = {
+    id: 'j1', kind: 'make', status: 'done', phase: null, round: 2, steps: [], step: null, tryId: null, startedAt: '2026-11-23T08:00:00.000Z',
+    finishedAt: '2026-11-23T08:02:00.000Z', errorCode: null, error: null, summary: 'Each run sums up the week. Slack is not connected, so it is not posted there.', stale: false,
+};
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -215,6 +220,18 @@ describe('CoworkTaskView', () => {
         await user.click(within(block).getByRole('button', { name: 'Change something' }));
         expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toHaveFocus();
         expect(screen.getByLabelText('What should be done?')).toHaveValue('Sum up the week.');
+    });
+
+    it('says beside the steps that wait for a yes what Bee said about them when it made them', async () => {
+        await openAdvancedTask({ plan: { ...PLAN_WAITING, job: MADE }, needs: [NEEDS_APPROVAL] });
+        await screen.findByTestId('cowork-task-would-receive');
+        expect(await screen.findByTestId('cowork-planner-words')).toHaveTextContent(`What Bee said about these steps: ${MADE.summary}`);
+    });
+
+    it('does not say what Bee said of a making from older instructions', async () => {
+        await openAdvancedTask({ plan: { ...PLAN_WAITING, job: { ...MADE, stale: true } }, needs: [NEEDS_APPROVAL] });
+        await screen.findByTestId('cowork-task-would-receive');
+        expect(screen.queryByTestId('cowork-planner-words')).toBeNull();
     });
 
     it('does not show a test result once the steps are approved', async () => {

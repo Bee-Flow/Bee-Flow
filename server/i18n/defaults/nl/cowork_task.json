@@ -610,7 +610,8 @@
     "cowork_task.gone_back": "Terug naar Cowork",
     "cowork_task.run.waits_owner": "Wacht op een besluit.",
     "cowork_task.run.by_owner": "De eigenaar heeft de opdracht gestopt.",
-    "cowork_task.result.waits_owner": "Wacht · {when}"
+    "cowork_task.result.waits_owner": "Wacht · {when}",
+    "cowork_task.planner_words": "Wat Bee zei over deze stappen"
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"

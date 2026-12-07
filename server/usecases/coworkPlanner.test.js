@@ -230,6 +230,18 @@ test('a model that answered with raw output instead of a reason: the person gets
     }
 });
 
+test('what the model said about the plan it made is kept as plain text for its owner; raw output is not kept', async () => {
+    const plain = 'Each run reads the supplier mail and tells you what is overdue. Slack is not connected, so it is not posted there.';
+    const kept = world({ script: [INSPECT, calls(['builder_add_steps', { steps: BATCH }]), says(`  ${plain}\n`)] });
+    assert.strictEqual((await makePlan(kept.input(), kept.deps)).summary, plain);
+    for (const raw of ['Each run reads `outlook_search` into {{steps.mail.output}}.', 'It fills table dt_8f2c.', 'x'.repeat(400), '']) {
+        const { deps, input } = world({ script: [INSPECT, calls(['builder_add_steps', { steps: BATCH }]), says(raw)] });
+        const made = await makePlan(input(), deps);
+        assert.strictEqual(made.summary, null, raw.slice(0, 20));
+        assert.strictEqual(made.automationId, 'auto-new', 'the plan itself is kept');
+    }
+});
+
 test('a model that never stops is stopped after the planner\'s rounds, and what it built is kept', async () => {
     const again = () => INSPECT;
     const { deps, seen, input } = world({ script: [INSPECT, calls(['builder_add_steps', { steps: BATCH }]), ...Array(20).fill(again)] });

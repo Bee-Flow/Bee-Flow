@@ -618,4 +618,5 @@ export default {
     "cowork_task.run.waits_owner": "Waits for a decision.",
     "cowork_task.run.by_owner": "Its owner stopped it.",
     "cowork_task.result.waits_owner": "Waits · {when}",
+    "cowork_task.planner_words": "What Bee said about these steps",
 };

@@ -82,6 +82,14 @@ test('every text the owner reads is written in the language of the brief: labels
     assert.match(prompt, /ignore the English lines Cowork adds below it/, 'the apps and recipients lines Cowork adds are not the owner\'s language');
 });
 
+test('the closing sentences are written for the owner, who reads them before approving: what the plan does, and what of the brief it leaves out', () => {
+    const prompt = plannerSystemPrompt({ title: 'Meetings', brief: 'Vat elke vrijdag mijn meetings samen en zet het in Slack.', catalog: 'C', datatables: '' });
+    assert.match(prompt, /name what is missing in your final sentences/);
+    assert.match(prompt, /the owner reads them before approving the plan/);
+    assert.match(prompt, /what the plan does each run, then each part of the brief the plan leaves out or could not do, and why/);
+    assert.match(prompt, /no markup, ids, tool names or \{\{ \}\} references/);
+});
+
 test('the report after a change lists what the builder and Cowork object to; nothing to fix is no report', () => {
     assert.strictEqual(planReport([], []), null);
     const report = planReport(

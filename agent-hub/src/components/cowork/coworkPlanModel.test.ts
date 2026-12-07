@@ -2,8 +2,9 @@
  * What the plan card says, worked out from the plan the server sent (./coworkPlanModel.ts).
  */
 import { describe, it, expect } from 'vitest';
-import { appLabel, appsByEffect, canApprove, canReplay, canTry, makeUpParts, planStatusOf } from './coworkPlanModel';
+import { appLabel, appsByEffect, canApprove, canReplay, canTry, makeUpParts, plannerWordsOf, planStatusOf } from './coworkPlanModel';
 import { planState, supplierRadarDraft } from './coworkPlan.fixture';
+import type { PlanJob } from '@/api/coworkPlan.types';
 
 describe('where a plan stands', () => {
     it('an item without a plan has none', () => {
@@ -106,5 +107,28 @@ describe('a change with findings while an approved plan runs', () => {
         expect(canApprove(state)).toBe(false);
         expect(canTry(state)).toBe(false);
         expect(planStatusOf({ ...state, approved: null })).toBe('blocked');
+    });
+});
+
+describe('what Bee said about the steps it made', () => {
+    const SAID = 'Each run reads the supplier mail and says what is overdue. Slack is not connected, so it is not posted there.';
+    const made = (over: Partial<PlanJob> = {}): PlanJob => ({
+        id: 'j1', kind: 'make', status: 'done', phase: null, round: 2, steps: [], step: null, tryId: null, startedAt: '2026-12-07T08:00:00.000Z',
+        finishedAt: '2026-12-07T08:02:00.000Z', errorCode: null, error: null, summary: SAID, stale: false, ...over,
+    });
+
+    it('is said while the steps it made wait for a yes', () => {
+        expect(plannerWordsOf(planState({ job: made() }))).toBe(SAID);
+    });
+
+    it('is not said of a making from other instructions, one that did not end in steps, a change, approved steps or empty words', () => {
+        for (const job of [made({ stale: true }), made({ status: 'failed' }), made({ status: 'running' }), made({ kind: 'change' }), made({ summary: null }), made({ summary: '  ' })]) {
+            expect(plannerWordsOf(planState({ job }))).toBeNull();
+        }
+        expect(plannerWordsOf(planState({ job: made(), stale: true }))).toBeNull();
+        expect(plannerWordsOf(planState({ job: made(), upToDate: true }))).toBeNull();
+        expect(plannerWordsOf(planState({ job: made(), draft: null }))).toBeNull();
+        expect(plannerWordsOf(planState({ job: null }))).toBeNull();
+        expect(plannerWordsOf(undefined)).toBeNull();
     });
 });
