@@ -41,3 +41,9 @@ test('an image without a name or a stored address keeps what it has', async () =
     context.onImageGenerated({ data: 'AAAA', mimeType: 'image/png' });
     assert.deepStrictEqual(rc._images, [{ url: '/uploads/generated/y.png', mimeType: null }]);
 });
+
+test('list_images reads the conversation as the turn holds it: the stored rows and this message', async () => {
+    const { rc, context } = await contextOfCall();
+    rc.durableMessages.push({ role: 'user', content: 'my logo', attachments: [{ name: 'logo.png', type: 'image/png', storageKey: 'users/u1/uploads/upload_1.png' }] });
+    assert.strictEqual(context.conversationRows(), rc.durableMessages);
+});

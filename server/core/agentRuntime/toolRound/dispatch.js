@@ -208,6 +208,9 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         // The earlier files of this conversation (read_file / view_image):
         // the stored rows of the conversation the turn runs in, nothing else.
         chatFiles: require('../../documents/chatFiles.mts').collectChatFiles(conversation.messages, userId, { trusted: true }),
+        // The conversation as this turn holds it, this message included: list_images gives its pictures a ref
+        // (core/tools/imageGenTool.js). An agent chat's rows are not in the direct chats' table.
+        conversationRows: () => rc.durableMessages,
         // view_image: the picture goes on this turn's prompt copy of the user
         // message (a new object in the slot; the durable row stays as it is).
         onViewImage: (/** @type {import('../../documents/chatFiles.mts').ImagePart} */ part, /** @type {string} */ name) => {

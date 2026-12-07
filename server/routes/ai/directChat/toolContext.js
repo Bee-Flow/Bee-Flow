@@ -49,6 +49,13 @@ function createToolContextFactory(turn) {
         // The earlier files of this conversation (read_file / view_image); view_image's
         // picture goes on this turn's own messages, never on a stored row.
         chatFiles: turn.chatFiles,
+        // The conversation as this turn holds it: the history it read (opened with the session key where needed)
+        // and this message with its uploads, which reach the stored row only when the turn ends. list_images gives
+        // the pictures in it a ref (core/tools/imageGenTool.js).
+        conversationRows: () => [
+            ...(Array.isArray(turn.resolvedHistory) ? turn.resolvedHistory : []),
+            { role: 'user', attachments: Array.isArray(turn.persistedAttachments) ? turn.persistedAttachments : [] },
+        ],
         officeFiles, documentRenders, a2ui,
         onViewImage: turn.adapter?.supportsVision?.(turn.modelId) ? /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
             require('../../../core/documents/chatFilesPrompt.mts').addImageToLatestUserMessage(turn.messages, part, name);
