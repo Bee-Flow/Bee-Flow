@@ -17,7 +17,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { apiClient } from '@/api/client';
 import { setMeetingSharedWith, type MeetingPerson } from '@/api/meetingSharingApi';
-import { useProjectMembersQuery } from '@/api/queries/projects';
+import { useProjectMembersQuery, type ProjectMembers } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { HomeChip, type ItemHome } from '@/ui/HomeChip';
@@ -26,6 +26,7 @@ import { MoveOutDialog, MoveToProjectDialog, type MovableKind } from './MoveHome
 import { memberCountOf, peopleOf } from './useProjectShare';
 
 type HomeItemKind = MovableKind | 'chat';
+type T = ReturnType<typeof useTranslation>['t'];
 
 /** The dialog the control has open: who can open the item, or where it moves. */
 export type HomeOverlay = 'share' | 'move' | null;
@@ -88,10 +89,15 @@ function homeOf(project: ItemHomeControlProps['project'], memberCount: number | 
     return sharedCount > 0 ? { kind: 'people', count: sharedCount + 1 } : { kind: 'private' };
 }
 
-function MoveDialog({ kind, id, name, project, onClose, onMoved }: {
-    kind: MovableKind; id: string; name: string; project: ItemHomeControlProps['project']; onClose: () => void; onMoved?: (projectId: string | null) => void;
+function MoveDialog({ kind, id, name, project, namedReaders, onClose, onMoved }: {
+    kind: MovableKind; id: string; name: string; project: ItemHomeControlProps['project'];
+    /** How many people a meeting is shared with by name: they keep it after the move out. */
+    namedReaders?: number;
+    onClose: () => void; onMoved?: (projectId: string | null) => void;
 }) {
-    if (project) return <MoveOutDialog projectId={project.id} projectName={project.name} kind={kind} id={id} name={name} onClose={onClose} onMoved={() => onMoved?.(null)} />;
+    if (project) {
+        return <MoveOutDialog projectId={project.id} projectName={project.name} kind={kind} id={id} name={name} namedReaders={namedReaders} onClose={onClose} onMoved={() => onMoved?.(null)} />;
+    }
     return <MoveToProjectDialog kind={kind} id={id} name={name} onClose={onClose} onMoved={(target) => onMoved?.(target.id)} />;
 }
 
@@ -103,19 +109,40 @@ function useOverlay(props: Pick<ItemHomeControlProps, 'overlay' | 'onOverlayChan
     return [overlay === undefined ? own : overlay, set];
 }
 
+/**
+ * A filed meeting keeps the people it was shared with by name: they are listed after the project's members (who are
+ * managed in the project, not here), so the dialog shows everyone who can open it.
+ */
+function filedMeetingPeople(members: ProjectMembers | undefined, shared: MeetingPerson[], me: string | null | undefined, t: T): SharePerson[] {
+    const inProject = peopleOf(members, me, t).map((p) => ({ ...p, removable: false }));
+    if (!members) return inProject;
+    const memberIds = new Set([members.ownerId, ...members.members.filter((m) => m.sharedWithType === 'user').map((m) => m.sharedWithId)]);
+    const named = shared.filter((p) => !memberIds.has(p.id)).map((p): SharePerson => ({
+        id: p.id, name: p.name, role: 'viewer', isYou: p.id === me, byName: true,
+        detail: t('project_frame.share.named_detail', 'Shared with by name'),
+    }));
+    return [...inProject, ...named];
+}
+
 /** Who can open the item and what the chip says: the project's members, or what the area and the meeting's own list say. */
 function useHomeFacts(props: ItemHomeControlProps, shared: MeetingPerson[]): { home: ItemHome; people: SharePerson[] } {
     const { project, me } = props;
     const { t } = useTranslation();
     const members = useProjectMembersQuery(project?.id);
     const privatePeople = usePrivatePeople(props, shared);
-    if (project) return { home: homeOf(project, memberCountOf(members.data), 0), people: peopleOf(members.data, me, t) };
+    if (project) {
+        const people = props.kind === 'meeting' ? filedMeetingPeople(members.data, shared, me, t) : peopleOf(members.data, me, t);
+        return { home: homeOf(project, memberCountOf(members.data), 0), people };
+    }
     return { home: props.home || homeOf(null, undefined, shared.length), people: props.people || privatePeople };
 }
 
 type Sharing = Pick<ShareDialogProps, 'canManage' | 'searchPeople' | 'onAddPerson' | 'onRemovePerson'>;
 
-/** A private meeting's own sharing, for its owner: the picker and the two writes. Nothing to manage for anything else. */
+/**
+ * A meeting's own sharing, for its owner: the picker and the two writes. Filed in a project, the owner only narrows
+ * the list of people it was shared with by name. Nothing to manage for anything else.
+ */
 function useMeetingSharing(props: ItemHomeControlProps, shared: MeetingPerson[], setShared: (people: MeetingPerson[]) => void): Sharing {
     const { kind, id, project, isOwner, onChanged } = props;
     const save = useCallback(async (ids: string[]) => {
@@ -123,12 +150,14 @@ function useMeetingSharing(props: ItemHomeControlProps, shared: MeetingPerson[],
         setShared(res.sharedWithPeople);
         onChanged?.({ meetingPeople: res.sharedWithPeople });
     }, [id, onChanged, setShared]);
-    if (kind !== 'meeting' || project || !isOwner) return { canManage: false };
+    if (kind !== 'meeting' || !isOwner) return { canManage: false };
+    const onRemovePerson = (personId: string) => save(shared.map((p) => p.id).filter((x) => x !== personId));
+    if (project) return { canManage: true, onRemovePerson };
     return {
         canManage: true,
         searchPeople: (q) => searchMeetingPeople(id, q),
         onAddPerson: (personId) => save([...shared.map((p) => p.id), personId]),
-        onRemovePerson: (personId) => save(shared.map((p) => p.id).filter((x) => x !== personId)),
+        onRemovePerson,
     };
 }
 
@@ -168,7 +197,8 @@ export default function ItemHomeControl(props: ItemHomeControlProps) {
                 onMoveHome={actions.onMoveHome} onEditAudience={actions.onEditAudience}
             />
             {open === 'move' && kind !== 'chat' && actions.asksItself && (
-                <MoveDialog kind={kind} id={id} name={name} project={project} onClose={() => setOpen(null)} onMoved={(projectId) => onChanged?.({ projectId })} />
+                <MoveDialog kind={kind} id={id} name={name} project={project} namedReaders={kind === 'meeting' ? shared.length : undefined}
+                    onClose={() => setOpen(null)} onMoved={(projectId) => onChanged?.({ projectId })} />
             )}
         </>
     );

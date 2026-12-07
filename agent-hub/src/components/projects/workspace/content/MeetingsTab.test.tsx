@@ -159,7 +159,8 @@ describe('MeetingsTab: add and remove', () => {
         await user.click(screen.getByRole('button', { name: 'Actions for Weekly sync' }));
         await user.click(screen.getByRole('menuitem', { name: 'Move out of project' }));
         const dialog = await screen.findByRole('dialog', { name: 'Move "Weekly sync" out of Launch plan?' });
-        expect(dialog).toHaveTextContent('Members will no longer see this. It becomes private to you.');
+        // The list does not know who the meeting is shared with by name: those people keep it, so it is not called private.
+        expect(dialog).toHaveTextContent('Project members will no longer see this. Anyone it is shared with by name keeps access.');
         expect(client.put).not.toHaveBeenCalled();
         await user.click(within(dialog).getByRole('button', { name: 'Move out of project' }));
         await waitFor(() => expect(client.put).toHaveBeenCalledWith(

@@ -172,7 +172,7 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
             {pickerOpen && <MeetingPicker projectId={projectId} open onClose={() => setPickerOpen(false)} inProject={inProject} />}
             {movingOut && (
                 <MoveOutDialog projectId={projectId} projectName={project.name} kind="meeting" id={movingOut.id} name={movingOut.title}
-                    owner={ownerOf(movingOut.id)} onClose={() => setMovingOut(null)} />
+                    owner={ownerOf(movingOut.id)} namedReaders="unknown" onClose={() => setMovingOut(null)} />
             )}
         </WorkspaceColumn>
     );

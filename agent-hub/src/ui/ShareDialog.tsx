@@ -34,6 +34,10 @@ export interface SharePerson {
     detail?: string;
     /** The signed-in person: shown as "(you)", never removable here. */
     isYou?: boolean;
+    /** False: listed, but managed elsewhere (a project member on a filed meeting's list). */
+    removable?: boolean;
+    /** Shared with by name next to the item's home (a filed meeting's attendees): not counted as one of the project's. */
+    byName?: boolean;
 }
 
 /** Somebody the picker can offer. The id is handed back to onAddPerson as is. */
@@ -98,7 +102,10 @@ function shareSentence(t: T, home: ItemHome, people: SharePerson[]): string {
     if (home.kind === 'private' && others.length === 0) return t('project_frame.share.sentence_private', 'Only you can open this.');
     if (people.length === 0) return t('project_frame.share.sentence_unknown', 'Who can open this is shown below.');
     if (home.kind === 'project') {
-        return t('project_frame.share.sentence_project', '{who} in {project} can open this.', { who: whoText(t, people), project: home.projectName });
+        const named = people.filter((p) => p.byName);
+        const inProject = t('project_frame.share.sentence_project', '{who} in {project} can open this.', { who: whoText(t, people.filter((p) => !p.byName)), project: home.projectName });
+        if (named.length === 0) return inProject;
+        return `${inProject} ${t('project_frame.share.sentence_also_named', 'Also shared by name with {who}.', { who: whoText(t, named) })}`;
     }
     return t('project_frame.share.sentence_people', '{who} can open this.', { who: whoText(t, people) });
 }
@@ -248,7 +255,7 @@ function PersonRow({ person, canManage, choices, onChangeRole, onRemove }: {
     onChangeRole?: (r: ShareRole) => void; onRemove?: () => void;
 }) {
     const { t } = useTranslation();
-    const editable = canManage && person.role !== 'owner' && !person.isYou;
+    const editable = canManage && person.role !== 'owner' && !person.isYou && person.removable !== false;
     return (
         <li className="flex min-h-10 items-center gap-3" data-testid={`share-person-${person.id}`}>
             <span className="flex min-w-0 flex-1 flex-col">
