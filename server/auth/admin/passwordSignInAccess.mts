@@ -73,3 +73,13 @@ export function passwordSignInWrites(body: Record<string, unknown>, prevUser: Ro
 export function passwordRemovalAfterFactorReset(row: Row | null | undefined): Record<string, unknown> {
     return isSsoAccount(row) && row?.passwordHash ? { passwordHash: null } : {};
 }
+
+/**
+ * The access-audit values of a two-factor reset (POST /users/:id/mfa/reset), or null when it took nothing away: no
+ * factor was enrolled and no security key or password went with it.
+ */
+export function factorResetAudit(wasEnabled: boolean, removedKeys: number, passwordRemoved: boolean): { before: Record<string, unknown>; after: Record<string, unknown> } | null {
+    if (!wasEnabled && !removedKeys && !passwordRemoved) return null;
+    const password = (on: boolean) => (passwordRemoved ? { password_signin: on } : {});
+    return { before: { mfa_enabled: wasEnabled, security_keys: removedKeys, ...password(true) }, after: { mfa_enabled: false, security_keys: 0, ...password(false) } };
+}

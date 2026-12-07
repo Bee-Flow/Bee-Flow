@@ -54,3 +54,11 @@ test('a work account loses its password with its second factor; a password accou
     assert.deepEqual(access.passwordRemovalAfterFactorReset(local), {});
     assert.deepEqual(access.passwordRemovalAfterFactorReset({ ...work, passwordHash: null }), {});
 });
+
+test('a two-factor reset is audited whenever it takes something away, also with no factor enrolled', () => {
+    assert.deepEqual(access.factorResetAudit(true, 1, false), { before: { mfa_enabled: true, security_keys: 1 }, after: { mfa_enabled: false, security_keys: 0 } });
+    assert.deepEqual(access.factorResetAudit(false, 0, true), {
+        before: { mfa_enabled: false, security_keys: 0, password_signin: true }, after: { mfa_enabled: false, security_keys: 0, password_signin: false },
+    });
+    assert.equal(access.factorResetAudit(false, 0, false), null, 'nothing taken away, no row');
+});
