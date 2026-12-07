@@ -42,6 +42,9 @@ function resetScenario() {
     script = [];
 }
 
+/** @type {Record<string, unknown>[]} */
+const sentOptions = [];
+
 const restore = installResolveStub({
     '../stores/coworkStore': {
         markRunning: async () => {}, markCompleted: async () => {},
@@ -55,6 +58,8 @@ const restore = installResolveStub({
     './llm/modelResolver': {
         resolveModelForTier: async () => modelForTier,
         resolveEffectiveOrgId: async () => 'org-eff',
+        // The admin's tier setting, which a scheduled run honours (not the built-in default).
+        getTierConfig: async () => ({ maxTokens: 40000, temperature: 0.3 }),
         TIER_DEFAULTS: { fast: {}, thinking: {} },
     },
     './aiAgent': {
@@ -62,7 +67,8 @@ const restore = installResolveStub({
     },
     './providers': {
         getAdapter: () => ({
-            chat: async () => {
+            chat: async (/** @type {unknown} */ _k, /** @type {unknown} */ _u, /** @type {unknown} */ _m, /** @type {unknown} */ _msgs, /** @type {Record<string, unknown>} */ options) => {
+                sentOptions.push(options);
                 const step = script.shift();
                 if (!step) throw new Error('unexpected adapter call');
                 if (step instanceof Error) throw step;
@@ -116,6 +122,16 @@ test('een cowork-run logt verbruik onder eigenaar en effectieve org, precies Ã©Ã
     assert.ok(entry.duration_ms >= 0);
     assert.ok(storeCalls.includes('markCompleted'), 'de run slaagt');
     assert.ok(!storeCalls.includes('markError'));
+});
+
+test('a run answers within the cap the admin set on its tier, not the built-in default', async () => {
+    resetScenario();
+    sentOptions.length = 0;
+    script = [{ content: 'Klaar.', usage: { prompt_tokens: 1, completion_tokens: 1 } }];
+    await executeTask({ id: 'cw9', userId: 'u1', modelTier: 'fast', title: 'T', prompt: 'Doe iets.' }, { store: fakeStore });
+    await flush();
+    assert.strictEqual(sentOptions[0].maxTokens, 40000);
+    assert.strictEqual(sentOptions[0].temperature, 0.3);
 });
 
 test('elke run logt onder source cowork: de runner kent geen tweede soort meer', async () => {

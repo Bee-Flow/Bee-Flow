@@ -17,7 +17,7 @@
 
 const { featureModule } = require('./featureModules');
 const { utcOffsetString } = require('./llm/clock');
-const { resolveModelForTier, resolveEffectiveOrgId, TIER_DEFAULTS } = require('./llm/modelResolver');
+const { resolveModelForTier, resolveEffectiveOrgId, getTierConfig, TIER_DEFAULTS } = require('./llm/modelResolver');
 const { getProviderForModel } = require('./aiAgent');
 const { getAdapter } = require('./providers');
 const { pool } = require('../db');
@@ -228,6 +228,32 @@ async function ranElsewhere(task, how) {
     return true;
 }
 
+// The least a scheduled run may answer: it writes a briefing, a draft or a report.
+const SCHEDULED_MIN_MAX_TOKENS = 8192;
+
+/**
+ * The cap and temperature a scheduled run uses: its tier as the admin set it
+ * (getTierConfig), the built-in default where that cannot be read, the cap at
+ * least SCHEDULED_MIN_MAX_TOKENS and within the model's ceiling
+ * (./llm/outputBudget.mts). An unknown tier runs as `thinking`, as before.
+ * @param {{ modelTier?: string | null, userId?: string | null }} task
+ * @param {{ modelId: string, userOrgForTier?: string | null }} run
+ * @returns {Promise<{ maxTokens: number, temperature?: number }>}
+ */
+async function scheduledTierSettings(task, run) {
+    const known = task.modelTier && (TIER_DEFAULTS[task.modelTier] || task.modelTier.startsWith('custom:'));
+    const tierName = known ? /** @type {string} */ (task.modelTier) : 'thinking';
+    /** @type {{ maxTokens?: number, temperature?: number }} */
+    let cfg = TIER_DEFAULTS[tierName] || TIER_DEFAULTS.thinking || {};
+    if (typeof getTierConfig === 'function') {
+        try {
+            cfg = { ...cfg, ...(await getTierConfig(tierName, { userOrgId: run.userOrgForTier || null, userId: task.userId || null })) };
+        } catch (e) { fallback('core/aiTaskRunner:scheduledTierSettings', e); }
+    }
+    const { outputBudget } = require('./llm/outputBudget.mts');
+    return { maxTokens: outputBudget(run.modelId, cfg.maxTokens ?? SCHEDULED_MIN_MAX_TOKENS, { floor: SCHEDULED_MIN_MAX_TOKENS }), temperature: cfg.temperature };
+}
+
 async function executeTask(task, { manual = false, store = require('../stores/coworkStore'), trigger = null, due = false, maxMs = undefined, claimed = /** @type {string | null} */ (null), lease = NO_LEASE } = {}) {
     if (await ranElsewhere(task, { manual, store, due, trigger, claimed, lease })) return;
     if (task.agentId) {
@@ -278,7 +304,7 @@ async function executeTask(task, { manual = false, store = require('../stores/co
         });
 
         // Tool-calling loop (max iterations) — see ./cowork/promptTaskLoop.
-        const tierDefaults = TIER_DEFAULTS[task.modelTier] || TIER_DEFAULTS.thinking;
+        const tierDefaults = await scheduledTierSettings(task, run);
         const loop = await runPromptToolLoop({
             ...prep, modelId: run.modelId, tierDefaults, usageAcc: run.usageAcc, run, signal: deadline.signal, mayGoOn: () => lease.check(),
             dispatchTool: require('./cowork/outcomeTool.mts').withOutcomeTool(run, (toolName, toolArgs) => dispatchTaskTool(task, run, prep.session, toolName, toolArgs)),

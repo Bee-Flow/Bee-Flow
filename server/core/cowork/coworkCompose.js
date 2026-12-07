@@ -247,17 +247,43 @@ async function streamCoworkTurn(run, stream) {
     return { content, usage };
 }
 
-/** @param {string} tier */
-function coworkTokenLimit(tier) {
-    const { TIER_DEFAULTS } = require('../llm/modelResolver');
-    const defaults = TIER_DEFAULTS[tier] || TIER_DEFAULTS.fast;
-    return Math.min(defaults?.maxTokens || 1500, 1500);
+// The composer's answer is a short JSON spec (title, prompt, schedule): a small
+// cap keeps a runaway answer cheap there.
+const COWORK_COMPOSE_MAX_TOKENS = 1500;
+// The least a Cowork turn that writes for the owner (a mail draft, a plan, a
+// summary) may answer, whatever its tier.
+const COWORK_MIN_MAX_TOKENS = 8192;
+
+/**
+ * How long a Cowork turn may answer: the owner's tier cap as the admin set it
+ * (getTierConfig), at least COWORK_MIN_MAX_TOKENS, within the model's ceiling
+ * (core/llm/outputBudget.mts).
+ * @param {string} tier
+ * @param {string} modelId
+ * @param {{ userOrgId?: string|null, userId?: string|null }} who
+ * @returns {Promise<number>}
+ */
+async function coworkOutputBudget(tier, modelId, { userOrgId = null, userId = null } = {}) {
+    const resolver = require('../llm/modelResolver');
+    /** @type {number | undefined} */
+    let stored;
+    if (typeof resolver.getTierConfig === 'function') {
+        try {
+            stored = (await resolver.getTierConfig(tier, { userOrgId, userId }))?.maxTokens;
+        } catch (e) { log.warn(`[Cowork] tier ${tier} unreadable, its default cap applies: ${/** @type {Error} */ (e).message}`); }
+    }
+    /** @type {Record<string, { maxTokens?: number } | undefined>} */
+    const defaults = resolver.TIER_DEFAULTS || {};
+    const cap = stored ?? defaults[tier]?.maxTokens ?? defaults.fast?.maxTokens ?? COWORK_MIN_MAX_TOKENS;
+    const { outputBudget } = require('../llm/outputBudget.mts');
+    return outputBudget(modelId, cap, { floor: COWORK_MIN_MAX_TOKENS });
 }
 
 /** One tool-free Cowork model turn with the owner's tier, input shield and usage accounting.
- * @param {{messages: {role: string, content: string}[], tier: string, userId: string|null, userOrgId: string|null, source: string, stream?: {onText:(raw:string)=>void,signal:AbortSignal}}} options
+ * `maxTokens` fixes the cap (the composer); without it the owner's tier decides (coworkOutputBudget).
+ * @param {{messages: {role: string, content: string}[], tier: string, userId: string|null, userOrgId: string|null, source: string, stream?: {onText:(raw:string)=>void,signal:AbortSignal}, maxTokens?: number}} options
  */
-async function coworkTextTurn({ messages, tier, userId, userOrgId, source, stream }) {
+async function coworkTextTurn({ messages, tier, userId, userOrgId, source, stream, maxTokens }) {
     const { resolveModelForTier } = require('../llm/modelResolver');
     const { getProviderForModel } = require('../aiAgent');
     const { getAdapter } = require('../providers/index');
@@ -281,7 +307,7 @@ async function coworkTextTurn({ messages, tier, userId, userOrgId, source, strea
 
     const callStart = Date.now();
     const options = {
-        maxTokens: coworkTokenLimit(tier),
+        maxTokens: maxTokens ?? await coworkOutputBudget(tier, modelId, { userOrgId, userId }),
         // Deterministic: the same brief should not schedule differently on
         // two tries.
         temperature: 0,
@@ -330,7 +356,7 @@ async function composeCowork({ brief, agents = [], timezone = 'Europe/Amsterdam'
     }
 
     try {
-        const answer = await coworkTextTurn({ tier, userId, userOrgId, source: 'cowork_compose', messages: [
+        const answer = await coworkTextTurn({ tier, userId, userOrgId, source: 'cowork_compose', maxTokens: COWORK_COMPOSE_MAX_TOKENS, messages: [
             { role: 'system', content: buildComposePrompt({ agents, timezone, nowLabel }) },
             { role: 'user', content: text },
         ] });
@@ -349,6 +375,7 @@ async function composeCowork({ brief, agents = [], timezone = 'Europe/Amsterdam'
 module.exports = {
     composeCowork,
     coworkTextTurn,
+    coworkOutputBudget,
     normaliseSpec,
     fallbackSpec,
     buildComposePrompt,
