@@ -78,6 +78,7 @@ test('template_fill_start on a Word template answers its fields and instructions
     assert.equal(out.instructions, 'Formeel');
     assert.deepEqual(out.fields.map((f) => [f.kind, f.key]), [['text', 'klant'], ['list', 'regels'], ['yesno', 'spoed']]);
     assert.match(out.message, /template_fill_finish with templateId and values/);
+    assert.match(out.message, /use every value the conversation already states and ask the user in the chat only for the ones still missing/);
     assert.equal(out.documentId, undefined, 'no document: the chat shows no form for it');
 });
 

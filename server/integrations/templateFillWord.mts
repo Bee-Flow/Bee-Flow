@@ -86,7 +86,7 @@ export async function startWordFill(source: WordSource, templateId: string, user
     return {
         templateId, name: template.name || template.fileName, docType: 'word', output: 'docx', fields: wordTemplateFields(template.parameters),
         ...(template.instructions ? { instructions: String(template.instructions).slice(0, 4000) } : {}),
-        message: 'A Word template: ask the user for these values in the chat (a few at a time, never invent one), then call template_fill_finish with templateId and values: text as text, a list as an array of objects with its columns, yes/no as true or false. It fills the file in; no form is shown.',
+        message: 'A Word template: use every value the conversation already states and ask the user in the chat only for the ones still missing (a few at a time, never invent one), then call template_fill_finish with templateId and values: text as text, a list as an array of objects with its columns, yes/no as true or false. It fills the file in; no form is shown.',
     };
 }
 
