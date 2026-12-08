@@ -28,7 +28,7 @@ const CARD_VALUES = 5000;
  * The web addresses the cards of an answer link to (a list card's items, a card's sources): a source a card links
  * to is cited by the answer just as one its text links to.
  */
-export function cardAddresses(cards: unknown): string[] {
+function cardAddresses(cards: unknown): string[] {
     const found: string[] = [];
     const queue: unknown[] = [cards];
     for (let seen = 0; queue.length && seen < CARD_VALUES; seen += 1) {
