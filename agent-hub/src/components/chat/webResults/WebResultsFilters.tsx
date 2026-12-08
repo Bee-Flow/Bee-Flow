@@ -133,8 +133,11 @@ export function WebResultsFilters(props: FiltersProps) {
     const { t } = useTranslation();
     const { filter, onFilter, controls, fieldId } = props;
     if (!controls.text && !hasChoices(controls)) return null;
+    // Pinned to the top of the list that scrolls under it, on the surface's own colour: the controls stay whole and
+    // usable below the panel's header (the panel and the drawer both pad their scrolling area by 1rem).
     return (
-        <div role="group" aria-label={t('chat_web_results.filter_label', 'Filter sources')} className="flex flex-col gap-2">
+        <div role="group" aria-label={t('chat_web_results.filter_label', 'Filter sources')} data-sticky-filters=""
+            className="sticky -top-3 z-10 -mx-4 -my-2 flex flex-col gap-2 bg-[var(--ui-bg-surface)] px-4 py-2">
             {controls.text && (
                 <SearchField id={fieldId} value={filter.text} onChange={(text) => onFilter({ ...filter, text })} label={t('chat_web_results.filter_label', 'Filter sources')} />
             )}

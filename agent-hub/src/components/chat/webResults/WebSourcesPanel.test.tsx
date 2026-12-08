@@ -59,6 +59,24 @@ describe('the web sources beside the chat', () => {
         expect(screen.getByRole('radiogroup', { name: 'Searches' })).toBeInTheDocument();
     });
 
+    it('keep the filters below the header: outside it, pinned to the top of the scrolling list on a solid surface', () => {
+        const sites = sourceOf(2);
+        const many = answer([{ query: 'bikes', mode: 'web', searchedAt: '2026-12-07T10:00:00.000Z', sources: Array.from({ length: 6 }, (_, i) => sites(i)) }]);
+        render(<SideFilePanel state={stateFor(many)} messages={[many]} conversationId="c1" />, { wrapper: Wrapper });
+        const panel = screen.getByTestId('side-file-panel');
+        const filters = within(panel).getByRole('group', { name: 'Filter sources' });
+        expect(within(filters).getByRole('button', { name: 'All sites' })).toBeInTheDocument();
+        expect(panel.querySelector('header')?.contains(filters)).toBe(false);
+        const scroller = filters.closest('.overflow-y-auto');
+        expect(scroller).not.toBeNull();
+        expect(scroller?.contains(rows()[0]!)).toBe(true);
+        // The scrolling area pads by 1rem: the pinned row covers that padding and sits on the surface colour, above the rows.
+        expect(filters.className).toMatch(/\bsticky\b/);
+        expect(filters.className).toMatch(/-top-3/);
+        expect(filters.className).toMatch(/bg-\[var\(--ui-bg-surface\)\]/);
+        expect(filters.className).toMatch(/\bz-10\b/);
+    });
+
     it('close when their answer is gone: another chat is on screen', () => {
         const close = vi.fn();
         const first = answer([search('bikes', 0, 2)]);
