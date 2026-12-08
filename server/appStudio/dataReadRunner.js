@@ -50,6 +50,7 @@ const datatableSource = require('./datatableSource');
 const { readError } = require('./readError');
 const { recordListDescriptor, aggregateDescriptor } = require('../core/dataEngine/readDescriptor.mts');
 const { queryWithComputed } = require('../core/dataEngine/computedRead.mts');
+const { isQueryTimeout, QUERY_TIMEOUT } = require('../core/dataEngine/queryTimeout.mts');
 const { relatedForAggregate } = require('../core/dataEngine/aggregateRelated.mts');
 const { relationRead, finishRecords } = require('../core/dataEngine/relationRead.mts');
 const log = require('../telemetry/log');
@@ -313,6 +314,12 @@ async function runBatch(ctx, reads, { onTable } = {}) {
             if (table && typeof onTable === 'function') onTable(table);
             results.push({ id, ok: true, data: payload });
         } catch (err) {
+            if (isQueryTimeout(err)) {
+                // Too slow, not broken: its own status and code, so the client says so.
+                results.push({ id, ok: false, status: 504, code: QUERY_TIMEOUT, error: 'The data took too long to load and the request was stopped' });
+                log.warn('[DataReadRunner/batch] a read ran past the statement deadline', { tableId: read.tableId });
+                continue;
+            }
             const status = err && err.safe === true && typeof err.status === 'number' ? err.status : restrictedReadStatus(ctx, read, err);
             results.push({
                 id,

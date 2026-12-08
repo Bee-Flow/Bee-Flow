@@ -57,3 +57,26 @@ test('a field rule refusal keeps its status and names each field in details.fiel
     // Any other 422 carries no details, as before.
     assert.throws(() => handleErr(mockRes(), Object.assign(new Error('unknown field: x'), { status: 422 }), 'x'), (thrown) => thrown.details === undefined);
 });
+
+test('a read that ran out of time answers 504 query_timeout on either engine, without the engine text', () => {
+    const { StatementTimeoutError } = require('../../stores/lib/sqliteStatementRunner');
+    const { mapPgError } = require('../../stores/lib/pgAppEngineHelpers');
+    const errors = [
+        new StatementTimeoutError('app statement exceeded the 5000 ms limit and was stopped'),
+        mapPgError(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' })),
+    ];
+    for (const err of errors) {
+        assert.throws(() => handleErr(mockRes(), err, 'records.list'), (thrown) => {
+            assert.ok(thrown instanceof HttpError);
+            assert.deepEqual([thrown.status, thrown.code], [504, 'query_timeout']);
+            assert.ok(!/5000|canceling/.test(thrown.message));
+            return true;
+        });
+    }
+});
+
+test('a filter that does not fit its column on Postgres is a 422, not a 500', () => {
+    const { mapPgError } = require('../../stores/lib/pgAppEngineHelpers');
+    const err = mapPgError(Object.assign(new Error('operator does not exist: numeric ~~* unknown'), { code: '42883' }));
+    assert.throws(() => handleErr(mockRes(), err, 'records.list'), (thrown) => thrown instanceof HttpError && thrown.status === 422 && thrown.code === 'type_mismatch');
+});

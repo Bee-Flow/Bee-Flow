@@ -4,7 +4,7 @@
  * One CommonJS file per tool, `builderTools/tools/<name>.js`, found by a sorted directory read
  * (componentSpecs/registryDir.js) and exporting
  *
- *   { name, since, description, schema, apply, mutating, dataModel?, core: false, mcp, verb }
+ *   { name, since, description, schema, apply, mutating, dataModel?, rowsOnly?, core: false, mcp, verb }
  *
  *   name         the tool name; equals the file name and starts with app_
  *   since        the schema version of the vocabulary it writes (an integer of 3 or more)
@@ -18,6 +18,9 @@
  *                draft after it, discuss mode refuses it, MCP marks it as a write
  *   dataModel    true when it changes the data side (tables, rows, datasets, roles): the route
  *                then sends a data_model event. Implies mutating.
+ *   rowsOnly     true when it writes rows (or nothing) and never the definition: it still counts
+ *                as a change (discuss mode, MCP), but no draft is saved after it, so a long call
+ *                never puts the definition it loaded back over a newer one. Implies mutating.
  *   core         false. The small-model band keeps its fixed menu (builderModelProfiles.js).
  *   mcp          true to offer it over the Studio MCP endpoint too, false for the in-product
  *                builder only
@@ -53,6 +56,7 @@ export interface RegistryTool {
     apply: (draftWrap: unknown, args: Record<string, unknown>) => unknown;
     mutating: boolean;
     dataModel?: boolean;
+    rowsOnly?: boolean;
     core: false;
     mcp: boolean;
     verb: ToolVerb;
@@ -82,13 +86,18 @@ function schemaProblems(schema: unknown): string[] {
     return out;
 }
 
+/** An optional flag that only a mutating tool may set (dataModel, rowsOnly). */
+function mutatingFlagProblems(e: Loose, flag: 'dataModel' | 'rowsOnly'): string[] {
+    if (e[flag] !== undefined && typeof e[flag] !== 'boolean') return [`"${flag}" is true or false when present`];
+    return e[flag] === true && e.mutating !== true ? [`"${flag}": true needs "mutating": true`] : [];
+}
+
 /** What is wrong with the flags and the verb, as sentences. */
 function flagProblems(e: Loose): string[] {
     const out: string[] = [];
     if (typeof e.apply !== 'function') out.push('"apply" is a function (draftWrap, args) => result');
     if (typeof e.mutating !== 'boolean') out.push('"mutating" is true or false');
-    if (e.dataModel !== undefined && typeof e.dataModel !== 'boolean') out.push('"dataModel" is true or false when present');
-    if (e.dataModel === true && e.mutating !== true) out.push('"dataModel": true needs "mutating": true');
+    out.push(...mutatingFlagProblems(e, 'dataModel'), ...mutatingFlagProblems(e, 'rowsOnly'));
     if (e.core !== false) out.push('"core" is false: the small-model band keeps its fixed menu');
     if (typeof e.mcp !== 'boolean') out.push('"mcp" is true (also offered over MCP) or false');
     const verb = e.verb;

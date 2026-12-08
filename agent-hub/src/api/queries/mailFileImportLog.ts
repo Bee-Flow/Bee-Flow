@@ -14,6 +14,8 @@ export interface MailFileImportCounts {
     removed?: number;
     folded?: number;
     emptyKeys?: number;
+    /** Times a derive rule of the table could not fill its field for a row (the field stayed empty). */
+    deriveErrors?: number;
 }
 
 /** One handled file: imported with its counts, importing with its progress, or skipped with the reason. */

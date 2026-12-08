@@ -116,6 +116,7 @@ const { fieldConversion, logicalType, SAFE_CONVERSIONS, unconvertibleWhere } = r
 const { applyPlanTolerantly } = require('../core/dataEngine/dataModel/tolerantDdl');
 const { validateDataModel } = require('./dataModel/modelValidate');
 const { canonicalizeDataModel, emptyDataModel } = require('./dataModel/canonicalize');
+const { canonicalizeIndexRefs, unknownIndexRefs } = require('../core/dataEngine/dataModel/indexRefs.mts');
 
 module.exports = {
     // Enums / limits
@@ -166,6 +167,8 @@ module.exports = {
     validateDataModel,
     canonicalizeDataModel,
     emptyDataModel,
+    canonicalizeIndexRefs,
+    unknownIndexRefs,
     // DDL
     sqliteType,
     pgType,

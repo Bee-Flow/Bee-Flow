@@ -138,6 +138,22 @@ export function columnChoice(fieldKey: string, columns: Record<string, string> |
     };
 }
 
+/**
+ * The rows of the looked-at file by field key, through the column each importable field
+ * takes (the set column, else its own): what "Split a column" previews on.
+ */
+export function fileRowsByField(table: ModelTable | null | undefined, columns: Record<string, string> | undefined, file: LookedAtFile | null | undefined): Array<Record<string, string>> {
+    if (!file?.rows?.length) return [];
+    const header = file.header || [];
+    const taken: Array<[string, number]> = [];
+    for (const f of importableFields(table)) {
+        const choice = columnChoice(f.key as string, columns, file);
+        const at = header.indexOf(choice?.value || choice?.auto || '');
+        if (at >= 0) taken.push([f.key as string, at]);
+    }
+    return file.rows.map((cells) => Object.fromEntries(taken.map(([fieldKey, at]) => [fieldKey, String(cells[at] ?? '')])));
+}
+
 /** The sheet as typed: a whole number is a position, anything else a name. */
 export function sheetFromInput(text: string): string | number | undefined {
     const s = text.trim();

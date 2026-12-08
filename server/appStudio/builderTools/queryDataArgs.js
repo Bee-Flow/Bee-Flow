@@ -12,6 +12,7 @@
 const { FILTER_OPS, SYSTEM_COLUMNS } = require('../dataModel');
 const queryCompiler = require('../queryCompiler');
 const rlsGateway = require('../rlsGateway');
+const { isQueryTimeout, queryTimeoutAnswer } = require('../../core/dataEngine/queryTimeout.mts');
 const log = require('../../telemetry/log');
 
 // 200 since 2026-11 (was 20). The engine ceiling (MAX_RESULT_ROWS) is higher; this is the per-call page.
@@ -121,7 +122,7 @@ function readSearch(a, out) {
     if (!given(a.search)) return undefined;
     const s = a.search;
     if (!s || typeof s !== 'object' || Array.isArray(s) || typeof s.value !== 'string' || !s.value || !Array.isArray(s.fields) || !s.fields.length) {
-        return bad('search must be { value: <text>, fields: [<field keys>] }.', 'It finds rows where ANY of the fields contains the text; it ANDs with filter.');
+        return bad('search must be { value: <text>, fields: [<field keys>] }.', 'It finds rows where ANY of the fields contains the text (when every field has "fulltext": true, where one field holds every word); it ANDs with filter.');
     }
     out.search = { value: s.value, fields: s.fields };
     return undefined;
@@ -254,12 +255,18 @@ function pageMeta({ more, nextCursor }, { limit, limitClamped, requestedLimit })
  * Map a thrown read error to a tool error. Only messages written for a reader
  * are quoted (compiler complaints about the caller's own fields, access
  * refusals, `safe` read refusals); a database error names internal relations,
- * so it goes to the log and the model gets a generic sentence.
+ * so it goes to the log and the model gets a generic sentence. A read that ran
+ * out of time answers `query_timeout` with the fields of the read and a fix
+ * (core/dataEngine/queryTimeout.mts), never a value.
  *
  * @param {Error & { safe?: boolean }} e
- * @param {{ appId?: string, linked?: boolean }} [opts]
+ * @param {{ appId?: string, linked?: boolean, read?: { filter?: unknown, search?: unknown, sort?: unknown, orderBy?: unknown } }} [opts]
  */
-function queryFailure(e, { appId, linked = false } = {}) {
+function queryFailure(e, { appId, linked = false, read = {} } = {}) {
+    if (isQueryTimeout(e)) {
+        log.warn('app_query_data timed out', { appId: appId || null, linked });
+        return queryTimeoutAnswer(read);
+    }
     if (e instanceof queryCompiler.CompileError) {
         const hint = `filter is [{field, op, value?}] with ops ${FILTER_OPS.join(', ')}; `
             + `fields must exist on the table (or be system columns: ${SYSTEM_COLUMNS.join(', ')}).`;

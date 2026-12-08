@@ -44,6 +44,12 @@ export const LIST_CASES = [
     { expr: 'regexReplace("2026-07-04", "([0-9]+)-([0-9]+)-([0-9]+)", "$3/$2/$1")', expected: '04/07/2026' },
     { expr: 'regexReplace("a1b22", "[0-9]+", "<$&>")', expected: 'a<1>b<22>' },
     { expr: 'regexReplace("Total", "t", "$$", "i")', expected: '$o$al' },
+    { expr: 'regexExtract("BIKE 11SPD ALU", "([0-9]+)SPD")', expected: '11' },
+    { expr: 'regexExtract("BIKE 11SPD ALU", "([0-9]+)SPD", 0)', expected: '11SPD' },
+    { expr: 'regexExtract("bike", "([0-9]+)SPD")', expected: null },        // no match is null, not the text
+    { expr: 'regexExtract(form.email, "@([a-z]+)", 1, "i")', expected: 'b' },
+    { expr: 'regexAll("9T 12T 2X", "([0-9]+)T")', expected: ['9', '12'] },
+    { expr: 'regexAll(missing.x, "a")', expected: [] },
     ...COLLECTION_CASES,
 ];
 
@@ -63,5 +69,7 @@ export const LIST_REJECT = [
     'regexMatch(form.email, "a", "g")',         // unknown flag
     'regexMatch(form.email, "[")',              // not a pattern
     'regexReplace(form.email, "a", "b", "i", 1)',
+    'regexExtract(form.email, form.email)',     // the pattern must be a literal
+    'regexAll(form.email, "(?=a)")',
     ...COLLECTION_REJECT,
 ];

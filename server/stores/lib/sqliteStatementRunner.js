@@ -35,6 +35,10 @@
  * relied on to close its connection, and a connection that is never closed
  * keeps its lock on the file for the life of the server.
  *
+ * A process runs its statements in the order they were sent, so a statement's
+ * deadline starts when its turn comes, not when it was sent: a read queued
+ * behind a long batch of the same owner is not stopped for time spent waiting.
+ *
  * The deadline is SQLITE_STATEMENT_TIMEOUT_MS (default 5000). 0 switches the
  * deadline off, and with it the statement process: statements then run in
  * this process as they always did.
@@ -46,37 +50,12 @@ const log = require('../../telemetry/log');
 const { STATEMENT_OPS } = require('./sqliteBlobStatements');
 const { LaneWaiters } = require('./laneWaiters.mts');
 
-const DEFAULT_TIMEOUT_MS = 5000;
-const DEFAULT_MAX_PROCESSES = 8;
-const DEFAULT_IDLE_MS = 60_000;
+const {
+    DEFAULT_TIMEOUT_MS, DEFAULT_MAX_PROCESSES, DEFAULT_IDLE_MS, envCount, statementTimeoutMs, StatementTimeoutError,
+} = require('./sqliteStatementConfig.mts');
 
 /** Operations that only read: repeating one after a stop changes nothing. */
 const RETRYABLE_OPS = new Set(['query', 'schema']);
-
-/** The configured deadline in ms; 0 = off. */
-function statementTimeoutMs() {
-    const raw = process.env.SQLITE_STATEMENT_TIMEOUT_MS;
-    if (raw === undefined || raw === '') return DEFAULT_TIMEOUT_MS;
-    const n = Number(raw);
-    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : DEFAULT_TIMEOUT_MS;
-}
-
-/**
- * A non-negative integer from the environment, or `fallback`.
- * @param {string} name
- * @param {number} fallback
- */
-function envCount(name, fallback) {
-    const raw = process.env[name];
-    if (raw === undefined || raw === '') return fallback;
-    const n = Number(raw);
-    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : fallback;
-}
-
-class StatementTimeoutError extends Error {
-    /** @param {string} message */
-    constructor(message) { super(message); this.name = 'StatementTimeoutError'; this.code = 'statement_timeout'; }
-}
 
 /**
  * A Buffer that crossed the process boundary arrives as a plain Uint8Array;
@@ -100,7 +79,7 @@ function reviveBlobs(v) {
  * @typedef {import('./sqliteBlobHandles').BlobHandle & { db: import('./sqliteBlobStatements').SqliteDb }} RunnerHandle
  * @typedef {keyof typeof STATEMENT_OPS} StatementOp
  * @typedef {import('child_process').ChildProcess} ChildProcess
- * @typedef {{ resolve: (v: unknown) => void, reject: (e: Error) => void, entry: RunnerHandle, timer: NodeJS.Timeout, proc: ChildProcess, op: StatementOp, args: unknown[], retried: boolean }} Pending
+ * @typedef {{ resolve: (v: unknown) => void, reject: (e: Error) => void, entry: RunnerHandle, timer: NodeJS.Timeout | null, timeoutMs: number, proc: ChildProcess, op: StatementOp, args: unknown[], retried: boolean }} Pending
  * @typedef {{ id: number, ok: boolean, result?: unknown, error?: { message: string, code?: string, statementIndex?: number } }} ChildReply
  */
 
@@ -174,7 +153,7 @@ class StatementLane {
         for (const [id, p] of this.inflight) {
             if (p.proc !== proc) continue;
             this.inflight.delete(id);
-            clearTimeout(p.timer);
+            if (p.timer) clearTimeout(p.timer);
             if (spare && spared && spare(p)) { spared.push(p); continue; }
             p.reject(err);
             failed.push(p);
@@ -198,12 +177,27 @@ class StatementLane {
         }
     }
 
+    /**
+     * Start the deadline of the statement `proc` runs now: the oldest one in
+     * flight on it (the process answers in the order it was sent). A no-op
+     * when that one's deadline already runs.
+     * @param {ChildProcess} proc
+     */
+    armHead(proc) {
+        for (const [id, p] of this.inflight) {
+            if (p.proc !== proc) continue;
+            if (!p.timer) p.timer = setTimeout(() => this.onDeadline(id), p.timeoutMs);
+            return;
+        }
+    }
+
     /** @param {ChildReply} msg */
     onReply(msg) {
         const p = this.inflight.get(msg?.id);
         if (!p) return;
         this.inflight.delete(msg.id);
-        clearTimeout(p.timer);
+        if (p.timer) clearTimeout(p.timer);
+        this.armHead(p.proc);
         if (msg.ok) p.resolve(reviveBlobs(msg.result));
         else {
             p.reject(Object.assign(new Error(msg.error?.message || 'statement failed'),
@@ -282,13 +276,17 @@ class StatementLane {
         const proc = this.child;
         return new Promise((resolve, reject) => {
             const id = ++this.seq;
-            const timer = setTimeout(() => this.onDeadline(id), this.timeoutMs);
-            this.inflight.set(id, { resolve, reject, entry, timer, proc, op, args, retried });
+            // The deadline starts when this statement's turn comes (armHead), with the deadline it was sent under.
+            /** @type {Pending} */
+            const pending = { resolve, reject, entry, timer: null, timeoutMs: this.timeoutMs, proc, op, args, retried };
+            this.inflight.set(id, pending);
+            this.armHead(proc);
             this.hold();
             proc.send({ id, op, localPath: entry.localPath, args }, (err) => {
                 if (err && this.inflight.has(id)) {
                     this.inflight.delete(id);
-                    clearTimeout(timer);
+                    if (pending.timer) clearTimeout(pending.timer);
+                    this.armHead(proc);
                     reject(err);
                     this.release();
                 }

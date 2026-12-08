@@ -80,6 +80,17 @@ test('live record writes wait; a dry run does not', () => {
     assert.match(out.result.error, /Not applied yet/);
 });
 
+test('running the derive rules over the stored rows waits; a dry run, a try-out and a status read do not', () => {
+    const w = wrap();
+    const out = holdCall('app_run_derive', { tableId: 'tbl_orders', dryRun: false }, w);
+    assert.ok(held(out));
+    assert.equal(out.card.prompt, 'Run the derive rules over the 3 existing row(s) of table "Orders"? They overwrite the fields the rules fill.');
+    assert.strictEqual(holdCall('app_run_derive', { tableId: 'tbl_orders' }, w), null);
+    assert.strictEqual(holdCall('app_run_derive', { tableId: 'tbl_orders', dryRun: true, rules: [{ id: 'dr_abc123' }] }, w), null);
+    assert.strictEqual(holdCall('app_run_derive', { tableId: 'tbl_orders', dryRun: false, status: true }, w), null);
+    assert.match(holdCall('app_run_derive', { tableId: 'tbl_orders', dryRun: false }, wrap({ rows: 0 })).card.prompt, /over the existing rows of table "Orders"\?/);
+});
+
 test('arming a mailbox hook waits; switching it off does not', () => {
     const w = wrap();
     assert.ok(held(holdCall('app_set_mailbox_hook', { connectorId: 'conn_mail', actionId: 'act_file', target: 'inbound_message' }, w)));

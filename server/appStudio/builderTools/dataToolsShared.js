@@ -5,6 +5,7 @@ const { emptyDataModel } = require('../dataModel');
 const { persistDraft } = require('./persistence');
 const { fallback } = require('../../utils/bestEffort');
 const log = require('../../telemetry/log');
+const { migrationFailureReason, FAILURE_REASONS } = require('../../stores/studioAppData/migrationPreview.mts');
 
 /**
  * The refusal every data tool gives for a LINKED table (source: datatable).
@@ -133,10 +134,53 @@ async function persistDataModel(draftWrap, nextModel, /** @type {{ rebase?: ((se
         if (typeof status === 'number' && status >= 400 && status < 500) {
             return { error: `Could not save the data model: ${/** @type {Error} */ (e).message}` };
         }
-        // Never the database's own text: it can quote a row value.
-        log.warn(`[StudioBuilder] data model save failed for ${draftWrap.appId}: ${/** @type {{ code?: unknown }} */ (e).code || 'no code'}`);
-        return { error: 'Could not save the data model (the database refused the change). Nothing was saved.' };
+        // Never the database's own text: it can quote a row value. The fixed reason and the
+        // database's error code say what kind of refusal it was.
+        const refusal = databaseRefusal(e);
+        log.warn(`[StudioBuilder] data model save failed for ${draftWrap.appId}: ${refusal.reason}, ${refusal.code || 'no code'}`);
+        return {
+            error: `Could not save the data model: the database refused the change (${refusal.reason}${refusal.code ? `, code ${refusal.code}` : ''}). ${FAILURE_REASONS[refusal.reason]} Nothing was saved.`,
+            reason: refusal.reason,
+            ...(refusal.code ? { code: refusal.code } : {}),
+        };
     }
+}
+
+/**
+ * What a database error may say to the caller: the fixed reason id
+ * (migrationPreview.mts FAILURE_REASONS) and the error code when it has the
+ * shape of one (an SQLSTATE such as 2BP01, a SQLite code such as SQLITE_ERROR).
+ * @param {unknown} e
+ * @returns {{ reason: string, code: string }}
+ */
+function databaseRefusal(e) {
+    const err = /** @type {{ sqlState?: unknown, code?: unknown }} */ (e && typeof e === 'object' ? e : {});
+    const raw = String(err.sqlState ?? err.code ?? '');
+    return { reason: migrationFailureReason(e), code: /^[A-Za-z0-9_]{1,40}$/.test(raw) ? raw : '' };
+}
+
+/** What the builder can do about a failed migration statement, by reason; the rest follows the op's kind. */
+const FAILURE_FIX_HINTS = Object.freeze({
+    dependent_computed: 'Change or remove the stored computed fields that read this column in the same call (failure.dependents names the ones the data model knows), or keep the column. When none is named, a column outside the data model reads it.',
+    generated_chain: 'Write the expression of the stored computed field it reads (failure.dependents) out inside this one, or make that field read-time.',
+    not_deterministic: 'Use only functions that give the same answer for the same row every time (no random, no current date or time).',
+    unknown_function: 'Use a function both database engines have (coalesce, nullif, lower, upper, trim, substr, replace, length, abs, round, CASE … END), then call again.',
+    indexed_column: 'An index or trigger that is not part of the data model uses this column: keep the column, or ask the app\'s owner to remove that index first.',
+    timeout: 'The table is large: make the change in smaller steps (one field per call), or try again when the app is not in use.',
+});
+
+/** @type {Readonly<Record<string, string>>} */
+const FAILED_VERB = Object.freeze({ convert: 'converted', recompute: 'recomputed', drop: 'removed', index: 'indexed' });
+
+/**
+ * The sentence that names the fields the data model ties to a failure.
+ * @param {{ reason?: string, dependents?: string[] }} f
+ */
+function dependentsSentence(f) {
+    const keys = Array.isArray(f.dependents) ? f.dependents : [];
+    if (!keys.length) return '';
+    const list = keys.map((k) => `"${k}"`).join(', ');
+    return f.reason === 'generated_chain' ? ` It reads the stored computed field(s) ${list}.` : ` The stored computed field(s) ${list} read it.`;
 }
 
 /** Map persistDataModel's non-ok results to a tool result (or null when ok). */
@@ -159,12 +203,13 @@ function dataModelPersistError(persisted) {
     }
     if (persisted.migrationFailed) {
         const f = persisted.failure || {};
+        const byKind = f.kind === 'recompute'
+            ? 'Change the computed expr so it holds for every row (guard divisions with NULLIF, name only existing columns), then call again.'
+            : 'Fix the rows that hold the value, or add a new field instead of converting this one.';
         return {
-            error: `Nothing was saved: ${f.table}.${f.field} could not be ${f.kind === 'convert' ? 'converted' : 'recomputed'}. ${f.message || ''}`.trim(),
+            error: `Nothing was saved: ${f.table}.${f.field} could not be ${FAILED_VERB[f.kind] || 'changed'}. ${f.message || ''}${dependentsSentence(f)}`.trim(),
             failure: f,
-            _fixHint: f.kind === 'recompute'
-                ? 'Change the computed expr so it holds for every row (guard divisions with NULLIF, name only existing columns), then call again.'
-                : 'Fix the rows that hold the value, or add a new field instead of converting this one.',
+            _fixHint: /** @type {Record<string, string>} */ (FAILURE_FIX_HINTS)[f.reason] || byKind,
         };
     }
     return null;

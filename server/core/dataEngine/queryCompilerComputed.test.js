@@ -80,7 +80,7 @@ test('anything outside the expression vocabulary refuses the field', () => {
         ["'open", /unterminated string/],
         ['', /empty/],
         ['   ', /empty/],
-        ['x'.repeat(501), /longer than 500/],
+        ['x'.repeat(2001), /longer than 2000/],
     ];
     for (const [expr, why] of refused) {
         const out = sql(expr);
@@ -190,4 +190,18 @@ test('queryWithComputed: passthrough, refused notes, fallback, and a read that f
     const first = new Error('first');
     await assert.rejects(queryWithComputed(async (s) => { throw s === 'MAIN' ? first : new Error('second'); }, compiled), (e) => e === first);
     await assert.rejects(queryWithComputed(async () => { throw first; }, plain), (e) => e === first);
+});
+
+test('queryWithComputed: a read that timed out is not run a second time and names no computed field', async () => {
+    const compiled = { sql: 'MAIN', params: [7], readTimeComputed: { keys: ['a'], refused: [], fallbackSql: 'FALLBACK' } };
+    const timeouts = [
+        Object.assign(new Error('app statement exceeded the 5000 ms limit and was stopped'), { name: 'StatementTimeoutError', code: 'statement_timeout' }),
+        Object.assign(new Error('The query took too long and was stopped'), { code: 'statement_timeout', status: 504 }),
+        Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }),
+    ];
+    for (const err of timeouts) {
+        const seen = [];
+        await assert.rejects(queryWithComputed(async (s) => { seen.push(s); if (s === 'MAIN') throw err; return { rows: [] }; }, compiled), (e) => e === err);
+        assert.deepStrictEqual(seen, ['MAIN'], err.code);
+    }
 });

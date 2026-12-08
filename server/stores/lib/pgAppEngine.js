@@ -189,6 +189,7 @@ function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, s
  *   assertAccess?: (client: DbQueryable, ownerId: string, entityId: string) => Promise<unknown>,
  *   mirrorSize?: (entityId: string, ownerId: string, bytes: number) => void,
  *   clearMeta?: (client: DbQueryable, entityId: string, ownerId: string) => Promise<unknown>,
+ *   engineMigrating?: () => boolean,
  * }} config
  *   runQuery: pooled, OUTSIDE any app transaction (metadata mirrors like db_size); the wrapper
  *   passes db.run. getClient: a pg client with query() + release(), one checkout per app call.
@@ -207,12 +208,17 @@ function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, s
  *     refuse a different owner, and enforce any engine interlock.
  *   mirrorSize: fire-and-forget metadata mirror so list reads stay join-free.
  *   clearMeta: zero that metadata when the schema is dropped.
+ *
+ * engineMigrating (App Studio only): is this server still moving apps to Postgres at start? While
+ *   it is, an app that is not on this engine yet answers { code: 'engine_migrating', status: 503 }
+ *   with a sentence for the person waiting, instead of engine_mismatch.
  */
 function createPgAppEngine({
     runQuery, getClient, logPrefix, entityLabel, schemaFor,
     assertAccess: assertAccessFn,
     mirrorSize: mirrorSizeFn,
     clearMeta: clearMetaFn,
+    engineMigrating: engineMigratingFn,
 } = /** @type {NonNullable<Parameters<typeof createPgAppEngine>[0]>} */ ({})) {
     if (typeof runQuery !== 'function' || typeof getClient !== 'function'
         || !logPrefix || !entityLabel || typeof schemaFor !== 'function') {
@@ -226,7 +232,7 @@ function createPgAppEngine({
 
     const ctx = {
         runQuery, getClient, logPrefix, entityLabel, schemaFor,
-        assertAccessFn, mirrorSizeFn, clearMetaFn, ownershipCache, sizeCache,
+        assertAccessFn, mirrorSizeFn, clearMetaFn, ownershipCache, sizeCache, engineMigratingFn,
     };
     const tx = makeTx(ctx);
     const txCtx = { ...ctx, ...tx };

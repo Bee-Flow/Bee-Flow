@@ -364,9 +364,9 @@ function checkTransaction(step, path, ctx) {
 }
 
 const KIND_CHECKS = {
-    // Web search asked for in an app whose own switch is off (aiWebSearchChecks.js).
-    ai_generate: require('./aiWebSearchChecks').checkAiWebSearch,
-    ai_extract: require('./aiWebSearchChecks').checkAiWebSearch,
+    // The tools an AI step asks for: web search behind the app's switch, the tables of lookup_table.
+    ai_generate: require('./aiLookupTablesChecks').checkAiStepTools,
+    ai_extract: require('./aiLookupTablesChecks').checkAiStepTools,
     transaction: checkTransaction,
     request_approval: checkApproval,
     // await_approval asks with the request's own fields (componentSpecs/approvalRequestFields.js).

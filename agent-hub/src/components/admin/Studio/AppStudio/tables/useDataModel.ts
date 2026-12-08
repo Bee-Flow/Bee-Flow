@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { blockedConversions } from './fieldConversions';
 import type { ConversionEntry } from './fieldConversions';
+import { migrationFailureMessage } from './migrationFailureMessage';
+import type { MigrationFailure } from './migrationFailureMessage';
 import { emptyModel, fillersOf, newTableId, uniqueTableKey, withProposedTables } from './tablesManagerModel';
 import type { DataModel, ModelConnector, ModelTable } from './tablesManagerModel';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -45,19 +47,8 @@ interface SaveResult {
     conversionRefused?: boolean;
     conversions?: ConversionEntry[];
     migrationFailed?: boolean;
-    failure?: { reason?: string; table?: string; field?: string; kind?: string } | null;
+    failure?: MigrationFailure | null;
     report?: { recomputed?: Array<{ rows?: number | null }>; converted?: Array<{ rows?: number | null }> } | null;
-}
-
-/** The fixed reason of a migration the database refused, in the owner's words. */
-function failureMessage(res: SaveResult, t: TranslateFn): string {
-    const where = res.failure?.field ? `${res.failure.table}.${res.failure.field}` : '';
-    switch (res.failure?.reason) {
-        case 'division_by_zero': return t('studio_apps_tables.migration.division_by_zero', '{field}: the expression divides by zero for at least one row. Nothing was saved.', { field: where });
-        case 'unknown_column': return t('studio_apps_tables.migration.unknown_column', '{field}: the expression names a column the table does not have. Nothing was saved.', { field: where });
-        case 'duplicate_values': return t('studio_apps_tables.migration.duplicate_values', '{field} must be unique, but rows would share a value. Nothing was saved.', { field: where });
-        default: return t('studio_apps_tables.migration.failed', '{field}: the database refused the change. Nothing was saved.', { field: where });
-    }
 }
 
 /** "Data model saved", plus how many rows a recompute or conversion touched. */
@@ -249,7 +240,7 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
                 return true;
             }
             if (res.conversionRefused) await openRefusal(sent, res.conversions);
-            else if (res.migrationFailed) toast.error(failureMessage(res, t));
+            else if (res.migrationFailed) toast.error(migrationFailureMessage(res.failure, t));
             else reportRefusal(res, t, load);
         } catch (err) {
             toast.error(messageOf(err, t('studio_apps_tables.manager.save_failed', 'Saving the data model failed.')));

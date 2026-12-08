@@ -95,3 +95,18 @@ describe('useStickyBinding', () => {
         expect(getByTestId('out').textContent).not.toBe('loading');
     });
 });
+
+describe('ErrorText', () => {
+    it('says a read that ran out of time was too slow, without the server text, and offers a retry', async () => {
+        const { ErrorText } = await import('./uiBits');
+        let retried = 0;
+        const { getByRole, queryByText } = render(
+            <ErrorText error="The data took too long to load and the request was stopped" errorCode="query_timeout" onRetry={() => { retried += 1; }} />,
+        );
+        expect(getByRole('alert').textContent).toContain('This took too long to load.');
+        expect(queryByText('This could not be loaded.')).toBeNull();
+        expect(queryByText(/request was stopped/)).toBeNull();
+        getByRole('button', { name: 'Try again' }).click();
+        expect(retried).toBe(1);
+    });
+});

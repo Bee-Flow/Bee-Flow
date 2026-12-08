@@ -89,7 +89,7 @@ Postgres instance.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `DEPLOYMENT_MODE` | `cloud` | `cloud` (Bee Flow SaaS — Stripe subscriptions, consumer accounts) or `self-hosted` (customer-run — licence keys, no billing, Community tier by default, organisation domain allow-lists). These are the only two valid values; the retired `private-cloud` is treated as `self-hosted`. |
-| `STUDIO_APP_ENGINE` | `sqlite` | Where App Studio keeps the records of an app. `sqlite`: one SQLite file per app in object storage, written by **one** server process, so it fits a single server container (the compose install). `pg`: a Postgres schema per app in `beeflow_core`, required as soon as more than one server replica runs. Apps made under `sqlite` have to be moved before the switch (`node scripts/migrateStudioAppsToPg.js --all`, with `--dry-run` first); an app is only served by the engine it is marked for. See [Kubernetes](kubernetes.md#server-replicas). |
+| `STUDIO_APP_ENGINE` | `pg` | Where App Studio keeps the records of an app. `pg` (the default): a Postgres schema per app in `beeflow_core`, which any number of server replicas can share. `sqlite`: one SQLite file per app in object storage, written by **one** server process. A server on `pg` moves the apps that are still on SQLite by itself when it starts: app by app, each in its own transaction with its row counts checked before the commit, one replica at a time. While that runs `GET /api/ready` answers `starting` and a request for an app that has not moved yet gets `503` with the code `engine_migrating`. The SQLite file of a moved app stays in object storage (`studio-apps/<owner>/<app>/data.db`) as a backup until the app is deleted. An app that cannot be moved stays on SQLite, with the reason in the server log and in `studio_apps.engine_migration_error`, and is tried again at the next start; the other apps move. To stay on SQLite, set `STUDIO_APP_ENGINE=sqlite` **before** the first start of a version that defaults to Postgres: there is no way back for an app that has moved, and an app is only served by the engine it is marked for. `node scripts/migrateStudioAppsToPg.js --all --dry-run` rehearses the move without changing anything. See [Kubernetes](kubernetes.md#server-replicas). |
 
 ## Download size limits
 
@@ -213,9 +213,16 @@ Optional; empty means the default.
 | `STUDIO_MAIL_IMPORT_MAX_ROWS` | `0` (no cap of its own) | Rows of one attached file that import writes; a file with more is skipped whole, and the log says both numbers. With `0` the table's own limits apply (`STUDIO_APP_MAX_ROWS_PER_TABLE`, `STUDIO_APP_MAX_DB_BYTES`). |
 | `SPREADSHEET_BULK_READ_CONCURRENCY` | `1` | Large spreadsheet imports (the mailbox file import) read at the same time per server process; the others wait their turn. `0` = no limit. The live spreadsheet mirror has its own limiter and is not affected. |
 | `STUDIO_APP_IMPORT_AGAIN_RPM` | `6` | **Import again** on a skipped file and **Import the newest file now** of a mailbox import, together, per person and app per minute. |
+| `STUDIO_APP_DERIVE_RUN_RPM` | `6` | Runs of a table's rules over the rows it already holds (the dry run counts too) per person and app per minute. `0` = no limit. See [Derived fields](../studio/derived-fields.md). |
+| `STUDIO_APP_DERIVE_TRY_RPM` | `60` | Try-outs of rules that are not saved yet per person and app per minute (the rules editor tries them while a person edits). `0` = no limit. |
+| `STUDIO_APP_DERIVE_PROPOSE_RPM` | `10` | Requests to propose rules per person and app per minute; each one asks the organisation's fast-tier AI model once. `0` = no limit. |
+| `STUDIO_DERIVE_DRY_RUN_ROWS` | `100000` | Rows the dry run of a table's rules looks at, at most; its answer says how many rows the table has. `0` = no limit. |
+| `STUDIO_DERIVE_CODE_CPU_MS` | `5000` | CPU milliseconds a code rule may use for one batch of 1,000 rows (the sandbox caps it at 10,000). A batch that runs out leaves the rule's fields empty for its rows and is counted; the import or run goes on. |
+| `STUDIO_DERIVE_SLOT_WAIT_MS` | `600000` (10 minutes) | How long an import or a run waits for a free slot of the code sandbox before the code rules of its rows count as failed. A try-out and a dry run wait 5 seconds. `0` = do not wait. |
 | `STUDIO_APP_MAX_ROWS_PER_TABLE` | `1000000` | Rows one table of an App Studio app may hold (the app's own storage). Read at start. `0` = no limit. |
 | `STUDIO_APP_MAX_ROWS_PER_APP` | `2000000` | Rows all tables of one App Studio app may hold together. Read at start. `0` = no limit. |
-| `STUDIO_APP_MAX_DB_BYTES` | `268435456` (256 MB) with `STUDIO_APP_ENGINE=sqlite`, `2147483648` (2 GB) with `pg` | Size of one App Studio app's database; at the limit writes are refused, reads and deletes still work. A 7-column row of a price list takes about 330 bytes with its indexes, so 256 MB holds about 780,000 of them. On the SQLite engine the whole database is one file that is written back to object storage after changes, which is why its default stays lower. Read at start. `0` = no limit. |
+| `STUDIO_APP_MAX_DB_BYTES` | `2147483648` (2 GB); `268435456` (256 MB) with `STUDIO_APP_ENGINE=sqlite` | Size of one App Studio app's database; at the limit writes are refused, reads and deletes still work. A 7-column row of a price list takes about 330 bytes with its indexes, so 256 MB holds about 780,000 of them. On the SQLite engine the whole database is one file that is written back to object storage after changes, which is why its default stays lower. Read at start. `0` = no limit. |
+| `STUDIO_APP_MIGRATION_STATEMENT_TIMEOUT_MS` | `600000` (10 min) | How long one statement may take while the server moves an App Studio app from SQLite to Postgres at start (creating an index on a large table is the slow one). An app whose move runs into it stays on SQLite and is tried again at the next start. `0` = no limit. |
 | `STUDIO_MAIL_IMPORT_SAMPLE_ROWS` | `500` | Rows of an attached file that the App Studio mailbox connector's type detection reads when it proposes a table for the file (**Create a table from this file**). `0` = the default. See [Mailbox apps](../studio/mailbox-apps.md#see-the-file-first-and-make-a-table-from-it). |
 | `STUDIO_MAIL_IMPORT_PREVIEW_ROWS` | `20` | Rows of an attached file that **Show the newest file** shows. `0` = the default. |
 | `STUDIO_MAIL_SAMPLE_MESSAGES` | `10` | Messages that **Test it** on a mailbox connector reads and shows. `0` = the default. |
@@ -348,6 +355,15 @@ The storage envelope of datatables, per organisation (or per account, for person
 | `PROJECT_DOCUMENT_FOLDERS_MAX` | `500` | Folders in the Documents tab of one project. `0` = unlimited. |
 
 The hourly datatable sweep (switched off with `DATATABLE_RETENTION_DISABLED`) also removes a spreadsheet tab's table that no document points at any more, a day after it was made: what is left when creating a spreadsheet or tab failed half-way. Tables people make, and the tabs of a deleted (archived) spreadsheet, are never removed by it.
+
+### Table lookups by the AI
+
+How much an AI reads from a table per lookup: an agent's `datatable_query` (on a datatable or an App Studio table it was granted) and the `lookup_table` tool of an App Studio AI step. Each is an integer and `0` means no limit.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `TABLE_LOOKUP_MAX_RESULT_CHARS` | `12000` | Characters of one lookup answer. Rows that do not fit are left out, and the answer says how many. An App Studio AI step stays under its own tool-result limit (7500) whatever this is set to. `0` = no limit. |
+| `TABLE_LOOKUP_MAX_CALLS_PER_STEP` | `8` | `lookup_table` calls one App Studio AI step may make. Past it the model hears that the budget is used and answers with what it found. One call can hold up to 25 lookups. `0` = unlimited. |
 
 ## AI steps and automation concurrency
 

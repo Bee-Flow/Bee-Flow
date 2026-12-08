@@ -10,12 +10,26 @@ const { mapAppRow } = require('./rowMappers');
 
 const log = dep('log');
 
+/** The app's Postgres schema, quoted (stores/studioAppDbStore.js names it 'app_' + id). */
+const appSchemaIdent = (/** @type {string} */ id) => '"' + ('app_' + id).replace(/"/g, '""') + '"';
+
+/** Drop what the engine cached about a deleted app (ownership, size); a failure is only logged. */
+async function forgetCachedState(/** @type {string} */ id) {
+    try {
+        const dbStore = dep('studioAppDbStore')();
+        if (typeof dbStore.invalidate === 'function') await dbStore.invalidate(id);
+    } catch (e) {
+        log.warn(`[StudioAppStore] delete ${id}: cached engine state not dropped: ${/** @type {Error} */ (e).message}`);
+    }
+}
+
 /**
  * Delete an app AND the data it holds.
  *
  * The Postgres rows were never the whole app: its records live in a per-app
  * database (a RustFS blob under the sqlite engine, a Postgres schema under the
- * pg one) and every uploaded file is an object in RustFS with a ledger row.
+ * pg one, plus the blob an app that moved from the one to the other left
+ * behind) and every uploaded file is an object in RustFS with a ledger row.
  * Deleting only the studio_apps row left all of that behind — customer e-mail
  * bodies, invoice PDFs and ID scans surviving a deletion the owner was told had
  * happened, unreachable and unforgettable. That is a GDPR erasure failure, not
@@ -38,6 +52,16 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
         await dep('studioAppDbStore')().reset(ownerId, id);
     } catch (e) {
         log.error(`[StudioAppStore] delete ${id}: per-app database purge FAILED: ${/** @type {Error} */ (e).message}`);
+    }
+
+    // 1b. The app's SQLite file. The sqlite engine's reset removed it already; the Postgres
+    //     engine drops a schema and knows nothing of the file an app left behind when the
+    //     server moved it (kept then as a backup). Deleting a key that is not there is not an error.
+    try {
+        const storageStore = dep('storageStore')();
+        if (storageStore.isAvailable()) await storageStore.deleteFile(storageStore.buildStudioAppKey(ownerId, id));
+    } catch (e) {
+        log.error(`[StudioAppStore] delete ${id}: purge of the app's SQLite file FAILED: ${/** @type {Error} */ (e).message}`);
     }
 
     // 2. Attachment objects (content-addressed) + their ledger rows.
@@ -67,16 +91,22 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
     //    _members / _connector_sync are app-scoped too.
     //    The guard runs again on the locked row: a filing into a stage or a
     //    deploy that landed during the purge refuses the row delete itself.
+    //    The lock also waits for a move to Postgres that held the row during
+    //    step 1 (the engine refused the purge then, the app was still on
+    //    SQLite); the schema that move committed goes here, with the row.
+    //    `SELECT *`: an older table has no `engine` column.
     await inTx(io, async (client) => {
         const cur = (await client.query(
-            `SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE`, [id, ownerId],
+            `SELECT * FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE`, [id, ownerId],
         )).rows[0];
         if (!cur) return;
         await guardOf(io).assertManagedWrite({
             kind: 'app', projectId: cur.project_id ?? null, changedKeys: ['delete'], managedWrite, client,
         });
+        if (cur.engine === 'pg') await client.query(`DROP SCHEMA IF EXISTS ${appSchemaIdent(id)} CASCADE`);
         await client.query(`DELETE FROM studio_apps WHERE id = $1 AND user_id = $2`, [id, ownerId]);
     });
+    await forgetCachedState(id);
     // No FK on studio_app_versions — remove snapshots explicitly.
     await io.db.run(`DELETE FROM studio_app_versions WHERE app_id = $1`, [id]);
     // studio_app_dataset_cache is NOT app-scoped — it keys on dataset_id and

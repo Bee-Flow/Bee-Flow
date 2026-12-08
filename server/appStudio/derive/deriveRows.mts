@@ -1,0 +1,72 @@
+/**
+ * Reading the rows of an app table (its own storage) for the derive rules: a page at a time in
+ * the order of the row id, with each stored value in the form a rule reads and an import hands
+ * over (deriveCast.mts storedValue), so a rule gives the same answer for a stored row as for a
+ * row of a file. Record ids are random, so the first rows by id are also a fair sample.
+ */
+
+import { createRequire } from 'node:module';
+import { storedValue } from './deriveCast.mts';
+import { hasStoredColumn, type DeriveField, type DeriveTable, type Obj } from './deriveShape.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+
+type App = { id: string; userId: string; organizationId?: string | null };
+export type RowsDeps = {
+    query?: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
+};
+
+const base = nodeRequire('../../core/dataEngine/queryCompilerBase') as { qi: (n: string) => string };
+const rowsOf = (result: unknown): Obj[] => (Array.isArray(result) ? result : ((result as { rows?: Obj[] } | null)?.rows || [])) as Obj[];
+
+function queryOf(deps: RowsDeps): NonNullable<RowsDeps['query']> {
+    return deps.query || ((...a) => (nodeRequire('../../stores/studioAppDbStore') as { query: NonNullable<RowsDeps['query']> }).query(...a));
+}
+
+/** The fields among `keys` that have a column to read. */
+export function storedFields(table: DeriveTable, keys: Iterable<string>): DeriveField[] {
+    const byKey = new Map((table.fields || []).map((field) => [field.key, field]));
+    return [...new Set(keys)].map((k) => byKey.get(k)).filter((field): field is DeriveField => hasStoredColumn(field));
+}
+
+/** The next `limit` rows after the row `after` (null: from the start), as { id, ...fields }. */
+export async function readPage(app: App, table: DeriveTable, fields: DeriveField[], page: { after: string | null; limit: number }, deps: RowsDeps = {}): Promise<Obj[]> {
+    const names = fields.map((field) => field.key).filter((k) => k !== 'id');
+    const cols = ['id', ...names].map(base.qi).join(', ');
+    const where = page.after === null ? '' : ` WHERE ${base.qi('id')} > ?`;
+    const sql = `SELECT ${cols} FROM ${base.qi(table.key)}${where} ORDER BY ${base.qi('id')} LIMIT ${Math.max(1, Math.floor(page.limit))}`;
+    const rows = rowsOf(await queryOf(deps)(app.userId, app.id, sql, page.after === null ? [] : [page.after]));
+    return rows.map((r) => {
+        const out: Obj = { id: String(r.id) };
+        for (const field of fields) out[field.key] = storedValue(r[field.key], field.type);
+        return out;
+    });
+}
+
+/** How many rows the table holds. */
+export async function countRows(app: App, table: DeriveTable, deps: RowsDeps = {}): Promise<number> {
+    const rows = rowsOf(await queryOf(deps)(app.userId, app.id, `SELECT COUNT(*) AS n FROM ${base.qi(table.key)}`, []));
+    return Math.max(0, Number(rows[0]?.n) || 0);
+}
+
+/**
+ * Up to `limit` different non-empty values of one field, from a spread of the table (at most
+ * `scan` rows are looked at).
+ */
+export async function distinctValues(app: App, table: DeriveTable, field: DeriveField, opts: { limit: number; scan: number }, deps: RowsDeps = {}): Promise<string[]> {
+    const seen = new Set<string>();
+    let after: string | null = null;
+    let read = 0;
+    while (read < opts.scan && seen.size < opts.limit) {
+        const page: Obj[] = await readPage(app, table, [field], { after, limit: Math.min(1000, opts.scan - read) }, deps);
+        if (!page.length) break;
+        for (const row of page) {
+            const value = row[field.key];
+            const text = value === null || value === undefined ? '' : String(value).trim();
+            if (text && seen.size < opts.limit) seen.add(text);
+        }
+        read += page.length;
+        after = String(page[page.length - 1].id);
+    }
+    return [...seen];
+}

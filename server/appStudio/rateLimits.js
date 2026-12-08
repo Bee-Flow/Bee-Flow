@@ -134,6 +134,13 @@ const jobStatusLimiter = spendLimiter({ env: 'STUDIO_APP_JOB_STATUS_RPM', fallba
 // share it): one file fetched and written per hit, a
 // bucket of its own so it never spends the sync budget (STUDIO_APP_IMPORT_AGAIN_RPM, default 6).
 const importAgainLimiter = spendLimiter({ env: 'STUDIO_APP_IMPORT_AGAIN_RPM', fallback: 6, name: 'studio-import-again', keyFn: actionRunKey });
+// The derive rules of an app table (routes/studioAppDerive.mts), each route a bucket of its own:
+// a run reads and rewrites a whole table (STUDIO_APP_DERIVE_RUN_RPM, default 6; its dry run counts
+// too), a try-out runs rules on a few rows while a person edits them (STUDIO_APP_DERIVE_TRY_RPM,
+// default 60), and a proposal asks the AI model (STUDIO_APP_DERIVE_PROPOSE_RPM, default 10).
+const deriveRunLimiter = spendLimiter({ env: 'STUDIO_APP_DERIVE_RUN_RPM', fallback: 6, name: 'studio-derive-run', keyFn: actionRunKey });
+const deriveTryLimiter = spendLimiter({ env: 'STUDIO_APP_DERIVE_TRY_RPM', fallback: 60, name: 'studio-derive-try', keyFn: actionRunKey });
+const deriveProposeLimiter = spendLimiter({ env: 'STUDIO_APP_DERIVE_PROPOSE_RPM', fallback: 10, name: 'studio-derive-propose', keyFn: actionRunKey });
 
 module.exports = {
     actionRunKey,
@@ -141,6 +148,7 @@ module.exports = {
     sendEmailLimiter, sendEmailDailyLimiter, fileIntakeLimiter, aiStepLimiter,
     datasetInitLimiter, datasetPartLimiter, datasetCompleteLimiter, datasetStatusLimiter, datasetQueryLimiter,
     browseStepLimiter, jobStatusLimiter, importAgainLimiter,
+    deriveRunLimiter, deriveTryLimiter, deriveProposeLimiter,
     ACTION_RUN_RPM, STEP_RPM, CONNECTOR_RUN_RPM, CONNECTOR_SYNC_RPM,
     SEND_EMAIL_RPM, SEND_EMAIL_PER_DAY, FILE_INTAKE_RPM, AI_STEP_RPM,
     DATASET_INIT_RPM, DATASET_PART_RPM, DATASET_COMPLETE_RPM, DATASET_STATUS_RPM, DATASET_QUERY_RPM, BROWSE_RPM,

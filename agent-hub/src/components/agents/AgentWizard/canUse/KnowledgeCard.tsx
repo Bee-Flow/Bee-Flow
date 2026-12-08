@@ -8,6 +8,7 @@ import Toggle from '@/components/shared/Toggle';
 import type { ReactNode } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ReadState } from '../agentEditor.types';
+import type { AppTableRow } from './appTableGrants';
 import type { datatableRows, knowledgeBaseRows } from './canUseFacts';
 
 /**
@@ -119,6 +120,41 @@ function TableRow({ t, row, pending = false }: { t: TranslateFn; row: TableCardR
 }
 
 /**
+ * One App Studio table grant: "live · app table · rows the asker may see in the app · reads, does not write".
+ * Whose rows is the app's own row rule for the person asking, so there is no own/all here.
+ */
+function AppTableRowView({ t, row, pending = false }: { t: TranslateFn; row: AppTableRow; pending?: boolean }) {
+    return (
+        <CanUseRow
+            testId="agent-knowledge-app-table-row"
+            icon={<Table size={14} />}
+            muted={!row.readable}
+            title={row.name || t('agent_app_tables.row_unnamed', 'App table')}
+            parts={[
+                t('agent_studio.can_use.table_live', 'live'),
+                t('agent_app_tables.row_kind', 'app table'),
+                t('agent_app_tables.row_scope', 'rows the asker may see in the app'),
+                t('agent_studio.can_use.table_reads', 'reads, does not write'),
+            ]}
+            note={(
+                <>
+                    {row.grantsNothing && (
+                        <RowWarning>
+                            {t('agent_studio.can_use.table_no_columns', 'No columns picked, so this table is refused until someone picks them.')}
+                        </RowWarning>
+                    )}
+                    {!row.readable && !pending && (
+                        <RowWarning>
+                            {t('agent_app_tables.row_unreadable', 'Granted, but this app or table could not be read, so its name is unknown.')}
+                        </RowWarning>
+                    )}
+                </>
+            )}
+        />
+    );
+}
+
+/**
  * The tip about meeting notes. Not a switch: the tag belongs to the KNOWLEDGE BASE (a `meeting_tag` source,
  * K7), not to the agent, so the only honest thing this card can do is point the way. Without `onNavigate`
  * there is no button: a button that does nothing is worse than no button.
@@ -181,6 +217,8 @@ export interface KnowledgeCardProps {
     tableState?: ReadState;
     tableTruncated?: number;
     onRetryTables?: () => void;
+    appTableRows?: AppTableRow[];
+    appTableState?: ReadState;
     includeSourceReferences?: boolean;
     onIncludeSourceReferencesChange?: (next: boolean) => void;
     onOpenChooser?: (request: ReturnType<typeof chooserRequest>) => void;
@@ -192,6 +230,7 @@ export default function KnowledgeCard({
     t, ro = false, rel = () => '',
     kbRows = [], kbState = READ.OK, onRetryKbs,
     tableRows = [], tableState = READ.OK, tableTruncated = 0, onRetryTables,
+    appTableRows = [], appTableState = READ.OK,
     includeSourceReferences = false, onIncludeSourceReferencesChange,
     onOpenChooser,
     onNavigate = null, tipKbId = null,
@@ -205,7 +244,7 @@ export default function KnowledgeCard({
      * that we could not name. An organisation without a tables module got a permanent warning about tables
      * that this agent does not have, and a warning that always stands teaches people to look away from it.
      */
-    const nothingLinked = kbRows.length === 0 && tableRows.length === 0;
+    const nothingLinked = kbRows.length === 0 && tableRows.length === 0 && appTableRows.length === 0;
     const kbPending = kbState === READ.LOADING;
     const tablesPending = tableState === READ.LOADING;
 
@@ -216,11 +255,18 @@ export default function KnowledgeCard({
             title={t('agent_studio.can_use.knowledge_title', 'Knowledge')}
             subtitle={t('agent_studio.can_use.knowledge_sub', 'Where it looks before it answers')}
             action={!ro && (
-                <LinkButton
-                    testId="agent-knowledge-link"
-                    label={t('agent_studio.can_use.link', 'Link')}
-                    onClick={() => onOpenChooser?.(chooserRequest(CHOOSER_SECTION.KNOWLEDGE_BASES))}
-                />
+                <>
+                    <LinkButton
+                        testId="agent-knowledge-link-app-table"
+                        label={t('agent_app_tables.link', 'App table')}
+                        onClick={() => onOpenChooser?.(chooserRequest(CHOOSER_SECTION.APP_TABLES))}
+                    />
+                    <LinkButton
+                        testId="agent-knowledge-link"
+                        label={t('agent_studio.can_use.link', 'Link')}
+                        onClick={() => onOpenChooser?.(chooserRequest(CHOOSER_SECTION.KNOWLEDGE_BASES))}
+                    />
+                </>
             )}
             menu={(
                 <KnowledgeMenu
@@ -250,6 +296,7 @@ export default function KnowledgeCard({
 
             {kbRows.map((row) => <KbRow key={`kb-${row.id}`} t={t} rel={rel} row={row} pending={kbPending} />)}
             {tableRows.map((row) => <TableRow key={`tbl-${row.id}`} t={t} row={row} pending={tablesPending} />)}
+            {appTableRows.map((row) => <AppTableRowView key={`app-tbl-${row.id}`} t={t} row={row} pending={appTableState === READ.LOADING} />)}
 
             {tableTruncated > 0 && (
                 <UnreadableNotice

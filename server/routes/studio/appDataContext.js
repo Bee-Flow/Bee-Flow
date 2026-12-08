@@ -16,6 +16,7 @@ const studioAppStore = require('../../stores/studioAppStore');
 const studioAppDataStore = require('../../stores/studioAppDataStore');
 const queryCompiler = require('../../appStudio/queryCompiler');
 const { queryWithComputed } = require('../../core/dataEngine/computedRead.mts');
+const { isQueryTimeout, QUERY_TIMEOUT } = require('../../core/dataEngine/queryTimeout.mts');
 const { fillLinkedRecords } = require('../../core/dataEngine/relationRead.mts');
 const rlsGateway = require('../../appStudio/rlsGateway');
 const dataReadRunner = require('../../appStudio/dataReadRunner');
@@ -168,6 +169,8 @@ function fieldErrorDetails(err) {
  * @param {string} _where
  */
 function handleErr(res, err, _where) {
+    // Past the statement deadline (either engine): its own code, never the engine's text.
+    if (isQueryTimeout(err)) throw new HttpError(504, QUERY_TIMEOUT, 'The data took too long to load and the request was stopped');
     const status = err && typeof err.status === 'number' ? err.status : null;
     // dataReadRunner marks its own refusals `safe` — the same 'Table not found'
     // / 'Forbidden' text these handlers used to return inline. Nothing else in

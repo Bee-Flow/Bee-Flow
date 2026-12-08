@@ -79,6 +79,7 @@ module.exports = {
     "studio_mail_import.kind_whole": "Whole number",
     "studio_mail_import.kind_yesno": "Yes / no",
     "studio_mail_import.log_count_empty": "{n} without a value to match on, skipped",
+    "studio_mail_import.log_count_derive": "{n} times a rule could not fill its field, left empty",
     "studio_mail_import.log_count_folded": "{n} listed twice, the last one kept",
     "studio_mail_import.log_count_removed": "{n} no longer in the file, removed",
     "studio_mail_import.log_counts": "{total} rows: {inserted} new, {updated} updated, {unchanged} unchanged",

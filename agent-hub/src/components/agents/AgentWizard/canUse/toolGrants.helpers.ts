@@ -1,7 +1,7 @@
 import type { ToolApp } from './toolCatalogTypes';
 import type { ToolsConfig, ToolsConfigIn, ClaimantsIndex, LendingNoticeOfArgs, ToolRowArgs } from './toolGrants.types';
 
-const RESERVED_TOOL_KEYS = Object.freeze(['automations', 'datatables']);
+const RESERVED_TOOL_KEYS = Object.freeze(['automations', 'datatables', 'appTables']);
 
 /** Keys that a plain object cannot safely carry (mirror of toolPolicy.js). */
 export const UNSAFE_OBJECT_KEYS = Object.freeze(new Set(['__proto__', 'constructor', 'prototype']));

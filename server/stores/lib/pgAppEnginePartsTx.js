@@ -35,7 +35,7 @@ function keepStatementIndex(mapped, original) {
 }
 
 /** Ownership/interlock check + the app-scoped transaction wrapper. */
-function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCache }) {
+function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCache, engineMigratingFn }) {
     function schemaIdent(appId) {
         return quoteIdent(schemaFor(appId));
     }
@@ -59,12 +59,27 @@ function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCa
                 throw e;
             }
             row = { ownerId: res.rows[0].user_id, engine: res.rows[0].engine, ts: Date.now() };
-            ownershipCache.set(appId, row);
+            // Only an app that IS on this engine is remembered. An app that is not may be moved
+            // here any moment, by this replica or by another one whose commit this process never
+            // hears of, and must then be served at once, not a cache lifetime later.
+            if (row.engine === 'pg') ownershipCache.set(appId, row);
         }
         if (row.ownerId !== ownerId) {
             throw new Error(`${entityLabel} handle owned by another user — refusing to share`);
         }
         if (row.engine !== 'pg') {
+            // While the server is still moving apps to Postgres at start, an app that has not
+            // moved yet is a matter of waiting, and the caller is told so: `safe` and `expose`
+            // let the routes pass this sentence on as it is (it names nothing of the app).
+            if (typeof engineMigratingFn === 'function' && engineMigratingFn()) {
+                /** @type {EngineError & { safe?: boolean, expose?: boolean }} */
+                const moving = new Error('The data of this app is being moved to a new database. Try again in a few minutes.');
+                moving.code = 'engine_migrating';
+                moving.status = 503;
+                moving.safe = true;
+                moving.expose = true;
+                throw moving;
+            }
             /** @type {EngineError} */
             const e = new Error('engine_mismatch');
             e.code = 'engine_mismatch';

@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
 const { toIso } = require('./rowMappers');
+const { getDialect } = require('../../utils/engineFlag');
 
 // ── Connector sync state ────────────────────────────────────────────
 //
@@ -144,17 +145,26 @@ async function finishSync(appId, connectorId, { status, watermark, rowsWritten, 
  * Syncs whose next_run_at has passed. The background job walks this; the LIMIT
  * bounds one tick so a backlog drains over several minutes instead of stalling
  * the tick (and every other job behind it).
+ *
+ * Only the syncs of apps on the engine this server runs (`engine`, by default
+ * utils/engineFlag). An app that has not moved to it yet (the move at start is
+ * still running, or failed and waits for the next start) cannot be written by
+ * this server: its sync stays due, uncounted, and runs on the first tick after
+ * the app has moved. Listing it would fail the sync on every tick, and the
+ * mailbox file import turns repeated failures into a skipped file.
  * @param {number} [limit]
+ * @param {{ engine?: string }} [opts]
  */
-async function listDueSyncs(limit = 25) {
+async function listDueSyncs(limit = 25, { engine = getDialect() } = {}) {
     await initDB();
     const rows = await getAll(
-        `SELECT * FROM studio_app_connector_sync
-          WHERE next_run_at IS NOT NULL AND next_run_at <= NOW()
-            AND (status <> 'running' OR started_at IS NULL OR started_at < $2)
-          ORDER BY next_run_at ASC
+        `SELECT * FROM studio_app_connector_sync s
+          WHERE s.next_run_at IS NOT NULL AND s.next_run_at <= NOW()
+            AND (s.status <> 'running' OR s.started_at IS NULL OR s.started_at < $2)
+            AND EXISTS (SELECT 1 FROM studio_apps a WHERE a.id = s.app_id AND a.engine = $3)
+          ORDER BY s.next_run_at ASC
           LIMIT $1`,
-        [Math.max(1, Math.min(200, parseInt(limit) || 25)), new Date(Date.now() - SYNC_STALE_MS).toISOString()],
+        [Math.max(1, Math.min(200, parseInt(limit) || 25)), new Date(Date.now() - SYNC_STALE_MS).toISOString(), engine],
     );
     return (rows || []).map(mapSyncRow);
 }

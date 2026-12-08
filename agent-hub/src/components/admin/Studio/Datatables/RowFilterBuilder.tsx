@@ -198,6 +198,7 @@ function opWord(t: (key: string | undefined, fallbackOrParams?: string | Transla
         case 'between': return t('datatables.op_between', 'is between');
         case 'isNull': return t('datatables.op_is_null', 'is empty');
         case 'isNotNull': return t('datatables.op_is_not_null', 'is filled in');
+        case 'search': return t('datatables.op_search', 'has the words');
         default: return op;
     }
 }

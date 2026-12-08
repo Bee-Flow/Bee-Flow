@@ -376,6 +376,34 @@ test('read-time computed: when the engine fails the expression, every read path 
     assert.equal(row.total, null);
 }));
 
+// ── A read that runs out of time ────────────────────────────────────
+// Every path answers query_timeout: a 504 in the batch, a note in an AI step's
+// context, and never a second run or a 'computed field' note.
+
+const { StatementTimeoutError } = require('../stores/lib/sqliteStatementRunner');
+const { DATA_TIMEOUT_NOTE } = require('./stepDataSource');
+
+function timingOut(fn) {
+    return withLines(async () => {
+        appDbHandler = () => { throw new StatementTimeoutError('app statement exceeded the 5000 ms limit and was stopped'); };
+        await fn();
+    });
+}
+
+test('timeout: the batch answers 504 query_timeout for that read alone, once', timingOut(async () => {
+    const [res] = await dataReadRunner.runBatch(linesCtx('owner', OWNER), [{ id: 't1', kind: 'records', tableId: LINES.id }]);
+    assert.deepEqual([res.ok, res.status, res.code], [false, 504, 'query_timeout']);
+    assert.ok(!/5000 ms|statement/.test(res.error), 'no engine text');
+    assert.equal(appDbCalls.length, 1, 'the read with computed fields is not run again');
+}));
+
+test('timeout: an AI step gets a note instead of nothing; other step reads still get null', timingOut(async () => {
+    const binding = { kind: 'records', tableId: LINES.id };
+    const note = await resolveDataBinding(LINES_APP, LINES_MODEL, binding, { viewer: { id: OWNER }, role: 'owner', timeoutNote: true });
+    assert.equal(note, DATA_TIMEOUT_NOTE);
+    assert.equal(await resolveDataBinding(LINES_APP, LINES_MODEL, binding, { viewer: { id: OWNER }, role: 'owner' }), null);
+}));
+
 // ── Paging: the cursor round-trip and the total ─────────────────────
 // A paged list in the app follows nextCursor page by page and may ask for
 // `total`. Without `total: true` nothing is counted and the answer has no key.

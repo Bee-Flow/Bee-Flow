@@ -18,8 +18,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const log = require('../telemetry/log');
-const { runStartupTasks, STARTUP_PHASES, studioEngineReplicaWarning } = require('./startupTasks');
-const { startConfigInvalidationListener, startModuleSchedulers } = require('./startupJobs');
+const { runStartupTasks, STARTUP_PHASES, studioEngineReplicaWarning, studioEngineValueWarning } = require('./startupTasks');
+const { startConfigInvalidationListener, startModuleSchedulers, startSupportAndSyncJobs } = require('./startupJobs');
+const { startStudioEngineMigration } = require('./startupStudioEngine.mts');
 
 /**
  * A module double whose start() records its name.
@@ -92,16 +93,34 @@ test('the listener phase starts the config invalidation listener and survives a 
 
 // The boot warning for a server in Kubernetes on the single-replica App Studio engine.
 
-test('in a cluster on the default engine: a warning that names the variable, the way out and the one-replica case', () => {
+test('in a cluster on the SQLite engine: a warning that names the variable, the way out and the one-replica case', () => {
     const line = studioEngineReplicaWarning({ inCluster: true, engine: 'sqlite' });
     assert.ok(line, 'a warning');
-    assert.ok(line.includes('STUDIO_APP_ENGINE=pg'), line);
-    assert.ok(line.includes('scripts/migrateStudioAppsToPg.js'), line);
+    assert.ok(line.includes('STUDIO_APP_ENGINE=sqlite'), 'it names the setting that keeps the server on SQLite');
+    assert.ok(line.includes('remove STUDIO_APP_ENGINE (or set STUDIO_APP_ENGINE=pg)'), line);
+    assert.ok(line.includes('moves the apps to Postgres by itself at start'), 'no manual step is named: the server does the move');
+    assert.ok(!line.includes('migrateStudioAppsToPg'), line);
     assert.ok(line.includes('With one replica this line does not apply'), 'the server cannot see the replica count, so the line says when to ignore it');
+});
+
+test('the move of App Studio apps to Postgres is a boot phase, before the phases that start jobs', () => {
+    const at = STARTUP_PHASES.indexOf(startStudioEngineMigration);
+    assert.ok(at > 0, 'the phase is part of boot');
+    assert.ok(at < STARTUP_PHASES.indexOf(startSupportAndSyncJobs), 'the App Studio jobs are started by a later phase, which waits for the move');
 });
 
 test('no warning on the Postgres engine, and none outside a cluster', () => {
     assert.strictEqual(studioEngineReplicaWarning({ inCluster: true, engine: 'pg' }), null);
     assert.strictEqual(studioEngineReplicaWarning({ inCluster: false, engine: 'sqlite' }), null, 'a compose install runs one server container');
     assert.strictEqual(studioEngineReplicaWarning({ inCluster: false, engine: 'pg' }), null);
+});
+
+test('an engine setting that names neither engine gets one line that says what the server does instead', () => {
+    const line = studioEngineValueWarning('sqllite');
+    assert.ok(line, 'a mistyped value is said aloud');
+    assert.ok(line.includes('"sqllite"'), 'it quotes what was read');
+    assert.ok(line.includes('runs on Postgres'), 'it says what the server does');
+    assert.ok(line.includes('STUDIO_APP_ENGINE=sqlite'), 'and what keeps a server on SQLite');
+    assert.strictEqual(studioEngineValueWarning(null), null, 'nothing to say about pg, sqlite or no value');
+    assert.ok(String(studioEngineValueWarning('x'.repeat(500))).length < 300, 'a long value does not fill the log');
 });

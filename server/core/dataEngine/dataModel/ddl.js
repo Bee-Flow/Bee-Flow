@@ -14,7 +14,7 @@
 // columnType()/sqlLiteral()/ddlForTable()/addColumnDdl().
 const { resolveDialect } = require('../engineFlag');
 // The only author-written SQL in the model: a stored computed expression.
-const { computedExprFor } = require('../computedDialect');
+const { computedExprFor, pgComputedType } = require('../computedDialect');
 // Lookup, rollup and many-relation fields have no column of their own (linkedFields.js).
 const { isColumnlessLinkField } = require('./linkedFields');
 
@@ -83,12 +83,8 @@ function pgType(field) {
             return 'DATE';
         case 'datetime':
             return 'TIMESTAMPTZ';
-        case 'computed': {
-            const rt = field.computed && field.computed.type;
-            if (rt === 'number') return 'NUMERIC';
-            if (rt === 'integer') return 'BIGINT';
-            return 'TEXT';
-        }
+        case 'computed':
+            return pgComputedType(field.computed && field.computed.type);
         // text, richtext, select, multiselect, relation, file
         default:
             return 'TEXT';
@@ -195,15 +191,16 @@ function ownerIndexName(tableId) {
  * dangle, and a parent row deleted upstream before its children are re-read
  * would otherwise fail the very refresh that is trying to catch up.
  */
-function columnDef(field, tableKeyById, dialect) {
+function columnDef(field, tableKeyById, dialect, tableFields = null) {
     const parts = [qi(field.key), columnType(field, dialect)];
 
     if (isStoredComputed(field)) {
         // The one place author-written SQL reaches the database. Templates
         // author the SQLite form; computedDialect translates the known idioms
         // on the way to Postgres (see that module for why this is not a
-        // per-dialect authoring choice).
-        parts.push(`GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, resolveDialect({ dialect }))}) STORED`);
+        // per-dialect authoring choice). With the table's fields, the Postgres
+        // form also writes out the stored computed fields the expression reads.
+        parts.push(`GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, resolveDialect({ dialect }), { fields: tableFields, key: field.key })}) STORED`);
         return parts.join(' ');
     }
 
@@ -266,7 +263,7 @@ function ddlForTable(table, ctx = {}) {
             'org_id TEXT',
         ];
     const physical = (table.fields || []).filter(isCreatePhysical);
-    for (const f of physical) cols.push(columnDef(f, tableKeyById, dialect));
+    for (const f of physical) cols.push(columnDef(f, tableKeyById, dialect, table.fields || null));
 
     const stmts = [`CREATE TABLE IF NOT EXISTS ${qi(table.key)} (\n  ${cols.join(',\n  ')}\n)`];
 
@@ -307,11 +304,20 @@ function ddlForTable(table, ctx = {}) {
 // reads, filters and sorts exactly like a STORED one (it is computed on read),
 // so the ALTER path emits VIRTUAL there; CREATE TABLE keeps STORED. Postgres
 // adds STORED and fills every row inside the migration transaction.
-function ddlForStoredComputedColumn(tableKey, field, dialectOpt) {
+//
+// `tableFields` (the fields of the table) lets the Postgres form write out the
+// stored computed fields the expression reads (computedDialect.expandForPg).
+/**
+ * @param {string} tableKey
+ * @param {ModelField} field
+ * @param {string} [dialectOpt]
+ * @param {ModelField[] | null} [tableFields]
+ */
+function ddlForStoredComputedColumn(tableKey, field, dialectOpt, tableFields = null) {
     const dialect = resolveDialect({ dialect: dialectOpt });
     const addClause = dialect === 'pg' ? 'ADD COLUMN IF NOT EXISTS' : 'ADD COLUMN';
     return `ALTER TABLE ${qi(tableKey)} ${addClause} ${qi(field.key)} ${columnType(field, dialect)} `
-        + `GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, dialect)}) ${dialect === 'pg' ? 'STORED' : 'VIRTUAL'}`;
+        + `GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, dialect, { fields: tableFields, key: field.key })}) ${dialect === 'pg' ? 'STORED' : 'VIRTUAL'}`;
 }
 
 /**

@@ -56,7 +56,42 @@ function fieldRuleBits(f) {
         typeof f.format === 'string' ? `format=${f.format}` : '',
         f.display && typeof f.display === 'object' ? `display=${JSON.stringify(f.display)}` : '',
         f.access && typeof f.access === 'object' ? `access=${JSON.stringify(f.access)}` : '',
+        f.indexed === true ? 'indexed' : '',
+        f.fulltext === true ? 'fulltext' : '',
     ].filter(Boolean);
 }
 
-module.exports = { computedBits, fieldRuleBits };
+/**
+ * The options of a table (its declared indexes, its derive rules), on app_get_data_model only
+ * and only when declared. An index is shown by the keys of its columns, in order, joined with
+ * "+" (stored, a column is named by field id); derive only by how many rules there are and
+ * which fields they fill.
+ * @param {{ fields?: unknown, indexes?: unknown, derive?: unknown }} t
+ * @returns {string[]}
+ */
+function tableOptionBits(t) {
+    const fields = /** @type {Array<{ id?: unknown, key?: unknown }>} */ (Array.isArray(t.fields) ? t.fields : []);
+    /** @param {unknown} ref */
+    const keyOf = (ref) => {
+        const field = fields.find((f) => f && f.id === ref);
+        return field && typeof field.key === 'string' ? field.key : String(ref);
+    };
+    const out = [];
+    const indexes = (Array.isArray(t.indexes) ? t.indexes : [])
+        .map((entry) => (entry && typeof entry === 'object' && Array.isArray(entry.fields) ? entry.fields.map(keyOf).join('+') : ''))
+        .filter(Boolean);
+    if (indexes.length) out.push(`indexes=[${indexes.join(', ')}]`);
+    if (Array.isArray(t.derive) && t.derive.length) {
+        const targets = new Set();
+        for (const rule of t.derive) {
+            if (!rule || typeof rule !== 'object') continue;
+            for (const target of [rule.target, ...(Array.isArray(rule.targets) ? rule.targets : [])]) {
+                if (typeof target === 'string' && target) targets.add(target);
+            }
+        }
+        out.push(`derive=${t.derive.length} rule(s)${targets.size ? ` filling ${[...targets].join(', ')}` : ''}`);
+    }
+    return out;
+}
+
+module.exports = { computedBits, fieldRuleBits, tableOptionBits };

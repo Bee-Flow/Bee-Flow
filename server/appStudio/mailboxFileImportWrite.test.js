@@ -172,7 +172,7 @@ test('changed rows are updated, a new key added, a repeated key folded and an em
         await run(csv(['A;North;1', 'B;North;2']), { matchOn: ['code'] }, deps(memoryLog()));
         await engine.run('UPDATE "price_list" SET note = ? WHERE code = ?', ['typed by hand', 'A']);
         const done = await run(csv(['A;North;5', 'B;North;2', 'C;North;3', 'C;North;4', ';North;9']), { matchOn: ['code'] }, deps(memoryLog()));
-        assert.deepEqual(done.counts, { total: 5, inserted: 1, updated: 1, unchanged: 1, removed: 0, folded: 1, emptyKeys: 1 }, engine.dialect);
+        assert.deepEqual(done.counts, { total: 5, inserted: 1, updated: 1, unchanged: 1, removed: 0, folded: 1, emptyKeys: 1, deriveErrors: 0 }, engine.dialect);
         const rows = await engine.all('SELECT code, price, note FROM "price_list" ORDER BY code', []);
         assert.deepEqual(rows.map((r) => [r.code, Number(r.price), r.note]), [['A', 5, 'typed by hand'], ['B', 2, null], ['C', 4, null]]);
     });
@@ -226,7 +226,7 @@ test('rows missing from a new file are removed, but only rows this import added,
         await writeRecordBatch(app, MODEL, PRICES, [{ code: 'H', price: 1 }], { viewer: { id: 'owner-1', role: 'owner' } });
 
         const preview = await dryRunCounts(readerFor(csv(['A;North;1', 'B;North;7']), 'csv', fi, CAPS), target(fi), deps(log));
-        assert.deepEqual(preview, { total: 2, inserted: 0, updated: 1, unchanged: 1, removed: 1, folded: 0, emptyKeys: 0 }, 'the preview counts it first');
+        assert.deepEqual(preview, { total: 2, inserted: 0, updated: 1, unchanged: 1, removed: 1, folded: 0, emptyKeys: 0, deriveErrors: 0 }, 'the preview counts it first');
         assert.equal(await count(engine), 4, 'the preview writes nothing');
 
         const failing = async () => { throw Object.assign(new Error('database away'), { status: 503 }); };

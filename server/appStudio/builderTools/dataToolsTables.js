@@ -1,13 +1,12 @@
 // @typecheck
-const { DATA_LIMITS, KEY_RE: DATA_KEY_RE, newTableId, canonicalizeDataModel, validateDataModel, fieldConversion, migrationPlan } = require('../dataModel');
+const { DATA_LIMITS, KEY_RE: DATA_KEY_RE, SYSTEM_COLUMNS, newTableId, canonicalizeDataModel, validateDataModel, migrationPlan, unknownIndexRefs } = require('../dataModel');
 const { summariseMigration } = require('../../stores/studioAppData/migrationPreview.mts');
 const { isDatatableBacked } = require('../datatableSource');
 const { keyFromTitle } = require('../../core/dataEngine/sources/mirror/keys');
 const { pickClosestId, linkedTableRefusal, currentDataModel, findModelTable, tableIdHint, persistDataModel, dataModelPersistError } = require('./dataToolsShared');
 const { findTableRefs, applyRemoveTable, applySetRoles } = require('./dataToolsRoles');
 const { normaliseFieldSpec, checkFieldSpec, priorField, buildField } = require('./dataToolsFields');
-const { readTimeComputedError, READ_TIME_FUNCTIONS } = require('../../core/dataEngine/queryCompilerComputed.mts');
-
+const { conversionCheck, readTimeHint, staleIndexHint, droppedFieldsHint, deriveHint } = require('./dataToolsTableHints');
 
 /**
  * The table a call evolves (by tableId), or null for a create. A create may
@@ -160,9 +159,32 @@ function relationRefusal(model, tables, tableId, fields) {
 }
 
 /**
+ * Declared indexes and derive rules onto the table: given replaces, null removes, absent keeps.
+ * A reference that names no column is a mistyped key here, not a removed field: refused, where
+ * a stored index that outlived its field is dropped with it.
+ * @returns {import('./dataTools').TableMerge | null}
+ */
+function applyTableOptions(table, args, fields) {
+    if (args.indexes === null) delete table.indexes;
+    else if (args.indexes !== undefined) {
+        const unknown = unknownIndexRefs(table, args.indexes);
+        if (unknown.length) {
+            return {
+                error: `indexes names ${unknown.map((r) => JSON.stringify(r)).join(', ')}, which is no field of "${table.key}".`,
+                _fixHint: `An index lists field keys of this table with a stored column: ${fields.map((f) => f.key).join(', ')} (or ${SYSTEM_COLUMNS.filter((c) => c !== 'id').join(', ')}). For one column, indexed:true on the field does the same.`,
+            };
+        }
+        table.indexes = args.indexes;
+    }
+    if (args.derive === null) delete table.derive;
+    else if (args.derive !== undefined) table.derive = args.derive;
+    return null;
+}
+
+/**
  * The table as stored: name, icon and access as given or kept; declared
- * indexes (schema 3, the catalogue's tableOption.indexes): given replaces,
- * null removes, absent keeps.
+ * indexes and derive rules (schema 3, the catalogue's tableOption.indexes
+ * and tableOption.derive): given replaces, null removes, absent keeps.
  * @returns {{ table: any } | { refusal: import('./dataTools').TableMerge }}
  */
 function assembleTable(existing, args, { tableId, key, fields }) {
@@ -180,8 +202,8 @@ function assembleTable(existing, args, { tableId, key, fields }) {
         }
         table.access = args.access;
     }
-    if (args.indexes === null) delete table.indexes;
-    else if (args.indexes !== undefined) table.indexes = args.indexes;
+    const refusal = applyTableOptions(table, args, fields);
+    if (refusal) return { refusal };
     return { table };
 }
 
@@ -190,13 +212,6 @@ function nextTablesOf(tables, existing, table) {
     if (existing) return tables.map((t) => (t.id === table.id ? table : t));
     const nextTables = [...tables, table];
     return nextTables.length > DATA_LIMITS.MAX_TABLES_PER_APP ? null : nextTables;
-}
-
-/** The fields an evolve leaves out: the array is the complete list, so their data goes. */
-function droppedFieldsHint(oldFields, fields) {
-    const dropped = oldFields.filter((f) => !fields.some((nf) => nf.id === f.id));
-    if (!dropped.length) return null;
-    return `Dropped field(s) ${dropped.map((f) => f.key).join(', ')} — they were missing from fields[] (the array is the COMPLETE field list); their column data is deleted.`;
 }
 
 /**
@@ -225,46 +240,59 @@ function mergeTableOp(model, args, rowCounts = {}) {
     const relation = relationRefusal(model, tables, tableId, fields);
     if (relation) return relation;
 
-    const dropped = droppedFieldsHint(oldFields, fields);
-    if (dropped) hints.push(dropped);
     const assembled = assembleTable(existing, args, { tableId, key: keyed.key, fields });
     if ('refusal' in assembled) return assembled.refusal;
     const { table } = assembled;
+    hints.push(...[droppedFieldsHint(oldFields, fields), staleIndexHint(table, oldFields), deriveHint(args, rowCount)].filter((h) => h !== null));
     const nextTables = nextTablesOf(tables, existing, table);
     if (!nextTables) return { error: `The app already has ${DATA_LIMITS.MAX_TABLES_PER_APP} tables (the maximum).` };
     return { model: { ...model, tables: nextTables }, table, hints };
 }
 
 /**
- * A field whose type changes: an error for a pair that does not convert in
- * place, a hint for one that does (the save converts every row).
- * @returns {{ error?: string, _fixHint?: string, hint?: string }}
+ * Row filters are the only free-form expressions a data model carries: the AI write passes the
+ * SAME save-time gate as the human PUT /:id/schema path. The warnings go with the result.
+ * @returns {{ refusal?: Record<string, unknown>, warnings: string[] }}
  */
-function conversionCheck(old, field, rowCount) {
-    const conv = old ? fieldConversion(old, field) : null;
-    if (!conv) return {};
-    if (!conv.safe) {
-        return {
-            error: `Field "${field.key}" is ${conv.from} — only text↔select, number↔text, integer↔text and integer↔number convert in place (not to ${conv.to}).`,
-            _fixHint: 'Add a NEW field (different key) with the new type and fill it from the old one, or drop the old field first (its data is lost) and re-add it. dryRun:true shows what a change does to the rows.',
-        };
+function rowFilterCheck(canonical, mergedTable) {
+    const { validateRowFilter, rowFilterWarnings: warningsOf } = require('../rlsGateway');
+    const canonTable = findModelTable(canonical, mergedTable.id) || mergedTable;
+    const rowFilters = (canonTable.access && typeof canonTable.access.rowFilters === 'object') ? canonTable.access.rowFilters : null;
+    /** @type {string[]} */
+    const errorsOut = [];
+    /** @type {string[]} */
+    const warnings = [];
+    for (const roleKey of Object.keys(rowFilters || {})) {
+        const { ok, errors } = validateRowFilter(rowFilters[roleKey], canonTable);
+        if (!ok) errorsOut.push(`role "${roleKey}": ${errors.join('; ')}`);
+        for (const w of warningsOf(rowFilters[roleKey], canonTable)) warnings.push(`access.rowFilters role "${roleKey}": ${w}`);
     }
-    return {
-        hint: `Field "${field.key}" converts ${conv.from} → ${conv.to} on save${rowCount ? ` (${rowCount} row(s))` : ''}. Values that cannot convert refuse the save unless onUnconvertible:"clear"; dryRun:true counts them first.`,
-    };
+    if (!errorsOut.length) return { warnings };
+    return { warnings, refusal: {
+        error: `access.rowFilters on "${canonTable.key}" are not expressible as a row filter — fix every error below, then call the tool again.`,
+        errors: errorsOut,
+        _fixHint: 'A row filter compares record.<field> / viewer.<attr> / literals with == != < <= > >= combined by && || ! — no function calls, arithmetic or bracket access. viewer has id, role, email, orgId and the list groups; a list only stands in `record.<text field> in viewer.groups`. One string per role, or { read, update, delete } with a string each: an operation left out follows read, and `true` gives it every row.',
+    } };
 }
 
-/**
- * A NEW read-time computed field: what it can do, or why it reads empty. Said
- * once, when it is added.
- */
-function readTimeHint(field, fields) {
-    if (field.type !== 'computed' || !field.computed || field.computed.stored === true) return null;
-    const refused = readTimeComputedError(field, { fields });
-    if (refused) {
-        return `Field "${field.key}" is a read-time computed field and reads empty: ${refused}. Name only this table's own columns (not another read-time computed field) and functions both database engines have (${[...READ_TIME_FUNCTIONS].join(', ')}), or pass computed.stored:true.`;
-    }
-    return `Field "${field.key}" is a read-time computed field: it is worked out on every read and can be shown, but not filtered, sorted or aggregated. Pass computed.stored:true for a column you can filter and sort on.`;
+/** What a saved app_upsert_table returns: the table as stored, the migration and the hints. */
+function upsertResult(draftWrap, persisted, { base, canonical, merged, warnings }) {
+    const saved = findModelTable(draftWrap.dataModel, merged.table.id) || merged.table;
+    const report = /** @type {{ report?: import('../../stores/studioAppData/migrationPreview.mts').MigrationReport | null }} */ (persisted).report || null;
+    /** @type {Record<string, unknown>} */
+    const result = {
+        tableId: saved.id,
+        key: saved.key,
+        fields: (saved.fields || []).map((f) => ({ fieldId: f.id, key: f.key, type: f.type })),
+        modelVersion: draftWrap.dataModelVersion,
+        // A store without a report (an older stub) gets the plan line as before.
+        migration: report ? report.summary : summariseMigration(migrationPlan(base, canonical)),
+        rowCount: (draftWrap.rowCounts && draftWrap.rowCounts[saved.id]) || 0,
+        ...reportLists(report),
+    };
+    const hints = [...merged.hints, ...warnings];
+    if (hints.length) result._hints = hints;
+    return result;
 }
 
 async function applyUpsertTable(draftWrap, args) {
@@ -282,27 +310,8 @@ async function applyUpsertTable(draftWrap, args) {
             _fixHint: 'Table/field keys are lowercase snake_case; relations must point at existing tbl_… ids.',
         };
     }
-    // Row filters are the only free-form expressions a data model carries — the
-    // AI write passes the SAME save-time gate as the human PUT /:id/schema path.
-    const { validateRowFilter, rowFilterWarnings: warningsOf } = require('../rlsGateway');
-    const canonTable = findModelTable(canonical, merged.table.id) || merged.table;
-    const rowFilters = (canonTable.access && typeof canonTable.access.rowFilters === 'object') ? canonTable.access.rowFilters : null;
-    /** @type {string[]} */
-    const rowFilterErrors = [];
-    /** @type {string[]} */
-    const rowFilterWarnings = [];
-    for (const roleKey of Object.keys(rowFilters || {})) {
-        const { ok, errors } = validateRowFilter(rowFilters[roleKey], canonTable);
-        if (!ok) rowFilterErrors.push(`role "${roleKey}": ${errors.join('; ')}`);
-        for (const w of warningsOf(rowFilters[roleKey], canonTable)) rowFilterWarnings.push(`access.rowFilters role "${roleKey}": ${w}`);
-    }
-    if (rowFilterErrors.length) {
-        return {
-            error: `access.rowFilters on "${canonTable.key}" are not expressible as a row filter — fix every error below, then call the tool again.`,
-            errors: rowFilterErrors,
-            _fixHint: 'A row filter compares record.<field> / viewer.<attr> / literals with == != < <= > >= combined by && || ! — no function calls, arithmetic or bracket access. viewer has id, role, email, orgId and the list groups; a list only stands in `record.<text field> in viewer.groups`. One string per role, or { read, update, delete } with a string each: an operation left out follows read, and `true` gives it every row.',
-        };
-    }
+    const rowFilterGate = rowFilterCheck(canonical, merged.table);
+    if (rowFilterGate.refusal) return rowFilterGate.refusal;
     const onUnconvertible = args.onUnconvertible === 'clear' ? 'clear' : 'refuse';
     if (args.dryRun === true) return dryRunUpsert(draftWrap, canonical, merged, onUnconvertible);
 
@@ -317,28 +326,17 @@ async function applyUpsertTable(draftWrap, args) {
     const failed = dataModelPersistError(persisted);
     if (failed) return failed;
 
-    const saved = findModelTable(draftWrap.dataModel, merged.table.id) || merged.table;
-    const report = /** @type {{ report?: import('../../stores/studioAppData/migrationPreview.mts').MigrationReport | null }} */ (persisted).report || null;
-    /** @type {Record<string, unknown>} */
-    const result = {
-        tableId: saved.id,
-        key: saved.key,
-        fields: (saved.fields || []).map((f) => ({ fieldId: f.id, key: f.key, type: f.type })),
-        modelVersion: draftWrap.dataModelVersion,
-        // A store without a report (an older stub) gets the plan line as before.
-        migration: report ? report.summary : summariseMigration(migrationPlan(base, canonical)),
-        rowCount: (draftWrap.rowCounts && draftWrap.rowCounts[saved.id]) || 0,
-        ...reportLists(report),
-    };
-    const hints = [...merged.hints, ...rowFilterWarnings];
-    if (hints.length) result._hints = hints;
-    return result;
+    return upsertResult(draftWrap, persisted, { base, canonical, merged, warnings: rowFilterGate.warnings });
 }
 
-/** The non-empty recomputed / converted / unsupported lists of a migration report. */
+/**
+ * The non-empty recomputed / converted / unsupported / indexed lists of a migration report.
+ * A recomputed entry carries `storage` and, on an engine that works the column out on
+ * every read, a `note` saying so; an indexed entry the rows its build reads.
+ */
 function reportLists(report) {
     const out = {};
-    for (const k of ['recomputed', 'converted', 'unsupported']) {
+    for (const k of ['recomputed', 'converted', 'unsupported', 'indexed']) {
         if (report && Array.isArray(report[k]) && report[k].length) out[k] = report[k];
     }
     return out;
@@ -353,9 +351,11 @@ async function dryRunUpsert(draftWrap, canonical, merged, onUnconvertible) {
     const res = await studioAppDataStore.previewDataModelChange(draftWrap.appId, draftWrap.userId, canonical, { onUnconvertible });
     if (!res.ok) return dataModelPersistError({ invalid: true, errors: res.errors || [] });
     const r = res.report;
+    /** @type {Record<string, unknown>} */
     const out = {
         dryRun: true, saved: false, tableId: merged.table.id, modelVersion: res.currentVersion,
         migration: r.summary, recomputed: r.recomputed, converted: r.converted, unsupported: r.unsupported,
+        ...(Array.isArray(r.indexed) && r.indexed.length ? { indexed: r.indexed } : {}),
     };
     if (r.converted.some((c) => c.unconvertible)) {
         out._fixHint = 'Some values cannot convert: fix those rows first (app_update_records), or save with onUnconvertible:"clear" to empty them.';

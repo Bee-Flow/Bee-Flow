@@ -1,5 +1,5 @@
 /**
- * regexMatch / regexReplace: behaviour, the `$` expansion, every parse-time
+ * regexMatch / regexReplace / regexExtract / regexAll: behaviour, the `$` expansion, every parse-time
  * refusal, the text cap, and that the server runs RE2 (linear time).
  * Run: node --test server/shared/expr/regex.test.mjs
  */
@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { evaluate, parseExpr } from './engine.mjs';
 import { regexProblem, expandReplacement, compiledRegex, MAX_REGEX_PATTERN_CHARS, hasNestedQuantifier, hasRepeatedAlternation } from './regex.mjs';
 import { REGEX_ENGINE, createRegex } from './regexEngine.mjs';
+import { matchGroup, matchAllGroups, matchTest, MAX_REGEX_ALL } from './regexExtract.mjs';
 import { setMaxTextChars, DEFAULT_MAX_TEXT_CHARS } from './limits.mjs';
 
 const ev = (src, scope = {}) => evaluate(src, scope);
@@ -133,4 +134,70 @@ test('a doubled backslash in a pattern is one backslash: the JSON way of writing
     // Four backslashes stay the pattern for one literal backslash.
     assert.equal(ev(String.raw`regexMatch(t, "a\\\\b")`, { t: 'a\\b' }), true);
     assert.throws(() => ev(String.raw`regexMatch(x, "(a)\\1")`), /back-references/, 'and the checks read the same pattern');
+});
+
+test('regexExtract: the group of the first match, null when nothing matches', () => {
+    assert.equal(ev(`regexExtract("BIKE 11SPD 2X12", ${q('(\\d+)\\s?SPD')})`), '11');
+    assert.equal(ev(`regexExtract("BIKE 11SPD", ${q('(\\d+)\\s?SPD')}, 0)`), '11SPD', 'group 0 is the whole match');
+    assert.equal(ev(`regexExtract("a-12-b", ${q('([a-z])-(\\d+)')}, 2)`), '12');
+    assert.equal(ev(`regexExtract("abc", ${q('\\d+')})`), null, 'no match is null, never the text');
+    assert.equal(ev(`regexExtract("Order 2026", ${q('\\d+')})`), '2026', 'a pattern without a group gives the whole match');
+    assert.equal(ev(`regexExtract("ab", "(a)(x)?", 2)`), null, 'a group that did not take part is null');
+    assert.equal(ev(`regexExtract("ab", "(a)", 5)`), null, 'a group the pattern does not have is null');
+    assert.equal(ev('regexExtract("ABC", "(b)", 1, "i")'), 'B');
+    assert.equal(ev('regexExtract("ABC", "(b)")'), null, 'case matters without the i flag');
+    assert.equal(ev('regexExtract(missing, "a")'), null);
+    assert.equal(ev('regexExtract(12345, "^(\\d\\d)")'), '12', 'a number is read as its text');
+    assert.equal(ev('number(regexExtract("11SPD", "(\\d+)SPD")) + 1'), 12);
+});
+
+test('regexAll: the group of every match in order, an empty list when nothing matches', () => {
+    assert.deepEqual(ev(`regexAll("12 SPD 3x8 SPD 4T", ${q('(\\d+)\\s?SPD')})`), ['12', '8']);
+    assert.deepEqual(ev(`regexAll("a1b22c333", ${q('\\d+')})`), ['1', '22', '333'], 'no group: the whole match');
+    assert.deepEqual(ev(`regexAll("a1b22", ${q('([a-z])(\\d+)')}, 2)`), ['1', '22']);
+    assert.deepEqual(ev(`regexAll("a1b22", ${q('([a-z])(\\d+)')}, 0)`), ['a1', 'b22']);
+    assert.deepEqual(ev('regexAll("abc", "x")'), []);
+    assert.deepEqual(ev('regexAll(missing, "x")'), []);
+    assert.deepEqual(ev('regexAll("aXbxc", "x", 0, "i")'), ['X', 'x']);
+    assert.deepEqual(ev('regexAll("ab", "(a)|(b)", 2)'), ['b'], 'a match whose group did not take part is left out');
+    assert.deepEqual(ev('regexAll("abc", "x*", 0)'), ['', '', '', ''], 'an empty match between every character, without a loop that never ends');
+    assert.equal(ev('max(number(first(regexAll("4T 12T", "(\\d+)T"))), 2)'), 4);
+});
+
+test('regexAll stops at 200 matches', () => {
+    assert.equal(ev('len(regexAll(t, "a"))', { t: 'a'.repeat(1000) }), 200);
+    assert.equal(MAX_REGEX_ALL, 200);
+});
+
+test('regexExtract and regexAll: pattern and flags are checked like regexMatch', () => {
+    const refused = [
+        ['regexExtract(x, y)', /must be written as a text/],
+        ['regexExtract(x, "a", 1, y)', /flags must be written as a text/],
+        ['regexExtract(x, "(?=a)b")', /look-ahead/],
+        ['regexExtract(x, "(a+)+")', /repeated group/],
+        ['regexExtract(x, "a", 1, "g")', /unknown flag "g"/],
+        ['regexExtract(x, "a", 1, "i", 2)', /at most 4 arguments/],
+        ['regexAll(x, y)', /must be written as a text/],
+        [`regexAll(x, ${q('(a)\\1')})`, /back-references/],
+        ['regexAll(x, "a", 0, "i", 2)', /at most 4 arguments/],
+    ];
+    for (const [src, re] of refused) assert.throws(() => parseExpr(src), re, src);
+    try {
+        setMaxTextChars(10);
+        assert.throws(() => ev('regexExtract(t, "a")', { t: 'a'.repeat(11) }), (e) => e.code === 'expr_limit');
+        assert.throws(() => ev('regexAll(t, "a")', { t: 'a'.repeat(11) }), (e) => e.code === 'expr_limit');
+    } finally {
+        setMaxTextChars(DEFAULT_MAX_TEXT_CHARS);
+    }
+});
+
+test('a compiled pattern can be run directly: the runners a caller with its own compile cache uses', () => {
+    const re = compiledRegex('(\\d+)\\s?SPD', 'i');
+    assert.equal(matchGroup(re, 'bike 11 spd', 1), '11');
+    assert.equal(matchGroup(re, 'bike', 1), null);
+    assert.equal(matchGroup(re, 'bike 11 spd', undefined), '11');
+    assert.deepEqual(matchAllGroups(re, '1spd 22SPD', 1), ['1', '22']);
+    assert.deepEqual(matchAllGroups(re, '1spd 22SPD', 1), ['1', '22'], 'the shared global pattern starts at the beginning every time');
+    assert.equal(matchTest(re, '5SPD'), true);
+    assert.equal(matchTest(re, 'x'), false);
 });

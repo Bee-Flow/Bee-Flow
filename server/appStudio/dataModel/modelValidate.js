@@ -24,6 +24,8 @@ const { fieldRuleErrors } = require('../../core/dataEngine/fieldRules.mts');
 const { readTimeComputedError } = require('../../core/dataEngine/queryCompilerComputed.mts');
 const { fieldAccessErrors, tableColumnRightsFindings } = require('../../core/dataEngine/columnRightsSave.mts');
 const { linkedFieldErrors } = require('./linkedFieldsValidate');
+const { storedComputedErrors } = require('./storedComputedValidate.mts');
+const { fieldIndexErrors } = require('./fieldIndexValidate.mts');
 
 /**
  * The SHAPE of `table.source` — where the rows of this table live.
@@ -99,6 +101,28 @@ function computedFieldFindings(field, table, fw, errors, warnings) {
     if (field.computed.stored === true && (field.required || field.unique)) {
         warnings.push(`${fw}: stored computed columns ignore required/unique`);
     }
+}
+
+/**
+ * The findings of every table's derive rules (appStudio/derive/deriveValidate.mts). A rule may
+ * name another table (a link rule) and is checked against the connectors (a mailbox import of
+ * the table keeps its key and its file columns for itself), so it runs over the whole model.
+ * @param {{ tables: Array<Record<string, unknown>>, connectors?: unknown }} model
+ * @returns {string[]}
+ */
+function deriveErrors(model) {
+    const tables = model.tables.filter(isPlainObject);
+    if (!tables.some((t) => t.derive !== undefined && t.derive !== null)) return [];
+    const { deriveRuleErrors } = require('../derive/deriveValidate.mts');
+    /** @typedef {import('../derive/deriveShape.mts').DeriveTable} DeriveTable */
+    const tablesById = new Map(tables.filter((t) => typeof t.id === 'string').map((t) => [String(t.id), /** @type {DeriveTable} */ (/** @type {unknown} */ (t))]));
+    /** @type {string[]} */
+    const out = [];
+    model.tables.forEach((t, i) => {
+        if (!isPlainObject(t) || !Array.isArray(t.fields)) return;
+        out.push(...deriveRuleErrors(/** @type {DeriveTable} */ (/** @type {unknown} */ (t)), `tables[${i}]`, { tablesById, connectors: model.connectors }));
+    });
+    return out;
 }
 
 /**
@@ -234,6 +258,12 @@ function validateDataModel(model) {
 
     // Lookup / rollup fields, many relations, onDelete rules, indexes: silent when absent.
     errors.push(...linkedFieldErrors(model));
+    // What stored computed fields read (a column of their own table, no circle): silent without them.
+    errors.push(...storedComputedErrors(model));
+    errors.push(...fieldIndexErrors(model));
+
+    // Derive rules (`table.derive`): silent when absent.
+    errors.push(...deriveErrors(model));
 
     // roles / roleMapping — shape checks only (RLS gateway enforces semantics).
     if (model.roles !== undefined) {

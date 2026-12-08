@@ -1,0 +1,74 @@
+/**
+ * A proposal of derive rules, the whole request (studioDerivePropose.mts), with the model and the
+ * table's rows stood in: which values are read and sent, how the answer is checked and measured,
+ * and what each refusal says. The prompt and the clamps have their own test
+ * (appStudio/derive/derivePropose.test.js).
+ *
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test usecases/studioDerivePropose.test.js
+ */
+
+'use strict';
+
+process.env.NODE_ENV = 'test';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { PROPOSE_TOOL } = require('../appStudio/derive/derivePropose.mts');
+const { proposeRules } = require('./studioDerivePropose.mts');
+
+const { ctx, VALUES, ANSWER } = require('../appStudio/derive/proposeSample.fixture.js');
+
+// ── The whole request ───────────────────────────────────────────────────────
+
+/** The rows of the table as the reader's query answers them, and what was asked. */
+function fakeRows(values) {
+    const asked = [];
+    const query = async (_o, _a, sql, params) => {
+        asked.push(sql);
+        if (params.length) return { rows: [] };
+        return { rows: values.map((description, i) => ({ id: `rec_${String(i).padStart(4, '0')}`, description, supplier: 'NORTH-SUPPLY' })) };
+    };
+    return { asked, query };
+}
+
+function fakeModel(answer) {
+    const seen = { messages: null, usage: [], options: null };
+    return {
+        seen,
+        resolveModel: async () => 'model-fast',
+        chat: async (_modelId, messages, tool, options) => { seen.messages = messages; seen.options = options; assert.equal(tool, PROPOSE_TOOL); return { structured: answer, usage: { input_tokens: 10 } }; },
+        logUsage: (call) => { seen.usage.push(call); },
+        now: () => 1000,
+    };
+}
+
+test('propose: the values of the one field go to the model, the answer is checked and measured on them', async () => {
+    const rows = fakeRows([...VALUES, 'BIKE 4SPD 1L', '', null]);
+    const ai = fakeModel(ANSWER);
+    const out = await proposeRules(ctx, { from: 'description', goal: 'speeds and lights' }, { userId: 'owner-1' }, { ...rows, ...ai });
+    assert.ok(rows.asked.length >= 1);
+    assert.match(ai.seen.messages[1].content, /BIKE 11SPD 2L EBIKE/);
+    assert.doesNotMatch(JSON.stringify(ai.seen.messages), /NORTH-SUPPLY/, 'no other field of the row reaches the model');
+    assert.equal(out.sampled, 4, 'different, non-empty values');
+    assert.equal(out.rules.length, 5);
+    assert.deepEqual(out.fields.map((f) => f.key), ['lights', 'category']);
+    assert.deepEqual(out.fill, { speeds: 0.5, lights: 0.5, category: 1, ebike: 1 });
+    assert.deepEqual(ai.seen.usage.map((u) => [u.source, u.userId, u.orgId, u.model]), [['studio_derive_propose', 'owner-1', 'org-1', 'model-fast']]);
+});
+
+test('propose: a field that is no text field, a table without values, no model and an unusable answer are each a sentence', async () => {
+    const ai = fakeModel(ANSWER);
+    await assert.rejects(proposeRules(ctx, { from: 'price' }, { userId: 'u' }, { ...fakeRows(VALUES), ...ai }), (e) => e.status === 400 && e.code === 'bad_source');
+    await assert.rejects(proposeRules(ctx, { from: 'nope' }, { userId: 'u' }, { ...fakeRows(VALUES), ...ai }), (e) => e.code === 'bad_source');
+    await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows([]), ...ai }), (e) => e.status === 409 && e.code === 'no_values');
+    await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...ai, resolveModel: async () => null }), (e) => e.status === 503 && e.code === 'no_model');
+    await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...fakeModel({ rules: [{ target: 'speeds', kind: 'regex', patterns: ['(?!x)'] }] }) }), (e) => e.status === 502 && e.code === 'ai_unusable');
+    assert.equal(ai.seen.messages, null, 'the model is not asked before the request is known to be fine');
+});
+
+test('propose: a model that fails is a 502 whose words hold nothing of the prompt', async () => {
+    const failing = { ...fakeModel(null), chat: async (_m, messages) => { throw Object.assign(new Error(`bad request: ${messages[1].content}`), { status: 400 }); } };
+    await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...failing }),
+        (e) => e.status === 502 && e.code === 'ai_failed' && !/BIKE/.test(e.message));
+});

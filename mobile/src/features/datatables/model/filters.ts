@@ -15,11 +15,12 @@ export const FILTER_OPS = [
     'eq', 'neq', 'gt', 'gte', 'lt', 'lte',
     'contains', 'notContains', 'startsWith', 'endsWith',
     'in', 'notIn', 'between', 'isNull', 'isNotNull',
+    'search',
 ] as const;
 export type FilterOp = (typeof FILTER_OPS)[number];
 
 const OPS_BY_KIND: Readonly<Record<string, readonly FilterOp[]>> = {
-    text: ['eq', 'neq', 'contains', 'notContains', 'startsWith', 'endsWith', 'in', 'notIn', 'isNull', 'isNotNull'],
+    text: ['eq', 'neq', 'contains', 'search', 'notContains', 'startsWith', 'endsWith', 'in', 'notIn', 'isNull', 'isNotNull'],
     number: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'isNull', 'isNotNull'],
     date: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'isNull', 'isNotNull'],
     yesno: ['eq', 'neq', 'isNull', 'isNotNull'],

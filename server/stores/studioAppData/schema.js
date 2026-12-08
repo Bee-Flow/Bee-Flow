@@ -189,6 +189,8 @@ async function _initDB() {
         ...TRIGGER_RUN_DDL,
         // The import log's attachment reference, counts and progress, and the import's row ledger.
         ...require('./mailFileImportsSchema.mts').MAIL_IMPORT_DDL,
+        // The long jobs over one app table (the derive rules over the rows a table already holds).
+        ...require('./tableJobsSchema.mts').TABLE_JOBS_DDL,
         // The next addition to the run table or beside it goes here, after the columns it builds on.
     ]);
     await initTriggers();

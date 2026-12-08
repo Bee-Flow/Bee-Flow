@@ -20,6 +20,9 @@ const norm = (params) => params.map((v) => (typeof v === 'boolean' ? (v ? 1 : 0)
 /** @param test @param {{ onSql?: (sql: string) => void, dataStore?: Record<string, unknown> }} [opts] */
 function useSqliteAppStores(test, { onSql = () => {}, dataStore: dataStandIns = {} } = {}) {
     const db = new Database(':memory:');
+    // The SQL these stand-ins run is SQLite's, whatever engine the process would default to.
+    const engineFlag = require('../utils/engineFlag');
+    engineFlag._setForTests('sqlite');
     const dbStore = require('../stores/studioAppDbStore');
     const dataStore = require('../stores/studioAppDataStore');
     const swaps = [
@@ -44,7 +47,10 @@ function useSqliteAppStores(test, { onSql = () => {}, dataStore: dataStandIns = 
     ];
     const originals = swaps.map(([target, methods]) => [target, Object.fromEntries(Object.keys(methods).map((k) => [k, target[k]]))]);
     swaps.forEach(([target, methods]) => Object.assign(target, methods));
-    test.after(() => originals.forEach(([target, saved]) => Object.assign(target, saved)));
+    test.after(() => {
+        originals.forEach(([target, saved]) => Object.assign(target, saved));
+        engineFlag._setForTests(null);
+    });
     return db;
 }
 

@@ -43,6 +43,10 @@
         "key": "studio_apps_tab.act_run_action",
         "en": "Test-ran an action"
     },
+    "app_run_derive": {
+        "key": "studio_derive_tool.act_run_derive",
+        "en": "Ran the derive rules"
+    },
     "app_run_tests": {
         "key": "studio_apps_tab.act_run_tests",
         "en": "Ran the tests"

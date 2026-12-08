@@ -83,6 +83,11 @@ function normaliseToolsConfig(config, opts = {}) {
         const tables = normaliseDatatables(raw.datatables, st);
         if (tables) out.datatables = tables;
     }
+    // App Studio tables ("<appId>/<tableId>"): the same grant shape, read by the same tool.
+    if (raw.appTables !== undefined) {
+        const tables = normaliseDatatables(raw.appTables, st, 'appTables');
+        if (tables) out.appTables = tables;
+    }
 
     return { tools: out, warnings: st.warnings, changed: st.changed };
 }
@@ -311,9 +316,14 @@ function normaliseAutomations(rawAutos, st) {
  * (`datatables` stays a RESERVED key regardless: without that it would read
  * as an app entry, and an app entry with no `actions` means EVERY action.)
  */
-function normaliseDatatables(rawTables, st) {
+/**
+ * @param {unknown} rawTables
+ * @param {NormState} st
+ * @param {'datatables' | 'appTables'} [section]  which section, for the warnings
+ */
+function normaliseDatatables(rawTables, st, section = 'datatables') {
     if (!_plainObject(rawTables)) {
-        st.note('tools.datatables: not an object — dropped');
+        st.note(`tools.${section}: not an object — dropped`);
         return undefined;
     }
     const allIds = Object.keys(rawTables);
@@ -323,11 +333,11 @@ function normaliseDatatables(rawTables, st) {
     // app", so dropping one WIDENS. A missing datatable entry means
     // the table is not granted at all, so dropping one narrows — this
     // section has no "absent means everything" reading to protect.
-    if (ids.length < allIds.length) st.note(`tools.datatables: kept the first ${MAX_DATATABLE_GRANTS}`);
+    if (ids.length < allIds.length) st.note(`tools.${section}: kept the first ${MAX_DATATABLE_GRANTS}`);
     const tables = {};
     for (const id of ids) {
         if (UNSAFE_OBJECT_KEYS.has(id)) {
-            st.note(`tools.datatables.${id}: not a datatable id — dropped`);
+            st.note(`tools.${section}.${id}: not a datatable id — dropped`);
             continue;
         }
         const g = rawTables[id];
@@ -336,20 +346,20 @@ function normaliseDatatables(rawTables, st) {
             // picked it, so the grant survives — narrowed to its own
             // rows and to no columns, which `datatable_query` refuses
             // out loud. Same shape as the automations section.
-            st.note(`tools.datatables.${id}: grant is not an object — kept, but narrowed to nothing readable`);
+            st.note(`tools.${section}.${id}: grant is not an object — kept, but narrowed to nothing readable`);
             tables[id] = { scope: 'own', columns: [] };
             continue;
         }
         if (g.scope !== undefined && !DATATABLE_SCOPES.includes(g.scope)) {
-            st.note(`tools.datatables.${id}: scope must be "own" or "all" — set to "own"`);
+            st.note(`tools.${section}.${id}: scope must be "own" or "all" — set to "own"`);
         }
         if (g.columns !== undefined && g.columns !== '*' && !Array.isArray(g.columns)) {
-            st.note(`tools.datatables.${id}: columns must be a list or "*" — no columns granted, pick them again`);
+            st.note(`tools.${section}.${id}: columns must be a list or "*" — no columns granted, pick them again`);
         }
         const scope = DATATABLE_SCOPES.includes(g.scope) ? g.scope : 'own';
         const columns = _datatableColumns(g.columns);
         if (Array.isArray(columns) && Array.isArray(g.columns) && columns.length < g.columns.length) {
-            st.note(`tools.datatables.${id}: dropped columns that were empty or repeated`);
+            st.note(`tools.${section}.${id}: dropped columns that were empty or repeated`);
         }
         tables[id] = { scope, columns };
         if (!_sameEntry(g, tables[id])) st.touch();

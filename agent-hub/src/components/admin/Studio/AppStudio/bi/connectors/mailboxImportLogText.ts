@@ -69,5 +69,6 @@ export function countsText(entry: MailFileImportEntry, t: Translate): string {
     if (c.removed) parts.push(t('studio_mail_import.log_count_removed', '{n} no longer in the file, removed', { n: num(c.removed) }));
     if (c.folded) parts.push(t('studio_mail_import.log_count_folded', '{n} listed twice, the last one kept', { n: num(c.folded) }));
     if (c.emptyKeys) parts.push(t('studio_mail_import.log_count_empty', '{n} without a value to match on, skipped', { n: num(c.emptyKeys) }));
+    if (c.deriveErrors) parts.push(t('studio_mail_import.log_count_derive', '{n} times a rule could not fill its field, left empty', { n: num(c.deriveErrors) }));
     return parts.join('; ');
 }

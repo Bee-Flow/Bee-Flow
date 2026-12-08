@@ -43,7 +43,7 @@ const restores = [
         },
     }),
     patchExports(require('../tools/toolDispatcher'), {
-        async executeTool(name, args) { fx.dispatched.push({ name, args }); return fx.toolResult; },
+        async executeTool(name, args, context) { fx.dispatched.push({ name, args, context }); return fx.toolResult; },
     }),
     patchExports(require('./safety'), {
         async guardToolInput(args) { return { value: args }; },
@@ -150,6 +150,41 @@ test('a tool outside the offered set is tallied as a failed call', async () => {
     assert.strictEqual(fx.dispatched.length, 0);
     assert.strictEqual(r.toolTally[0].name, 'gmail_send');
     assert.match(String(r.toolTally[0].error), /not in the permitted tool set/);
+});
+
+const TABLE_TOOL = { type: 'function', function: { name: 'datatable_query', description: 'rows', parameters: { type: 'object', properties: {} } } };
+
+/** One datatable_query round, then an answer; returns the dispatch context. */
+async function tableCallContext(/** @type {Record<string, unknown>} */ over) {
+    let round = 0;
+    fx.toolResult = { results: [] };
+    fx.reply = () => (++round === 1
+        ? { content: '', toolCalls: [{ id: 't1', function: { name: 'datatable_query', arguments: '{"datatable_id":"dt1","query":"x"}' } }] }
+        : { content: 'Klaar.' });
+    await runAiStepChat(/** @type {any} */ (call({ tools: [TABLE_TOOL], ...over })));
+    assert.strictEqual(fx.dispatched.length, 1);
+    return fx.dispatched[0].context;
+}
+
+test('an agent-backed step reads table rows as the run identity, through the agent grants only', async () => {
+    const context = await tableCallContext({ agentBinding: { agentId: 'agent-7' } });
+    assert.strictEqual(context.askerUserId, 'u1', 'rows are read as the person the run acts for');
+    assert.strictEqual(context.tableGrantAgentId, 'agent-7');
+    assert.strictEqual(context.agentId, undefined, 'agentId keeps its other effects off');
+});
+
+test('a caller-run step reads table rows as the caller', async () => {
+    const context = await tableCallContext({
+        agentBinding: { agentId: 'agent-7' },
+        ctx: { userId: 'owner', orgId: 'org1', callerOnly: { userId: 'caller', orgId: 'org1' } },
+    });
+    assert.strictEqual(context.askerUserId, 'caller');
+});
+
+test('a step without an agent names no grant agent', async () => {
+    const context = await tableCallContext({ agentBinding: null });
+    assert.strictEqual(context.tableGrantAgentId, null);
+    assert.strictEqual(context.agentId, undefined);
 });
 
 test('isFailedToolResult: the { error } convention and the plain search-failure text', () => {

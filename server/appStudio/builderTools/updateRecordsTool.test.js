@@ -199,6 +199,23 @@ test('filter: bad input is refused (unknown column, empty filter, max out of ran
     assert.match((await applyUpdateRecords(wrap(OWNER), { tableId: 'tbl_tasks0', filter: [{ field: 'status', op: 'bogus' }], values: { status: 'x' } })).error, /op/);
     assert.match((await applyUpdateRecords(wrap(OWNER), { tableId: 'tbl_tasks0', filter: f, values: { status: 'x' }, max: 201 })).error, /max/);
     assert.match((await applyUpdateRecords(wrap(OWNER), { tableId: 'tbl_tasks0', filter: f, values: {} })).error, /values/);
+    assert.match((await applyUpdateRecords(wrap(OWNER), { tableId: 'tbl_tasks0', filter: [{ field: 'title', op: 'search', value: ' - ' }], values: { status: 'x' } })).error, /at least one word/);
+    assert.equal(execLog.filter((s) => /^\s*UPDATE/i.test(s)).length, 0);
+});
+
+test('filter: a read that times out answers query_timeout with the filtered fields and a fix', async () => {
+    const { StatementTimeoutError } = require('../../stores/lib/sqliteStatementRunner');
+    const saved = dbStore.query;
+    dbStore.query = async () => { throw new StatementTimeoutError('app statement exceeded the 5000 ms limit and was stopped'); };
+    try {
+        const out = await applyUpdateRecords(wrap(OWNER), { tableId: 'tbl_tasks0', filter: [{ field: 'title', op: 'search', value: 'A1 secret' }, { field: 'status', op: 'eq', value: 'open' }], values: { status: 'x' } });
+        assert.equal(out.code, 'query_timeout', JSON.stringify(out));
+        assert.deepEqual(out.fields, ['title', 'status']);
+        assert.match(out._fixHint, /indexed/);
+        assert.ok(!JSON.stringify(out).includes('secret'));
+    } finally {
+        dbStore.query = saved;
+    }
     assert.equal(execLog.filter((s) => /^\s*UPDATE/i.test(s)).length, 0);
 });
 

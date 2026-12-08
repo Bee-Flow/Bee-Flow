@@ -256,6 +256,15 @@ function breach(field: RuleField, value: unknown): string | null {
     return v && typeof v.message === 'string' && v.message.trim() ? v.message : problem;
 }
 
+/**
+ * The first rule of `field` (its value shape, then its validation) that `value` breaks, as a
+ * sentence; null when it passes or is empty. For a writer that checks one value before it
+ * writes (the derive rules' caster), the same check a write runs.
+ */
+export function fieldValueProblem(field: RuleField, value: unknown): string | null {
+    return breach(field, value);
+}
+
 /** `role`: the writer's role, for a table with column rights (columnRights.mts). Left out, the writer has no role. */
 export type FieldRuleOpts = { op: 'create' | 'update'; viewerId?: unknown; role?: unknown; now?: Date };
 

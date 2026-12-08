@@ -595,3 +595,67 @@ test('the policy asked for is the TABLE\'s organisation, not the asker\'s', asyn
     assert.strictEqual(calls.shield[0].orgId, 'acme');
     assert.ok(calls.shield[0].text.length > 0, 'the rendered rows are what gets scanned');
 });
+
+// ── Lookups in large tables (tableLookup.mts) ──────────────────────
+
+test('the operators offered are FILTER_OPS, search included', () => {
+    const { FILTER_OPS } = require('../dataEngine/dataModel/vocabulary');
+    const def = T.toolDefinitionFor([{ id: 'tbl-1', name: 'P', description: '', scope: 'all', columns: [] }]);
+    const props = def.function.parameters.properties;
+    assert.deepStrictEqual(props.filters.items.properties.op.enum, [...FILTER_OPS]);
+    assert.ok(props.lookups, 'a batch of lookups in one call');
+    assert.ok(props.fields, 'a projection');
+});
+
+test('the description marks word search, indexed and select options, within a budget per table', async () => {
+    const meta = {
+        ...tableMeta(),
+        fields: [
+            { key: 'naam', type: 'text', fulltext: true },
+            { key: 'code', type: 'text', indexed: true },
+            { key: 'soort', type: 'select', options: ['kabel', 'lamp'] },
+            ...Array.from({ length: 150 }, (_, i) => ({ key: `extra_kolom_met_lange_naam_${i}`, type: 'text' })),
+        ],
+    };
+    const h = harness({ tableMeta: meta });
+    const [def] = await T.buildDatatableTools({ userId: ASKER, agentConfig: { tools: { datatables: { 'tbl-1': { scope: 'all', columns: '*' } } } }, deps: h.deps });
+    const text = def.function.description;
+    assert.match(text, /naam \(text, word search\)/);
+    assert.match(text, /code \(text, indexed\)/);
+    assert.match(text, /soort \(select: kabel\|lamp\)/);
+    assert.match(text, /\+\d+ more columns/);
+    const tableBlock = text.slice(text.indexOf('- id "tbl-1"'), text.indexOf('returns:'));
+    assert.ok(tableBlock.length <= 1200, String(tableBlock.length));
+});
+
+test('a search with several words finds them in any order', async () => {
+    const { result } = await run({ datatable_id: 'tbl-1', search: 'xl product' });
+    assert.deepStrictEqual(idsOf(result), ['r1']);
+    assert.deepStrictEqual(result.searched_fields, ['naam']);
+});
+
+test('a batch of lookups is one call and one privacy scan', async () => {
+    const { result, calls } = await run({
+        datatable_id: 'tbl-1',
+        lookups: [{ search: 'xl' }, { filters: [{ field: 'prijs', op: 'eq', value: 3 }] }],
+    });
+    assert.deepStrictEqual(result.results.map((r) => [r.lookup, r.row_id]), [[0, 'r1'], [1, 'r2']]);
+    assert.strictEqual(calls.shield.length, 1);
+    assert.strictEqual(result._sources.length, result.results.length);
+});
+
+test('a timeout answers query_timeout with a hint, never the database message', async () => {
+    const { result } = await run({ datatable_id: 'tbl-1', search: 'xl' }, {
+        query: () => { throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }); },
+    });
+    assert.strictEqual(result.code, 'query_timeout');
+    assert.deepStrictEqual(result.fields, ['naam']);
+    assert.match(result.hint, /distinctive words/);
+    assert.ok(!/canceling/.test(result.error));
+    assert.ok(!('results' in result));
+});
+
+test('any other database error stays generic', async () => {
+    const { result } = await run({ datatable_id: 'tbl-1' }, { query: () => { throw new Error('relation "x" does not exist'); } });
+    assert.ok(!result.error.includes('relation'));
+});

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import Disclosure from '@/components/shared/Disclosure';
 import useTranslation from '@/hooks/useTranslation';
 import type { ModelField, ModelTable } from '../../tables/tablesManagerModel';
+import { deriveOf, derivedFieldKeys } from '../../tables/derive/deriveModel';
+import type { OpenSplit } from '../../tables/derive/deriveModel';
 import MailboxImportLog from './MailboxImportLog';
 import MailboxImportKeyFields from './MailboxImportKeyFields';
 import MailboxImportPreview from './MailboxImportPreview';
@@ -9,7 +11,7 @@ import FileSamplePanel, { useFileSample } from './FileSamplePanel';
 import { INPUT, LABEL } from './connectorModel';
 import type { Connector } from './connectorModel';
 import {
-    IMPORT_FORMATS, columnChoice, importableFields, importTargetTables, retargetImport, sheetFromInput, textFields, withImportKey,
+    IMPORT_FORMATS, columnChoice, fileRowsByField, importableFields, importTargetTables, retargetImport, sheetFromInput, textFields, withImportKey,
 } from './mailboxFileImport';
 import type { FileImportSetting, ImportFormat, LookedAtFile } from './mailboxFileImport';
 
@@ -82,22 +84,41 @@ interface ColumnRowProps {
     /** The file that was looked at; its columns become the choices. */
     file: LookedAtFile | null;
     onColumn: (key: string, value: string) => void;
+    /** Opens "Split a column" on this field; left out when nothing can open it. */
+    onSplit?: ((key: string) => void) | null;
     disabled?: boolean;
 }
 
+/** "Split…": the small action that turns this column into derived fields. */
+function SplitButton({ field, onSplit, disabled }: { field: ModelField; onSplit: (key: string) => void; disabled?: boolean }) {
+    const { t } = useTranslation();
+    const key = field.key as string;
+    return (
+        <button type="button" onClick={() => onSplit(key)} disabled={disabled}
+            className="shrink-0 rounded px-1.5 py-0.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50"
+            aria-label={t('studio_derive.split_field', 'Split {field}…', { field: field.name || key })}>
+            {t('studio_derive.split_short', 'Split…')}
+        </button>
+    );
+}
+
 /** One field: the column it takes. A list of the file's columns once a file was looked at, else typed. */
-function ColumnRow({ field, columns, file, onColumn, disabled }: ColumnRowProps) {
+function ColumnRow({ field, columns, file, onColumn, onSplit, disabled }: ColumnRowProps) {
     const { t } = useTranslation();
     const key = field.key as string;
     const label = t('studio_mail_import.column_for', 'Column for {field}', { field: field.name || key });
     const choice = columnChoice(key, columns, file);
+    const split = onSplit ? <SplitButton field={field} onSplit={onSplit} disabled={disabled} /> : null;
     if (!choice) {
         return (
-            <label className="grid grid-cols-2 items-center gap-2 text-sm text-[var(--text-primary)]">
-                <span>{field.name || key}</span>
-                <input className={INPUT} value={columns[key] || ''} onChange={(e) => onColumn(key, e.target.value)} disabled={disabled}
-                    placeholder={t('studio_mail_import.same_name', 'same name')} aria-label={label} />
-            </label>
+            <div className="flex items-center gap-2">
+                <label className="grid flex-1 grid-cols-2 items-center gap-2 text-sm text-[var(--text-primary)]">
+                    <span>{field.name || key}</span>
+                    <input className={INPUT} value={columns[key] || ''} onChange={(e) => onColumn(key, e.target.value)} disabled={disabled}
+                        placeholder={t('studio_mail_import.same_name', 'same name')} aria-label={label} />
+                </label>
+                {split}
+            </div>
         );
     }
     const byItself = choice.auto
@@ -110,13 +131,39 @@ function ColumnRow({ field, columns, file, onColumn, disabled }: ColumnRowProps)
                 <option value="">{byItself}</option>
                 {choice.options.map((o) => <option key={o} value={o}>{o}</option>)}
             </select>
-            <span className="truncate text-xs text-[var(--text-tertiary)]" title={choice.example}>{choice.example}</span>
+            <span className="flex min-w-0 items-center gap-1">
+                <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-tertiary)]" title={choice.example}>{choice.example}</span>
+                {choice.value || choice.auto ? split : null}
+            </span>
         </div>
     );
 }
 
+/** "3 derived fields: category, speeds, lights": what the table works out from the columns on import. */
+function DerivedLine({ table }: { table: ModelTable }) {
+    const { t } = useTranslation();
+    const keys = derivedFieldKeys(deriveOf(table));
+    if (!keys.length) return null;
+    return (
+        <span className="text-xs text-[var(--text-secondary)]">
+            {keys.length === 1
+                ? t('studio_derive.derived_one', '1 derived field: {fields}', { fields: keys[0] })
+                : t('studio_derive.derived_many', '{n} derived fields: {fields}', { n: keys.length, fields: keys.join(', ') })}
+        </span>
+    );
+}
+
+interface ColumnFieldsProps {
+    setting: FileImportSetting;
+    table: ModelTable | null;
+    file: LookedAtFile | null;
+    update: Update;
+    onSplit?: ((key: string) => void) | null;
+    disabled?: boolean;
+}
+
 /** Which column fills which field, and where the file name goes. */
-function ColumnFields({ setting, table, file, update, disabled }: { setting: FileImportSetting; table: ModelTable | null; file: LookedAtFile | null; update: Update; disabled?: boolean }) {
+function ColumnFields({ setting, table, file, update, onSplit, disabled }: ColumnFieldsProps) {
     const { t } = useTranslation();
     const columns = setting.columns || {};
     if (!table) return null;
@@ -136,7 +183,8 @@ function ColumnFields({ setting, table, file, update, disabled }: { setting: Fil
                     <span>{t('studio_mail_import.col_example', 'First value')}</span>
                 </div>
             ) : null}
-            {importableFields(table).map((f) => <ColumnRow key={f.key} field={f} columns={columns} file={file} onColumn={setColumn} disabled={disabled} />)}
+            {importableFields(table).map((f) => <ColumnRow key={f.key} field={f} columns={columns} file={file} onColumn={setColumn} onSplit={onSplit} disabled={disabled} />)}
+            <DerivedLine table={table} />
             <span className="text-xs text-[var(--text-tertiary)]">
                 {listed
                     ? t('studio_mail_import.columns_hint_listed', 'Columns of the file that no field takes are ignored.')
@@ -203,6 +251,8 @@ interface MailboxFileImportFieldsProps {
     onSave?: (() => unknown) | null;
     /** Adds a table made from an attached file and points the import at it. */
     onCreateTable?: ((table: ModelTable, columns: Record<string, string>) => void) | null;
+    /** Opens "Split a column" on the target table (the tables manager owns the wizard). */
+    onSplitColumn?: OpenSplit | null;
 }
 
 interface StepsProps extends MailboxFileImportFieldsProps {
@@ -211,12 +261,15 @@ interface StepsProps extends MailboxFileImportFieldsProps {
 }
 
 /** The settings, in the order a person makes them: which files, the file itself, the table, a file that comes again. */
-function ImportSteps({ connector, setting, table, tables, patch, disabled, appId, saved, onSave, onCreateTable }: StepsProps) {
+function ImportSteps({ connector, setting, table, tables, patch, disabled, appId, saved, onSave, onCreateTable, onSplitColumn }: StepsProps) {
     const { t } = useTranslation();
     const sample = useFileSample(connector, table, appId);
     const file = sample.state?.status === 'done' ? sample.state.sample : null;
     const update: Update = (key, value) => patch({ fileImport: withImportKey(setting, key, value) });
     const onTable = (tableId: string) => patch({ fileImport: retargetImport(setting, tableId, tables.find((tb) => tb.id === tableId) || null) });
+    const onSplit = onSplitColumn && table
+        ? (from: string) => onSplitColumn({ tableId: table.id, from, rows: file ? fileRowsByField(table, setting.columns, file) : null })
+        : null;
     return (
         <>
             <Step n={1} title={t('studio_mail_import.step_files', 'Which files')}>
@@ -234,7 +287,7 @@ function ImportSteps({ connector, setting, table, tables, patch, disabled, appId
                         {t('studio_mail_import.no_table_yet', 'Choose a table, or show the newest file and create a table from it. Until there is a table, no files are imported.')}
                     </p>
                 )}
-                <ColumnFields setting={setting} table={table} file={file} update={update} disabled={disabled} />
+                <ColumnFields setting={setting} table={table} file={file} update={update} onSplit={onSplit} disabled={disabled} />
                 <Disclosure title={t('studio_mail_import.sheet_disclosure', 'Another worksheet or header row')} defaultOpen={setting.sheet !== undefined || setting.headerRow !== undefined}>
                     <SheetFields setting={setting} update={update} disabled={disabled} />
                 </Disclosure>

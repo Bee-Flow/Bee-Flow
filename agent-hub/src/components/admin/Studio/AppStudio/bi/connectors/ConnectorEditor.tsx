@@ -14,6 +14,7 @@ import useTranslation from '@/hooks/useTranslation';
 import Disclosure from '@/components/shared/Disclosure';
 import ConnectorSyncPanelJs from '../ConnectorSyncPanel';
 import type { ModelTable } from '../../tables/tablesManagerModel';
+import type { OpenSplit } from '../../tables/derive/deriveModel';
 
 /** Adds the tables a connector proposed and points its sync at them, in one model update. */
 export type CreateTables = (connectorId: string, tables: ModelTable[], sync: Connector['sync']) => void;
@@ -30,6 +31,8 @@ export interface ConnectorEditorProps {
     tables: ModelTable[];
     onCreateTable?: CreateTables;
     onCreateImportTable?: CreateImportTable;
+    /** Opens "Split a column" on the import's target table. */
+    onSplitColumn?: OpenSplit | null;
     saved?: boolean;
     onSave?: (() => unknown) | null;
     catalog: IntegrationCatalog;
@@ -135,7 +138,7 @@ function PersonMailboxFields(props: Omit<MailboxFieldsProps, 'mailAccounts'>) {
     return <MailboxFields {...props} mailAccounts={useMailAccounts()} />;
 }
 
-export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, onCreateImportTable, saved, onSave, catalog, actions }: ConnectorEditorProps) {
+export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, onCreateImportTable, onSplitColumn = null, saved, onSave, catalog, actions }: ConnectorEditorProps) {
     const { t } = useTranslation();
     const { set, setOpt, patch } = connectorWriters(connector, onChange);
 
@@ -168,7 +171,7 @@ export default function ConnectorEditor({ connector, onChange, disabled, appId, 
 
             {connector.kind === 'mailbox' ? (
                 <PersonMailboxFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} appId={appId} saved={saved} onSave={onSave} actions={actions} tables={tables}
-                    onCreateImportTable={onCreateImportTable ? (table, columns) => onCreateImportTable(connector.id, table, columns) : null} />
+                    onCreateImportTable={onCreateImportTable ? (table, columns) => onCreateImportTable(connector.id, table, columns) : null} onSplitColumn={onSplitColumn} />
             ) : null}
 
             {connector.kind === 'rest' ? <RestFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} /> : null}

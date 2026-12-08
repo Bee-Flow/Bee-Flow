@@ -418,7 +418,8 @@ const notFound = () => json({ error: 'Not found' }, 404);
 const findApp = (state: AppState, id: string) => state.apps[id] || null;
 
 // The records route receives LITERAL filters — the client resolves formulas
-// before building the query string. Only the two ops the fixture app uses.
+// before building the query string. Only the ops the fixture app uses, and
+// `search` (every word somewhere in the field).
 function applyFilter(rows: RecordRow[], filterJson: string | null) {
     let filters: { field: string; op: string; value: unknown }[] | null = null;
     try { filters = filterJson ? JSON.parse(filterJson) : null; } catch { filters = null; }
@@ -427,6 +428,10 @@ function applyFilter(rows: RecordRow[], filterJson: string | null) {
         if (value == null || value === '') return true;
         if (op === 'eq') return String(row[field]) === String(value);
         if (op === 'contains') return String(row[field] ?? '').toLowerCase().includes(String(value).toLowerCase());
+        if (op === 'search') {
+            const text = String(row[field] ?? '').toLowerCase();
+            return String(value).toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
+        }
         return true;
     }));
 }

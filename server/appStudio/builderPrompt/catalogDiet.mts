@@ -56,7 +56,7 @@ const DATA_CHANGES_POINTER = `Changing a table that already holds rows (stored c
 const SUMMARY_GRAMMAR = 'A type written on ONE line (props: name*:type, * = required, +N = props not shown) is a SUMMARY of a rarely used type: read its full entry with app_inspect_catalog {components:[…]} BEFORE you add it.';
 
 /** One line that names every topic the full catalogue leans on. */
-export const TOPIC_INDEX_FULL = `On request, several per call: ${askTopic('<name>')} with formulas (every signature, the regex subset, what a domain error returns), sizing, sequences (step error handling, bulk writes, transaction), actions, data_model, mail_apps, documents. Every section of this catalog is a topic too (theme, screens, node_logic, bindings, variables, limits).`;
+export const TOPIC_INDEX_FULL = `On request, several per call: ${askTopic('<name>')} with formulas (every signature, the regex subset, what a domain error returns), sizing, sequences (step error handling, bulk writes, transaction), actions, data_model, mail_apps, derived_fields (one text column split into fields by rules), documents. Every section of this catalog is a topic too (theme, screens, node_logic, bindings, variables, limits).`;
 /** The same for the compact catalogue: only topics that name no tool the small menu lacks. */
 export const TOPIC_INDEX_COMPACT = `Changing a table that already holds rows (which field types convert, stored computed fields): ${askTopic('data_model')}.`;
 

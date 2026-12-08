@@ -1,0 +1,23 @@
+{
+  "translations": {
+    "agent_app_tables.apply": "Toepassen",
+    "agent_app_tables.apps_unreadable": "Je apps konden niet worden geladen.",
+    "agent_app_tables.cancel": "Annuleren",
+    "agent_app_tables.description": "De agent zoekt rijen op in deze tabellen terwijl hij antwoordt. Hij leest ze als degene die de vraag stelt: alleen wie de app mag openen krijgt rijen, en alleen de rijen die zijn rol daar mag zien.",
+    "agent_app_tables.link": "App-tabel",
+    "agent_app_tables.loading": "Laden…",
+    "agent_app_tables.no_apps": "Er zijn geen apps die je kunt openen.",
+    "agent_app_tables.no_tables": "Deze app heeft geen tabellen die je kunt lezen.",
+    "agent_app_tables.pick_app": "Kies een app om de tabellen te zien.",
+    "agent_app_tables.row_kind": "app-tabel",
+    "agent_app_tables.row_scope": "de rijen die de vrager in de app mag zien",
+    "agent_app_tables.row_unnamed": "App-tabel",
+    "agent_app_tables.row_unreadable": "Gegund, maar deze app of tabel kon niet worden gelezen, dus de naam is onbekend.",
+    "agent_app_tables.tables": "Tabellen",
+    "agent_app_tables.tables_unreadable": "De tabellen van deze app konden niet worden geladen.",
+    "agent_app_tables.title": "App-tabellen die de agent mag lezen"
+  },
+  "sameAsEnglish": [
+    "agent_app_tables.apps"
+  ]
+}

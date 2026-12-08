@@ -97,6 +97,7 @@ preloadStubs(require, {
     './storageStore': {
         isAvailable: () => true,
         buildStudioAppAttachmentKey: (o, a, s) => `${o}/${a}/${s}`,
+        buildStudioAppKey: (o, a) => `${o}/${a}/data.db`,
         deleteFile: async (...a) => note('storageStore.deleteFile')(...a),
     },
     '../appStudio/automationUsageSync': {

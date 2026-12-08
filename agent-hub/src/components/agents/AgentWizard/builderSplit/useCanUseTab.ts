@@ -8,8 +8,10 @@
  */
 import { useCallback, useMemo } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { useAppTableGrantNames } from '@/api/queries/agentAppTables';
 import { useLinkedAutomationIds } from '@/api/queries/automation/agentBindings';
 import { INTEGRATION_CATALOG } from '../../AgentDesigner/integrations';
+import { appTableGrantsOf, appTableRows } from '../canUse/appTableGrants';
 import type { ReadState } from '../canUse/canUseFacts';
 import { READ, datatableGrantsOf, datatableRows, knowledgeBaseRows, skillRows } from '../canUse/canUseFacts';
 import { CHOOSER_SECTION } from '../canUse/toolChooser';
@@ -46,6 +48,7 @@ export interface CanUseTabDeps {
     setSkillPickerOpen: Setter<boolean>;
     setToolChooserOpen: Setter<boolean>;
     setToolChooserAppId: Setter<Loose>;
+    setAppTablesOpen: Setter<boolean>;
 }
 
 /**
@@ -114,7 +117,9 @@ function useGrantMutations(d: CanUseTabDeps, catalogApps: Loose) {
         }
         patchConfig({ tools });
     }, [patchConfig, setEnabledIntegrations, setToolsConfig]);
-    return { onChangeConfirm, onChangeActAs, onChangeMailAccess, onChangeMailRunOption, onCommitTools };
+    // The app-table picker hands a whole tools config; the first grant curates like any other (writeTools).
+    const onCommitAppTables = useCallback((next: Loose) => writeTools(next), [writeTools]);
+    return { onChangeConfirm, onChangeActAs, onChangeMailAccess, onChangeMailRunOption, onCommitTools, onCommitAppTables };
 }
 
 /**
@@ -127,17 +132,18 @@ function useGrantMutations(d: CanUseTabDeps, catalogApps: Loose) {
  * (useToolCatalog).
  */
 function useOpenChooser(d: CanUseTabDeps) {
-    const { setKnowledgeOpen, setActiveTab, setSkillPickerOpen, setToolChooserAppId, setToolChooserOpen } = d;
+    const { setKnowledgeOpen, setActiveTab, setSkillPickerOpen, setToolChooserAppId, setToolChooserOpen, setAppTablesOpen } = d;
     return useCallback((request: Loose) => {
         if (!request) return;
         if (request.section === CHOOSER_SECTION.KNOWLEDGE_BASES) { setKnowledgeOpen(true); return; }
+        if (request.section === CHOOSER_SECTION.APP_TABLES) { setActiveTab(AGENT_TAB_IDS.CAN_USE); setAppTablesOpen(true); return; }
         if (request.section === CHOOSER_SECTION.SKILLS) { setActiveTab(AGENT_TAB_IDS.ROLE); setSkillPickerOpen(true); return; }
         if (request.section === CHOOSER_SECTION.APPS) {
             setActiveTab(AGENT_TAB_IDS.CAN_USE);
             setToolChooserAppId(request.appId || null);
             setToolChooserOpen(true);
         }
-    }, [setActiveTab, setKnowledgeOpen, setSkillPickerOpen, setToolChooserAppId, setToolChooserOpen]);
+    }, [setActiveTab, setKnowledgeOpen, setSkillPickerOpen, setToolChooserAppId, setToolChooserOpen, setAppTablesOpen]);
 }
 
 /** The rows of the knowledge and skills cards: pure, see canUse/canUseFacts.ts. */
@@ -166,7 +172,8 @@ function knowledgeAndSkillRows(d: CanUseTabDeps, tables: Loose, tablesState: Loo
 
 export default function useCanUseTab(d: CanUseTabDeps) {
     const { agent, toolsConfig, enabledIntegrations, attachedSkillIds } = d;
-    const datatableGrantCount = datatableGrantsOf(toolsConfig).grants.length;
+    const appTableGrants = appTableGrantsOf(toolsConfig).grants;
+    const datatableGrantCount = datatableGrantsOf(toolsConfig).grants.length + appTableGrants.length;
     const automationGrantCount = automationGrantsOf(toolsConfig).length;
     const canUseActive = d.activeTab === AGENT_TAB_IDS.CAN_USE;
     const { tables, tablesState, refetchTables, usage: skillUsage, usageState: skillUsageState } =
@@ -189,6 +196,10 @@ export default function useCanUseTab(d: CanUseTabDeps) {
     // UNGATED `GET /agents/tool-catalog`. See useToolCatalog.
     const catalog = useToolCatalog({ enabled: canUseActive, agentId: agent?.id || null });
     const rows = knowledgeAndSkillRows(d, tables, tablesState, { skillUsage, skillUsageState });
+    // The App Studio table grants, named from the apps and tables the editor may open.
+    const appTableNames = useAppTableGrantNames(canUseActive, appTableGrants.map(g => g.appId));
+    const appTableState: ReadState = appTableNames.isError ? READ.ERROR : (appTableNames.data ? READ.OK : READ.LOADING);
+    const { rows: appTableGrantRows } = appTableRows({ toolsConfig, names: appTableNames.data ?? null, state: appTableState });
     // The rows come from `enabledIntegrations` plus every app with an entry in
     // `config.tools`; the catalog adds counts, verbs and effect, and without
     // it the rows stay with the NARROW reading. See canUse/toolGrants.js.
@@ -210,7 +221,7 @@ export default function useCanUseTab(d: CanUseTabDeps) {
     } as ArgOf<typeof automationRows>);
     return {
         datatableGrantCount, automationGrantCount, integrationLabels, ...catalog, catalogApps: catalog.apps,
-        tablesState, refetchTables, skillUsageState, ...rows, appToolRows, grantedAutomationRows,
+        tablesState, refetchTables, skillUsageState, ...rows, appTableGrantRows, appTableState, appToolRows, grantedAutomationRows,
         ...useGrantMutations(d, catalog.apps), openChooser: useOpenChooser(d),
     };
 }

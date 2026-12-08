@@ -16,15 +16,16 @@ const {
     isStoredComputed,
     uniqueIndexName,
     ddlForTable,
-    ddlForStoredComputedColumn,
     dropColumnDdl,
     addColumnDdl,
 } = require('./ddl');
 const { isPhysical, coerceModelShape } = require('./migrationShape');
 const { autonumberBackfillDdl } = require('./autonumber');
-const { exprMentions } = require('./fieldConversion.mts');
-const { survivingAlterable, pushOp, pushProbe, opBase, rebuildStoredComputed, convertingKeysOf } = require('./migrationRebuild');
+const {
+    survivingAlterable, pushOp, opBase, rebuildStoredComputed, convertingIdsOf, storedComputedRebuilds, pushStoredComputedAdd,
+} = require('./migrationRebuild');
 const { junctionSteps, dropJunctions, indexSteps } = require('./migrationLinked');
+const { dropTouchedObjects, fulltextSteps, droppedTableFulltext } = require('./migrationIndexes.mts');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
 const {
@@ -52,6 +53,7 @@ function dropReplacedTables(p) {
         for (const of of ot.fields) {
             if (isManyRelation(of)) p.plan.push(`DROP TABLE IF EXISTS ${qi(junctionName(ot.id, of.id))}`);
         }
+        p.plan.push(...droppedTableFulltext(p, ot));
         p.plan.push(`DROP TABLE IF EXISTS ${qi(ot.key)}`);
     }
 }
@@ -105,7 +107,7 @@ function createTables(p) {
 function addColumns(p) {
     for (const [, nt, ot] of survivingAlterable(p)) {
         const oldIds = new Set(ot.fields.map(f => f.id));
-        const converting = p.convertingKeys.get(nt.id) || [];
+        const rebuild = p.rebuilds.get(nt.id);
         for (const nf of nt.fields) {
             if (oldIds.has(nf.id)) continue;
             // A retired field coming back: its column never left the table.
@@ -122,12 +124,13 @@ function addColumns(p) {
             // ever sees fields that already existed, so it could not catch it.
             // The ADD fills every existing row (VIRTUAL on SQLite, see ddl.js).
             if (isStoredComputed(nf)) {
-                // One that reads a column converted in this plan waits for the
-                // conversion (4b): the column cannot change under it.
-                if (converting.some(k => exprMentions(nf.computed.expr, k))) continue;
-                const at = p.plan.length;
-                const opIndex = pushOp(p, [ddlForStoredComputedColumn(nt.key, nf, p.dialect)], opBase('recompute', 'new', { nt, ot, nf, of: null }));
-                pushProbe(p, { tableKey: nt.key, opIndex, at });
+                // One that reads a column converted in this plan, a stored
+                // computed field 4b rebuilds or another new stored computed
+                // field waits for 4b, which adds it in dependency order
+                // (migrationComputed.mts): the column it reads is not there
+                // yet, or cannot change under it.
+                if (rebuild && rebuild.deferred.has(nf.id)) continue;
+                pushStoredComputedAdd(p, nt, ot, { field: nf, old: null, reason: 'new' });
                 continue;
             }
             p.plan.push(...addColumnDdl(nt.key, nt.id, nf, p.newKeyById, p.dialect));
@@ -159,20 +162,26 @@ function toggleUnique(p) {
 /**
  * 6. Dropped columns on surviving tables (drop unique index first). Never
  * under retainRetired: step 1b retired every one of them.
+ *
+ * A removed stored-computed field is as a rule not dropped here: a stored-computed
+ * column is physical, so removing the field has to take the column with it, but
+ * other stored computed fields may read it, so step 4b-i drops it in its place in
+ * the dependency order (and with it every field that reads a column dropped here).
+ * Each drop is an op, so a refusal names the field and the fields that read it.
  */
 function dropColumns(p) {
     if (p.retain) return;
     for (const [, nt, ot] of survivingAlterable(p)) {
         const newIds = new Set(nt.fields.map(f => f.id));
+        const rebuild = p.rebuilds.get(nt.id);
         for (const of of ot.fields) {
             if (newIds.has(of.id)) continue;
-            // The mirror of step 4: a stored-computed column is physical, so
-            // removing the field has to take the column with it or the column
-            // outlives the only thing that explained it.
-            if (isStoredComputed(of)) { p.plan.push(dropColumnDdl(nt.key, of.key, p.dialect)); continue; }
-            if (!isAlterPhysical(of)) continue;
-            if (of.unique) p.plan.push(`DROP INDEX IF EXISTS ${qi(uniqueIndexName(nt.id, of.id))}`);
-            p.plan.push(dropColumnDdl(nt.key, of.key, p.dialect));
+            if (rebuild && rebuild.dropped.has(of.id)) continue;
+            if (!isAlterPhysical(of) && !isStoredComputed(of)) continue;
+            const statements = [dropColumnDdl(nt.key, of.key, p.dialect)];
+            if (of.unique && isAlterPhysical(of)) statements.unshift(`DROP INDEX IF EXISTS ${qi(uniqueIndexName(nt.id, of.id))}`);
+            const readers = rebuild ? rebuild.readersOf(of.id) : [];
+            pushOp(p, statements, { ...opBase('drop', 'removed', { nt, ot, nf: of, of }), ...(readers.length ? { dependents: readers } : {}) });
         }
     }
 }
@@ -188,7 +197,10 @@ function dropTables(p) {
     // Under retainRetired a table leaving the release is detached, never
     // dropped: a deploy must not destroy data a rollback brings back.
     if (p.retain) return;
-    for (const ot of p.drops.last) p.plan.push(`DROP TABLE IF EXISTS ${qi(ot.key)}`);
+    for (const ot of p.drops.last) {
+        p.plan.push(...droppedTableFulltext(p, ot));
+        p.plan.push(`DROP TABLE IF EXISTS ${qi(ot.key)}`);
+    }
 }
 
 /**
@@ -197,14 +209,20 @@ function dropTables(p) {
  * key change is a RENAME. Order (each group before the next):
  *
  *   0. replaced tables          DROP TABLE of a leaving table whose key another table takes
+ *   0b. touched indexes         DROP of the declared indexes and full-text objects on every column this
+ *                               plan drops, converts or rebuilds (migrationIndexes.mts); 5b and 5c make
+ *                               the surviving ones again
  *   1. table renames            ALTER TABLE … RENAME TO
  *   2. column renames           ALTER TABLE … RENAME COLUMN
  *   3. new tables               CREATE TABLE (+ unique indexes)
  *   4. new columns              ALTER TABLE … ADD COLUMN (+ unique index)
  *   4a. junction tables         CREATE TABLE for a new many relation (migrationLinked.js)
- *   4b. stored-computed rebuilds DROP, type conversions, ADD (see step 4b)
+ *   4b. stored-computed rebuilds DROP (readers first), type conversions, ADD (what is read first);
+ *                               every stored computed field that reads a changed, converted or removed
+ *                               column goes with it (migrationComputed.mts). Never CASCADE.
  *   5. unique toggles           CREATE/DROP UNIQUE INDEX on surviving columns
- *   5b. declared indexes        DROP INDEX / CREATE INDEX (table.indexes, migrationLinked.js)
+ *   5b. declared indexes        DROP INDEX / CREATE INDEX (table.indexes and field.indexed, migrationLinked.js)
+ *   5c. full-text objects       the index (Postgres) or FTS table and triggers (SQLite) of field.fulltext
  *   6. dropped columns          DROP INDEX (if unique) then DROP COLUMN
  *   6b. dropped junctions       DROP TABLE of a many relation that left the model
  *   7. dropped tables           DROP TABLE, a table before the table it points at
@@ -257,10 +275,11 @@ function dropTables(p) {
  * cannot convert to NULL.
  *
  * Returns `{ statements, ops, probes }`:
- *   ops     the report entries: { kind: 'recompute'|'convert'|'unsupported',
+ *   ops     the report entries: { kind: 'recompute'|'convert'|'unsupported'|'drop'|'index',
  *           reason, tableId, tableKey, oldTableKey, fieldId, fieldKey,
  *           oldFieldKey, from?, to?, action?, first, last } (statement range;
- *           -1 when the op has no statement).
+ *           -1 when the op has no statement). See migrationRebuild.js PlanOp
+ *           for what a drop, a recompute and an index build carry besides.
  *   probes  { sql, at, opIndex, refuse, tableKey }: a COUNT the engine runs
  *           right before statement `at` (n rows, bad unconvertible values); a
  *           refusing probe with bad > 0 fails the migration.
@@ -312,12 +331,23 @@ function planMigration(oldModel, newModel, opts = {}) {
         alterable: (id) => physical.has(id) && !materialised.has(id),
         convertTypes: opts.convertTypes === true,
         onUnconvertible: /** @type {'refuse' | 'clear'} */ (opts.onUnconvertible === 'clear' ? 'clear' : 'refuse'),
-        convertingKeys: new Map(), ops: [], probes: [],
+        convertingIds: new Map(), ops: [], probes: [],
+        // What step 4b drops and adds per surviving table (migrationComputed.mts), and the
+        // indexes and full-text objects step 0b dropped ahead of it (migrationIndexes.mts).
+        rebuilds: /** @type {Map<string, import('./migrationComputed.mts').TableRebuild>} */ (new Map()),
+        droppedIndexes: /** @type {Set<string>} */ (new Set()),
+        droppedFulltext: /** @type {Set<string>} */ (new Set()),
+        // A retired field that comes back keeps its column: step 4 puts it back, 4b leaves it alone.
+        returningIds: (/** @type {ModelTable} */ nt) => new Set(retain
+            ? nt.fields.filter((f) => retain.meta.has(f.id) && retiredHadColumn(retain.meta.get(f.id))).map((f) => f.id)
+            : []),
         drops: /** @type {import('./migrationDrops.mts').TableDrops} */ ({ first: [], last: [] }),
     };
-    p.convertingKeys = convertingKeysOf(p);
+    p.convertingIds = convertingIdsOf(p);
+    p.rebuilds = storedComputedRebuilds(p);
     p.drops = tableDrops({ oldTables, newTables, physical, inScope, isPhysical });
     dropReplacedTables(p);     // 0
+    dropTouchedObjects(p);     // 0b (indexes and full-text objects on columns this plan changes)
     renameTables(p);           // 1
     retireFields(p);           // 1b
     renameColumns(p);          // 2
@@ -327,6 +357,7 @@ function planMigration(oldModel, newModel, opts = {}) {
     rebuildStoredComputed(p);  // 4b (with the type conversions)
     toggleUnique(p);           // 5
     indexSteps(p);             // 5b (declared indexes)
+    fulltextSteps(p);          // 5c (full-text objects, migrationIndexes.mts)
     dropColumns(p);            // 6
     dropJunctions(p);          // 6b
     dropTables(p);             // 7
@@ -350,5 +381,8 @@ module.exports = { migrationPlan, planMigration, retireMetaFor, retiredColumnKey
  * The plan context every step takes (see below).
  * @typedef {{ oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>, newKeyById: Map<string, string>,
  *   retain: ReturnType<typeof retainOptions>, inScope: (id: string) => boolean, alterable: (id: string) => boolean,
- *   physical: Set<string>, materialised: Set<string>, dialect: string, plan: string[] }} PlanContext
+ *   physical: Set<string>, materialised: Set<string>, dialect: string, plan: string[],
+ *   ops: import('./migrationRebuild').PlanOp[], probes: import('./migrationRebuild').OpContext['probes'],
+ *   convertingIds: Map<string, string[]>, rebuilds: Map<string, import('./migrationComputed.mts').TableRebuild>,
+ *   droppedIndexes: Set<string>, droppedFulltext: Set<string>, returningIds: (nt: ModelTable) => Set<string> }} PlanContext
  */

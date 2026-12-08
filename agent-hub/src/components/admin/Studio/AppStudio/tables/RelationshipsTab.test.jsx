@@ -1,6 +1,6 @@
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -14,10 +14,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * two as buttons, so what is asserted is which tables and links we hand it and
  * what we do with the callbacks.
  */
-vi.mock('@xyflow/react', () => ({
-    ReactFlow: ({ nodes, edges, onConnect, onEdgeClick, children }) => (
+const fitView = vi.fn();
+
+/**
+ * Like the real canvas, the stub measures every node once it mounts and reports
+ * the size as 'dimensions' changes, then a select change (which must cause no
+ * re-render). A node that comes back without `measured` is hidden by the real
+ * ReactFlow, so the stub writes what it was handed into data-measured.
+ */
+function FlowStub({ nodes, edges, onConnect, onEdgeClick, onNodesChange, children }) {
+    const measuredIds = useRef('');
+    useEffect(() => {
+        const ids = nodes.map((n) => n.id).join(',');
+        if (measuredIds.current === ids) return;
+        measuredIds.current = ids;
+        onNodesChange(nodes.map((n) => ({ id: n.id, type: 'dimensions', dimensions: { width: 240, height: 150 } })));
+        onNodesChange(nodes.map((n) => ({ id: n.id, type: 'select', selected: false })));
+    }, [nodes, onNodesChange]);
+    return (
         <div data-testid="flow">
-            {nodes.map((n) => <div key={n.id} data-testid="node">{n.data.table.name}{n.data.fillerName ? ` (${n.data.fillerName})` : ''}</div>)}
+            {nodes.map((n) => (
+                <div key={n.id} data-testid="node" data-measured={n.measured ? `${n.measured.width}x${n.measured.height}` : ''}>
+                    {n.data.table.name}{n.data.fillerName ? ` (${n.data.fillerName})` : ''}
+                </div>
+            ))}
             {edges.map((e) => (
                 <button key={e.id} type="button" data-testid="edge" onClick={() => onEdgeClick({}, e)}>
                     {e.source}→{e.target}:{e.label}
@@ -27,14 +47,18 @@ vi.mock('@xyflow/react', () => ({
             <button type="button" data-testid="self-connect" onClick={() => onConnect({ source: 'tbl_msg', target: 'tbl_msg' })}>self</button>
             {children}
         </div>
-    ),
+    );
+}
+
+vi.mock('@xyflow/react', () => ({
+    ReactFlow: FlowStub,
+    useReactFlow: () => ({ fitView }),
     ReactFlowProvider: ({ children }) => <div>{children}</div>,
     Background: () => null,
     Controls: () => null,
     Handle: () => null,
     MarkerType: { ArrowClosed: 'arrowclosed' },
     Position: { Top: 'top', Bottom: 'bottom' },
-    applyNodeChanges: (_changes, nodes) => nodes,
 }));
 
 const RelationshipsTab = (await import('./RelationshipsTab')).default;
@@ -134,6 +158,37 @@ describe('RelationshipsTab', () => {
         setup({ tables: LINKED.filter((t) => t.id !== 'tbl_msg') });
         expect(screen.queryAllByTestId('edge')).toHaveLength(0);
         expect(screen.getByText(/a table that no longer exists/)).toBeTruthy();
+    });
+
+    it('keeps the size React Flow measured, so the cards stay visible', async () => {
+        setup({ tables: LINKED });
+        await waitFor(() => {
+            expect(screen.getAllByTestId('node').map((n) => n.dataset.measured)).toEqual(['240x150', '240x150']);
+        });
+    });
+
+    it('keeps the size when a link is selected', async () => {
+        const user = userEvent.setup();
+        setup({ tables: LINKED });
+        await user.click(screen.getByTestId('edge'));
+        expect(screen.getAllByTestId('node').map((n) => n.dataset.measured)).toEqual(['240x150', '240x150']);
+    });
+
+    it('keeps the size after Re-arrange and frames the new layout', async () => {
+        const user = userEvent.setup();
+        fitView.mockClear();
+        setup({ tables: LINKED });
+        await user.click(screen.getByRole('button', { name: /re-arrange/i }));
+        expect(screen.getAllByTestId('node').map((n) => n.dataset.measured)).toEqual(['240x150', '240x150']);
+        await waitFor(() => expect(fitView).toHaveBeenCalled());
+    });
+
+    it('shows tables that have no relation at all', () => {
+        const lone = [...TABLES, { id: 'tbl_log', key: 'log', name: 'Log', fields: [] }];
+        setup({ tables: lone });
+        expect(screen.getAllByTestId('node').map((n) => n.textContent)).toEqual(['Messages', 'Attachments', 'Log']);
+        expect(screen.getAllByTestId('node').every((n) => n.dataset.measured === '240x150')).toBe(true);
+        expect(screen.queryAllByTestId('edge')).toHaveLength(0);
     });
 
     it('says there is nothing to link when the app has no tables', () => {

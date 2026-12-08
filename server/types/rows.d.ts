@@ -3742,6 +3742,22 @@ declare namespace DbRow {
         writer_key: string | null;
         writer_kind: string;
     }
+    /** Row of `studio_app_table_jobs`. */
+    interface StudioAppTableJobs {
+        app_id: string;
+        changed: number;
+        done: number;
+        ended_at: Date | null;
+        error: string | null;
+        errors: number;
+        heartbeat_at: Date;
+        id: string;
+        kind: string;
+        rows: number;
+        started_at: Date;
+        status: string;
+        table_id: string;
+    }
     /** Row of `studio_app_templates`. */
     interface StudioAppTemplates {
         category: string | null;
@@ -3827,6 +3843,8 @@ declare namespace DbRow {
         definition_version: number;
         description: string | null;
         engine: string;
+        engine_migrated_at: Date | null;
+        engine_migration_error: string | null;
         icon: string | null;
         id: string;
         is_published: boolean;

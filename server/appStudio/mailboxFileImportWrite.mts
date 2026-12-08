@@ -25,6 +25,12 @@
  * and the next attempt at the same file first removes what an attempt a crash cut off added
  * (mailboxFileImportAttempt.mts).
  *
+ * DERIVE RULES. When the table has `derive` rules, every batch goes through them after its columns
+ * are mapped and before it is compared with what the table holds (mailboxFileImportRows.mts). A rule
+ * that fails on a row leaves its target empty and is counted (`deriveErrors`), it never fails the
+ * file. Rows a `link` rule adds to another table are tallied apart: a file that fails takes them
+ * back after its own rows, and removing rows missing from the file never touches them.
+ *
  * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
  * read and written, and only rows this connector's import inserted earlier (the row ledger in
  * stores/studioAppData/mailFileImports.mts): a row a person added by hand is never removed.
@@ -32,9 +38,11 @@
 
 import { createRequire } from 'node:module';
 import type { FileImportConfig, ImportTable } from './mailboxFileImport.mts';
+import type { DeriveSessionOpts } from './derive/deriveSession.mts';
 import type { AttachmentRef, ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
 import type { UpsertResult } from './actionExecutor/upsertByKey.mts';
 import { clearEarlierAttempts, heartbeat, settle, startAttempt, type Attempt } from './mailboxFileImportAttempt.mts';
+import { rowDeriver, tableRows } from './mailboxFileImportRows.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -76,6 +84,11 @@ export type WriteDeps = {
      * its entry (mailboxFileImportAttempt.mts); absent outside a sync ("Import again").
      */
     keepClaim?: (() => Promise<unknown>) | null;
+    /** The key lookup a `link` derive rule finds its linked rows with (the real compiler and store when absent). */
+    compileKeyIndex?: (table: ImportTable, column: string, keys: string[], filter: unknown) => { sql: string; params: unknown[] };
+    query?: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
+    /** Opens the sandbox session of the table's `code` derive rules (a test hands in its own). */
+    openDeriveCode?: NonNullable<DeriveSessionOpts['deps']>['openCode'];
 };
 
 /** Reads a file whole, handing its rows over in batches; with null only counts them. */
@@ -138,6 +151,9 @@ function resolved(deps: WriteDeps) {
         importLog: deps.importLog === undefined ? lazyLogStore() : deps.importLog,
         now: deps.now || Date.now,
         keepClaim: deps.keepClaim || null,
+        compileKeyIndex: deps.compileKeyIndex,
+        query: deps.query,
+        openDeriveCode: deps.openDeriveCode,
     };
 }
 
@@ -195,11 +211,17 @@ async function assertRoom(target: FileTarget, total: number, keyed: boolean, sea
 
 // ── Pass two: write ─────────────────────────────────────────────────────────
 
-type Tally = { inserted: string[]; touched: Set<string> | null; updated: number; unchanged: number; folded: number; emptyKeys: number; unreadableCells: number; done: number };
+type Tally = {
+    inserted: string[]; touched: Set<string> | null; updated: number; unchanged: number; folded: number; emptyKeys: number; unreadableCells: number; done: number;
+    /** Rule failures (one per row and rule), and the rows the link rules added to other tables, per table id. */
+    deriveErrors: number; linked: Map<string, string[]>;
+};
 
 function newTally(removeMissing: boolean): Tally {
-    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0 };
+    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0, deriveErrors: 0, linked: new Map() };
 }
+
+const fileExtra = (fi: FileImportConfig, file: string): Obj => (fi.fileNameField ? { [fi.fileNameField]: file } : {});
 
 /** The rows of a keyed batch about to be added must fit the table: the cap holds exactly. */
 function newRowsFit(target: FileTarget, total: number, seams: Seams) {
@@ -243,18 +265,23 @@ async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[]
 }
 
 async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: { seams: Seams; tally: Tally; attempt: Attempt }): Promise<void> {
-    const { mapRows } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
     const keyFields = keyFieldsOf(target.fi, target.table);
-    const extra = target.fi.fileNameField ? { [target.fi.fileNameField]: target.file } : {};
+    const shape = { plan: p.plan, extra: fileExtra(target.fi, target.file) };
     const seen = new Set<string>();
     const beat = heartbeat(ctx.attempt, ctx.seams);
-    await read(async (rows) => {
-        const { values, unreadableCells } = mapRows(rows, target.table, p.plan, extra);
-        ctx.tally.unreadableCells += unreadableCells;
-        await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
-        ctx.tally.done += rows.length;
-        await beat(ctx.tally.done);
-    });
+    const derive = rowDeriver(target, ctx.seams, { added: ctx.tally.linked });
+    try {
+        await read(async (rows) => {
+            const { values, unreadableCells } = await tableRows(rows, target.table, shape, derive);
+            ctx.tally.unreadableCells += unreadableCells;
+            ctx.tally.deriveErrors = derive.errors();
+            await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
+            ctx.tally.done += rows.length;
+            await beat(ctx.tally.done);
+        });
+    } finally {
+        derive.close();
+    }
 }
 
 /**
@@ -263,13 +290,27 @@ async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: {
  * entry says how far the file got, and the next attempt at the file removes them first.
  */
 async function rollBack(target: FileTarget, tally: Tally, seams: Seams): Promise<boolean> {
-    if (!tally.inserted.length) return true;
     try {
-        await seams.deleteRows(target.app, target.table, tally.inserted);
-        if (seams.importLog) await seams.importLog.dropRows(target.app.id, target.connectorId, tally.inserted);
+        if (tally.inserted.length) {
+            await seams.deleteRows(target.app, target.table, tally.inserted);
+            if (seams.importLog) await seams.importLog.dropRows(target.app.id, target.connectorId, tally.inserted);
+        }
+        await rollBackLinked(target, tally, seams);
         return true;
     } catch {
         return false;
+    }
+}
+
+/**
+ * The rows the link rules added to other tables, after the file's own rows are gone (nothing
+ * points at them any more). A row a keyed import UPDATED before the failure may still point at
+ * one: it then points at nothing until the file is imported again, which makes the row anew.
+ */
+async function rollBackLinked(target: FileTarget, tally: Tally, seams: Seams): Promise<void> {
+    for (const [tableId, ids] of tally.linked) {
+        const linked = (target.model.tables || []).find((t) => t && t.id === tableId);
+        if (linked && ids.length) await seams.deleteRows(target.app, linked, ids);
     }
 }
 
@@ -294,7 +335,7 @@ async function removeMissing(target: FileTarget, tally: Tally, seams: Seams): Pr
 function countsOf(total: number, tally: Tally, removed: number): ImportCounts {
     return {
         total, inserted: tally.inserted.length, updated: tally.updated, unchanged: tally.unchanged,
-        removed, folded: tally.folded, emptyKeys: tally.emptyKeys,
+        removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: tally.deriveErrors,
     };
 }
 
@@ -329,28 +370,31 @@ export async function importFile(read: SheetReader, target: FileTarget, opts: { 
  */
 export async function dryRunCounts(read: SheetReader, target: FileTarget, deps: WriteDeps): Promise<ImportCounts> {
     const seams = resolved(deps);
-    const { mapRows, planColumns } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
+    const { planColumns } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
     const keyFields = keyFieldsOf(target.fi, target.table);
     const tally = newTally(Boolean(target.fi.removeMissing));
     const seen = new Set<string>();
+    const derive = rowDeriver(target, deps, { dryRun: true });
     let total = 0;
     let wouldAdd = 0;
-    await read(async (rows, header) => {
-        const { values } = mapRows(rows, target.table, planColumns(header, target.table, target.fi.columns));
-        total += rows.length;
-        if (!keyFields.length) { wouldAdd += values.length; return; }
-        const r = await seams.upsertRows(target.app, target.model, target.table, values, { keyFields, viewer: ownerOf(target.app), dryRun: true, seen });
-        wouldAdd += r.wouldInsert;
-        tally.updated += r.updated;
-        tally.unchanged += r.unchanged;
-        tally.folded += r.folded;
-        tally.emptyKeys += r.emptyKeys;
-        if (tally.touched) for (const id of r.matchedIds) tally.touched.add(id);
-    });
-    let removed = 0;
-    if (target.fi.removeMissing && seams.importLog) {
-        const keep = tally.touched || new Set<string>();
-        removed = (await seams.importLog.rowIds(target.app.id, target.connectorId, target.table.id)).filter((id) => !keep.has(id)).length;
+    // The derive session (a code rule's sandbox slot and isolate) is closed however the dry run ends.
+    try {
+        await read(async (rows, header) => {
+            const { values } = await tableRows(rows, target.table, { plan: planColumns(header, target.table, target.fi.columns) }, derive);
+            total += rows.length;
+            if (!keyFields.length) { wouldAdd += values.length; return; }
+            const r = await seams.upsertRows(target.app, target.model, target.table, values, { keyFields, viewer: ownerOf(target.app), dryRun: true, seen });
+            wouldAdd += r.wouldInsert;
+            for (const k of ['updated', 'unchanged', 'folded', 'emptyKeys'] as const) tally[k] += r[k];
+            if (tally.touched) for (const id of r.matchedIds) tally.touched.add(id);
+        });
+        let removed = 0;
+        if (target.fi.removeMissing && seams.importLog) {
+            const keep = tally.touched || new Set<string>();
+            removed = (await seams.importLog.rowIds(target.app.id, target.connectorId, target.table.id)).filter((id) => !keep.has(id)).length;
+        }
+        return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: derive.errors() };
+    } finally {
+        derive.close();
     }
-    return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys };
 }

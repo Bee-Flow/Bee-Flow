@@ -301,7 +301,8 @@
     "summary": "no schema change",
     "recomputed": [],
     "converted": [],
-    "unsupported": []
+    "unsupported": [],
+    "indexed": []
    }
   },
   "trace": [
@@ -562,7 +563,8 @@
     "summary": "CREATE TABLE IF NOT EXISTS \"people\" ( id TEXT PRIMARY KEY, created_at TEXT, upda",
     "recomputed": [],
     "converted": [],
-    "unsupported": []
+    "unsupported": [],
+    "indexed": []
    }
   },
   "trace": [
@@ -699,7 +701,8 @@
     "summary": "no schema change",
     "recomputed": [],
     "converted": [],
-    "unsupported": []
+    "unsupported": [],
+    "indexed": []
    }
   },
   "trace": [
@@ -982,7 +985,8 @@
     "summary": "no schema change",
     "recomputed": [],
     "converted": [],
-    "unsupported": []
+    "unsupported": [],
+    "indexed": []
    }
   },
   "trace": [
@@ -1832,10 +1836,11 @@
   "trace": [
    {
     "ch": "getAll",
-    "sql": "SELECT * FROM studio_app_connector_sync WHERE next_run_at IS NOT NULL AND next_run_at <= NOW() AND (status <> 'running' OR started_at IS NULL OR started_at < $2) ORDER BY next_run_at ASC LIMIT $1",
+    "sql": "SELECT * FROM studio_app_connector_sync s WHERE s.next_run_at IS NOT NULL AND s.next_run_at <= NOW() AND (s.status <> 'running' OR s.started_at IS NULL OR s.started_at < $2) AND EXISTS (SELECT 1 FROM studio_apps a WHERE a.id = s.app_id AND a.engine = $3) ORDER BY s.next_run_at ASC LIMIT $1",
     "params": [
      200,
-     "2026-03-01T11:45:00.000Z"
+     "2026-03-01T11:45:00.000Z",
+     "sqlite"
     ]
    }
   ]

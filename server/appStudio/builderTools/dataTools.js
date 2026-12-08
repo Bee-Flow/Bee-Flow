@@ -304,7 +304,7 @@ async function applyQueryData(draftWrap, args) {
             ...(out.notes ? { notes: out.notes } : {}),
         };
     } catch (e) {
-        return queryFailure(e, { appId: draftWrap.appId, linked });
+        return queryFailure(e, { appId: draftWrap.appId, linked, read: { filter, search, sort, orderBy } });
     }
 }
 
@@ -338,7 +338,7 @@ module.exports = {
 
 /** @typedef {import('../builderTools').ToolResult} ToolResult */
 
-/** @typedef {{ id: string, key: string, name?: string, type: string, required?: boolean, unique?: boolean, subtype?: string, default?: unknown, options?: unknown[], relation?: { table: string, tableId?: string, displayField?: string, many?: unknown, onDelete?: unknown }, computed?: { expr: string, type?: string, stored?: boolean }, validation?: unknown, dynamicDefault?: unknown, format?: unknown, display?: unknown, access?: { read?: string[], write?: string[] }, lookup?: unknown, rollup?: unknown }} DataField */
+/** @typedef {{ id: string, key: string, name?: string, type: string, required?: boolean, unique?: boolean, subtype?: string, default?: unknown, options?: unknown[], relation?: { table: string, tableId?: string, displayField?: string, many?: unknown, onDelete?: unknown }, computed?: { expr: string, type?: string, stored?: boolean }, validation?: unknown, dynamicDefault?: unknown, format?: unknown, display?: unknown, access?: { read?: string[], write?: string[] }, lookup?: unknown, rollup?: unknown, indexed?: unknown, fulltext?: unknown }} DataField */
 
 /** @typedef {{ id: string, key: string, name?: string, icon?: string|null, fields?: DataField[], access?: { default?: string, roles?: Record<string, Record<string, string|boolean>>, rowFilters?: Record<string, string> }, source?: { kind?: string, mode?: string, datatableId?: string }, indexes?: unknown }} DataTable */
 

@@ -1,0 +1,30 @@
+/**
+ * The table of the long jobs over ONE app table (stores/studioAppData/tableJobs.mts uses it;
+ * ./schema.js runs it). A leaf, so the schema and the store need not import each other.
+ *
+ * One row per job. `kind` says which job it is ('derive': the table's derive rules over the rows
+ * it already holds). At most one job per app table runs at a time: the partial unique index is
+ * what refuses the second one, whichever server process asks.
+ */
+
+export const TABLE_JOBS_DDL: readonly string[] = Object.freeze([
+    `CREATE TABLE IF NOT EXISTS studio_app_table_jobs (
+        id BIGSERIAL PRIMARY KEY,
+        app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+        table_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        rows INTEGER NOT NULL DEFAULT 0,
+        done INTEGER NOT NULL DEFAULT 0,
+        changed INTEGER NOT NULL DEFAULT 0,
+        errors INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        ended_at TIMESTAMPTZ,
+        heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_studio_app_table_jobs_running
+        ON studio_app_table_jobs(app_id, table_id) WHERE status = 'running'`,
+    `CREATE INDEX IF NOT EXISTS idx_studio_app_table_jobs_table
+        ON studio_app_table_jobs(app_id, table_id, kind, id DESC)`,
+]);

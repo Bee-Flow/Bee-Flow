@@ -285,7 +285,7 @@ EXAMPLE: {op:"save_row",datatableId:"tbl_1a2b3c",matchColumn:"email",values:{ema
                     splice: { type: 'boolean', description: SPLICE_DESCRIPTION },
                     where: {
                         type: 'array',
-                        description: 'Conditions. Each is {field, op, value}; op is one of eq, neq, gt, gte, lt, lte, contains, notContains, startsWith, endsWith, in, notIn, between, isNull, isNotNull. `in`/`notIn` take an ARRAY value; `between` takes [min, max].',
+                        description: 'Conditions. Each is {field, op, value}; op is one of eq, neq, gt, gte, lt, lte, contains, notContains, startsWith, endsWith, in, notIn, between, isNull, isNotNull, search. `in`/`notIn` take an ARRAY value; `between` takes [min, max]; `search` takes words that must all appear.',
                         items: {
                             type: 'object',
                             properties: {

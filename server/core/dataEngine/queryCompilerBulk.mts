@@ -38,7 +38,7 @@ const base = nodeRequire('./queryCompilerBase') as {
     assertRowsWritable(t: TableMeta, o?: Obj): void;
     assertAccessFilter(f: AccessFilter): void;
     fieldMap(t: TableMeta): Map<string, Obj>;
-    buildWhere(t: TableMeta, fm: Map<string, Obj>, filters: Filter[] | null, access: AccessFilter, dialect: string, match?: string): { where: string; params: unknown[] };
+    buildWhere(t: TableMeta, fm: Map<string, Obj>, filters: Filter[] | null, access: AccessFilter, dialect: string, match?: string, search?: unknown, related?: unknown, opts?: { requireSearchWords?: boolean }): { where: string; params: unknown[] };
 };
 const { resolveDialect } = nodeRequire('./engineFlag') as { resolveDialect(o: Obj): string };
 const { compileSetClause } = nodeRequire('./queryCompilerWrite') as {
@@ -69,7 +69,8 @@ function whereOf(tableMeta: TableMeta, filters: Filter[], access: AccessFilter, 
     // reads it (columnRights.mts), so a count of matches tells nothing about a hidden field.
     const visible = scopeColumns(tableMeta, access).tableMeta;
     const fm = base.fieldMap(visible);
-    const { where, params } = base.buildWhere(visible, fm, filters, access, dialect, 'all');
+    // A search without a word would match every row: refused here, where that row would change.
+    const { where, params } = base.buildWhere(visible, fm, filters, access, dialect, 'all', null, undefined, { requireSearchWords: true });
     return { dialect, where, params };
 }
 

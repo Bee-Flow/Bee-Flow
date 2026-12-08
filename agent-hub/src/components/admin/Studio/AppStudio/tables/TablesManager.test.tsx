@@ -195,6 +195,36 @@ describe('TablesManager', () => {
         expect(asMock(studioAppsApi.saveSchema).mock.calls[0][1].tables.map((t: { id: string }) => t.id)).toEqual(['tbl_a', 'tbl_b']);
     });
 
+    it('a save that changed the derived-field rules offers to apply them to the stored rows; one that did not, does not', async () => {
+        const RULES = [
+            { id: 'dr_one111', kind: 'expr', target: 'amount', expr: '1' },
+            { id: 'dr_two222', kind: 'expr', target: 'amount', expr: '2' },
+        ];
+        asMock(studioAppsApi.getSchema).mockResolvedValue({ model: { modelVersion: 1, tables: [{ ...TABLE, derive: RULES }] }, modelVersion: 3 });
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+
+        editTableName('Bills');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(1));
+        expect(screen.queryByRole('button', { name: /Apply to the/ })).toBeNull();
+
+        await userEvent.click(screen.getAllByRole('button', { name: 'Remove this rule' })[0]);
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(2));
+        expect(asMock(studioAppsApi.saveSchema).mock.calls[1][1].tables[0].derive).toEqual([RULES[1]]);
+        expect(await screen.findByRole('button', { name: /Apply to the/ })).toBeTruthy();
+    });
+
+    it('"Split a column…" opens the wizard on the selected table, on the right', async () => {
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+        await userEvent.click(screen.getByRole('button', { name: 'Split a column…' }));
+        expect(await screen.findByText('Split a column')).toBeTruthy();
+        expect(screen.getByText('Step 1 of 4: The column')).toBeTruthy();
+        expect(screen.getByRole('combobox', { name: 'The column to split' })).toBeTruthy();
+    });
+
     it('a file import still waiting for its table is not sent, and does not keep the model unsaved after a save', async () => {
         const MAIL = { id: 'tbl_mail', key: 'mail', name: 'Mail', fields: [{ id: 'fld_mmm111', key: 'provider_message_id', name: 'Message id', type: 'text' }] };
         asMock(studioAppsApi.getSchema).mockResolvedValue({

@@ -44,7 +44,11 @@ export { MAIL_IMPORT_DDL } from './mailFileImportsSchema.mts';
 export type AttachmentRef = { messageId: string; attachmentId: string; threadKey: string | null; size: number; format: string };
 
 /** What one file's import wrote. */
-export type ImportCounts = { total: number; inserted: number; updated: number; unchanged: number; removed: number; folded: number; emptyKeys: number };
+export type ImportCounts = {
+    total: number; inserted: number; updated: number; unchanged: number; removed: number; folded: number; emptyKeys: number;
+    /** Failures of the table's derive rules, one per row and rule (the target stayed empty). */
+    deriveErrors: number;
+};
 
 /** What the import records about one file. */
 export type FileImportEntry = {
@@ -87,7 +91,10 @@ const text = (v: unknown, max: number): string | null => (typeof v === 'string' 
 const COUNT_COLUMNS: ReadonlyArray<[keyof ImportCounts, string]> = [
     ['total', 'rows_total'], ['inserted', 'rows_new'], ['updated', 'rows_updated'], ['unchanged', 'rows_unchanged'],
     ['removed', 'rows_removed'], ['folded', 'rows_folded'], ['emptyKeys', 'rows_empty_key'],
+    ['deriveErrors', 'rows_derive_errors'],
 ];
+/** The placeholders of an entry's insert: thirteen fixed columns, the counts, the limit. */
+const INSERT_PARAMS = Array.from({ length: 13 + COUNT_COLUMNS.length + 1 }, (_, i) => `$${i + 1}`).join(', ');
 
 function countsOf(r: Record<string, unknown>): Partial<ImportCounts> | null {
     const out: Partial<ImportCounts> = {};
@@ -310,7 +317,7 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
         const { rows } = await db.query(
             `INSERT INTO studio_app_mail_file_imports (app_id, connector_id, owner_user_id, file_name, outcome, rows_written, problem_code, problem_message,
                 message_id, attachment_id, thread_key, file_size, file_format, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')}, problem_limit, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW()) RETURNING id`,
+             VALUES (${INSERT_PARAMS}, NOW()) RETURNING id`,
             [appId, connectorId, ownerUserId, String(e.file).slice(0, NAME_MAX), e.outcome === 'imported' || e.outcome === 'importing' ? e.outcome : 'skipped',
                 whole(e.rows), e.code ?? null, e.message ? String(e.message).slice(0, MESSAGE_MAX) : null, ...refParams(e.ref), ...countParams(e.counts),
                 'limit' in e && e.limit ? whole(e.limit) : null],

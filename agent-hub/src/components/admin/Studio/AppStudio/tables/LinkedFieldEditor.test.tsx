@@ -73,14 +73,27 @@ describe('TableIndexesEditor', () => {
         const { rerender } = render(<TableIndexesEditor table={ORDERS} onChange={onChange} disabled={false} />);
         await user.click(screen.getByText('Add index'));
         const added = onChange.mock.lastCall![0];
-        expect(added.indexes).toEqual([{ fields: ['amount'] }]);
+        // A column is named by the field's id, which stays when the field is renamed.
+        expect(added.indexes).toEqual([{ fields: ['fld_a'] }]);
         rerender(<TableIndexesEditor table={added} onChange={onChange} disabled={false} />);
         expect(screen.queryByText('Label')).toBeNull();
         await user.click(screen.getByLabelText('created_at'));
         const two = onChange.mock.lastCall![0];
-        expect(two.indexes).toEqual([{ fields: ['amount', 'created_at'] }]);
+        expect(two.indexes).toEqual([{ fields: ['fld_a', 'created_at'] }]);
         rerender(<TableIndexesEditor table={two} onChange={onChange} disabled={false} />);
         await user.click(screen.getByText('Remove index'));
         expect(Object.hasOwn(onChange.mock.lastCall![0], 'indexes')).toBe(false);
+    });
+
+    it('shows an index stored by field id or by key as the same ticked column, and writes ids', async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+        const byId = { ...ORDERS, indexes: [{ fields: ['fld_a'] }] };
+        const { rerender } = render(<TableIndexesEditor table={byId} onChange={onChange} disabled={false} />);
+        expect(screen.getByLabelText('1. Amount')).toBeChecked();
+        rerender(<TableIndexesEditor table={{ ...ORDERS, indexes: [{ fields: ['amount'] }] }} onChange={onChange} disabled={false} />);
+        expect(screen.getByLabelText('1. Amount')).toBeChecked();
+        await user.click(screen.getByLabelText('Customer'));
+        expect(onChange.mock.lastCall![0].indexes).toEqual([{ fields: ['fld_a', 'fld_c'] }]);
     });
 });
