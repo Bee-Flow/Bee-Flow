@@ -729,4 +729,18 @@ test('from the third round of a turn that searches the web, the model reads unde
     reset({ results: { agent_search: '# Search Results for: "q"' } });
     const next = await round([call('s-6', 'agent_search', { query: 'f' })], { messageMetadata: {} });
     assert.strictEqual(next.ctx.messages[0].content, '# Search Results for: "q"');
+
+    // A round that reads a page counts like a round that searches; a page that could not be read does not.
+    const page = '{"url":"https://example.org/a","text":"page"}';
+    const unread = '{"error":"The page did not respond within 12 seconds."}';
+    const reading = {};
+    reset({ results: { read_url: unread } });
+    await round([call('r-0', 'read_url', { url: 'https://example.org/slow' })], { messageMetadata: reading });
+    reset({ results: { read_url: page } });
+    for (const id of ['r-1', 'r-2']) await round([call(id, 'read_url', { url: 'https://example.org/a' })], { messageMetadata: reading });
+    const thirdRead = await round([call('r-3', 'read_url', { url: 'https://example.org/a' })], { messageMetadata: reading });
+    assert.strictEqual(thirdRead.ctx.messages[0].content, `${page}\n\n${ANSWER_NOW_NOTE}`);
+    reset({ results: { read_url: unread } });
+    const fourth = await round([call('r-4', 'read_url', { url: 'https://example.org/slow' })], { messageMetadata: reading });
+    assert.strictEqual(fourth.ctx.messages[0].content, unread, 'a page that could not be read carries no note');
 });
