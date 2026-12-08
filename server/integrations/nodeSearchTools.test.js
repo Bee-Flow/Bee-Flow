@@ -91,7 +91,7 @@ test('the knowledge panel, people also ask, a PDF and a failed fetch', async () 
 test('a quick answer stays quick: with Google\'s own direct answer no page is read for that query', async () => {
     const read = [];
     const fetchPage = async (url) => { read.push(url); return page('De hele pagina.')(url); };
-    const answer = { title: 'Begroting', text: '€ 450 miljard', url: 'https://rijksoverheid.nl/b' };
+    const answer = { title: 'Begroting', text: '€ 450 miljard', url: 'https://rijksoverheid.nl/b', direct: true };
     const out = await executeNodeSearchTool('agent_search', { query: 'begroting 2027' }, { search: serp([hit(1), hit(2)], { answer }), fetchPage, now });
     assert.match(out, /## Quick answer \(Google\)\n\n€ 450 miljard\n\nSource: \[Begroting\]\(https:\/\/rijksoverheid\.nl\/b\)/);
     assert.deepStrictEqual(read, [], 'no page is read');
@@ -100,6 +100,9 @@ test('a quick answer stays quick: with Google\'s own direct answer no page is re
     // The knowledge panel is not a direct answer: its search reads pages as usual.
     await executeNodeSearchTool('agent_search', { query: 'rijksbegroting' }, { search: serp([hit(3)], { knowledge: { title: 'Rijksbegroting', text: 'Overheidsbegroting', url: '' } }), fetchPage, now });
     assert.deepStrictEqual(read, ['https://site3.nl/p']);
+    // Neither is a passage Google quotes from one page: the pages answer more than the quote.
+    await executeNodeSearchTool('agent_search', { query: 'beste restaurants' }, { search: serp([hit(4)], { answer: { title: 'Gids', text: 'Uit een artikel.', url: 'https://gids.nl/a' } }), fetchPage, now });
+    assert.deepStrictEqual(read, ['https://site3.nl/p', 'https://site4.nl/p']);
 });
 
 test('recency reaches Serper and the header; an unknown period is dropped', async () => {

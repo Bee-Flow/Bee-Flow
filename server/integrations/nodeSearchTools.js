@@ -19,7 +19,8 @@
  *      the main content as text with its headings, lists and tables, in the
  *      page's own charset, its publication date, and a PDF read as text. A page
  *      not in by the deadline keeps its snippet. A query Google answers itself
- *      (the answer box) has no page read: a quick answer stays quick.
+ *      (a direct answer in the answer box, not a quoted passage) has no page read:
+ *      a quick answer stays quick.
  *   3. Per page, the passages that answer the query (core/webSearch/passages.js):
  *      BM25, fused with the semantic score of the admin's rerank method (the
  *      embeddings by default, the CPU cross-encoder for `cpu`). The model reads
@@ -232,8 +233,9 @@ async function findHits(query, settings, base, deps) {
 async function readHits(found, hits, settings, base, deps) {
     const { query, serp, timer } = found;
     if (hits.length === 0) return { results: [], serp, knowledgeImage: null };
-    // Google's own direct answer needs no page behind it: the lookup stays as quick as Google was.
-    const reading = serp.answer ? { ...settings, fetchTopN: 0 } : settings;
+    // Google's own direct answer needs no page behind it: the lookup stays as quick as Google was. A passage
+    // Google quotes from one page is not that: the pages are read as usual.
+    const reading = serp.answer?.direct ? { ...settings, fetchTopN: 0 } : settings;
     const deadlineMs = searchDeadlineMs();
     const pageDeadline = deadlineMs > 0 ? Date.now() + deadlineMs : 0;
     const pictures = startPictures(serp, hits, reading, deps);

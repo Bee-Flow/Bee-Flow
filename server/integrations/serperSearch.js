@@ -42,7 +42,7 @@ const PAGE_SIZE = 10;
 
 /**
  * @typedef {{ title: string, url: string, snippet: string, date: string, position: number, host: string, image: string }} SerpHit
- * @typedef {{ title: string, text: string, url: string, image?: string }} SerpAnswer
+ * @typedef {{ title: string, text: string, url: string, image?: string, direct?: boolean }} SerpAnswer
  * @typedef {{ title: string, imageUrl: string, thumbnailUrl: string, width: number | null, height: number | null,
  *   source: string, domain: string, link: string }} SerpImage
  * @typedef {{ hits: SerpHit[], answer: SerpAnswer | null, knowledge: SerpAnswer | null, questions: string[] }} SerpResponse
@@ -89,7 +89,8 @@ function hitsOf(data, num) {
 }
 
 /**
- * The answer box: a direct answer Google shows above the hits.
+ * The answer box: what Google shows above the hits. `direct` marks an answer Google gives itself (a figure, a date,
+ * a conversion); without it the box is a passage quoted from one page, which answers less than the pages do.
  * @param {unknown} raw
  * @returns {SerpAnswer | null}
  */
@@ -98,7 +99,9 @@ function answerBoxOf(raw) {
     const box = /** @type {Record<string, any>} */ (raw);
     const highlighted = Array.isArray(box.snippetHighlighted) ? box.snippetHighlighted.map(str).join(' ') : '';
     const text = str(box.answer) || str(box.snippet) || highlighted;
-    return text ? { title: str(box.title), text: text.slice(0, 1200), url: normalizeResultUrl(box.link) } : null;
+    if (!text) return null;
+    const answer = { title: str(box.title), text: text.slice(0, 1200), url: normalizeResultUrl(box.link) };
+    return str(box.answer) ? { ...answer, direct: true } : answer;
 }
 
 /**

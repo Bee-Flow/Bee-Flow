@@ -71,8 +71,10 @@ test('hits: a demoted hit does not take the place of a good one when fewer hits 
 });
 
 test('the answer box and the knowledge panel', () => {
-    assert.deepStrictEqual(_internals.answerBoxOf({ title: 'Weer', answer: '12°C', link: 'https://weer.nl/' }), { title: 'Weer', text: '12°C', url: 'https://weer.nl/' });
+    assert.deepStrictEqual(_internals.answerBoxOf({ title: 'Weer', answer: '12°C', link: 'https://weer.nl/' }), { title: 'Weer', text: '12°C', url: 'https://weer.nl/', direct: true });
     assert.strictEqual(_internals.answerBoxOf({ snippetHighlighted: ['1 mei', '2026'] }).text, '1 mei 2026');
+    // A passage quoted from a page is no direct answer: its search still reads the pages.
+    assert.strictEqual(_internals.answerBoxOf({ snippet: 'Uit een artikel.', link: 'https://a.nl/' }).direct, undefined);
     assert.strictEqual(_internals.answerBoxOf({}), null);
     const kg = _internals.knowledgeOf({ title: 'Rijksmuseum', type: 'Museum', description: 'Nationaal museum.', attributes: { Opgericht: '1800', Leeg: '' }, website: 'https://www.rijksmuseum.nl/' });
     assert.strictEqual(kg.text, 'Museum\nNationaal museum.\nOpgericht: 1800');
