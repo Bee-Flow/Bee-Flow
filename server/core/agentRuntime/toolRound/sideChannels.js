@@ -168,7 +168,8 @@ function emitSideChannels(rc, deps, { toolName, finalToolResult }) {
             }
         });
         const filteredSources = keepIdx.map(i => sources[i]);
-        const filteredResults = keepIdx.map(i => resultsArr[i]).filter(Boolean);
+        // A live table row loses only its duplicate CHIP: the model asked for the row and `returned` counts it.
+        const filteredResults = resultsArr.filter((r, i) => r && (keepIdx.includes(i) || !!sources[i]?.datatableId));
         const dropped = sources.length - filteredSources.length;
         if (dropped > 0) {
             log.info(`[KBSearch] Turn-local dedup: dropped ${dropped} already-seen chunk(s) from kb_search result`);

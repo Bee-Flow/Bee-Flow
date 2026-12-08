@@ -454,10 +454,10 @@ export function expiringSoonCutoffIso(retentionDays: number, withinDays: number,
 export const FILTER_OPS = [
     'eq', 'neq', 'gt', 'gte', 'lt', 'lte',
     'contains', 'notContains', 'startsWith', 'endsWith',
-    'in', 'notIn', 'between', 'isNull', 'isNotNull',
+    'in', 'notIn', 'between', 'isNull', 'isNotNull', 'search',
 ];
 const OPS_BY_KIND: Readonly<Record<string, string[]>> = Object.freeze({
-    text: ['eq', 'neq', 'contains', 'notContains', 'startsWith', 'endsWith', 'in', 'notIn', 'isNull', 'isNotNull'],
+    text: ['eq', 'neq', 'contains', 'search', 'notContains', 'startsWith', 'endsWith', 'in', 'notIn', 'isNull', 'isNotNull'],
     number: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'isNull', 'isNotNull'],
     date: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'isNull', 'isNotNull'],
     yesno: ['eq', 'neq', 'isNull', 'isNotNull'],

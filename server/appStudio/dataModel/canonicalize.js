@@ -9,6 +9,7 @@
 
 const { isPlainObject } = require('./shared');
 const { hex6, newTableId, newFieldId, newConnectorId } = require('../../core/dataEngine/dataModel/ids');
+const { canonicalTableIndexes } = require('../../core/dataEngine/dataModel/indexRefs.mts');
 const {
     FIELD_TYPES,
     DATA_LIMITS,
@@ -105,6 +106,9 @@ function canonicalizeDataModel(model) {
             delete table.source;
         }
 
+        // Derive rules: kept as written (the validator judges them); an explicit null means none.
+        if (table.derive === null) delete table.derive;
+
         const usedFieldKeys = new Set();
         table.fields = (Array.isArray(table.fields) ? table.fields : []).map((f) => {
             const field = isPlainObject(f) ? { ...f } : {};
@@ -141,6 +145,16 @@ function canonicalizeDataModel(model) {
             }
             return field;
         });
+
+        // Declared indexes name their columns by field id, and lose the ones whose
+        // field is gone (core/dataEngine/dataModel/indexRefs.mts). A table without
+        // `indexes` canonicalises byte-identically.
+        if (Array.isArray(table.indexes)) {
+            const { indexes, changed, dropped } = canonicalTableIndexes(table);
+            if (dropped.length) repairs.push(`table "${table.key}": an index named ${dropped.map((r) => `"${r}"`).join(', ')}, no column of the table any more; taken out of the index`);
+            if (changed && indexes.length) table.indexes = indexes;
+            else if (changed) delete table.indexes;
+        }
 
         // Access block — defined for the RLS gateway; we only fill the shape.
         const access = isPlainObject(table.access) ? { ...table.access } : {};

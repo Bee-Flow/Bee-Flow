@@ -79,6 +79,17 @@ const OPERATOR = 'user-support-operator';
     assert.equal(seen[0].context.userId, undefined,
         'no asker is passed on as no asker — the executor refuses it');
 
+    // ── An automation AI step names its agent's grants on their own key ──
+    // `tableGrantAgentId` picks the grants without switching on what
+    // `agentId` also does (memory, view_image, egress attribution).
+    seen.length = 0;
+    await executeTool('datatable_query', { datatable_id: 't1' }, {
+        userId: ASKER, askerUserId: ASKER, tableGrantAgentId: 'agent-9',
+    });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].context.agentId, 'agent-9', 'the step agent supplies the table grants');
+    assert.equal(seen[0].context.userId, ASKER);
+
     // ── Both runtimes actually send it ──
     // Genuinely textual: the field is only worth reading if the two agent-chat
     // dispatch sites write it. A grep, deliberately — wiring one of two

@@ -183,6 +183,7 @@ module.exports = {
     'studio_apps_bi.filter.op_is_not_null': 'is not empty',
     'studio_apps_bi.filter.op_is_null': 'is empty',
     'studio_apps_bi.filter.op_neq': 'is not',
+    'studio_apps_bi.filter.op_search': 'has the words',
     'studio_apps_bi.filter.op_starts_with': 'starts with',
     'studio_apps_bi.filter.operator': 'Filter operator',
     'studio_apps_bi.filter.pick_field': 'Pick a field…',

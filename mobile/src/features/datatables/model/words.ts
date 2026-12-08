@@ -96,6 +96,7 @@ const OP_WORDS: Readonly<Record<string, readonly [string, string]>> = {
     between: ['datatables.op_between', 'is between'],
     isNull: ['datatables.op_is_null', 'is empty'],
     isNotNull: ['datatables.op_is_not_null', 'is filled in'],
+    search: ['datatables.op_search', 'has the words'],
 };
 
 export function opLabel(t: TranslateFn, op: string): string {

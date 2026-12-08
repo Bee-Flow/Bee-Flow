@@ -61,7 +61,8 @@ module.exports = { isPhysical, coerceModelShape };
 /**
  * A model field as the migration planner reads it.
  * @typedef {{ id: string, key: string, type?: string, unique?: boolean, required?: boolean, default?: unknown,
- *   relation?: { table?: string, fk?: boolean, many?: boolean, onDelete?: string }, computed?: { expr?: string, type?: string, stored?: boolean } }} ModelField
+ *   relation?: { table?: string, fk?: boolean, many?: boolean, onDelete?: string }, computed?: { expr?: string, type?: string, stored?: boolean },
+ *   indexed?: unknown, fulltext?: unknown }} ModelField
  */
 
 /**

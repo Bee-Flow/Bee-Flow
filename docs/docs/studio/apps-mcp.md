@@ -58,7 +58,8 @@ The same tools the in-product builder agent uses — `app_upsert_table`,
 `app_bind_action`, `app_set_mailbox_hook` (run an action for each new mail, see
 [Mailbox apps](./mailbox-apps.md)), `app_set_mailbox_import` and `app_preview_mailbox_import`
 (read the spreadsheets attached to new mail into a table, see
-[Attached files into a table](./mailbox-apps.md#attached-files-into-a-table)), `app_dry_run`, `app_screenshot`, `app_finalize` and the rest —
+[Attached files into a table](./mailbox-apps.md#attached-files-into-a-table)), `app_run_derive` (run a table's derive rules over the rows it
+holds, as a dry run first, see [Derived fields](./derived-fields.md)), `app_dry_run`, `app_screenshot`, `app_finalize` and the rest —
 plus three entry points:
 
 | Tool | Purpose |

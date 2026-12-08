@@ -72,6 +72,7 @@
     "studio_mail_import.kind_whole": "Heel getal",
     "studio_mail_import.kind_yesno": "Ja / nee",
     "studio_mail_import.log_count_empty": "{n} zonder waarde om op te matchen, overgeslagen",
+    "studio_mail_import.log_count_derive": "{n} keer kon een regel zijn veld niet vullen, leeg gelaten",
     "studio_mail_import.log_count_folded": "{n} dubbel in het bestand, de laatste bewaard",
     "studio_mail_import.log_count_removed": "{n} niet meer in het bestand, verwijderd",
     "studio_mail_import.log_counts": "{total} rijen: {inserted} nieuw, {updated} bijgewerkt, {unchanged} ongewijzigd",

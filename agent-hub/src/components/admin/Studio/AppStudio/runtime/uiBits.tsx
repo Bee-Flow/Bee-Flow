@@ -270,11 +270,16 @@ interface ErrorTextProps {
     error?: unknown;
     errorCode?: string | null;
     onRetry?: (() => void) | null;
+    /** The retry button's text, when it does something other than try again (clear a search). */
+    retryLabel?: string;
 }
 
-export function ErrorText({ error, errorCode = null, onRetry = null }: ErrorTextProps) {
+export function ErrorText({ error, errorCode = null, onRetry = null, retryLabel }: ErrorTextProps) {
     const { t } = useTranslation();
     const needsConnection = errorCode === 'connection_required';
+    // A read past the database's time limit: say it was too slow, in the viewer's language,
+    // instead of the server's English sentence under "could not be loaded".
+    const timedOut = errorCode === 'query_timeout';
     return (
         <div
             className="flex h-full min-h-0 flex-col items-center justify-center gap-1.5 py-4 text-center"
@@ -284,9 +289,11 @@ export function ErrorText({ error, errorCode = null, onRetry = null }: ErrorText
             <span className="text-sm [color:var(--error)]!">
                 {needsConnection
                     ? t('studio_apps_runtime.ui.needs_connection', 'This needs a connection first.')
-                    : t('studio_apps_runtime.ui.could_not_load', 'This could not be loaded.')}
+                    : timedOut
+                        ? t('studio_apps_runtime.ui.query_timeout', 'This took too long to load. Narrow the search or the filters, or try again later.')
+                        : t('studio_apps_runtime.ui.could_not_load', 'This could not be loaded.')}
             </span>
-            {error ? (
+            {error && !timedOut ? (
                 <span className="text-xs max-w-xs text-[var(--text-muted)]">{String(error)}</span>
             ) : null}
             {onRetry && !needsConnection ? (
@@ -295,7 +302,7 @@ export function ErrorText({ error, errorCode = null, onRetry = null }: ErrorText
                     onClick={onRetry}
                     className={`mt-1 px-2.5 py-1 text-xs border ${FOCUS_OUTLINE} [border-color:var(--border-default)] [color:var(--text-primary)]! [border-radius:var(--app-radius)]`}
                 >
-                    {t('studio_apps_runtime.ui.try_again', 'Try again')}
+                    {retryLabel || t('studio_apps_runtime.ui.try_again', 'Try again')}
                 </button>
             ) : null}
         </div>

@@ -8,10 +8,11 @@
 
 import { createRequire } from 'node:module';
 import {
-    attachmentGrainOf, importCandidates, planColumns, mapRows,
+    attachmentGrainOf, importCandidates, planColumns,
     type Candidate, type FileImportConfig, type ImportTable,
 } from './mailboxFileImport.mts';
 import { dryRunCounts, tooManyRows, type FileTarget } from './mailboxFileImportWrite.mts';
+import { rowDeriver, tableRows } from './mailboxFileImportRows.mts';
 import { fetchChecked, importCaps, refOf, resolveIdentity, unseen, type ImportDeps } from './mailboxFileImportRun.mts';
 import { problemError, readerFor } from './mailboxFileImportRead.mts';
 import type { ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
@@ -40,6 +41,8 @@ export type PreviewFile = {
     ignoredColumns?: string[];
     missingColumns?: string[];
     unreadableCells?: number;
+    /** Failures of the table's derive rules in the rows shown, one per row and rule. */
+    deriveErrors?: number;
     /** With a key or removal set: what the import would do, row by row counted. */
     counts?: ImportCounts;
     problem?: { code: string; message: string };
@@ -58,14 +61,21 @@ async function previewOne(ctx: { app: App; model: Model; connector: Obj; table: 
         }
         const plan = planColumns(total.header, table, fi.columns);
         const extra = fi.fileNameField ? { [fi.fileNameField]: candidate.name } : {};
-        let first: { values: Obj[]; unreadableCells: number } = { values: [], unreadableCells: 0 };
-        await readerFor(buffer, candidate.format, fi, caps, PREVIEW_ROWS)(async (rows) => { first = mapRows(rows, table, plan, extra); });
         const target: FileTarget = { app, model, connectorId: String(connector.id), table, fi, file: candidate.name, ref: refOf(candidate) };
+        let first: { values: Obj[]; unreadableCells: number } = { values: [], unreadableCells: 0 };
+        // The rows as they would land: mapped, then the table's derive rules (nothing is written or made).
+        const derive = rowDeriver(target, deps, { dryRun: true, show: true });
+        try {
+            await readerFor(buffer, candidate.format, fi, caps, PREVIEW_ROWS)(async (rows) => { first = await tableRows(rows, table, { plan, extra }, derive); });
+        } finally {
+            derive.close();
+        }
         const counted = (Array.isArray(fi.matchOn) && fi.matchOn.length) || fi.removeMissing
             ? { counts: await dryRunCounts(readerFor(buffer, candidate.format, fi, caps), target, deps) } : {};
         return {
             file: candidate.name, sheet: total.sheet, totalRows: total.rows, rows: first.values,
             mapping: plan.mapping, ignoredColumns: plan.ignoredColumns, missingColumns: plan.missingColumns, unreadableCells: first.unreadableCells,
+            ...(derive.errors() ? { deriveErrors: derive.errors() } : {}),
             ...counted,
         };
     } catch (e) {

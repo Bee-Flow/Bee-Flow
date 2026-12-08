@@ -71,4 +71,29 @@ for (const [name, make] of APP_ENGINES) {
             await engine.close();
         }
     });
+
+    test(`${name}: a capped count stops at the cap and counts exactly below it`, async () => {
+        const engine = make();
+        try {
+            await engine.exec(ddlForTable(TASKS, { dialect: engine.dialect }));
+            for (let i = 0; i < 7; i++) {
+                const ins = qc.compileInsert(TASKS, { title: `t${i}`, points: i % 3 }, { createdBy: 'user-1', orgId: 'org-1', dialect: engine.dialect });
+                await engine.query(ins.sql, ins.params);
+            }
+            assert.strictEqual(await count(engine, { cap: 4 }, MINE), 4, 'min(count, cap)');
+            assert.strictEqual(await count(engine, { cap: 100 }, MINE), 7, 'exact below the cap');
+            assert.strictEqual(await count(engine, { cap: 2, filters: [{ field: 'points', op: 'eq', value: 0 }] }, MINE), 2);
+            assert.strictEqual(await count(engine, { cap: 50, filters: [{ field: 'points', op: 'eq', value: 0 }] }, MINE), 3);
+        } finally {
+            await engine.close();
+        }
+    });
 }
+
+test('without a cap the count SQL is the plain COUNT it always was', () => {
+    const plain = qc.compileRecordCount(TASKS, { dialect: 'pg' }, MINE);
+    assert.strictEqual(plain.sql, 'SELECT COUNT(*) AS "total" FROM "tasks" WHERE ("created_by" = ?)');
+    const capped = qc.compileRecordCount(TASKS, { dialect: 'pg', cap: 10 }, MINE);
+    assert.match(capped.sql, /^SELECT COUNT\(\*\) AS "total" FROM \(SELECT 1 FROM "tasks" WHERE .* LIMIT \?\) /);
+    assert.deepStrictEqual(capped.params, ['user-1', 10]);
+});

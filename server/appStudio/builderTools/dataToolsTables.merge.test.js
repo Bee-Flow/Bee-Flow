@@ -121,6 +121,23 @@ test('name, icon, access and indexes as stored; a malformed access is refused', 
     assert.deepEqual([created.table.name, created.table.icon, created.model.tables.length, created.model.schemaVersion], ['notes', null, 2, 3]);
 });
 
+test('derive rules as stored: given replaces, null removes, absent keeps', () => {
+    const rule = (id, separator) => ({ id, kind: 'split', from: 'title', target: 'total', separator, position: 1 });
+    const withRules = { ...ORDERS, derive: [rule('dr_first001', '-')] };
+    const kept = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', name: 'Renamed', fields: keep(ORDERS) });
+    assert.deepEqual(kept.table.derive, [rule('dr_first001', '-')]);
+    const replaced = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: [rule('dr_second01', '/')], fields: keep(ORDERS) });
+    assert.deepEqual(replaced.table.derive, [rule('dr_second01', '/')]);
+    assert.deepEqual(replaced.hints, [], 'no rows yet, nothing to backfill');
+    const populated = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: [rule('dr_second01', '/')], fields: keep(ORDERS) }, { tbl_orders01: 12 });
+    assert.match(populated.hints[0], /^The derive rules run on the rows a mailbox file import writes from now on\. The 12 row\(s\) already in the table keep their values: look with app_run_derive/);
+    const removed = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: null, fields: keep(ORDERS) });
+    assert.equal('derive' in removed.table, false);
+    const created = mergeTableOp(model(), { key: 'parts', derive: [rule('dr_first001', '-')], fields: [{ key: 'title', type: 'text' }, { key: 'total', type: 'number' }] });
+    assert.deepEqual(created.table.derive, [rule('dr_first001', '-')]);
+    assert.equal('derive' in mergeTableOp(model(), { key: 'plain', fields: [{ key: 'a', type: 'text' }] }).table, false);
+});
+
 test('the input model is never touched, and a create past the table limit is refused', () => {
     const m = model(ORDERS);
     const before = JSON.stringify(m);

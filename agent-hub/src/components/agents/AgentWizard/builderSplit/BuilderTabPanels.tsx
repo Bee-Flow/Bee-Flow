@@ -56,7 +56,7 @@ export function LimitWarningBanner({ t, limitWarning, setLimitWarning }: Loose) 
  */
 export function CanUseTabPanel({
     t, ro, rel, onNavigate, allSkills, knowledgeBaseIds, includeSourceReferences, onIncludeSourceReferencesChange,
-    kbsState, refreshKbs, knowledgeRows, tableGrantRows, tablesState, tablesTruncated, refetchTables,
+    kbsState, refreshKbs, knowledgeRows, tableGrantRows, tablesState, tablesTruncated, refetchTables, appTableGrantRows, appTableState,
     attachedSkillRows, skillUsageState, appToolRows, catalogApps, catalogState, catalogDegraded, refetchCatalog,
     lentState, refetchLent, grantedAutomationRows, onChangeConfirm, onChangeActAs, onChangeMailAccess, onChangeMailRunOption, openChooser,
 }: Loose) {
@@ -73,6 +73,8 @@ export function CanUseTabPanel({
                 tableState={tablesState}
                 tableTruncated={tablesTruncated}
                 onRetryTables={refetchTables}
+                appTableRows={appTableGrantRows}
+                appTableState={appTableState}
                 includeSourceReferences={includeSourceReferences}
                 onIncludeSourceReferencesChange={onIncludeSourceReferencesChange}
                 onOpenChooser={openChooser}

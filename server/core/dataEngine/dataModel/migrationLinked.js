@@ -25,14 +25,15 @@ const { qi, addColumnDdl, isAlterPhysical, isStoredComputed } = require('./ddl')
 const { isManyRelation, junctionName, tableIndexName, JUNCTION_SOURCE, JUNCTION_TARGET } = require('./linkedFields');
 const { SYSTEM_COLUMNS } = require('./vocabulary');
 const { isPhysical } = require('./migrationShape');
+const { pushOp, pushProbe, opBase } = require('./migrationRebuild');
 
 /** @typedef {import('./migrationShape').ModelTable} ModelTable */
 /** @typedef {import('./migrationShape').ModelField} ModelField */
 /**
  * The part of migrationPlan's context these steps read.
- * @typedef {{ oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>, newKeyById: Map<string, string>,
- *   retain: unknown, inScope: (id: string) => boolean, alterable: (id: string) => boolean, physical: Set<string>,
- *   materialised: Set<string>, dialect: string | undefined, plan: string[] }} LinkedPlanContext
+ * @typedef {import('./migrationRebuild').OpContext & { oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>,
+ *   newKeyById: Map<string, string>, retain: unknown, inScope: (id: string) => boolean, alterable: (id: string) => boolean,
+ *   physical: Set<string>, materialised: Set<string>, droppedIndexes?: Set<string> }} LinkedPlanContext
  */
 
 /**
@@ -158,37 +159,78 @@ function indexColumn(table, ref) {
 }
 
 /**
- * The declared indexes of a table as name → CREATE INDEX statement. An entry that names a
- * column the table does not have is left out (the validator reports it).
+ * The declared indexes of a table: the entries of `table.indexes`, then one index per field
+ * with `indexed: true`. Both are named from the stable ids of the table and the columns
+ * (tableIndexName), so a field's `indexed` and an entry on that one column are the same index
+ * and it is made once. An entry that names a column the table does not have is left out (the
+ * validator reports it).
+ * @param {ModelTable | null} table
+ * @returns {DeclaredIndex[]}
+ */
+function declaredIndexList(table) {
+    if (!table) return [];
+    /** @type {Map<string, DeclaredIndex>} */
+    const out = new Map();
+    /** @param {Array<{ id: string, key: string }>} cols */
+    const add = (cols) => {
+        const name = tableIndexName(table.id, cols.map((c) => c.id));
+        if (out.has(name)) return;
+        out.set(name, {
+            name,
+            sql: `CREATE INDEX IF NOT EXISTS ${qi(name)} ON ${qi(table.key)} (${cols.map((c) => qi(c.key)).join(', ')})`,
+            fieldIds: cols.map((c) => c.id),
+            keys: cols.map((c) => c.key),
+        });
+    };
+    for (const entry of Array.isArray(table.indexes) ? table.indexes : []) {
+        const refs = entry && typeof entry === 'object' && Array.isArray(entry.fields) ? entry.fields : [];
+        const cols = refs.map((r) => indexColumn(table, r));
+        if (!cols.length || cols.some((c) => !c)) continue;
+        add(/** @type {Array<{ id: string, key: string }>} */ (cols));
+    }
+    for (const field of table.fields) {
+        if (field.indexed === true && (isAlterPhysical(field) || isStoredComputed(field))) add([{ id: field.id, key: field.key }]);
+    }
+    return [...out.values()];
+}
+
+/**
+ * The declared indexes of a table as name → CREATE INDEX statement (declaredIndexList).
  * @param {ModelTable | null} table
  * @returns {Map<string, string>}
  */
 function declaredIndexes(table) {
-    /** @type {Map<string, string>} */
-    const out = new Map();
-    const list = table && Array.isArray(table.indexes) ? table.indexes : [];
-    for (const entry of list) {
-        const refs = entry && typeof entry === 'object' && Array.isArray(entry.fields) ? entry.fields : [];
-        const cols = refs.map((r) => indexColumn(/** @type {ModelTable} */ (table), r));
-        if (!cols.length || cols.some((c) => !c)) continue;
-        const ok = /** @type {Array<{ id: string, key: string }>} */ (cols);
-        const name = tableIndexName(/** @type {ModelTable} */ (table).id, ok.map((c) => c.id));
-        out.set(name, `CREATE INDEX IF NOT EXISTS ${qi(name)} ON ${qi(/** @type {ModelTable} */ (table).key)} (${ok.map((c) => qi(c.key)).join(', ')})`);
-    }
-    return out;
+    return new Map(declaredIndexList(table).map((ix) => [ix.name, ix.sql]));
 }
 
 /**
- * Drop the declared indexes that are gone, create the new ones.
+ * Drop the declared indexes that are gone, create the new ones, and create again the ones
+ * that were dropped ahead of a change to a column under them (migrationIndexes.mts
+ * dropTouchedObjects, `p.droppedIndexes`). Each build is an op, with the table's row count.
  * @param {LinkedPlanContext} p
  */
 function indexSteps(p) {
+    const early = p.droppedIndexes || new Set();
     for (const [nt, ot] of physicalTables(p)) {
         const before = declaredIndexes(ot);
-        const after = declaredIndexes(nt);
-        for (const name of before.keys()) if (!after.has(name)) p.plan.push(`DROP INDEX IF EXISTS ${qi(name)}`);
-        for (const [name, sql] of after) if (!before.has(name)) p.plan.push(sql);
+        const after = declaredIndexList(nt);
+        const kept = new Set(after.map((ix) => ix.name));
+        for (const name of before.keys()) if (!kept.has(name) && !early.has(name)) p.plan.push(`DROP INDEX IF EXISTS ${qi(name)}`);
+        for (const ix of after) {
+            if (before.has(ix.name) && !early.has(ix.name)) continue;
+            const at = p.plan.length;
+            const opIndex = pushOp(p, [ix.sql], {
+                ...opBase('index', 'declared', { nt, ot, nf: { id: ix.fieldIds[0], key: ix.keys[0] }, of: null }),
+                index: { name: ix.name, kind: 'index', fields: ix.keys },
+            });
+            pushProbe(p, { tableKey: nt.key, opIndex, at });
+        }
     }
 }
 
-module.exports = { junctionSteps, dropJunctions, indexSteps, junctionDdl, declaredIndexes };
+module.exports = { junctionSteps, dropJunctions, indexSteps, junctionDdl, declaredIndexes, declaredIndexList };
+
+/**
+ * One declared index of a table: its name, its CREATE statement and the columns it covers.
+ * @typedef {{ name: string, sql: string, fieldIds: string[], keys: string[] }} DeclaredIndex
+ */

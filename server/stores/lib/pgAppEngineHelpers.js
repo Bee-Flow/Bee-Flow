@@ -166,6 +166,8 @@ function detailColumns(err) {
  *   23502 (not_null_violation)    → 422, code 'required_value', column named
  *   22xxx (data exception class)  → 422, code 'invalid_value'
  *   25006 (read-only tx)          → the sqlite engine's query()-refusal message
+ *   57014 (query_canceled)        → 504, code 'statement_timeout' (the SQLite runner's code)
+ *   42883 (undefined_function)    → 422, code 'type_mismatch'
  * Anything else passes through untouched (routes answer a generic 500).
  *
  * The MESSAGE always names the column the person typed into. `fld_9a1c2f` is
@@ -224,6 +226,28 @@ function mapPgError(err) {
         const e = new Error('A value does not fit its column type');
         e.status = 422;
         e.code = 'invalid_value';
+        e.cause = err;
+        return e;
+    }
+    if (code === '57014') {
+        // query_canceled: the statement ran past statement_timeout. The same
+        // code as the SQLite runner's StatementTimeoutError, so a caller tests
+        // one shape (core/dataEngine/queryTimeout.mts) for both engines.
+        /** @type {EngineError} */
+        const e = new Error('The query took too long and was stopped');
+        e.status = 504;
+        e.code = 'statement_timeout';
+        e.cause = err;
+        return e;
+    }
+    if (code === '42883') {
+        // undefined_function: an operator or function that does not exist for
+        // the column's type (ILIKE on a number, say). The compiler casts where
+        // it knows to; this is the backstop, a refusal instead of a 500.
+        /** @type {EngineError} */
+        const e = new Error('A filter or expression does not fit the type of the field it uses');
+        e.status = 422;
+        e.code = 'type_mismatch';
         e.cause = err;
         return e;
     }

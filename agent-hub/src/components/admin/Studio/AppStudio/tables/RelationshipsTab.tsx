@@ -1,14 +1,15 @@
 import {
     ReactFlow, ReactFlowProvider, Background, Controls, Handle, MarkerType, Position,
-    applyNodeChanges,
+    useReactFlow,
     type Node,
 } from '@xyflow/react';
 import { AlertTriangle, Database, LayoutGrid, Link2, Trash2 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import '@xyflow/react/dist/style.css';
 
 import useTranslation, { TranslateParams } from '@/hooks/useTranslation';
 
+import { applyCanvasChanges, type CanvasState } from './canvasState';
 import {
     addRelation, fillersOfRelation, layoutTables, LAYOUT,
     relationsOf, removeRelation, renameRelation, retargetRelation,
@@ -105,6 +106,8 @@ function TableNode({ data }: { data: TableNodeData }) {
 }
 
 const nodeTypes = { [NODE_TYPE]: TableNode };
+// A few cards are not blown up to fill the whole canvas.
+const FIT_VIEW = { padding: 0.2, maxZoom: 1 };
 
 interface CanvasProps {
     tables: ModelTable[];
@@ -119,13 +122,22 @@ interface OnConnectArgs {
     target: string;
 }
 
-function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasProps) {
-    const { t: tr } = useTranslation();
-    const relations = useMemo(() => relationsOf(tables), [tables]);
-    const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    // Positions are derived; dragging only overrides them for this session.
-    const [positions, setPositions] = useState(() => layoutTables(tables));
+/**
+ * Card positions and measured sizes. Positions are derived; dragging only
+ * overrides them for this session. Sizes are what React Flow measured: handed
+ * back on every rebuild of the nodes, or React Flow treats the cards as
+ * unmeasured and hides them (and draws no edges).
+ */
+function useCanvasLayout(tables: ModelTable[]) {
+    const [canvas, setCanvas] = useState<CanvasState>(() => ({ positions: layoutTables(tables), sizes: {} }));
+    const { fitView } = useReactFlow();
+    const [fitRequest, setFitRequest] = useState(0);
+    useEffect(() => {
+        if (!fitRequest) return undefined;
+        // After React Flow has adopted the new positions, not before.
+        const frame = requestAnimationFrame(() => { void fitView(FIT_VIEW); });
+        return () => cancelAnimationFrame(frame);
+    }, [fitRequest, fitView]);
 
     // A table added or removed elsewhere (the designer, a connector proposal) has
     // no position yet — re-derive rather than leaving it stacked at the origin.
@@ -135,12 +147,30 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasP
     const [laidOutIds, setLaidOutIds] = useState(tableIds);
     if (laidOutIds !== tableIds) {
         setLaidOutIds(tableIds);
-        setPositions((prev) => {
+        setCanvas((prev) => {
             const fresh = layoutTables(tables);
-            for (const id of Object.keys(fresh)) if (prev[id]) fresh[id] = prev[id];
-            return fresh;
+            for (const id of Object.keys(fresh)) if (prev.positions[id]) fresh[id] = prev.positions[id];
+            return { positions: fresh, sizes: prev.sizes };
         });
     }
+
+    const onNodesChange = useCallback((changes: NodeChange<Node>[]) => {
+        setCanvas((prev) => applyCanvasChanges(prev, changes));
+    }, []);
+
+    const rearrange = () => {
+        setCanvas((prev) => ({ positions: layoutTables(tables), sizes: prev.sizes }));
+        setFitRequest((n) => n + 1);
+    };
+    return { positions: canvas.positions, sizes: canvas.sizes, onNodesChange, rearrange };
+}
+
+function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasProps) {
+    const { t: tr } = useTranslation();
+    const relations = useMemo(() => relationsOf(tables), [tables]);
+    const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const { positions, sizes, onNodesChange, rearrange } = useCanvasLayout(tables);
 
     const fillerByTable = useMemo(() => {
         const m = new Map<string, string>();
@@ -157,13 +187,14 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasP
         id: t.id,
         type: NODE_TYPE,
         position: positions[t.id] || { x: 0, y: 0 },
+        measured: sizes[t.id],
         data: {
             table: t,
             fillerName: fillerByTable.get(t.id) || null,
             selected: selectedEdgeId ? selectedEdgeId.startsWith(`${t.id}:`) : false,
             onOpen: onOpenTable,
         },
-    })), [tables, positions, fillerByTable, selectedEdgeId, onOpenTable]);
+    })), [tables, positions, sizes, fillerByTable, selectedEdgeId, onOpenTable]);
 
     const edges = useMemo(() => relations.filter((r): r is RelationEdge & { toTableId: string } => !r.dangling).map((r) => ({
         id: r.id,
@@ -176,16 +207,6 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasP
         style: { stroke: r.id === selectedEdgeId ? 'var(--accent-primary)' : 'var(--border-default)', strokeWidth: r.id === selectedEdgeId ? 2 : 1.5 },
         labelStyle: { fill: 'var(--text-tertiary)', fontSize: 11 },
     })), [relations, selectedEdgeId]);
-
-    const onNodesChange = useCallback((changes: NodeChange<Node>[]) => {
-        setPositions((prev) => {
-            const next = { ...prev };
-            for (const n of applyNodeChanges(changes, Object.entries(prev).map(([id, position]) => ({ id, position })) as Node[])) {
-                next[n.id] = n.position;
-            }
-            return next;
-        });
-    }, []);
 
     const onConnect = useCallback(({ source, target }: OnConnectArgs) => {
         setError(null);
@@ -239,6 +260,7 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasP
                     nodesConnectable={!disabled}
                     elementsSelectable
                     fitView
+                    fitViewOptions={FIT_VIEW}
                     proOptions={{ hideAttribution: true }}
                 >
                     <Background gap={16} />
@@ -246,7 +268,7 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasP
                 </ReactFlow>
                 <button
                     type="button"
-                    onClick={() => setPositions(layoutTables(tables))}
+                    onClick={rearrange}
                     className="absolute right-2 top-2 z-10 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs [border-color:var(--border-default)] [background:var(--bg-secondary)] [color:var(--text-secondary)]!"
                 >
                     <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" /> {tr('studio_apps_tables.rel.rearrange', 'Re-arrange')}

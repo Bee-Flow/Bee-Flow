@@ -52,6 +52,8 @@ registerFeatureModules({
     'appStudio/portabilityReport': () => require('../appStudio/portabilityReport.mts'),
     'appStudio/automationUsageSync': () => require('../appStudio/automationUsageSync'),
     'appStudio/triggers/deploySync': () => require('../appStudio/triggers/deploySync.mts'),
+    // an App Studio table read by a chat agent's datatable_query (core/tools/datatableTools.js)
+    'appStudio/tableLookupTarget': () => require('../appStudio/tableLookupTarget.mts'),
     // agents, projects
     'agents/memory/extractor': () => require('../agents/memory/extractor'),
     // a filled-in document filed into a project from the chat (integrations/templateFillTools.mts)

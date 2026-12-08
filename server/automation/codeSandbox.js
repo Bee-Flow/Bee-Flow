@@ -562,7 +562,7 @@ async function defaultFetchHttp(url, opts = {}, { responseCap = HTTP_RESPONSE_CA
 
 module.exports = {
     runCode, isAvailable, loadError, defaultFetchHttp, describeCodeError, testBridges,
-    SECRETS_NOT_CONFIGURED_NAME, SECRETS_NOT_CONFIGURED_MESSAGE,
+    SECRETS_NOT_CONFIGURED_NAME, SECRETS_NOT_CONFIGURED_MESSAGE, clampLimits, RESULT_CAP, // the last two for codeSandboxSession.mts
 };
 
 /**

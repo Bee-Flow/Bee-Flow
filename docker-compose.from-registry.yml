@@ -195,12 +195,14 @@ services:
       - LLM_API_KEY=${LLM_API_KEY:-}
       - CORE_DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:?err}@postgres:5432/${DB_NAME:-beeflow_core}
       # Which engine serves App Studio's per-app record data:
-      #   sqlite (default) — the per-app data.db blob in object storage
-      #   pg              — a per-app Postgres SCHEMA in beeflow_core
-      # Flip to 'pg' ONLY after scripts/migrateStudioAppsToPg.js has moved this
-      # environment's apps (it stamps studio_apps.engine per app, and both
-      # engines refuse an app that is marked for the other one).
-      - STUDIO_APP_ENGINE=${STUDIO_APP_ENGINE:-sqlite}
+      #   pg (default) — a per-app Postgres SCHEMA in beeflow_core
+      #   sqlite       — the per-app data.db file in object storage (one server
+      #                  process only)
+      # On pg the server moves apps that are still on SQLite by itself at start
+      # and keeps each app's data.db file as a backup. To stay on SQLite, put
+      # STUDIO_APP_ENGINE=sqlite in .env BEFORE the first start of this version:
+      # there is no way back to SQLite for an app that has moved.
+      - STUDIO_APP_ENGINE=${STUDIO_APP_ENGINE:-pg}
       # App Studio over MCP: mounts POST /mcp/studio so an external coding
       # agent can build apps in this instance instead of shipping a template
       # module in a new image. Empty (the default) means the route is never

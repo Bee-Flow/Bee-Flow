@@ -25,7 +25,7 @@ import AccordionSection from '../AccordionSection';
 const OPS = [
     { op: 'eq', label: 'is' },
     { op: 'neq', label: 'is not' },
-    { op: 'contains', label: 'contains' },
+    { op: 'contains', label: 'contains' }, { op: 'search', label: 'has the words' },
     { op: 'notContains', label: 'does not contain' },
     { op: 'startsWith', label: 'starts with' },
     { op: 'endsWith', label: 'ends with' },
@@ -41,7 +41,7 @@ const OPS = [
 ];
 const TEXTUAL = new Set(['text', 'richtext', 'select', 'multiselect', 'relation', 'file']);
 const ORDERED = new Set(['number', 'date', 'datetime']);
-const TEXT_ONLY = ['contains', 'notContains', 'startsWith', 'endsWith'];
+const TEXT_ONLY = ['contains', 'search', 'notContains', 'startsWith', 'endsWith'];
 
 type DtColumn = { key: string; type: string; name?: string };
 function opsForType(type: string | null) {

@@ -15,6 +15,7 @@ export const CHOOSER_SECTION = Object.freeze({
     APPS: 'apps',
     AUTOMATIONS: 'studio.automations',
     DATATABLES: 'studio.datatables',
+    APP_TABLES: 'studio.app_tables',
     KNOWLEDGE_BASES: 'studio.knowledge_bases',
     SKILLS: 'studio.skills',
 });

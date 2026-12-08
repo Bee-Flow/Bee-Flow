@@ -14,9 +14,9 @@ import { partial, stub } from '@/test/mocks';
 
 const SAVED_FIELD = { id: 'fld_aaa111', key: 'amount', name: 'Amount', type: 'number' };
 
-function renderDesigner({ fields = [SAVED_FIELD], savedTable = { id: 'tbl_a', fields: [SAVED_FIELD] } } = {}) {
+function renderDesigner({ fields = [SAVED_FIELD], savedTable = { id: 'tbl_a', fields: [SAVED_FIELD] }, source = undefined as unknown } = {}) {
     const onChange = vi.fn();
-    const table = { id: 'tbl_a', key: 'invoices', name: 'Invoices', fields };
+    const table = { id: 'tbl_a', key: 'invoices', name: 'Invoices', fields, ...(source ? { source } : {}) };
     const utils = render(
         <TableDesigner table={table} tables={[table]} savedTable={partial<ComponentProps<typeof TableDesigner>['savedTable']>(savedTable)} onChange={onChange} />,
     );
@@ -98,5 +98,42 @@ describe('TableDesigner', () => {
         expect(boxes).toHaveLength(3);
         fireEvent.change(boxes[0], { target: { value: 'Open' } });
         expect(second.last().fields[0].options).toEqual(['Open', '', '']);
+    });
+
+    describe('index options', () => {
+        const TEXT = { id: 'fld_fff666', key: 'description', name: 'Description', type: 'text' };
+
+        it('writes indexed: true, and removes the key again when unticked', async () => {
+            const user = userEvent.setup();
+            const { getByLabelText, last, rerender } = renderDesigner({ fields: [TEXT], savedTable: { id: 'tbl_a', fields: [TEXT] } });
+            await user.click(getByLabelText('Indexed'));
+            const on = last().fields[0];
+            expect(on.indexed).toBe(true);
+            const table = { id: 'tbl_a', key: 'invoices', name: 'Invoices', fields: [on] };
+            const onChange = vi.fn();
+            rerender(<TableDesigner table={table} tables={[table]} onChange={onChange} />);
+            await user.click(getByLabelText('Indexed'));
+            expect('indexed' in onChange.mock.calls[0][0].fields[0]).toBe(false);
+        });
+
+        it('offers word search on a text field and writes fulltext: true', async () => {
+            const user = userEvent.setup();
+            const { getByLabelText, last, getByText } = renderDesigner({ fields: [TEXT], savedTable: { id: 'tbl_a', fields: [TEXT] } });
+            expect(getByText(/find rows by the words in this field/i)).toBeTruthy();
+            await user.click(getByLabelText('Word search'));
+            expect(last().fields[0].fulltext).toBe(true);
+        });
+
+        it('offers no word search on a number field', () => {
+            const { queryByLabelText, getByLabelText } = renderDesigner();
+            expect(getByLabelText('Indexed')).toBeTruthy();
+            expect(queryByLabelText('Word search')).toBeNull();
+        });
+
+        it('hides both for a linked table', () => {
+            const { queryByLabelText } = renderDesigner({ fields: [TEXT], savedTable: { id: 'tbl_a', fields: [TEXT] }, source: { kind: 'datatable', id: 'dt_1' } });
+            expect(queryByLabelText('Indexed')).toBeNull();
+            expect(queryByLabelText('Word search')).toBeNull();
+        });
     });
 });

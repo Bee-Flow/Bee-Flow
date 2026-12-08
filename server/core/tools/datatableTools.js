@@ -85,11 +85,9 @@
 'use strict';
 
 const { toCitation } = require('../kb/citation');
-const { DATATABLE_QUERY_TOOL, DEFAULT_ROW_LIMIT, MAX_ROW_LIMIT, MAX_QUERY_FILTERS, MAX_ORG_PROBES, HIDDEN_COLUMNS, _deps, grantsOf, resolveAsker, resolveForAsker, declaredColumnsOf, grantedColumnsFor, describeGrantedTable, toolDefinitionFor, buildDatatableTools } = require('./datatableToolDefs');
-const { MAX_CELL_CHARS, ORDERABLE_SYSTEM_COLUMNS, readDescriptor, projectRow, rowLabel, clampRowLimit, renderRowText } = require('./datatableRows');
-
-/** Rows always live in Postgres — see stores/datatableDbStore.js. */
-const PG = Object.freeze({ dialect: 'pg' });
+const { DATATABLE_QUERY_TOOL, DEFAULT_ROW_LIMIT, MAX_ROW_LIMIT, MAX_QUERY_FILTERS, MAX_ORG_PROBES, HIDDEN_COLUMNS, _deps, grantsOf, resolveAsker, resolveForAsker, resolveGrantedTarget, declaredColumnsOf, grantedColumnsFor, describeGrantedTable, toolDefinitionFor, buildDatatableTools } = require('./datatableToolDefs');
+const { MAX_CELL_CHARS, ORDERABLE_SYSTEM_COLUMNS, rowLabel, clampRowLimit, renderRowText } = require('./datatableRows');
+const { parseLookup, runLookup, lookupResult, chatLookupCaps } = require('../dataEngine/tableLookup.mts');
 
 /**
  * @param {string} toolName
@@ -97,14 +95,6 @@ const PG = Object.freeze({ dialect: 'pg' });
 function isDatatableTool(toolName) {
     return toolName === DATATABLE_QUERY_TOOL;
 }
-
-// ── Who is asking ───────────────────────────────────────────────────
-
-// ── Columns ─────────────────────────────────────────────────────────
-
-// ── Offering the tool ───────────────────────────────────────────────
-
-// ── Running one query ───────────────────────────────────────────────
 
 /**
  * A refusal the model relays. Never `{rows: []}` — see the module header.
@@ -115,7 +105,50 @@ function refuse(message) {
 }
 
 /**
- * Run `datatable_query`.
+ * The grant and the table, resolved AS THE ASKER, fresh off the published
+ * config: `{ grant, resolved }` or `{ refusal }`.
+ * @param {Record<string, unknown>} args
+ * @param {string} userId
+ * @param {string} agentId
+ * @param {ReturnType<typeof _deps>} deps
+ */
+async function grantedTableFor(args, userId, agentId, deps) {
+    // Never the definition assembled at the top of the turn: a grant revoked
+    // while the model was thinking has to stop working inside the same turn.
+    let agent;
+    try {
+        agent = await deps.agentStore.getForRuntime(agentId);
+    } catch (e) {
+        return { refusal: refuse(`Could not check which tables this assistant may read (${/** @type {Error} */ (e).message}). Nothing was read.`) };
+    }
+    const grants = grantsOf(agent && agent.config, deps);
+    if (Object.keys(grants).length === 0) {
+        return { refusal: refuse('This assistant has no data tables. Answer from what you already know instead.') };
+    }
+    const datatableId = typeof args.datatable_id === 'string' ? args.datatable_id.trim() : '';
+    if (!datatableId || !Object.hasOwn(grants, datatableId)) {
+        // The granted ids are deliberately NOT listed back. Some of them are
+        // tables this asker cannot read, and `buildDatatableTools` goes to the
+        // trouble of keeping those out of the tool description — enumerating
+        // them in an error would hand them over through the back door. The
+        // model already has the readable ones in its tool definition.
+        return { refusal: refuse(`"${datatableId || '(none given)'}" is not a table this assistant may read. `
+            + 'Use one of the table ids listed in the tool description.') };
+    }
+    const grant = grants[datatableId];
+    const asker = await resolveAsker(userId, deps);
+    try {
+        return { grant, datatableId, resolved: await resolveGrantedTarget(datatableId, grant, asker, deps) };
+    } catch (e) {
+        // A refusal, an outage and a deleted table are three different
+        // sentences, and every one of them beats "no rows found".
+        return { refusal: refuse(e && /** @type {Error} */ (e).message ? /** @type {Error} */ (e).message : 'That table could not be read.') };
+    }
+}
+
+/**
+ * Run `datatable_query`: one lookup, or a batch, in one granted table
+ * (core/dataEngine/tableLookup.mts), as the person asking.
  *
  * @param {string} toolName
  * @param {Record<string, unknown>} toolArgs   the model's arguments
@@ -137,124 +170,74 @@ async function executeDatatableTool(toolName, toolArgs, context = {}) {
         return refuse('Only an assistant whose owner granted a table can read one, and this run is not one.');
     }
 
-    // ── The grants, fresh off the PUBLISHED config ──
-    // Never the definition assembled at the top of the turn: a grant revoked
-    // while the model was thinking has to stop working inside the same turn.
-    let agent;
-    try {
-        agent = await deps.agentStore.getForRuntime(agentId);
-    } catch (e) {
-        return refuse(`Could not check which tables this assistant may read (${/** @type {Error} */ (e).message}). Nothing was read.`);
-    }
-    const grants = grantsOf(agent && agent.config, deps);
-    const grantedIds = Object.keys(grants);
-    if (grantedIds.length === 0) {
-        return refuse('This assistant has no data tables. Answer from what you already know instead.');
-    }
-
-    const datatableId = typeof args.datatable_id === 'string' ? args.datatable_id.trim() : '';
-    if (!datatableId || !Object.hasOwn(grants, datatableId)) {
-        // The granted ids are deliberately NOT listed back. Some of them are
-        // tables this asker cannot read, and `buildDatatableTools` goes to the
-        // trouble of keeping those out of the tool description — enumerating
-        // them in an error would hand them over through the back door. The
-        // model already has the readable ones in its tool definition.
-        return refuse(`"${datatableId || '(none given)'}" is not a table this assistant may read. `
-            + 'Use one of the table ids listed in the tool description.');
-    }
-    const grant = grants[datatableId];
-
-    // ── The asker, and the table AS the asker ──
-    const asker = await resolveAsker(userId, deps);
-    let resolved;
-    try {
-        resolved = await resolveForAsker(datatableId, asker, deps);
-    } catch (e) {
-        // A refusal, an outage and a deleted table are three different
-        // sentences, and every one of them beats "no rows found".
-        return refuse(e && /** @type {Error} */ (e).message ? /** @type {Error} */ (e).message : 'That table could not be read.');
-    }
-
-    const { table, tableMeta, grade, scopeKey, orgId } = resolved;
-    const columns = grantedColumnsFor(grant, tableMeta);
-    if (columns.length === 0) {
+    const granted = await grantedTableFor(args, userId, agentId, deps);
+    if (granted.refusal) return granted.refusal;
+    const { grant, datatableId, resolved } = granted;
+    const { table, target, orgId } = resolved;
+    if (target.columns.length === 0) {
         return refuse(`No columns of "${table.name}" are shared with this assistant, so there is nothing to read. `
             + 'Its owner has to pick the columns in the assistant\'s editor.');
     }
 
-    const parsed = readDescriptor(args, { columns, tableMeta });
-    if (parsed.error) return refuse(parsed.error);
-
-    // ── The access predicate, plus the grant's own narrowing ──
-    let filter;
-    try {
-        filter = deps.accessFilter.compileAccessFilter(tableMeta, grade, { id: userId }, 'read', PG);
-    } catch (e) {
-        return refuse(`Could not work out which rows you may see (${/** @type {Error} */ (e).message}). Nothing was read.`);
+    const caps = chatLookupCaps();
+    const parsed = parseLookup(args, target, caps);
+    if ('error' in parsed) return refuse(parsed.error);
+    const run = await runLookup(target, parsed.plan);
+    const { output, rows } = lookupResult(parsed.plan, run, caps);
+    // A failure with nothing found before it is a refusal, never `results: []`.
+    if (output.error && !(Array.isArray(output.results) && output.results.length > 0)) {
+        const { results: _r, returned: _n, ...refusal } = output;
+        return refusal;
     }
-    if (grant.scope === 'own') {
-        // ANDed OUTSIDE the table's own predicate, never instead of it: the
-        // grant narrows what the asker may already see, and replacing the
-        // predicate would hand them rows they created in a table they may not
-        // read at all.
-        filter = {
-            where: `(${filter.where}) AND "created_by" = ?`,
-            params: [...filter.params, userId],
-        };
-    }
+    const rowsScope = grant.scope === 'own' ? 'only rows the person asking created' : 'every row the person asking may see';
+    const shown = parsed.plan.fields;
+    const text = rows.length > 0
+        ? rows.map(row => renderRowText(row, shown, deps)).join('\n\n')
+        : valuesText(output);
+    return shieldAndCite({ output, rows, text, shown, table, datatableId, orgId, userId, rowsScope }, deps);
+}
 
-    // ── Compile, run, slice ──
-    let rows = [];
-    let hasMore = false;
-    try {
-        const compiled = deps.queryCompiler.compileRecordList(tableMeta, {
-            ...parsed.descriptor,
-            limit: clampRowLimit(args.limit),
-            maxLimit: MAX_ROW_LIMIT,
-            dialect: 'pg',
-        }, filter);
-        const out = await deps.datatableDbStore.query(scopeKey, scopeKey, compiled.sql, compiled.params);
-        const all = (out && out.rows) || [];
-        // compileRecordList asks for limit+1 as a cursor probe and EVERY caller
-        // must slice — stepDataSource.js records the run where that extra row
-        // leaked into an AI prompt.
-        rows = all.slice(0, compiled.limit);
-        hasMore = all.length > compiled.limit;
-    } catch (e) {
-        return refuse(`That query could not be run (${/** @type {Error} */ (e).message}).`);
-    }
+/**
+ * The common values of a `distinct` answer as text, for the privacy scan.
+ * @param {Record<string, unknown>} output
+ */
+function valuesText(output) {
+    const values = Array.isArray(output.values) ? output.values : [];
+    return values.map((/** @type {{ value?: unknown, count?: unknown }} */ v) => `${String(v.value)}: ${String(v.count)}`).join('\n');
+}
 
-    // ── THE PRIVACY SHIELD, ON THIS PATH TOO ────────────────────────
-    //
-    // These rows go to a model. The SAME rows reaching the same model through
-    // the knowledge-base route (K8) are scanned first — tokenised, so the agent
-    // knows the terms and not the customer, or blocked outright. This path sent
-    // them raw. The module header above reasons carefully about WHO may read a
-    // row and never asked what leaves with it.
-    //
-    // One scan per tool call, over the rendered rows, not one per row: fifty
-    // guard round trips inside a chat turn is not a privacy feature, it is an
-    // outage.
-    //
-    // The switch is the org's knowledge-base setting (`privacy_scan_knowledge_bases`),
-    // deliberately: it is the same data, from the same table, going to the same
-    // model, and an org that asked for that to be scanned did not mean "only on
-    // Tuesdays". The org is the TABLE's (`resolved.orgId`) — the policy belongs
-    // to whoever owns the data, not to whoever happens to be asking.
-    //
-    // AND IT FAILS CLOSED, which is where this differs from the ingest path.
-    // `applyShield` answers PASS with `piiStatus: 'unscanned'` when it could not
-    // read the policy, could not reach the detector, or the detector threw. At
-    // ingest that is survivable: the document is stored and carries the mark, so
-    // somebody can see it later. Here there is no row to mark and no later — the
-    // text either goes to the model or it does not. So "I could not check"
-    // refuses, exactly like every other unknown in this file.
+/**
+ * ── THE PRIVACY SHIELD, ON THIS PATH TOO ────────────────────────────
+ *
+ * These rows go to a model. The SAME rows reaching the same model through the
+ * knowledge-base route (K8) are scanned first — tokenised, so the agent knows
+ * the terms and not the customer, or blocked outright.
+ *
+ * One scan per tool call, over the rendered rows of the whole batch, not one
+ * per row: fifty guard round trips inside a chat turn is not a privacy
+ * feature, it is an outage.
+ *
+ * The switch is the org's knowledge-base setting (`privacy_scan_knowledge_bases`),
+ * deliberately: it is the same data going to the same model. The org is the
+ * TABLE's (for an app table: the app's) — the policy belongs to whoever owns the
+ * data, not to whoever happens to be asking.
+ *
+ * AND IT FAILS CLOSED, which is where this differs from the ingest path.
+ * `applyShield` answers PASS with `piiStatus: 'unscanned'` when it could not
+ * read the policy, could not reach the detector, or the detector threw. Here
+ * there is no row to mark and no later — the text either goes to the model or
+ * it does not. So "I could not check" refuses.
+ * @param {{ output: Record<string, any>, rows: Record<string, any>[], text: string, shown: string[], table: { name: string },
+ *   datatableId: string, orgId: string | null, userId: string, rowsScope: string }} a
+ * @param {ReturnType<typeof _deps>} deps
+ */
+async function shieldAndCite({ output, rows, text, shown, table, datatableId, orgId, userId, rowsScope }, deps) {
     let shielded = null;
-    if (rows.length > 0) {
+    if (text) {
         const verdict = await deps.applyShield({
             orgId: orgId || null,
             userId,
-            text: rows.map(row => renderRowText(row, columns, deps)).join('\n\n'),
+            text,
             filename: table.name || 'table',
         }).catch(e => ({ _threw: e }));
 
@@ -267,69 +250,38 @@ async function executeDatatableTool(toolName, toolArgs, context = {}) {
         if (verdict.piiStatus === 'unscanned') {
             return refuse(`This table could not be checked for personal data (${verdict.reason || 'the privacy check did not answer'}), so it was not read.`);
         }
-        if (verdict.outcome === deps.SHIELD_OUTCOME.REDACTED) {
-            shielded = verdict.text;
-        }
-        // PASS with 'none' (shield off, or knowledge bases excluded from it) and
-        // PASS with 'found' (the legacy "warn" setting: mark it, do not touch
-        // it) both fall through to the untouched rows below. The second one is
-        // an explicit choice by the org and this path honours it rather than
-        // upgrading it into redaction on its own.
+        // PASS with 'none' (shield off) and PASS with 'found' (the legacy "warn"
+        // setting: mark it, do not touch it) both keep the rows as they are.
+        if (verdict.outcome === deps.SHIELD_OUTCOME.REDACTED) shielded = verdict.text;
     }
 
-    // A redacted result set travels as ONE source and ONE row, not as fifty
-    // half-tokenised ones. `toolRoundExecutor` reads `_sources` and `results` by
-    // the same index, so the two lists have to stay the same length — and a
-    // tokenised blob cannot honestly be split back into the columns it came
-    // from.
     if (shielded !== null) {
+        // A redacted answer travels as ONE source and ONE row: a tokenised blob
+        // cannot honestly be split back into the columns it came from.
+        const { results: _r, values: _v, ...rest } = output;
         return {
             _action: 'kb_sources',
             _sources: [toCitation({
-                title: table.name,
-                content: shielded,
-                datatable_id: datatableId,
-                row_id: null,
-                section: table.name,
+                title: table.name, content: shielded, datatable_id: datatableId, row_id: null, section: table.name,
             }, { index: 0, kind: 'datatable_row', source: { id: null, name: table.name } })],
-            query: `${table.name}${parsed.descriptor.search ? ` · "${parsed.descriptor.search.value}"` : ''}`,
-            table: { id: datatableId, name: table.name },
-            rows_scope: grant.scope === 'own' ? 'only rows the person asking created' : 'every row the person asking may see',
+            ...rest,
+            rows_scope: rowsScope,
             privacy: 'Personal data in these rows was replaced with placeholders before you saw them. The terms are real; the people are not named.',
             results: [{ row_id: null, redacted_rows: shielded }],
-            returned: rows.length,
-            has_more: hasMore,
         };
     }
 
+    // `toolRoundExecutor` reads `_sources` and `results` by the same index, so
+    // the two lists stay aligned row for row (`rows` is in `results` order).
     const sources = rows.map((row, index) => toCitation({
-        title: rowLabel(row, columns),
-        content: renderRowText(row, columns, deps),
+        title: rowLabel(row, shown),
+        content: renderRowText(row, shown, deps),
         datatable_id: datatableId,
         row_id: row.id,
-        // The heading a chip shows. There are no headings in a table, so it is
-        // the table's own name — sectionLabelOf would otherwise mine the row's
-        // first sentence, which for "prijs: 12,50" is noise.
+        // There are no headings in a table, so the chip's heading is the table's name.
         section: table.name,
-    }, {
-        index,
-        kind: 'datatable_row',
-        source: { id: null, name: table.name },
-    }));
-
-    return {
-        // Draws the same source panel a kb_search does — one citation shape,
-        // one panel. `toolRoundExecutor` reads `_sources` and `results` by the
-        // same index, so the two lists stay aligned row for row.
-        _action: 'kb_sources',
-        _sources: sources,
-        query: `${table.name}${parsed.descriptor.search ? ` · "${parsed.descriptor.search.value}"` : ''}`,
-        table: { id: datatableId, name: table.name },
-        rows_scope: grant.scope === 'own' ? 'only rows the person asking created' : 'every row the person asking may see',
-        results: rows.map(row => ({ row_id: row.id, ...projectRow(row, columns) })),
-        returned: rows.length,
-        has_more: hasMore,
-    };
+    }, { index, kind: 'datatable_row', source: { id: null, name: table.name } }));
+    return { _action: 'kb_sources', _sources: sources, ...output, rows_scope: rowsScope };
 }
 
 module.exports = {
@@ -341,7 +293,7 @@ module.exports = {
     // the same bounds the runtime uses.
     DEFAULT_ROW_LIMIT, MAX_ROW_LIMIT, MAX_QUERY_FILTERS, MAX_CELL_CHARS, MAX_ORG_PROBES,
     HIDDEN_COLUMNS, ORDERABLE_SYSTEM_COLUMNS,
-    declaredColumnsOf, grantedColumnsFor, readDescriptor, projectRow, rowLabel,
+    declaredColumnsOf, grantedColumnsFor, rowLabel,
     resolveAsker, resolveForAsker, describeGrantedTable, toolDefinitionFor, clampRowLimit,
 };
 

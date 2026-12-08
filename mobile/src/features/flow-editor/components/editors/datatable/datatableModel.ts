@@ -18,6 +18,7 @@ export const OPS: readonly { op: string; label: Msg }[] = [
     { op: 'eq', label: msg('mobile.flow.datatable.op_eq', 'is') },
     { op: 'neq', label: msg('mobile.flow.datatable.op_neq', 'is not') },
     { op: 'contains', label: msg('mobile.flow.datatable.op_contains', 'contains') },
+    { op: 'search', label: msg('mobile.flow.datatable.op_search', 'has the words') },
     { op: 'notContains', label: msg('mobile.flow.datatable.op_not_contains', 'does not contain') },
     { op: 'startsWith', label: msg('mobile.flow.datatable.op_starts_with', 'starts with') },
     { op: 'endsWith', label: msg('mobile.flow.datatable.op_ends_with', 'ends with') },
@@ -34,7 +35,7 @@ export const OPS: readonly { op: string; label: Msg }[] = [
 
 const TEXTUAL = new Set(['text', 'richtext', 'select', 'multiselect', 'relation', 'file']);
 const ORDERED = new Set(['number', 'date', 'datetime']);
-const TEXT_ONLY = ['contains', 'notContains', 'startsWith', 'endsWith'];
+const TEXT_ONLY = ['contains', 'search', 'notContains', 'startsWith', 'endsWith'];
 
 /** A date never offers "contains"; a yes/no only is, is not, empty. */
 export function opsForType(type: string | null | undefined): readonly { op: string; label: Msg }[] {

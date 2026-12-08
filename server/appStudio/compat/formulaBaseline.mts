@@ -43,6 +43,8 @@ export const ADDITIONS: readonly string[] = Object.freeze([
     'len([1])', 'map(a, { id: it.id })', 'sum(map(range(3), it))',
     // Working days (shared/expr/workdays.mjs): names the base did not have (about.functions in the additions file).
     'workdaysBetween(a, b)', 'addWorkdays(a, 1)',
+    // Capture-group extract and all matches (shared/expr/regexExtract.mjs).
+    'regexExtract(a, "x")', 'regexAll(a, "x", 0, "i")',
 ]);
 
 /** The scope every candidate is evaluated against. Fixed: the fingerprints depend on it. */

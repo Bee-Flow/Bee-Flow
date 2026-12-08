@@ -52,6 +52,15 @@
  *   3. contains/notContains/startsWith/endsWith — sqlite LIKE (ASCII-case-
  *                        insensitive there); pg ILIKE (preserves those
  *                        semantics). ESCAPE '\' is valid in both and kept.
+ *                        pg casts a non-text column (number, date, bool,
+ *                        created_at/updated_at) to ::text first: it has no
+ *                        ILIKE for those types (42883); sqlite needs no cast.
+ *                        The same holds for `eq` with ci, `search` and the
+ *                        search group.
+ *   3b. `search` on a field with `fulltext: true` — sqlite reads the field's
+ *                        FTS5 table (`"id" IN (SELECT … MATCH ?)`), pg its
+ *                        GIN expression index (`to_tsvector … @@ to_tsquery`),
+ *                        both from dataModel/fulltext.mts.
  *   4. empty `in`/`notIn` — sqlite emits literal 0/1 (falsy/truthy integers);
  *                        pg emits FALSE/TRUE (AND demands a boolean operand
  *                        there).
@@ -217,6 +226,14 @@ function nextCursor(compiled, lastRow) {
  * because the total is the size of the whole result, not of one page. `read`
  * is the one compileRecordList takes: only its related tables count here, for a
  * filter on a field of a linked record.
+ *
+ * `cap` (a positive integer, optional): count at most that many rows, so the
+ * answer is min(count, cap) and the database stops reading at the cap. Without
+ * it the SQL is the plain COUNT it always was.
+ * @param {TableMeta} table
+ * @param {ListOpts & { cap?: number }} [opts]
+ * @param {AccessFilter} [accessFilter]
+ * @param {{ related?: Record<string, { tableMeta: TableMeta, accessFilter: AccessFilter }> }} [relationRead]
  */
 function compileRecordCount(table, opts = {}, accessFilter, relationRead) {
     const dialect = resolveDialect(opts);
@@ -227,6 +244,13 @@ function compileRecordCount(table, opts = {}, accessFilter, relationRead) {
     const fm = fieldMap(tableMeta);
     const { where, params } = buildWhere(
         tableMeta, fm, opts.filters, accessFilter, dialect, opts.match, opts.search, read ? read.related : undefined);
+    const cap = opts.cap;
+    if (typeof cap === 'number' && Number.isInteger(cap) && cap > 0) {
+        return {
+            sql: `SELECT COUNT(*) AS ${qi('total')} FROM (SELECT 1 FROM ${qi(tableMeta.key)} ${where} LIMIT ?) ${qi('capped')}`,
+            params: [...params, cap],
+        };
+    }
     return { sql: `SELECT COUNT(*) AS ${qi('total')} FROM ${qi(tableMeta.key)} ${where}`, params: [...params] };
 }
 

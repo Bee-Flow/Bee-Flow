@@ -104,6 +104,16 @@ test('a large file is logged as importing with its progress, then with its outco
         { total: 310, inserted: 12, updated: 38, unchanged: 250, removed: 2, folded: 7, emptyKeys: 3 }, false]);
 });
 
+test('the failures of the table\'s derive rules are kept with the counts of the file', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const id = await store.start('app-1', 'conn-derive', 'owner-1', { file: 'rules.csv', ref: REF, total: 10 });
+    await store.finish(id, { file: 'rules.csv', outcome: 'imported', rows: 10, counts: { inserted: 10, updated: 0, unchanged: 0, deriveErrors: 4 } });
+    const [row] = await store.list('app-1', 'conn-derive', 1);
+    assert.equal(row.counts.deriveErrors, 4);
+    await store.record('app-1', 'conn-derive', 'owner-1', [{ file: 'small.csv', outcome: 'imported', rows: 2, counts: { total: 2, inserted: 2, deriveErrors: 1 } }]);
+    assert.equal((await store.list('app-1', 'conn-derive', 1))[0].counts.deriveErrors, 1);
+});
+
 test('a skipped file with its attachment can be claimed for "Import again" once, by its own app and connector only', async () => {
     const store = makeMailFileImportStore(db, { keep: () => 0 });
     await store.record('app-1', 'conn-1', 'owner-1', [

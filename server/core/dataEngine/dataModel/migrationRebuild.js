@@ -11,15 +11,17 @@
 const {
     qi,
     isAlterPhysical,
-    isStoredComputed,
     ddlForStoredComputedColumn,
     dropColumnDdl,
 } = require('./ddl');
-const { fieldConversion, conversionDdl, unconvertibleWhere, exprMentions } = require('./fieldConversion.mts');
+const { fieldConversion, conversionDdl, unconvertibleWhere } = require('./fieldConversion.mts');
+const { tableRebuild } = require('./migrationComputed.mts');
+const { referencedFields, isStoredComputedField } = require('./computedDeps.mts');
+const { resolveDialect } = require('../engineFlag');
 
 /**
  * The surviving tables a step may ALTER: [id, newTable, oldTable] for each.
- * @param {RebuildContext} p
+ * @param {{ newTables: Map<string, ModelTable>, oldTables: Map<string, ModelTable>, inScope: (id: string) => boolean, alterable: (id: string) => boolean }} p
  * @returns {Generator<[string, ModelTable, ModelTable]>}
  */
 function* survivingAlterable(p) {
@@ -32,7 +34,7 @@ function* survivingAlterable(p) {
 
 /**
  * Push statements as one op of the plan report; returns the op's index.
- * @param {RebuildContext} p
+ * @param {OpContext} p
  * @param {string[]} statements
  * @param {Omit<PlanOp, 'first' | 'last'>} op
  */
@@ -45,7 +47,7 @@ function pushOp(p, statements, op) {
 
 /**
  * A COUNT probe the engine runs before statement `at` (the report's row counts, refuse-mode checks).
- * @param {RebuildContext} p
+ * @param {OpContext} p
  * @param {{ tableKey: string, opIndex: number, at: number, bad?: string | null, refuse?: boolean }} probe
  */
 function pushProbe(p, { tableKey, opIndex, at, bad = null, refuse = false }) {
@@ -57,21 +59,18 @@ function pushProbe(p, { tableKey, opIndex, at, bad = null, refuse = false }) {
  * The op fields every report entry carries.
  * @param {PlanOp['kind']} kind
  * @param {string} reason
- * @param {{ nt: ModelTable, ot: ModelTable, nf: ModelField, of: ModelField | null }} fields
+ * @param {{ nt: ModelTable, ot: ModelTable | null, nf: ModelField, of: ModelField | null }} fields
  * @returns {Omit<PlanOp, 'first' | 'last'>}
  */
 function opBase(kind, reason, { nt, ot, nf, of }) {
     return {
-        kind, reason, tableId: nt.id, tableKey: nt.key, oldTableKey: ot.key,
+        kind, reason, tableId: nt.id, tableKey: nt.key, oldTableKey: ot ? ot.key : nt.key,
         fieldId: nf.id, fieldKey: nf.key, oldFieldKey: of ? of.key : nf.key,
     };
 }
 
-/** @param {ModelField} f */
-const exprOf = (f) => (f.computed && typeof f.computed.expr === 'string' ? f.computed.expr : '');
-
 /**
- * 4b. Stored-computed fields whose RULE changed on a surviving table.
+ * 4b. Stored-computed fields on a surviving table.
  *
  * The value in a GENERATED ALWAYS column is decided by the expression baked
  * into the column at CREATE time, so editing `computed.expr` in the model used
@@ -88,58 +87,61 @@ const exprOf = (f) => (f.computed && typeof f.computed.expr === 'string' ? f.com
  * sequences, bounded) during validateDataModel on this very save, the same
  * guard CREATE TABLE relies on.
  *
- * Three passes, all drops before all adds: 4b-i drops every stored-computed
- * column whose rule changed AND every one that reads a column converted in
- * this plan (neither database converts a column a generated column reads),
- * 4b-ii converts the field types (opts.convertTypes only), 4b-iii adds the
- * dropped ones back with their (new) rule. The ADD recomputes every row inside
- * the migration transaction; the op carries the row count probe.
+ * WHICH fields, and in what order, is ./migrationComputed.mts (tableRebuild):
+ * every field whose rule changed, every removed field and every converted
+ * column is a seed, and every stored computed field that reads one of them,
+ * directly or through other stored computed fields, is rebuilt with it.
+ * Neither database changes, converts or drops a column a generated column
+ * still reads, and CASCADE is never emitted: it would drop columns the model
+ * still lists.
+ *
+ * Three passes: 4b-i drops (the readers before what they read), 4b-ii converts
+ * the field types (opts.convertTypes only), 4b-iii adds (what is read before
+ * its readers). The ADD recomputes every row inside the migration transaction;
+ * the op carries the row count probe. Every drop is an op too, so a statement
+ * the database refuses names its field (migrationPreview.migrationFailureFor).
  *
  * @param {RebuildContext} p
- * @returns {Rebuild[]}  [nt, ot, nf, of, reason] to rebuild
+ * @returns {Map<string, TableRebuild>}  per surviving table id
  */
 function storedComputedRebuilds(p) {
-    /** @type {Rebuild[]} */
-    const out = [];
-    for (const [, nt, ot] of survivingAlterable(p)) {
-        const oldById = new Map(ot.fields.map(f => [f.id, f]));
-        const converting = p.convertingKeys.get(nt.id) || [];
-        for (const nf of nt.fields) {
-            const of = oldById.get(nf.id);
-            // A brand-new field is handled by step 4 / create.
-            const reason = of ? rebuildReason(of, nf, converting) : null;
-            if (of && reason) out.push([nt, ot, nf, of, reason]);
-        }
+    /** @type {Map<string, TableRebuild>} */
+    const out = new Map();
+    for (const [id, nt, ot] of survivingAlterable(p)) {
+        out.set(id, tableRebuild({
+            nt, ot,
+            converting: new Set(p.convertingIds.get(id) || []),
+            retain: !!p.retain,
+            returning: p.returningIds ? p.returningIds(nt) : new Set(),
+        }));
     }
     return out;
 }
 
 /**
- * Why a surviving stored-computed field is rebuilt, or null when it is not.
- * @param {ModelField} of
- * @param {ModelField} nf
- * @param {string[]} converting
+ * How a stored computed column added by this plan is kept: SQLite can only add a
+ * VIRTUAL one to an existing table (computed on read), Postgres adds it STORED.
+ * @param {OpContext} p
+ * @returns {'stored' | 'virtual'}
  */
-function rebuildReason(of, nf, converting) {
-    const wasStored = isStoredComputed(of);
-    const nowStored = isStoredComputed(nf);
-    if (!wasStored && !nowStored) return null;
-    const sameRule = wasStored && nowStored
-        && exprOf(of) === exprOf(nf)
-        && (of.computed?.type || 'text') === (nf.computed?.type || 'text')
-        && of.key === nf.key;
-    if (!sameRule) return wasStored ? 'expression' : 'materialised';
-    return converting.some(k => exprMentions(exprOf(nf), k)) ? 'dependency' : null;
+function addedStorage(p) {
+    return resolveDialect({ dialect: p.dialect }) === 'pg' ? 'stored' : 'virtual';
 }
 
 /**
- * 4b-i. Drop the stored-computed columns 4b rebuilds, under the OLD key (renameColumns skips computed fields).
+ * 4b-i. Drop the stored-computed columns 4b rebuilds or removes, under the OLD key
+ * (renameColumns skips computed fields), the readers before what they read.
  * @param {RebuildContext} p
- * @param {Rebuild[]} rebuilds
  */
-function dropStoredComputed(p, rebuilds) {
-    for (const [nt, , , of] of rebuilds) {
-        if (of && isStoredComputed(of)) p.plan.push(dropColumnDdl(nt.key, of.key, /** @type {string} */ (p.dialect)));
+function dropStoredComputed(p) {
+    for (const [, nt, ot] of survivingAlterable(p)) {
+        const rebuild = p.rebuilds.get(nt.id);
+        for (const drop of rebuild ? rebuild.drops : []) {
+            const field = /** @type {ModelField} */ (drop.field);
+            pushOp(p, [dropColumnDdl(nt.key, field.key, /** @type {string} */ (p.dialect))], {
+                ...opBase('drop', drop.reason, { nt, ot, nf: field, of: field }), dependents: drop.readers,
+            });
+        }
     }
 }
 
@@ -163,33 +165,56 @@ function convertFieldTypes(p) {
             }
             const at = p.plan.length;
             const statements = conversionDdl({ table: nt, oldF: of, newF: nf, conv, onUnconvertible: p.onUnconvertible, dialect: p.dialect });
-            const opIndex = pushOp(p, statements, { ...opBase('convert', 'type', ctx), from: conv.from, to: conv.to, action: p.onUnconvertible });
+            const rebuild = p.rebuilds.get(nt.id);
+            const opIndex = pushOp(p, statements, {
+                ...opBase('convert', 'type', ctx), from: conv.from, to: conv.to, action: p.onUnconvertible,
+                ...(rebuild && rebuild.readersOf(nf.id).length ? { dependents: rebuild.readersOf(nf.id) } : {}),
+            });
             pushProbe(p, { tableKey: nt.key, opIndex, at, bad: unconvertibleWhere(conv, nf.key, nf, p.dialect), refuse: p.onUnconvertible !== 'clear' });
         }
     }
 }
 
 /**
- * 4b-iii. Add the rebuilt stored-computed columns back (and the new ones that waited for a conversion).
- * @param {RebuildContext} p
- * @param {Rebuild[]} rebuilds
+ * The keys of the stored computed fields the expression of `field` reads.
+ * @param {ModelTable} table
+ * @param {ModelField} field
+ * @returns {string[]}
  */
-function addStoredComputed(p, rebuilds) {
-    /** @type {Array<[ModelTable, ModelTable, ModelField, ModelField | null, string]>} */
-    const adds = rebuilds.filter(([, , nf]) => isStoredComputed(nf));
+function storedReads(table, field) {
+    const expr = field.computed && typeof field.computed.expr === 'string' ? field.computed.expr : '';
+    return referencedFields(expr, table).filter((r) => r.id !== field.id && isStoredComputedField(r)).map((r) => r.key);
+}
+
+/**
+ * The ADD of one stored computed column as a recompute op with its row count probe.
+ * @param {OpContext} p
+ * @param {ModelTable} nt
+ * @param {ModelTable} ot
+ * @param {{ field: ModelField, old: ModelField | null, reason: string, reads?: string[] }} add
+ */
+function pushStoredComputedAdd(p, nt, ot, add) {
+    const at = p.plan.length;
+    const reads = add.reads || storedReads(nt, add.field);
+    const opIndex = pushOp(p, [ddlForStoredComputedColumn(nt.key, add.field, p.dialect, nt.fields)], {
+        ...opBase('recompute', add.reason, { nt, ot, nf: add.field, of: add.old }),
+        storage: addedStorage(p),
+        ...(reads.length ? { reads } : {}),
+    });
+    pushProbe(p, { tableKey: nt.key, opIndex, at });
+}
+
+/**
+ * 4b-iii. Add the rebuilt stored-computed columns back (and the new ones that waited for 4b),
+ * what is read before its readers.
+ * @param {RebuildContext} p
+ */
+function addStoredComputed(p) {
     for (const [, nt, ot] of survivingAlterable(p)) {
-        const oldIds = new Set(ot.fields.map(f => f.id));
-        const converting = p.convertingKeys.get(nt.id) || [];
-        for (const nf of nt.fields) {
-            if (!oldIds.has(nf.id) && isStoredComputed(nf) && converting.some(k => exprMentions(exprOf(nf), k))) {
-                adds.push([nt, ot, nf, null, 'new']);
-            }
+        const rebuild = p.rebuilds.get(nt.id);
+        for (const add of rebuild ? rebuild.adds : []) {
+            pushStoredComputedAdd(p, nt, ot, /** @type {{ field: ModelField, old: ModelField | null, reason: string, reads: string[] }} */ (add));
         }
-    }
-    for (const [nt, ot, nf, of, reason] of adds) {
-        const at = p.plan.length;
-        const opIndex = pushOp(p, [ddlForStoredComputedColumn(nt.key, nf, p.dialect)], opBase('recompute', reason, { nt, ot, nf, of }));
-        pushProbe(p, { tableKey: nt.key, opIndex, at });
     }
 }
 
@@ -198,52 +223,65 @@ function addStoredComputed(p, rebuilds) {
  * @param {RebuildContext} p
  */
 function rebuildStoredComputed(p) {
-    const rebuilds = storedComputedRebuilds(p);
-    dropStoredComputed(p, rebuilds);
+    dropStoredComputed(p);
     convertFieldTypes(p);
-    addStoredComputed(p, rebuilds);
+    addStoredComputed(p);
 }
 
 /**
- * Per surviving table id: the old and new keys of the fields this plan converts.
+ * Per surviving table id: the ids of the fields whose column this plan converts in place.
  * @param {RebuildContext} p
  * @returns {Map<string, string[]>}
  */
-function convertingKeysOf(p) {
+function convertingIdsOf(p) {
     /** @type {Map<string, string[]>} */
     const out = new Map();
     if (!p.convertTypes) return out;
     for (const [id, nt, ot] of survivingAlterable(p)) {
         const oldById = new Map(ot.fields.map(f => [f.id, f]));
         /** @type {string[]} */
-        const keys = [];
+        const ids = [];
         for (const nf of nt.fields) {
             const of = oldById.get(nf.id);
             const conv = of ? fieldConversion(of, nf) : null;
-            if (of && conv && conv.safe && isAlterPhysical(of) && isAlterPhysical(nf)) keys.push(of.key, nf.key);
+            if (of && conv && conv.safe && isAlterPhysical(of) && isAlterPhysical(nf)) ids.push(nf.id);
         }
-        if (keys.length) out.set(id, keys);
+        if (ids.length) out.set(id, ids);
     }
     return out;
 }
 
-module.exports = { survivingAlterable, pushOp, pushProbe, opBase, rebuildStoredComputed, convertingKeysOf };
+module.exports = {
+    survivingAlterable, pushOp, pushProbe, opBase, rebuildStoredComputed, convertingIdsOf, storedComputedRebuilds, pushStoredComputedAdd,
+};
 
 /** @typedef {import('./migrationShape').ModelTable} ModelTable */
 /** @typedef {import('./migrationShape').ModelField} ModelField */
-/** @typedef {[ModelTable, ModelTable, ModelField, ModelField, string]} Rebuild */
+/** @typedef {import('./migrationComputed.mts').TableRebuild} TableRebuild */
 
 /**
  * One report entry of a plan (planMigration `ops`).
- * @typedef {{ kind: 'recompute' | 'convert' | 'unsupported', reason: string, tableId: string, tableKey: string,
+ *   drop       a column dropped (a stored computed field rebuilt or removed, a removed field); `dependents`:
+ *              the keys of the stored computed fields that read it in the old model
+ *   recompute  a stored computed column added; `storage` says how this engine keeps it, `reads` the keys of
+ *              the stored computed fields its expression reads
+ *   index      a declared index or the full-text objects of a field built; `index` names it
+ * @typedef {{ kind: 'recompute' | 'convert' | 'unsupported' | 'drop' | 'index', reason: string, tableId: string, tableKey: string,
  *   oldTableKey: string, fieldId: string, fieldKey: string, oldFieldKey: string, from?: string, to?: string,
- *   action?: 'refuse' | 'clear', first: number, last: number }} PlanOp
+ *   action?: 'refuse' | 'clear', dependents?: string[], reads?: string[], storage?: 'stored' | 'virtual',
+ *   index?: { name: string, kind: 'index' | 'fulltext', fields: string[] }, first: number, last: number }} PlanOp
+ */
+
+/**
+ * What pushOp and pushProbe write to.
+ * @typedef {{ dialect?: string, plan: string[], ops: PlanOp[],
+ *   probes: Array<{ sql: string, at: number, opIndex: number, refuse: boolean, tableKey: string }> }} OpContext
  */
 
 /**
  * The part of migrationPlan's context step 4b reads and writes.
- * @typedef {{ oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>,
- *   inScope: (id: string) => boolean, alterable: (id: string) => boolean, dialect?: string, plan: string[],
- *   ops: PlanOp[], probes: Array<{ sql: string, at: number, opIndex: number, refuse: boolean, tableKey: string }>,
- *   convertTypes: boolean, onUnconvertible: 'refuse' | 'clear', convertingKeys: Map<string, string[]> }} RebuildContext
+ * @typedef {OpContext & { oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>,
+ *   inScope: (id: string) => boolean, alterable: (id: string) => boolean,
+ *   convertTypes: boolean, onUnconvertible: 'refuse' | 'clear', convertingIds: Map<string, string[]>,
+ *   rebuilds: Map<string, TableRebuild>, retain?: unknown, returningIds?: (nt: ModelTable) => Set<string> }} RebuildContext
  */

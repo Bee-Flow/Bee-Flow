@@ -346,11 +346,6 @@
       "count": 1
     }
   },
-  "appStudio/builderTools/dataToolsTables.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "appStudio/builderTools/definitionTools/actions.js": {
     "complexity": {
       "count": 2
@@ -5405,21 +5400,8 @@
       "count": 2
     }
   },
-  "core/tools/datatableRows.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "core/tools/datatableToolDefs.js": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "core/tools/datatableTools.js": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -9282,11 +9264,6 @@
     }
   },
   "stores/studioAppData/dataModel.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "stores/studioAppData/migrationPreview.mts": {
     "complexity": {
       "count": 1
     }

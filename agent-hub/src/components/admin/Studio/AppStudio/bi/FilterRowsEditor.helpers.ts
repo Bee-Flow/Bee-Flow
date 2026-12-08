@@ -17,10 +17,11 @@ const filterOps = (t: (key: string | undefined, fallbackOrParams?: string | Tran
     { value: 'between', label: t('studio_apps_bi.filter.op_between', 'is between') },
     { value: 'isNull', label: t('studio_apps_bi.filter.op_is_null', 'is empty') },
     { value: 'isNotNull', label: t('studio_apps_bi.filter.op_is_not_null', 'is not empty') },
+    { value: 'search', label: t('studio_apps_bi.filter.op_search', 'has the words') },
 ];
 
 // Ops that match on text no matter what the column holds.
-const TEXT_OPS = new Set(['contains', 'notContains', 'startsWith', 'endsWith']);
+const TEXT_OPS = new Set(['contains', 'notContains', 'startsWith', 'endsWith', 'search']);
 
 /**
  * Which ops each column type can carry. A saved op outside its list is always
@@ -38,7 +39,7 @@ const OPS_BY_TYPE: Record<string, string[]> = {
     multiselect: ['eq', 'neq', 'in', 'notIn', 'contains', 'isNull', 'isNotNull'],
 };
 
-const DEFAULT_OPS = ['eq', 'neq', 'contains', 'notContains', 'startsWith', 'endsWith', 'in', 'notIn', 'isNull', 'isNotNull'];
+const DEFAULT_OPS = ['eq', 'neq', 'contains', 'search', 'notContains', 'startsWith', 'endsWith', 'in', 'notIn', 'isNull', 'isNotNull'];
 
 /** Columns whose `eq` is a text comparison, where upper/lower case can be ignored (`ci`). */
 const CASE_TYPES = new Set(['text', 'long_text', 'email', 'url', 'phone']);

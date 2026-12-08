@@ -197,6 +197,7 @@ const mockStorage = {
     isAvailable: () => purge.storageAvailable,
     deleteFile: async (key) => { purge.deletedKeys.push(key); },
     buildStudioAppAttachmentKey: (ownerId, appId, sha) => `studio-apps/${ownerId}/${appId}/attachments/${sha}`,
+    buildStudioAppKey: (ownerId, appId) => `studio-apps/${ownerId}/${appId}/data.db`,
 };
 
 const Module = require('module');
@@ -341,8 +342,48 @@ test('deleteStudioApp PURGES the data: per-app database + attachment objects + l
     assert.deepStrictEqual(purge.deletedKeys.sort(), [
         `studio-apps/alice/${app.id}/attachments/aaa`,
         `studio-apps/alice/${app.id}/attachments/bbb`,
-    ], 'every attachment object is deleted from storage');
+        `studio-apps/alice/${app.id}/data.db`,
+    ], 'every attachment object is deleted from storage, and the SQLite file of the app');
     assert.strictEqual(tables.studio_app_attachments.length, 0, 'and their ledger rows go with them');
+});
+
+test('deleteStudioApp removes the SQLite file an app left behind when it moved to Postgres', async () => {
+    // The Postgres engine drops the app's schema and knows nothing of the file the move kept as a
+    // backup: without this the records of a deleted app stay in object storage for good.
+    resetTables();
+    const app = await store.createStudioApp({ userId: 'alice', name: 'Moved, then deleted' });
+    await store.deleteStudioApp(app.id, 'alice');
+    assert.deepStrictEqual(purge.deletedKeys, [`studio-apps/alice/${app.id}/data.db`]);
+
+    // Also when the engine could not drop the database: the file is a separate object.
+    resetTables();
+    const second = await store.createStudioApp({ userId: 'alice', name: 'Engine down' });
+    purge.resetThrows = true;
+    await store.deleteStudioApp(second.id, 'alice');
+    assert.deepStrictEqual(purge.deletedKeys, [`studio-apps/alice/${second.id}/data.db`]);
+});
+
+test('an app without object storage is deleted without asking for its file', async () => {
+    resetTables();
+    const app = await store.createStudioApp({ userId: 'alice', name: 'No storage' });
+    purge.storageAvailable = false;
+    const deleted = await store.deleteStudioApp(app.id, 'alice');
+    assert.strictEqual(deleted.id, app.id);
+    assert.deepStrictEqual(purge.deletedKeys, []);
+});
+
+test('a file that cannot be deleted never blocks the delete of the app', async () => {
+    resetTables();
+    const app = await store.createStudioApp({ userId: 'alice', name: 'Storage blinks' });
+    const realDelete = mockStorage.deleteFile;
+    mockStorage.deleteFile = async () => { throw new Error('storage unreachable'); };
+    try {
+        const deleted = await store.deleteStudioApp(app.id, 'alice');
+        assert.strictEqual(deleted.id, app.id);
+        assert.strictEqual(await store.getStudioApp(app.id), null);
+    } finally {
+        mockStorage.deleteFile = realDelete;
+    }
 });
 
 test('a storage failure never blocks the delete (best-effort purge, loud log)', async () => {

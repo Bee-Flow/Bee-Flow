@@ -344,7 +344,7 @@ test('the preview counts what a keyed import would do before anything is written
     };
     d.runConnector = async () => ({ grains: grains(att('m1', 'Orders.xlsx', 'tok-xlsx')), meta: {} });
     const preview = await previewFileImport(app, MODEL, mailbox({ matchOn: ['article'] }), d);
-    assert.deepEqual(preview.files[0].counts, { total: 2, inserted: 1, updated: 1, unchanged: 0, removed: 0, folded: 0, emptyKeys: 0 });
+    assert.deepEqual(preview.files[0].counts, { total: 2, inserted: 1, updated: 1, unchanged: 0, removed: 0, folded: 0, emptyKeys: 0, deriveErrors: 0 });
     assert.equal(d.log.writes.length, 0);
 });
 

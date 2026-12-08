@@ -119,6 +119,18 @@ and `app_set_mailbox_import` with `createTable: true` (optionally `tableName`, `
 The file passes the same checks as on import before it is read (type, size, the bytes, the
 malware scan), and only the app owner can see it.
 
+### One column with several facts in it
+
+A file often has a column that holds more than one thing: a description with a size, a colour
+code and a type in it. Derive rules on the table split it into fields of their own: a rule
+reads one field of the row and fills another, with a pattern, a list of keywords, a separator,
+a code list, a formula or a small function. The import runs the table's rules on every row
+before it writes it, in the preview too; a rule that cannot fill its field for a row leaves it
+empty and is counted under **Imported files** ("12 times a rule could not fill its field, left
+empty"), and never skips the row or the file. For rows that were imported before the rules
+existed, run the rules over the table once. [Derived fields](./derived-fields.md) has the rule
+kinds, how to try them and what a run does.
+
 How it behaves:
 
 - **Once per mail.** A mail's files are imported on the sync that finds the mail for the first

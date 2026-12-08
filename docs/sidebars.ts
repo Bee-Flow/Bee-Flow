@@ -129,6 +129,7 @@ const sidebars: SidebarsConfig = {
             'studio/approvals',
             'studio/apps-mcp',
             'studio/mailbox-apps',
+            'studio/derived-fields',
             'studio/automations-mcp',
             'studio/cms-mcp',
             'studio/datatables',

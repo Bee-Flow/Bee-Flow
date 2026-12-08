@@ -704,6 +704,52 @@
         "limit": 50
       }
     },
+    "search-fulltext-group": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"id\" IN (SELECT \"id\" FROM \"_fts_4f829739fb7fc9ca\" WHERE \"_fts_4f829739fb7fc9ca\" MATCH ?)) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "\"eu\"* AND \"west\"*",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (to_tsvector('simple'::regconfig, coalesce(\"region\"::text, '')) @@ to_tsquery('simple'::regconfig, ?)) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "'eu':* & 'west':*",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "search-number-group": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"title\" LIKE ? ESCAPE '\\' OR \"amount\" LIKE ? ESCAPE '\\') ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%12%",
+          "%12%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"title\" ILIKE ? ESCAPE '\\' OR \"amount\"::text ILIKE ? ESCAPE '\\') ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%12%",
+          "%12%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
     "search-with-filters-any": {
       "sqlite": {
         "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"title\" = ? OR \"amount\" > ?) AND (\"title\" LIKE ? ESCAPE '\\') ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
@@ -1910,6 +1956,140 @@
         "limit": 50
       }
     },
+    "op-search": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"title\" LIKE ? ESCAPE '\\' AND \"title\" LIKE ? ESCAPE '\\' AND \"title\" LIKE ? ESCAPE '\\') ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%hello%",
+          "%wo%",
+          "%ld%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"title\" ILIKE ? ESCAPE '\\' AND \"title\" ILIKE ? ESCAPE '\\' AND \"title\" ILIKE ? ESCAPE '\\') ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%hello%",
+          "%wo%",
+          "%ld%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-search-fulltext": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND \"id\" IN (SELECT \"id\" FROM \"_fts_4f829739fb7fc9ca\" WHERE \"_fts_4f829739fb7fc9ca\" MATCH ?) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "\"eu\"* AND \"west\"*",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND to_tsvector('simple'::regconfig, coalesce(\"region\"::text, '')) @@ to_tsquery('simple'::regconfig, ?) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "'eu':* & 'west':*",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-search-number": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND \"amount\" LIKE ? ESCAPE '\\' ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%12%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND \"amount\"::text ILIKE ? ESCAPE '\\' ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%12%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-search-no-word": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND 1=1 ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND 1=1 ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-contains-number": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND \"amount\" LIKE ? ESCAPE '\\' ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%1%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND \"amount\"::text ILIKE ? ESCAPE '\\' ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%1%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-startsWith-datetime": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND \"due\" LIKE ? ESCAPE '\\' ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "2026%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND \"due\"::text ILIKE ? ESCAPE '\\' ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "2026%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
     "op-eq-in-any": {
       "sqlite": {
         "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"title\" = ? OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
@@ -2478,6 +2658,140 @@
         "params": [
           "viewer-1",
           4,
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-search-in-any": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND ((\"title\" LIKE ? ESCAPE '\\' AND \"title\" LIKE ? ESCAPE '\\' AND \"title\" LIKE ? ESCAPE '\\') OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%hello%",
+          "%wo%",
+          "%ld%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND ((\"title\" ILIKE ? ESCAPE '\\' AND \"title\" ILIKE ? ESCAPE '\\' AND \"title\" ILIKE ? ESCAPE '\\') OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%hello%",
+          "%wo%",
+          "%ld%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-search-fulltext-in-any": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"id\" IN (SELECT \"id\" FROM \"_fts_4f829739fb7fc9ca\" WHERE \"_fts_4f829739fb7fc9ca\" MATCH ?) OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "\"eu\"* AND \"west\"*",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (to_tsvector('simple'::regconfig, coalesce(\"region\"::text, '')) @@ to_tsquery('simple'::regconfig, ?) OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "'eu':* & 'west':*",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-search-number-in-any": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"amount\" LIKE ? ESCAPE '\\' OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%12%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"amount\"::text ILIKE ? ESCAPE '\\' OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%12%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-search-no-word-in-any": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (1=1 OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (1=1 OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-contains-number-in-any": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"amount\" LIKE ? ESCAPE '\\' OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%1%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"amount\"::text ILIKE ? ESCAPE '\\' OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "%1%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      }
+    },
+    "op-startsWith-datetime-in-any": {
+      "sqlite": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"due\" LIKE ? ESCAPE '\\' OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "2026%",
+          51
+        ],
+        "primaryField": "created_at",
+        "limit": 50
+      },
+      "pg": {
+        "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) AND (\"due\"::text ILIKE ? ESCAPE '\\' OR \"title\" IS NULL) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+        "params": [
+          "viewer-1",
+          "2026%",
           51
         ],
         "primaryField": "created_at",
@@ -4382,6 +4696,142 @@
         }
       }
     },
+    "count-distinct": {
+      "sqlite": {
+        "sql": "SELECT \"region\" AS \"region\", COUNT(DISTINCT \"title\") AS \"titles\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      },
+      "pg": {
+        "sql": "SELECT \"region\" AS \"region\", COUNT(DISTINCT \"title\") AS \"titles\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      }
+    },
+    "tree-filters": {
+      "sqlite": {
+        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND ((\"title\" = ? AND \"due\" > \"created_at\") OR NOT COALESCE((\"title\" = ?), 0)) GROUP BY \"region\" LIMIT ?",
+        "params": [
+          "viewer-1",
+          "a",
+          "b",
+          50
+        ]
+      },
+      "pg": {
+        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND ((\"title\" = ? AND \"due\" > \"created_at\") OR NOT COALESCE((\"title\" = ?), FALSE)) GROUP BY \"region\" LIMIT ?",
+        "params": [
+          "viewer-1",
+          "a",
+          "b",
+          50
+        ]
+      }
+    },
+    "tree-filters-percentile": {
+      "sqlite": {
+        "sql": "WITH __src AS (SELECT \"region\" AS \"region\", \"amount\" AS \"__pv_0\", ROW_NUMBER() OVER (PARTITION BY \"region\" ORDER BY (CASE WHEN \"amount\" IS NULL THEN 1 ELSE 0 END), \"amount\") AS \"__rn_0\", COUNT(\"amount\") OVER (PARTITION BY \"region\" ) AS \"__cn_0\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND NOT COALESCE(((\"title\" = ? OR \"title\" = ?)), 0)) SELECT \"region\", MIN(CASE WHEN \"__rn_0\" >= CAST(0.5 * \"__cn_0\" + 0.5 AS INTEGER) THEN \"__pv_0\" END) AS \"m\" FROM __src GROUP BY \"region\" LIMIT ?",
+        "params": [
+          "viewer-1",
+          "a",
+          "b",
+          50
+        ]
+      },
+      "pg": {
+        "sql": "SELECT \"region\" AS \"region\", PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY \"amount\") AS \"m\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND NOT COALESCE(((\"title\" = ? OR \"title\" = ?)), FALSE) GROUP BY \"region\" LIMIT ?",
+        "params": [
+          "viewer-1",
+          "a",
+          "b",
+          50
+        ]
+      }
+    },
+    "order-by-two": {
+      "sqlite": {
+        "sql": "SELECT \"region\" AS \"region\", \"done\" AS \"done\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\", \"done\" ORDER BY \"n\" DESC, \"region\" ASC LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      },
+      "pg": {
+        "sql": "SELECT \"region\" AS \"region\", \"done\" AS \"done\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\", \"done\" ORDER BY \"n\" DESC, \"region\" ASC LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      }
+    },
+    "order-by-wins-over-sort": {
+      "sqlite": {
+        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" ORDER BY \"n\" ASC LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      },
+      "pg": {
+        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" ORDER BY \"n\" ASC LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      }
+    },
+    "order-by-percentile": {
+      "sqlite": {
+        "sql": "WITH __src AS (SELECT \"region\" AS \"region\", \"amount\" AS \"__pv_0\", ROW_NUMBER() OVER (PARTITION BY \"region\" ORDER BY (CASE WHEN \"amount\" IS NULL THEN 1 ELSE 0 END), \"amount\") AS \"__rn_0\", COUNT(\"amount\") OVER (PARTITION BY \"region\" ) AS \"__cn_0\" FROM \"tasks\" WHERE (\"created_by\" = ?)) SELECT \"region\", COUNT(*) AS \"n\", MIN(CASE WHEN \"__rn_0\" >= CAST(0.9 * \"__cn_0\" + 0.5 AS INTEGER) THEN \"__pv_0\" END) AS \"m\" FROM __src GROUP BY \"region\" ORDER BY \"m\" DESC, \"n\" ASC, \"region\" ASC LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      },
+      "pg": {
+        "sql": "SELECT \"region\" AS \"region\", PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY \"amount\") AS \"m\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" ORDER BY \"m\" DESC, \"n\" ASC, \"region\" ASC LIMIT ?",
+        "params": [
+          "viewer-1",
+          50
+        ]
+      }
+    },
+    "err-order-by-unknown": {
+      "sqlite": {
+        "error": {
+          "name": "CompileError",
+          "status": 422,
+          "message": "cannot sort by unknown output column: title"
+        }
+      },
+      "pg": {
+        "error": {
+          "name": "CompileError",
+          "status": 422,
+          "message": "cannot sort by unknown output column: title"
+        }
+      }
+    },
+    "err-order-by-too-many": {
+      "sqlite": {
+        "error": {
+          "name": "CompileError",
+          "status": 422,
+          "message": "orderBy takes at most 3 columns"
+        }
+      },
+      "pg": {
+        "error": {
+          "name": "CompileError",
+          "status": 422,
+          "message": "orderBy takes at most 3 columns"
+        }
+      }
+    },
     "bucket-hour": {
       "sqlite": {
         "sql": "SELECT strftime('%H', \"due\") AS \"due_hour\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY strftime('%H', \"due\") LIMIT ?",
@@ -4572,142 +5022,6 @@
           "viewer-1",
           50
         ]
-      }
-    },
-    "count-distinct": {
-      "sqlite": {
-        "sql": "SELECT \"region\" AS \"region\", COUNT(DISTINCT \"title\") AS \"titles\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      },
-      "pg": {
-        "sql": "SELECT \"region\" AS \"region\", COUNT(DISTINCT \"title\") AS \"titles\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      }
-    },
-    "tree-filters": {
-      "sqlite": {
-        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND ((\"title\" = ? AND \"due\" > \"created_at\") OR NOT COALESCE((\"title\" = ?), 0)) GROUP BY \"region\" LIMIT ?",
-        "params": [
-          "viewer-1",
-          "a",
-          "b",
-          50
-        ]
-      },
-      "pg": {
-        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND ((\"title\" = ? AND \"due\" > \"created_at\") OR NOT COALESCE((\"title\" = ?), FALSE)) GROUP BY \"region\" LIMIT ?",
-        "params": [
-          "viewer-1",
-          "a",
-          "b",
-          50
-        ]
-      }
-    },
-    "tree-filters-percentile": {
-      "sqlite": {
-        "sql": "WITH __src AS (SELECT \"region\" AS \"region\", \"amount\" AS \"__pv_0\", ROW_NUMBER() OVER (PARTITION BY \"region\" ORDER BY (CASE WHEN \"amount\" IS NULL THEN 1 ELSE 0 END), \"amount\") AS \"__rn_0\", COUNT(\"amount\") OVER (PARTITION BY \"region\" ) AS \"__cn_0\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND NOT COALESCE(((\"title\" = ? OR \"title\" = ?)), 0)) SELECT \"region\", MIN(CASE WHEN \"__rn_0\" >= CAST(0.5 * \"__cn_0\" + 0.5 AS INTEGER) THEN \"__pv_0\" END) AS \"m\" FROM __src GROUP BY \"region\" LIMIT ?",
-        "params": [
-          "viewer-1",
-          "a",
-          "b",
-          50
-        ]
-      },
-      "pg": {
-        "sql": "SELECT \"region\" AS \"region\", PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY \"amount\") AS \"m\" FROM \"tasks\" WHERE (\"created_by\" = ?) AND NOT COALESCE(((\"title\" = ? OR \"title\" = ?)), FALSE) GROUP BY \"region\" LIMIT ?",
-        "params": [
-          "viewer-1",
-          "a",
-          "b",
-          50
-        ]
-      }
-    },
-    "order-by-two": {
-      "sqlite": {
-        "sql": "SELECT \"region\" AS \"region\", \"done\" AS \"done\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\", \"done\" ORDER BY \"n\" DESC, \"region\" ASC LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      },
-      "pg": {
-        "sql": "SELECT \"region\" AS \"region\", \"done\" AS \"done\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\", \"done\" ORDER BY \"n\" DESC, \"region\" ASC LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      }
-    },
-    "order-by-wins-over-sort": {
-      "sqlite": {
-        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" ORDER BY \"n\" ASC LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      },
-      "pg": {
-        "sql": "SELECT \"region\" AS \"region\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" ORDER BY \"n\" ASC LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      }
-    },
-    "order-by-percentile": {
-      "sqlite": {
-        "sql": "WITH __src AS (SELECT \"region\" AS \"region\", \"amount\" AS \"__pv_0\", ROW_NUMBER() OVER (PARTITION BY \"region\" ORDER BY (CASE WHEN \"amount\" IS NULL THEN 1 ELSE 0 END), \"amount\") AS \"__rn_0\", COUNT(\"amount\") OVER (PARTITION BY \"region\" ) AS \"__cn_0\" FROM \"tasks\" WHERE (\"created_by\" = ?)) SELECT \"region\", COUNT(*) AS \"n\", MIN(CASE WHEN \"__rn_0\" >= CAST(0.9 * \"__cn_0\" + 0.5 AS INTEGER) THEN \"__pv_0\" END) AS \"m\" FROM __src GROUP BY \"region\" ORDER BY \"m\" DESC, \"n\" ASC, \"region\" ASC LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      },
-      "pg": {
-        "sql": "SELECT \"region\" AS \"region\", PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY \"amount\") AS \"m\", COUNT(*) AS \"n\" FROM \"tasks\" WHERE (\"created_by\" = ?) GROUP BY \"region\" ORDER BY \"m\" DESC, \"n\" ASC, \"region\" ASC LIMIT ?",
-        "params": [
-          "viewer-1",
-          50
-        ]
-      }
-    },
-    "err-order-by-unknown": {
-      "sqlite": {
-        "error": {
-          "name": "CompileError",
-          "status": 422,
-          "message": "cannot sort by unknown output column: title"
-        }
-      },
-      "pg": {
-        "error": {
-          "name": "CompileError",
-          "status": 422,
-          "message": "cannot sort by unknown output column: title"
-        }
-      }
-    },
-    "err-order-by-too-many": {
-      "sqlite": {
-        "error": {
-          "name": "CompileError",
-          "status": 422,
-          "message": "orderBy takes at most 3 columns"
-        }
-      },
-      "pg": {
-        "error": {
-          "name": "CompileError",
-          "status": 422,
-          "message": "orderBy takes at most 3 columns"
-        }
       }
     }
   },

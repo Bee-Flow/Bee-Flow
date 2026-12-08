@@ -27,7 +27,7 @@ const { renderExtensionIndex } = require('./builderPrompt/extensionIndex.mts');
 const { buildCoreSystemPrompt } = require('./builderPrompt/corePrompt');
 const { APP_DATA_RULE } = require('./builderPrompt/appDataFrame.mts');
 const { buildFewShotMessages } = require('./builderPrompt/fewShots');
-const { computedBits, fieldRuleBits } = require('./builderPrompt/computedMarks');
+const { computedBits, fieldRuleBits, tableOptionBits } = require('./builderPrompt/computedMarks');
 const { askTopic } = require('./builderPrompt/catalogDiet.mts');
 const { OWNER_CONTEXT_PREFIX, renderAutomationsText, renderDocumentsText, renderOwnerContextNote } = require('./builderPrompt/ownerContext');
 
@@ -572,7 +572,9 @@ function renderDataBlock(dataModel, datasets, rowCounts, linkedTables = null, op
         } else if (t.source && t.source.kind === 'datatable') {
             linked = ` linked=${t.source.mode || 'read'} (live rows; never seed)`;
         }
-        lines.push(`  table ${t.id} ${q(t.name || t.key)} key=${t.key}${rows} access=${t.access?.default || 'app'}${linked}`);
+        // Indexes and derive rules: app_get_data_model only, so the per-turn block stays as it was.
+        const options = withFieldIds ? tableOptionBits(t).map((bit) => ` ${bit}`).join('') : '';
+        lines.push(`  table ${t.id} ${q(t.name || t.key)} key=${t.key}${rows} access=${t.access?.default || 'app'}${linked}${options}`);
         for (const f of t.fields || []) lines.push(renderDataField(f, withFieldIds, t.fields));
     }
     const dsList = Array.isArray(datasets) ? datasets : [];

@@ -11,7 +11,7 @@
 
 const crypto = require('crypto');
 const { validateAppDefinition } = require('../../../appStudio/validate');
-const { MUTATING_TOOLS, DATA_MODEL_TOOLS, applyToolCall, persistDraft } = require('../../../appStudio/builderTools');
+const { MUTATING_TOOLS, DATA_MODEL_TOOLS, savesDraftAfter, applyToolCall, persistDraft } = require('../../../appStudio/builderTools');
 const { mergePlanTodos, applyPlanMarkDone, planEcho } = require('../../../core/llm/planChecklist');
 const { inferAppPlanProgress } = require('./planProgress');
 const { toolCallEvent, labelForTool } = require('./toolCallEvents');
@@ -159,8 +159,8 @@ function tickPlanFromCall(name, args, toolResult, ctx) {
 async function afterSuccessfulCall(turn, name, toolResult, ctx) {
     const { send, sendError, draftWrap, approvedPlanForTurn, writeCheckpoint } = ctx;
     let mutated = false;
-    // Persist + emit a draft snapshot after every successful mutation.
-    if (MUTATING_TOOLS.has(name)) {
+    // Persist + emit a draft snapshot after every successful mutation of the definition.
+    if (savesDraftAfter(name)) {
         const persisted = await persistDraft(draftWrap);
         if (persisted.error) {
             sendError('save_conflict', persisted.error);

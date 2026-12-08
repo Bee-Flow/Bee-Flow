@@ -130,7 +130,7 @@ export function canonical(v: unknown, type: string | undefined): string | null {
     return text;
 }
 
-function sameRow(stored: Obj, incoming: Obj, fields: Map<string, Field>, keyFields: string[]): boolean {
+export function sameRow(stored: Obj, incoming: Obj, fields: Map<string, Field>, keyFields: string[]): boolean {
     for (const [k, v] of Object.entries(incoming)) {
         if (keyFields.includes(k)) continue;
         const f = fields.get(k);
@@ -170,7 +170,7 @@ async function lookup(app: App, table: UpsertTable, { keyFields, wanted, columns
 }
 
 /** UPDATE one row's carried fields, only when one of them is distinct from what is stored. */
-function compileGuardedUpdate(table: UpsertTable, id: string, values: Obj, dialect: string): Statement | null {
+export function compileGuardedUpdate(table: UpsertTable, id: string, values: Obj, dialect: string): Statement | null {
     const fields = base.fieldMap(table);
     const cols = Object.keys(values).filter((k) => fields.has(k) && fields.get(k)?.type !== 'computed' && fields.get(k)?.type !== 'autonumber');
     if (!cols.length) return null;

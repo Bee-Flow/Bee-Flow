@@ -6,6 +6,8 @@ import MigrationPreviewDialog from './MigrationPreviewDialog';
 import type { EmptyTablesResult } from './recordsApi';
 import RowsTabJs from './RowsTab';
 import TableDetail, { NoTableSelected } from './TableDetail';
+import SplitColumnWizard from './derive/SplitColumnWizard';
+import { useDeriveWiring } from './derive/useDeriveWiring';
 import { ManagerTabBar, PeopleTab, TableList } from './TablesManagerParts';
 import { roleKeysOf } from './fieldAccess';
 import { tableSourceOf } from './tablesManagerModel';
@@ -156,7 +158,10 @@ export default function TablesManager(props: TablesManagerProps) {
     const [rowsEpoch, setRowsEpoch] = useState(0);
     const { tables: savedTables, refetch: refetchSaved } = useAppTables(appId) as { tables: ModelTable[]; refetch: () => unknown };
     const data = useDataModel(appId, open, t, refetchSaved);
-    const { model, tables, loading, saving, dirty, selectedId, setSelectedId, activeTab, setActiveTab, save } = data;
+    const { model, tables, loading, saving, dirty, selectedId, setSelectedId, activeTab, setActiveTab } = data;
+    // Derived fields: the split wizard, and the save that notes which tables' rules changed.
+    const derive = useDeriveWiring(data);
+    const { save } = derive;
 
     const savedIds = useMemo(() => new Set((savedTables || []).map((tbl) => tbl.id)), [savedTables]);
     const savedById = useMemo(() => {
@@ -194,7 +199,8 @@ export default function TablesManager(props: TablesManagerProps) {
         <RowsTab key={`${selectedSaved.id}:${rowsEpoch}`} appId={appId} table={selectedSaved} tables={savedTables} fieldsUnsaved={fieldsUnsaved} />
     ) : selected ? (
         <TableDetail table={selected} tables={tables} savedTable={savedById.get(selected.id) || null} onChange={data.renameSelected} roles={roleKeys}
-            isSaved={savedIds.has(selected.id)} source={selectedSource} onGenerate={generate} onSave={save} saving={saving} dirty={dirty} />
+            isSaved={savedIds.has(selected.id)} source={selectedSource} onGenerate={generate} onSave={save} saving={saving} dirty={dirty}
+            derive={{ appId, onSplit: () => derive.openSplit({ tableId: selected.id }), offerBackfill: derive.offersBackfill(selected.id) }} />
     ) : <NoTableSelected onAdd={data.addTable} />;
 
     return (
@@ -236,6 +242,7 @@ export default function TablesManager(props: TablesManagerProps) {
                         actions={props.definition?.actions as Record<string, HookAction> | undefined}
                         onCreateTable={data.createTableForConnector}
                         onCreateImportTable={data.createImportTable}
+                        onSplitColumn={(request) => derive.openSplit(request)}
                         // /inspect, /sync and "Test it" all read the LAST SAVED
                         // model. Rather than going grey until the draft is clean,
                         // the read-only ones save first (see bi/saveGate.js) —
@@ -271,6 +278,11 @@ export default function TablesManager(props: TablesManagerProps) {
                         toast.success(emptiedMessage(t, result));
                     }}
                 />
+            ) : null}
+
+            {derive.split ? (
+                <SplitColumnWizard key={derive.splitKey} appId={appId} tables={tables} request={derive.split}
+                    isSaved={savedIds.has(derive.split.tableId)} onApply={data.patchModel} onClose={derive.closeSplit} />
             ) : null}
 
             <MigrationPreviewDialog

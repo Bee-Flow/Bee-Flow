@@ -18,6 +18,7 @@ import MailboxFailureNote from './MailboxFailureNote';
 import { looksRaw, mailboxFailureText, technicalCode } from './mailboxErrors';
 import type { MailboxFailure } from './mailboxErrors';
 import type { ModelTable as ImportTable } from '../../tables/tablesManagerModel';
+import type { OpenSplit } from '../../tables/derive/deriveModel';
 
 /** Sets (or, for '' / null, removes) one optional connector field. */
 export type SetOpt = (key: string, value: unknown) => void;
@@ -110,6 +111,8 @@ export interface MailboxFieldsProps {
     onSave?: (() => unknown) | null;
     /** Adds a table made from an attached file and points the file import at it. */
     onCreateImportTable?: ((table: ImportTable, columns: Record<string, string>) => void) | null;
+    /** Opens "Split a column" on the file import's target table. */
+    onSplitColumn?: OpenSplit | null;
     /** The app's actions, for the "when new mail arrives" picker. */
     actions?: Record<string, HookAction> | null;
     /** The app's tables, for the retention date column and the file import. */
@@ -161,7 +164,7 @@ function ProviderSelect({ connector, patch, disabled, mailAccounts }: { connecto
  * else's mailbox at all, so there it means mail delivered to a team address
  * inside your own.
  */
-export default function MailboxFields({ connector, setOpt, patch, disabled, appId, saved, onSave, onCreateImportTable, actions, tables = [], mailAccounts = null }: MailboxFieldsProps) {
+export default function MailboxFields({ connector, setOpt, patch, disabled, appId, saved, onSave, onCreateImportTable, onSplitColumn = null, actions, tables = [], mailAccounts = null }: MailboxFieldsProps) {
     const { t } = useTranslation();
     const shared = connector.mode === 'shared';
     const isGmail = connector.provider === 'gmail';
@@ -234,7 +237,7 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
 
             {saved ? <VerifyAccess connector={connector} disabled={disabled} state={verifyState} /> : null}
 
-            <MailboxFileImportFields connector={connector} tables={tables} patch={patch} disabled={disabled} appId={appId} saved={saved} onSave={onSave} onCreateTable={onCreateImportTable} />
+            <MailboxFileImportFields connector={connector} tables={tables} patch={patch} disabled={disabled} appId={appId} saved={saved} onSave={onSave} onCreateTable={onCreateImportTable} onSplitColumn={onSplitColumn} />
 
             {/* Folded where the connector is there for its attached files; open where the mail itself is the point. */}
             <Disclosure title={t('studio_mail_import.mail_options', 'Mail options')} hint={t('studio_mail_import.mail_options_hint', 'An action on new mail, and how long mail is kept')} defaultOpen={!connector.fileImport || !!connector.onNewRecord}>

@@ -9,6 +9,8 @@ import FieldDisplayEditor from './FieldDisplayEditor';
 import { withTypeShape } from './fieldDisplay';
 import FieldRulesEditor from './FieldRulesEditor';
 import FieldAccessEditor from './FieldAccessEditor';
+import FieldIndexToggles, { FieldIndexHelp } from './FieldIndexToggles';
+import { withIndexingForType } from './fieldIndexing';
 import { withAccessForType } from './fieldAccess';
 import { withoutRules } from './fieldRules';
 import LinkedFieldEditor from './LinkedFieldEditor';
@@ -115,6 +117,8 @@ interface FieldEditorProps {
     savedType?: string;
     /** The app's role keys; the column rights of the field are edited when they are given. */
     roles?: string[] | null;
+    /** False for a linked table: its columns (and their indexes) live in the Studio table. */
+    ownStorage?: boolean;
     disabled: boolean;
 }
 
@@ -126,9 +130,12 @@ function typeOptions(t: TranslateFn, field: ModelField, saved: boolean, savedTyp
     return all.filter((ft) => allowed.has(ft.value));
 }
 
-function FieldEditor({ field, update, tables, currentTableId, table, saved, savedType, roles, disabled }: FieldEditorProps) {
+function FieldEditor({ field, update: updateField, tables, currentTableId, table, saved, savedType, roles, ownStorage = true, disabled }: FieldEditorProps) {
     const { t } = useTranslation();
-    const set = (patch: Partial<ModelField>) => update({ ...field, ...patch });
+    // Every change drops the index options the field can no longer carry (a computed field
+    // made read-time, a relation made many): their toggles are gone and the server refuses them.
+    const update = (next: ModelField) => updateField(withIndexingForType(next));
+    const set =(patch: Partial<ModelField>) => update({ ...field, ...patch });
     // While a key is still auto-derived (blank or matches the name's slug), keep
     // deriving it from the name; once the user edits the key explicitly, leave it.
     // A saved field's key is frozen — its name is then just a label.
@@ -225,7 +232,7 @@ function FieldEditor({ field, update, tables, currentTableId, table, saved, save
             ) : null}
 
             {/* An autonumber is always unique and never required: the server fills it. A lookup or rollup is read-only. */}
-            {field.type === 'autonumber' || isLinkType(field.type) ? null : <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
+            {field.type === 'autonumber' || isLinkType(field.type) ? null : <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                     <input type="checkbox" className={CHECK_CLS} checked={!!field.required} disabled={disabled}
                         onChange={(e) => set({ required: e.target.checked })} />
@@ -236,7 +243,9 @@ function FieldEditor({ field, update, tables, currentTableId, table, saved, save
                         onChange={(e) => set({ unique: e.target.checked })} />
                     {t('studio_apps_tables.designer.unique', 'Unique')}
                 </label>
+                {ownStorage ? <FieldIndexToggles field={field} update={update} disabled={disabled} /> : null}
             </div>}
+            {ownStorage && field.type !== 'autonumber' && !isLinkType(field.type) ? <FieldIndexHelp field={field} /> : null}
 
             {field.type === 'relation' ? (
                 <div className="flex flex-col gap-2">
@@ -356,6 +365,7 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
                         saved={savedTypeById.has(field.id)}
                         savedType={savedTypeById.get(field.id)}
                         roles={table.source ? null : roles}
+                        ownStorage={!table.source}
                         disabled={disabled}
                     />
                 )}

@@ -144,6 +144,9 @@ services:
       - LLM_API_URL=${LLM_API_URL:-}
       - LLM_API_KEY=${LLM_API_KEY:-}
       # PostgreSQL database — connects to beeflow-postgres container
+      # App Studio's record engine: pg (default, a Postgres schema per app) or
+      # sqlite (one file per app, one server process). See docker-compose.from-registry.yml.
+      - STUDIO_APP_ENGINE=${STUDIO_APP_ENGINE:-pg}
       - CORE_DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/${DB_NAME:-beeflow_core}
       - DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/beeflow_tasks
       - MONITORING_DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/monitoring_db

@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2098 operations. */
+/** 2102 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5677,6 +5677,27 @@ export interface ApiOperations {
         refresh?: '0' | '1' | 'true' | 'false';
     }>;
     'GET /api/studio-apps/{id}/data/tables': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/propose': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        from: string;
+        goal?: string;
+        targets?: Array<string>;
+        unmatched?: Array<string>;
+    }>;
+    'GET /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        dryRun?: boolean;
+        sample?: number;
+    }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/try': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        fields?: Array<{
+            key: string;
+            name?: string;
+            type: string;
+        }>;
+        rows?: Array<Record<string, unknown>>;
+        rules: Array<Record<string, unknown>>;
+        sample?: number;
+    }>;
     'GET /api/studio-apps/{id}/data/tables/{tableId}/records': Op<{ id: string | number; tableId: string | number }, {
         cursor?: string;
         expand?: string;

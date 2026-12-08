@@ -108,6 +108,8 @@ export default function useBuilderState(initialAgent: EditorAgent | null | undef
     const [toolChooserOpen, setToolChooserOpen] = useState(false);
     const [toolChooserAppId, setToolChooserAppId] = useState<string | null>(null);
     const [knowledgeOpen, setKnowledgeOpen] = useState(false);
+    // The App Studio tables the agent may read (canUse/AppTablesPicker).
+    const [appTablesOpen, setAppTablesOpen] = useState(false);
     const [schedulesPickerOpen, setSchedulesPickerOpen] = useState(false);
     const [scheduleModal, setScheduleModal] = useState<{ mode: 'create' } | { mode: 'edit'; schedule: Schedule } | null>(null);
     const [scheduleDeleteTarget, setScheduleDeleteTarget] = useState<ScheduleDeleteTarget | null>(null);
@@ -140,7 +142,7 @@ export default function useBuilderState(initialAgent: EditorAgent | null | undef
         limitWarning, setLimitWarning, baseVersion, setBaseVersion, refining, setRefining,
         activeTab, setActiveTab, skillPickerOpen, setSkillPickerOpen,
         toolChooserOpen, setToolChooserOpen, toolChooserAppId, setToolChooserAppId, knowledgeOpen, setKnowledgeOpen,
-        schedulesPickerOpen, setSchedulesPickerOpen, scheduleModal, setScheduleModal,
+        appTablesOpen, setAppTablesOpen, schedulesPickerOpen, setSchedulesPickerOpen, scheduleModal, setScheduleModal,
         scheduleDeleteTarget, setScheduleDeleteTarget, scheduleDeleting, setScheduleDeleting,
         publishPickerOpen, setPublishPickerOpen, advancedOpen, setAdvancedOpen, skillSearch, setSkillSearch,
         instructionsEditing, setInstructionsEditing, instructionsTextareaRef, actionBarRef,

@@ -2,13 +2,12 @@
  * The dialect must come from the CALLER, not from a process-global.
  *
  * engineFlag.getDialect() answers "which engine does this replica serve App
- * Studio apps from" — a process-wide flag that defaults to 'sqlite' and is
- * left at that default on the standard self-host (docker-compose.from-registry
- * ships STUDIO_APP_ENGINE=${STUDIO_APP_ENGINE:-sqlite}).
+ * Studio apps from" — a process-wide flag that is 'sqlite' on a server that was
+ * told to stay on SQLite (STUDIO_APP_ENGINE=sqlite) and in this test run.
  *
  * Automation datatables always live in Postgres, because the sqlite blob engine
  * is single-replica and poisons its handle the moment a second replica writes.
- * So on a default install the global says 'sqlite' while the storage is pg, and
+ * So on such a server the global says 'sqlite' while the storage is pg, and
  * compiling under the global is not a crash — it is silently wrong SQL:
  *
  *   contains/startsWith  LIKE instead of ILIKE   → matches fewer rows, no error

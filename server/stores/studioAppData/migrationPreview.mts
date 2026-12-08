@@ -16,6 +16,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { FAILURE_REASONS, migrationFailureFor, migrationFailureReason, type MigrationFailure } from './migrationFailure.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { deps } = nodeRequire('./cycleDeps.js') as { deps: { dataModel: DataModelDeps; studioAppDbStore: DbStoreDeps } };
@@ -31,7 +32,7 @@ interface DbStoreDeps {
     query: (ownerId: string, appId: string, sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
 }
 
-export type OpKind = 'recompute' | 'convert' | 'unsupported';
+export type OpKind = 'recompute' | 'convert' | 'unsupported' | 'drop' | 'index';
 
 export interface PlanOp {
     kind: OpKind;
@@ -45,6 +46,14 @@ export interface PlanOp {
     from?: string;
     to?: string;
     action?: 'refuse' | 'clear';
+    /** drop, convert: the stored computed fields that read the column in the model the app has. */
+    dependents?: string[];
+    /** recompute: the stored computed fields the expression reads. */
+    reads?: string[];
+    /** recompute: how this engine keeps the column it adds. */
+    storage?: 'stored' | 'virtual';
+    /** index: what is built. */
+    index?: { name: string; kind: 'index' | 'fulltext'; fields: string[] };
     first: number;
     last: number;
 }
@@ -54,26 +63,51 @@ export interface PlanResult { statements: string[]; ops: PlanOp[]; probes: PlanP
 export interface ProbeCount { opIndex: number; refuse?: boolean; n: number; bad: number; samples?: string[] }
 
 interface ReportEntry { tableId: string; table: string; fieldId: string; field: string }
-export interface RecomputeEntry extends ReportEntry { reason: string; rows: number | null }
+export interface RecomputeEntry extends ReportEntry {
+    reason: string;
+    rows: number | null;
+    /** How this engine keeps the column: SQLite can only add a generated column to an existing table as VIRTUAL. */
+    storage?: 'stored' | 'virtual';
+    note?: string;
+}
 export interface ConvertEntry extends ReportEntry {
     from: string; to: string; rows: number | null; unconvertible: number | null; samples?: string[]; action: 'refuse' | 'clear';
 }
 export interface UnsupportedEntry extends ReportEntry { from: string; to: string }
+/** A declared index or the word-search index of a field that the change builds over the rows the table holds. */
+export interface IndexEntry extends ReportEntry { name: string; kind: 'index' | 'fulltext'; fields: string[]; rows: number | null }
 export interface MigrationReport {
     statements: number;
     summary: string;
     recomputed: RecomputeEntry[];
     converted: ConvertEntry[];
     unsupported: UnsupportedEntry[];
+    indexed: IndexEntry[];
 }
 
 export const MAX_SAMPLES = 5;
 export const MAX_SAMPLE_CHARS = 60;
+/** What a stored computed field added to an existing table is on SQLite (the report's `note`). */
+export const VIRTUAL_NOTE = 'computed on read on this engine';
+/** The longest statement a full listing shows whole (a generated column can carry a 2000-character expression). */
+export const MAX_LISTED_STATEMENT_CHARS = 400;
 
-/** Compact human summary of a migration plan (the builder tool's `migration` line). */
-export function summariseMigration(plan: unknown): string {
+const oneLine = (s: unknown): string => String(s).replace(/\s+/g, ' ').trim();
+
+/**
+ * Compact human summary of a migration plan (the builder tool's `migration` line):
+ * the first eight statements, cut to 80 characters. `full` (a dry run, where the
+ * list IS the answer) names every statement instead.
+ */
+export function summariseMigration(plan: unknown, { full = false }: { full?: boolean } = {}): string {
     if (!Array.isArray(plan) || !plan.length) return 'no schema change';
-    const shown = plan.slice(0, 8).map((s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 80));
+    if (full) {
+        return plan.map((s) => {
+            const line = oneLine(s);
+            return line.length > MAX_LISTED_STATEMENT_CHARS ? `${line.slice(0, MAX_LISTED_STATEMENT_CHARS)}…` : line;
+        }).join('; ');
+    }
+    const shown = plan.slice(0, 8).map((s) => oneLine(s).slice(0, 80));
     if (plan.length > 8) shown.push(`… +${plan.length - 8} more`);
     return shown.join('; ');
 }
@@ -82,30 +116,54 @@ function entryOf(op: PlanOp): ReportEntry {
     return { tableId: op.tableId, table: op.tableKey, fieldId: op.fieldId, field: op.fieldKey };
 }
 
-/** The report of a plan, with the probe counts (from the engine, or the dry run) laid on. */
-export function buildMigrationReport(plan: PlanResult, probed: ProbeCount[] = []): MigrationReport {
+function recomputeEntry(op: PlanOp, count: ProbeCount | undefined): RecomputeEntry {
+    const entry: RecomputeEntry = { ...entryOf(op), reason: op.reason, rows: count ? count.n : null };
+    if (op.storage) entry.storage = op.storage;
+    if (op.storage === 'virtual') entry.note = VIRTUAL_NOTE;
+    return entry;
+}
+
+function convertEntry(op: PlanOp, count: ProbeCount | undefined): ConvertEntry {
+    const entry: ConvertEntry = {
+        ...entryOf(op), from: String(op.from), to: String(op.to),
+        rows: count ? count.n : null, unconvertible: count ? count.bad : null, action: op.action === 'clear' ? 'clear' : 'refuse',
+    };
+    if (count && Array.isArray(count.samples) && count.samples.length) entry.samples = count.samples;
+    return entry;
+}
+
+/**
+ * The report of a plan, with the probe counts (from the engine, or the dry run) laid on.
+ * A dropped column is no entry of its own (`drop` ops exist so a failing DROP names its
+ * field). `full`: the summary names every statement (the dry run).
+ */
+export function buildMigrationReport(plan: PlanResult, probed: ProbeCount[] = [], { full = false }: { full?: boolean } = {}): MigrationReport {
     const byOp = new Map<number, ProbeCount>();
     for (const p of Array.isArray(probed) ? probed : []) byOp.set(p.opIndex, p);
-    const report: MigrationReport = { statements: plan.statements.length, summary: '', recomputed: [], converted: [], unsupported: [] };
+    const report: MigrationReport = { statements: plan.statements.length, summary: '', recomputed: [], converted: [], unsupported: [], indexed: [] };
     plan.ops.forEach((op, i) => {
         const count = byOp.get(i);
-        if (op.kind === 'recompute') report.recomputed.push({ ...entryOf(op), reason: op.reason, rows: count ? count.n : null });
-        else if (op.kind === 'convert') {
-            const entry: ConvertEntry = {
-                ...entryOf(op), from: String(op.from), to: String(op.to),
-                rows: count ? count.n : null, unconvertible: count ? count.bad : null, action: op.action === 'clear' ? 'clear' : 'refuse',
-            };
-            if (count && Array.isArray(count.samples) && count.samples.length) entry.samples = count.samples;
-            report.converted.push(entry);
-        } else report.unsupported.push({ ...entryOf(op), from: String(op.from), to: String(op.to) });
+        if (op.kind === 'recompute') report.recomputed.push(recomputeEntry(op, count));
+        else if (op.kind === 'convert') report.converted.push(convertEntry(op, count));
+        else if (op.kind === 'unsupported') report.unsupported.push({ ...entryOf(op), from: String(op.from), to: String(op.to) });
+        else if (op.kind === 'index' && op.index) report.indexed.push({ ...entryOf(op), ...op.index, rows: count ? count.n : null });
     });
-    report.summary = summaryWithCounts(summariseMigration(plan.statements), report);
+    report.summary = summaryWithCounts(summariseMigration(plan.statements, { full }), report);
     return report;
 }
 
 function summaryWithCounts(base: string, r: MigrationReport): string {
     const bits: string[] = [];
-    for (const e of r.recomputed) if (e.rows !== null) bits.push(`${e.table}.${e.field}: ${e.rows} row(s) recomputed`);
+    for (const e of r.recomputed) {
+        const note = e.note ? ` (${e.note})` : '';
+        if (e.rows !== null) bits.push(`${e.table}.${e.field}: ${e.rows} row(s) recomputed${note}`);
+        else if (note) bits.push(`${e.table}.${e.field}:${note}`);
+    }
+    for (const e of r.indexed) {
+        const what = e.kind === 'fulltext' ? 'word-search index' : 'index';
+        const rows = e.rows !== null ? `, built over ${e.rows} row(s)` : '';
+        bits.push(`${e.table}: ${what} on ${e.fields.join(', ')}${rows}`);
+    }
     for (const e of r.converted) {
         const bad = e.unconvertible ? `, ${e.unconvertible} value(s) cannot convert${e.action === 'clear' ? ' (cleared)' : ''}` : '';
         if (e.rows !== null) bits.push(`${e.table}.${e.field} ${e.from}→${e.to}: ${e.rows} row(s)${bad}`);
@@ -121,50 +179,8 @@ export function refusedConversions(plan: PlanResult, probed: ProbeCount[]): Conv
 
 // ── Failure reasons (fixed ids and sentences; never the database's text) ──
 
-export const FAILURE_REASONS: Readonly<Record<string, string>> = {
-    division_by_zero: 'The expression divides by zero for at least one row.',
-    invalid_value: 'At least one row holds a value the new column type cannot store.',
-    unknown_column: 'The expression names a column the table does not have.',
-    type_mismatch: 'The expression mixes types the database cannot combine.',
-    duplicate_values: 'The field must be unique, but at least two rows would hold the same value.',
-    other: 'The database refused the change.',
-};
-
-/** The reason id of a migration statement error. */
-export function migrationFailureReason(err: unknown): string {
-    const e = (err && typeof err === 'object') ? err as { code?: unknown; sqlState?: unknown; message?: unknown } : {};
-    const code = String(e.sqlState ?? e.code ?? '');
-    const msg = String(e.message ?? '');
-    if (code === '22012') return 'division_by_zero';
-    if (code === '22P02' || code === '22003') return 'invalid_value';
-    if (code === '42703' || /no such column/i.test(msg)) return 'unknown_column';
-    if (code === '42883' || code === '42804') return 'type_mismatch';
-    if (code === '23505' || code === 'unique_violation' || code === 'SQLITE_CONSTRAINT_UNIQUE') return 'duplicate_values';
-    return 'other';
-}
-
-export interface MigrationFailure extends ReportEntry { kind: OpKind; reason: string; message: string; code: string }
-
-/**
- * The failure of an indexed statement (or of a probe, which names its op)
- * mapped onto its op, or null when no op owns it.
- */
-export function migrationFailureFor(err: unknown, plan: PlanResult): MigrationFailure | null {
-    const e0 = (err && typeof err === 'object') ? err as { migrationStatementIndex?: unknown; migrationOpIndex?: unknown } : {};
-    const idx = e0.migrationStatementIndex;
-    const opIdx = e0.migrationOpIndex;
-    let op: PlanOp | undefined;
-    if (Number.isInteger(idx)) {
-        const n = idx as number;
-        op = plan.ops.find((o) => o.first >= 0 && o.first <= n && n <= o.last);
-    } else if (Number.isInteger(opIdx)) {
-        op = plan.ops[opIdx as number];
-    }
-    if (!op) return null;
-    const reason = migrationFailureReason(err);
-    const e = err as { sqlState?: unknown; code?: unknown };
-    return { ...entryOf(op), kind: op.kind, reason, message: FAILURE_REASONS[reason], code: String(e.sqlState ?? e.code ?? '') };
-}
+export { FAILURE_REASONS, migrationFailureReason, migrationFailureFor };
+export type { MigrationFailure };
 
 // ── The dry run ─────────────────────────────────────────────────────
 
@@ -233,11 +249,11 @@ export async function previewAgainst(
     const plan = dm.planMigration(currentModel, model, { convertTypes: true, onUnconvertible: onUnconvertible === 'clear' ? 'clear' : 'refuse' });
     const probed: ProbeCount[] = [];
     for (const [i, op] of plan.ops.entries()) {
-        if (op.kind === 'unsupported') continue;
+        if (op.kind === 'unsupported' || op.kind === 'drop') continue;
         const c = await countOp(appId, ownerId, op, model);
         if (c) probed.push({ ...c, opIndex: i });
     }
-    return { ok: true, dryRun: true, currentVersion: current?.modelVersion ?? 0, report: buildMigrationReport(plan, probed) };
+    return { ok: true, dryRun: true, currentVersion: current?.modelVersion ?? 0, report: buildMigrationReport(plan, probed, { full: true }) };
 }
 
 // ── Running a planned migration (saveDataModelIn) ───────────────────

@@ -23,6 +23,7 @@ const {
     dropColumnDdl,
 } = require('./ddl');
 const { isPhysical, coerceModelShape } = require('./migrationShape');
+const { referencedFields, isStoredComputedField } = require('./computedDeps.mts');
 /** Postgres truncates identifiers past 63 bytes; a retired key never gets there. */
 const MAX_IDENT = 63;
 const RETIRED_PREFIX = '_r_';
@@ -275,6 +276,20 @@ function retireDdl(table, field) {
 }
 
 /**
+ * Does a stored computed field read another stored computed field of its
+ * table? On Postgres its column then holds that field's rule written out.
+ * SQLite reads the column itself, so there it never does.
+ * @param {{ fields?: ModelField[] }} table
+ * @param {ModelField} field
+ * @param {string} dialect
+ */
+function readsStoredComputed(table, field, dialect) {
+    if (resolveDialect({ dialect }) !== 'pg') return false;
+    const dep = /** @type {import('./computedDeps.mts').DepTable} */ (table);
+    return referencedFields(field.computed?.expr, dep).some((r) => r.id !== field.id && isStoredComputedField(r));
+}
+
+/**
  * A retired field coming back. The column is still there, so: put it back
  * under the field's key, then put back what the retirement took — but only
  * what the column really had AND the returning descriptor still asks for, so a
@@ -313,9 +328,15 @@ function unretireDdl(table, field, meta, newKeyById, dialect) {
         // A generated column carries its rule: one that changed while retired
         // is rebuilt, exactly like step 4b does for a live one. The add is
         // IF NOT EXISTS, so with the rule unchanged it only fills a column
-        // that went missing.
-        if (meta.expr !== field.computed.expr) out.push(dropColumnDdl(table.key, field.key, dialect));
-        out.push(ddlForStoredComputedColumn(table.key, field, dialect));
+        // that went missing. On Postgres the column also carries the rules of
+        // the stored computed fields it reads, written out
+        // (computedDialect.expandForPg); those may have changed while it was
+        // retired without the planner seeing it as a reader, so such a
+        // column is always rebuilt.
+        if (meta.expr !== field.computed.expr || readsStoredComputed(table, field, dialect)) {
+            out.push(dropColumnDdl(table.key, field.key, dialect));
+        }
+        out.push(ddlForStoredComputedColumn(table.key, field, dialect, table.fields || null));
         return out;
     }
     const want = retireMetaFor(field);

@@ -56,10 +56,28 @@ function automationGrantsOf(toolsConfig) {
  * the turn down. An unreadable section is an empty one.
  */
 function datatableGrantsOf(toolsConfig) {
+    return _tableGrantsOf(toolsConfig, 'datatables');
+}
+
+/**
+ * The granted App Studio tables as `{ "<appId>/<tableId>": { scope, columns } }`:
+ * the `appTables` section, read exactly like `datatables` (same narrowing, same
+ * cap). Never throws.
+ */
+function appTableGrantsOf(toolsConfig) {
+    return _tableGrantsOf(toolsConfig, 'appTables');
+}
+
+/**
+ * @param {unknown} toolsConfig
+ * @param {'datatables' | 'appTables'} section
+ */
+function _tableGrantsOf(toolsConfig, section) {
+    /** @type {Record<string, { scope: string, columns: string[] | '*' }>} */
     const out = {};
     try {
-        if (!toolsConfig || !_plainObject(toolsConfig.datatables)) return out;
-        for (const [id, raw] of Object.entries(toolsConfig.datatables).slice(0, MAX_DATATABLE_GRANTS)) {
+        if (!_plainObject(toolsConfig) || !_plainObject(toolsConfig[section])) return out;
+        for (const [id, raw] of Object.entries(toolsConfig[section]).slice(0, MAX_DATATABLE_GRANTS)) {
             if (typeof id !== 'string' || !id || UNSAFE_OBJECT_KEYS.has(id)) continue;
             if (!_plainObject(raw)) {
                 // NOT `{}`. An absent `columns` means "every declared column",
@@ -74,7 +92,7 @@ function datatableGrantsOf(toolsConfig) {
             const scope = DATATABLE_SCOPES.includes(raw.scope) ? raw.scope : 'own';
             out[id] = { scope, columns: _datatableColumns(raw.columns) };
         }
-    } catch (err) { fallback('core/agentRuntime/toolPolicy/reservedGrants:datatableGrantsOf', err); /* an unreadable section grants nothing */ }
+    } catch (err) { fallback(`core/agentRuntime/toolPolicy/reservedGrants:${section}`, err); /* an unreadable section grants nothing */ }
     return out;
 }
 
@@ -124,6 +142,6 @@ function automationConfirmsFor(tools, agentConfig) {
 }
 
 module.exports = {
-    automationGrantsOf, automationConfirmsFor, datatableGrantsOf,
+    automationGrantsOf, automationConfirmsFor, datatableGrantsOf, appTableGrantsOf,
     _datatableColumns,
 };

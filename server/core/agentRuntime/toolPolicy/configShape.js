@@ -11,7 +11,9 @@
 'use strict';
 
 /** Keys of `config.tools` that are NOT app ids. */
-const RESERVED_TOOL_KEYS = Object.freeze(['automations', 'datatables']);
+// `appTables` holds App Studio tables, keyed "<appId>/<tableId>", read by the same
+// `datatable_query` as `datatables` (core/tools/datatableTools.js).
+const RESERVED_TOOL_KEYS = Object.freeze(['automations', 'datatables', 'appTables']);
 const CONFIRM_MODES = Object.freeze(['direct', 'ask']);
 const ACT_AS_MODES = Object.freeze(['viewer', 'owner']);
 // What an agent may do with a mailbox (`config.tools.<gmail|outlook>.mailAccess`), weakest first. A preset: it
@@ -26,7 +28,8 @@ const DATATABLE_SCOPES = Object.freeze(['own', 'all']);
 // that enforced NOTHING would have to stay off this list — counting it as a
 // curation flips the agent into the confirmation regime on the strength of a
 // section that changes nothing about what runs (see hasCuratedGrants).
-const GATING_RESERVED_KEYS = Object.freeze(['automations', 'datatables']);
+// `appTables` gates the same way `datatables` does: datatable_query offers and reads only those tables.
+const GATING_RESERVED_KEYS = Object.freeze(['automations', 'datatables', 'appTables']);
 
 // Bounds. A config is user-supplied JSON that is read on every chat turn; an
 // unbounded one is a slow denial of service with extra steps.
@@ -80,5 +83,5 @@ module.exports = {
 
 /**
  * A stored `config.tools`: app id → app entry, plus the reserved sections.
- * @typedef {Record<string, ToolsConfigEntry> & { automations?: Record<string, ToolsConfigEntry>, datatables?: Record<string, ToolsConfigEntry> }} ToolsConfig
+ * @typedef {Record<string, ToolsConfigEntry> & { automations?: Record<string, ToolsConfigEntry>, datatables?: Record<string, ToolsConfigEntry>, appTables?: Record<string, ToolsConfigEntry> }} ToolsConfig
  */

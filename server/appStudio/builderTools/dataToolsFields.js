@@ -10,6 +10,8 @@
 const { FIELD_TYPES, SYSTEM_COLUMNS, KEY_RE: DATA_KEY_RE, newFieldId } = require('../dataModel');
 const { keyFromTitle } = require('../../core/dataEngine/sources/mirror/keys');
 const { pickClosestId, tableIdHint } = require('./dataToolsShared');
+const { hasOwnColumn } = require('../../core/dataEngine/dataModel/computedDeps.mts');
+const { FULLTEXT_FIELD_TYPES } = require('../dataModel/fieldIndexValidate.mts');
 
 /**
  * A field's `default` as the column will hold it, or an error.
@@ -150,7 +152,26 @@ function buildField(raw, old, at, model) {
     applyFieldRules(field, raw, sameType ? old : null, old);
     const typed = applyTypedProps(field, raw, old, at, model);
     if (typed) return typed;
+    applyIndexOptions(field, raw, old);
     return { field };
+}
+
+/**
+ * The index options `indexed` and `fulltext` (schema 3): the spec's value wins,
+ * null (or false) clears it, absent keeps what the field had, as long as the
+ * field can still carry it: an index needs a stored column, word search a text
+ * or richtext field. A field that changes into something that cannot simply
+ * loses the option the call did not mention; an option the spec itself gives is
+ * stored as given, and the model validator refuses one that does not fit.
+ * @param {DataField} field  written in place, after its type-specific part
+ * @param {CheckedFieldSpec} raw
+ * @param {DataField|null} old
+ */
+function applyIndexOptions(field, raw, old) {
+    const indexed = raw.indexed !== undefined ? raw.indexed : (old && old.indexed === true && hasOwnColumn(field) ? true : undefined);
+    if (indexed !== undefined && indexed !== null && indexed !== false) field.indexed = indexed;
+    const fulltext = raw.fulltext !== undefined ? raw.fulltext : (old && old.fulltext === true && FULLTEXT_FIELD_TYPES.includes(field.type) ? true : undefined);
+    if (fulltext !== undefined && fulltext !== null && fulltext !== false) field.fulltext = fulltext;
 }
 
 /**
@@ -324,6 +345,7 @@ function applyComputed(field, raw, old, at) {
  *   relation?: { tableId?: string, table?: string, displayFieldKey?: string, displayField?: string, many?: unknown, onDelete?: unknown },
  *   computed?: { expr?: unknown, type?: string, stored?: unknown },
  *   validation?: unknown, dynamicDefault?: unknown, format?: unknown, display?: unknown, access?: unknown, lookup?: unknown, rollup?: unknown,
+ *   indexed?: unknown, fulltext?: unknown,
  * }} FieldSpec  one entry of app_upsert_table's fields[] as authored
  * @typedef {FieldSpec & { key: string, type: string }} CheckedFieldSpec  a spec past checkFieldSpec: a valid key and type
  */

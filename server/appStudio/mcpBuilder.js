@@ -43,7 +43,7 @@ const {
     TOOL_SCHEMAS,
     MUTATING_TOOLS,
     DATA_MODEL_TOOLS,
-    applyToolCall,
+    savesDraftAfter, applyToolCall,
     persistDraft,
 } = require('./builderTools');
 const { canonicalizeAppDefinition } = require('./canonicalize');
@@ -388,10 +388,10 @@ async function callTool(name, rawArgs, { userId }) {
         };
     }
 
-    // Persist on exactly the same condition the SSE route does. The data tools
-    // (DATA_MODEL_TOOLS) and app_finalize/app_apply_template already persisted
-    // themselves inside the tool; a second CAS save here would fight them.
-    if (ok && MUTATING_TOOLS.has(name)) {
+    // Persist on the SSE route's condition (savesDraftAfter: a rows-only tool such as
+    // app_run_derive saves nothing, its loaded definition may be stale; data tools and
+    // app_finalize/app_apply_template persisted themselves, a second CAS save would fight them).
+    if (ok && savesDraftAfter(name)) {
         const persisted = await persistDraft(draftWrap);
         if (persisted.error) {
             return {

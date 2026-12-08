@@ -3080,6 +3080,13 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/data/tables/:tableId/derive/run": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/data/tables/:tableId/records": {
       "gate": "permission",
       "anyOf": [
@@ -6932,6 +6939,27 @@
         "all",
         "manage_apps",
         "use_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/derive/propose": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/derive/run": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/derive/try": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
       ]
     },
     "POST /api/studio-apps/:id/data/tables/:tableId/records": {

@@ -1,7 +1,7 @@
 // @typecheck strict
 /**
  * The regular-expression subset of the expression language (regexMatch,
- * regexReplace): the checks every pattern passes before it compiles, the
+ * regexReplace, regexExtract, regexAll): the checks every pattern passes before it compiles, the
  * compile cache and the `$` expansion of a replacement. Pure: the engine that
  * actually runs a pattern is regexEngine.mjs (RE2 on the server, the native
  * engine in the browser and on the phone), so the subset here is the one both
@@ -31,7 +31,7 @@ const CACHE_SIZE = 256;
 const ALLOWED_FLAGS = new Set(['i', 'm', 's']);
 
 /** The functions whose second argument is a pattern, and where their flags sit. */
-export const REGEX_FUNCTIONS = /** @type {const} */ ({ regexMatch: 2, regexReplace: 3 });
+export const REGEX_FUNCTIONS = /** @type {const} */ ({ regexMatch: 2, regexReplace: 3, regexExtract: 3, regexAll: 3 });
 
 /**
  * A quantifier applied to a group that itself contains a quantifier:
@@ -180,7 +180,7 @@ function normalizeFlags(flags) {
 }
 
 /**
- * Parse-time check of a regexMatch / regexReplace call: the pattern (and the
+ * Parse-time check of a regexMatch / regexReplace / regexExtract / regexAll call: the pattern (and the
  * flags when given) must be text literals that regexProblem accepts.
  * Returns the args untouched, or throws the caller's error type.
  * @template T

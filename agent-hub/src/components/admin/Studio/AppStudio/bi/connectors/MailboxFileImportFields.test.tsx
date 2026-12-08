@@ -269,5 +269,43 @@ describe('MailboxFileImportFields', () => {
         expect(await screen.findByText(`Skipped: the import stopped after ${n(1000)} of ${n(1500)} rows; the rows it wrote stay in the table. Importing the file again finishes it without adding any row twice.`)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Import again' })).toBeTruthy();
     });
-});
 
+    it('"Split…" on a column opens the split wizard on that field, with the file rows by field', async () => {
+        const onSplitColumn = vi.fn();
+        stubRecordingFetch((call) => (call.url.includes('/file-sample') ? jsonResponse({
+            ok: true, file: { name: 'orders.xlsx', format: 'xlsx', size: 900 }, message: { subject: 'Orders' }, sheets: [], headerRow: 1, detectedHeaderRow: true,
+            header: ['Article', 'Qty'], rows: [['A-100 BOX 3C', '12'], ['B-200 PANEL', '4']],
+            fit: [{ column: 'Article', field: 'article', fieldName: 'Article', misfits: 0 }, { column: 'Qty', field: 'quantity', fieldName: 'Quantity', misfits: 0 }],
+            alreadyImported: false,
+        }) : jsonResponse({ ok: true, entries: [] })));
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved onSplitColumn={onSplitColumn} />));
+        await userEvent.click(screen.getByRole('button', { name: 'Show the newest file' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Split Article…' }));
+        expect(onSplitColumn).toHaveBeenCalledWith({
+            tableId: 'tbl_orders', from: 'article',
+            rows: [{ article: 'A-100 BOX 3C', quantity: '12' }, { article: 'B-200 PANEL', quantity: '4' }],
+        });
+    });
+
+    it('without a file looked at, "Split…" reads the stored rows, and the derived fields of the table are listed', async () => {
+        const onSplitColumn = vi.fn();
+        const derive = [
+            { id: 'dr_aaaaaa', kind: 'keywords', from: 'article', target: 'category', cases: [] },
+            { id: 'dr_bbbbbb', kind: 'regex', from: 'article', target: 'speeds', patterns: ['(\\d+)SPD'] },
+            { id: 'dr_cccccc', kind: 'regex', from: 'article', target: 'lights', patterns: ['(\\d)L'] },
+        ];
+        const tables = [TABLES[0], { ...TABLES[1], derive }];
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(<MailboxFileImportFields connector={connector} tables={tables} patch={vi.fn()} appId="app1" onSplitColumn={onSplitColumn} />);
+        expect(screen.getByText('3 derived fields: category, speeds, lights')).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Split Quantity…' }));
+        expect(onSplitColumn).toHaveBeenCalledWith({ tableId: 'tbl_orders', from: 'quantity', rows: null });
+    });
+
+    it('offers no "Split…" when nothing can open the wizard', () => {
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" />);
+        expect(screen.queryByRole('button', { name: /^Split/ })).toBeNull();
+    });
+});

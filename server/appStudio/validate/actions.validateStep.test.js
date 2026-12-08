@@ -172,3 +172,18 @@ test('call_action: an unknown target and a loop that calls a sender', () => {
     assert.deepEqual(run([{ kind: 'call_action', actionId: 'act_nope' }], ctx), [`E action.call_target_unknown @${P}[0].actionId`]);
     assert.deepEqual(run([loopOf({ kind: 'call_action', actionId: 'act_send' })], ctx), [`E action.send_email_in_loop @${P}[0].steps`]);
 });
+
+test('lookupTables: tables of the app pass; an unknown table, a fifth table or a non-list is an error with a hint', () => {
+    assert.deepEqual(errorsOf([generate({ lookupTables: ['tbl_a'] }), extract([{ name: 'a', type: 'string' }])]), []);
+    const [unknown] = errorsOf([generate({ lookupTables: ['tbl_b'] })]);
+    assert.equal(unknown.path, 'actions.act_1.steps[0].lookupTables[0]');
+    assert.match(unknown.message, /tbl_b/);
+    assert.ok(unknown.hint);
+    const [many, ...rest] = errorsOf([generate({ lookupTables: ['tbl_a', 'tbl_a', 'tbl_a', 'tbl_a', 'tbl_a'] })]);
+    assert.equal(rest.length, 0);
+    assert.match(many.message, /5 tables — the maximum is 4/);
+    assert.ok(many.hint);
+    const [notList] = errorsOf([generate({ lookupTables: 'tbl_a' })]);
+    assert.match(notList.message, /must be an array/);
+    assert.ok(notList.hint);
+});

@@ -1,0 +1,113 @@
+/**
+ * DERIVE RULES of an app table (`model.tables[].derive`): the shape and its limits.
+ *
+ * An ordered list of rules that compute field values from other fields of the same row. They run
+ * on every row the mailbox file import writes, in its preview and dry run, and in a backfill over
+ * the rows already stored (deriveBackfill.mts). The targets are ordinary stored fields.
+ *
+ *   { id: 'dr_ab12cd', target: 'speeds', from: 'description', kind: 'regex', patterns: ['(\\d+)\\s?SPD'] }
+ *
+ * One rule set, three readers: the validator (deriveValidate.mts), the compiler and runtime
+ * (deriveCompile.mts) and the AI proposal (derivePropose.mts). This file is what they share.
+ */
+
+export const DERIVE_KINDS = ['regex', 'keywords', 'split', 'map', 'expr', 'code', 'link'] as const;
+export type DeriveKind = typeof DERIVE_KINDS[number];
+
+export const WHEN_OPS = ['matches', 'eq', 'neq', 'in', 'isNull', 'isNotNull'] as const;
+export type WhenOp = typeof WHEN_OPS[number];
+
+export const REGEX_PICKS = ['first', 'max', 'min', 'sum', 'count', 'join'] as const;
+export type RegexPick = typeof REGEX_PICKS[number];
+
+/** Rules one table holds. */
+export const MAX_DERIVE_RULES = 40;
+/** Patterns of one regex rule, or of one case of a keywords rule. */
+export const MAX_RULE_PATTERNS = 20;
+/** Cases of one keywords rule. */
+export const MAX_KEYWORD_CASES = 100;
+/** Entries of one map rule. */
+export const MAX_MAP_VALUES = 500;
+/** Patterns of all rules of a table together. */
+export const MAX_TABLE_PATTERNS = 400;
+/** `code` rules of one table: each is a sandbox call per batch of rows. */
+export const MAX_CODE_RULES = 5;
+/** Fields one `code` rule writes. */
+export const MAX_CODE_TARGETS = 20;
+/** The longest formula of an `expr` rule. */
+export const MAX_DERIVE_EXPR_CHARS = 2000;
+/** Values of a `when … in` list. */
+export const MAX_WHEN_VALUES = 100;
+/** A separator, a join text or a map code, at most. */
+export const MAX_SHORT_TEXT = 100;
+/** A value a rule writes as given (a case's value, `otherwise`, a map label), at most. */
+export const MAX_VALUE_TEXT = 500;
+
+/** What a file column can fill is what a rule can fill; a `link` rule fills a single relation. */
+export const DERIVE_TARGET_TYPES: readonly string[] = Object.freeze(['text', 'richtext', 'number', 'date', 'datetime', 'bool', 'select']);
+
+export type Scalar = string | number | boolean;
+
+export type DeriveWhen = { field: string; op: WhenOp; value?: unknown };
+
+type RuleBase = { id: string; target?: string; from?: string; when?: DeriveWhen };
+
+export type RegexRule = RuleBase & {
+    kind: 'regex'; target: string; from: string; patterns: string[];
+    group?: number; flags?: string; pick?: RegexPick; range?: [number, number]; otherwise?: Scalar;
+};
+export type KeywordsRule = RuleBase & {
+    kind: 'keywords'; target: string; from: string;
+    cases: Array<{ value: Scalar; patterns: string[] }>; flags?: string; otherwise?: Scalar;
+};
+export type SplitRule = RuleBase & { kind: 'split'; target: string; from: string; separator: string; position: number; trim?: boolean };
+export type MapRule = RuleBase & {
+    kind: 'map'; target: string; from: string; values: Record<string, Scalar>;
+    splitBy?: string; join?: string; otherwise?: Scalar;
+};
+export type ExprRule = RuleBase & { kind: 'expr'; target: string; expr: string };
+export type CodeRule = RuleBase & { kind: 'code'; code: string; targets: string[] };
+export type LinkRule = RuleBase & { kind: 'link'; target: string; from: string; table: string; matchField: string; create?: boolean };
+
+export type DeriveRule = RegexRule | KeywordsRule | SplitRule | MapRule | ExprRule | CodeRule | LinkRule;
+
+export type DeriveField = {
+    id?: string; key: string; name?: string; type?: string; subtype?: string; format?: string;
+    required?: boolean; unique?: boolean; options?: unknown[];
+    relation?: { table?: string; many?: boolean } | null;
+    computed?: { stored?: boolean } | null;
+};
+export type DeriveTable = {
+    id: string; key: string; name?: string; fields?: DeriveField[];
+    source?: { kind?: string; mode?: string } | null;
+    derive?: unknown;
+};
+
+export type Obj = Record<string, unknown>;
+
+export const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+export const isScalar = (v: unknown): v is Scalar => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
+
+/** The rules of a table as stored, or an empty list. */
+export function rulesOf(table: { derive?: unknown } | null | undefined): DeriveRule[] {
+    return Array.isArray(table?.derive) ? (table.derive.filter(isObject) as unknown as DeriveRule[]) : [];
+}
+
+/** The fields one rule writes. */
+export function targetsOf(rule: DeriveRule): string[] {
+    if (rule.kind === 'code') return Array.isArray(rule.targets) ? rule.targets.filter((t): t is string => typeof t === 'string') : [];
+    return typeof rule.target === 'string' ? [rule.target] : [];
+}
+
+/** Every field the rules of a table write, each once, in rule order. */
+export function deriveTargets(rules: DeriveRule[]): string[] {
+    return [...new Set(rules.flatMap(targetsOf))];
+}
+
+/** A field with a column of its own that holds a plain value (no lookup, rollup, many relation or read-time computed field). */
+export function hasStoredColumn(f: DeriveField | undefined): boolean {
+    if (!f) return false;
+    if (f.type === 'lookup' || f.type === 'rollup') return false;
+    if (f.type === 'relation' && f.relation?.many === true) return false;
+    return f.type !== 'computed' || f.computed?.stored === true;
+}

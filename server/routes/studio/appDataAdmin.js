@@ -9,7 +9,7 @@
 const log = require('../../telemetry/log');
 const studioAppDataStore = require('../../stores/studioAppDataStore');
 const rlsGateway = require('../../appStudio/rlsGateway');
-const { validateDataModel } = require('../../appStudio/dataModel');
+const { validateDataModel, canonicalizeIndexRefs } = require('../../appStudio/dataModel');
 const { loadOwnedApp, handleErr } = require('./appDataContext');
 const { bestEffort } = require('../../utils/bestEffort');
 const { validateDatasetParams } = require('../../appStudio/datasetParams.mts');
@@ -126,10 +126,11 @@ async function putSchema(req, res) {
         const app = await loadOwnedApp(req, res);
         if (!app) return;
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
-        const model = body.model;
-        if (!model || typeof model !== 'object' || Array.isArray(model)) {
+        if (!body.model || typeof body.model !== 'object' || Array.isArray(body.model)) {
             return res.status(400).json({ error: 'model (object) is required' });
         }
+        // An index that still names a removed field must not refuse the save of that removal.
+        const { model } = canonicalizeIndexRefs(body.model);
 
         // Shape validation first, then every declared rowFilter must translate to
         // the bounded SQL subset (the ONLY free-form input a data model carries).

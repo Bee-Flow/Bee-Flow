@@ -54,6 +54,13 @@ const { resolveFilterList } = require('../shared/expr/index.mjs');
 const { recordListDescriptor, aggregateDescriptor } = require('../core/dataEngine/readDescriptor.mts');
 const { searchText } = require('../shared/appDefinition/bindingPlan.mjs');
 const { queryWithComputed } = require('../core/dataEngine/computedRead.mts');
+const { isQueryTimeout } = require('../core/dataEngine/queryTimeout.mts');
+
+/**
+ * What an AI step's context says when its read ran past the statement deadline
+ * (opt `timeoutNote`): an empty context would read as "there is no data".
+ */
+const DATA_TIMEOUT_NOTE = '(This data could not be read: the read took too long and was stopped. Do not guess it; say that it is missing.)';
 const { relatedForAggregate } = require('../core/dataEngine/aggregateRelated.mts');
 const { relationRead, finishRecords } = require('../core/dataEngine/relationRead.mts');
 
@@ -133,9 +140,10 @@ function resolveSearch(search, resolveValue) {
  * @param {{ tables: unknown; }} model         the app's data model
  * @param {unknown} binding       a record / records / aggregate binding (checked by isDataBinding)
  * @param {{ viewer?: Viewer, role?: string | null, resolveValue?: (binding: Record<string, unknown>) => unknown,
- *   maxRows?: number }} opts  `resolveValue` resolves a filter value that is itself a binding
+ *   maxRows?: number, timeoutNote?: boolean }} opts  `resolveValue` resolves a filter value that is itself a binding;
+ *   `timeoutNote` answers DATA_TIMEOUT_NOTE (a string) instead of null when the read ran out of time
  */
-async function resolveDataBinding(app, model, binding, { viewer, role, resolveValue, maxRows = MAX_CONTEXT_ROWS }) {
+async function resolveDataBinding(app, model, binding, { viewer, role, resolveValue, maxRows = MAX_CONTEXT_ROWS, timeoutNote = false }) {
     if (!isDataBinding(binding)) return null;
     const table = findTable(model, binding.tableId);
     if (!table) return null;
@@ -186,8 +194,8 @@ async function resolveDataBinding(app, model, binding, { viewer, role, resolveVa
         rows = Array.isArray(res) ? res : (res?.rows || []);
         // The probe row goes first; then the related rows a binding expands, under their own row rules.
         if (binding.kind !== 'aggregate') rows = await finishRecords(compiled, rows.slice(0, binding.kind === 'record' ? 1 : maxRows), plan.query);
-    } catch {
-        return null;
+    } catch (e) {
+        return timeoutNote && isQueryTimeout(e) ? DATA_TIMEOUT_NOTE : null;
     }
 
     // compileRecordList fetches one probe row past the limit to build a cursor;
@@ -234,7 +242,10 @@ async function readPlan(app, table, viewer, role) {
 module.exports = {
     resolveDataBinding,
     isDataBinding,
+    // Where a table's rows live and as whom they are read; also the AI lookup tools' target (tableLookupTarget.mts).
+    readPlan,
     MAX_CONTEXT_ROWS,
+    DATA_TIMEOUT_NOTE,
     filtersBlocked: (/** @type {unknown} */ filters, /** @type {(b: Record<string, unknown>) => unknown} */ resolveValue) => resolveFilters(filters, resolveValue).blocked,
     _resolveFilters: resolveFilters,
 };

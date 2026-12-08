@@ -25,7 +25,7 @@ const TABLE = {
     fields: [
         { id: 'fld_1', key: 'title', type: 'text' },
         { id: 'fld_2', key: 'amount', type: 'number', subtype: 'integer' },
-        { id: 'fld_3', key: 'region', type: 'text' },
+        { id: 'fld_3', key: 'region', type: 'text', fulltext: true },
         { id: 'fld_4', key: 'done', type: 'bool' },
         { id: 'fld_5', key: 'due', type: 'datetime' },
         { id: 'fld_6', key: 'tags', type: 'multiselect', options: ['a', 'b'] },
@@ -84,6 +84,12 @@ const OP_CLAUSES = [
     ['isNotNull', { field: 'owner_ref', op: 'isNotNull' }],
     ['system-column', { field: 'created_at', op: 'gte', value: '2026-01-01' }],
     ['stored-computed', { field: 'stored_total', op: 'gt', value: 4 }],
+    ['search', { field: 'title', op: 'search', value: 'Hello wo%ld' }],
+    ['search-fulltext', { field: 'region', op: 'search', value: 'EU "west"*' }],
+    ['search-number', { field: 'amount', op: 'search', value: '12' }],
+    ['search-no-word', { field: 'region', op: 'search', value: ' - ' }],
+    ['contains-number', { field: 'amount', op: 'contains', value: '1' }],
+    ['startsWith-datetime', { field: 'due', op: 'startsWith', value: '2026' }],
 ];
 
 /**
@@ -136,6 +142,8 @@ const LIST_CASES = [
         ],
     }],
     ['search', { search: { value: 'foo%', fields: ['title', 'region'] } }],
+    ['search-fulltext-group', { search: { value: 'eu west', fields: ['region'] } }],
+    ['search-number-group', { search: { value: '12', fields: ['title', 'amount'] } }],
     ['search-with-filters-any', {
         match: 'any',
         filters: [{ field: 'title', op: 'eq', value: 'a' }, { field: 'amount', op: 'gt', value: 1 }],

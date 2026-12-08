@@ -46,6 +46,8 @@ const { findModelTable, tableIdHint } = nodeRequire('./dataToolsShared') as {
 const { isDatatableBacked } = nodeRequire('../datatableSource') as { isDatatableBacked: (t: Table) => boolean };
 const { FILTER_OPS } = nodeRequire('../dataModel') as { FILTER_OPS: string[] };
 const log = nodeRequire('../../telemetry/log') as { warn: (m: string, meta?: unknown) => void };
+const { isQueryTimeout, queryTimeoutAnswer } = nodeRequire('../../core/dataEngine/queryTimeout.mts') as typeof import('../../core/dataEngine/queryTimeout.mts');
+const { searchTerms } = nodeRequire('../../core/dataEngine/dataModel/fulltext.mts') as typeof import('../../core/dataEngine/dataModel/fulltext.mts');
 
 const MAX_FILTER_CLAUSES = 20;
 const NOT_CHANGED = 'Not changed: the row does not exist, or it is outside what your role may update.';
@@ -53,9 +55,16 @@ const NOT_CHANGED = 'Not changed: the row does not exist, or it is outside what 
 const fail = (error: string, _fixHint?: string): Result => ({ error, ...(_fixHint ? { _fixHint } : {}) });
 const isPlainObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** A thrown write/read error as text for the caller: only messages written for a reader are quoted. */
-function describeFailure(e: unknown, where: string): { error: string; code?: string } {
+/**
+ * A thrown write/read error as text for the caller: only messages written for a reader are quoted.
+ * A statement that ran out of time answers query_timeout, with the fields of `filter` and a fix.
+ */
+function describeFailure(e: unknown, where: string, filter?: unknown): { error: string; code?: string; fields?: string[]; _fixHint?: string } {
     const err = e as CodedError;
+    if (isQueryTimeout(e)) {
+        log.warn(`app_update_records ${where} timed out`);
+        return queryTimeoutAnswer({ filter });
+    }
     const compiler = nodeRequire('../queryCompiler') as { CompileError: new (...a: never[]) => Error };
     const rls = nodeRequire('../rlsGateway') as { AccessError: new (...a: never[]) => Error };
     const refusal = (C: new (...a: never[]) => Error): boolean => (e as unknown) instanceof C;
@@ -153,6 +162,10 @@ function validateFilter(filter: unknown): Result | null {
         const c: unknown = filter[i];
         const problem = isAnyGroup(c) ? groupProblem(c, `filter[${i}]`) : (isClause(c) ? null : `filter[${i}] must be { field, op, value? } with op one of ${FILTER_OPS.join(', ')}, or { any: [...] }.`);
         if (problem) return fail(problem);
+        const leaves: unknown[] = isAnyGroup(c) ? c.any : [c];
+        if (leaves.some((l) => isPlainObject(l) && l.op === 'search' && !searchTerms(l.value).length)) {
+            return fail(`filter[${i}]: a search needs at least one word; without one it would match every row.`);
+        }
     }
     return null;
 }
@@ -193,7 +206,9 @@ async function updateByFilter(app: App, model: Model, table: Table, viewer: View
     try {
         found = await matchFilter(app, model, table, viewer, args.filter as unknown[], max);
     } catch (e) {
-        return fail(`Filter failed: ${describeFailure(e, 'filter').error}`, `Fields must exist on "${table.key}" (${(table.fields || []).map((f) => f.key).join(', ')}) or be system columns; ops: ${FILTER_OPS.join(', ')}.`);
+        const failure = describeFailure(e, 'filter', args.filter);
+        if (failure.code === 'query_timeout') return failure;
+        return fail(`Filter failed: ${failure.error}`, `Fields must exist on "${table.key}" (${(table.fields || []).map((f) => f.key).join(', ')}) or be system columns; ops: ${FILTER_OPS.join(', ')}.`);
     }
     const capped = found.matched > found.ids.length;
     if (dryRun) {

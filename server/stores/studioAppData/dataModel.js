@@ -15,6 +15,7 @@ const { initDB } = require('./schema');
 const { mapMetaRow } = require('./rowMappers');
 const { recountRows, bumpDataVersion } = require('./rowCounts');
 const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
+const { isAdditiveStatement } = require('./additiveStatements.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 // db.withTransaction's runner over io.getClient, so a test hands in its own database.
 const { runTransaction, rollback } = require('../../utils/txRollback');
@@ -148,6 +149,9 @@ async function reconcileDataModel(appId, ownerId) {
  */
 async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse' } = {}) {
     await io.ready();
+    // Every save stores index references by field id and without the ones whose field is gone
+    // (core/dataEngine/dataModel/indexRefs.mts), whichever path the model came in by.
+    model = deps.dataModel.canonicalizeIndexRefs(model).model;
     const { errors } = validateDataModel(model);
     if (errors.length) return { ok: false, invalid: true, errors };
 
@@ -269,7 +273,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
 
 /** bumpDataVersion for every table whose rows a recompute or conversion changed (best-effort). */
 async function bumpTouchedTables(io, appId, ownerId, planned) {
-    const keys = new Set(planned.ops.filter((o) => o.kind !== 'unsupported').map((o) => o.tableKey));
+    const keys = new Set(planned.ops.filter((o) => o.kind === 'recompute' || o.kind === 'convert').map((o) => o.tableKey));
     for (const key of keys) {
         try { await (io.bumpDataVersion || bumpDataVersion)(appId, key, ownerId); } catch (err) { bestEffort('stores/studioAppData/dataModel:bumpTouchedTables', err); }
     }
@@ -324,15 +328,6 @@ function retainRemoved(current, model) {
     });
     for (const old of cur) if (old && old.id && !nextById.has(old.id)) tables.push(old);
     return { ...(model || {}), tables };
-}
-
-/** One plan entry an older release keeps working on: a new table, a nullable column, a plain index. */
-function isAdditiveStatement(stmt) {
-    const s = String(stmt).trim();
-    if (/^CREATE TABLE IF NOT EXISTS\s/i.test(s)) return true;
-    if (/^CREATE INDEX IF NOT EXISTS\s/i.test(s)) return true;
-    if (/^ALTER TABLE\s+"(?:[^"]|"")*"\s+ADD COLUMN\s/i.test(s)) return !/\bNOT NULL\b/i.test(s);
-    return false;
 }
 
 /**

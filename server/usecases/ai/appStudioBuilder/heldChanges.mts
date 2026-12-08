@@ -25,6 +25,8 @@
  *   app_update_records  every write (the `updates` form, or a filter with
  *                     dry_run:false); a dry run never waits.
  *   app_set_mailbox_hook  arming or changing a hook (switching it off never waits).
+ *   app_run_derive    the real run over the stored rows (dryRun: false); a dry
+ *                     run, a try-out of unsaved rules and a status read never wait.
  */
 
 import { createRequire } from 'node:module';
@@ -50,7 +52,7 @@ export const SKIP = 'Leave it as it is';
 const MAX_HELD_ARGS_CHARS = 32_000;
 const { PUBLIC_ROLE_KEY: PUBLIC_ROLE } = nodeRequire('../../../core/dataEngine/dataModel/vocabulary.js') as { PUBLIC_ROLE_KEY: string };
 
-export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles']);
+export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive']);
 
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const oneLine = (t: unknown): string => String(t ?? '').replace(/\s+/g, ' ').trim();
@@ -156,6 +158,12 @@ function mailboxHookPrompt(args: Obj, draft: Draft): string | null {
     return `Run the action ${label} automatically for every ${what} in mailbox ${quoted(args.connectorId)}, once the app is published?`;
 }
 
+function runDerivePrompt(args: Obj, draft: Draft): string | null {
+    if (args.dryRun !== false || args.status === true) return null;
+    const rows = Number((isObj(draft.rowCounts) ? draft.rowCounts : {})[String(args.tableId)]) || 0;
+    return `Run the derive rules over the ${rows > 0 ? `${rows} existing row(s)` : 'existing rows'} of table ${tableName(modelOf(draft), args.tableId)}? They overwrite the fields the rules fill.`;
+}
+
 /** The one-line question for a call that waits for the user's confirmation, or null when it may run. */
 export function confirmationPrompt(name: string, args: unknown, draft: Draft): string | null {
     if (!CONFIRMABLE_TOOLS.has(name)) return null;
@@ -165,6 +173,7 @@ export function confirmationPrompt(name: string, args: unknown, draft: Draft): s
         case 'app_set_mailbox_hook': return mailboxHookPrompt(a, draft);
         case 'app_upsert_table': return upsertTablePrompt(a, draft);
         case 'app_set_roles': return setRolesPrompt(a, draft);
+        case 'app_run_derive': return runDerivePrompt(a, draft);
         default: return null;
     }
 }
@@ -248,6 +257,7 @@ export async function settleHeldChange({ prior, message, workMode, draftWrap, se
         applyToolCall: (n: string, a: unknown, d: unknown) => Promise<unknown>;
         persistDraft: (d: unknown) => Promise<{ error?: string }>;
         MUTATING_TOOLS: Set<string>; DATA_MODEL_TOOLS: Set<string>;
+        savesDraftAfter: (name: string) => boolean;
     };
     const { toolCallEvent } = nodeRequire('./toolCallEvents') as { toolCallEvent: (n: string, a: unknown, r: unknown, ok: boolean, d: unknown) => Obj };
     const { dataModelEvent } = nodeRequire('./dataModelEvent') as { dataModelEvent: (d: unknown) => unknown };
@@ -258,7 +268,7 @@ export async function settleHeldChange({ prior, message, workMode, draftWrap, se
     if (!ok) return confirmationNoteBody(held, { applied: false, reason: `the builder refused it: ${oneLine((result as Obj).error).slice(0, 300)}` });
     turn.mutatingToolCalls += 1;
     turn.builtThisTurn = true;
-    if (tools.MUTATING_TOOLS.has(held.name)) {
+    if (tools.savesDraftAfter(held.name)) {
         const persisted = await tools.persistDraft(draftWrap);
         if (!persisted.error) send('draft', { appId: draftWrap.appId, definition: draftWrap.def, version: draftWrap.version });
     }

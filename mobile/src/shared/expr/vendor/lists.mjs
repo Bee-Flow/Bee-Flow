@@ -9,6 +9,7 @@
 import { assertTextSize } from './limits.mjs';
 import { compiledRegex, expandReplacement } from './regex.mjs';
 import { COLLECTION_FUNCTIONS } from './collections.mjs';
+import { REGEX_EXTRACT_FUNCTIONS, REGEX_EXTRACT_DOCS } from './regexExtract.mjs';
 
 const hasOwn = (/** @type {unknown} */ o, /** @type {string} */ k) => o != null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -120,6 +121,7 @@ export const LIST_FUNCTIONS = {
     unique: (/** @type {unknown} */ arr, /** @type {unknown} */ key) => uniqueOf(arr, key),
     regexMatch: (/** @type {unknown} */ text, /** @type {unknown} */ pattern, /** @type {unknown} */ flags) => regexMatchOf(text, pattern, flags),
     regexReplace: (/** @type {unknown} */ text, /** @type {unknown} */ pattern, /** @type {unknown} */ repl, /** @type {unknown} */ flags) => regexReplaceOf(text, pattern, repl, flags),
+    ...REGEX_EXTRACT_FUNCTIONS, // regexExtract, regexAll (regexExtract.mjs)
     ...COLLECTION_FUNCTIONS, // sort, reverse, slice, groupBy, keys, values, merge, range
 };
 
@@ -135,6 +137,7 @@ export const LIST_FUNCTION_DOCS = [
     { name: 'unique', signature: 'unique(list, key?)', description: 'The list without repeats, first occurrence kept; with key, one item per value under key.' },
     { name: 'regexMatch', signature: 'regexMatch(text, "pattern", "flags"?)', description: 'True when the regular expression occurs in text. Pattern and flags (i, m, s) are written in quotes; no look-ahead/behind or back-references.' },
     { name: 'regexReplace', signature: 'regexReplace(text, "pattern", with, "flags"?)', description: 'Replace every match of the regular expression; with may use $& (the match), $1…$99 (a group) and $$.' },
+    ...REGEX_EXTRACT_DOCS,
     { name: 'map', signature: 'map(list, expr)', description: 'A new list: expr worked out for every item, which expr reads as it — map(rows, it.price * it.qty).' },
     { name: 'filter', signature: 'filter(list, expr)', description: 'The items for which expr (reading the item as it) is true — filter(rows, it.status == "open").' },
     { name: 'some', signature: 'some(list, expr)', description: 'True when expr (reading the item as it) is true for at least one item; false for an empty list.' },
