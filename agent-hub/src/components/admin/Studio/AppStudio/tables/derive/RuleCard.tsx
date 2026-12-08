@@ -5,7 +5,8 @@ import useTranslation from '@/hooks/useTranslation';
 import type { DeriveTryResult } from '@/api/studioDerive';
 
 import RuleInputs, { INPUT, LABEL } from './RuleInputs';
-import { fillPercent, ruleProblems, ruleSummary, ruleTargets, sourceFields, TARGET_TYPES, targetFields } from './deriveModel';
+import { fillPercent, ruleProblems, ruleTargets, sourceFields, TARGET_TYPES, targetFields } from './deriveModel';
+import { ruleLine } from './wizardModel';
 import type { DeriveRule } from './deriveModel';
 import type { ModelTable } from '../tablesManagerModel';
 
@@ -13,7 +14,7 @@ const ICON_BTN = 'rounded p-1 text-[var(--text-tertiary)] hover:text-[var(--text
 const NEW_FIELD = '__new__';
 
 /** Creates a field on the table and answers its key (null when it could not). */
-export type CreateField = (spec: { name: string; type: string }) => string | null;
+type CreateField = (spec: { name: string; type: string }) => string | null;
 
 function NewFieldInputs({ onCreate, onCancel, disabled }: { onCreate: CreateField; onCancel: () => void; disabled?: boolean }) {
     const { t } = useTranslation();
@@ -160,7 +161,7 @@ export default function RuleCard({ rule, table, onChange, onCreateField, onRemov
             <div className="flex items-center gap-1 px-2 py-1.5">
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-[var(--text-primary)]" aria-expanded={open} onClick={() => setOpen(!open)}>
                     {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                    <span className="truncate font-mono">{ruleSummary(rule, t)}</span>
+                    <span className="truncate">{ruleLine(rule, table, t)}</span>
                     {problems.length ? <span className="shrink-0 text-[var(--warning)]">· {t('studio_derive.incomplete', 'incomplete')}</span> : null}
                 </button>
                 {onMove ? (

@@ -195,7 +195,7 @@ describe('TablesManager', () => {
         expect(asMock(studioAppsApi.saveSchema).mock.calls[0][1].tables.map((t: { id: string }) => t.id)).toEqual(['tbl_a', 'tbl_b']);
     });
 
-    it('a save that changed the derived-field rules offers to apply them to the stored rows; one that did not, does not', async () => {
+    it('a save that changed the derived-field rules fills the stored rows by itself; one that did not, starts nothing', async () => {
         const RULES = [
             { id: 'dr_one111', kind: 'expr', target: 'amount', expr: '1' },
             { id: 'dr_two222', kind: 'expr', target: 'amount', expr: '2' },
@@ -204,16 +204,18 @@ describe('TablesManager', () => {
         renderManager();
         await screen.findByPlaceholderText('Invoices');
 
+        const runs = () => asMock(authFetch).mock.calls.filter(([url, init]) => String(url).endsWith('/data/tables/tbl_a/derive/run') && (init as RequestInit | undefined)?.method === 'POST');
         editTableName('Bills');
         await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
         await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(1));
-        expect(screen.queryByRole('button', { name: /Apply to the/ })).toBeNull();
+        expect(runs()).toHaveLength(0);
 
         await userEvent.click(screen.getAllByRole('button', { name: 'Remove this rule' })[0]);
         await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
         await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(2));
         expect(asMock(studioAppsApi.saveSchema).mock.calls[1][1].tables[0].derive).toEqual([RULES[1]]);
-        expect(await screen.findByRole('button', { name: /Apply to the/ })).toBeTruthy();
+        await waitFor(() => expect(runs()).toHaveLength(1));
+        expect(JSON.parse(String((runs()[0][1] as RequestInit).body))).toEqual({ dryRun: false });
     });
 
     it('"Split a column…" opens the wizard on the selected table, on the right', async () => {

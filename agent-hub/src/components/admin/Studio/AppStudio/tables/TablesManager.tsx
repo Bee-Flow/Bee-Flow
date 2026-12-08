@@ -160,7 +160,7 @@ export default function TablesManager(props: TablesManagerProps) {
     const data = useDataModel(appId, open, t, refetchSaved);
     const { model, tables, loading, saving, dirty, selectedId, setSelectedId, activeTab, setActiveTab } = data;
     // Derived fields: the split wizard, and the save that notes which tables' rules changed.
-    const derive = useDeriveWiring(data);
+    const derive = useDeriveWiring(data, appId);
     const { save } = derive;
 
     const savedIds = useMemo(() => new Set((savedTables || []).map((tbl) => tbl.id)), [savedTables]);

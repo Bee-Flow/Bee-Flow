@@ -1,37 +1,32 @@
-// Derived fields of an App Studio table, as queries: sample rows for the split wizard, the
-// live preview of unsaved rules, the model's proposal, and the backfill job with its progress.
+// Derived fields of an App Studio table, as queries: sample rows and value counts for the split
+// wizard, the live preview of unsaved rules, the model's proposal, the dry run of a design, and the
+// backfill job with its progress and what is not filled yet.
 // The calls themselves are in ../studioDerive.ts (hand-written until the API types list them).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-    deriveRunStatus, dryRunDerive, proposeDerive, startDeriveRun, tryDerive,
+    deriveRunStatus, dryRunDerive, fieldValueCounts, proposeDerive, startDeriveRun, tableRowCount, tryDerive,
 } from '../studioDerive';
-import type { DeriveJob, DeriveProposal, DeriveRule, DeriveTryResult, DraftField, SampleRow } from '../studioDerive';
+import type {
+    DeriveDryRun, DeriveProposal, DeriveRule, DeriveStatus, DeriveTryResult, DraftField, ProposeBody, SampleRow, ValueCount,
+} from '../studioDerive';
 
-/** How many stored rows the wizard reads to find distinct sample values. */
-const SAMPLE_ROWS = 200;
 /** How often the job is read again while it runs. */
 const DERIVE_POLL_MS = 2000;
 
 const keys = {
-    sample: (appId: string, tableId: string) => ['studioDerive', 'sample', appId, tableId] as const,
     preview: (appId: string, tableId: string, body: string) => ['studioDerive', 'preview', appId, tableId, body] as const,
     job: (appId: string, tableId: string) => ['studioDerive', 'job', appId, tableId] as const,
-    dryRun: (appId: string, tableId: string) => ['studioDerive', 'dryRun', appId, tableId] as const,
+    rowCount: (appId: string, tableId: string) => ['studioDerive', 'rowCount', appId, tableId] as const,
+    values: (appId: string, tableId: string, field: string) => ['studioDerive', 'values', appId, tableId, field] as const,
+    draftDryRun: (appId: string, tableId: string, body: string) => ['studioDerive', 'draftDryRun', appId, tableId, body] as const,
 };
 
-/** Stored rows of the table (no rules run), for the sample values of a field. */
-export function useDeriveSampleRows(appId: string | null, tableId: string, enabled: boolean) {
-    return useQuery<SampleRow[], Error>({
-        queryKey: keys.sample(appId || '', tableId),
-        enabled: enabled && !!appId && !!tableId,
-        staleTime: 60_000,
-        queryFn: async ({ signal }) => {
-            const res = await tryDerive(appId || '', tableId, { rules: [], sample: SAMPLE_ROWS }, signal);
-            return (res.rows || []).map((r) => r.input || {});
-        },
-    });
-}
+/** The derive status queries of a table, for whoever starts a run outside this module. */
+export const deriveStatusKey = keys.job;
+
+/** How many of a field's most frequent values the wizard lists. */
+const TOP_VALUES = 20;
 
 /**
  * The rules run on the sample rows (nothing is written). `rules` and `rows` are the values
@@ -48,21 +43,44 @@ export function useDerivePreview(appId: string | null, tableId: string, rules: D
     });
 }
 
+/** The most frequent stored values of a field, with how many rows hold each. */
+export function useFieldValueCounts(appId: string | null, tableId: string, field: string, enabled: boolean) {
+    return useQuery<ValueCount[], Error>({
+        queryKey: keys.values(appId || '', tableId, field),
+        enabled: enabled && !!appId && !!tableId && !!field,
+        staleTime: 60_000,
+        queryFn: ({ signal }) => fieldValueCounts(appId || '', tableId, field, TOP_VALUES, signal),
+    });
+}
+
 /** "Propose": rules (and the fields they need) from the model. */
 export function useDeriveProposal(appId: string | null, tableId: string) {
-    return useMutation<DeriveProposal, Error, { from: string; goal?: string; targets?: string[]; unmatched?: string[] }>({
+    return useMutation<DeriveProposal, Error, ProposeBody>({
         mutationFn: (body) => proposeDerive(appId || '', tableId, body),
     });
 }
 
-const running = (job: DeriveJob | null | undefined) => job?.status === 'running';
+/** What unsaved rules (with the draft fields they fill) would change over the stored rows; null rules = not asked. */
+export function useDraftDryRun(appId: string | null, tableId: string, draft: { rules: DeriveRule[]; fields: DraftField[] } | null) {
+    const body = JSON.stringify(draft);
+    return useQuery<DeriveDryRun, Error>({
+        queryKey: keys.draftDryRun(appId || '', tableId, body),
+        enabled: !!appId && !!tableId && !!draft && draft.rules.length > 0,
+        staleTime: Infinity,
+        retry: false,
+        queryFn: ({ signal }) => dryRunDerive(appId || '', tableId, draft || undefined, signal),
+    });
+}
+
+const running = (status: DeriveStatus | null | undefined) => status?.job?.status === 'running';
 
 /**
- * The table's backfill job: read once, then every DERIVE_POLL_MS while it runs. The poll
- * stops by itself when the job is done, failed or interrupted, and when the caller unmounts.
+ * The table's backfill job and what is not filled yet: read once, then every DERIVE_POLL_MS
+ * while a job runs. The poll stops by itself when the job is done, failed or interrupted, and
+ * when the caller unmounts.
  */
 export function useDeriveJob(appId: string | null, tableId: string, enabled: boolean) {
-    return useQuery<DeriveJob | null, Error>({
+    return useQuery<DeriveStatus, Error>({
         queryKey: keys.job(appId || '', tableId),
         enabled: enabled && !!appId && !!tableId,
         refetchInterval: (query) => (running(query.state.data) ? DERIVE_POLL_MS : false),
@@ -70,16 +88,13 @@ export function useDeriveJob(appId: string | null, tableId: string, enabled: boo
     });
 }
 
-/** How many stored rows the backfill would go over (a dry run on a small sample). */
+/** How many rows the table holds. */
 export function useDeriveRowCount(appId: string | null, tableId: string, enabled: boolean) {
     return useQuery<number | null, Error>({
-        queryKey: keys.dryRun(appId || '', tableId),
+        queryKey: keys.rowCount(appId || '', tableId),
         enabled: enabled && !!appId && !!tableId,
         staleTime: 30_000,
-        queryFn: async () => {
-            const res = await dryRunDerive(appId || '', tableId);
-            return typeof res?.total === 'number' ? res.total : null;
-        },
+        queryFn: ({ signal }) => tableRowCount(appId || '', tableId, signal),
     });
 }
 
