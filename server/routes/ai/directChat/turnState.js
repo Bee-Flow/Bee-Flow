@@ -22,6 +22,7 @@
  * read as the field's type after it (the phases run in a fixed order).
  */
 const UNSET = /** @type {never} */ (/** @type {unknown} */ (undefined));
+const turnTiming = require('../../../usecases/ai/directChat/turnTiming.mts');
 
 /** @typedef {{ id: string, text: string, startedAt: number, endedAt: number | null, signature?: string, redacted?: boolean, redactedData?: string, phase?: string }} ThinkingPart */
 
@@ -61,7 +62,8 @@ const UNSET = /** @type {never} */ (/** @type {unknown} */ (undefined));
  *   formAnswers?: unknown,
  *   a2uiUi?: boolean,
  *   a2uiAction?: unknown,
- *   incognito?: boolean }} TurnInput
+ *   incognito?: boolean,
+ *   requestStartedAt?: number }} TurnInput
  */
 
 /**
@@ -74,10 +76,13 @@ function createTurnState({
     sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
     requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito = false,
     createImage = null, browseWebEnabled, fileSelection = null, askFormUi = false, formAnswers = null, a2uiUi = false, a2uiAction = null,
+    requestStartedAt,
 }) {
+    // Where the time of this turn goes, for its one timing line in the log (usecases/ai/directChat/turnTiming.mts).
+    const timing = turnTiming.createTurnTiming(requestStartedAt);
     return {
         // ── The request and its SSE side channel ──────────────────────
-        req, res, send, clientAbort, userId,
+        req, res, send: turnTiming.timedSend(timing, send), clientAbort, userId, timing,
         message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
         sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
@@ -213,6 +218,8 @@ function createTurnState({
         chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string, promptCacheKey?: string, orgId?: string }} */ (UNSET),
         toolCallRounds: 0,
         roundsInCurrentStep: 0,
+        // The rounds of this turn that searched the web (core/webSearch/searchBrake.mts).
+        webSearchRounds: 0,
         // Per-turn webpage builder read-set, shared across every
         // webpage_file_* call so the read-before-edit guard can warn.
         webpageBuilderReadSlots: /** @type {Map<string, Set<string>>} */ (new Map()),

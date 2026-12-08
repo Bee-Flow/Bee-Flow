@@ -28,6 +28,7 @@ const { logTurnUsage } = require('../../../usecases/ai/directChat/turnUsage');
 const { bestEffort } = require('../../../utils/bestEffort');
 const roundPictures = require('../../../usecases/ai/directChat/roundPictures.mts');
 const { attachReasoningReplay } = require('../../../core/providers/reasoningReplay.mts');
+const { timedRound, timedTool } = require('../../../usecases/ai/directChat/turnTiming.mts');
 
 const MAX_STREAM_TOOL_ROUNDS = 15;
 const SHAPE_REJECTED = /invalid_request_message_order|Unexpected role|invalid.*tool_choice/i;
@@ -46,7 +47,7 @@ const errText = /** @param {{ error?: { message?: string }, message?: string } |
 function streamRound(turn, options, callback) {
     // What this round has streamed so far is measured against where it started (usecases/ai/directChat/busyRetry.mts).
     const before = { text: turn.fullContent.length, thinking: turn.thinkingContent.length };
-    return require('../../../usecases/ai/directChat/busyRetry.mts').withBusyRetry(
+    return timedRound(turn.timing, () => require('../../../usecases/ai/directChat/busyRetry.mts').withBusyRetry(
         () => turn.adapter.stream(turn.apiKey, turn.apiUrl, turn.modelId, applyTokenMapToMessages({ conversationId: turn.convId, messages: turn.messages }), options, callback),
         {
             busyInfo: require('../../../core/llm/providerLimiter').rateLimitInfo,
@@ -54,7 +55,7 @@ function streamRound(turn, options, callback) {
             gone: () => !!turn.clientGone,
             onRetry: (attempt, waitMs) => log.warn(`[DirectChat] Provider busy or connection dropped, trying this round again in ${waitMs} ms (attempt ${attempt})`),
         },
-    );
+    ));
 }
 
 /**
@@ -103,17 +104,18 @@ function closeVisibleRound(turn) {
  * @param {Turn} turn
  * @param {ToolLoop} loop
  * @param {Array<Parameters<typeof executeDirectChatToolCall>[0]>} toolCalls
- * @param {{ streamed: boolean }} opts
+ * @param {{ streamed: boolean, run?: typeof executeDirectChatToolCall, emit?: typeof emitToolResultEvents, userAuthOf?: typeof getUserAuth }} opts  the last three are test seams
  */
-async function executeToolRound(turn, loop, toolCalls, { streamed }) {
+async function executeToolRound(turn, loop, toolCalls, { streamed, run = executeDirectChatToolCall, emit = emitToolResultEvents, userAuthOf = getUserAuth }) {
     const { req } = turn;
-    const userAuth = await getUserAuth(req);
+    const userAuth = await userAuthOf(req);
     // Page pictures wait for the round's end and go with the result of the call that made them.
     const pictures = roundPictures.createPictureTray();
-    const toolPromises = toolCalls.map((toolCall) => executeDirectChatToolCall(toolCall, roundPictures.trayed(loop.mkToolCtx({ userAuth, streamed }), pictures, toolCall.id)));
-    const toolResults = await Promise.all(toolPromises);
+    const toolResults = await Promise.all(toolCalls.map((toolCall) => timedTool(turn.timing, run(toolCall, roundPictures.trayed(loop.mkToolCtx({ userAuth, streamed }), pictures, toolCall.id)))));
     // Process draft SSE events sequentially (after all tools settle) to avoid race conditions
-    emitToolResultEvents(turn, toolResults, { streamed });
+    emit(turn, toolResults, { streamed });
+    // Searching on round after round: under each search that answered, the model reads that it is time to answer.
+    require('../../../core/webSearch/searchBrake.mts').brakeSearchRound(turn, toolResults, (r) => r._toolName, (r, note) => { if (!r._toolResult?.error) r.content += note; });
     // Strip internal fields before pushing to messages
     if (streamed) turn.messages.push(...toolResults.map(({ _toolResult, _toolName, ...rest }) => rest));
     else turn.messages.push(...toolResults.map(({ _toolResult, ...rest }) => rest));
@@ -152,14 +154,14 @@ async function runPrecheckLoop(turn, loop, persistInterruptedTurn) {
             const guard = computeStepMachineGuard(turn);
             loop.setVolatileGuard(guard.systemAppend);
             log.info(`[DirectChat pipeline] pre-check round=${turn.toolCallRounds} active=${turn.activatedSessionSkillIds.length} completed=${turn.completedSessionSkillIds.length}/${turn.sessionSkills.length} toolChoice=${guard.mode} roundsInStep=${turn.roundsInCurrentStep}`);
-            result = await callAdapterWithFallback(
+            result = await timedRound(turn.timing, () => callAdapterWithFallback(
                 (tc) => turn.adapter.chat(turn.apiKey, turn.apiUrl, turn.modelId, applyTokenMapToMessages({ conversationId: turn.convId, messages: turn.messages }), {
                     ...turn.chatOptions,
                     tools: turn.directChatTools,
                     toolChoice: tc,
                 }),
                 guard.toolChoice,
-            );
+            ));
         } catch (err) {
             log.error('[DirectChat] Tool check error:', /** @type {Error} */ (err).message);
             orgHealth.problem('chat.provider_error', {
@@ -395,4 +397,4 @@ async function runToolLoop(turn, loop, persistInterruptedTurn) {
     return true;
 }
 
-module.exports = { runToolLoop };
+module.exports = { runToolLoop, executeToolRound };
