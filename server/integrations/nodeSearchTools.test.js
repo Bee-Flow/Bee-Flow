@@ -310,7 +310,7 @@ test('web: Google\'s picture of a hit, else its page\'s og:image, kept for the m
     assert.match(out, /Bee Flow copies of the pictures/);
 });
 
-test('web: no member or an incognito turn gives no pictures and no picture address; web_fast fetches none', async () => {
+test('web: no member or an incognito turn gives no pictures and no picture address; web_fast keeps its pictures for the card only', async () => {
     for (const imageOwner of [null, { userId: 'u9', incognito: true }]) {
         _internals.cache.clear();
         const { asked, imageDeps } = pictureDeps(() => PNG);
@@ -320,11 +320,16 @@ test('web: no member or an incognito turn gives no pictures and no picture addre
         assert.strictEqual(asked.length, 0);
         assert.ok(!out.includes('Image:') && !out.includes('img.google.test'));
     }
-    const { asked, imageDeps } = pictureDeps(() => PNG);
-    await executeNodeSearchTool('agent_search', { query: 'tulpen snel', mode: 'web_fast' }, {
+    const { imageDeps } = pictureDeps(() => PNG);
+    const updates = [];
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen snel', mode: 'web_fast' }, {
         search: serp([hit(1, { image: 'https://img.google.test/1.png' })]), now, imageOwner: { userId: 'u9' }, imageDeps,
+        onResults: (_card, later) => { if (later) updates.push(later); },
     });
-    assert.strictEqual(asked.length, 0);
+    assert.ok(!out.includes('Image:') && !out.includes('img.google.test'), 'the model reads no picture in a quick lookup');
+    assert.strictEqual(updates.length, 1);
+    const updated = await updates[0];
+    assert.match(updated.sources[0].image.url, /^\/api\/storage\/file\/users\/u9\/images\/web-/, 'the card gets the picture');
 });
 
 test('the answer cache is per member when pictures are kept', async () => {

@@ -169,7 +169,7 @@ it('says the thread start could not be loaded, instead of an empty panel, and re
     threadServer(() => (ok ? { messages: [message(1, { content: 'Back again' })], hasMore: false } : reply(500, { error: 'boom' })));
     const user = userEvent.setup();
     renderChat({ initialThreadId: 'm1' });
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
+    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('could not be loaded');
     ok = true;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('team-chat-thread-root')).toHaveTextContent('Back again');

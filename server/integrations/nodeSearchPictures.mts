@@ -7,7 +7,8 @@
  *   picturesAfterText(results, pictures, timer, keptFirst)   what came after the text, for the card only
  *   stageTimer()                                the time per stage of the search, logged as one line
  *
- * Only where pages are read ("web"): web_fast stays a one-second lookup. The first pictures have their own short
+ * The text's own pictures only where pages are read ("web"): web_fast stays a one-second lookup for the model. The
+ * card's late pictures run in both modes, after the text. The first pictures have their own short
  * budget (core/webSearch/webImages.mts) and the text never waits for them longer than a grace; the rest
  * (core/webSearch/latePictures.mts) never reach the text the model reads.
  */
@@ -25,12 +26,14 @@ export function startPictures(
     deps: { imageOwner?: ImageOwner | null; imageDeps?: LateDeps },
 ): SearchPictures {
     const reading = settings.fetchTopN > 0;
-    const keepsLate = reading && canKeepImages(deps.imageOwner);
+    // Late pictures reach the card only, after the text: also when no page is read (a quick or news lookup).
+    const keepsLate = canKeepImages(deps.imageOwner);
     const imageDeadline = Date.now() + webSearchImageBudgetMs();
     const images = createImageCollector({ owner: deps.imageOwner, max: reading ? imagesPerSearch() : 0, deadline: imageDeadline, deps: deps.imageDeps });
     const late = createLatePictures({ owner: deps.imageOwner, deps: deps.imageDeps, enabled: keepsLate });
     if (serp.knowledge?.image) images.add('knowledge', [serp.knowledge.image]);
-    for (const h of hits) if (h.image) images.add(h.url, [h.image]);
+    // Google's thumbnail: in the text's first pictures when pages are read, else for the card only.
+    for (const h of hits) if (h.image) (reading ? images : late).add(h.url, [h.image]);
     // A hit whose page is not read and that has no picture of Google's: its page head, read alongside the pages.
     for (const h of hits.slice(pagesAsked(settings.fetchTopN))) if (!h.image) late.readHead(h.url, h.url);
     return { images, late, imageDeadline, keepsLate };
