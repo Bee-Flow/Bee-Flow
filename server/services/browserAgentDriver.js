@@ -126,7 +126,10 @@ async function _executeTool(page, name, input, opts = {}) {
 }
 
 // ── Live-frame emitter — screenshots a SETTLED page, throttled ───────────────
-/** @param {Page} page @param {((b64: string) => void) | null} onFrame */
+/**
+ * Each frame goes out with the address of the page it shows, so the live preview's address bar follows the browser.
+ * @param {Page} page @param {((b64: string, url: string) => void) | null} onFrame
+ */
 function _makeFrameEmitter(page, onFrame) {
     let lastSent = 0;
     return async function emitFrame() {
@@ -136,7 +139,7 @@ function _makeFrameEmitter(page, onFrame) {
         lastSent = now;
         try {
             const buf = await page.screenshot({ type: 'jpeg', quality: 55, fullPage: false, timeout: 5000 });
-            onFrame(buf.toString('base64'));
+            onFrame(buf.toString('base64'), page.url());
         } catch (err) { bestEffort('services/browserAgentDriver:_makeFrameEmitter', err); /* page may have navigated — drop the frame */ }
     };
 }
@@ -359,7 +362,7 @@ function _outcome(run, end) {
 
 /**
  * @typedef {{ task: string, startUrl?: string|null, userId?: string|null, orgId?: string|null,
- *   onFrame?: ((b64: string) => void) | null, onAction?: ((a: { tool: string, summary: string, step: number }) => void) | null,
+ *   onFrame?: ((b64: string, url: string) => void) | null, onAction?: ((a: { tool: string, summary: string, step: number }) => void) | null,
  *   isCancelled?: (() => boolean) | null, allowedHosts?: string[]|null, maxSteps?: number|null }} RunBrowseArgs
  */
 

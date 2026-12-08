@@ -167,7 +167,7 @@ test('send callback: onFrame/onAction are forwarded as browser_frame/browser_act
     runImpl = async (args) => {
         // Simulate the driver emitting a frame and an action mid-run.
         args.onAction({ tool: 'pw_navigate', summary: 'pw_navigate · https://x', step: 1 });
-        args.onFrame('ZmFrZS1qcGVn');
+        args.onFrame('ZmFrZS1qcGVn', 'https://frames.example.com/next');
         return { status: 'ok', answer: 'Content gathered after the simulated frame/action.', visitedUrls: [], steps: 1 };
     };
     const { send, calls } = makeSendRecorder();
@@ -177,6 +177,7 @@ test('send callback: onFrame/onAction are forwarded as browser_frame/browser_act
     const action = calls.find(c => c.type === 'browser_action');
     const start = calls.find(c => c.type === 'browser_session_start');
     assert.ok(frame && frame.data.b64 === 'ZmFrZS1qcGVn', 'frame forwarded with b64');
+    assert.strictEqual(frame.data.url, 'https://frames.example.com/next', 'frame carries the current page address');
     assert.ok(action && action.data.tool === 'pw_navigate', 'action forwarded with tool');
     assert.strictEqual(frame.data.sessionId, start.data.sessionId, 'frame carries the session id');
     assert.strictEqual(action.data.sessionId, start.data.sessionId, 'action carries the session id');

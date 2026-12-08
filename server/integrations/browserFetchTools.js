@@ -49,7 +49,7 @@ Use browse_web whenever:
 
 Cookie banners are handled automatically. Use agent_search (not this) only to DISCOVER pages when you have no URL. Once agent_search gives you a promising URL, you may open it with browse_web.
 
-This drives a shared, capacity-limited browser and takes several seconds (it navigates and reads step by step) — call it once with a clear task, not repeatedly.`,
+This drives a shared, capacity-limited browser and takes 30 to 120 seconds (it navigates and reads step by step) — call it once with a clear task, not repeatedly. It is for pages that need clicking, signing in or filling in, or when the user asks you to open a browser; never use it to read an article or to look something up: agent_search and read_url do that.`,
             parameters: {
                 type: 'object',
                 properties: {
@@ -186,7 +186,7 @@ async function executeBrowseWebTool(toolName, args, context = {}) {
             startUrl: url,
             userId,
             orgId,
-            onFrame: send ? (/** @type {string} */ b64) => send('browser_frame', { sessionId, b64 }) : null,
+            onFrame: send ? (/** @type {string} */ b64, /** @type {string} */ pageUrl) => send('browser_frame', { sessionId, b64, url: pageUrl }) : null,
             onAction: send ? (/** @type {Record<string, unknown>} */ a) => send('browser_action', { sessionId, ...a }) : null,
             isCancelled,
             allowedHosts,
