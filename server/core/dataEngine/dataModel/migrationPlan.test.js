@@ -185,3 +185,22 @@ test('adding a declared index is that one CREATE INDEX: no table rebuild, no col
         assert.deepStrictEqual(migrationPlan(withIndex, before, { dialect }), [plan[0].replace(/^CREATE INDEX IF NOT EXISTS (".*?") ON.*$/, 'DROP INDEX IF EXISTS $1')]);
     }
 });
+
+test('a leaving table whose key another table takes is dropped before that table is made or renamed, in both dialects', () => {
+    const old = t('tbl_old', 'messages', [f('fld_o', 'subject')]);
+    const fresh = t('tbl_new', 'messages', [f('fld_n', 'subject')]);
+    const other = t('tbl_other', 'mail', [f('fld_m', 'subject')]);
+    for (const dialect of ['sqlite', 'pg']) {
+        const replaced = migrationPlan(model([old]), model([fresh]), { dialect });
+        assert.strictEqual(replaced[0], 'DROP TABLE IF EXISTS "messages"', replaced.join(' | '));
+        assert.match(replaced[1], /^CREATE TABLE IF NOT EXISTS "messages"/);
+        assert.strictEqual(replaced.filter((s) => s.startsWith('DROP TABLE')).length, 1, 'and not dropped again at the end');
+        assert.deepStrictEqual(migrationPlan(model([old, other]), model([{ ...other, key: 'messages' }]), { dialect }),
+            ['DROP TABLE IF EXISTS "messages"', 'ALTER TABLE "mail" RENAME TO "messages"']);
+        // A table that simply leaves still goes last, and a linked table of that key claims nothing.
+        const plain = migrationPlan(model([old, other]), model([{ ...other, fields: [f('fld_m', 'subject'), f('fld_z', 'extra')] }]), { dialect });
+        assert.strictEqual(plain[plain.length - 1], 'DROP TABLE IF EXISTS "messages"', plain.join(' | '));
+        assert.deepStrictEqual(migrationPlan(model([old]), model([linked('tbl_link2', 'messages', [f('fld_l', 'subject')])]), { dialect }),
+            ['DROP TABLE IF EXISTS "messages"']);
+    }
+});

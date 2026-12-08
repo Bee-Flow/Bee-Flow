@@ -546,6 +546,90 @@ test('migrationPlan: property — random plans applied to real SQLite yield the 
     }
 });
 
+/**
+ * Old model laid down in a real SQLite database, the plan to the new model run tolerantly.
+ * @param {{ tables: any[] }} oldModel
+ * @param {{ tables: any[] }} newModel
+ * @param {(db: any) => void} [seed]  rows to put in before the plan runs
+ */
+function migrated(oldModel, newModel, seed = () => {}) {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    const keyById = new Map(oldModel.tables.map(x => [x.id, x.key]));
+    for (const tbl of oldModel.tables) db.exec(dm.ddlForTable(tbl, { tableKeyById: keyById }));
+    seed(db);
+    dm.applyPlanTolerantly(db, dm.migrationPlan(oldModel, newModel), { log: { warn: () => {} } });
+    return db;
+}
+const columnsOf = (db, key) => db.prepare(`PRAGMA table_info("${key}")`).all().map(c => c.name);
+
+test('migrationPlan: a table deleted and made again under the same key is the new table, empty', (t) => {
+    if (!Database) return t.skip('better-sqlite3 native binding unavailable');
+    const before = model([table({ id: 'tbl_old001', key: 'messages', fields: [field({ id: 'fld_old001', key: 'subject' })] })]);
+    const after = model([table({ id: 'tbl_new001', key: 'messages', fields: [field({ id: 'fld_new001', key: 'sender', unique: true })] })]);
+    const db = migrated(before, after, (d) => d.exec(`INSERT INTO "messages" (id, subject) VALUES ('r1', 'kept?')`));
+    const cols = columnsOf(db, 'messages');
+    assert.ok(cols.length > 0, 'the table the new model names exists');
+    assert.ok(cols.includes('sender') && !cols.includes('subject'), 'with the columns of the new table');
+    assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM "messages"').get().n, 0, 'and none of the old rows');
+    assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name = ?").get(dm._uniqueIndexName('tbl_new001', 'fld_new001')), 'and its unique index');
+    assert.deepStrictEqual(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r => r.name), ['messages'], 'nothing of the old table is left');
+    db.close();
+});
+
+test('migrationPlan: a table made again with the very same columns is still there afterwards', (t) => {
+    if (!Database) return t.skip('better-sqlite3 native binding unavailable');
+    const columns = (n) => [field({ id: `fld_${n}a`, key: 'subject' }), field({ id: `fld_${n}b`, key: 'sender' })];
+    const before = model([table({ id: 'tbl_old003', key: 'messages', fields: columns('old3') })]);
+    const after = model([table({ id: 'tbl_new003', key: 'messages', fields: columns('new3') })]);
+    const db = migrated(before, after, (d) => d.exec(`INSERT INTO "messages" (id, subject) VALUES ('r1', 'old')`));
+    assert.deepStrictEqual(columnsOf(db, 'messages').filter(c => c === 'subject' || c === 'sender').sort(), ['sender', 'subject']);
+    assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM "messages"').get().n, 0);
+    db.close();
+});
+
+test('migrationPlan: tables that leave together go child-first, whatever their order in the model', (t) => {
+    if (!Database) return t.skip('better-sqlite3 native binding unavailable');
+    const parent = table({ id: 'tbl_par001', key: 'tickets', fields: [field({ id: 'fld_par001', key: 'title' })] });
+    const child = table({ id: 'tbl_chi001', key: 'messages', fields: [field({ id: 'fld_chi001', key: 'ticket', type: 'relation', relation: { table: 'tbl_par001' } })] });
+    const rows = (d) => d.exec(`INSERT INTO "tickets" (id, title) VALUES ('t1', 'x'); INSERT INTO "messages" (id, ticket) VALUES ('m1', 't1')`);
+    for (const order of [[parent, child], [child, parent]]) {
+        const db = migrated(model(order), model([]), rows);
+        assert.strictEqual(columnsOf(db, 'tickets').length + columnsOf(db, 'messages').length, 0);
+        db.close();
+    }
+    // Both made again under their own keys: the old pair goes first, child before parent.
+    const parent2 = { ...parent, id: 'tbl_par002', fields: [field({ id: 'fld_par002', key: 'title' })] };
+    const child2 = { ...child, id: 'tbl_chi002', fields: [field({ id: 'fld_chi002', key: 'ticket', type: 'relation', relation: { table: 'tbl_par002' } })] };
+    const db = migrated(model([parent, child]), model([parent2, child2]), rows);
+    assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM "tickets"').get().n, 0);
+    assert.ok(columnsOf(db, 'messages').includes('ticket'));
+    db.exec(`INSERT INTO "tickets" (id, title) VALUES ('t2', 'y'); INSERT INTO "messages" (id, ticket) VALUES ('m2', 't2')`);
+    db.close();
+});
+
+test('migrationPlan: a renamed table takes the key of a table deleted in the same save', (t) => {
+    if (!Database) return t.skip('better-sqlite3 native binding unavailable');
+    const gone = table({ id: 'tbl_gone01', key: 'messages', fields: [field({ id: 'fld_gone01', key: 'subject' })] });
+    const kept = table({ id: 'tbl_kept01', key: 'mail', fields: [field({ id: 'fld_kept01', key: 'sender' })] });
+    const db = migrated(model([gone, kept]), model([{ ...kept, key: 'messages' }]),
+        (d) => d.exec(`INSERT INTO "mail" (id, sender) VALUES ('r1', 'a')`));
+    assert.ok(columnsOf(db, 'messages').includes('sender'), 'the renamed table has the key');
+    assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM "messages"').get().n, 1, 'with its own rows');
+    assert.strictEqual(columnsOf(db, 'mail').length, 0, 'under its old key nothing is left');
+    db.close();
+});
+
+test('migrationPlan: replacing a table whose physical table is missing still creates the new one', (t) => {
+    if (!Database) return t.skip('better-sqlite3 native binding unavailable');
+    const before = model([table({ id: 'tbl_old002', key: 'messages', fields: [field({ id: 'fld_old002', key: 'subject' })] })]);
+    const after = model([table({ id: 'tbl_new002', key: 'messages', fields: [field({ id: 'fld_new002', key: 'sender' })] })]);
+    const db = new Database(':memory:');
+    dm.applyPlanTolerantly(db, dm.migrationPlan(before, after), { log: { warn: () => {} } });
+    assert.ok(columnsOf(db, 'messages').includes('sender'));
+    db.close();
+});
+
 // ── Connectors (model.connectors[]) ─────────────────────────────────
 function connModel(connectors) {
     return { modelVersion: 1, tables: [], roles: [], roleMapping: { default: 'app', byGroup: {} }, connectors };
