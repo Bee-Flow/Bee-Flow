@@ -235,3 +235,14 @@ describe('streaming keeps the rendered blocks mounted', () => {
         }
     });
 });
+
+describe('links outside a chat answer', () => {
+    it('stay ordinary links that open in a new tab, also when written as a citation in parentheses', () => {
+        const { container } = render(<MarkdownRenderer content={'The law starts in July ([Rijksoverheid](https://www.rijksoverheid.nl/wet)).'} />);
+        const link = screen.getByRole('link', { name: 'Rijksoverheid' });
+        expect(link).toHaveAttribute('href', 'https://www.rijksoverheid.nl/wet');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(container.querySelector('[data-source-chip]')).toBeNull();
+    });
+});

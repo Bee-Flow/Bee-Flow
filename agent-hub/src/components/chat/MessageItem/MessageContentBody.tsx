@@ -8,6 +8,10 @@ import StreamingTail from './StreamingTail';
 import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
+import { useMemo } from 'react';
+import { AnswerSourcesContext, NO_ANSWER_SOURCES } from '../webResults/answerSources';
+import { webSourcesOfMessage } from '../webResults/messageSources';
+import { mergeSearches } from '../webResults/webResultsModel';
 
 /**
  * The non-tool message body: error card, rendered markdown, or the streaming
@@ -26,6 +30,8 @@ interface MessageContentBodyProps {
     /** "Try with another model" on the error card, over these tiers. */
     onRetryTier?: ((tierKey: string) => void) | null;
     modelTiers?: Record<string, { modelId?: string }>;
+    /** An answer whose web sources may be shown: its links to them are drawn as source chips (../webResults/SourceChip.tsx). */
+    webSources?: boolean;
 }
 
 /** A "Restore this version" row says it in the reader's language, not in the line the model reads back. */
@@ -45,8 +51,10 @@ function openedLine(msg: ChatMessage, t: ReturnType<typeof useTranslation>['t'])
         : t('chat_file_viewer.opened_from_documents_read', '{name} (version {version}) from Documents is in this chat. You may only read it there: a change is kept as a copy in this chat.', vars);
 }
 
-const MessageContentBody = ({ msg, fileNames, reasoningVisible, sessionSkills, onRetry = null, onReport = null, onRetryTier = null, modelTiers }: MessageContentBodyProps) => {
+const MessageContentBody = ({ msg, fileNames, reasoningVisible, sessionSkills, onRetry = null, onReport = null, onRetryTier = null, modelTiers, webSources = false }: MessageContentBodyProps) => {
     const { t } = useTranslation();
+    // The answer's web sources are known from the first search card on, so a citation is a chip while it is written.
+    const sources = useMemo(() => (webSources ? mergeSearches(webSourcesOfMessage(msg).cards) : NO_ANSWER_SOURCES), [webSources, msg]);
     // NOT String(msg.content): on block content that yields the
     // literal "[object Object],[object Object]" users reported
     // in BFSF-307. Always read content through the walker.
@@ -91,7 +99,9 @@ const MessageContentBody = ({ msg, fileNames, reasoningVisible, sessionSkills, o
     }
     return errorCard || (msg.content ? (
         <>
-            <MarkdownRenderer content={Number(msg.images?.length) > 0 ? errText.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim() : errText} isLoading={msg.isStreaming} allowRemoteImages={msg.role === 'user'} />
+            <AnswerSourcesContext.Provider value={sources}>
+                <MarkdownRenderer content={Number(msg.images?.length) > 0 ? errText.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim() : errText} isLoading={msg.isStreaming} allowRemoteImages={msg.role === 'user'} />
+            </AnswerSourcesContext.Provider>
             {/* Text has streamed and may stand still during a later step: the bottom of the message says what goes on. */}
             {msg.isStreaming && msg.role !== 'user' && <StreamingTail msg={msg} text={errText} sessionSkills={sessionSkills} />}
         </>

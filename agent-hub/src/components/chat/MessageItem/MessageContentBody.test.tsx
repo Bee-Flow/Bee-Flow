@@ -100,3 +100,25 @@ describe('MessageContentBody — a file from Documents in the chat', () => {
         expect(screen.getByText('Brief.docx (version 2) from Documents is in this chat. You may only read it there: a change is kept as a copy in this chat.')).toBeInTheDocument();
     });
 });
+
+describe('MessageContentBody — citations of the answer\'s web sources', () => {
+    const cited = (isStreaming: boolean) => ({
+        id: 'a-2', role: 'assistant', isStreaming, content: 'The law starts in July ([Rijksoverheid](https://www.rijksoverheid.nl/wet)).',
+        webSearches: [{ query: 'law', mode: 'web', searchedAt: '2026-12-07T10:00:00.000Z', sources: [{ url: 'https://www.rijksoverheid.nl/wet', title: 'New law', host: 'www.rijksoverheid.nl', site: 'Rijksoverheid' }] }],
+    });
+
+    it('draws a citation as a source chip, also while the answer is still written', () => {
+        const { container, unmount } = render(<MessageContentBody msg={cited(false)} reasoningVisible={false} sessionSkills={[]} webSources />);
+        expect(container.querySelectorAll('[data-source-chip]')).toHaveLength(1);
+        expect(screen.getByRole('link', { name: 'New law (Rijksoverheid)' })).toBeInTheDocument();
+        unmount();
+        const streaming = render(<MessageContentBody msg={cited(true)} reasoningVisible={false} sessionSkills={[]} webSources />);
+        expect(streaming.container.querySelectorAll('[data-source-chip]')).toHaveLength(1);
+    });
+
+    it('keeps the plain link where the answer\'s sources may not be shown', () => {
+        const { container } = render(<MessageContentBody msg={cited(false)} reasoningVisible={false} sessionSkills={[]} />);
+        expect(container.querySelector('[data-source-chip]')).toBeNull();
+        expect(screen.getByRole('link', { name: 'Rijksoverheid' })).toHaveAttribute('target', '_blank');
+    });
+});
