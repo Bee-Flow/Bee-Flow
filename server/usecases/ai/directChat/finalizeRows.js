@@ -353,15 +353,15 @@ function buildAssistantRow(t) {
 }
 
 /**
- * Conversation meta: response chaining, summary watermark, skills, tool groups.
+ * Conversation meta: response chaining (cleared when the turn ended on a card, ./cardTurnEnd.mts), summary watermark, skills, tool groups.
  * @param {Turn} t
  * @returns {Record<string, unknown>}
  */
 function buildUpdateMeta(t) {
     /** @type {Record<string, unknown>} */
     const updateMeta = {};
-    if (t.lastResponseId) {
-        updateMeta.lastResponseId = t.lastResponseId;
+    if (t.lastResponseId || t.endedOnCard) {
+        updateMeta.lastResponseId = t.lastResponseId || null;
         updateMeta.lastResponseModel = t.modelId;
     }
     // Persist summary + watermark together. The explicit null/0 write matters

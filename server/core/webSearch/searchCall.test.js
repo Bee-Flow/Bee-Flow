@@ -10,7 +10,7 @@
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { searchQueries, searchQueryText, defaultResults, defaultPages, defaultPageChars, CITATION_NOTE } = require('./searchCall.mts');
-const { brakeSearchRound, ANSWER_NOW_NOTE } = require('./searchBrake.mts');
+const { brakeSearchRound, lookupAnswered, ANSWER_NOW_NOTE } = require('./searchBrake.mts');
 
 const ENV = ['WEB_SEARCH_MAX_QUERIES', 'WEB_SEARCH_DEFAULT_RESULTS', 'WEB_SEARCH_DEFAULT_PAGES', 'WEB_SEARCH_DEFAULT_PAGE_CHARS', 'WEB_SEARCH_ROUNDS_BEFORE_NUDGE'];
 afterEach(() => { for (const name of ENV) delete process.env[name]; });
@@ -73,17 +73,30 @@ test('a round whose searches were all refused or failed does not count, and gets
     assert.ok(mixed[1].text.endsWith(ANSWER_NOW_NOTE));
 });
 
-test('from the third search round of a turn every search result of the round carries the note', () => {
+test('from the third round of a turn that looks something up on the web, every search and page result of the round carries the note', () => {
     const turn = {};
     assert.equal(round(turn, ['agent_search', 'agent_search']).length, 0, 'two searches in one round are one round');
-    assert.equal(round(turn, ['read_url']).length, 0, 'a round without a search does not count');
-    assert.equal(round(turn, ['agent_search']).length, 0);
+    assert.equal(round(turn, ['show_ui', 'browse_web']).length, 0, 'a round without a search or a page read does not count');
+    assert.equal(turn.webSearchRounds, 1);
+    assert.equal(round(turn, ['read_url', 'read_url']).length, 0, 'a round that read pages counts, once');
     assert.equal(turn.webSearchRounds, 2);
-    const third = round(turn, ['agent_search', 'show_ui', 'agent_search']);
-    assert.deepEqual(third.map((r) => r.name), ['agent_search', 'agent_search']);
+    const third = round(turn, ['agent_search', 'show_ui', 'read_url']);
+    assert.deepEqual(third.map((r) => r.name), ['agent_search', 'read_url']);
     assert.equal(third[0].text, `result\n\n${ANSWER_NOW_NOTE}`);
-    assert.match(ANSWER_NOW_NOTE, /Answer now from what you have; search again only if something essential/);
+    assert.deepEqual(round(turn, ['read_url']).map((r) => r.name), ['read_url'], 'a round that only reads gets the note too');
+    assert.match(ANSWER_NOW_NOTE, /^> You have now looked things up on the web in several rounds of this turn\. Answer now from what you have; search or read again only if something essential/);
     assert.equal(round({}, ['agent_search']).length, 0, 'the count is the turn\'s own');
+});
+
+test('a search or a page read answered unless its result is an error, as an object or as the JSON text read_url writes', () => {
+    assert.deepEqual(['# Results', '{"url":"https://example.org","text":"…"}', { results: [] }].map(lookupAnswered), [true, true, true]);
+    assert.deepEqual([{ error: 'Search failed: down' }, '{"error":"The page did not respond within 12 seconds."}', ' {"error":"x"}', null, undefined].map(lookupAnswered), [false, false, false, false, false]);
+    // A page that timed out gives the model nothing to answer from: the round does not count.
+    const turn = { webSearchRounds: 2 };
+    const results = [{ name: 'read_url', text: '{"error":"The page did not respond within 12 seconds."}' }];
+    brakeSearchRound(turn, results, (r) => r.name, (r, note) => { r.text += note; }, (r) => lookupAnswered(r.text));
+    assert.equal(turn.webSearchRounds, 2);
+    assert.doesNotMatch(results[0].text, /Answer now/);
 });
 
 test('WEB_SEARCH_ROUNDS_BEFORE_NUDGE moves the brake; 0 switches it off', () => {

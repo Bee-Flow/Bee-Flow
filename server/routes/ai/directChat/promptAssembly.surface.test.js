@@ -18,7 +18,7 @@ let customPrompt = /** @type {string | null} */ (null);
 const getConfig = async (/** @type {string} */ key) => (key === 'direct_chat_system_prompt' ? customPrompt : null);
 
 const { basePromptFor } = require('./promptAssembly');
-const { SURFACE_GUIDANCE, ASK_ONLY_GUIDANCE } = require('../../../core/conversation/surfaceGuidance.mts');
+const { SURFACE_GUIDANCE, ASK_ONLY_GUIDANCE, surfaceGuidanceFor } = require('../../../core/conversation/surfaceGuidance.mts');
 const { addA2uiTool } = require('../../../core/conversation/a2uiTool.mts');
 const { addAskFormTool } = require('../../../core/conversation/askForm.mts');
 
@@ -32,11 +32,14 @@ function toolsOf({ ask = false, a2ui = false }) {
 }
 
 const base = (/** @type {Array<{ function?: { name?: unknown } }>} */ tools) => basePromptFor({ requestSystemPrompt: null, notebooksEnabled: false, tools, getConfig });
+/** The card rules of direct chat: a card ends the turn there (usecases/ai/directChat/cardTurnEnd.mts). */
+const CARD_RULES = surfaceGuidanceFor(toolsOf({ ask: true, a2ui: true }), { cardEndsTurn: true });
 
 test('with the surface tools the default prompt ends with style, then language, then the card rules', async () => {
     customPrompt = null;
     const prompt = await base(toolsOf({ ask: true, a2ui: true }));
-    assert.ok(prompt.endsWith(SURFACE_GUIDANCE), 'the block closes the stable head');
+    assert.ok(prompt.endsWith(CARD_RULES), 'the block closes the stable head');
+    assert.match(prompt, /A card ends your turn: /);
     const at = ['## Writing style', '## Reply language', '## Cards, charts and forms'].map((h) => prompt.indexOf(h));
     assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], `in order: ${at.join(', ')}`);
     assert.equal(prompt.split('## Cards, charts and forms').length, 2, 'once');
@@ -46,7 +49,7 @@ test('an organisation\'s own prompt keeps the card rules', async () => {
     customPrompt = 'You are the assistant of Example BV. Answer briefly.';
     const prompt = await base(toolsOf({ ask: true, a2ui: true }));
     assert.ok(prompt.startsWith(customPrompt));
-    assert.ok(prompt.endsWith(SURFACE_GUIDANCE));
+    assert.ok(prompt.endsWith(CARD_RULES));
     assert.ok(prompt.indexOf('## Reply language') < prompt.indexOf('## Cards, charts and forms'));
 });
 
@@ -71,4 +74,16 @@ test('the web page builder rules still follow the tools', async () => {
     const withBuilder = await base([...toolsOf({}), { function: { name: 'create_webpage' } }]);
     const without = await base(toolsOf({}));
     assert.notEqual(withBuilder, without);
+});
+
+test('with CHAT_END_TURN_AFTER_CARD=0 a model round follows a card again, and the prompt does not say the card ends the turn', async () => {
+    customPrompt = null;
+    process.env.CHAT_END_TURN_AFTER_CARD = '0';
+    try {
+        const prompt = await base(toolsOf({ ask: true, a2ui: true }));
+        assert.ok(prompt.endsWith(SURFACE_GUIDANCE));
+        assert.doesNotMatch(prompt, /ends your turn/);
+    } finally {
+        delete process.env.CHAT_END_TURN_AFTER_CARD;
+    }
 });

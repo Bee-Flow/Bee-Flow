@@ -124,3 +124,17 @@ test('the same tools give the same bytes, whatever their order', () => {
     assert.equal(surfaceGuidanceFor(ALL), surfaceGuidanceFor([...ALL].reverse()));
     assert.equal(surfaceGuidanceFor(ALL), surfaceGuidanceFor(ALL));
 });
+
+test('where a card ends the turn, the block says so after the card rule; without the option it is the same block as before', () => {
+    const ends = surfaceGuidanceFor(ALL, { cardEndsTurn: true });
+    const rule = 'A card ends your turn: finish every other step first (searches, pages, files), write the whole text of the answer, then call the card tool or tools in the same message. They are shown under the text and nothing can follow them.';
+    assert.equal(surfaceGuidanceFor(ALL), SURFACE_GUIDANCE);
+    assert.equal(surfaceGuidanceFor(ALL, { cardEndsTurn: false }), SURFACE_GUIDANCE);
+    assert.doesNotMatch(SURFACE_GUIDANCE, /ends your turn/);
+    assert.equal(ends.split(rule).length, 2, 'once');
+    assert.equal(ends.replace(`${rule}\n`, ''), SURFACE_GUIDANCE, 'one line more, nothing else changed');
+    assert.ok(ends.indexOf('Around a card') < ends.indexOf(rule) && ends.indexOf(rule) < ends.indexOf('Text is for prose'));
+    assert.ok(ends.length <= 3200, `the block is ${ends.length} characters`);
+    // A client that draws forms but no cards has no card to end on.
+    assert.equal(surfaceGuidanceFor([toolNamed(ASK_FORM_TOOL_NAME)], { cardEndsTurn: true }), ASK_ONLY_GUIDANCE);
+});

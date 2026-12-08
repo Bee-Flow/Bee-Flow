@@ -141,6 +141,24 @@ test('a vendor named with its well-known product or legal form is on the list as
     assert.strictEqual(buildAllowMatcher({ piiAllowPublicOrgs: false }).isAllowed('Google Gemini', 'Organization'), false);
 });
 
+test('the well-known products and plans of a listed vendor are on the list as whole names', () => {
+    const m = buildAllowMatcher({});
+    const names = [
+        'ChatGPT Team', 'ChatGPT Business', 'ChatGPT Enterprise', 'ChatGPT Plus', 'ChatGPT Pro', 'ChatGPT Edu',
+        'Microsoft 365', 'Microsoft 365 Copilot', 'Copilot', 'Copilot Pro', 'Microsoft 365 Business Premium', 'Microsoft PowerPoint',
+        'Google Workspace', 'Gemini', 'Gemini Advanced', 'Google Meet', 'Google Workspace Business Standard',
+        'Claude Pro', 'Claude Enterprise', 'Mistral AI', 'GitHub Copilot Business', 'Adobe Acrobat', 'Apple Intelligence', 'Amazon Bedrock',
+    ];
+    for (const name of names) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), true, name);
+        assert.strictEqual(m.isAllowed(name, 'Person'), false, `${name} as a person`);
+    }
+    // A product name with more words is another name.
+    for (const name of ['ChatGPT Team Utrecht', 'Copilot Advies BV', 'Gemini Consultancy', 'Microsoft 365 Partners Utrecht', 'Claude Pro Services']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), false, name);
+    }
+});
+
 test('a listed name inside an address or a longer personal string stays hidden', () => {
     const m = buildAllowMatcher({});
     assert.strictEqual(m.isAllowed('jan@google.com', 'Email'), false);

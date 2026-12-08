@@ -20,6 +20,7 @@
 'use strict';
 
 const { fetchPageText, PAGE_FETCH_TIMEOUT_MS } = require('../core/webSearch/pageFetch');
+const { failedPages } = require('../core/webSearch/failedPages.mts');
 const { findPassages } = require('../utils/textPassages');
 
 const MAX_TEXT_CHARS = 60000;
@@ -34,7 +35,7 @@ const READ_URL_TOOLS = [
 
 For a long page (a regulation, a standard, a manual) pass \`find\` with the article, paragraph number or phrase you need (for example "38A"): you then get the passages around every hit instead of only the start of the page.
 
-It also reads a PDF by URL (its text). The answer carries the page's title and, when the page states it, its publication date.
+It also reads a PDF by URL (its text). The answer carries the page's title and, when the page states it, its publication date. Several pages: call read_url for each of them in the same message; they are read at the same time.
 
 Limits: no JavaScript rendering, no logins or clicks. For interactive or JS-only pages use browse_web. To DISCOVER pages when you have no URL, use agent_search.`,
             parameters: {
@@ -80,21 +81,24 @@ function targetOf(args) {
 }
 
 /**
- * The refusal the model reads for a page that could not be read.
+ * What the model reads about a page that could not be read.
  * @param {import('../core/webSearch/pageFetch').PageFailure} failure
  */
-function failureMessage(failure) {
+function failureText(failure) {
     switch (failure.reason) {
-        case 'private': return err('Refused: this address is private or internal and cannot be read.');
-        case 'timeout': return err(`The page did not respond within ${PAGE_FETCH_TIMEOUT_MS / 1000} seconds.`);
-        case 'http': return err(`The page answered HTTP ${failure.status}. If it needs a login or JavaScript, try browse_web.`);
-        case 'type': return err(`Content type "${failure.contentType || 'unknown'}" cannot be read as text by read_url (only web pages, plain text and PDFs can).`);
-        case 'too_large': return err(`The PDF is too large to read (${failure.detail}).`);
-        case 'not_pdf': return err('The address announced a PDF but did not return one.');
-        case 'read': return err(`Reading the page failed: ${failure.detail || 'stream error'}.`);
-        default: return err(`Could not fetch the page: ${failure.detail || 'network error'}.`);
+        case 'private': return 'Refused: this address is private or internal and cannot be read.';
+        case 'timeout': return `The page did not respond within ${PAGE_FETCH_TIMEOUT_MS / 1000} seconds.`;
+        case 'http': return `The page answered HTTP ${failure.status}. If it needs a login or JavaScript, try browse_web.`;
+        case 'type': return `Content type "${failure.contentType || 'unknown'}" cannot be read as text by read_url (only web pages, plain text and PDFs can).`;
+        case 'too_large': return `The PDF is too large to read (${failure.detail}).`;
+        case 'not_pdf': return 'The address announced a PDF but did not return one.';
+        case 'read': return `Reading the page failed: ${failure.detail || 'stream error'}.`;
+        default: return `Could not fetch the page: ${failure.detail || 'network error'}.`;
     }
 }
+
+/** Added to the failure of a page that is not fetched again (core/webSearch/failedPages.mts). */
+const NOT_TRIED_AGAIN = ' This page did not answer a moment ago and was not tried again: use another source.';
 
 /**
  * @typedef {{ url: string, title: string, totalChars: number, kind?: string, published?: string, find?: string, totalMatches?: number,
@@ -141,7 +145,9 @@ function withHead(out, text, capped) {
 /**
  * @param {string} toolName
  * @param {{url?: string, find?: string}} args
- * @param {{fetchImpl?: import('../core/webSearch/pageFetch').PageFetch, readPdfText?: (bytes: Buffer, url: string) => Promise<string>}} [opts] test seams: fetchImpl defaults to the SSRF-guarded safeFetch, readPdfText to pdfjs
+ * @param {{fetchImpl?: import('../core/webSearch/pageFetch').PageFetch, readPdfText?: (bytes: Buffer, url: string) => Promise<string>,
+ *   failedPages?: import('../core/webSearch/failedPages.mts').FailedPages}} [opts] test seams: fetchImpl defaults to the SSRF-guarded
+ *   safeFetch, readPdfText to pdfjs, failedPages to the server's memo of pages that did not answer
  * @returns {Promise<string>} JSON string
  */
 async function executeReadUrlTool(toolName, args = {}, opts = {}) {
@@ -151,12 +157,20 @@ async function executeReadUrlTool(toolName, args = {}, opts = {}) {
     const { parsed } = target;
     const find = typeof args.find === 'string' ? args.find.trim().slice(0, MAX_FIND_LENGTH) : '';
 
+    // A page that did not answer a moment ago is not waited for again: the same failure, at once.
+    const memo = opts.failedPages || failedPages;
+    const failedBefore = memo.recall(parsed.href);
+    if (failedBefore) return err(failureText(failedBefore) + NOT_TRIED_AGAIN);
+
     const page = await fetchPageText(parsed.href, {
         scope: 'full',
         fetchImpl: opts.fetchImpl,
         readPdfText: opts.readPdfText,
     });
-    if (!page.ok) return failureMessage(page);
+    if (!page.ok) {
+        memo.remember(parsed.href, page);
+        return err(failureText(page));
+    }
     const { text, capped } = page;
 
     /** @type {ReadUrlAnswer} */

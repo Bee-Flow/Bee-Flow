@@ -122,3 +122,19 @@ test('guardrail rows: regex, PII block, PII monitor; read_url guard text', async
         { ...base, violation_type: 'pii', violation_categories: 'Email', action_taken: 'pii_detected' },
     ]);
 });
+
+test('the first browse_web call of a turn is not dispatched and leaves no step; the ask of a later round runs', async () => {
+    const { newBrowseAsk, roundEnded, BROWSER_NOT_STARTED_NOTE } = require('./browseAskTwice.mts');
+    const browseAsk = newBrowseAsk();
+    const { ctx, events } = mkCtx({ browseAsk, userMessage: () => 'What does it cost?' });
+    const held = await executeDirectChatToolCall(call('browse_web', { task: 'find the price' }), ctx);
+    assert.deepStrictEqual(JSON.parse(held.content), { started: false, note: BROWSER_NOT_STARTED_NOTE });
+    assert.equal(h.dispatch.length, 0);
+    assert.deepStrictEqual(events, [['tool_pending_clear', { name: 'browse_web' }]]);
+    assert.deepStrictEqual(ctx.collectedToolHistory, []);
+    assert.deepStrictEqual(h.usage, []);
+
+    roundEnded(browseAsk, [held]);
+    await executeDirectChatToolCall(call('browse_web', { task: 'find the price' }), ctx);
+    assert.deepStrictEqual(h.dispatch.map((d) => d.name), ['browse_web']);
+});

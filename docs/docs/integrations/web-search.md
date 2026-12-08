@@ -53,7 +53,7 @@ What the model chooses per call:
 - **The period** (`recency`: `day`, `week`, `month`, `year`).
 - **`mode: "images"`** for pictures instead of pages.
 
-A query that Google answers itself (its answer box) reads no pages, so a quick fact stays quick. From the third model round of one chat turn that searches the web, each search result ends with a line telling the model to answer from what it has (`WEB_SEARCH_ROUNDS_BEFORE_NUDGE`).
+A query that Google answers itself (its answer box) reads no pages, so a quick fact stays quick. From the third model round of one chat turn that looks something up on the web (a search, or a page read with `read_url`), each search and page result ends with a line telling the model to answer from what it has (`WEB_SEARCH_ROUNDS_BEFORE_NUDGE`).
 
 ## How "Cloud-only" works under the hood
 

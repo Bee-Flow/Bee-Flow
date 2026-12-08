@@ -51,7 +51,8 @@ async function basePromptFor({ requestSystemPrompt, notebooksEnabled, tools = []
         + systemPromptText
         + buildWritingStyleAddendum()
         + buildResponseLanguageRule()
-        + surfaceGuidanceFor(tools);
+        // A round that only showed cards ends a direct-chat turn: the card rules say so while that is switched on.
+        + surfaceGuidanceFor(tools, { cardEndsTurn: require('../../../usecases/ai/directChat/cardTurnEnd.mts').endTurnAfterCardEnabled() });
 }
 
 /**

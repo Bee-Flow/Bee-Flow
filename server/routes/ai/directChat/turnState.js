@@ -218,14 +218,18 @@ function createTurnState({
         chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string, promptCacheKey?: string, orgId?: string }} */ (UNSET),
         toolCallRounds: 0,
         roundsInCurrentStep: 0,
-        // The rounds of this turn that searched the web (core/webSearch/searchBrake.mts).
+        // The rounds of this turn that looked something up on the web: a search or a page read (core/webSearch/searchBrake.mts).
         webSearchRounds: 0,
+        // browse_web starts its browser on the second ask of a turn (usecases/ai/directChat/browseAskTwice.mts).
+        browseAsk: require('../../../usecases/ai/directChat/browseAskTwice.mts').newBrowseAsk(),
         // Per-turn webpage builder read-set, shared across every
         // webpage_file_* call so the read-before-edit guard can warn.
         webpageBuilderReadSlots: /** @type {Map<string, Set<string>>} */ (new Map()),
         // Set by propose_webpage_plan: the loops stop after the current round
         // so the user can approve before any file is touched.
         webpagePlanProposedThisTurn: false,
+        // The turn ended on a round that only showed cards under its text (usecases/ai/directChat/cardTurnEnd.mts).
+        endedOnCard: false,
         // Set by ask_user: the form the person answers next; the loops stop like after a plan.
         askForm: /** @type {import('../../../core/conversation/askForm.mts').AskForm | null} */ (null),
         // The answer stopped at the output cap with no continuation left (core/agentRuntime/chatStream/lengthContinuation.mts).
