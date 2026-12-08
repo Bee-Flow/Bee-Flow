@@ -72,3 +72,26 @@ test('propose: a model that fails is a 502 whose words hold nothing of the promp
     await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...failing }),
         (e) => e.status === 502 && e.code === 'ai_failed' && !/BIKE/.test(e.message));
 });
+
+test('propose: what each field missed comes back with the rules left out', async () => {
+    const answer = { ...ANSWER, rules: [...ANSWER.rules, { target: 'speeds', kind: 'code', code: 'x' }] };
+    const out = await proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows([...VALUES, 'BIKE 4SPD 1L']), ...fakeModel(answer) });
+    assert.deepEqual(Object.keys(out.notFound).sort(), ['category', 'ebike', 'lights', 'speeds']);
+    for (const [target, missed] of Object.entries(out.notFound)) {
+        assert.equal(missed.count, Math.round((1 - out.fill[target]) * out.sampled), target);
+        assert.equal(missed.values.length, missed.count);
+    }
+    assert.deepEqual(out.dropped.map((d) => [d.target, d.kind]), [['speeds', 'code']]);
+});
+
+test('propose: sample rows stand in for an empty table, also for a source field not saved yet', async () => {
+    const rows = fakeRows([]);
+    const sample = [{ notes: 'TORVEL BIKE 11SPD' }, { notes: 'VANTRO CHAIN 9SPD' }, { notes: 'TORVEL BIKE 11SPD' }, { notes: '' }, { other: 'x' }];
+    const out = await proposeRules(ctx, { from: 'notes', rows: sample }, { userId: 'u' }, {
+        ...rows, ...fakeModel({ fields: [], rules: [{ target: 'speeds', kind: 'regex', patterns: ['(\\d+)SPD'] }] }),
+    });
+    assert.deepEqual(rows.asked, [], 'no stored row is read');
+    assert.equal(out.sampled, 2, 'the different values of the field');
+    assert.deepEqual(out.fill, { speeds: 1 });
+    await assert.rejects(proposeRules(ctx, { from: 'Not A Key', rows: sample }, { userId: 'u' }, { ...rows, ...fakeModel(ANSWER) }), (e) => e.code === 'bad_source');
+});

@@ -6,6 +6,10 @@
  *
  * The rules are checked the way a save checks them (deriveValidate.mts) before anything runs, and
  * refused as one 422 whose sentences name the rule and the field, never a value of a row.
+ *
+ * DESTINATION. Rules for a details table (`destination: { kind: 'details', table, link }`,
+ * deriveDetails.mts) are tried on the table's rows with the details table's fields as their
+ * targets; the fields a designer has not saved yet (`fields`) count as fields of that table.
  */
 
 import { createRequire } from 'node:module';
@@ -13,7 +17,8 @@ import { deriveRuleErrors } from './deriveValidate.mts';
 import { openDerive } from './deriveSession.mts';
 import { readPage, storedFields } from './deriveRows.mts';
 import { INTERACTIVE_SLOT_WAIT_MS, type BackfillDeps } from './deriveBackfill.mts';
-import type { DeriveRule, DeriveTable, Obj } from './deriveShape.mts';
+import { detailsTargetOf, isDetailsLink, workTableOf, writableFields } from './deriveDetails.mts';
+import { deriveTargets, type DeriveRule, type DeriveTable, type Obj } from './deriveShape.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../../core/http/errors') as { HttpError: new (status: number, code: string, message: string, details?: unknown) => Error };
@@ -77,7 +82,26 @@ export function withDraftFields(table: DeriveTable, fields: DraftField[] | undef
     return extra.length ? { ...table, fields: [...(table.fields || []), ...extra] } : table;
 }
 
-export type TryInput = { rules: unknown; rows?: Obj[]; sample?: number; fields?: DraftField[] };
+export type TryDestination = { kind: 'fields' } | { kind: 'details'; table: string; link: string };
+export type TryInput = { rules: unknown; rows?: Obj[]; sample?: number; fields?: DraftField[]; destination?: TryDestination };
+
+/** The table the rules are checked and run against: the table itself, or with its details table's fields (see DESTINATION). */
+function designedTable(ctx: Ctx, input: TryInput): { table: DeriveTable; detailsKeys: Set<string> | null } {
+    const d = input.destination;
+    if (!d || d.kind !== 'details') return { table: withDraftFields(ctx.table, input.fields), detailsKeys: null };
+    const target = detailsTargetOf(ctx.model, d);
+    if (!target || target.table.id === ctx.table.id || !isDetailsLink(target.link, ctx.table)) {
+        throw new HttpError(422, 'invalid_destination', 'destination names no details table of this table: a table of this app with a unique single relation field to it.');
+    }
+    const keys = new Set([...writableFields(target).map((f) => f.key), ...(input.fields || []).map((f) => f.key)]);
+    return { table: withDraftFields(workTableOf(ctx.table, target), input.fields), detailsKeys: keys };
+}
+
+/** Rules for a details table fill its fields only. */
+function assertDetailsTargets(rules: DeriveRule[], keys: Set<string> | null): void {
+    const outside = keys ? deriveTargets(rules).filter((k) => !keys.has(k)) : [];
+    if (outside.length) throw new HttpError(422, 'invalid_rules', `These rules cannot run. Rules for a details table fill its fields; ${outside.map((k) => `"${k}"`).join(', ')} is not one.`);
+}
 
 /** No rules: the stored rows themselves (every stored field), for the values a designer starts from. */
 async function storedSample(ctx: Ctx, limit: number, deps: BackfillDeps): Promise<Tried> {
@@ -90,8 +114,10 @@ async function storedSample(ctx: Ctx, limit: number, deps: BackfillDeps): Promis
 export async function tryRules(ctx: Ctx, input: TryInput, deps: BackfillDeps = {}): Promise<Tried> {
     const limit = Math.min(MAX_TRY_ROWS, Math.max(1, Math.floor(input.sample ?? DEFAULT_TRY_SAMPLE)));
     if (Array.isArray(input.rules) && input.rules.length === 0 && !(input.rows && input.rows.length)) return storedSample(ctx, limit, deps);
-    const designed = { ...ctx, table: withDraftFields(ctx.table, input.fields) };
+    const shaped = designedTable(ctx, input);
+    const designed = { ...ctx, table: shaped.table };
     assertRules(designed, input.rules);
+    assertDetailsTargets(input.rules, shaped.detailsKeys);
     const session = openDerive(designed, { rules: input.rules, dryRun: true, codeSlotWaitMs: INTERACTIVE_SLOT_WAIT_MS, deps: deps.session });
     try {
         const rows = input.rows && input.rows.length

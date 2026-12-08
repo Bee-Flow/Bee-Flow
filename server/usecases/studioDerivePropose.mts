@@ -4,6 +4,15 @@
  * back, and measure it on a wider sample (appStudio/derive/derivePropose.mts holds the schema,
  * the prompt and the checks). NOTHING IS STORED: the rules go back to the editor as a proposal.
  *
+ * SAMPLE ROWS. A table that is new or still empty has no values to read: the caller may send
+ * `rows` (objects of field values, as a try takes them) and the values of `from` in them are the
+ * sample instead. With rows, `from` may also be a field the designer has not saved yet.
+ *
+ * WHAT COMES BACK, per field: `fill`, the share of the sampled values the rules found something
+ * in; `notFound`, how many they found nothing in and a few of those values (what the editor's
+ * "improve" sends back as `unmatched`); and `dropped`, the rules of the answer that were left
+ * out, each with its field, kind and why.
+ *
  * What leaves the server: at most MAX_PROMPT_VALUES values of that one field, to the model the
  * organisation configured for its fast tier, and nowhere else. No log line and no error message
  * holds a value.
@@ -11,10 +20,10 @@
 
 import { createRequire } from 'node:module';
 import { compileDerive } from '../appStudio/derive/deriveCompile.mts';
-import { MAX_PROMPT_VALUES, PROPOSE_TOOL, buildProposeMessages, parseProposal, tableWith, type ProposedField } from '../appStudio/derive/derivePropose.mts';
+import { MAX_PROMPT_VALUES, MAX_UNMATCHED, PROPOSE_TOOL, buildProposeMessages, parseProposal, tableWith, type DroppedRule, type ProposedField } from '../appStudio/derive/derivePropose.mts';
 import { distinctValues, type RowsDeps } from '../appStudio/derive/deriveRows.mts';
 import { fillOf } from '../appStudio/derive/deriveTry.mts';
-import { deriveTargets, hasStoredColumn, type DeriveRule, type DeriveTable } from '../appStudio/derive/deriveShape.mts';
+import { deriveTargets, hasStoredColumn, type DeriveField, type DeriveRule, type DeriveTable, type Obj } from '../appStudio/derive/deriveShape.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
@@ -30,13 +39,19 @@ export const SCAN_ROWS = 20_000;
 const MAX_TOKENS = 4000;
 const SOURCE_TYPES: readonly string[] = ['text', 'richtext', 'select'];
 
-export type ProposeBody = { from: string; goal?: string; targets?: string[]; unmatched?: string[] };
+export type ProposeBody = { from: string; goal?: string; targets?: string[]; unmatched?: string[]; rows?: Obj[] };
+/** Per target field: how many sampled values the rules found nothing in, and the first of them. */
+export type NotFound = { count: number; values: string[] };
 export type Proposed = {
     rules: DeriveRule[];
-    /** Fields the rules need that the table does not have. */
+    /** Fields the rules need that the table does not have (a select or multiselect with its options). */
     fields: ProposedField[];
     /** Per target field: the share of the sampled values that got a value, 0 to 1. */
     fill: Record<string, number>;
+    /** Per target field: the sampled values that got nothing. */
+    notFound: Record<string, NotFound>;
+    /** Rules of the answer that were left out, with their field and why. */
+    dropped: DroppedRule[];
     /** Different values the fill was measured on. */
     sampled: number;
 };
@@ -57,23 +72,49 @@ function seams(deps: ProposeDeps): Required<Pick<ProposeDeps, 'resolveModel' | '
     };
 }
 
-/** The share of `values` each target gets a value for, with the rules run as they would be on rows. */
-async function fillOn(table: DeriveTable, rules: DeriveRule[], from: string, values: string[]): Promise<Record<string, number>> {
+const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+
+/** Per target: the share of `values` it gets a value for, and the values it gets none for, with the rules run as they would be on rows. */
+async function measure(table: DeriveTable, rules: DeriveRule[], from: string, values: string[]): Promise<Pick<Proposed, 'fill' | 'notFound'>> {
     const derive = compileDerive(table, { rules });
-    const rows = [];
+    const rows: Obj[] = [];
     for (let at = 0; at < values.length; at += 1000) {
         rows.push(...(await derive.run(values.slice(at, at + 1000).map((value) => ({ [from]: value })))).rows);
     }
-    return fillOf(rows, deriveTargets(rules));
+    const targets = deriveTargets(rules);
+    const notFound: Record<string, NotFound> = {};
+    for (const t of targets) {
+        const missed = values.filter((_v, i) => isEmpty(rows[i]?.[t]));
+        notFound[t] = { count: missed.length, values: missed.slice(0, MAX_UNMATCHED) };
+    }
+    return { fill: fillOf(rows, targets), notFound };
 }
 
-/** The source field of a proposal: a stored text field of the table. */
-function sourceOf(table: DeriveTable, from: string) {
+const isLower = (ch: string): boolean => ch >= 'a' && ch <= 'z';
+/** A key as the data model takes it (plain string checks: `from` is request text). */
+const isKeyText = (k: string): boolean => k.length > 0 && k.length <= 63 && isLower(k[0]) && [...k].every((ch) => isLower(ch) || (ch >= '0' && ch <= '9') || ch === '_');
+
+/** The source field of a proposal: a stored text field of the table; with sample rows also a field not saved yet. */
+function sourceOf(table: DeriveTable, from: string, sampled: boolean): DeriveField {
     const source = (table.fields || []).find((field) => field.key === from);
+    if (!source && sampled && isKeyText(from)) return { key: from, name: from, type: 'text' };
     if (!source || !hasStoredColumn(source) || !SOURCE_TYPES.includes(source.type || 'text')) {
         throw new HttpError(400, 'bad_source', 'from is the key of a text field of this table.');
     }
     return source;
+}
+
+/** The different values of `from` in the caller's sample rows, at most `limit`. */
+function valuesOfRows(rows: Obj[], from: string, limit: number): string[] {
+    const seen = new Set<string>();
+    for (const row of rows) {
+        const v = row && typeof row === 'object' ? row[from] : null;
+        if (v === null || v === undefined || typeof v === 'object') continue;
+        const text = String(v).trim();
+        if (text) seen.add(text);
+        if (seen.size >= limit) break;
+    }
+    return [...seen];
 }
 
 /** Ask the fast-tier model; its usage is logged, and its failure is a 502 that holds nothing of the prompt. */
@@ -95,9 +136,12 @@ async function ask(messages: Message[], who: { userOrgId: string | null; userId:
 
 /** Ask for rules that fill fields from the values of `body.from`. Throws an HttpError the owner can read. */
 export async function proposeRules(ctx: { app: App; model: Model; table: DeriveTable }, body: ProposeBody, who: { userId: string }, deps: ProposeDeps = {}): Promise<Proposed> {
-    const { app, model, table } = ctx;
-    const source = sourceOf(table, body.from);
-    const values = await distinctValues(app, table, source, { limit: EVALUATE_VALUES, scan: SCAN_ROWS }, deps);
+    const { app, model } = ctx;
+    const sampled = Array.isArray(body.rows) && body.rows.length > 0;
+    const source = sourceOf(ctx.table, body.from, sampled);
+    // A source not saved yet joins the table for the checks and the measuring, as a draft field does in a try.
+    const table = (ctx.table.fields || []).includes(source) ? ctx.table : { ...ctx.table, fields: [...(ctx.table.fields || []), source] };
+    const values = sampled ? valuesOfRows(body.rows as Obj[], body.from, EVALUATE_VALUES) : await distinctValues(app, table, source, { limit: EVALUATE_VALUES, scan: SCAN_ROWS }, deps);
     if (!values.length) throw new HttpError(409, 'no_values', 'This field has no values yet to find rules in.');
     const messages = buildProposeMessages({ table, from: body.from, values: values.slice(0, MAX_PROMPT_VALUES), goal: body.goal, targets: body.targets, unmatched: body.unmatched });
     const structured = await ask(messages, { userOrgId: app.organizationId || null, userId: who.userId }, `${app.id}/${table.id}`, seams(deps));
@@ -109,7 +153,8 @@ export async function proposeRules(ctx: { app: App; model: Model; table: DeriveT
     return {
         rules: parsed.rules,
         fields: parsed.fields,
-        fill: await fillOn(tableWith(table, parsed.fields), parsed.rules, body.from, values),
+        ...(await measure(tableWith(table, parsed.fields), parsed.rules, body.from, values)),
+        dropped: parsed.dropped,
         sampled: values.length,
     };
 }

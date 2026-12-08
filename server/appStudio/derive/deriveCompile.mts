@@ -23,6 +23,10 @@
  * PATTERNS are compiled once (shared/expr/regex.mjs compiledRegex) and kept by the rule, so large
  * tables never hit the engine's 256-entry cache per row. They run in shared/expr (RE2 on the server).
  *
+ * A LIST OF CHOICES (a multiselect target). A regex rule gives every match of the first pattern
+ * that matches, a keywords rule the value of every case that matches, a map rule with `splitBy`
+ * the label of every code; the list is cast to the field's options (deriveCast.mts).
+ *
  * `available` (optional) names the fields the writer supplies (the columns a file has): a rule
  * that reads another stored field is SKIPPED for that run and its target left alone, instead of
  * being emptied for every row of a file that simply lacks the column.
@@ -391,6 +395,15 @@ async function runLink(step: LinkStep, rows: Obj[], io: DeriveIo, report: Report
         if (failed || step.rule.create !== false) fail(report, i, step.id, 'the linked row could not be found or made');
     }
     if (failed) report.failedRules.push(step.id);
+}
+/**
+ * The stored fields of `table` one rule reads: its source, its `when` field, the fields an
+ * expression names (every field when it reads the whole row), the whole row for a code rule.
+ */
+export function ruleReads(rule: DeriveRule, table: DeriveTable): string[] {
+    const fields = new Map((table.fields || []).map((f) => [f.key, f]));
+    const readable = (table.fields || []).filter((f) => hasStoredColumn(f) && f.type !== 'json' && f.type !== 'file').map((f) => f.key);
+    return [...new Set(buildStep(rule, fields, readable).reads)].filter((k) => fields.has(k));
 }
 
 /** Compile `rules` (default: the table's own) for one run. Throws on rules the validator refuses. */

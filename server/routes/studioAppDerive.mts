@@ -5,13 +5,20 @@
  *   POST /:id/data/tables/:tableId/derive/run      { dryRun?, sample? }
  *        dryRun: 200 { dryRun: true, rows, wouldChange, sample: [{ id, before, after }], errors, total }
  *        else:   202 { jobId, status: 'running' }; 409 derive_busy while a run for the table goes on
- *   GET  /:id/data/tables/:tableId/derive/run      { job: null | { jobId, status, rows, done, changed, errors, startedAt, endedAt, error? } }
- *   POST /:id/data/tables/:tableId/derive/try      { rules, rows?, sample?, fields? }
+ *   GET  /:id/data/tables/:tableId/derive/run      { job: null | { jobId, status, rows, done, changed, errors, startedAt, endedAt, error? },
+ *                                                    pending: { rulesChanged, stale } }
+ *        `pending` says the stored rows may not hold what the rules make of them: no finished run
+ *        used the rules as saved now (also when none ran yet), or a write could not derive its
+ *        rows and the stale pass has not caught up (deriveBackfill.mts backfillPending).
+ *   POST /:id/data/tables/:tableId/derive/try      { rules, rows?, sample?, fields?, destination? }
  *        200 { rows: [{ input, output, errors }], fill: { <target>: 0..1 } }
  *        `fields` are fields the designer has not saved yet, which the rules may fill; no rules
- *        (and no rows) gives the stored rows themselves, every stored field.
- *   POST /:id/data/tables/:tableId/derive/propose  { from, goal?, targets?, unmatched? }
- *        200 { rules, fields: [{ key, name, type }], fill, sampled }
+ *        (and no rows) gives the stored rows themselves, every stored field. `destination`
+ *        { kind: 'details', table, link } tries rules for a details table (deriveTry.mts).
+ *   POST /:id/data/tables/:tableId/derive/propose  { from, goal?, targets?, unmatched?, rows? }
+ *        200 { rules, fields: [{ key, name, type, options? }], fill: { <target>: 0..1 },
+ *              notFound: { <target>: { count, values } }, dropped: [{ target, kind, reason }], sampled }
+ *        `rows` are sample rows for a table that is new or empty (the values of `from` in them).
  *
  * `run` runs the table's SAVED rules over the rows it already holds, as a job in the background
  * (appStudio/derive/deriveBackfill.mts); the GET reads its progress. `try` runs rules that are
@@ -28,7 +35,7 @@
 import { createRequire } from 'node:module';
 import type { NextFunction, Request, Response } from 'express';
 import type { DeriveTable } from '../appStudio/derive/deriveShape.mts';
-import type { DryRun } from '../appStudio/derive/deriveBackfill.mts';
+import type { DryRun, Pending } from '../appStudio/derive/deriveBackfill.mts';
 import type { Tried, TryInput } from '../appStudio/derive/deriveTry.mts';
 import type { ProposeBody as ProposeInput, Proposed } from '../usecases/studioDerivePropose.mts';
 import type { TableJob } from '../stores/studioAppData/tableJobs.mts';
@@ -46,6 +53,7 @@ export type DeriveRouteDeps = {
     getModel: (app: App) => Promise<Model | null>;
     start: (ctx: Ctx) => Promise<{ jobId: string; status: 'running'; finished?: Promise<unknown> }>;
     status: (ctx: Ctx) => Promise<TableJob | null>;
+    pending: (ctx: Ctx) => Promise<Pending>;
     dryRun: (ctx: Ctx, opts: { sample?: number }) => Promise<DryRun>;
     tryRules: (ctx: Ctx, input: TryInput) => Promise<Tried>;
     propose: (ctx: Ctx, body: ProposeInput, who: { userId: string }) => Promise<Proposed>;
@@ -82,6 +90,12 @@ const DRAFT_KEY_TEXT = 'A field being designed has a key.';
 const DRAFT_TYPE_TEXT = 'A field being designed has a type.';
 const DRAFT_NAME_TEXT = 'The name of a field being designed is at most 200 characters.';
 const TRY_SAMPLE_TEXT = `sample is a whole number from 1 to ${MAX_TRY_ROWS}: how many stored rows to try the rules on.`;
+const DESTINATION_TEXT = 'destination is { kind: "fields" } or { kind: "details", table: <table id>, link: <id of its relation field to this table> }.';
+const destinationText = (max: number) => worded(DESTINATION_TEXT).min(1, DESTINATION_TEXT).max(max, DESTINATION_TEXT);
+const Destination = z.discriminatedUnion('kind', [
+    closedObject({ kind: z.literal('fields') }, 'A destination'),
+    closedObject({ kind: z.literal('details'), table: destinationText(200), link: destinationText(200) }, 'A destination'),
+], { error: DESTINATION_TEXT });
 /** A rule is checked by the validator a save uses (appStudio/derive/deriveValidate.mts), which answers in sentences. */
 const TryBody = bodyOf({
     rules: z.array(z.record(z.string(), z.unknown(), { error: RULES_TEXT }), { error: RULES_TEXT }).max(MAX_RULES, RULES_TEXT),
@@ -92,17 +106,21 @@ const TryBody = bodyOf({
         type: text(DRAFT_TYPE_TEXT, 20),
         name: worded(DRAFT_NAME_TEXT).max(200, DRAFT_NAME_TEXT).optional(),
     }, 'A field being designed'), { error: DRAFT_TEXT }).max(MAX_DRAFT_FIELDS, DRAFT_TEXT).optional(),
+    destination: Destination.optional(),
 }, 'Trying rules');
 
 const FROM_TEXT = 'from is the key of the field the rules read.';
 const GOAL_TEXT = 'goal says in at most 1000 characters what to find.';
 const TARGETS_TEXT = 'targets lists at most 12 field keys to fill.';
 const UNMATCHED_TEXT = 'unmatched lists at most 50 values the rules gave nothing for.';
+const MAX_PROPOSE_ROWS = 2000;
+const PROPOSE_ROWS_TEXT = `rows is a list of at most ${MAX_PROPOSE_ROWS} sample rows, each an object of field values.`;
 const ProposeBody = bodyOf({
     from: text(FROM_TEXT, 63),
     goal: text(GOAL_TEXT, 1000).optional(),
     targets: z.array(text(TARGETS_TEXT, 63), { error: TARGETS_TEXT }).max(12, TARGETS_TEXT).optional(),
     unmatched: z.array(worded(UNMATCHED_TEXT).max(1000, UNMATCHED_TEXT), { error: UNMATCHED_TEXT }).max(50, UNMATCHED_TEXT).optional(),
+    rows: z.array(z.record(z.string(), z.unknown(), { error: PROPOSE_ROWS_TEXT }), { error: PROPOSE_ROWS_TEXT }).max(MAX_PROPOSE_ROWS, PROPOSE_ROWS_TEXT).optional(),
 }, 'Proposing rules');
 
 function defaultDeps(): DeriveRouteDeps {
@@ -112,6 +130,7 @@ function defaultDeps(): DeriveRouteDeps {
         getModel: async (app) => (await nodeRequire('../stores/studioAppDataStore.js').getDataModel(app.id, app.userId))?.model || null,
         start: (ctx) => backfill().startBackfill(ctx),
         status: (ctx) => backfill().backfillStatus(ctx),
+        pending: (ctx) => backfill().backfillPending(ctx),
         dryRun: (ctx, opts) => backfill().dryRunBackfill(ctx, opts),
         tryRules: (ctx, input) => (nodeRequire('../appStudio/derive/deriveTry.mts') as typeof import('../appStudio/derive/deriveTry.mts')).tryRules(ctx, input),
         propose: (ctx, body, who) => (nodeRequire('../usecases/studioDerivePropose.mts') as typeof import('../usecases/studioDerivePropose.mts')).proposeRules(ctx, body, who),
@@ -162,7 +181,8 @@ export function deriveRouter({ deps = defaultDeps(), gates }: { deps?: DeriveRou
         }));
     router.get(path('run'), ...gated('jobStatusLimiter'), validate({ params: TableParams }),
         owned(deps, async (ctx, _req, res) => {
-            res.json({ job: await deps.status(ctx) });
+            const [job, pending] = await Promise.all([deps.status(ctx), deps.pending(ctx)]);
+            res.json({ job, pending });
         }));
     router.post(path('try'), ...gated('deriveTryLimiter'), express.json({ limit: '1mb' }), validate({ params: TableParams, body: TryBody }),
         owned(deps, async (ctx, req, res) => {

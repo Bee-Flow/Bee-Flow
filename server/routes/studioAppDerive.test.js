@@ -38,6 +38,7 @@ before(async () => {
             getModel: async () => model,
             start: async (ctx) => { calls.push(['start', ctx]); return startImpl(ctx); },
             status: async (ctx) => { calls.push(['status', ctx]); return { jobId: '7', status: 'running', rows: 10, done: 4, changed: 3, errors: 0, startedAt: '2026-01-01T00:00:00.000Z', endedAt: null }; },
+            pending: async (ctx) => { calls.push(['pending', ctx]); return { rulesChanged: true, stale: false }; },
             dryRun: async (ctx, opts) => { calls.push(['dryRun', ctx, opts]); return { dryRun: true, rows: 10, wouldChange: 2, sample: [], errors: 0, total: 10 }; },
             tryRules: async (ctx, input) => { calls.push(['try', ctx, input]); return { rows: [{ input: { description: 'A 3SPD' }, output: { speeds: 3 }, errors: [] }], fill: { speeds: 1 } }; },
             propose: async (ctx, body, who) => { calls.push(['propose', ctx, body, who]); return { rules: [RULE], fields: [], fill: { speeds: 0.8 }, sampled: 120 }; },
@@ -107,9 +108,10 @@ test('the run body is closed and typed', async () => {
     assert.deepEqual(calls, []);
 });
 
-test('the progress of the newest run is read as { job }', async () => {
+test('the progress of the newest run is read as { job, pending }', async () => {
     const r = await call('GET', at('run'), OWNER);
     assert.equal(r.status, 200);
+    assert.deepEqual(r.body.pending, { rulesChanged: true, stale: false });
     assert.deepEqual(r.body.job, { jobId: '7', status: 'running', rows: 10, done: 4, changed: 3, errors: 0, startedAt: '2026-01-01T00:00:00.000Z', endedAt: null });
 });
 
@@ -126,11 +128,16 @@ test('try passes the rules and the rows on and answers what the rules made of th
     assert.deepEqual(calls[2][2].fields, [{ key: 'speeds', type: 'number', name: 'Speeds' }]);
     const sampleOnly = await call('POST', at('try'), OWNER, { rules: [], sample: 200 });
     assert.equal(sampleOnly.status, 200, 'no rules asks for the stored rows themselves');
+    const destination = { kind: 'details', table: 'tbl_specs001', link: 'fld_link0001' };
+    const details = await call('POST', at('try'), OWNER, { rules: [RULE], rows: [{ description: 'A 3SPD' }], destination });
+    assert.equal(details.status, 200);
+    assert.deepEqual(calls[4][2].destination, destination);
 });
 
 test('try refuses a body without rules, with too many, with rows that are no objects, or with a key it does not know', async () => {
     const many = Array.from({ length: 41 }, () => RULE);
-    const badFields = [{ rules: [RULE], fields: [{ key: 'x' }] }, { rules: [RULE], fields: [{ key: 'x', type: 'text', extra: 1 }] }];
+    const badFields = [{ rules: [RULE], fields: [{ key: 'x' }] }, { rules: [RULE], fields: [{ key: 'x', type: 'text', extra: 1 }] },
+        { rules: [RULE], destination: { kind: 'details', table: 'tbl_specs001' } }, { rules: [RULE], destination: { kind: 'elsewhere' } }, { rules: [RULE], destination: { kind: 'fields', table: 'x' } }];
     for (const body of [{}, { rules: many }, { rules: 'x' }, { rules: [RULE], rows: ['text'] }, { rules: [RULE], sample: 0 }, { rules: [RULE], dryRun: true }, ...badFields]) {
         const r = await call('POST', at('try'), OWNER, body);
         assert.equal(r.status, 400, JSON.stringify(body).slice(0, 60));
@@ -144,10 +151,13 @@ test('propose passes the request and who asks on, and answers the proposal', asy
     assert.deepEqual(r.body, { rules: [RULE], fields: [], fill: { speeds: 0.8 }, sampled: 120 });
     assert.deepEqual(calls[0][2], { from: 'description', goal: 'the number of speeds', targets: ['speeds'], unmatched: ['X 12 SPEED'] });
     assert.deepEqual(calls[0][3], { userId: OWNER });
+    const sampled = await call('POST', at('propose'), OWNER, { from: 'notes', rows: [{ notes: 'TORVEL BIKE 11SPD' }] });
+    assert.equal(sampled.status, 200);
+    assert.deepEqual(calls[1][2].rows, [{ notes: 'TORVEL BIKE 11SPD' }]);
 });
 
 test('propose refuses a body without a source field or with fields it does not take', async () => {
-    for (const body of [{}, { from: '' }, { from: 'description', goal: 'x'.repeat(1001) }, { from: 'description', targets: Array.from({ length: 13 }, (_, i) => `f${i}`) }, { from: 'description', rules: [] }]) {
+    for (const body of [{}, { from: '' }, { from: 'description', goal: 'x'.repeat(1001) }, { from: 'description', targets: Array.from({ length: 13 }, (_, i) => `f${i}`) }, { from: 'description', rules: [] }, { from: 'description', rows: ['text'] }]) {
         const r = await call('POST', at('propose'), OWNER, body);
         assert.equal(r.status, 400, JSON.stringify(body).slice(0, 60));
     }
