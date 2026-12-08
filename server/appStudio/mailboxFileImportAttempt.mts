@@ -46,8 +46,12 @@ export type AttemptSeams = {
 /** One attempt at a file: its log entry, the file it is of, and when its entry was written (the heartbeat's clock). */
 export type Attempt = { entryId: string | null; fileRef: string | null; startedAt: number };
 
-/** Where the file came from, the same on every attempt: the message, the name and the size. */
-const fileRefOf = (target: FileTarget): string | null => (target.ref ? `${target.ref.messageId}\u0000${target.file}\u0000${target.ref.size}` : null);
+/**
+ * Where the file came from, the same on every attempt: the message, the name and the size. It is
+ * stored in a text column, so it is a JSON list: the parts cannot run into each other, and it holds
+ * no NUL character (the database refuses one in text).
+ */
+const fileRefOf = (target: FileTarget): string | null => (target.ref ? JSON.stringify([target.ref.messageId, target.file, target.ref.size]) : null);
 
 /** The log entry of this attempt, written before the first row is; the sync's claim beats with it. */
 export async function startAttempt(target: FileTarget, total: number, seams: AttemptSeams): Promise<Attempt> {
