@@ -41,6 +41,8 @@ function createToolContextFactory(turn) {
         projectId: typeof turn.validProjectId === 'string' && turn.validProjectId ? turn.validProjectId : null,
         regexConfig: turn.regexConfig, webSearchGuardPiiCategories: turn.webSearchGuardPiiCategories,
         webSearchGuardEnabled: turn.webSearchGuardEnabled,
+        // The first browse_web call of a turn starts no browser (usecases/ai/directChat/browseAskTwice.mts).
+        browseAsk: turn.browseAsk, userMessage: () => turn.message,
         // The resolved shield, for its tool block lists (core/privacy/toolPiiGate.js).
         orgShield: turn.orgShield,
         nanoBananaSettings: turn.nanoBananaSettings,

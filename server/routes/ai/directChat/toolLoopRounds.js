@@ -114,6 +114,7 @@ async function executeToolRound(turn, loop, toolCalls, { streamed, run = execute
     const toolResults = await Promise.all(toolCalls.map((toolCall) => timedTool(turn.timing, run(toolCall, roundPictures.trayed(loop.mkToolCtx({ userAuth, streamed }), pictures, toolCall.id)))));
     // Process draft SSE events sequentially (after all tools settle) to avoid race conditions
     emit(turn, toolResults, { streamed });
+    require('../../../usecases/ai/directChat/browseAskTwice.mts').roundEnded(turn.browseAsk, toolResults); // a later browse_web call is a second ask
     // Looking things up on round after round: under each search and page read that answered, the model reads that it is time to answer.
     brakeSearchRound(turn, toolResults, (r) => r._toolName, (r, note) => { r.content += note; }, (r) => lookupAnswered(r._toolResult));
     // Strip internal fields before pushing to messages
@@ -213,15 +214,11 @@ async function streamPrimary(turn, loop, streamCallback) {
     const streamOptions = {
         ...turn.chatOptions,
         tools: (turn.toolCallRounds > 0) ? undefined : (turn.directChatTools.length > 0 ? turn.directChatTools : undefined),
-        toolChoice: (turn.toolCallRounds > 0)
-            ? undefined
-            : (turn.directChatTools.length > 0 ? streamGuard.toolChoice : undefined),
+        toolChoice: (turn.toolCallRounds > 0) ? undefined : (turn.directChatTools.length > 0 ? streamGuard.toolChoice : undefined),
     };
     // Final pre-LLM phase marker, only on the first round so the UI status
     // placeholder fades out before the first token arrives.
-    if (turn.toolCallRounds === 0) {
-        emitPhase(send, 'streaming_start', turn.modelId);
-    }
+    if (turn.toolCallRounds === 0) emitPhase(send, 'streaming_start', turn.modelId);
     try {
         await streamRound(turn, streamOptions, streamCallback);
     } catch (streamErr) {

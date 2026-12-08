@@ -67,3 +67,12 @@ test('the tools of a round are timed for the timing line of the turn', async () 
     await executeToolRound(turn, loop, [call('agent_search', '# one'), call('read_url', '# page')], { streamed: true, ...seams });
     assert.match(String(timingLine(turn.timing)), /rounds=1 roundMs=\[0\] tools=\[\[agent_search:\d+,read_url:\d+\]\]$/);
 });
+
+test('a round that ends moves the turn\'s browser ask on, and keeps that a page read failed', async () => {
+    const turn = mkTurn();
+    assert.deepStrictEqual(turn.browseAsk, { round: 0, notedRound: null, readFailed: false });
+    await executeToolRound(turn, loop, [call('agent_search', '# one')], { streamed: true, ...seams });
+    assert.deepStrictEqual(turn.browseAsk, { round: 1, notedRound: null, readFailed: false });
+    await executeToolRound(turn, loop, [call('read_url', '{"error":"The page answered HTTP 403."}')], { streamed: true, ...seams });
+    assert.deepStrictEqual(turn.browseAsk, { round: 2, notedRound: null, readFailed: true });
+});

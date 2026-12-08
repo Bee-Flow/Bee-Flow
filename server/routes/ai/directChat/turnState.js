@@ -220,6 +220,8 @@ function createTurnState({
         roundsInCurrentStep: 0,
         // The rounds of this turn that looked something up on the web: a search or a page read (core/webSearch/searchBrake.mts).
         webSearchRounds: 0,
+        // browse_web starts its browser on the second ask of a turn (usecases/ai/directChat/browseAskTwice.mts).
+        browseAsk: require('../../../usecases/ai/directChat/browseAskTwice.mts').newBrowseAsk(),
         // Per-turn webpage builder read-set, shared across every
         // webpage_file_* call so the read-before-edit guard can warn.
         webpageBuilderReadSlots: /** @type {Map<string, Set<string>>} */ (new Map()),
