@@ -1,7 +1,8 @@
 /**
- * The web results card of one search: what the chat draws under "Web results"
- * whenever a web search ran in a turn (the sources, the pictures the search
- * kept, Google's quick answer), next to the markdown the model reads.
+ * The web results card of one search: what the chat draws as the sources of
+ * an answer (a row under it, the full list beside the chat) whenever a web
+ * search ran in a turn (the sources, the pictures the search kept, Google's
+ * quick answer), next to the markdown the model reads.
  *
  *   cardFromPipeline({ query, settings, results, serp, knowledgeImage, now })   the in-process search
  *   cardFromService({ query, modeUsed, results, data, images, now })             the search service's answer

@@ -461,7 +461,8 @@
                 "showFile.ts",
                 "previewWait.ts",
                 "integrationMeta.ts",
-                "webResultsModel.ts"
+                "webResultsModel.ts",
+                "webSourceFacts.ts"
             ]
         },
         {
@@ -1036,6 +1037,12 @@
             "target": "mobile/src/features/chat/mirror/webResultsModel.ts",
             "transform": "none",
             "why": "The web results card of an answer (the stored webSearches): read strictly, merged, filtered and sorted the same on the web and the phone; only the member's own stored pictures survive the reader."
+        },
+        {
+            "source": "agent-hub/src/components/chat/webResults/webSourceFacts.ts",
+            "target": "mobile/src/features/chat/mirror/webSourceFacts.ts",
+            "transform": "none",
+            "why": "What one web source of an answer shows as (the site's name and mark, the snippet without its repeated date) and which sources the answer's text links to: the sources row and the full list say the same on the web and the phone; it imports the types of the mirrored ./webResultsModel."
         },
         {
             "source": "agent-hub/src/hooks/useChatEngine/sse/showFile.ts",

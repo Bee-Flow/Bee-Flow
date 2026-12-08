@@ -4140,3 +4140,9 @@ admin_ai_config.vertex_location_title
 
 # Chat code blocks (2026-12): the fold button names the length ("Show all {count} lines").
 chat.code.show_more
+
+# Web sources of an answer (2026-12): one row under the answer and a panel on the right replace the folding card.
+chat_web_results.show_all
+chat_web_results.show_all_photos
+chat_web_results.show_fewer
+chat_web_results.title

@@ -1,0 +1,108 @@
+/**
+ * What one web source of an answer shows as, and whether the answer cites it. Pure: no React, no DOM, only the types
+ * of ./webResultsModel.ts, so the phone runs the same file (scripts/shared-mirror.manifest.json).
+ *
+ *   siteName(source), siteMark(host)     the site as people know it; two letters of its domain as its mark
+ *   snippetOf(source)                    the snippet without the date the engine put in front of it
+ *   pageAddress(url)                     an address as an answer may write it, to tell the same page
+ *   citedUrls(sources, answer)           the sources the answer's text links to
+ *   citedFirst(sources, cited)           those first, each part in its own order
+ *
+ * A site's mark is drawn from its name: no icon is fetched from the site or from anyone else, which would tell them
+ * who reads what.
+ */
+import type { WebSearchSource } from './webResultsModel';
+
+/** The site as people know it: the name the page gives itself, else its domain. */
+export function siteName(source: { site?: string; host: string }): string {
+    return source.site || source.host;
+}
+
+/** Labels that are part of a public suffix ("co" in bbc.co.uk), not a site's own name. */
+const SUFFIX_LABELS: readonly string[] = ['co', 'com', 'org', 'net', 'ac', 'gov', 'edu'];
+
+function isLetterOrDigit(c: string): boolean {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+}
+
+/** Two letters of the site's own name ("No" for nos.nl, "Bb" for news.bbc.co.uk): its mark where no icon may be fetched. */
+export function siteMark(host: string): string {
+    const labels = host.toLowerCase().split('.').filter(Boolean);
+    if (labels[0] === 'www') labels.shift();
+    let at = labels.length - 2;
+    if (at > 0 && SUFFIX_LABELS.includes(labels[at] ?? '')) at -= 1;
+    const own = [...(labels[Math.max(at, 0)] ?? '')].filter(isLetterOrDigit);
+    return (own[0] ?? '').toUpperCase() + (own[1] ?? '');
+}
+
+const DATE_MARK = '\\s*(?:[—–|·•:-]|\\.{2,}|…)+\\s*';
+const WORD = '[A-Za-zÀ-ÿ]';
+const LEADING_DATE = new RegExp(
+    `^(?:\\d{1,2}[\\s./-]+${WORD}{3,12}\\.?,?[\\s./-]+\\d{4}|${WORD}{3,12}\\.?\\s+\\d{1,2},?\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d+\\s+${WORD}+\\s+(?:ago|geleden))${DATE_MARK}`,
+    'i',
+);
+const LEADING_MARK = new RegExp(`^${DATE_MARK}`);
+
+/**
+ * The snippet without the date a search engine puts in front of it ("7 dec 2026 — ..."): the row shows the date on
+ * its own line. Only a date set apart by a mark goes; a sentence that starts with a date keeps it.
+ */
+export function snippetOf(source: WebSearchSource): string {
+    const snippet = source.snippet ?? '';
+    const said = source.dateText ?? '';
+    if (said && snippet.toLowerCase().startsWith(said.toLowerCase())) {
+        const rest = snippet.slice(said.length);
+        if (LEADING_MARK.test(rest)) return rest.replace(LEADING_MARK, '');
+    }
+    return snippet.replace(LEADING_DATE, '');
+}
+
+/** An address as an answer may write it: no protocol, www, fragment, query or closing slash, in lower case. */
+export function pageAddress(url: string): string {
+    let key = url.toLowerCase();
+    const scheme = key.indexOf('://');
+    if (scheme !== -1) key = key.slice(scheme + 3);
+    if (key.startsWith('www.')) key = key.slice(4);
+    for (const mark of ['#', '?']) {
+        const at = key.indexOf(mark);
+        if (at !== -1) key = key.slice(0, at);
+    }
+    return key.endsWith('/') ? key.slice(0, -1) : key;
+}
+
+function isHostChar(c: string): boolean {
+    return isLetterOrDigit(c) || c === '.' || c === '-';
+}
+
+/** The address starts here, not in the middle of a longer host (www. is the same site). */
+function startsAddress(text: string, at: number): boolean {
+    if (at === 0 || !isHostChar(text.charAt(at - 1))) return true;
+    return text.slice(Math.max(0, at - 4), at) === 'www.' && (at === 4 || !isHostChar(text.charAt(at - 5)));
+}
+
+/** The address ends here, not in the middle of a longer path (a query or a fragment is the same page). */
+function endsAddress(text: string, end: number): boolean {
+    const next = text.charAt(end);
+    if (isLetterOrDigit(next) || '-_%=&~+'.includes(next)) return false;
+    return (next !== '/' && next !== '.') || !isLetterOrDigit(text.charAt(end + 1));
+}
+
+function mentions(text: string, key: string): boolean {
+    if (!key) return false;
+    for (let at = text.indexOf(key); at !== -1; at = text.indexOf(key, at + 1)) {
+        if (startsAddress(text, at) && endsAddress(text, at + key.length)) return true;
+    }
+    return false;
+}
+
+/** The addresses of the sources the answer's text links to, in the order of the sources. */
+export function citedUrls(sources: readonly WebSearchSource[], answer: string): string[] {
+    const text = answer.toLowerCase();
+    return text ? sources.filter((s) => mentions(text, pageAddress(s.url))).map((s) => s.url) : [];
+}
+
+/** The sources the answer used first; each part keeps its own order. */
+export function citedFirst<T extends WebSearchSource>(sources: readonly T[], cited: readonly string[]): T[] {
+    if (!cited.length) return [...sources];
+    return [...sources.filter((s) => cited.includes(s.url)), ...sources.filter((s) => !cited.includes(s.url))];
+}

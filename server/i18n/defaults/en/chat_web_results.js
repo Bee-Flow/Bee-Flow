@@ -3,6 +3,11 @@
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
+    "chat_web_results.all_photos": "All photos",
+    "chat_web_results.all_searches": "All searches",
+    "chat_web_results.all_sites": "All sites",
+    "chat_web_results.all_sources": "All sources",
+    "chat_web_results.cited": "Cited",
     "chat_web_results.clear": "Clear filters",
     "chat_web_results.filter_label": "Filter sources",
     "chat_web_results.no_match": "No sources match",
@@ -19,9 +24,6 @@ module.exports = {
     "chat_web_results.photos_one": "1 photo",
     "chat_web_results.queries_label": "Searches",
     "chat_web_results.quick_answer": "Quick answer",
-    "chat_web_results.show_all": "Show all {count}",
-    "chat_web_results.show_all_photos": "Show all {count} photos",
-    "chat_web_results.show_fewer": "Show fewer",
     "chat_web_results.shown": "{shown} of {total} sources",
     "chat_web_results.sites_label": "Sites",
     "chat_web_results.sort_label": "Sort",
@@ -35,6 +37,5 @@ module.exports = {
     "chat_web_results.tab_photos": "Photos",
     "chat_web_results.tab_sources": "Sources",
     "chat_web_results.tabs_label": "Web results",
-    "chat_web_results.title": "Web results",
     "chat_web_results.with_photo": "With photo",
 };

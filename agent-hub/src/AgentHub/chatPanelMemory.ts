@@ -55,9 +55,12 @@ function keepChatPanel(chatId: string, panel: ChatPanel): void {
     write(kept);
 }
 
-/** The panel as kept: a file by its name and version (a file still in the composer is not kept), a document, or none. */
+/**
+ * The panel as kept: a file by its name and version, a document, or none. A file still in the composer is not kept,
+ * nor are the web sources of an answer: they open from the answer itself.
+ */
 function panelOf(file: SideFileTarget | null, documentId: string | null): ChatPanel {
-    if (file && !file.local) return { file: { name: file.name, version: file.version, ...(file.picture ? { picture: file.picture } : {}) } };
+    if (file && !file.local && !file.webSources) return { file: { name: file.name, version: file.version, ...(file.picture ? { picture: file.picture } : {}) } };
     return documentId ? { document: documentId } : { none: true };
 }
 

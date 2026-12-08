@@ -563,7 +563,7 @@ a member, or without object storage.
 | `WEB_SEARCH_IMAGE_BUDGET_MS` | `2500` | How long the pictures of one web search may take, from Google's answer. Once the text of the answer is ready it waits at most 300 ms more for pictures; a late picture is left out. `0` = the page budget (`WEB_SEARCH_FETCH_TIMEOUT_MS`), as before. |
 | `WEB_SEARCH_IMAGE_SEARCH_MAX` | `10` | Pictures of one image search (`agent_search` mode "images", Serper's image endpoint, one credit). 1 to 20. |
 | `WEB_SEARCH_IMAGE_MAX_BYTES` | `4194304` | Largest picture a search keeps (4 MB); a larger one is left out. At most 25 MB. |
-| `WEB_SEARCH_CARD_MAX_SOURCES` | `60` | Sources and photos kept on the "Web results" card of one chat answer (all its web searches together); a search past the cap is cut. The card is stored with the answer, about 0.5 KB per source. `0` = unlimited. |
+| `WEB_SEARCH_CARD_MAX_SOURCES` | `60` | Web sources and photos kept with one chat answer (all its web searches together), shown as the sources row under the answer and the panel beside the chat; a search past the cap is cut. They are stored with the answer, about 0.5 KB per source. `0` = unlimited. |
 | `BROWSER_SCREENSHOT_MAX_CONCURRENT` | `3` | Screenshots taken at the same time per server process; more wait in line for up to 30 seconds. |
 | `BROWSER_FETCH_MAX_CONCURRENT` | `4` | `browse_web` sessions at the same time per server process; more wait in line. |
 | `BROWSER_FETCH_MAX_QUEUE_WAIT_MS` | `45000` | How long a `browse_web` call waits for a place before it gives up. |

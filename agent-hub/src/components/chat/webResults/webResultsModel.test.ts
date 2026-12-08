@@ -1,29 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-    EMPTY_FILTER, filterSources, isFiltered, mergeSearches, photoSite, photosOf, readWebSearches, siteCounts, sortSources, summaryOf,
+    controlsOf, EMPTY_FILTER, filterSources, isFiltered, mergeSearches, photoSite, photosOf, readWebSearches, searchesKey, siteCounts, sortSources, summaryOf,
     type WebSearchCard,
 } from './webResultsModel';
+import { firstCard as first, own, secondCard as second } from './webResults.fixture';
 
 const NOW = Date.parse('2026-12-07T10:00:00Z');
-const own = (name: string) => `/api/storage/file/users/u1/images/${name}.png`;
-
-const first: WebSearchCard = {
-    query: 'e-bike test', mode: 'web', searchedAt: '2026-12-07T09:00:00.000Z',
-    sources: [
-        { url: 'https://a.nl/1', title: 'Beste e-bikes 2026', host: 'a.nl', site: 'A Magazine', snippet: 'De top tien van dit jaar', date: '2026-12-05', image: { url: own('a'), width: 640, height: 480 } },
-        { url: 'https://b.nl/rapport.pdf', title: 'Rapport accu', host: 'b.nl', snippet: 'Accu levensduur', date: '2026-10-01', kind: 'pdf' },
-        { url: 'https://a.nl/2', title: 'Fietsen vergeleken', host: 'a.nl', dateText: 'gisteren' },
-    ],
-    answer: { title: 'E-bike', text: 'Een fiets met hulpmotor', url: 'https://wiki.nl/e' },
-};
-const second: WebSearchCard = {
-    query: 'e-bike prijs', mode: 'web_fast', searchedAt: '2026-12-07T09:01:00.000Z',
-    sources: [
-        { url: 'https://a.nl/1', title: 'Beste e-bikes 2026', host: 'a.nl' },
-        { url: 'https://c.nl/p', title: 'Prijzen', host: 'c.nl', date: '2025-06-01' },
-    ],
-};
 const pictures: WebSearchCard = {
     query: 'e-bike foto', mode: 'images', searchedAt: '2026-12-07T09:02:00.000Z', sources: [],
     photos: [{ url: own('p1'), title: 'Gazelle', pageUrl: 'https://shop.nl/g', host: 'shop.nl', width: 800, height: 600 }],
@@ -142,5 +125,34 @@ describe('photos and the summary', () => {
         expect(photoSite({ ...photo, pageUrl: 'https://www.shop.nl/x' })).toBe('shop.nl');
         expect(photoSite({ ...photo, pageUrl: 'not a url' })).toBe('');
         expect(photoSite(photo)).toBe('');
+    });
+
+    it('controlsOf: only the controls that can change the list', () => {
+        const all = controlsOf(mergeSearches([first, second]), NOW);
+        expect(all.queries).toEqual([{ query: 'e-bike test', count: 3 }, { query: 'e-bike prijs', count: 2 }]);
+        expect(all.sites).toEqual([{ host: 'a.nl', count: 2 }, { host: 'b.nl', count: 1 }, { host: 'c.nl', count: 1 }]);
+        expect(all.periods).toEqual(['all', 'week', 'year']);
+        expect(all.sorts).toEqual(['relevance', 'newest', 'oldest', 'site']);
+        expect(all).toMatchObject({ text: false, withPhoto: true, pdf: true });
+
+        // One search, every site once, one dated source: nothing to choose.
+        const plain = controlsOf(mergeSearches([{ ...second, sources: [second.sources[1]!, { url: 'https://d.nl/x', title: 'D', host: 'd.nl' }] }]), NOW);
+        expect(plain).toEqual({ text: false, queries: [], sites: [], periods: [], sorts: [], withPhoto: false, pdf: false });
+
+        // Dated sources on the same day: no order by date; a period that keeps all of them is no choice either.
+        const sameDay = controlsOf(mergeSearches([{ ...second, sources: [
+            { url: 'https://d.nl/1', title: 'D1', host: 'd.nl', date: '2026-12-06' }, { url: 'https://e.nl/1', title: 'E1', host: 'e.nl', date: '2026-12-06' },
+        ] }]), NOW);
+        expect(sameDay.periods).toEqual([]);
+        expect(sameDay.sorts).toEqual([]);
+
+        const many = controlsOf(mergeSearches([{ ...second, sources: Array.from({ length: 7 }, (_, i) => ({ url: `https://s${i}.nl/`, title: `S${i}`, host: `s${i}.nl` })) }]), NOW);
+        expect(many.text).toBe(true);
+    });
+
+    it('searchesKey: the same for the same searches, another for another answer', () => {
+        expect(searchesKey([first, second])).toBe(searchesKey([first]));
+        expect(searchesKey([second])).not.toBe(searchesKey([first]));
+        expect(searchesKey([])).toBe('');
     });
 });

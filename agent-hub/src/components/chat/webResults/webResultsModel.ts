@@ -1,7 +1,8 @@
 /**
- * The web results of an answer as the chat shows them under "Web results": the cards the server stored with the
- * answer (`webSearches`, one per web search, server/core/webSearch/searchCard.mts), read strictly, merged into one
- * list of sources and one of photos, and filtered and sorted on the device: no request and no model.
+ * The web sources of an answer as the chat shows them with it: the cards the server stored with the answer
+ * (`webSearches`, one per web search, server/core/webSearch/searchCard.mts), read strictly, merged into one list of
+ * sources and one of photos, and filtered and sorted on the device: no request and no model. What one source shows
+ * as, and which sources the answer cites, is ./webSourceFacts.ts.
  *
  * Pure: no React, no DOM, no imports, so the phone runs the same file (scripts/shared-mirror.manifest.json).
  *
@@ -10,6 +11,8 @@
  *   filterSources(sources, filter, now)  text, sites, queries, with a photo, PDF, period
  *   sortSources(sources, sort)           relevance (search order), newest, oldest, site A-Z
  *   siteCounts(sources)                  the sites with how many sources each, most first
+ *   controlsOf(sources, now)             the controls that can change this list (none that would change nothing)
+ *   searchesKey(searches)                which answer's searches these are, for the panel that follows them
  *   photosOf(searches)                   every photo once: those of the sources, then those of image searches
  *   photoSite(photo)                     the site a photo came from (its host, else its page's), or ''
  *   summaryOf(searches)                  the counts and what the controls can offer
@@ -279,4 +282,70 @@ export function summaryOf(searches: readonly WebSearchCard[]): WebResultsSummary
         hasSourcePhotos: sources.some((s) => !!s.image),
         answer: searches.find((c) => c.answer)?.answer ?? null,
     };
+}
+
+/** What the full list can be narrowed and ordered by. Empty: the control would change nothing, so it is not drawn. */
+export interface WebResultsControls {
+    /** A text filter: for a list too long to read at a glance. */
+    text: boolean;
+    /** The searches, when there were two or more, with how many sources each found. */
+    queries: Array<{ query: string; count: number }>;
+    /** The sites, when some site has more than one source. */
+    sites: Array<{ host: string; count: number }>;
+    /** 'all' and the periods that keep some sources and drop others. */
+    periods: WebResultsPeriod[];
+    /** 'relevance' and the other orders that can differ from it. */
+    sorts: WebResultsSort[];
+    withPhoto: boolean;
+    pdf: boolean;
+}
+
+const TEXT_FILTER_FROM = 7;
+const PERIODS: readonly WebResultsPeriod[] = ['week', 'month', 'year'];
+
+function some(count: number, total: number): boolean {
+    return count > 0 && count < total;
+}
+
+function queryCounts(sources: readonly MergedSource[]): Array<{ query: string; count: number }> {
+    const counts = new Map<string, number>();
+    for (const s of sources) for (const q of s.queries) counts.set(q, (counts.get(q) ?? 0) + 1);
+    return counts.size > 1 ? [...counts.entries()].map(([query, count]) => ({ query, count })) : [];
+}
+
+function usefulPeriods(sources: readonly MergedSource[], now: number): WebResultsPeriod[] {
+    const out: WebResultsPeriod[] = [];
+    let last = 0;
+    for (const period of PERIODS) {
+        const kept = filterSources(sources, { ...EMPTY_FILTER, period }, now).length;
+        if (some(kept, sources.length) && kept !== last) out.push(period);
+        last = kept;
+    }
+    return out.length ? ['all', ...out] : [];
+}
+
+export function controlsOf(sources: readonly MergedSource[], now: number): WebResultsControls {
+    const total = sources.length;
+    const days = sources.map(dayOf).filter((d): d is number => d !== null);
+    const sites = siteCounts(sources);
+    const repeated = sites.length > 1 && sites.length < total;
+    const sorts: WebResultsSort[] = [];
+    if (new Set(days).size > 1) sorts.push('newest', 'oldest');
+    if (repeated) sorts.push('site');
+    return {
+        text: total >= TEXT_FILTER_FROM,
+        queries: queryCounts(sources),
+        sites: repeated ? sites : [],
+        periods: days.length > 1 ? usefulPeriods(sources, now) : [],
+        sorts: sorts.length ? ['relevance', ...sorts] : [],
+        withPhoto: some(sources.filter((s) => !!s.image).length, total),
+        pdf: some(sources.filter((s) => s.kind === 'pdf').length, total),
+    };
+}
+
+/** Which answer's searches these are: the same while more searches of the answer arrive, another for another answer. */
+export function searchesKey(searches: readonly WebSearchCard[]): string {
+    const first = searches[0];
+    if (!first) return '';
+    return [first.searchedAt, first.query, first.sources[0]?.url ?? first.photos?.[0]?.url ?? ''].join('|');
 }

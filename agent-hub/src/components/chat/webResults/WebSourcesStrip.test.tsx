@@ -1,0 +1,157 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import WebSourcesStrip from './WebSourcesStrip';
+import { OPEN_FILE_SIDE_EVENT } from '../sideFile/sideFileEvents';
+import { answerWith as answer, besideTheChat, endSignedIn, own, searchOf, sourceOf, startSignedIn } from './webResults.fixture';
+import { API_BASE } from '@/utils/helpers';
+
+const source = sourceOf();
+const search = searchOf(source);
+
+const strip = () => screen.getByRole('region', { name: 'Sources' });
+const tiles = () => within(strip()).getAllByRole('link');
+const allButton = () => within(strip()).getByRole('button', { name: /^All sources/ });
+
+describe('the web sources under an answer', () => {
+    let fetchSpy: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+        localStorage.clear();
+        fetchSpy = startSignedIn();
+    });
+    afterEach(() => {
+        cleanup();
+        endSignedIn();
+    });
+
+    it('draws nothing without sources or photos, and nothing where sources may not be shown', () => {
+        const { container } = render(<WebSourcesStrip msg={answer([])} />);
+        expect(container).toBeEmptyDOMElement();
+        cleanup();
+        render(<WebSourcesStrip msg={answer([{ query: 'q', mode: 'web', searchedAt: '', sources: [] }])} />);
+        expect(screen.queryByRole('region')).not.toBeInTheDocument();
+        cleanup();
+        render(<WebSourcesStrip msg={answer([search(3)])} allowed={false} />);
+        expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    });
+
+    it('is one compact row: a few tiles and "All sources", with no filters, snippets or folding header', () => {
+        render(<WebSourcesStrip msg={answer([search(8)])} />);
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual([0, 1, 2, 3, 4].map((i) => `https://site${i}.nl/page-${i}`));
+        expect(tiles()[1]).toHaveTextContent('site1.nl');
+        expect(tiles()[1]).toHaveTextContent('Result 1');
+        expect(allButton()).toHaveTextContent('8 sources · 1 photo');
+        expect(within(strip()).getAllByRole('list')).toHaveLength(1);
+        expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+        expect(screen.queryByText('Snippet about topic 0')).not.toBeInTheDocument();
+        expect(screen.queryByText(/^“bikes”$/)).not.toBeInTheDocument();
+        expect(within(strip()).queryByRole('button', { expanded: true })).not.toBeInTheDocument();
+    });
+
+    it('a tile opens the page in a new tab without a referrer; the site has a mark of its own letters, never a fetched icon', () => {
+        render(<WebSourcesStrip msg={answer([search(3, { photos: [{ url: 'https://cdn.example/x.png', title: 'Hot link' }] })])} />);
+        const tile = tiles()[1]!;
+        expect(tile).toHaveAttribute('target', '_blank');
+        expect(tile).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(tile).toHaveAccessibleDescription('(opens in a new tab)');
+        expect(tile.querySelector('[data-site-mark]')).toHaveTextContent('Si');
+        const pictures = [...document.querySelectorAll('img')];
+        expect(pictures).toHaveLength(1);
+        for (const img of pictures) expect(img.getAttribute('src')).toMatch(new RegExp(`^${API_BASE || ''}/api/storage/file/`));
+        expect(document.body.innerHTML).not.toContain('cdn.example');
+        expect(document.body.innerHTML).not.toContain('favicon');
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('marks the sources the finished answer links to as cited, and puts them first', () => {
+        render(<WebSourcesStrip msg={answer([search(8)], { content: 'See [this](https://www.site6.nl/page-6) and https://site2.nl/page-2.' })} />);
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual([2, 6, 0, 1, 3].map((i) => `https://site${i}.nl/page-${i}`));
+        expect(tiles()[0]).toHaveTextContent('Cited');
+        expect(tiles()[1]).toHaveTextContent('Cited');
+        expect(tiles()[2]).not.toHaveTextContent('Cited');
+    });
+
+    it('while the answer is written the row keeps the search order: nothing is called cited yet', () => {
+        render(<WebSourcesStrip msg={answer([search(4)], { isStreaming: true, content: 'See https://site3.nl/page-3' })} />);
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual([0, 1, 2, 3].map((i) => `https://site${i}.nl/page-${i}`));
+        expect(strip()).not.toHaveTextContent('Cited');
+    });
+
+    it('one result: that tile alone, nothing to open', () => {
+        render(<WebSourcesStrip msg={answer([{ ...search(1), sources: [source(0)] }])} />);
+        expect(tiles()).toHaveLength(1);
+        expect(within(strip()).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('a page the answer read by its address, which no search listed, is a source too', () => {
+        const read = { name: 'read_url', args: { url: 'https://docs.example/guide' }, status: 'done', sources: [{ title: '', url: 'https://docs.example/guide' }] };
+        const listed = { name: 'agent_search', args: { query: 'bikes' }, status: 'done', sources: [{ title: 'Result 0', url: 'https://site0.nl/page-0' }] };
+        render(<WebSourcesStrip msg={answer([search(2)], { toolHistory: [listed, read] })} />);
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual(['https://site0.nl/page-0', 'https://site1.nl/page-1', 'https://docs.example/guide']);
+        expect(allButton()).toHaveTextContent('3 sources');
+    });
+
+    it('"All sources" opens everything on the right of the chat, where a file opens', async () => {
+        const user = userEvent.setup();
+        const beside = besideTheChat();
+        try {
+            const searches = [search(8)];
+            render(<WebSourcesStrip msg={answer(searches, { content: 'See https://site2.nl/page-2' })} />);
+            await user.click(allButton());
+            expect(beside.opened).toHaveLength(1);
+            expect(beside.opened[0]).toMatchObject({ name: 'Sources', webSources: { title: 'Sources', answer: 'See https://site2.nl/page-2' } });
+            const target = (beside.opened[0] as { webSources: { searches: Array<{ sources: unknown[] }>; key: string } }).webSources;
+            expect(target.searches[0]!.sources).toHaveLength(8);
+            expect(target.key).toContain('bikes');
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        } finally {
+            beside.done();
+        }
+    });
+
+    it('where the chat has no place beside it (an incognito chat), everything opens in a drawer on the right', async () => {
+        const user = userEvent.setup();
+        // The chat shell still hears the request, but shows no panel: nothing is hosted.
+        const take = (e: Event) => e.preventDefault();
+        window.addEventListener(OPEN_FILE_SIDE_EVENT, take);
+        try {
+            render(<WebSourcesStrip msg={answer([search(8)])} />);
+            await user.click(allButton());
+            const drawer = screen.getByRole('dialog', { name: 'Sources' });
+            expect(drawer.querySelector('[data-side="right"]')).not.toBeNull();
+            expect(within(within(drawer).getByRole('list', { name: 'Sources' })).getAllByRole('listitem')).toHaveLength(8);
+            expect(within(drawer).getByText('Snippet about topic 7')).toBeInTheDocument();
+        } finally {
+            window.removeEventListener(OPEN_FILE_SIDE_EVENT, take);
+        }
+    });
+
+    it('an answer with photos only shows them as thumbnails; one opens on the right, as a picture of the chat', async () => {
+        const user = userEvent.setup();
+        const beside = besideTheChat();
+        try {
+            const photos = Array.from({ length: 9 }, (_, i) => ({ url: own(`p${i}`), title: `Photo ${i}`, host: 'shop.nl' }));
+            render(<WebSourcesStrip msg={answer([{ query: 'bikes', mode: 'images', searchedAt: '', sources: [], photos }])} />);
+            const row = screen.getByRole('region', { name: 'Photos' });
+            expect(within(row).getAllByRole('button', { name: /^Open photo/ })).toHaveLength(6);
+            expect(within(row).getByRole('button', { name: /^All photos/ })).toHaveTextContent('9 photos');
+            await user.click(within(row).getByRole('button', { name: 'Open photo: Photo 1 (shop.nl)' }));
+            // The picture carries the photos it came from: the panel on the right offers the way back to them.
+            expect(beside.opened).toEqual([{ name: 'Photo 1', picture: `${API_BASE || ''}${own('p1')}`, webSources: expect.objectContaining({ title: 'Photos' }) }]);
+        } finally {
+            beside.done();
+        }
+    });
+
+    it('without a place beside the chat a photo opens in the viewer', async () => {
+        const user = userEvent.setup();
+        render(<WebSourcesStrip msg={answer([{ query: 'q', mode: 'images', searchedAt: '', sources: [], photos: [{ url: own('n'), title: 'Bare' }] }])} />);
+        await user.click(screen.getByRole('button', { name: 'Open photo: Bare' }));
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('a card stored before sites, dates and pictures were kept still shows', () => {
+        render(<WebSourcesStrip msg={answer([{ query: 'old', sources: [{ url: 'https://old.example/a', title: 'Old result', host: 'old.example' }, { url: 'javascript:alert(1)', title: 'Bad' }] }])} />);
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual(['https://old.example/a']);
+    });
+});
