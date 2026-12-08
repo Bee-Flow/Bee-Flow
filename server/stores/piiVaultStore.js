@@ -29,8 +29,23 @@
  * Lookup is by value, so the value needs an index. A plain SHA-256 of
  * "tomsmit@beeflow.nl" would let anyone holding a database dump CONFIRM a guess
  * — offline, instantly, for every entry — which leaks precisely what the vault
- * exists to protect. It is therefore a keyed blind index: HMAC-SHA256 under a
- * key derived from the user's DEK, useless without that key.
+ * exists to protect. It is therefore a keyed blind index (the search key):
+ * HMAC-SHA384 under a per-user key derived from MASTER_ENCRYPTION_KEY, useless
+ * without the server's secret, and the same on every tier.
+ *
+ * Earlier versions wrote HMAC-SHA256 under a key from the user's DEK, or a plain
+ * SHA-256 when no key resolved (next to a plaintext value). Reads still find
+ * those forms while the crypto transition window is open
+ * (security/cryptoTransition.mts, counted as `legacy_search_key`); the boot
+ * migration pii-vault-search-key-2026-12 rewrites them, and seals every value
+ * still in the clear.
+ *
+ * ── A value is never stored in the clear ────────────────────────────────────
+ *
+ * The value is sealed under a key from the user's escrowed DEK. When that key
+ * cannot be had, the write is REFUSED (counted in the result and logged), never
+ * stored as plaintext: the vault is an enhancement to tokenisation, and the
+ * conversation's own token map still restores that conversation.
  *
  * ── Why it is not a policy surface ──────────────────────────────────────────
  *
@@ -44,7 +59,7 @@
 const crypto = require('crypto');
 const { run, getOne, getAll, exec, withTransaction } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
-const { encryptField, decryptField } = require('./lib/fieldEnvelope');
+const { encryptField, decryptField, isEnvelope } = require('./lib/fieldEnvelope');
 const log = require('../telemetry/log');
 
 /**
@@ -136,22 +151,51 @@ function normaliseValue(value) {
     return String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+/** The hex length of a search key (HMAC-SHA384); the older forms are 64 long. */
+const SEARCH_KEY_LENGTH = 96;
+
 /**
- * Blind index for (category, value).
- *
- * Falls back to a plain digest ONLY when no key can be derived, which is the
- * same install state in which the value itself is stored in the clear — so it
- * reveals nothing the row next to it does not already.
+ * The per-user key of the search index, from the master-key chain.
+ * @param {string} userId
+ * @returns {Buffer}
+ */
+function _searchIndexKey(userId) {
+    const master = process.env.MASTER_ENCRYPTION_KEY;
+    if (!master) throw new Error('MASTER_ENCRYPTION_KEY is required for the PII vault index');
+    return Buffer.from(crypto.hkdfSync('sha384', master, Buffer.from('beeflow:piivault:index:v2'), `user:${userId}`, 48));
+}
+
+/**
+ * The search key for (category, value) of one user: HMAC-SHA384 under a key
+ * from the master-key chain. What norm_key holds for every row written now.
+ * @param {string} userId
+ * @param {string} category
+ * @param {string} value
+ */
+function searchKey(userId, category, value) {
+    return crypto.createHmac('sha384', _searchIndexKey(userId)).update(`${category}|${normaliseValue(value)}`).digest('hex');
+}
+
+/**
+ * The index forms earlier versions wrote for (category, value): HMAC-SHA256
+ * under the DEK-derived index key, and a plain SHA-256 where no key resolved.
+ * Read only while the transition window is open.
  * @param {string} category
  * @param {string} value
  * @param {{ value: Buffer; index: Buffer; } | null} keys
+ * @returns {string[]}
  */
-function blindIndex(category, value, keys) {
+function legacySearchKeys(category, value, keys) {
     const norm = `${category}|${normaliseValue(value)}`;
-    return keys
-        ? crypto.createHmac('sha256', keys.index).update(norm).digest('hex')
-        : crypto.createHash('sha256').update(norm).digest('hex');
+    const out = [crypto.createHash('sha256').update(norm).digest('hex')];
+    if (keys) out.push(crypto.createHmac('sha256', keys.index).update(norm).digest('hex'));
+    return out;
 }
+
+/** Are the older index forms still read? */
+const _legacyIndexOpen = () => require('../security/cryptoTransition.mts').isFallbackOpen();
+/** @param {string} detail */
+const _noteLegacyIndex = (detail) => require('../security/cryptoTransition.mts').noteLegacyUse('legacy_search_key', detail);
 
 /**
  * @param {string} userId
@@ -180,12 +224,18 @@ async function lookupTokens(userId, candidates, orgId = undefined) {
     await initVaultTables();
 
     const keys = await _vaultKeys(userId, orgId);
+    const legacyOpen = _legacyIndexOpen();
+    /** @type {Map<string, { category: string, norm: string, legacy: boolean }>} */
     const byIndex = new Map();
     for (const c of candidates) {
         if (!c || !c.value) continue;
         const norm = normaliseValue(c.value);
         if (!norm) continue;
-        byIndex.set(blindIndex(c.category, c.value, keys), { category: c.category, norm });
+        byIndex.set(searchKey(userId, c.category, c.value), { category: c.category, norm, legacy: false });
+        if (!legacyOpen) continue;
+        for (const old of legacySearchKeys(c.category, c.value, keys)) {
+            byIndex.set(old, { category: c.category, norm, legacy: true });
+        }
     }
     if (byIndex.size === 0) return out;
 
@@ -207,7 +257,11 @@ async function lookupTokens(userId, candidates, orgId = undefined) {
             log.warn(`[PiiVault] entry for ${userId} could not be opened: ${/** @type {Error} */ (err).message}`);
             continue;
         }
-        out.set(`${row.category}|${hit.norm}`, { token: row.token, value });
+        const at = `${row.category}|${hit.norm}`;
+        // A row under the current search key wins over one under an older form.
+        if (hit.legacy && out.has(at)) continue;
+        if (hit.legacy) _noteLegacyIndex('pii_vault');
+        out.set(at, { token: row.token, value });
     }
     return out;
 }
@@ -316,10 +370,11 @@ const _TOKEN_RE = /^\[([a-z0-9_]+)_(\d+)\]$/;
  *
  * @param {string} userId
  * @param {Record<string, string>} tokenMap token → real value
- * @returns {Promise<{ stored: number, bumped: number }>}
+ * @returns {Promise<{ stored: number, bumped: number, refused?: number }>}  refused: tokens not recorded because no key resolved
  * @param {string | null} [orgId]
  */
 async function recordTokens(userId, tokenMap, orgId = undefined) {
+    /** @type {{ stored: number, bumped: number, refused?: number }} */
     const result = { stored: 0, bumped: 0 };
     if (!userId || !tokenMap || typeof tokenMap !== 'object') return result;
     const entries = Object.entries(tokenMap);
@@ -328,6 +383,15 @@ async function recordTokens(userId, tokenMap, orgId = undefined) {
     try {
         await initVaultTables();
         const keys = await _vaultKeys(userId, orgId);
+        if (!keys) {
+            // Never in the clear: without the user's key nothing is stored. The
+            // counters are not raised either; the conversation map still holds
+            // these tokens.
+            result.refused = entries.length;
+            log.warn(`[PiiVault] no key for ${userId}; ${entries.length} token(s) not recorded`);
+            return result;
+        }
+        const legacyOpen = _legacyIndexOpen();
         /** @type {Record<string, number>} */
         const highWater = {};
 
@@ -340,12 +404,17 @@ async function recordTokens(userId, tokenMap, orgId = undefined) {
 
             const norm = normaliseValue(value);
             if (!norm) continue;
-            const normKey = blindIndex(category, value, keys);
+            const normKey = searchKey(userId, category, value);
             const valueEnc = encryptField(String(value), {
-                key: keys?.value || null,
+                key: keys.value,
                 aad: _aad(userId, category),
-                encrypt: !!keys,
+                encrypt: true,
             });
+
+            if (legacyOpen && await _upgradeLegacySighting(userId, category, value, keys, normKey, valueEnc)) {
+                result.bumped++;
+                continue;
+            }
 
             const res = await run(
                 `INSERT INTO pii_vault_entries (id, user_id, category, token, norm_key, value_enc)
@@ -373,6 +442,36 @@ async function recordTokens(userId, tokenMap, orgId = undefined) {
         log.warn(`[PiiVault] recordTokens failed for ${userId}: ${/** @type {Error} */ (err).message}`);
     }
     return result;
+}
+
+/**
+ * A sighting of a value whose entry still carries an older index form (written
+ * before the search key, not yet converted by the boot migration): that entry
+ * gets the current search key, its value sealed if it was in the clear, and
+ * the sighting is counted on it. Not when an entry under the current key
+ * already exists; that one is then bumped the usual way.
+ *
+ * @param {string} userId
+ * @param {string} category
+ * @param {string} value
+ * @param {{ value: Buffer, index: Buffer }} keys
+ * @param {string} normKey  the current search key
+ * @param {string} valueEnc  the value, sealed
+ * @returns {Promise<boolean>} whether an older entry took the sighting
+ */
+async function _upgradeLegacySighting(userId, category, value, keys, normKey, valueEnc) {
+    const res = await run(
+        `UPDATE pii_vault_entries
+            SET norm_key = $4, last_used_at = NOW(), use_count = use_count + 1,
+                value_enc = CASE WHEN value_enc LIKE '{"_bfenc"%' THEN value_enc ELSE $5 END
+          WHERE id = (SELECT id FROM pii_vault_entries
+                       WHERE user_id = $1 AND category = $2 AND norm_key = ANY($3::text[])
+                       ORDER BY last_used_at DESC LIMIT 1)
+            AND NOT EXISTS (SELECT 1 FROM pii_vault_entries WHERE user_id = $1 AND category = $2 AND norm_key = $4)`,
+        [userId, category, legacySearchKeys(category, value, keys), normKey, valueEnc]);
+    if ((res?.rowCount ?? 0) === 0) return false;
+    _noteLegacyIndex('pii_vault');
+    return true;
 }
 
 /**
@@ -419,6 +518,72 @@ async function _evictIfOverCap(userId) {
         log.warn(`[PiiVault] user ${userId} exceeded ${MAX_ENTRIES_PER_USER} entries; evicted ${evicted} least-recently-used`);
     }
     return evicted;
+}
+
+// ── Conversion (boot migration pii-vault-search-key-2026-12) ────────────────
+
+/**
+ * Seal every value still in the clear and give every row the current search
+ * key. Per user: the user's escrowed DEK (strict: an escrow that fails leaves
+ * that user's rows for the next run, and the run throws so the ladder retries).
+ * Compare-and-set per row. A row whose new search key another row of the same
+ * value already holds is the older duplicate and is removed (the counters stay,
+ * so its token number is never issued again). A sealed value that no longer
+ * opens is left as it is and counted.
+ *
+ * @param {{ escrowKey?: (userId: string) => Promise<Buffer|null> }} [deps]
+ * @returns {Promise<{ users: number, sealed: number, reindexed: number, merged: number, unreadable: number, failedUsers: number }>}
+ */
+async function convertLegacyEntries(deps = {}) {
+    await initVaultTables();
+    const escrowKey = deps.escrowKey
+        || ((/** @type {string} */ userId) => require('./agent/messageCrypto')._escrowKey(userId, undefined, null, { strict: true }));
+    const stale = `(length(norm_key) <> ${SEARCH_KEY_LENGTH} OR value_enc NOT LIKE '{"_bfenc"%')`;
+    const users = await getAll(`SELECT DISTINCT user_id FROM pii_vault_entries WHERE ${stale}`, []);
+    const out = { users: users.length, sealed: 0, reindexed: 0, merged: 0, unreadable: 0, failedUsers: 0 };
+    for (const { user_id: userId } of users) {
+        let dek = null;
+        try { dek = await escrowKey(userId); } catch (err) {
+            log.warn(`[PiiVault] conversion: no key for ${userId}: ${/** @type {Error} */ (err).message}`);
+        }
+        if (!dek) { out.failedUsers++; continue; }
+        await _convertUserRows(userId, vaultKeysFromDek(dek), stale, out);
+    }
+    if (out.failedUsers > 0) {
+        throw new Error(`[PiiVault] ${out.failedUsers} user(s) could not be converted (no key); this runs again at the next start`);
+    }
+    return out;
+}
+
+/**
+ * @param {string} userId
+ * @param {{ value: Buffer, index: Buffer }} keys
+ * @param {string} stale  the WHERE clause of a row still to convert
+ * @param {{ sealed: number, reindexed: number, merged: number, unreadable: number }} out
+ */
+async function _convertUserRows(userId, keys, stale, out) {
+    const rows = await getAll(`SELECT id, category, norm_key, value_enc FROM pii_vault_entries WHERE user_id = $1 AND ${stale}`, [userId]);
+    for (const row of rows) {
+        const aad = _aad(userId, row.category);
+        let value;
+        try { value = decryptField(row.value_enc, { key: keys.value, aad }); } catch (_) { out.unreadable++; continue; }
+        const wasSealed = isEnvelope(row.value_enc);
+        const valueEnc = wasSealed ? row.value_enc : encryptField(String(value), { key: keys.value, aad, encrypt: true });
+        const normKey = searchKey(userId, row.category, String(value));
+        try {
+            const res = await run(
+                `UPDATE pii_vault_entries SET value_enc = $1, norm_key = $2
+                 WHERE id = $3 AND value_enc = $4 AND norm_key = $5`,
+                [valueEnc, normKey, row.id, row.value_enc, row.norm_key]);
+            if ((res?.rowCount ?? 0) === 0) continue;
+            if (!wasSealed) out.sealed++;
+            if (row.norm_key !== normKey) out.reindexed++;
+        } catch (err) {
+            if (/** @type {{ code?: string }} */ (err).code !== '23505') throw err;
+            await run('DELETE FROM pii_vault_entries WHERE id = $1 AND norm_key = $2', [row.id, row.norm_key]);
+            out.merged++;
+        }
+    }
 }
 
 // ── User-facing ─────────────────────────────────────────────────────────────
@@ -513,7 +678,9 @@ module.exports = {
     initVaultTables,
     MAX_ENTRIES_PER_USER,
     normaliseValue,
-    blindIndex,
+    SEARCH_KEY_LENGTH,
+    searchKey,
+    legacySearchKeys,
     vaultKeysFromDek,
     vaultAad: _aad,
     lookupTokens,
@@ -524,6 +691,7 @@ module.exports = {
     deleteEntry,
     clearForUser,
     purgeUser,
+    convertLegacyEntries,
     // Awaitbare init-ingang voor migrateDb.
     initDB: initVaultTables,
 };

@@ -82,7 +82,8 @@ mockModule(path.join(SERVER, 'db'), {
         }
         if (/UPDATE pii_vault_entries/i.test(sql)) {
             const [userId, category, normKey] = params;
-            const row = entries.find(e => e.user_id === userId && e.category === category && e.norm_key === normKey);
+            const forms = Array.isArray(normKey) ? normKey : [normKey];
+            const row = entries.find(e => e.user_id === userId && e.category === category && forms.includes(e.norm_key));
             if (!row) return { rowCount: 0 };
             row.use_count++;
             row.last_used_at = new Date(Date.now() + row.use_count);
@@ -140,12 +141,10 @@ test('norm_key is NOT a plain digest of the value', async () => {
         'an unkeyed hash makes every entry guess-confirmable offline');
 });
 
-test('the blind index is stable for one key and differs across keys', () => {
-    const keysA = { index: Buffer.alloc(32, 1), value: Buffer.alloc(32, 2) };
-    const keysB = { index: Buffer.alloc(32, 9), value: Buffer.alloc(32, 8) };
-    const a1 = vault.blindIndex('person', 'Alice', keysA);
-    const a2 = vault.blindIndex('person', 'alice', keysA);
-    const b1 = vault.blindIndex('person', 'Alice', keysB);
+test('the search key is stable for one user and differs across users', () => {
+    const a1 = vault.searchKey('u-A', 'person', 'Alice');
+    const a2 = vault.searchKey('u-A', 'person', 'alice');
+    const b1 = vault.searchKey('u-B', 'person', 'Alice');
     assert.strictEqual(a1, a2, 'normalisation happens before hashing');
     assert.notStrictEqual(a1, b1, 'a different user cannot be correlated with the same value');
 });

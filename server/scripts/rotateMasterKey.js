@@ -57,6 +57,14 @@
  *   biometric data under GDPR Art. 9, and a lost template cannot be re-derived
  *   from anything the product still holds — the person has to re-enrol.
  *
+ *   Keyed on the master but not rotated here: pii_vault_entries.norm_key, the
+ *   PII vault's search key (HMAC-SHA384 under a per-user key from the master).
+ *   The values themselves are sealed under the user's DEK and keep opening;
+ *   after a rotation an existing entry is no longer found by its value, so a
+ *   new sighting gets a new token (the conversation maps, which restore stored
+ *   messages, are not affected). Clearing pii_vault_entries after promoting NEW
+ *   makes that explicit; the counters stay.
+ *
  *   NOT on this list, and deliberately so: organizations.org_transcript_dek
  *   (auth/transcriptEscrow.js). It is wrapped by the ORG ROOT KEY, not by the
  *   master, and a master rotation re-seals the org_root_key ENVELOPE while

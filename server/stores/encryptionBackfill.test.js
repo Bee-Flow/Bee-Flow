@@ -3,6 +3,8 @@ const assert = require('node:assert');
 const crypto = require('crypto');
 
 process.env.NODE_ENV = 'test';
+// The PII vault's search key comes from the master-key chain.
+process.env.MASTER_ENCRYPTION_KEY = process.env.MASTER_ENCRYPTION_KEY || 'vault-test-master-key-0123456789abcdef';
 
 const { backfillOrg, BACKFILL_SURFACES, RUNNERS } = require('./encryptionBackfill');
 const { conversationKey, messageAad } = require('./agent/messageCrypto');
@@ -508,9 +510,9 @@ test('legacyBlobs: not run when the messages surface is switched off in the poli
 
 // ── piiVault ─────────────────────────────────────────────────────────────────
 
-test('piiVault: seals the value and re-derives the keyed blind index; runtime reads it back', async () => {
+test('piiVault: seals the value and re-derives the keyed search key; runtime reads it back', async () => {
     const vault = require('./piiVaultStore');
-    const oldIdx = vault.blindIndex('person', 'Jan Jansen', null);
+    const oldIdx = vault.legacySearchKeys('person', 'Jan Jansen', null)[0];
     const deps = fakeDeps({ tables: { pii_vault_entries: [
         { id: 'e1', user_id: 'u1', category: 'person', norm_key: oldIdx, value_enc: 'Jan Jansen' },
     ] } });
@@ -522,7 +524,7 @@ test('piiVault: seals the value and re-derives the keyed blind index; runtime re
     assert.match(u.sql, /norm_key IS NOT DISTINCT FROM/);
     const keys = vault.vaultKeysFromDek(USER_KEY);
     assert.strictEqual(decryptField(u.params[0], { key: keys.value, aad: vault.vaultAad('u1', 'person') }), 'Jan Jansen');
-    assert.strictEqual(u.params[1], vault.blindIndex('person', 'Jan Jansen', keys));
+    assert.strictEqual(u.params[1], vault.searchKey('u1', 'person', 'Jan Jansen'));
     assert.notStrictEqual(u.params[1], oldIdx);
     assert.strictEqual(u.params[4], oldIdx);
 });
