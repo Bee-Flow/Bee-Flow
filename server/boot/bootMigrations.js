@@ -162,6 +162,8 @@ const LOOSE_MIGRATIONS = [
     'support-inbox-tokens-vault-2026-12',
     // PII vault: values still in the clear are sealed under the user's escrowed key and every row gets the HMAC-SHA384 search key from the master-key chain; a user without a key fails the entry (retried next start).
     'pii-vault-search-key-2026-12',
+    // The `ai` config record keeps a reference per provider API key; a record that still holds a key inline has it moved to its sealed config row (a record without one is left alone).
+    'ai-provider-keys-sealed-2026-12',
 ];
 
 /**

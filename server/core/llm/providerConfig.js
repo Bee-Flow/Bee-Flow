@@ -230,6 +230,16 @@ async function saveAIConfig(aiConfig) {
 // ============ Provider Management ============
 
 /**
+ * The key of a provider row that IS a vendor secret: the row references that
+ * sealed secret instead of holding a copy of it. configStore resolves
+ * `apiKeyRef` when the `ai` record is read (stores/aiConfigSecrets.mts), so a
+ * reader still finds `apiKey`.
+ * @param {string} secretName
+ * @param {string} value
+ */
+const vendorKey = (secretName, value) => ({ apiKey: value, apiKeyRef: secretName });
+
+/**
  * Auto-create a default Mistral provider if API key exists but no providers are configured.
  * This bridges the gap between the legacy single-key config and the provider-based model listing.
  */
@@ -244,7 +254,7 @@ async function ensureDefaultProvider() {
             type: 'mistral',
             url: 'https://api.mistral.ai/v1',
             model: ai.model || 'ministral-8b-latest',
-            apiKey: mistralApiKey
+            ...vendorKey('mistral_api_key', mistralApiKey),
         }];
         ai.defaultProviderId = 'mistral-default';
         await configStore.setConfig('ai', ai);
@@ -267,7 +277,7 @@ async function ensureMistralProvider() {
     const existing = ai.providers.find(p => p.id === 'mistral-default');
     if (existing) {
         // Update key if changed
-        existing.apiKey = mistralApiKey;
+        Object.assign(existing, vendorKey('mistral_api_key', mistralApiKey));
     } else {
         // Create new Mistral provider
         ai.providers.push({
@@ -276,7 +286,7 @@ async function ensureMistralProvider() {
             type: 'mistral',
             url: 'https://api.mistral.ai/v1',
             model: '',
-            apiKey: mistralApiKey
+            ...vendorKey('mistral_api_key', mistralApiKey),
         });
         log.info('[AIAgent] Auto-created default Mistral provider');
     }
@@ -297,7 +307,7 @@ async function ensureOpenAIProvider() {
     const existing = ai.providers.find(p => p.id === 'openai-default');
     if (existing) {
         // Update key if changed
-        existing.apiKey = openaiApiKey;
+        Object.assign(existing, vendorKey('openai_api_key', openaiApiKey));
     } else {
         // Create new OpenAI provider
         ai.providers.push({
@@ -306,7 +316,7 @@ async function ensureOpenAIProvider() {
             type: 'openai',
             url: 'https://api.openai.com/v1',
             model: '',
-            apiKey: openaiApiKey
+            ...vendorKey('openai_api_key', openaiApiKey),
         });
         log.info('[AIAgent] Auto-created default OpenAI provider');
     }
@@ -326,7 +336,7 @@ async function ensureClaudeProvider() {
 
     const existing = ai.providers.find(p => p.id === 'claude-default');
     if (existing) {
-        existing.apiKey = claudeApiKey;
+        Object.assign(existing, vendorKey('claude_api_key', claudeApiKey));
         existing.url = 'https://api.anthropic.com/v1';  // ensure correct URL
     } else {
         ai.providers.push({
@@ -335,7 +345,7 @@ async function ensureClaudeProvider() {
             type: 'claude',
             url: 'https://api.anthropic.com/v1',
             model: '',
-            apiKey: claudeApiKey
+            ...vendorKey('claude_api_key', claudeApiKey),
         });
         log.info('[AIAgent] Auto-created default Claude provider');
     }
@@ -355,7 +365,7 @@ async function ensureGoogleProvider() {
 
     const existing = ai.providers.find(p => p.id === 'google-default');
     if (existing) {
-        existing.apiKey = googleApiKey;
+        Object.assign(existing, vendorKey('google_api_key', googleApiKey));
         existing.url = 'https://generativelanguage.googleapis.com';
     } else {
         ai.providers.push({
@@ -364,7 +374,7 @@ async function ensureGoogleProvider() {
             type: 'google',
             url: 'https://generativelanguage.googleapis.com',
             model: '',
-            apiKey: googleApiKey
+            ...vendorKey('google_api_key', googleApiKey),
         });
         log.info('[AIAgent] Auto-created default Google provider');
     }
@@ -421,7 +431,7 @@ async function ensureAzureProvider() {
     const existing = ai.providers.find(p => p.id === 'azure-default');
     if (existing) {
         existing.url = endpoint;
-        existing.apiKey = apiKey;
+        Object.assign(existing, vendorKey('azure_api_key', apiKey));
         // Leftover from the dated Azure API; the adapter runs on v1 GA.
         delete existing.apiVersion;
     } else {
@@ -431,7 +441,7 @@ async function ensureAzureProvider() {
             type: 'azure',
             url: endpoint,
             model: '',
-            apiKey,
+            ...vendorKey('azure_api_key', apiKey),
         });
         log.info('[AIAgent] Auto-created default Azure AI provider');
     }
@@ -724,7 +734,7 @@ module.exports = {
 };
 
 /**
- * @typedef {{ id: string, name?: string, type?: string, url?: string, model?: string, apiKey?: string, project?: string, location?: string, serviceAccountKey?: string, apiVersion?: string }} ProviderRow
+ * @typedef {{ id: string, name?: string, type?: string, url?: string, model?: string, apiKey?: string, apiKeyRef?: string, project?: string, location?: string, serviceAccountKey?: string, apiVersion?: string }} ProviderRow
  * @typedef {{ name: string, url: string, needsApiKey: boolean, local?: boolean, canPull?: boolean, description?: string, docsUrl?: string }} ProviderPreset
  * @typedef {{ url?: string, model?: string, apiKey?: string, lakeraApiKey?: string, mistralOcrApiKey?: string, regexGuardrails?: Record<string, unknown> | unknown[] | null, piiDetectionEnabled?: boolean, piiDetectionCategories?: string[] | null, piiDetectionConfidenceThreshold?: number, piiDetectionAction?: string, piiDetectionScope?: { userInput: boolean, agentOutput: boolean }, embeddingModel?: string | null, embeddingProviderId?: string | null, providers?: ProviderRow[], defaultProviderId?: string | null }} AiRecord
  * @typedef {{ url: string, providerType?: string | null, model: string, apiKey?: string, mistralApiKey?: string | null, lakeraApiKey: string, mistralOcrApiKey?: string | null, regexGuardrails: Record<string, unknown> | unknown[] | null, piiDetectionEnabled: boolean, piiDetectionCategories: string[] | null, piiDetectionConfidenceThreshold: number, piiDetectionAction?: string, piiDetectionScope?: { userInput: boolean, agentOutput: boolean }, embeddingModel?: string | null, embeddingProviderId?: string | null, providers?: ProviderRow[], defaultProviderId?: string | null, piiFailureMode?: undefined }} AIConfig

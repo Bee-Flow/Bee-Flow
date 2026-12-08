@@ -28,7 +28,8 @@ const Module = require('module');
 
 // Every write lands in `touched`. A refused request must leave it empty.
 const touched = [];
-const fx = { superAdmin: true, stored: {}, ssoSaml: true };
+// `stored` is what the 60 s cache hands out; `fresh` is the row in the database.
+const fx = { superAdmin: true, stored: {}, fresh: null, ssoSaml: true };
 const pass = (req, res, next) => next();
 
 const MOCKS = {
@@ -37,6 +38,12 @@ const MOCKS = {
         getSecret: async () => null,
         setConfig: async (key, value) => { touched.push({ what: 'setConfig', args: [key, value] }); },
         setSecret: async (key, value) => { touched.push({ what: 'setSecret', args: [key, value] }); },
+        mutateConfig: async (key, mutator) => {
+            const source = fx.fresh || fx.stored;
+            const next = mutator(key in source ? source[key] : null);
+            touched.push({ what: 'mutateConfig', args: [key, next] });
+            return next;
+        },
     },
     '../stores/userStore': {
         getOrganization: async () => ({ autoApproveSSO: false }),
@@ -104,6 +111,7 @@ test.beforeEach(() => {
     touched.length = 0;
     fx.superAdmin = true;
     fx.stored = {};
+    fx.fresh = null;
     fx.ssoSaml = true;
 });
 
@@ -185,7 +193,21 @@ test('the actions an org shield offers still save', async () => {
     fx.stored = { ai: { piiDetectionEnabled: false } };
     const res = await put({ section: 'piiDetection', piiDetectionEnabled: true, piiDetectionAction: 'tokenize' });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(touched, [{ what: 'setConfig', args: ['ai', { piiDetectionEnabled: true, piiDetectionAction: 'tokenize' }] }]);
+    assert.deepStrictEqual(touched, [{ what: 'mutateConfig', args: ['ai', { piiDetectionEnabled: true, piiDetectionAction: 'tokenize' }] }]);
+});
+
+test('a PII save patches the ai record in the database and keeps the providers saved meanwhile', async () => {
+    const a = { id: 'a', type: 'openai', apiKeyRef: 'ai_secret:provider:a:apiKey' };
+    const b = { id: 'b', type: 'claude', apiKeyRef: 'ai_secret:provider:b:apiKey' };
+    fx.stored = { ai: { providers: [a], piiDetectionEnabled: false } };
+    fx.fresh = { ai: { providers: [a, b], piiDetectionEnabled: false } };
+    const res = await put({ section: 'piiDetection', piiDetectionEnabled: true });
+    assert.strictEqual(res.statusCode, 200);
+    const write = touched.find((t) => t.args[0] === 'ai');
+    assert.ok(write, 'the ai record is written');
+    assert.deepStrictEqual(write.args[1].providers, [a, b], 'the provider added after the cached read is kept');
+    assert.strictEqual(write.args[1].piiDetectionEnabled, true);
+    assert.deepStrictEqual(fx.stored.ai, { providers: [a], piiDetectionEnabled: false }, 'the cached object is not changed in place');
 });
 
 test('a real boolean still reaches the store as that boolean', async () => {
