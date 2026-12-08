@@ -108,8 +108,12 @@ export function ownImageUrl(value: unknown): string {
     return typeof value === 'string' && OWN_IMAGE.test(value) && !value.includes('..') ? value : '';
 }
 
+/**
+ * A kept picture as the card names it: its plain stored address. The address the model reads may carry the
+ * picture's focal point in a fragment (`#focus=x,y`); the card's readers accept a stored address only.
+ */
 function cardImage(image: StoredImage | null | undefined): CardImage | undefined {
-    const url = ownImageUrl(image?.url);
+    const url = ownImageUrl(typeof image?.url === 'string' ? image.url.split('#')[0] : '');
     return url && image ? { url, width: image.width ?? null, height: image.height ?? null } : undefined;
 }
 

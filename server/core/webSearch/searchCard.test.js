@@ -281,3 +281,12 @@ test('withPictures finds a picture kept under another spelling of the source add
     const updated = withPictures(card, new Map([['https://a.nl/p?utm_source=x', kept('a')]]));
     assert.equal(updated.sources[0].image?.url, '/api/storage/file/users/u1/images/a.png');
 });
+
+test('a kept picture whose address carries its focal point is on the card under its plain stored address', () => {
+    const results = ['a', 'b'].map((name) => ({ title: name, url: `https://${name}.nl/p`, markdown: '' }));
+    const card = cardFromService({ query: 'q', modeUsed: 'web', now: NOW, data: {}, results });
+    const offCentre = kept('a', { url: `${kept('a').url}#focus=20,80` });
+    const elsewhere = kept('b', { url: 'https://cdn.example/b.png#focus=20,80' });
+    const updated = withPictures(card, new Map([['https://a.nl/p', offCentre], ['https://b.nl/p', elsewhere]]));
+    assert.deepEqual(updated.sources.map((s) => s.image?.url), [kept('a').url, undefined]);
+});
