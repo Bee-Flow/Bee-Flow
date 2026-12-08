@@ -160,11 +160,17 @@ function known(memo: IconMemo, address: string): boolean {
     return memo.missing.get(address) === true || memo.unreachable.get(address) === true;
 }
 
-/** Remember an address that gave no icon; not one that merely ran out of a budget too short to say anything. */
+/**
+ * Remember an address that gave no icon; not one that merely ran out of a budget too short to say anything. What the
+ * answer itself says (no image, too large, a private address) is remembered for hours; an HTTP error answer (a
+ * passing server error as much as a missing file) only as long as an unreachable site.
+ */
+const SAYS_NO_ICON: ReadonlySet<DownloadFailure> = new Set(['private', 'too_large', 'not_image']);
+
 function remember(run: Run, address: string, reason: DownloadFailure, had: number): void {
     run.failures.push(`${imageHost(address)}:${reason}`);
-    if (reason !== 'timeout' && reason !== 'network') run.memo.missing.set(address, true);
-    else if (reason === 'network' || had >= FAIR_CHANCE_MS) run.memo.unreachable.set(address, true);
+    if (SAYS_NO_ICON.has(reason)) run.memo.missing.set(address, true);
+    else if (reason !== 'timeout' || had >= FAIR_CHANCE_MS) run.memo.unreachable.set(address, true);
 }
 
 /** The site's icon, downloaded and kept: its own address, or null. */

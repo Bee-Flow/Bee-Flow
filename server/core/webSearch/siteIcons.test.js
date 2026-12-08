@@ -159,6 +159,17 @@ test('remembered: a site without an icon is left alone for hours, an unreachable
     assert.equal(w.urls().pop(), 'https://none.example/new.png');
 });
 
+test('remembered: an HTTP error answer (a passing server error too) only for minutes', async () => {
+    const w = world(() => answer(HTML, { status: 503 }));
+    const sources = [source('busy.example')];
+    assert.equal((await findSiteIcons(sources, { owner: OWNER, deps: w.deps })).size, 0);
+    await findSiteIcons(sources, { owner: OWNER, deps: w.deps });
+    assert.equal(w.asked.length, 1, 'not asked again at once');
+    w.clock.t += 11 * 60 * 1000;
+    await findSiteIcons(sources, { owner: OWNER, deps: w.deps });
+    assert.equal(w.asked.length, 2, 'asked again after the short memo');
+});
+
 test('two searches that share a site ask it once', async () => {
     const w = world(() => answer(ICO));
     const [a, b] = await Promise.all([
