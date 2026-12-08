@@ -108,6 +108,7 @@ function canonicalizeDataModel(model) {
 
         // Derive rules: kept as written (the validator judges them); an explicit null means none.
         if (table.derive === null) delete table.derive;
+        if (table.deriveDetails === null) delete table.deriveDetails;
 
         const usedFieldKeys = new Set();
         table.fields = (Array.isArray(table.fields) ? table.fields : []).map((f) => {

@@ -51,7 +51,7 @@ const PRICES = {
 };
 const MODEL = { modelVersion: 1, tables: [SUPPLIERS, PRICES] };
 const ctx = { app, model: MODEL, table: PRICES };
-const OWNER = { viewer: { id: app.userId, role: 'owner' }, multiRow: true };
+const OWNER = { viewer: { id: app.userId, role: 'owner' }, multiRow: true, derive: false };
 
 const { pg, close } = usePglitePool();
 const closers = [close];

@@ -67,14 +67,17 @@ export function makeTableJobStore(db: Queryable, { ready = async () => {}, stale
         );
     }
 
-    /** Start a job over the table. Answers its id, or null when one is running for the table. */
-    async function start(appId: string, tableId: string, kind: string, rows: number): Promise<string | null> {
+    /**
+     * Start a job over the table. Answers its id, or null when one is running for the table.
+     * `rulesHash`: what the job runs (lastDoneHash reads it back).
+     */
+    async function start(appId: string, tableId: string, kind: string, rows: number, rulesHash: string | null = null): Promise<string | null> {
         await ready();
         await interruptStale(appId, tableId);
         const res = await db.query(
-            `INSERT INTO studio_app_table_jobs (app_id, table_id, kind, status, rows) VALUES ($1, $2, $3, 'running', $4)
+            `INSERT INTO studio_app_table_jobs (app_id, table_id, kind, status, rows, rules_hash) VALUES ($1, $2, $3, 'running', $4, $5)
              ON CONFLICT (app_id, table_id) WHERE status = 'running' DO NOTHING RETURNING id`,
-            [appId, tableId, kind, whole(rows)],
+            [appId, tableId, kind, whole(rows), rulesHash],
         );
         const id = res.rows[0]?.id;
         if (id === undefined || id === null) return null;
@@ -115,7 +118,55 @@ export function makeTableJobStore(db: Queryable, { ready = async () => {}, stale
         return rows[0] ? jobOf(rows[0]) : null;
     }
 
-    return { start, beat, finish, latest };
+    /** The rules hash of the newest job of a kind over the table that finished ('done'), or null. */
+    async function lastDoneHash(appId: string, tableId: string, kind: string): Promise<string | null> {
+        await ready();
+        const { rows } = await db.query(
+            `SELECT rules_hash FROM studio_app_table_jobs WHERE app_id = $1 AND table_id = $2 AND kind = $3 AND status = 'done' ORDER BY id DESC LIMIT 1`,
+            [appId, tableId, kind],
+        );
+        return typeof rows[0]?.rules_hash === 'string' ? rows[0].rules_hash : null;
+    }
+
+    /** The table's derived values may be behind: a mark the stale pass picks up (one per table, the first reason kept). */
+    async function markStale(appId: string, tableId: string, reason: string): Promise<void> {
+        await ready();
+        await db.query(
+            `INSERT INTO studio_app_derive_stale (app_id, table_id, reason) VALUES ($1, $2, $3) ON CONFLICT (app_id, table_id) DO NOTHING`,
+            [appId, tableId, String(reason).slice(0, 40)],
+        );
+    }
+
+    /** The table's mark, or null. */
+    async function staleOf(appId: string, tableId: string): Promise<StaleMark | null> {
+        await ready();
+        const { rows } = await db.query('SELECT * FROM studio_app_derive_stale WHERE app_id = $1 AND table_id = $2', [appId, tableId]);
+        return rows[0] ? markOf(rows[0]) : null;
+    }
+
+    /** The oldest marks, at most `limit`. */
+    async function listStale(limit: number): Promise<StaleMark[]> {
+        await ready();
+        const { rows } = await db.query('SELECT * FROM studio_app_derive_stale ORDER BY marked_at, app_id, table_id LIMIT $1', [Math.max(1, whole(limit))]);
+        return rows.map(markOf);
+    }
+
+    /** Drop the table's mark when it is not newer than `upTo` (a job that started then covered it). */
+    async function clearStale(appId: string, tableId: string, upTo: string | null): Promise<void> {
+        await ready();
+        await db.query(
+            'DELETE FROM studio_app_derive_stale WHERE app_id = $1 AND table_id = $2 AND ($3::timestamptz IS NULL OR marked_at <= $3::timestamptz)',
+            [appId, tableId, upTo],
+        );
+    }
+
+    return { start, beat, finish, latest, lastDoneHash, markStale, staleOf, listStale, clearStale };
+}
+
+export type StaleMark = { appId: string; tableId: string; reason: string; markedAt: string | null };
+
+function markOf(r: Record<string, unknown>): StaleMark {
+    return { appId: String(r.app_id), tableId: String(r.table_id), reason: String(r.reason), markedAt: iso(r.marked_at) };
 }
 
 export type TableJobStore = ReturnType<typeof makeTableJobStore>;

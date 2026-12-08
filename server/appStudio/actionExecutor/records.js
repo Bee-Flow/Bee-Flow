@@ -54,6 +54,55 @@ const { bumpVersion, bumpCount, bumpDatatable } = require('./bookkeeping.mts');
 const { applyFieldRules, applyFieldRulesToRows } = require('../../core/dataEngine/fieldRules.mts');
 const { writeRow, insertsWithLinks, hasDeleteRules, eraseWithRules, refusingLinks } = require('./linkWrites.mts'); // many relations, onDelete rules
 const { execWrite, execCreates } = require('./recordWriteExec.mts');
+const { featureModule } = require('../../core/featureModules');
+
+// ── Derived values (the table's derive rules) ───────────────────────
+
+/**
+ * True when the table has derive rules (`derive`, or rule sets for a details table): only then is
+ * the rules' module asked for. It is looked up by its feature name (boot/featureModules.js): the
+ * rules write rows through this module (a link rule, a details table), so it never requires them.
+ * @param {unknown} table
+ */
+function hasDeriveRules(table) {
+    const t = /** @type {{ derive?: unknown, deriveDetails?: unknown }} */ (table && typeof table === 'object' ? table : {});
+    return (Array.isArray(t.derive) && t.derive.length > 0) || (Array.isArray(t.deriveDetails) && t.deriveDetails.length > 0);
+}
+
+/** appStudio/derive/deriveSync.mts. */
+function writeDerive() {
+    return featureModule('appStudio/derive/deriveSync');
+}
+
+const NOTHING_AFTER = async () => {};
+
+/**
+ * The rows of a create with their derived fields, and what follows the insert (the details rows).
+ * `derive: false` (or a table without rules) gives the rows as they are; `'details'` runs only the
+ * rule sets of details tables (the rows already hold what the table's own rules make of them).
+ * @param {{ app: AppRef, model: import('./shared').DataModel, table: import('./shared').DataTable }} ctx
+ * @param {Record<string, any>[]} rows
+ * @param {boolean | 'details' | undefined} derive
+ * @returns {Promise<{ rows: Record<string, any>[], after: (ids: Array<string | null | undefined>) => Promise<void> }>}
+ */
+async function deriveCreates(ctx, rows, derive) {
+    if (derive === false || !hasDeriveRules(ctx.table)) return { rows, after: NOTHING_AFTER };
+    const out = await writeDerive().deriveForCreate(/** @type {any} */ (ctx), rows, { detailsOnly: derive === 'details' });
+    return { rows: out.values, after: out.after };
+}
+
+/**
+ * The values of an update with the derived fields they change, and what follows it (the details row).
+ * @param {{ app: AppRef, model: import('./shared').DataModel, table: import('./shared').DataTable }} ctx
+ * @param {string} recordId
+ * @param {Record<string, any>} values
+ * @param {boolean | 'details' | undefined} derive
+ * @returns {Promise<{ values: Record<string, any>, after: () => Promise<void> }>}
+ */
+async function deriveUpdate(ctx, recordId, values, derive) {
+    if (derive === false || !hasDeriveRules(ctx.table)) return { values, after: NOTHING_AFTER };
+    return writeDerive().deriveForUpdate(/** @type {any} */ (ctx), recordId, values, { detailsOnly: derive === 'details' });
+}
 
 // ── Record writes ───────────────────────────────────────────────────
 
@@ -93,10 +142,12 @@ function withFieldRules(table, values, viewer, recordId) {
  * @param {import('./shared').DataModel} model
  * @param {import('./shared').DataTable} table
  * @param {Record<string, any>} values
- * @param {{ viewer?: any, recordId?: string, expectedUpdatedAt?: any, source?: unknown }} [opts]  `source`: where the write
- *   comes from; only a write that names one can start a record trigger (recordWriteExec.mts, triggers/recordTriggerRule.mts)
+ * @param {{ viewer?: any, recordId?: string, expectedUpdatedAt?: any, source?: unknown, derive?: boolean | 'details' }} [opts]  `source`: where the write
+ *   comes from; only a write that names one can start a record trigger (recordWriteExec.mts, triggers/recordTriggerRule.mts).
+ *   `derive: false`: the values already hold what the table's derive rules make of them; `'details'`: so do the
+ *   fields of the row, only the details tables are to be written (the mailbox file import)
  */
-async function writeRecord(app, model, table, values, { viewer, recordId, expectedUpdatedAt = null, source } = {}) {
+async function writeRecord(app, model, table, values, { viewer, recordId, expectedUpdatedAt = null, source, derive = true } = {}) {
     values = withFieldRules(table, values, viewer, recordId);
     if (datatableSource.isDatatableBacked(table)) {
         return writeDatatableRecord(app, table, values, { viewer, recordId, expectedUpdatedAt });
@@ -110,9 +161,12 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
         rlsGateway.assertCanWrite(table, role, 'create');
         await assertRowQuota(app, table.key);  // 409 at per-table/app row caps
         await assertDbByteQuota(app);          // 409 at the DB byte ceiling
-        const { id } = await writeRow(app, { model, table, viewer: v, source }, values, (vals) => queryCompiler.compileInsert(table, vals, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
+        // The table's derive rules fill their fields in the same insert; a details row follows it.
+        const derived = await deriveCreates({ app, model, table }, [values], derive);
+        const { id } = await writeRow(app, { model, table, viewer: v, source }, derived.rows[0], (vals) => queryCompiler.compileInsert(table, vals, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
         await bumpVersion(app, table.key);
         await bumpCount(app, table.key, 1);
+        await derived.after([id]);
         return { id, created: true };
     }
 
@@ -120,10 +174,14 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
     rlsGateway.assertCanWrite(table, role, 'update');
     await assertDbByteQuota(app); // updates only need headroom, not row budget
     const accessFilter = rlsGateway.compileAccessFilter(table, role, v, 'update');
+    const derived = await deriveUpdate({ app, model, table }, String(recordId), values, derive);
     // expectedUpdatedAt (optional) makes this a compare-and-set: see
     // queryCompiler.compileUpdate. Only the record API passes it.
-    const { changes } = await writeRow(app, { model, table, viewer: v, recordId, update: true, source }, values, (vals) => queryCompiler.compileUpdate(table, recordId, vals, accessFilter, { expectedUpdatedAt }));
-    if (changes > 0) await bumpVersion(app, table.key);
+    const { changes } = await writeRow(app, { model, table, viewer: v, recordId, update: true, source }, derived.values, (vals) => queryCompiler.compileUpdate(table, recordId, vals, accessFilter, { expectedUpdatedAt }));
+    if (changes > 0) {
+        await bumpVersion(app, table.key);
+        await derived.after();
+    }
     return { id: recordId, updated: changes > 0, changes };
 }
 
@@ -139,9 +197,10 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
  * @param {import('./shared').DataModel} model
  * @param {import('./shared').DataTable} table
  * @param {Record<string, any>[]} rows
- * @param {{ viewer?: any, source?: unknown, multiRow?: boolean }} [opts]  `source`: as in writeRecord (each created row is one change); `multiRow`: recordWriteExec.mts execCreates
+ * @param {{ viewer?: any, source?: unknown, multiRow?: boolean, derive?: boolean | 'details' }} [opts]  `source`: as in writeRecord (each created row is one change); `multiRow`: recordWriteExec.mts execCreates;
+ *   `derive`: as in writeRecord
  */
-async function writeRecordBatch(app, model, table, rows, { viewer, source, multiRow } = {}) {
+async function writeRecordBatch(app, model, table, rows, { viewer, source, multiRow, derive = true } = {}) {
     rows = applyFieldRulesToRows(table, rows, { op: 'create', viewerId: viewer && typeof viewer === 'object' ? viewer.id : undefined, role: viewer && typeof viewer === 'object' ? viewer.role ?? null : null });
     if (datatableSource.isDatatableBacked(table)) {
         // The permission is ALSO asked for an empty batch, exactly like
@@ -158,10 +217,13 @@ async function writeRecordBatch(app, model, table, rows, { viewer, source, multi
     await assertRowQuota(app, table.key);
     await assertDbByteQuota(app);
 
-    const { statements, ids } = await insertsWithLinks(app, { model, table, viewer: v }, rows, (list) => compileInserts(table, list, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
+    // The table's derive rules fill their fields in the same inserts; the details rows follow them.
+    const derived = await deriveCreates({ app, model, table }, rows, derive);
+    const { statements, ids } = await insertsWithLinks(app, { model, table, viewer: v }, derived.rows, (list) => compileInserts(table, list, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
     await execCreates(studioAppDbStore, app, table, statements, ids, { source, viewer: v, multiRow });
     await bumpVersion(app, table.key);
     await bumpCount(app, table.key, ids.length);
+    await derived.after(ids);
     return ids;
 }
 

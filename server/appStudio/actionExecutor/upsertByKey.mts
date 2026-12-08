@@ -27,6 +27,13 @@
  *
  * No record trigger fires: like the rest of a bulk import it writes without an origin
  * (recordWriteExec.mts), so a weekly list of 300,000 rows never becomes 300,000 trigger runs.
+ *
+ * DERIVED VALUES. The table's derive rules (appStudio/derive/deriveSync.mts) run over the rows
+ * before they are compared: a new row and a stored row the batch touches a source field of get
+ * their derived fields (a stored row's other fields are read with the lookup), so a row whose
+ * derived values come out the same is unchanged. The details rows follow the write. `derive:
+ * false` writes the rows as given; `'details'` runs only the details tables' rules (the mailbox
+ * file import derives the rows itself). A dry run derives nothing.
  */
 
 import { createRequire } from 'node:module';
@@ -46,8 +53,19 @@ export type UpsertDeps = {
     query: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
     batch: (ownerId: string, appId: string, statements: Statement[]) => Promise<Array<{ changes?: number }> | unknown>;
     exec: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
+    /** Insert rows that already hold their derived values (writeRecordBatch with `derive: false`). */
     insertRows: (app: App, model: unknown, table: UpsertTable, rows: Obj[], viewer: Viewer) => Promise<string[]>;
     bumpVersion: (app: App, tableKey: string) => Promise<void>;
+    /** The table's derive rules for one write (appStudio/derive/deriveSync.mts openWriteDerive). */
+    openDerive?: (ctx: { app: App; model: unknown; table: UpsertTable }, opts: { detailsOnly?: boolean }) => WriteDerive;
+};
+
+/** The part of deriveSync.mts openWriteDerive an upsert uses. */
+type WriteDerive = {
+    active: boolean;
+    columns: Array<{ key: string }>;
+    run: (entries: Array<{ values: Obj; stored?: Obj | null }>) => Promise<{ values: Obj[]; after: (ids: Array<string | null | undefined>) => Promise<void> }>;
+    close: () => void;
 };
 
 /**
@@ -60,6 +78,8 @@ export type UpsertDeps = {
 export type UpsertOpts = {
     keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; deps?: Partial<UpsertDeps>;
     beforeWrite?: (newRows: number) => Promise<void>;
+    /** false: write the rows as given; 'details': only the details tables' rules (see the header). */
+    derive?: boolean | 'details';
 };
 export type UpsertResult = { inserted: string[]; updated: number; unchanged: number; matchedIds: string[]; emptyKeys: number; folded: number; wouldInsert: number };
 
@@ -80,7 +100,7 @@ function defaultDeps(): UpsertDeps {
         batch: (...a) => db().batch(...a),
         exec: (...a) => db().exec(...a),
         insertRows: (app, model, table, rows, viewer) => (nodeRequire('./records') as { writeRecordBatch: (a: App, m: unknown, t: UpsertTable, r: Obj[], o: Obj) => Promise<string[]> })
-            .writeRecordBatch(app, model, table, rows, { viewer, multiRow: true }),
+            .writeRecordBatch(app, model, table, rows, { viewer, multiRow: true, derive: false }),
         bumpVersion: (app, key) => (nodeRequire('./bookkeeping.mts') as { bumpVersion: (a: App, k: string) => Promise<void> }).bumpVersion(app, key),
     };
 }
@@ -93,6 +113,14 @@ export function keyText(v: unknown): string {
     if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : v.toISOString();
     if (typeof v === 'boolean') return v ? 'true' : 'false';
     return String(v).trim();
+}
+
+/** A list of choices as one text: JSON of its values, in order; null for none. */
+function listText(v: unknown): string | null {
+    let list: unknown = v;
+    if (typeof v === 'string') { try { list = JSON.parse(v); } catch { list = [v]; } }
+    const items = (Array.isArray(list) ? list : [list]).filter((x) => x !== null && x !== undefined && x !== '').map(String);
+    return items.length ? JSON.stringify(items) : null;
 }
 
 const compositeOf = (parts: string[]): string => (parts.length === 1 ? parts[0] : JSON.stringify(parts));
@@ -122,6 +150,8 @@ const TRUE_VALUES: readonly unknown[] = [true, 1, '1', 't', 'true'];
 
 export function canonical(v: unknown, type: string | undefined): string | null {
     if (v === null || v === undefined || v === '') return null;
+    // A list of choices is stored as JSON text and handed over as a list.
+    if (type === 'multiselect') return listText(v);
     if (type === 'bool') return TRUE_VALUES.includes(v) ? '1' : '0';
     if (type === 'number') { const n = Number(v); return Number.isFinite(n) ? String(n) : String(v); }
     const text = v instanceof Date ? v.toISOString() : String(v);
@@ -211,6 +241,29 @@ export async function ensureKeyIndex(app: App, table: UpsertTable, keyFields: st
     return { created: want, dropped };
 }
 
+/** True when the table has derive rules (the rules' module is only asked for then). */
+const hasDeriveRules = (table: UpsertTable): boolean => (Array.isArray(table.derive) && table.derive.length > 0) || (Array.isArray(table.deriveDetails) && table.deriveDetails.length > 0);
+
+/** The table's derive rules for this upsert, or null (none, `derive: false`, a dry run). */
+function deriveFor(app: App, model: unknown, table: UpsertTable, opts: UpsertOpts, d: UpsertDeps): WriteDerive | null {
+    if (opts.derive === false || opts.dryRun || !hasDeriveRules(table)) return null;
+    // By feature name: the rules write rows through this module (a details table), so it never requires them.
+    const open = d.openDerive || ((ctx, o) => (nodeRequire('../../core/featureModules') as { featureModule: (n: string) => { openWriteDerive: (c: unknown, deps: unknown) => WriteDerive } })
+        .featureModule('appStudio/derive/deriveSync').openWriteDerive(ctx, o));
+    const handle = open({ app, model, table }, { detailsOnly: opts.derive === 'details' });
+    if (handle.active) return handle;
+    handle.close();
+    return null;
+}
+
+/** Run the rules over every row of the batch (with its stored row), in place; answers what follows the write. */
+async function deriveBatch(handle: WriteDerive, byKey: Map<string, Obj>, found: Map<string, Obj>): Promise<(ids: Map<string, string>) => Promise<void>> {
+    const keys = [...byKey.keys()];
+    const out = await handle.run(keys.map((k) => ({ values: byKey.get(k) as Obj, stored: found.get(k) || null })));
+    keys.forEach((k, i) => byKey.set(k, out.values[i]));
+    return (ids) => out.after(keys.map((k) => ids.get(k) ?? null));
+}
+
 /** Upsert `rows` into `table` by `keyFields` (see the header for the contract). */
 export async function upsertRowsByKey(app: App, model: unknown, table: UpsertTable, rows: Obj[], opts: UpsertOpts): Promise<UpsertResult> {
     const d = { ...defaultDeps(), ...(opts.deps || {}) };
@@ -218,20 +271,39 @@ export async function upsertRowsByKey(app: App, model: unknown, table: UpsertTab
     const keyFields = opts.keyFields.filter((k) => fields.has(k));
     if (!keyFields.length) throw Object.assign(new Error('upsertRowsByKey needs at least one key field of the table'), { status: 422, code: 'key_missing' });
     const folding = foldByKey(rows, keyFields);
-    const columns = [...new Set([...folding.byKey.values()].flatMap((r) => Object.keys(r)))].filter((k) => fields.has(k));
-    const found = await lookup(app, table, { keyFields, wanted: folding.byKey, columns }, d);
-    const plan = sortRows(folding.byKey, found, fields, keyFields, opts.seen);
-    const result: UpsertResult = {
-        inserted: [], updated: plan.changes.filter((c) => !c.repeat).length, unchanged: plan.unchanged, matchedIds: plan.matchedIds,
-        emptyKeys: folding.emptyKeys, folded: folding.folded + plan.repeats, wouldInsert: plan.news.length,
-    };
-    if (opts.dryRun) return result;
-    if (opts.beforeWrite) await opts.beforeWrite(plan.news.length);
-    const written = await writeChanges(app, table, plan.changes, opts.viewer, d);
-    result.updated = written.updated;
-    result.unchanged = plan.unchanged + written.unchanged;
-    result.inserted = plan.news.length ? await d.insertRows(app, model, table, plan.news, opts.viewer) : [];
-    return result;
+    const derive = deriveFor(app, model, table, opts, d);
+    try {
+        const carried = [...folding.byKey.values()].flatMap((r) => Object.keys(r));
+        const columns = [...new Set([...carried, ...(derive ? derive.columns.map((f) => f.key) : [])])].filter((k) => fields.has(k));
+        const found = await lookup(app, table, { keyFields, wanted: folding.byKey, columns }, d);
+        const after = derive ? await deriveBatch(derive, folding.byKey, found) : null;
+        const plan = sortRows(folding.byKey, found, fields, keyFields, opts.seen);
+        const result: UpsertResult = {
+            inserted: [], updated: plan.changes.filter((c) => !c.repeat).length, unchanged: plan.unchanged, matchedIds: plan.matchedIds,
+            emptyKeys: folding.emptyKeys, folded: folding.folded + plan.repeats, wouldInsert: plan.news.length,
+        };
+        if (opts.dryRun) return result;
+        if (opts.beforeWrite) await opts.beforeWrite(plan.news.length);
+        const written = await writeChanges(app, table, plan.changes, opts.viewer, d);
+        result.updated = written.updated;
+        result.unchanged = plan.unchanged + written.unchanged;
+        result.inserted = plan.news.length ? await d.insertRows(app, model, table, plan.news, opts.viewer) : [];
+        if (after) await after(idsByKey(folding.byKey, found, plan.news, result.inserted));
+        return result;
+    } finally {
+        derive?.close();
+    }
+}
+
+/** The row id of every key of the batch: the stored row's, or the one its insert made. */
+function idsByKey(byKey: Map<string, Obj>, found: Map<string, Obj>, news: Obj[], inserted: string[]): Map<string, string> {
+    const made = new Map(news.map((row, i) => [row, inserted[i]]));
+    const ids = new Map<string, string>();
+    for (const [key, row] of byKey) {
+        const id = found.get(key)?.id ?? made.get(row);
+        if (id !== undefined && id !== null) ids.set(key, String(id));
+    }
+    return ids;
 }
 
 type Change = { id: string; values: Obj; repeat: boolean };

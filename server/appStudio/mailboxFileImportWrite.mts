@@ -29,7 +29,9 @@
  * are mapped and before it is compared with what the table holds (mailboxFileImportRows.mts). A rule
  * that fails on a row leaves its target empty and is counted (`deriveErrors`), it never fails the
  * file. Rows a `link` rule adds to another table are tallied apart: a file that fails takes them
- * back after its own rows, and removing rows missing from the file never touches them.
+ * back after its own rows, and removing rows missing from the file never touches them. The
+ * writes pass `derive: 'details'`: the fields of this table are already derived here, so the
+ * write only fills the details tables of the table's `deriveDetails` rule sets.
  *
  * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
  * read and written, and only rows this connector's import inserted earlier (the row ledger in
@@ -69,8 +71,8 @@ export type ImportLogStore = {
 };
 
 export type WriteDeps = {
-    writeRecordBatch: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { viewer: Viewer; multiRow?: boolean }) => Promise<unknown[]>;
-    upsertRows?: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; beforeWrite?: (newRows: number) => Promise<void> }) => Promise<UpsertResult>;
+    writeRecordBatch: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { viewer: Viewer; multiRow?: boolean; derive?: boolean | 'details' }) => Promise<unknown[]>;
+    upsertRows?: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; derive?: boolean | 'details'; beforeWrite?: (newRows: number) => Promise<void> }) => Promise<UpsertResult>;
     ensureKeyIndex?: (app: App, table: ImportTable, keyFields: string[] | null) => Promise<unknown>;
     deleteRows?: (app: App, table: ImportTable, ids: string[]) => Promise<number>;
     /** Rows the table holds now and the most it may hold (0 = no limit). */
@@ -249,12 +251,12 @@ async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[]
     const { app, model, table } = target;
     const { seams, tally } = ctx;
     if (!keyFields.length) {
-        const ids = (await seams.writeRecordBatch(app, model, table, values, { viewer: ownerOf(app), multiRow: true })).map(String);
+        const ids = (await seams.writeRecordBatch(app, model, table, values, { viewer: ownerOf(app), multiRow: true, derive: 'details' })).map(String);
         tally.inserted.push(...ids);
         await noteAdded(target, ids, ctx);
         return;
     }
-    const r = await seams.upsertRows(app, model, table, values, { keyFields, viewer: ownerOf(app), seen: ctx.seen, beforeWrite: newRowsFit(target, ctx.total, seams) });
+    const r = await seams.upsertRows(app, model, table, values, { keyFields, viewer: ownerOf(app), seen: ctx.seen, derive: 'details', beforeWrite: newRowsFit(target, ctx.total, seams) });
     tally.inserted.push(...r.inserted.map(String));
     await noteAdded(target, r.inserted.map(String), ctx);
     tally.updated += r.updated;

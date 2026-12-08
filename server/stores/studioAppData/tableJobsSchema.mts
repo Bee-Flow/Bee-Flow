@@ -5,6 +5,9 @@
  * One row per job. `kind` says which job it is ('derive': the table's derive rules over the rows
  * it already holds). At most one job per app table runs at a time: the partial unique index is
  * what refuses the second one, whichever server process asks.
+ *
+ * Next to it, studio_app_derive_stale: one row per app table whose derived values may be behind
+ * what its rows hold, until a derive job over the table finishes.
  */
 
 export const TABLE_JOBS_DDL: readonly string[] = Object.freeze([
@@ -27,4 +30,16 @@ export const TABLE_JOBS_DDL: readonly string[] = Object.freeze([
         ON studio_app_table_jobs(app_id, table_id) WHERE status = 'running'`,
     `CREATE INDEX IF NOT EXISTS idx_studio_app_table_jobs_table
         ON studio_app_table_jobs(app_id, table_id, kind, id DESC)`,
+    // The rules a derive job ran (a hash of them): a table whose rules changed after its last
+    // finished run still has rows to fill.
+    'ALTER TABLE studio_app_table_jobs ADD COLUMN IF NOT EXISTS rules_hash TEXT',
+    // Tables whose stored derived values may be behind (a write whose code rule found no sandbox
+    // slot, a set-based update): a background pass runs the table's rules over them.
+    `CREATE TABLE IF NOT EXISTS studio_app_derive_stale (
+        app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+        table_id TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (app_id, table_id)
+    )`,
 ]);

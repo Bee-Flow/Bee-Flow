@@ -128,6 +128,15 @@ function regexFn(rule: RegexRule, field: DeriveField): RowFn {
     const otherwise = orElse(rule.otherwise);
     // A yes/no target says whether a pattern occurs.
     if (field.type === 'bool') return (row) => { const s = textOf(row[from]); return s === null ? null : res.some((re) => matchTest(re, s)); };
+    // A list of choices takes every match of the first pattern that matches.
+    if (field.type === 'multiselect') {
+        return (row) => {
+            const s = textOf(row[from]);
+            if (s === null) return null;
+            for (const re of res) { const all = matchAllGroups(re, s, group).filter((v) => v !== ''); if (all.length) return all; }
+            return otherwise;
+        };
+    }
     if (pick === 'first' && !range) {
         return (row) => {
             const s = textOf(row[from]);
@@ -147,11 +156,20 @@ function regexFn(rule: RegexRule, field: DeriveField): RowFn {
     };
 }
 
-function keywordsFn(rule: KeywordsRule): RowFn {
+function keywordsFn(rule: KeywordsRule, field: DeriveField): RowFn {
     const flags = rule.flags ?? 'i';
     const cases = rule.cases.map((c) => ({ value: c.value, res: c.patterns.map((p) => compiledRegex(p, flags)) }));
     const { from } = rule;
     const otherwise = orElse(rule.otherwise);
+    // A list of choices takes the value of every case that occurs.
+    if (field.type === 'multiselect') {
+        return (row) => {
+            const s = textOf(row[from]);
+            if (s === null) return null;
+            const hits = cases.filter((c) => c.res.some((re) => matchTest(re, s))).map((c) => c.value);
+            return hits.length ? hits : otherwise;
+        };
+    }
     return (row) => {
         const s = textOf(row[from]);
         if (s === null) return null;
@@ -173,7 +191,7 @@ function splitFn(rule: SplitRule): RowFn {
     };
 }
 
-function mapFn(rule: MapRule): RowFn {
+function mapFn(rule: MapRule, field: DeriveField): RowFn {
     const exact = new Map(Object.entries(rule.values));
     const folded = new Map(Object.entries(rule.values).map(([k, v]) => [k.trim().toLowerCase(), v]));
     const lookup = (code: string): Scalar | undefined => exact.get(code) ?? folded.get(code.toLowerCase());
@@ -186,7 +204,9 @@ function mapFn(rule: MapRule): RowFn {
         if (s === null) return null;
         // A code the table does not know stays as written, unless `otherwise` names a stand-in.
         const parts = s.split(splitBy).map((p) => p.trim()).filter(Boolean).map((p) => lookup(p) ?? otherwise ?? p);
-        return parts.length ? parts.join(glue) : null;
+        if (!parts.length) return null;
+        // A list of choices keeps the labels apart.
+        return field.type === 'multiselect' ? parts : parts.join(glue);
     };
 }
 
@@ -230,8 +250,8 @@ function targetOf(key: string, fields: Map<string, DeriveField>): Target {
 
 function syncFn(rule: RegexRule | KeywordsRule | SplitRule | MapRule, field: DeriveField): RowFn {
     if (rule.kind === 'regex') return regexFn(rule, field);
-    if (rule.kind === 'keywords') return keywordsFn(rule);
-    return rule.kind === 'split' ? splitFn(rule) : mapFn(rule);
+    if (rule.kind === 'keywords') return keywordsFn(rule, field);
+    return rule.kind === 'split' ? splitFn(rule) : mapFn(rule, field);
 }
 
 function buildStep(rule: DeriveRule, fields: Map<string, DeriveField>, readable: string[]): Built {

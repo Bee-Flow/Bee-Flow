@@ -54,6 +54,9 @@ registerFeatureModules({
     'appStudio/triggers/deploySync': () => require('../appStudio/triggers/deploySync.mts'),
     // an App Studio table read by a chat agent's datatable_query (core/tools/datatableTools.js)
     'appStudio/tableLookupTarget': () => require('../appStudio/tableLookupTarget.mts'),
+    // the derive rules of a table on every record write (appStudio/actionExecutor/records.js and
+    // the other write paths): the rules write through those modules, so they look the rules up by name
+    'appStudio/derive/deriveSync': () => require('../appStudio/derive/deriveSync.mts'),
     // agents, projects
     'agents/memory/extractor': () => require('../agents/memory/extractor'),
     // a filled-in document filed into a project from the chat (integrations/templateFillTools.mts)

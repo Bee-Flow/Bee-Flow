@@ -43,8 +43,14 @@ export const MAX_SHORT_TEXT = 100;
 /** A value a rule writes as given (a case's value, `otherwise`, a map label), at most. */
 export const MAX_VALUE_TEXT = 500;
 
-/** What a file column can fill is what a rule can fill; a `link` rule fills a single relation. */
-export const DERIVE_TARGET_TYPES: readonly string[] = Object.freeze(['text', 'richtext', 'number', 'date', 'datetime', 'bool', 'select']);
+/**
+ * What a file column can fill is what a rule can fill, and a list of choices; a `link` rule fills a
+ * single relation. A `multiselect` target takes every value a rule finds (deriveCompile.mts).
+ */
+export const DERIVE_TARGET_TYPES: readonly string[] = Object.freeze(['text', 'richtext', 'number', 'date', 'datetime', 'bool', 'select', 'multiselect']);
+
+/** Rule sets one table writes into details tables (`table.deriveDetails`). */
+export const MAX_DETAILS_SETS = 5;
 
 export type Scalar = string | number | boolean;
 
@@ -74,14 +80,30 @@ export type DeriveRule = RegexRule | KeywordsRule | SplitRule | MapRule | ExprRu
 export type DeriveField = {
     id?: string; key: string; name?: string; type?: string; subtype?: string; format?: string;
     required?: boolean; unique?: boolean; options?: unknown[];
-    relation?: { table?: string; many?: boolean } | null;
+    relation?: { table?: string; many?: boolean; onDelete?: string } | null;
     computed?: { stored?: boolean } | null;
 };
 export type DeriveTable = {
     id: string; key: string; name?: string; fields?: DeriveField[];
     source?: { kind?: string; mode?: string } | null;
     derive?: unknown;
+    /** Rule sets whose targets are fields of a details table (deriveDetails.mts). */
+    deriveDetails?: unknown;
 };
+
+/**
+ * Where the values of a rule set go. `fields`: fields of the table itself (`table.derive`).
+ * `details`: fields of a details table D of the table: one D row per row, found by D's relation
+ * field `link` (its id) that points back at the row (deriveDetails.mts).
+ */
+export type DeriveDestination = { kind: 'fields' } | { kind: 'details'; table: string; link: string };
+export type DetailsDestination = Extract<DeriveDestination, { kind: 'details' }>;
+/** A rule set: the rules, in order, and where their values go. */
+export type DeriveRuleSet = { id: string; destination: DeriveDestination; rules: DeriveRule[] };
+export type DetailsRuleSet = { id: string; destination: DetailsDestination; rules: DeriveRule[] };
+
+/** The id `ruleSetsOf` gives the rule set of `table.derive`. */
+export const FIELDS_SET_ID = 'fields';
 
 export type Obj = Record<string, unknown>;
 
@@ -91,6 +113,23 @@ export const isScalar = (v: unknown): v is Scalar => typeof v === 'string' || ty
 /** The rules of a table as stored, or an empty list. */
 export function rulesOf(table: { derive?: unknown } | null | undefined): DeriveRule[] {
     return Array.isArray(table?.derive) ? (table.derive.filter(isObject) as unknown as DeriveRule[]) : [];
+}
+
+/** The rule sets of `table.deriveDetails` as stored (shape checked by deriveDetails.mts), or an empty list. */
+export function detailsSetsOf(table: { deriveDetails?: unknown } | null | undefined): DetailsRuleSet[] {
+    const list = Array.isArray(table?.deriveDetails) ? table.deriveDetails.filter(isObject) : [];
+    return list.filter((s) => isObject(s.destination) && s.destination.kind === 'details' && Array.isArray(s.rules))
+        .map((s) => ({ id: String(s.id), destination: s.destination as DetailsDestination, rules: (s.rules as unknown[]).filter(isObject) as unknown as DeriveRule[] }));
+}
+
+/**
+ * Every rule set of a table, in the order they run: `table.derive` first (destination `fields`,
+ * id FIELDS_SET_ID), then the sets of `table.deriveDetails`. A set without rules is left out.
+ */
+export function ruleSetsOf(table: { derive?: unknown; deriveDetails?: unknown } | null | undefined): DeriveRuleSet[] {
+    const own = rulesOf(table);
+    const sets: DeriveRuleSet[] = own.length ? [{ id: FIELDS_SET_ID, destination: { kind: 'fields' }, rules: own }] : [];
+    return [...sets, ...detailsSetsOf(table).filter((s) => s.rules.length)];
 }
 
 /** The fields one rule writes. */
