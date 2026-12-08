@@ -183,6 +183,67 @@ Finally: if the release notes listed manual steps (typically
 
 ## Notes for specific releases
 
+### App Studio data moves to Postgres
+
+From v2026.12.08.1 the App Studio data engine defaults to Postgres (`STUDIO_APP_ENGINE=pg`, see
+[Environment variables](env.md)). v2026.12.08.1 itself was pulled; the release after it carries
+the same change with the fixes below. At its first start the server moves every app that still
+keeps its records in a SQLite file in object storage into a Postgres schema of its own, app by
+app, each in one transaction. Installs that set `STUDIO_APP_ENGINE=sqlite` keep their apps where
+they are.
+
+**The move is one-way.** A moved app is marked as being on Postgres, and a server on SQLite (an
+older version, or one set to `STUDIO_APP_ENGINE=sqlite`) does not serve it. Once apps have moved,
+going back to an older version means restoring the database dumps from before the upgrade (see
+[Rollback](#rollback)), which loses what was written since.
+
+**Check before you upgrade.** The move script of the new version rehearses the move of every app
+and rolls each one back. Pull the new images first (step 2 below without the `up`), then run it in
+a one-off container of the new server image:
+
+```bash
+docker compose -f docker-compose.from-registry.yml run --rm server \
+    node scripts/migrateStudioAppsToPg.js --all --dry-run | tee studio-precheck.txt
+```
+
+It changes no app (it does add the tables and columns the new version needs, as a start would),
+and it takes about as long as the move itself. Per app it prints the result, and for an app that
+would not move, per field the reason. The exit code is `1` when an app would not move. The same
+results go to a JSON report in the container's temp directory (`/tmp/studio-pg-migration-report.json`,
+or the path given with `--report`); with `run --rm` that container is removed afterwards, so keep
+the printed output. On a server of the new version that is already running, the same command with
+`docker exec beeflow-server` instead of the `run --rm` part leaves the report in that container, and
+`docker cp beeflow-server:/tmp/studio-pg-migration-report.json .` copies it out.
+
+**An app that does not move** stays on SQLite, untouched; the other apps move. The usual cause is
+a stored computed field whose expression Postgres does not accept (a SQLite-only function, for
+example). Until it moves, the app's records answer `503` with the code `engine_not_moved`; the
+builder still opens the app, shows a notice in its tables that names each field and why, and the
+app is on its owner's attention list. The owner opens the app's data model, changes the named
+field (the expression, or another type) and saves: that save moves the app to Postgres in the same
+transaction. An operator can try one app again by hand with
+`node scripts/migrateStudioAppsToPg.js --app <app id>`.
+
+**Fields an install on v2026.12.08.1 turned into plain fields.** v2026.12.08.1 did not leave such
+an app behind: it moved it and turned each stored computed field Postgres refused into a plain
+field of the same result type, keeping the values of the moment of the move but no longer
+computing them. The SQLite file of every moved app is kept in object storage as the backup of that
+moment, and the restore script reads the field's expression from it and saves the field back as a
+stored computed field; Postgres then computes it for every row. Run it on the new version, a dry
+run first (it is one unless `--apply` is given):
+
+```bash
+docker exec beeflow-server node scripts/restoreStudioComputedFields.js --all
+docker exec beeflow-server node scripts/restoreStudioComputedFields.js --all --apply
+```
+
+It names per app and field what it restores, and leaves alone a field that is gone or that its
+owner changed since (another type, or computed again). A field whose expression Postgres still
+does not accept stays a plain field and is named with the reason; the app's other fields are
+restored. Its owner can then change the expression and make the field computed again in the data
+model. `--app <app id>` limits it to one app. Each app is saved in one transaction that holds its
+data model for the time it takes to compute the rows, so run it at a quiet moment.
+
 ### Instance-wide settings need a platform admin
 
 From the release that includes this note, the settings that apply to the whole server (AI
@@ -226,6 +287,10 @@ backup you took:
    ```
 
    Restore all three databases from the same backup run, not a mix.
+
+   Going back to a version before v2026.12.08.1 after App Studio apps moved to Postgres is such a
+   case: the older server does not serve a moved app, so restore the dumps from before the upgrade
+   ([App Studio data moves to Postgres](#app-studio-data-moves-to-postgres)).
 
 :::danger Never "reset" with `--uninstall` or `down --volumes`
 

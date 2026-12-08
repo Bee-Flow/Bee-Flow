@@ -52,7 +52,7 @@ export const MIGRATED_SHA = 'migrated:pg';
 
 /** The statement time limit inside a move (the pool's 30 s is for requests); 0 = none. */
 export const STATEMENT_TIMEOUT_ENV = 'STUDIO_APP_MIGRATION_STATEMENT_TIMEOUT_MS';
-const DEFAULT_STATEMENT_TIMEOUT_MS = 10 * 60_000;
+export const DEFAULT_STATEMENT_TIMEOUT_MS = 10 * 60_000;
 /** How long a flush that was landing gets before the file is read once more. */
 const REREAD_DELAY_MS = 1500;
 

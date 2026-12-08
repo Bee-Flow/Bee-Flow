@@ -28,7 +28,8 @@ anything (exit 1).
 | `deleteOrgs.js` | Delete organisations by explicit id | `--orgs`, `--apply` (opsArgs), `--yes`, `--force-remote` |
 | `detachMisassignedFreeEmailUsers.js` | Detach free-mail users from a wrong org | `--apply` (opsArgs), `--org`, `--since` |
 | `microsoft-sso-upgrade.js` | Inspect / apply the Microsoft SSO hardening | `--apply` (opsArgs) |
-| `migrateStudioAppsToPg.js` | Move App Studio apps to Postgres | `--all`/`--app`, `--dry-run`, `--keep-going`, `--report` |
+| `migrateStudioAppsToPg.js` | Move App Studio apps to Postgres; `--dry-run` is the pre-check (names every app and field that would not move) | `--all`/`--app`, `--dry-run`, `--keep-going`, `--ignore-sha`, `--report` |
+| `restoreStudioComputedFields.js` | Restore stored computed fields that the move of v2026.12.08.1 turned into plain fields, from each app's SQLite backup | `--all`/`--app`, `--apply` (opsArgs), `--dry-run` |
 | `datatable-orphan-scan.mjs` | Find orphaned data-table storage | |
 | `mint-mcp-token.js` | Mint or revoke an MCP token | `--revoke`, ... |
 | `generate-opaque-setup.js` | Generate the OPAQUE server setup secret | |

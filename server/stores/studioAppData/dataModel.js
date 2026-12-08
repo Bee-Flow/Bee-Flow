@@ -342,6 +342,7 @@ function retainRemoved(current, model) {
  *
  * @param {{ getClient: () => Promise<any>, ready?: () => Promise<unknown>,
  *           applyMigration: Function, isPg: () => boolean, recountRows: Function,
+ *           bumpDataVersion?: (appId: string, tableKey: string, ownerId: string) => Promise<unknown>,
  *           managedParts?: { assertManagedWrite: Function }|null }} io
  */
 function makeDataModelSaver(io) {
