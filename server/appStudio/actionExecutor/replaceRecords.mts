@@ -12,6 +12,9 @@
  * by id with the filter applied again, so they can be read before they go
  * (triggers/recordCapture.mts). Every other replace runs the statements it always ran.
  *
+ * DERIVE RULES. The new rows get their derived fields before the batch is compiled, and their
+ * details rows once it ran (records.js deriveCreates, as every create); `derive: false` skips it.
+ *
  * Returns `{ ids, deleted }`. A source mirror is refused (`safe`, 422): its rows live in the
  * source and cannot be replaced together with the inserts.
  */
@@ -37,10 +40,11 @@ type Bound = {
     datatable: Obj & { id: string; organizationId?: string | null };
 };
 type BatchResult = { changes?: number }[] | null | undefined;
-export type ReplaceOpts = { viewer?: unknown; filters: Filter[]; limit: number; source?: unknown };
+export type ReplaceOpts = { viewer?: unknown; filters: Filter[]; limit: number; source?: unknown; derive?: boolean | 'details' };
 
 const records = nodeRequire('./records') as {
     compileInserts(t: unknown, rows: Obj[], o: { createdBy: unknown; orgId: unknown; dialect?: string }): { statements: Statement[]; ids: string[] };
+    deriveCreates(ctx: { app: App; model: unknown; table: Table }, rows: Obj[], derive: boolean | 'details' | undefined): Promise<{ rows: Obj[]; after: (ids: string[]) => Promise<void> }>;
     resolveWrite(app: App, table: Table, viewer: unknown, action: 'create' | 'delete'): Promise<Bound>;
     dtStore(): { batch(a: string, b: string, s: Statement[]): Promise<BatchResult> };
     isSourceMirror(bound: Bound): boolean;
@@ -71,10 +75,19 @@ async function deleteSegments(app: App, table: Table, viewer: Viewer, access: un
     return ids.length ? [{ statements: [bulk().compileDeleteIds(table, ids, filters, access, {})], rows: { table, event: 'delete', ids } }] : [];
 }
 
-export async function replaceRecordBatch(app: App, model: unknown, table: Table, rows: Obj[], { viewer, filters, limit, source }: ReplaceOpts): Promise<{ ids: string[]; deleted: number }> {
-    const writer: Viewer = viewer && typeof viewer === 'object' ? viewer as Viewer : {};
-    const list = applyFieldRulesToRows(table, Array.isArray(rows) ? rows : [], { op: 'create', viewerId: writer.id, role: writer.role ?? null });
-    if (datatableSource.isDatatableBacked(table)) return replaceDatatableBatch(app, table, list, { viewer, filters, limit });
+export async function replaceRecordBatch(app: App, model: unknown, table: Table, rows: Obj[], opts: ReplaceOpts): Promise<{ ids: string[]; deleted: number }> {
+    const writer: Viewer = opts.viewer && typeof opts.viewer === 'object' ? opts.viewer as Viewer : {};
+    const ruled = applyFieldRulesToRows(table, Array.isArray(rows) ? rows : [], { op: 'create', viewerId: writer.id, role: writer.role ?? null });
+    const derived = await records.deriveCreates({ app, model, table }, ruled, opts.derive);
+    const out = datatableSource.isDatatableBacked(table)
+        ? await replaceDatatableBatch(app, table, derived.rows, opts)
+        : await replaceOwnBatch(app, model, table, derived.rows, opts);
+    await derived.after(out.ids);
+    return out;
+}
+
+/** The app's own storage: the delete and the inserts as one batch of segments. */
+async function replaceOwnBatch(app: App, model: unknown, table: Table, list: Obj[], { viewer, filters, limit, source }: ReplaceOpts): Promise<{ ids: string[]; deleted: number }> {
     const v: Viewer = (viewer && typeof viewer === 'object') ? viewer as Viewer : {};
     const role = v.role ?? null;
     // A set-based delete does not walk relation onDelete rules (cascadeDelete.mts): refused on such a table.

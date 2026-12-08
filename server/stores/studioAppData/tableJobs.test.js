@@ -83,3 +83,35 @@ test('no job yet reads as null, and only the newest jobs of a table are kept', a
     const { rows } = await pg.query("SELECT COUNT(*)::int AS n FROM studio_app_table_jobs WHERE app_id = 'app-1' AND table_id = 'tbl_a'");
     assert.ok(rows[0].n <= 21, `kept ${rows[0].n}`);
 });
+
+test('a finished job keeps the rules hash it ran with; a running or failed one does not count', async () => {
+    const store = makeTableJobStore(db);
+    assert.equal(await store.lastDoneHash('app-1', 'tbl_h', 'derive'), null);
+    const first = await store.start('app-1', 'tbl_h', 'derive', 1, 'hash-a');
+    assert.equal(await store.lastDoneHash('app-1', 'tbl_h', 'derive'), null, 'still running');
+    await store.finish(first, 'done', { done: 1, changed: 0, errors: 0 });
+    assert.equal(await store.lastDoneHash('app-1', 'tbl_h', 'derive'), 'hash-a');
+    const second = await store.start('app-1', 'tbl_h', 'derive', 1, 'hash-b');
+    await store.finish(second, 'failed', { done: 0, changed: 0, errors: 0 }, 'stopped');
+    assert.equal(await store.lastDoneHash('app-1', 'tbl_h', 'derive'), 'hash-a', 'a failed run leaves the last good hash');
+});
+
+test('stale marks: one per table, the first reason kept, cleared only up to a time', async () => {
+    await pg.exec('DELETE FROM studio_app_derive_stale');
+    const store = makeTableJobStore(db);
+    assert.equal(await store.staleOf('app-1', 'tbl_s'), null);
+    await store.markStale('app-1', 'tbl_s', 'sync');
+    await store.markStale('app-1', 'tbl_s', 'other');
+    await store.markStale('app-2', 'tbl_s', 'sync');
+    const mark = await store.staleOf('app-1', 'tbl_s');
+    assert.deepEqual([mark.appId, mark.tableId, mark.reason], ['app-1', 'tbl_s', 'sync']);
+    assert.equal((await store.listStale(10)).length, 2);
+    assert.equal((await store.listStale(1)).length, 1);
+
+    await store.clearStale('app-1', 'tbl_s', '2000-01-01T00:00:00.000Z');
+    assert.ok(await store.staleOf('app-1', 'tbl_s'), 'a job that started before the mark does not clear it');
+    await store.clearStale('app-1', 'tbl_s', new Date(Date.now() + 60_000).toISOString());
+    assert.equal(await store.staleOf('app-1', 'tbl_s'), null);
+    await store.clearStale('app-2', 'tbl_s', null);
+    assert.deepEqual(await store.listStale(10), []);
+});

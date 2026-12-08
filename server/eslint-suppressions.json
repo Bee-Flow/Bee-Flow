@@ -134,11 +134,6 @@
       "count": 1
     }
   },
-  "appStudio/actionExecutor/replaceRecords.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "appStudio/actionExecutor/shared.js": {
     "complexity": {
       "count": 1

@@ -33,8 +33,9 @@
  * that table's rules in turn, up to STUDIO_DERIVE_SYNC_DEPTH levels deep (default 2): a deeper
  * write is not derived and its table is marked stale.
  *
- * The mailbox file import derives its rows itself (mailboxFileImportRows.mts) and writes with
- * `derive: false`, so nothing runs twice.
+ * The mailbox file import derives the fields of its rows itself (mailboxFileImportRows.mts) and
+ * writes with `derive: 'details'` (only the details sets run), so nothing runs twice. A write
+ * with `derive: false` derives nothing (a backfill writing what it derived, a test's seed).
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -230,24 +231,27 @@ export async function deriveForUpdate(ctx: WriteCtx, recordId: string, values: O
 /** How a write after the fact reaches the store (deriveBackfill.mts writeDiffs). */
 export type RederiveDeps = SyncDeps & Parameters<typeof import('./deriveBackfill.mts').writeDiffs>[2];
 
+/** A row a write already changed: its id and the values the write gave it. */
+export type WrittenRow = { id: string; values: Obj };
+
 /**
- * Derive rows a write changed, by id, AFTER the write (one that cannot derive before it: the
- * statements of a transaction are compiled ahead): read them, run the rules, write the fields
- * set's targets that differ (guarded updates, as a backfill writes them; no record trigger) and
- * the details rows.
+ * Derive rows a write changed, AFTER the write (one that cannot derive before it: the statements
+ * of a transaction are compiled ahead). The rows whose written values touch a source are read,
+ * the rules run as they would have before the write, and the fields set's targets that differ are
+ * written (guarded updates, as a backfill writes them; no record trigger), then the details rows.
  */
-export async function rederiveRows(ctx: WriteCtx, ids: string[], deps: RederiveDeps = {}): Promise<void> {
-    if (!ids.length) return;
+export async function rederiveRows(ctx: WriteCtx, writes: WrittenRow[], deps: RederiveDeps = {}): Promise<void> {
     const handle = openWriteDerive(ctx, deps);
     try {
-        if (!handle.active) return;
-        const stored = await readRows(ctx.app, ctx.table, handle.columns, ids, deps);
+        const touching = handle.active ? writes.filter((w) => handle.touches(w.values)) : [];
+        if (!touching.length) return;
+        const stored = await readRows(ctx.app, ctx.table, handle.columns, touching.map((w) => w.id), deps);
         if (!stored.length) return;
-        // Every field the rules read counts as written: the write already happened.
-        const entries = stored.map((row) => ({ values: Object.fromEntries(handle.columns.map((f) => [f.key, row[f.key]])), stored: row }));
+        const written = new Map(touching.map((w) => [w.id, w.values]));
+        const entries = stored.map((row) => ({ values: written.get(String(row.id)) || {}, stored: row }));
         const out = await handle.run(entries);
         const backfill = nodeRequire('./deriveBackfill.mts') as typeof import('./deriveBackfill.mts');
-        await backfill.writeDiffs(ctx, backfill.diffsOf(ctx.table, stored, out.values, handle.targets), deps);
+        await backfill.writeDiffs(ctx, backfill.diffsOf(ctx.table, stored, out.values.map((v, i) => ({ ...stored[i], ...v })), handle.targets), deps);
         await out.after(stored.map((row) => String(row.id)));
     } finally { handle.close(); }
 }

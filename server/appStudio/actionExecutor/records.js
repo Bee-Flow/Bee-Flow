@@ -620,6 +620,7 @@ module.exports = {
     // For the filter-scoped writes (bulkRecords.mts, writeTarget.mts, writeToRows.mts,
     // replaceRecords.mts), which require this module and never the other way round.
     compileInserts,
+    deriveCreates,
     resolveWrite,
     dtStore,
     bumpVersion,

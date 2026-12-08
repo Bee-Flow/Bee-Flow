@@ -1,7 +1,8 @@
 /**
  * Derived values on every write (deriveSync.mts) through the real write paths, on both engines
  * (SQLite in memory and Postgres through PGlite): writeRecord (create and update),
- * writeRecordBatch, the keyed upsert, and the details table of a row (deriveDetails.mts).
+ * writeRecordBatch, the keyed upsert, replaceWhere, a transaction step, a filter-mode update, and
+ * the details table of a row (deriveDetails.mts).
  *
  * What it pins: a write that touches a field the rules read gets its derived fields in the same
  * write; an update reads the stored row for the fields it does not bring; a write that touches no
@@ -23,6 +24,9 @@ const { bootLinkedEngines, useEngineAsAppStore } = require('../../testUtils/link
 const { validateDataModel } = require('../dataModel');
 const { writeRecord, writeRecordBatch, eraseRecord } = require('../actionExecutor/records');
 const { upsertRowsByKey } = require('../actionExecutor/upsertByKey.mts');
+const { replaceRecordBatch } = require('../actionExecutor/replaceRecords.mts');
+const { transactionStep } = require('../actionExecutor/transactionStep.mts');
+const { executeDataStep } = require('../actionExecutor/dispatch');
 
 const app = { id: 'app-dsy', userId: 'owner-1', organizationId: 'org-1' };
 const OWNER = { id: app.userId, role: 'owner' };
@@ -170,5 +174,54 @@ test('deleting a row deletes its details row', async () => {
         assert.equal((await specsOf(engine, id)).length, 1);
         await eraseRecord(app, MODEL, PRODUCTS, id, { viewer: OWNER });
         assert.equal((await specsOf(engine, id)).length, 0, engine.dialect);
+    });
+});
+
+const stat = (value) => ({ kind: 'static', value });
+const stepCtx = { viewerId: OWNER.id, role: 'owner', viewer: OWNER, vars: {}, formValues: {} };
+
+test('replaceWhere derives the rows it inserts', async () => {
+    // A table with a details table follows a delete rule, which a set-based replace refuses: the fields set alone here.
+    const { deriveDetails: _details, ...plain } = PRODUCTS;
+    const model = { modelVersion: 1, tables: [plain] };
+    await onBoth(async (engine) => {
+        await writeRecord(app, model, plain, { code: 'R-1', description: 'TORVEL BIKE 5SPD' }, { viewer: OWNER });
+        const { ids, deleted } = await replaceRecordBatch(app, model, plain, [{ code: 'R-2', brand: 'VANTRO', description: 'VANTRO BIKE 6SPD 44CM' }],
+            { viewer: OWNER, filters: [{ field: 'code', op: 'eq', value: 'R-1' }], limit: 10 });
+        assert.equal(deleted, 1);
+        const row = await product(engine, ids[0]);
+        assert.deepEqual([num(row.speeds), row.label], [6, 'VANTRO bike'], engine.dialect);
+    });
+});
+
+test('a transaction derives the rows its children created and updated, after the commit', async () => {
+    await onBoth(async (engine) => {
+        const { id } = await writeRecord(app, MODEL, PRODUCTS, { code: 'T-1', brand: 'MERLOK', description: 'MERLOK BIKE 8SPD' }, { viewer: OWNER });
+        const res = await transactionStep(app, MODEL, { kind: 'transaction', steps: [
+            { kind: 'create_record', tableId: PRODUCTS.id, values: { code: stat('T-2'), brand: stat('TORVEL'), description: stat('TORVEL CHAIN 11SPD 30CM') }, resultVar: 'made' },
+            { kind: 'update_record', tableId: PRODUCTS.id, recordId: stat(id), values: { description: stat('MERLOK BIKE 9SPD 58CM') } },
+            { kind: 'update_record', tableId: PRODUCTS.id, recordId: stat(id), values: { code: stat('T-1b') } },
+        ] }, stepCtx);
+        assert.equal(res.ok, true, JSON.stringify(res));
+        const made = await product(engine, res.result.results[0].id);
+        assert.deepEqual([num(made.speeds), made.category, made.label], [11, 'part', 'TORVEL part'], engine.dialect);
+        assert.equal(num((await specsOf(engine, made.id))[0].frame_cm), 30);
+        const updated = await product(engine, id);
+        assert.deepEqual([num(updated.speeds), updated.code], [9, 'T-1b']);
+        assert.equal(num((await specsOf(engine, id))[0].frame_cm), 58);
+    });
+});
+
+test('a filter-mode update derives the rows it changed', async () => {
+    await onBoth(async (engine) => {
+        const { id } = await writeRecord(app, MODEL, PRODUCTS, { code: 'F-1', brand: 'VANTRO', description: 'VANTRO BIKE 4SPD' }, { viewer: OWNER });
+        const res = await executeDataStep(app, MODEL, {
+            kind: 'update_record', tableId: PRODUCTS.id, filter: [{ field: 'code', op: 'eq', value: 'F-1' }],
+            values: { description: stat('VANTRO CHAIN 12SPD DISC 40CM') },
+        }, stepCtx);
+        assert.equal(res.ok, true, JSON.stringify(res));
+        const row = await product(engine, id);
+        assert.deepEqual([num(row.speeds), row.category, list(row.tags)], [12, 'part', ['disc']], engine.dialect);
+        assert.equal(num((await specsOf(engine, id))[0].frame_cm), 40);
     });
 });

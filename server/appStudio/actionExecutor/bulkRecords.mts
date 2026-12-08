@@ -20,6 +20,10 @@
  * after, in one batch with the statement. A table without such a trigger, a write without an
  * origin and a linked table run the one statement they always ran.
  *
+ * DERIVE RULES. After a filter-mode update on the app's own storage the rows it changed get their
+ * derived values (derive/deriveSync.mts rederiveRows, when the values touch a field a rule reads);
+ * on other storage the table is marked stale for the stale pass. Best effort: the update is done.
+ *
  * The one-row path (recordId) stays in records.js, unchanged.
  */
 
@@ -108,6 +112,28 @@ export async function updateMatching(app: App, target: WriteTarget, filters: Fil
     return { matched, changed, remaining: Math.max(0, matched - ids.length), ids };
 }
 
+type DeriveCtx = { app: App; model: unknown; table: WriteTarget['table'] };
+type DeriveSync = {
+    hasWriteDerive(t: unknown): boolean;
+    rederiveRows(ctx: DeriveCtx, writes: Array<{ id: string; values: Obj }>): Promise<void>;
+    markTableStale(ctx: DeriveCtx): Promise<void>;
+};
+
+/** The changed rows' derived values (see the header); never fails the update. */
+async function deriveUpdated(app: App, model: unknown, target: WriteTarget, values: Obj, out: BulkOutcome): Promise<void> {
+    if (!out.changed) return;
+    // By feature name: the rules write rows through the record layer, so it never requires them.
+    const sync = (nodeRequire('../../core/featureModules') as { featureModule: (n: string) => DeriveSync }).featureModule('appStudio/derive/deriveSync');
+    if (!sync.hasWriteDerive(target.table)) return;
+    const ctx = { app, model, table: target.table };
+    try {
+        if (target.kind === 'app') await sync.rederiveRows(ctx, out.ids.map((id) => ({ id: String(id), values })));
+        else await sync.markTableStale(ctx);
+    } catch {
+        await sync.markTableStale(ctx);
+    }
+}
+
 type Prepared = { target: WriteTarget; filters: Filter[]; limit: number; scope: unknown } | { result: StepResult };
 
 /** Table, target, strict filters: or the result that ends the step here. */
@@ -150,9 +176,9 @@ async function runBulk(app: App, model: unknown, step: Obj, ctx: Obj, op: Op): P
         const p = await prepare(app, model, step, ctx, op);
         if ('result' in p) return p.result;
         const by: BulkBy = { app, source: ctx.writeSource, viewer: shared.writeViewer(ctx) };
-        const out = op === 'update'
-            ? await updateMatching(app, p.target, p.filters, applyFieldRules(p.target.table, shared.resolveValues(step.values, ctx, p.scope), { op: 'update', role: shared.writeViewer(ctx).role ?? null }), p.limit, by)
-            : await eraseMatching(p.target, p.filters, p.limit, by);
+        const values = op === 'update' ? applyFieldRules(p.target.table, shared.resolveValues(step.values, ctx, p.scope), { op: 'update', role: shared.writeViewer(ctx).role ?? null }) : {};
+        const out = op === 'update' ? await updateMatching(app, p.target, p.filters, values, p.limit, by) : await eraseMatching(p.target, p.filters, p.limit, by);
+        if (op === 'update') await deriveUpdated(app, model, p.target, values, out);
         // Counts only: no values, no ids (they are customer data in someone's table).
         log.info('[ActionExecutor] bulk record write', { appId: app.id, table: p.target.table.key, op, matched: out.matched, changed: out.changed, remaining: out.remaining });
         return bulkResult(op, out, p.limit);
