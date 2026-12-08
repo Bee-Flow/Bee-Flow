@@ -55,6 +55,17 @@ describe('FileSamplePanel', () => {
         expect(calls[0].body).toEqual({ nameContains: 'order' });
     });
 
+    it('offers a header row found further down to the import, which reads row 1 by itself', async () => {
+        const calls = stubRecordingFetch(() => jsonResponse(SAMPLE));
+        const onHeaderRow = vi.fn();
+        panel({ onHeaderRow });
+        await userEvent.click(screen.getByRole('button', { name: 'Show the newest file' }));
+        expect(await screen.findByText('The column names seem to be on row 3, but the import reads them from row 1.')).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Use row 3' }));
+        expect(onHeaderRow).toHaveBeenCalledWith(3);
+        expect(calls.at(-1)?.body).toEqual({ nameContains: 'order', headerRow: 3 });
+    });
+
     it('reads the file again with the worksheet the person picks', async () => {
         const calls = stubRecordingFetch(() => jsonResponse(SAMPLE));
         const onSheet = vi.fn();
@@ -96,7 +107,7 @@ describe('FileSamplePanel', () => {
         expect(columns).toEqual({ order_nr: 'Order nr', bedrag: 'Bedrag', status: 'Status' });
     });
 
-    it('with a table chosen: where each column lands, the ones that match nothing, and values that will not fit', async () => {
+    it('with a table chosen: only what needs a look, the columns no field takes and the values that will not fit', async () => {
         const calls = stubRecordingFetch(() => jsonResponse({ ...SAMPLE, fit: [
             { column: 'Order nr', field: 'order', fieldName: 'Order', misfits: 0 },
             { column: 'Datum', field: 'when', fieldName: 'When', misfits: 2 },
@@ -105,9 +116,9 @@ describe('FileSamplePanel', () => {
         const table = { id: 'tbl_o', key: 'orders', name: 'Orders', fields: [{ key: 'order', name: 'Order', type: 'text' }, { key: 'when', name: 'When', type: 'date' }] };
         panel({ table, onCreateTable: vi.fn() });
         await userEvent.click(screen.getByRole('button', { name: 'Show the newest file' }));
-        expect(await screen.findByText('“Order nr” goes into Order')).toBeTruthy();
-        expect(screen.getByText('“Datum” goes into When — 2 values do not fit and stay empty')).toBeTruthy();
-        expect(screen.getByText('“Remarks” matches no field and is not imported')).toBeTruthy();
+        expect(await screen.findByText('“Datum” goes into When, but 2 values do not fit and stay empty')).toBeTruthy();
+        expect(screen.getByText('Not imported, no field takes them: Remarks')).toBeTruthy();
+        expect(screen.queryByText(/Order nr.*goes into/)).toBeNull();
         expect(screen.queryByRole('button', { name: 'Create a table from this file' })).toBeNull();
         expect(calls[0].body).toEqual({ nameContains: 'order', fields: [{ key: 'order', type: 'text', name: 'Order' }, { key: 'when', type: 'date', name: 'When' }] });
     });

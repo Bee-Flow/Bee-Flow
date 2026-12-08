@@ -4140,3 +4140,18 @@ admin_ai_config.vertex_location_title
 
 # Chat code blocks (2026-12): the fold button names the length ("Show all {count} lines").
 chat.code.show_more
+
+# Mailbox file import (2026-12): the import settings became numbered steps with one choice for a
+# file that comes again, and the log became "Imported files".
+studio_mail_import.hint
+studio_mail_import.log_title
+studio_mail_import.log_empty
+studio_mail_import.import_again_started
+studio_mail_import.match_on_hint
+studio_mail_import.remove_missing
+studio_mail_import.remove_missing_hint
+studio_mail_import.fit_lands
+studio_mail_import.fit_none
+studio_mail_import.fit_misfits
+studio_mail_import.columns_hint
+studio_mail_import.preview_handled

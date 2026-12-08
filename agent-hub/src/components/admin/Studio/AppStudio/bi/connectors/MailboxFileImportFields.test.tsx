@@ -72,7 +72,7 @@ describe('MailboxFileImportFields', () => {
         expect((await screen.findByRole('alert')).textContent).toMatch(/Save your changes first/);
     });
 
-    it('lists the recent files: imported ones with their rows, skipped ones with the reason, and says so when none came in', async () => {
+    it('lists the imported files: imported ones with their rows, skipped ones with the reason, and says what to do when none came in', async () => {
         const entries = [
             { id: '2', file: 'prices.xlsx', outcome: 'skipped', rows: 0, code: 'header_missing', message: 'x', at: new Date().toISOString() },
             { id: '1', file: 'orders.xlsx', outcome: 'imported', rows: 12, code: null, message: null, at: new Date().toISOString() },
@@ -87,13 +87,58 @@ describe('MailboxFileImportFields', () => {
 
         stubRecordingFetch(() => jsonResponse({ ok: true, entries: [] }));
         render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
-        expect(await screen.findByText('No file has come in yet.')).toBeTruthy();
+        expect(await screen.findByText(/No file has been imported yet\..*use “Import the newest file now” for it\./)).toBeTruthy();
     });
 
-    it('shows no list before the connector is saved', () => {
+    it('with unsaved changes it shows no list, and says that saving brings it back', () => {
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
         render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" />));
-        expect(screen.queryByText('Recent files')).toBeNull();
+        expect(screen.queryByText('Imported files')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Import the newest file now' })).toBeNull();
+        expect(screen.getByText('Save your changes to import files and to see what was imported.')).toBeTruthy();
+    });
+
+    it('"Import the newest file now" starts the import of a file that is already in the mailbox, and the list follows it', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        let entries: unknown[] = [];
+        const calls = stubRecordingFetch((call) => (call.method === 'POST' ? jsonResponse({ ok: true, done: false, file: 'prices.xlsx' }, 202) : jsonResponse({ ok: true, entries })));
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        await user.click(await screen.findByRole('button', { name: 'Import the newest file now' }));
+        expect(await screen.findByText('The file is on its way in. The list shows how far it is.')).toBeTruthy();
+        expect(calls.find((c) => c.method === 'POST')?.url).toContain('/api/studio-apps/app1/data/connectors/conn_1/import-now');
+
+        entries = [{ id: '3', file: 'prices.xlsx', outcome: 'imported', rows: 40, code: null, message: null, at: new Date().toISOString() }];
+        await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+        expect(await screen.findByText('40 rows imported')).toBeTruthy();
+        expect(screen.queryByText('The file is on its way in. The list shows how far it is.')).toBeNull();
+    });
+
+    it('"Import the newest file now" says so when the newest file is in already, or when no file matches', async () => {
+        let answer: Record<string, unknown> = { ok: true, done: true, outcome: 'none', code: 'already_imported', file: 'prices.xlsx' };
+        stubRecordingFetch((call) => (call.method === 'POST' ? jsonResponse(answer) : jsonResponse({ ok: true, entries: [] })));
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        await userEvent.click(await screen.findByRole('button', { name: 'Import the newest file now' }));
+        expect(await screen.findByText('“prices.xlsx” is the newest matching file and it is in the table already. Nothing was added.')).toBeTruthy();
+        answer = { ok: true, done: true, outcome: 'none', code: 'no_matching_file' };
+        await userEvent.click(screen.getByRole('button', { name: 'Import the newest file now' }));
+        expect(await screen.findByText('No attached file in the recent mail matches these settings.')).toBeTruthy();
+        answer = { ok: true, done: true, outcome: 'none', code: 'sync_imports', file: 'new.xlsx' };
+        await userEvent.click(screen.getByRole('button', { name: 'Import the newest file now' }));
+        expect(await screen.findByText(/“new\.xlsx” came with mail that is not in the app yet: the next refresh imports it\./)).toBeTruthy();
+    });
+
+    it('shows the newest three files and the earlier ones on request', async () => {
+        const entries = [5, 4, 3, 2, 1].map((id) => ({ id: String(id), file: `week-${id}.csv`, outcome: 'imported', rows: id, code: null, message: null, at: new Date().toISOString() }));
+        stubRecordingFetch(() => jsonResponse({ ok: true, entries }));
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        expect(await screen.findByText('week-3.csv')).toBeTruthy();
+        expect(screen.queryByText('week-2.csv')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Show 2 earlier files' }));
+        expect(screen.getByText('week-1.csv')).toBeTruthy();
     });
 
     it('a skipped file says both numbers of the limit it hit, and "Import again" fetches it again', async () => {
@@ -108,7 +153,7 @@ describe('MailboxFileImportFields', () => {
         expect(await screen.findByText(`Skipped: it has ${n(312400)} rows and the import takes at most ${n(100000)}. Your administrator can raise the limit.`)).toBeTruthy();
         expect(screen.getAllByRole('button', { name: 'Import again' })).toHaveLength(1);
         await userEvent.click(screen.getByRole('button', { name: 'Import again' }));
-        expect(await screen.findByText('Importing again. The list shows how far it is.')).toBeTruthy();
+        expect(await screen.findByText('The file is on its way in. The list shows how far it is.')).toBeTruthy();
         expect(calls.find((c) => c.method === 'POST')?.url).toContain('/api/studio-apps/app1/data/connectors/conn_1/import-log/7/import-again');
     });
 
@@ -127,14 +172,14 @@ describe('MailboxFileImportFields', () => {
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
         render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
         await user.click(await screen.findByRole('button', { name: 'Import again' }));
-        expect(await screen.findByText('Importing again. The list shows how far it is.')).toBeTruthy();
+        expect(await screen.findByText('The file is on its way in. The list shows how far it is.')).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Import again' })).toBeNull();
 
         entries = [{ id: '8', file: 'list.xlsx', outcome: 'importing', rows: 1000, code: null, message: null, at, counts: { total: 312400 } }, entries[0]];
         await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
         const n = (v: number) => v.toLocaleString();
         expect(await screen.findByText(`Importing: ${n(1000)} of ${n(312400)} rows`)).toBeTruthy();
-        expect(screen.queryByText('Importing again. The list shows how far it is.')).toBeNull();
+        expect(screen.queryByText('The file is on its way in. The list shows how far it is.')).toBeNull();
     });
 
     it('an imported file shows its counts, and one on its way in how far it is', async () => {
@@ -160,14 +205,50 @@ describe('MailboxFileImportFields', () => {
         expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_invoices' } });
     });
 
-    it('rows are matched on the fields ticked, and the whole-list option is a yes/no', async () => {
+    it('a file that comes again: one of three choices, and the two that compare rows ask which field identifies a row', async () => {
         const patch = vi.fn();
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
-        render(<MailboxFileImportFields connector={connector} tables={TABLES} patch={patch} appId="app1" />);
+        const { rerender } = render(<MailboxFileImportFields connector={connector} tables={TABLES} patch={patch} appId="app1" />);
+        expect(screen.getByRole('radio', { name: 'Add every row' })).toHaveProperty('checked', true);
+        expect(screen.queryByRole('checkbox', { name: 'Article' })).toBeNull();
+
+        await userEvent.click(screen.getByRole('radio', { name: 'Update the rows that are already there' }));
+        expect(screen.getByText(/Tick the field that identifies a row/)).toBeTruthy();
         await userEvent.click(screen.getByRole('checkbox', { name: 'Article' }));
         expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_orders', matchOn: ['article'] } });
-        await userEvent.click(screen.getByRole('checkbox', { name: 'The file is the whole list: remove rows that are no longer in it' }));
-        expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_orders', removeMissing: true } });
+
+        const keyed = { ...base, fileImport: { tableId: 'tbl_orders', matchOn: ['article'] } } as Connector;
+        rerender(<MailboxFileImportFields connector={keyed} tables={TABLES} patch={patch} appId="app1" />);
+        expect(screen.getByRole('radio', { name: 'Update the rows that are already there' })).toHaveProperty('checked', true);
+        await userEvent.click(screen.getByRole('radio', { name: 'The file is the whole list' }));
+        expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_orders', matchOn: ['article'], removeMissing: true } });
+
+        // Back to adding every row forgets the match and the removal in one edit.
+        const whole = { ...base, fileImport: { tableId: 'tbl_orders', matchOn: ['article'], removeMissing: true } } as Connector;
+        rerender(<MailboxFileImportFields connector={whole} tables={TABLES} patch={patch} appId="app1" />);
+        await userEvent.click(screen.getByRole('radio', { name: 'Add every row' }));
+        expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_orders' } });
+    });
+
+    it('once the newest file was looked at, a field picks its column from the file, with a value of it', async () => {
+        const patch = vi.fn();
+        stubRecordingFetch((call) => (call.url.includes('/file-sample') ? jsonResponse({
+            ok: true, file: { name: 'orders.xlsx', format: 'xlsx', size: 900 }, message: { subject: 'Orders' }, sheets: [], headerRow: 1, detectedHeaderRow: true,
+            header: ['Article', 'Qty', 'Remarks'], rows: [['A-100', '12', 'rush']],
+            fit: [{ column: 'Article', field: 'article', fieldName: 'Article', misfits: 0 }, { column: 'Qty', field: null, fieldName: null, misfits: 0 }, { column: 'Remarks', field: null, fieldName: null, misfits: 0 }],
+            alreadyImported: false,
+        }) : jsonResponse({ ok: true, entries: [] })));
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={patch} appId="app1" saved />));
+        await userEvent.click(screen.getByRole('button', { name: 'Show the newest file' }));
+
+        const quantity = await screen.findByRole('combobox', { name: 'Column for Quantity' });
+        expect([...quantity.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['No column: stays empty', 'Article', 'Qty', 'Remarks']);
+        expect([...screen.getByRole('combobox', { name: 'Column for Article' }).querySelectorAll('option')][0].textContent).toBe('Article (same name)');
+        expect(screen.getByText('Not imported, no field takes them: Qty, Remarks')).toBeTruthy();
+        expect(screen.getByText('This file is not in the table yet. “Import the newest file now” brings it in.')).toBeTruthy();
+        await userEvent.selectOptions(quantity, 'Qty');
+        expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_orders', columns: { quantity: 'Qty' } } });
     });
 
     it('an empty preview says why when the newest file was handled already', async () => {
@@ -176,7 +257,7 @@ describe('MailboxFileImportFields', () => {
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
         render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
         await userEvent.click(screen.getByRole('button', { name: 'Preview the import' }));
-        expect(await screen.findByText('The newest matching file, “list.xlsx”, was already handled by an earlier sync. Under Recent files you can import it again.')).toBeTruthy();
+        expect(await screen.findByText(/the newest matching file, “list\.xlsx”, came with mail that was taken in before\. To bring it in anyway, use “Import the newest file now”\./)).toBeTruthy();
     });
 
     it('a file that stopped part-way says how far it got, and can be imported again', async () => {

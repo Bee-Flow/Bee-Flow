@@ -72,6 +72,72 @@ export function retargetImport(setting: FileImportSetting, tableId: string, tabl
     return next;
 }
 
+/** How a file that comes again lands on the rows an earlier one brought. */
+export type RepeatMode = 'add' | 'update' | 'replace';
+export const REPEAT_MODES: readonly RepeatMode[] = ['add', 'update', 'replace'];
+
+/**
+ * The mode a setting stands for. `picked` is a choice the setting cannot carry yet: "update"
+ * before a field to match on is ticked (the setting then still says "add every row").
+ */
+export function repeatModeOf(setting: FileImportSetting, picked: RepeatMode | null = null): RepeatMode {
+    if (setting.removeMissing) return 'replace';
+    return setting.matchOn?.length || picked === 'update' ? 'update' : 'add';
+}
+
+/** The setting after a mode was chosen: "add" forgets the match and the removal, "update" only the removal. */
+export function withRepeatMode(setting: FileImportSetting, mode: RepeatMode): FileImportSetting {
+    const next = withImportKey(setting, 'removeMissing', mode === 'replace' ? true : undefined);
+    return mode === 'add' ? withImportKey(next, 'matchOn', undefined) : next;
+}
+
+/** What the column list needs of a file that was looked at (FileSample in mailboxFileSample.ts). */
+export interface LookedAtFile {
+    header?: string[];
+    rows?: string[][];
+    fit?: Array<{ column: string; field: string | null }>;
+}
+
+/** One field's choice of column: what is set, what it takes by itself, what the file offers, and a value of it. */
+export interface ColumnChoice {
+    /** The column the setting names; '' when the field takes the column with its own name. */
+    value: string;
+    /** The column the field takes by itself (same name), when the file has one. */
+    auto: string | null;
+    /** The file's columns, and the set one first when the file does not have it. */
+    options: string[];
+    /** The first value of the column the field takes. */
+    example: string;
+}
+
+/** The column a field takes by itself: the one the fit gives it, unless another field was given that column. */
+function ownColumn(fieldKey: string, columns: Record<string, string>, file: LookedAtFile): string | null {
+    const fitted = (file.fit || []).find((f) => f.field === fieldKey)?.column;
+    return fitted && !Object.values(columns).includes(fitted) ? fitted : null;
+}
+
+/** The first value of a column of the file, '' when the file has no such column. */
+function firstValue(file: LookedAtFile, column: string | null): string {
+    const at = column ? (file.header || []).indexOf(column) : -1;
+    return at >= 0 ? String(file.rows?.[0]?.[at] ?? '') : '';
+}
+
+/** The column choice of one field, from a file that was looked at; null while no file was. */
+export function columnChoice(fieldKey: string, columns: Record<string, string> | undefined, file: LookedAtFile | null | undefined): ColumnChoice | null {
+    if (!file) return null;
+    const names = [...new Set((file.header || []).filter((h) => typeof h === 'string' && h.trim() !== ''))];
+    if (!names.length) return null;
+    const set = columns || {};
+    const value = set[fieldKey] || '';
+    const auto = value ? null : ownColumn(fieldKey, set, file);
+    return {
+        value,
+        auto,
+        options: value && !names.includes(value) ? [value, ...names] : names,
+        example: firstValue(file, value || auto),
+    };
+}
+
 /** The sheet as typed: a whole number is a position, anything else a name. */
 export function sheetFromInput(text: string): string | number | undefined {
     const s = text.trim();

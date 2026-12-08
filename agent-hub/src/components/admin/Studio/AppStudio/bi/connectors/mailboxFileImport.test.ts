@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    columnChoice, repeatModeOf, withRepeatMode,
     importTargetTables, mailAccountsFrom, providerOptions, retargetImport, sheetFromInput, signedInAccountName, withImportKey,
 } from './mailboxFileImport';
 import type { Connector } from './connectorModel';
@@ -65,3 +66,44 @@ describe('the import setting', () => {
         expect(retargetImport(setting, '', null), 'no table chosen: the rest waits as it is').toEqual({ ...setting, tableId: undefined });
     });
 });
+
+describe('a file that comes again', () => {
+    it('reads the mode from the setting, and remembers "update" until a field is ticked', () => {
+        expect(repeatModeOf({})).toBe('add');
+        expect(repeatModeOf({}, 'update')).toBe('update');
+        expect(repeatModeOf({ matchOn: ['nr'] })).toBe('update');
+        expect(repeatModeOf({ matchOn: ['nr'], removeMissing: true })).toBe('replace');
+        expect(repeatModeOf({ removeMissing: true }, 'update')).toBe('replace');
+    });
+
+    it('writes a mode: "add" forgets the match and the removal, "update" only the removal', () => {
+        const whole = { tableId: 't', matchOn: ['nr'], removeMissing: true };
+        expect(withRepeatMode(whole, 'add')).toEqual({ tableId: 't' });
+        expect(withRepeatMode(whole, 'update')).toEqual({ tableId: 't', matchOn: ['nr'] });
+        expect(withRepeatMode({ tableId: 't' }, 'replace')).toEqual({ tableId: 't', removeMissing: true });
+    });
+});
+
+describe('the column a field takes', () => {
+    const file = {
+        header: ['Nr', '', 'Price', 'Nr'], rows: [['A-1', 'x', '12,50', 'dup']],
+        fit: [{ column: 'Nr', field: 'nr' }, { column: 'Price', field: null }],
+    };
+
+    it('is typed until a file was looked at', () => {
+        expect(columnChoice('nr', {}, null)).toBeNull();
+        expect(columnChoice('nr', {}, { header: [] })).toBeNull();
+    });
+
+    it('offers the named columns of the file once, and shows the column a field takes by itself with its first value', () => {
+        expect(columnChoice('nr', undefined, file)).toEqual({ value: '', auto: 'Nr', options: ['Nr', 'Price'], example: 'A-1' });
+        expect(columnChoice('price', undefined, file)).toEqual({ value: '', auto: null, options: ['Nr', 'Price'], example: '' });
+    });
+
+    it('a set column wins, stays listed when the file lacks it, and is no longer another field\'s own', () => {
+        expect(columnChoice('price', { price: 'Price' }, file)).toEqual({ value: 'Price', auto: null, options: ['Nr', 'Price'], example: '12,50' });
+        expect(columnChoice('price', { price: 'Prijs' }, file)).toEqual({ value: 'Prijs', auto: null, options: ['Prijs', 'Nr', 'Price'], example: '' });
+        expect(columnChoice('nr', { other: 'Nr' }, file)?.auto).toBeNull();
+    });
+});
+

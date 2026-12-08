@@ -14,6 +14,7 @@ const assert = require('node:assert/strict');
 const XLSX = require('@e965/xlsx');
 
 const { mailSample, fileSample, fitToTable, sampleCaps } = require('./mailboxSamples.mts');
+const { fileImportKey } = require('../stores/studioAppData/mailFileImports.mts');
 
 const app = { id: 'app-1', userId: 'owner-1', organizationId: 'org-1' };
 const CONNECTOR = { id: 'conn_aa11bb', kind: 'mailbox', provider: 'outlook', mode: 'shared', address: 'team@acme.nl', folder: 'Beeflow' };
@@ -35,8 +36,8 @@ const FILES = {
 const msg = (id, subject, at, extra = {}) => ({ provider_message_id: id, subject, from_name: 'Ann', from_email: 'ann@acme.nl', received_at: at, has_attachments: true, ...extra });
 const att = (messageId, name, token, extra = {}) => ({ provider_message_id: messageId, filename: name, size: 200, mime_type: '', file: { messageId, attachmentId: token }, ...extra });
 
-function deps({ messages, attachments, clean = true } = {}) {
-    const log = { runs: [], fetched: [], reads: 0 };
+function deps({ messages, attachments, clean = true, imported = [] } = {}) {
+    const log = { runs: [], fetched: [], reads: 0, lookups: [] };
     return {
         log,
         runConnector: async (connector, ctx) => {
@@ -52,6 +53,11 @@ function deps({ messages, attachments, clean = true } = {}) {
         resolveMailboxIdentity: async () => ({ provider: 'outlook', tokens: {}, onRefresh: null, mailbox: { address: 'team@acme.nl', mode: 'shared' } }),
         getAttachmentBytes: async ({ attachmentId }) => { log.fetched.push(attachmentId); return { buffer: FILES[attachmentId] }; },
         scanBuffer: async () => ({ clean }),
+        // The import log's imported files, as fileImportKey keys (the store's query, in memory).
+        importedKeys: async (a, connectorId, messageIds) => {
+            log.lookups.push([a.id, connectorId, messageIds]);
+            return new Set(imported.filter((k) => messageIds.some((id) => k.startsWith(`${id}\u0000`))));
+        },
         env: {},
     };
 }
@@ -112,6 +118,30 @@ test('the name filter and file types narrow the choice', async () => {
     assert.equal(out.file.name, 'orders-old.csv');
     const none = await fileSample(app, CONNECTOR, { fileTypes: ['xlsx'] }, d);
     assert.deepEqual(none, { filesFound: 0, file: null });
+});
+
+test('the sample says whether the import log has the file it shows as imported', async () => {
+    const fresh = deps();
+    const shown = await fileSample(app, CONNECTOR, {}, fresh);
+    assert.equal(shown.alreadyImported, false);
+    assert.deepEqual(fresh.log.lookups, [[app.id, CONNECTOR.id, ['m2']]], 'the log of this connector, for the mail of the file shown');
+    const imported = await fileSample(app, CONNECTOR, {}, deps({ imported: [fileImportKey('m2', 'orders.csv', 200)] }));
+    assert.equal(imported.alreadyImported, true);
+    const otherFile = await fileSample(app, CONNECTOR, {}, deps({ imported: [fileImportKey('m2', 'orders.csv', 999)] }));
+    assert.equal(otherFile.alreadyImported, false, 'another size is another file');
+    const unreadable = await fileSample(app, CONNECTOR, {}, deps({ imported: [fileImportKey('m2', 'orders.csv', 200)], clean: false }));
+    assert.deepEqual([unreadable.problem.code, unreadable.alreadyImported], ['malware', true], 'a file that cannot be shown still says it');
+    const none = await fileSample(app, CONNECTOR, { fileTypes: ['xlsx'] }, deps());
+    assert.equal('alreadyImported' in none, false, 'no file, no flag');
+});
+
+test('a log that cannot be read never fails the sample: the flag is left out', async () => {
+    const d = deps();
+    d.importedKeys = async () => { throw new Error('log away'); };
+    const out = await fileSample(app, CONNECTOR, {}, d);
+    assert.equal(out.file.name, 'orders.csv');
+    assert.equal(out.rows.length > 0, true);
+    assert.equal('alreadyImported' in out, false);
 });
 
 test('the same guard ladder as on import: a malware hit is never parsed', async () => {

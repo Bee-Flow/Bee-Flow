@@ -232,7 +232,7 @@ function makeRowLedger(db: Queryable) {
     return { addRows, rowIds, dropRows, earlierAttemptRows, settleAttempts };
 }
 
-/** "Import again" (which entries it can take) and the files the log has as imported. */
+/** "Import again" (which entries it can take), the files the log has as imported, and the files importing right now. */
 function makeRetries(db: Queryable, ready: () => Promise<unknown>) {
     /** Where the attachment of an entry "Import again" can take was, without claiming it. */
     async function retryable(appId: string, connectorId: string, id: string): Promise<RetryTarget | null> {
@@ -276,7 +276,22 @@ function makeRetries(db: Queryable, ready: () => Promise<unknown>) {
         return new Set(rows.map((r) => fileImportKey(String(r.message_id), String(r.file_name), r.file_size)));
     }
 
-    return { retryable, claimRetry, importedKeys };
+    /**
+     * Whether an attempt at this file (message, name, size) is importing right now: an importing
+     * entry written within LIVE_ATTEMPT_SECONDS, the same liveness the row ledger uses.
+     */
+    async function importingNow(appId: string, connectorId: string, f: { messageId: string; file: string; size: number }): Promise<boolean> {
+        await ready();
+        const { rows } = await db.query(
+            `SELECT 1 FROM studio_app_mail_file_imports
+              WHERE app_id = $1 AND connector_id = $2 AND outcome = 'importing' AND message_id = $3 AND file_name = $4
+                AND file_size IS NOT DISTINCT FROM $5 AND COALESCE(updated_at, created_at) >= ${LIVE} LIMIT 1`,
+            [appId, connectorId, f.messageId, String(f.file).slice(0, NAME_MAX), whole(f.size)],
+        );
+        return rows.length > 0;
+    }
+
+    return { retryable, claimRetry, importedKeys, importingNow };
 }
 
 export function makeMailFileImportStore(db: Queryable, { ready = async () => {}, keep = logKeep }: { ready?: () => Promise<unknown>; keep?: () => number } = {}) {

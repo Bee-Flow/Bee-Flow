@@ -31,6 +31,8 @@ const samples = [];
 let sampleImpl = async () => ({ messages: [] });
 const agains = [];
 let againImpl = async () => ({ rows: 3, counts: { total: 3, inserted: 3 }, entryId: null });
+const nows = [];
+let nowImpl = async () => ({ outcome: 'none', code: 'no_matching_file' });
 
 before(async () => {
     const web = express();
@@ -45,6 +47,7 @@ before(async () => {
             mailSample: async (...args) => { samples.push(['mail', ...args]); return sampleImpl(...args); },
             fileSample: async (...args) => { samples.push(['file', ...args]); return sampleImpl(...args); },
             importAgain: async (...args) => { agains.push(args); return againImpl(...args); },
+            importNow: async (...args) => { nows.push(args); return nowImpl(...args); },
             waitMs: 200,
         },
     }));
@@ -201,4 +204,47 @@ test('import again: a bad entry id, a body with keys, and a connector without an
     const plain = await post(againPath('7', PLAIN.id), OWNER);
     assert.deepEqual([plain.status, plain.body.code], [400, 'no_file_import']);
     assert.equal(agains.length, before);
+});
+
+// ── Import now (the newest matching file, also when its mail was synced before) ──
+
+const nowPath = (connector = IMPORTING.id) => `/${app.id}/data/connectors/${connector}/import-now`;
+const started = (file, done) => async () => ({ outcome: 'started', file, done });
+
+test('import now: someone other than the owner, an unknown connector, a body with keys and a connector without an import run nothing', async () => {
+    assert.equal((await post(nowPath(), 'someone-else')).status, 404);
+    assert.equal((await post(nowPath('conn_nope00'), OWNER)).status, 404);
+    assert.equal((await post(nowPath(), OWNER, { force: true })).status, 400);
+    const plain = await post(nowPath(PLAIN.id), OWNER);
+    assert.deepEqual([plain.status, plain.body.code], [400, 'no_file_import']);
+    assert.equal(nows.length, 0);
+});
+
+test('import now: nothing to import is answered with its code, and the file when there is one', async () => {
+    nowImpl = async () => ({ outcome: 'none', code: 'no_matching_file' });
+    assert.deepEqual(await post(nowPath(), OWNER), { status: 200, body: { ok: true, done: true, outcome: 'none', code: 'no_matching_file' } });
+    nowImpl = async () => ({ outcome: 'none', code: 'already_imported', file: 'list.csv' });
+    assert.deepEqual(await post(nowPath(), OWNER), { status: 200, body: { ok: true, done: true, outcome: 'none', code: 'already_imported', file: 'list.csv' } });
+    const [a, m, c] = nows.at(-1);
+    assert.deepEqual([a, m, c.id], [app, model, IMPORTING.id]);
+});
+
+test('import now: a quick import answers its outcome with the file; a skipped file its reason', async () => {
+    nowImpl = started('list.csv', Promise.resolve({ rows: 2, counts: { total: 2, inserted: 2 }, entryId: '5' }));
+    assert.deepEqual(await post(nowPath(), OWNER), { status: 200, body: { ok: true, done: true, outcome: 'imported', rows: 2, counts: { total: 2, inserted: 2 }, file: 'list.csv' } });
+    nowImpl = started('list.csv', Promise.resolve({ file: 'list.csv', code: 'malware', message: 'The file did not pass the malware scan.' }));
+    assert.deepEqual((await post(nowPath(), OWNER)).body, { ok: true, done: true, outcome: 'skipped', code: 'malware', message: 'The file did not pass the malware scan.', file: 'list.csv' });
+});
+
+test('import now: a long import and an attempt already running answer 202 with the file; a mailbox refusal is the answer', async () => {
+    nowImpl = started('big.xlsx', new Promise((resolve) => setTimeout(() => resolve({ rows: 1, counts: {} }), 600)));
+    assert.deepEqual(await post(nowPath(), OWNER), { status: 202, body: { ok: true, done: false, file: 'big.xlsx' } });
+    nowImpl = async () => ({ outcome: 'running', file: 'big.xlsx' });
+    assert.deepEqual(await post(nowPath(), OWNER), { status: 202, body: { ok: true, done: false, file: 'big.xlsx' } });
+    nowImpl = async () => { throw Object.assign(new Error('Connect gmail in Settings → Connections to use this mailbox.'), { status: 409, code: 'connection_required', provider: 'gmail' }); };
+    const refused = await post(nowPath(), OWNER);
+    assert.deepEqual([refused.status, refused.body.code], [409, 'connection_required']);
+    nowImpl = async () => ({ outcome: 'started', file: 'list.csv', done: Promise.reject(Object.assign(new Error('Access to the mailbox was refused.'), { status: 403, code: 'mailbox_forbidden' })) });
+    const stopped = await post(nowPath(), OWNER);
+    assert.deepEqual([stopped.status, stopped.body.code], [403, 'mailbox_forbidden']);
 });
