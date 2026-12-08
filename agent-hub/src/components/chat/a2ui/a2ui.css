@@ -20,6 +20,15 @@
     max-width: min(100%, 60rem);
 }
 
+/*
+ * A list whose rows only partly start with an avatar picture (./layout.tsx, pictureColumn): a row without one, or
+ * whose picture did not load, keeps the picture's room free (the avatar's 2.5rem and the Row's 1rem gap), so every
+ * title starts at the same place. Empty room, no placeholder.
+ */
+.a2ui-surface [data-picture-column] > [data-a2ui="Row"]:not(:has(> [data-a2ui="Image"]:first-child)) {
+    padding-left: 3.5rem;
+}
+
 /* A borderless Button is a link (./A2uiButton.tsx): its Text takes the link's size and colour. */
 .a2ui-surface .a2ui-link [data-a2ui="Text"] {
     font-size: inherit;
