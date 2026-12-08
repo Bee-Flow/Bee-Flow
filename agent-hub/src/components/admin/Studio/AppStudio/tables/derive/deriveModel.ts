@@ -28,32 +28,14 @@ export interface SplitRequest {
 /** Opens the wizard (threaded from the tables manager down to the import set-up). */
 export type OpenSplit = (request: SplitRequest) => void;
 
-const MAX_DERIVE_RULES = 40;
-/** How many distinct sample values the wizard shows and previews. */
-const SAMPLE_VALUES = 20;
-
-/** The kinds a person adds by hand; 'link' is made by the wizard's last step. */
-export const HAND_KINDS: DeriveKind[] = ['regex', 'keywords', 'split', 'map', 'expr', 'code'];
-
+export const MAX_DERIVE_RULES = 40;
 /** The field types a new target field may take. */
 export const TARGET_TYPES = ['text', 'number', 'bool', 'date', 'select'] as const;
 
 /** t() when the caller has one, the English default otherwise (tests, non-React callers). */
-const tr = (t: TranslateFn | undefined, key: string, en: string, params?: TranslateParams) => (t
+export const tr = (t: TranslateFn | undefined, key: string, en: string, params?: TranslateParams) => (t
     ? t(key, en, params)
     : en.replace(/\{(\w+)\}/g, (m, name: string) => (params && name in params ? String(params[name]) : m)));
-
-export function kindLabel(kind: DeriveKind, t?: TranslateFn): string {
-    switch (kind) {
-        case 'regex': return tr(t, 'studio_derive.kind_regex', 'pattern');
-        case 'keywords': return tr(t, 'studio_derive.kind_keywords', 'keywords');
-        case 'split': return tr(t, 'studio_derive.kind_split', 'split');
-        case 'map': return tr(t, 'studio_derive.kind_map', 'code list');
-        case 'expr': return tr(t, 'studio_derive.kind_expr', 'expression');
-        case 'code': return tr(t, 'studio_derive.kind_code', 'code');
-        default: return tr(t, 'studio_derive.kind_link', 'linked table');
-    }
-}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -107,15 +89,6 @@ export function newRule(kind: DeriveKind, from: string, target = ''): DeriveRule
         case 'code': return { ...base, code: 'function derive(row) {\n    return {};\n}', targets: target ? [target] : [] };
         default: return base;
     }
-}
-
-/** "category ← keywords from description": the one line of a rule card. */
-export function ruleSummary(rule: DeriveRule, t?: TranslateFn): string {
-    const targets = ruleTargets(rule).join(', ') || '…';
-    const kind = kindLabel(rule.kind, t);
-    return rule.from
-        ? tr(t, 'studio_derive.summary_from', '{targets} ← {kind} from {from}', { targets, kind, from: rule.from })
-        : tr(t, 'studio_derive.summary', '{targets} ← {kind}', { targets, kind });
 }
 
 const filled = (list: unknown): list is string[] => Array.isArray(list) && list.some((p) => typeof p === 'string' && p.trim() !== '');
@@ -200,22 +173,6 @@ export function textFromMap(values: Record<string, string> | undefined): string 
 }
 
 // ── Samples ───────────────────────────────────────────────────────────────
-
-/** Up to `n` rows whose `from` value differs, empty values left out. */
-export function distinctRows(rows: SampleRow[], from: string, n = SAMPLE_VALUES): SampleRow[] {
-    const seen = new Set<string>();
-    const out: SampleRow[] = [];
-    for (const row of rows) {
-        const v = row?.[from];
-        if (v === null || v === undefined || String(v).trim() === '') continue;
-        const k = String(v);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        out.push(row);
-        if (out.length >= n) break;
-    }
-    return out;
-}
 
 /** Rows typed by hand: one value per line. */
 export function rowsFromLines(text: string, from: string): SampleRow[] {
@@ -346,25 +303,4 @@ export function withFreshIds(rules: DeriveRule[], taken: DeriveRule[]): DeriveRu
         used.add(id);
         return { ...r, id };
     });
-}
-
-/**
- * The wizard's result: the draft tables (with the fields it made), the table's rules
- * followed by the new ones, and for every value ticked in "where the values go" a new
- * linked table with its relation and a link rule after the rules it reads.
- */
-export function applyWizard(tables: ModelTable[], tableId: string, rules: DeriveRule[], links: Record<string, string>, t?: TranslateFn): { tables: ModelTable[]; error?: string } {
-    let next = tables;
-    const linkRules: DeriveRule[] = [];
-    for (const [from, tableName] of Object.entries(links)) {
-        const res = buildLinkedTable(next, { tableId, from, tableName }, t);
-        if (res.error || !res.rule) return { tables, error: res.error };
-        next = res.tables;
-        linkRules.push(res.rule);
-    }
-    const holder = next.find((tb) => tb.id === tableId);
-    if (!holder) return { tables, error: tr(t, 'studio_apps_tables.relations.table_gone', 'That table is gone — reopen the designer.') };
-    const all = [...deriveOf(holder), ...withFreshIds([...rules, ...linkRules], deriveOf(holder))];
-    if (all.length > MAX_DERIVE_RULES) return { tables, error: tr(t, 'studio_derive.too_many', 'A table holds at most {n} rules.', { n: MAX_DERIVE_RULES }) };
-    return { tables: next.map((tb) => (tb.id === tableId ? withDerive(tb, all) : tb)) };
 }

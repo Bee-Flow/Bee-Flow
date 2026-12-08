@@ -10,13 +10,17 @@
  * DESTINATION. Rules for a details table (`destination: { kind: 'details', table, link }`,
  * deriveDetails.mts) are tried on the table's rows with the details table's fields as their
  * targets; the fields a designer has not saved yet (`fields`) count as fields of that table.
+ *
+ * DRY RUN OF A DESIGN (dryRunRules). The split wizard's last step asks how many stored rows its
+ * rules would fill before anything is saved: the backfill's dry run over the stored rows, with
+ * the unsaved rules and the draft fields they fill (counted as empty, as no column holds them yet).
  */
 
 import { createRequire } from 'node:module';
 import { deriveRuleErrors } from './deriveValidate.mts';
 import { openDerive } from './deriveSession.mts';
 import { readPage, storedFields } from './deriveRows.mts';
-import { INTERACTIVE_SLOT_WAIT_MS, tableWithRules, type BackfillDeps } from './deriveBackfill.mts';
+import { INTERACTIVE_SLOT_WAIT_MS, dryRunBackfill, tableWithRules, type BackfillDeps, type DryRun } from './deriveBackfill.mts';
 import { detailsSetErrors, detailsTargetOf, isDetailsLink, workTableOf, writableFields } from './deriveDetails.mts';
 import { deriveTargets, type DeriveRule, type DeriveTable, type DetailsDestination, type Obj } from './deriveShape.mts';
 
@@ -135,4 +139,15 @@ export async function tryRules(ctx: Ctx, input: TryInput, deps: BackfillDeps = {
     } finally {
         session.close();
     }
+}
+
+/**
+ * What unsaved `rules` for fields of the row would change over the stored rows (the backfill's dry
+ * run), with `fields` the draft fields they may fill. Checked as a save checks them first; nothing
+ * is written.
+ */
+export async function dryRunRules(ctx: Ctx, input: { rules: unknown; fields?: DraftField[]; sample?: number }, deps: BackfillDeps = {}): Promise<DryRun> {
+    const designed = { ...ctx, table: withDraftFields(ctx.table, input.fields) };
+    if (Array.isArray(input.rules) && input.rules.length) assertRules(designed, input.rules);
+    return dryRunBackfill(designed, { rules: input.rules as DeriveRule[], sample: input.sample, stored: ctx.table }, deps);
 }

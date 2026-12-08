@@ -626,7 +626,7 @@ No request schema.
 
 ### `POST /api/studio-apps/:id/data/tables/:tableId/derive/run`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `refuseRulesOutsideDryRun`
 
 **Path parameters**
 
@@ -641,6 +641,11 @@ No request schema.
 |-------|------|:--------:|-------|
 | `dryRun` | boolean |  |  |
 | `sample` | integer |  | min 0; max 100 |
+| `rules` | array of object |  | min items 1; max items 40 |
+| `fields` | array of object |  | max items 100 |
+| `fields[].key` | string | yes | min length 1; max length 63 |
+| `fields[].type` | string | yes | min length 1; max length 20 |
+| `fields[].name` | string |  | max length 200 |
 
 ### `POST /api/studio-apps/:id/data/tables/:tableId/derive/try`
 

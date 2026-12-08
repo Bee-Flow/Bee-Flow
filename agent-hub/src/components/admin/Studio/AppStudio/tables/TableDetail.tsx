@@ -124,7 +124,7 @@ export default function TableDetail({ table, tables, savedTable, onChange, roles
             <SourceStrip source={gen.source} />
             <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} focusField={focusField} />
             {derive && !gen.source ? (
-                <DerivedFieldsSection table={table} onChange={onChange} onSplit={derive.onSplit} appId={derive.appId} isSaved={gen.isSaved}
+                <DerivedFieldsSection table={table} tables={tables} onChange={onChange} onSplit={derive.onSplit} appId={derive.appId} isSaved={gen.isSaved}
                     savedTable={savedTable} offerBackfill={derive.offerBackfill} disabled={gen.saving} />
             ) : null}
             <Generators {...gen} />

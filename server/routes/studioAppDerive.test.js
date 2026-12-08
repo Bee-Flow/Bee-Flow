@@ -77,6 +77,26 @@ test('a table the app does not have is a 404', async () => {
     assert.deepEqual(calls, []);
 });
 
+test('a table the designer has not saved yet: try and propose with sample rows work on it as an empty table; without rows, and for a run, it is a 404', async () => {
+    const draft = 'tbl_newone01';
+    const tried = await call('POST', at('try', app.id, draft), OWNER, { rules: [RULE], rows: [{ description: 'A 3SPD' }], fields: [{ key: 'description', type: 'text' }] });
+    assert.equal(tried.status, 200);
+    assert.deepEqual(calls[0][1].table, { id: draft, key: '', fields: [] });
+    assert.equal(calls[0][1].model, model);
+    const proposed = await call('POST', at('propose', app.id, draft), OWNER, { from: 'description', rows: [{ description: 'A 3SPD' }] });
+    assert.equal(proposed.status, 200);
+    assert.deepEqual(calls[1][1].table, { id: draft, key: '', fields: [] });
+    calls = [];
+    for (const [method, tail, body] of [['POST', 'try', { rules: [RULE] }], ['POST', 'try', { rules: [RULE], rows: [] }], ['POST', 'propose', { from: 'description' }],
+        ['POST', 'run', {}], ['POST', 'run', { dryRun: true, rules: [RULE] }], ['GET', 'run']]) {
+        const r = await call(method, at(tail, app.id, draft), OWNER, body);
+        assert.deepEqual([r.status, r.body.error], [404, 'Table not found'], `${method} ${tail} ${JSON.stringify(body)}`);
+    }
+    assert.deepEqual(calls, []);
+    const stranger = await call('POST', at('try', app.id, draft), 'someone-else', { rules: [RULE], rows: [{ description: 'A 3SPD' }] });
+    assert.deepEqual([stranger.status, stranger.body.error], [404, 'App not found']);
+});
+
 test('a run starts the job and answers 202 with it; the work gets the app, the model and the table only', async () => {
     const r = await call('POST', at('run'), OWNER, {});
     assert.deepEqual([r.status, r.body], [202, { jobId: '7', status: 'running' }]);
@@ -92,6 +112,20 @@ test('a dry run answers 200 with what would change and starts nothing', async ()
     assert.deepEqual([r.status, r.body], [200, { dryRun: true, rows: 10, wouldChange: 2, sample: [], errors: 0, total: 10 }]);
     assert.deepEqual(calls.map((c) => c[0]), ['dryRun']);
     assert.deepEqual(calls[0][2], { sample: 5 });
+});
+
+test('a dry run of unsaved rules passes the rules and the draft fields they fill to the work', async () => {
+    const fields = [{ key: 'size_mm', type: 'number', name: 'Size' }];
+    const r = await call('POST', at('run'), OWNER, { dryRun: true, rules: [RULE], fields });
+    assert.equal(r.status, 200);
+    assert.deepEqual(calls.map((c) => c[0]), ['dryRun']);
+    assert.deepEqual(calls[0][2], { rules: [RULE], fields });
+});
+
+test('unsaved rules are only tried in a dry run: a real run with rules is a 400 and starts nothing', async () => {
+    const r = await call('POST', at('run'), OWNER, { rules: [RULE] });
+    assert.deepEqual([r.status, r.body.code], [400, 'rules_need_dry_run']);
+    assert.deepEqual(calls, []);
 });
 
 test('a table whose rules are running answers 409 derive_busy', async () => {

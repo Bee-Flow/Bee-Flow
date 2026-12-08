@@ -1,20 +1,31 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+
+import { deriveStatusKey } from '@/api/queries/studioDerive';
+import { startDeriveRun } from '@/api/studioDerive';
 
 import { deriveOf } from './deriveModel';
 import type { SplitRequest } from './deriveModel';
+import { detailsSetsOf } from './detailsTable';
 import type { DataModelState } from '../useDataModel';
 import type { ModelTable } from '../tablesManagerModel';
 
 type Save = DataModelState['save'];
 
-const snapshotOf = (tables: ModelTable[]) => new Map(tables.map((tb) => [tb.id, JSON.stringify(deriveOf(tb))]));
+/** What a table's rules are, as text: its own rules and its details sets. */
+const rulesText = (tb: ModelTable) => JSON.stringify([deriveOf(tb), detailsSetsOf(tb)]);
+const snapshotOf = (tables: ModelTable[]) => new Map(tables.map((tb) => [tb.id, rulesText(tb)]));
+const hasRules = (tb: ModelTable) => deriveOf(tb).length > 0 || detailsSetsOf(tb).length > 0;
+const NO_RULES = rulesText({ id: '', key: '' });
 
 /**
- * What the tables manager keeps for derived fields: the open "Split a column" request,
- * and which tables had their rules changed by the last save (those offer to apply the
- * rules to the rows already stored). `save` is the model's save that notes the latter.
+ * What the tables manager keeps for derived fields: the open "Split a column" request, and the
+ * save that fills the stored rows. After a save that changed a table's rules, the run over its
+ * stored rows starts by itself; a run that could not start (one is going on) leaves the offer to
+ * start it by hand. After a reload the server says what is not filled yet (DerivedFieldsSection).
  */
-export function useDeriveWiring(data: Pick<DataModelState, 'model' | 'tables' | 'save'>) {
+export function useDeriveWiring(data: Pick<DataModelState, 'model' | 'tables' | 'save'>, appId: string | null) {
+    const queryClient = useQueryClient();
     const [split, setSplit] = useState<SplitRequest | null>(null);
     const [splitEpoch, setSplitEpoch] = useState(0);
     const [backfillIds, setBackfillIds] = useState<Set<string>>(() => new Set());
@@ -22,13 +33,22 @@ export function useDeriveWiring(data: Pick<DataModelState, 'model' | 'tables' | 
     const [baseline, setBaseline] = useState<Map<string, string> | null>(null);
     if (data.model && baseline === null) setBaseline(snapshotOf(data.model.tables || []));
 
+    const fill = async (tableId: string) => {
+        try {
+            await startDeriveRun(appId || '', tableId);
+        } catch {
+            setBackfillIds((prev) => new Set([...prev, tableId]));
+        }
+        await queryClient.invalidateQueries({ queryKey: deriveStatusKey(appId || '', tableId) });
+    };
+
     const save: Save = async (opts) => {
         const tables = data.tables;
-        const changed = tables.filter((tb) => (baseline?.get(tb.id) ?? '[]') !== JSON.stringify(deriveOf(tb))).map((tb) => tb.id);
+        const changed = tables.filter((tb) => (baseline?.get(tb.id) ?? NO_RULES) !== rulesText(tb) && hasRules(tb)).map((tb) => tb.id);
         const ok = await data.save(opts);
         if (ok) {
             setBaseline(snapshotOf(tables));
-            if (changed.length) setBackfillIds((prev) => new Set([...prev, ...changed]));
+            if (appId) await Promise.all(changed.map(fill));
         }
         return ok;
     };
