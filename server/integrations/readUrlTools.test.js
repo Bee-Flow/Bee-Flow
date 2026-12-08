@@ -140,6 +140,37 @@ test('HTTP errors and network failures come back as errors, not throws', async (
     assert.match((await run({ url: 'https://example.org/x' }, async () => { throw new Error('boom'); })).error, /boom/);
 });
 
+test('a page that just timed out is not fetched again: the second ask is answered at once, with the same error and the advice to use another source', async () => {
+    const { createFailedPages } = require('../core/webSearch/failedPages.mts');
+    const clock = { now: 0 };
+    const failedPages = createFailedPages({ now: () => clock.now });
+    let fetches = 0;
+    const slow = async () => { fetches += 1; throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }); };
+    const read = async (url, fetchImpl = slow) => JSON.parse(await executeReadUrlTool('read_url', { url, find: 'prijs' }, { fetchImpl, failedPages }));
+
+    const first = await read('https://www.example.org/prijzen');
+    assert.strictEqual(first.error, 'The page did not respond within 12 seconds.');
+    const second = await read('https://example.org/prijzen/');
+    assert.strictEqual(second.error, 'The page did not respond within 12 seconds. This page did not answer a moment ago and was not tried again: use another source.');
+    assert.strictEqual(fetches, 1, 'the page was asked once');
+
+    // Another page is read as always, and after a few minutes the page itself is tried again.
+    assert.strictEqual((await read('https://example.org/over', page('<p>De prijs is 10 euro.</p>'))).totalMatches, 1);
+    clock.now += 180_000;
+    assert.strictEqual((await read('https://example.org/prijzen', page('<p>De prijs is 12 euro.</p>'))).totalMatches, 1);
+    assert.strictEqual((await read('https://example.org/prijzen', page('<p>De prijs is 12 euro.</p>'))).error, undefined);
+});
+
+test('what the address or the page is does not make it a failed page: an HTTP error or a blocked address is asked again', async () => {
+    const { createFailedPages } = require('../core/webSearch/failedPages.mts');
+    const failedPages = createFailedPages();
+    const opts = (fetchImpl) => ({ fetchImpl, failedPages });
+    assert.match(JSON.parse(await executeReadUrlTool('read_url', { url: 'https://example.org/weg' }, opts(page('', { status: 404 })))).error, /HTTP 404/);
+    assert.strictEqual(JSON.parse(await executeReadUrlTool('read_url', { url: 'https://example.org/weg' }, opts(page('<p>Terug.</p>')))).error, undefined);
+    assert.match(JSON.parse(await executeReadUrlTool('read_url', { url: 'http://127.0.0.1/' }, { failedPages })).error, /private or internal/i);
+    assert.strictEqual(failedPages.size(), 0);
+});
+
 test('a response without a body reads as an empty page instead of throwing', async () => {
     for (const type of ['text/plain', 'text/html']) {
         const fetchImpl = async () => ({
