@@ -29,7 +29,9 @@ function columnsOf(env: A2uiEnv, at: NodeAt, value: unknown): Column[] {
         if (typeof col.key !== 'string') continue;
         const format = cellFormatOf(col.format);
         const align = col.align === 'end' || col.align === 'start' ? col.align : isNumericFormat(format) ? 'end' : 'start';
-        out.push({ key: col.key, label: evalText(env, at, col.label) || col.key, format, end: align === 'end' });
+        // A label given as empty stays empty (a blank corner over the row names); only a missing label shows the key.
+        const label = col.label === undefined || col.label === null ? col.key : evalText(env, at, col.label);
+        out.push({ key: col.key, label, format, end: align === 'end' });
     }
     return out;
 }
