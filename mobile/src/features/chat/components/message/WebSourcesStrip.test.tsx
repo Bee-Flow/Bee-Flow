@@ -63,13 +63,25 @@ it('a tile opens the source in the browser', async () => {
     open.mockRestore();
 });
 
-it('marks what the finished answer links to as cited and puts it first; not while the answer is written', async () => {
+it('once the finished answer links to sources, the row shows only those, marked cited; not while the answer is written', async () => {
     const linked = { content: 'Zie [dit](https://www.site1.nl/p3).' };
     await renderWithProviders(<WebSourcesStrip message={message(4, {}, linked)} />);
-    expect(tileTitles()).toEqual(['site1.nl · Cited, Result 3', 'site0.nl, Result 0', 'site1.nl, Result 1', 'site0.nl, Result 2']);
+    expect(tileTitles()).toEqual(['site1.nl · Cited, Result 3']);
+    expect(screen.getByText('4 sources · 1 photo')).toBeTruthy();
     await cleanup();
     await renderWithProviders(<WebSourcesStrip message={message(4, {}, { ...linked, streaming: true })} />);
-    expect(tileTitles()[0]).toBe('site0.nl, Result 0');
+    expect(tileTitles()).toEqual(['site0.nl, Result 0', 'site1.nl, Result 1', 'site0.nl, Result 2', 'site1.nl, Result 3']);
+});
+
+it('a finished answer that cites two of six sources shows two tiles', async () => {
+    await renderWithProviders(<WebSourcesStrip message={message(6, {}, { content: 'Zie https://site1.nl/p1 en https://site0.nl/p4.' })} />);
+    expect(tileTitles()).toEqual(['site1.nl · Cited, Result 1', 'site0.nl · Cited, Result 4']);
+});
+
+it('an answer that cites nothing shows at most three tiles of one site', async () => {
+    const same = (i: number) => ({ url: `https://reviews.nl/p${i}`, title: `Review ${i}`, host: 'reviews.nl' });
+    await renderWithProviders(<WebSourcesStrip message={message(5, { sources: [same(0), same(1), same(2), same(3), { url: 'https://news.nl/a', title: 'News', host: 'news.nl' }] })} />);
+    expect(tileTitles()).toEqual(['reviews.nl, Review 0', 'reviews.nl, Review 1', 'reviews.nl, Review 2', 'news.nl, News']);
 });
 
 it('one result: that tile alone, nothing to open', async () => {

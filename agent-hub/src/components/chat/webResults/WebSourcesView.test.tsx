@@ -103,7 +103,8 @@ describe('the full view of an answer\'s web sources', () => {
         // The arrow keys move through the searches, as in any group of choices.
         await user.keyboard('{ArrowUp}');
         expect(within(searches).getByRole('radio', { name: /“bikes”/ })).toBeChecked();
-        expect(titles()).toEqual(['Result 0', 'Result 1', 'Result 2']);
+        // Result 1 was found by both searches, so it leads.
+        expect(titles()).toEqual(['Result 1', 'Result 0', 'Result 2']);
     });
 
     it('offers a period and an order by date only where the dates differ enough to matter', () => {

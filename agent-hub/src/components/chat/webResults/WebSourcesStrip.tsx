@@ -5,7 +5,8 @@
  * UNDER the answer, not above it: the answer is what was asked for and starts at the top; the sources are where it
  * came from, next to the other lines that say so ("Based on", the knowledge-base citations). While the answer is
  * written the row is already there below the text, so a search shows what it found at once and nothing above the
- * text moves. Once the answer is finished, the sources it links to itself are marked "Cited" and lead the row.
+ * text moves. Once the answer is finished and links to sources itself, the row shows only those, marked "Cited": the
+ * full list beside the chat keeps every source. An answer that cites nothing keeps the row in search order.
  *
  * The row holds a few small tiles (site, title, the picture the search kept of the page) that open the page in a new
  * tab without a referrer, and after it one tile, always in sight, that opens everything (all sources, the filters, the photos) on the right of
@@ -26,7 +27,7 @@ import { PhotoButton, useOwnPictureSrc, usePhotoOpener } from './WebResultsPhoto
 import { SiteMark } from './WebSourceList';
 import { countedPhotos, countedSources, WebSourcesView } from './WebSourcesView';
 import { mergeSearches, photosOf, type MergedSource, type WebSearchPhoto } from './webResultsModel';
-import { citedFirst, citedUrls, siteName } from './webSourceFacts';
+import { citedFirst, citedUrls, rowSources, siteName } from './webSourceFacts';
 
 /** Sources in the row before the rest is behind "All sources". */
 const TILES = 5;
@@ -133,10 +134,11 @@ export default function WebSourcesStrip({ msg, allowed = true }: { msg: unknown;
     const newTabHint = useId();
     const found = useMemo(() => webSourcesOfMessage(msg), [msg]);
     const photos = useMemo(() => photosOf(found.cards), [found.cards]);
-    const { sources, cited } = useMemo(() => {
+    const { sources, cited, row } = useMemo(() => {
         const merged = mergeSearches(found.cards);
         const links = citedUrls(merged, found.answer);
-        return { sources: citedFirst(merged, links), cited: links };
+        const ordered = citedFirst(merged, links);
+        return { sources: ordered, cited: links, row: rowSources(ordered, links, TILES) };
     }, [found]);
     const title = sources.length ? t('chat_web_results.tab_sources', 'Sources') : t('chat_web_results.tab_photos', 'Photos');
     const all = useAllSources(found, title);
@@ -145,7 +147,7 @@ export default function WebSourcesStrip({ msg, allowed = true }: { msg: unknown;
         <section aria-label={title} data-testid="web-sources-strip" className="mt-3 flex min-w-0 items-center gap-2">
             <span id={newTabHint} hidden>{t('chat_web_results.opens_new_tab', '(opens in a new tab)')}</span>
             {sources.length > 0
-                ? <ul className={cx(ROW, 'm-0 p-0')}>{sources.slice(0, TILES).map((s) => <SourceTile key={s.url} source={s} cited={cited.includes(s.url)} newTabHint={newTabHint} />)}</ul>
+                ? <ul className={cx(ROW, 'm-0 p-0')}>{row.map((s) => <SourceTile key={s.url} source={s} cited={cited.includes(s.url)} newTabHint={newTabHint} />)}</ul>
                 : <PhotoRow photos={photos} from={all.target} />}
             {hasMore(sources.length, photos.length) && <AllTile sources={sources.length} photos={photos.length} onOpen={all.open} t={t} />}
             <Drawer open={all.drawer} onClose={all.close} title={title} size="wide" backLabel={t('chat_file_panel.back_to_chat', 'Back to the chat')}>

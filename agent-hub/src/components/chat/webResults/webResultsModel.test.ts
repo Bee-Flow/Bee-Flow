@@ -45,12 +45,43 @@ describe('readWebSearches', () => {
 });
 
 describe('mergeSearches', () => {
-    it('lists a page once across searches, at its first place, with every query that found it', () => {
+    it('lists a page once across searches, with every query that found it, ranked by searches, then place, then first seen', () => {
         const merged = mergeSearches([first, second]);
-        expect(merged.map((s) => s.url)).toEqual(['https://a.nl/1', 'https://b.nl/rapport.pdf', 'https://a.nl/2', 'https://c.nl/p']);
+        expect(merged.map((s) => s.url)).toEqual(['https://a.nl/1', 'https://b.nl/rapport.pdf', 'https://c.nl/p', 'https://a.nl/2']);
+        expect(merged.map((s) => s.order)).toEqual([0, 1, 2, 3]);
         expect(merged[0].queries).toEqual(['e-bike test', 'e-bike prijs']);
         expect(merged[0].image?.url).toBe(own('a'));
-        expect(merged[3].queries).toEqual(['e-bike prijs']);
+        expect(merged[2].queries).toEqual(['e-bike prijs']);
+    });
+
+    const card = (query: string, urls: string[]): WebSearchCard => ({
+        query, mode: 'web', searchedAt: '2026-12-07T09:00:00.000Z',
+        sources: urls.map((url, i) => ({ url, title: `${query} ${i}`, host: new URL(url).hostname.replace(/^www\./, '') })),
+    });
+
+    it('the same page under two spellings in two searches is one source, at the first spelling, with both queries', () => {
+        const merged = mergeSearches([
+            card('one', ['https://www.reviews.example/place/1/?utm_source=x', 'https://news.example/a']),
+            card('two', ['http://reviews.example/place/1#top', 'https://forum.example/t?id=3', 'https://forum.example/t?id=4']),
+        ]);
+        expect(merged.map((s) => s.url)).toEqual([
+            'https://www.reviews.example/place/1/?utm_source=x', 'https://news.example/a', 'https://forum.example/t?id=3', 'https://forum.example/t?id=4',
+        ]);
+        expect(merged[0]!.queries).toEqual(['one', 'two']);
+    });
+
+    it('a source found by two searches leads, even when the first search to finish put another page first', () => {
+        const merged = mergeSearches([
+            card('first', ['https://only-here.example/a', 'https://shared.example/b']),
+            card('second', ['https://other.example/c', 'https://shared.example/b']),
+        ]);
+        expect(merged.map((s) => s.url)).toEqual(['https://shared.example/b', 'https://only-here.example/a', 'https://other.example/c']);
+    });
+
+    it('pages read without a search (a card without a query) come after every searched page', () => {
+        const read: WebSearchCard = { ...card('', ['https://docs.example/guide']), query: '' };
+        const merged = mergeSearches([card('q', ['https://a.example/1', 'https://b.example/2']), read]);
+        expect(merged.map((s) => s.url)).toEqual(['https://a.example/1', 'https://b.example/2', 'https://docs.example/guide']);
     });
 });
 
@@ -69,7 +100,7 @@ describe('filters', () => {
     });
 
     it('by site, by query, with a photo, PDF only', () => {
-        expect(titles(filterSources(merged, { ...EMPTY_FILTER, hosts: ['a.nl', 'c.nl'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Fietsen vergeleken', 'Prijzen']);
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, hosts: ['a.nl', 'c.nl'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Prijzen', 'Fietsen vergeleken']);
         expect(titles(filterSources(merged, { ...EMPTY_FILTER, queries: ['e-bike prijs'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Prijzen']);
         expect(titles(filterSources(merged, { ...EMPTY_FILTER, withPhoto: true }, NOW))).toEqual(['Beste e-bikes 2026']);
         expect(titles(filterSources(merged, { ...EMPTY_FILTER, pdfOnly: true }, NOW))).toEqual(['Rapport accu']);
@@ -90,7 +121,7 @@ describe('sortSources', () => {
     const urls = (list: { url: string }[]) => list.map((s) => s.url.replace('https://', ''));
 
     it('relevance keeps the search order', () => {
-        expect(urls(sortSources(merged, 'relevance'))).toEqual(['a.nl/1', 'b.nl/rapport.pdf', 'a.nl/2', 'c.nl/p']);
+        expect(urls(sortSources(merged, 'relevance'))).toEqual(['a.nl/1', 'b.nl/rapport.pdf', 'c.nl/p', 'a.nl/2']);
     });
 
     it('newest and oldest put undated sources last', () => {
