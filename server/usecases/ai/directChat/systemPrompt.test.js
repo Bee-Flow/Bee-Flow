@@ -198,3 +198,20 @@ test('a picture in a designed document is an asset ref, never data: bytes, as th
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /or a `data:` URL for a logo/);
     assert.match(DEFAULT_SYSTEM_PROMPT, /A picture is an asset ref \(`<img src="asset:img_…">`[^)]*\), never image bytes in a `data:` URL/);
 });
+
+/** The one-line paragraph of the prompt that starts with `heading`. */
+const paragraphOf = (/** @type {string} */ heading) => {
+    const at = DEFAULT_SYSTEM_PROMPT.indexOf(heading);
+    return at < 0 ? '' : DEFAULT_SYSTEM_PROMPT.slice(at, DEFAULT_SYSTEM_PROMPT.indexOf('\n', at));
+};
+
+test('news when little has been reported yet today: say so in one sentence, then the latest developments of the past days with their dates', () => {
+    assert.match(paragraphOf('**Current events and news**'), /When little has been reported yet today, say so in one sentence and then give the latest developments of the past days, each with its date; never stop at "nothing confirmed yet"\./);
+});
+
+test('several pages are read in one round, and with a card the text comes first: the card ends the turn', () => {
+    assert.match(paragraphOf('**Web Search**'), /When several pages are needed, read them in ONE round: several read_url calls in the same message; they run at the same time\./);
+    assert.match(paragraphOf('**Answers from web sources**'), /With a card, write the text of the answer first and call the card tool in the same message: the card is shown under the text and ends your turn\./);
+    const { READ_URL_TOOLS } = require('../../../integrations/readUrlTools');
+    assert.match(READ_URL_TOOLS[0].function.description, /Several pages: call read_url for each of them in the same message; they are read at the same time\./);
+});

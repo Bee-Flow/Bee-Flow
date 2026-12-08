@@ -34,7 +34,7 @@ const READ_URL_TOOLS = [
 
 For a long page (a regulation, a standard, a manual) pass \`find\` with the article, paragraph number or phrase you need (for example "38A"): you then get the passages around every hit instead of only the start of the page.
 
-It also reads a PDF by URL (its text). The answer carries the page's title and, when the page states it, its publication date.
+It also reads a PDF by URL (its text). The answer carries the page's title and, when the page states it, its publication date. Several pages: call read_url for each of them in the same message; they are read at the same time.
 
 Limits: no JavaScript rendering, no logins or clicks. For interactive or JS-only pages use browse_web. To DISCOVER pages when you have no URL, use agent_search.`,
             parameters: {
