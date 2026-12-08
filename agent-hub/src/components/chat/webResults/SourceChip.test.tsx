@@ -86,6 +86,62 @@ describe('a citation in an answer is drawn as a source chip', () => {
     });
 });
 
+/** The first paragraph as the reader sees it: its own text, and each chip as ⟨its label⟩. */
+function prose(): string {
+    const paragraph = document.querySelector('p');
+    return Array.from(paragraph?.childNodes ?? []).map((n) => {
+        if (n instanceof HTMLElement && n.hasAttribute('data-source-chip')) return `⟨${n.querySelector('a')?.textContent ?? ''}⟩`;
+        return n.textContent ?? '';
+    }).join('');
+}
+
+const LAW = 'https://rijksoverheid.nl/wet/nieuw';
+const NEWS = 'https://nos.nl/artikel/1';
+
+describe('the brackets around a group of source chips are not drawn', () => {
+    afterEach(cleanup);
+
+    it('drops the parentheses around one chip and keeps the sentence\'s own full stop', () => {
+        answer(`The law takes effect on 1 July ([Rijksoverheid](${LAW})).`);
+        expect(prose()).toBe('The law takes effect on 1 July ⟨Rijksoverheid⟩.');
+    });
+
+    it('drops the parentheses and the comma between two chips', () => {
+        answer(`It starts in July ([Long title one](${LAW}), [Another title](${NEWS})).`);
+        expect(prose()).toBe('It starts in July ⟨Rijksoverheid⟩⟨nos.nl⟩.');
+    });
+
+    it('drops square brackets and a semicolon the same way', () => {
+        answer(`It starts in July [[Long title one](${LAW}); [Another title](${NEWS})].`);
+        expect(prose()).toBe('It starts in July ⟨Rijksoverheid⟩⟨nos.nl⟩.');
+    });
+
+    it('keeps the punctuation after each group, also when the next group follows in the same sentence', () => {
+        answer(`First ([Rijksoverheid](${LAW})), then more ([nos.nl](${NEWS}))!`);
+        expect(prose()).toBe('First ⟨Rijksoverheid⟩, then more ⟨nos.nl⟩!');
+    });
+
+    it('keeps everything as written when one link of the group is not a source of the answer', () => {
+        answer(`It starts ([Rijksoverheid](${LAW}), [Example](https://example.com/page)).`);
+        expect(prose()).toBe('It starts (⟨Rijksoverheid⟩, Example).');
+    });
+
+    it('keeps everything as written when text stands beside the link inside the brackets', () => {
+        answer(`Claim (see [Rijksoverheid](${LAW}), page 3).`);
+        expect(prose()).toBe('Claim (see ⟨Rijksoverheid⟩, page 3).');
+    });
+
+    it('changes nothing outside a chat answer', () => {
+        answer(`Claim ([Rijksoverheid](${LAW})).`, []);
+        expect(prose()).toBe('Claim (Rijksoverheid).');
+    });
+
+    it('leaves a group that is still arriving as it stands', () => {
+        answer(`Claim ([Rijksoverheid](${LAW}), [nos`);
+        expect(prose()).toBe('Claim (⟨Rijksoverheid⟩, [nos');
+    });
+});
+
 describe('the chip rule and the source a link opens', () => {
     it('finds the source by page address: scheme, www, query, fragment and closing slash do not matter', () => {
         expect(sourceForHref([law, news], 'http://rijksoverheid.nl/wet/nieuw/#top')).toBe(law);
@@ -111,5 +167,8 @@ describe('the chip rule and the source a link opens', () => {
         expect(isCitationLink({ ...base, ...at(`Claim (see ${link}).`, link) })).toBe(false);
         expect(isCitationLink({ ...base, ...at(`Claim (${link}, page 3).`, link) })).toBe(false);
         expect(isCitationLink({ ...base, ...at(`Claim ${link}.`, link) })).toBe(false);
+        expect(isCitationLink({ ...base, ...at(`Claim [${link}].`, link) })).toBe(true);
+        expect(isCitationLink({ ...base, ...at(`Claim [[A](https://a.nl), ${link}].`, link) })).toBe(true);
+        expect(isCitationLink({ ...base, ...at(`Claim (${link}].`, link) })).toBe(false);
     });
 });

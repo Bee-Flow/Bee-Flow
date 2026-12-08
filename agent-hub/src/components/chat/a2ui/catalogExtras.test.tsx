@@ -3,7 +3,7 @@
  * scale in ./display.tsx), each drawn from a surface the way the chat draws it, plus the compositions the widget
  * tools build from them.
  */
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { API_BASE } from '@/utils/helpers';
@@ -371,6 +371,22 @@ describe('the widget compositions', () => {
         expect(within(surface).getByRole('img', { name: 'Acme Ltd' })).toHaveTextContent('AL');
         expect(within(surface).getByRole('table')).toHaveTextContent('Option B');
         expect(within(surface).getByRole('img', { name: 'One' })).toHaveAttribute('src', `${API_BASE}/api/storage/file/1`);
+    });
+
+    it('a list whose rows only partly have a picture keeps the picture\'s room in the others; without pictures there is none', () => {
+        /** A list row: an avatar picture (when given), the title in a growing column, as show_list builds it. */
+        const item = (id: string, picture: boolean) => [
+            { id, component: 'Row', align: 'center', children: picture ? [`${id}p`, `${id}t`] : [`${id}t`] },
+            ...(picture ? [{ id: `${id}p`, component: 'Image', url: `/api/storage/file/${id}`, variant: 'avatar', nested: true }] : []),
+            { id: `${id}t`, component: 'Column', weight: 1, children: [`${id}h`], nested: true },
+            { id: `${id}h`, component: 'Text', text: `Place ${id}`, variant: 'h3', nested: true },
+        ];
+        const listColumn = (surface: HTMLElement) => surface.querySelector('[data-a2ui="Card"] > [data-a2ui="Column"]');
+        const mixed = showSurface([...item('a', true), ...item('b', false), ...item('c', false)]);
+        expect(listColumn(mixed)).toHaveAttribute('data-picture-column');
+        cleanup();
+        const bare = showSurface([...item('d', false), ...item('e', false)]);
+        expect(listColumn(bare)).not.toHaveAttribute('data-picture-column');
     });
 
     it('a table column with an empty label keeps an empty header; a column without a label shows its key', () => {
