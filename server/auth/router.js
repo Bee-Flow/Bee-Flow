@@ -25,5 +25,7 @@ router.use('/', require('./connectorAdminRoutes'));
 router.use('/', require('./connectorBootstrap'));
 router.use('/', require('./ncBindingRoutes'));
 router.use('/opaque', require('./opaqueRoutes'));
+// The public key of the transport seal (GET /auth/pq/key): open, a client needs it before it signs in.
+router.use('/', require('./pqSeal/keyRoutes.mts').createPqKeyRouter());
 
 module.exports = router;

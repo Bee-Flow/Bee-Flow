@@ -97,6 +97,17 @@ Postgres instance.
 |----------|---------|---------|
 | `SCOPE_KEY_CACHE_MAX` | `2000` | Content that several people read together (a project, an app, an organisation's own data) is sealed under a key that is stored wrapped. A server process keeps a key it has just unwrapped in memory for 60 seconds, so a busy request does not unwrap it again; this is the most keys it keeps at once, per process. When it is full the key used longest ago goes first. `0` sets no limit (keys still go after 60 seconds). |
 
+## Sealed sign-in requests and the transition window
+
+Sign-in, password and PIN requests are sealed to a key pair of the server before they are sent, on top of TLS, with a hybrid key exchange (ML-KEM-1024 together with P-384). The web app, the desktop client and the mobile app fetch the public key from `GET /auth/pq/key`; the server keeps the key pair in its encrypted configuration and replaces it by itself. An app from before this release does not seal yet: the server keeps accepting it for a transition window, counts those requests, and tells the administrators when the window opens, two weeks before it closes and when it has closed.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CRYPTO_FALLBACK_DAYS` | `60` | Length of the transition window in days, counted from the first start of a release that has it. During the window an app that does not seal its sign-in requests yet still works; afterwards it gets `426 client_update_required` and has to be updated. `0` means the window never closes. |
+| `PQ_SEAL_KEY_ROTATE_DAYS` | `30` | Age in days at which the server replaces its sealing key pair. Apps pick the new key up by themselves. `0` keeps one key pair for good. |
+| `PQ_SEAL_PREVIOUS_GRACE_HOURS` | `48` | How long the previous key pair still opens requests after a replacement, for an app that fetched the key just before. `0` drops it at once (an app then fetches the new key and sends the request again). |
+| `PQ_SEAL_MAX_SKEW_MS` | `300000` | A sealed request carries the time it was made; the server refuses one that is further from its own clock than this (milliseconds, 5 minutes by default). Raise it when the clocks of your users' devices are known to drift. `0` turns the check off. |
+
 ## Download size limits
 
 Each limit is in bytes, has a generous default, and `0` means no limit. They keep one huge file or page from filling the server's memory; raise or remove them on a large server.

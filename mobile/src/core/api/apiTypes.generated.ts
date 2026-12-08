@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2098 operations. */
+/** 2099 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -8308,6 +8308,7 @@ export interface ApiOperations {
         signupType?: 'consumer' | 'org';
     }>;
     'GET /auth/permissions': Op;
+    'GET /auth/pq/key': Op;
     'GET /auth/providers': Op;
     'GET /auth/providers/{provider}': Op<{ provider: string | number }>;
     'PUT /auth/providers/{provider}': Op<{ provider: string | number }, UndeclaredQuery, {

@@ -4280,6 +4280,10 @@
         "manage_users"
       ]
     },
+    "GET /auth/pq/key": {
+      "gate": "open",
+      "reason": "the public key of the transport seal: a client needs it before it can seal its sign-in, so before any session. Answers a public key, its id and the id of the previous key; nothing of a user or an organisation (auth/pqSeal/keyRoutes.mts)."
+    },
     "GET /auth/providers": {
       "gate": "platform",
       "via": "superAdmin"

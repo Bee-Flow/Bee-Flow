@@ -165,6 +165,10 @@ const OPEN_ROUTES_WALK_ONLY = new Map(/** @type {Array<[string, OpenReason]>} */
     ['GET /auth/login/:provider', 'OAuth login start: writes state, PKCE and, for an embedded login, the pickup challenge (the hash of the client\'s secret) to the pre-auth session and redirects to the identity provider (auth/oauth/providerLoginRoutes.js)'],
     ['GET /auth/login-pickup', 'one-time claim of the session token an OAuth popup deposited under a pickup id, for iframes that cannot see the cookie: the deposit is bound to the sha256 of a client secret and the claim must present that secret in X-Pickup-Secret (auth/oauth/loginPickupRoutes.js, utils/sessionToken.js)'],
     ['POST /auth/opaque/login/finish', 'second half of the OPAQUE password exchange: the OPAQUE proof is the credential, bound to the state /opaque/login/start put on the session (auth/opaqueRoutes.js)'],
+    ['GET /auth/pq/key', {
+        reden: 'the public key of the transport seal: a client needs it before it can seal its sign-in, so before any session. Answers a public key, its id and the id of the previous key; nothing of a user or an organisation (auth/pqSeal/keyRoutes.mts).',
+        bewijs: { file: 'auth/pqSeal/keyRoutes.mts', marker: 'publicKeyInfo' },
+    }],
     ['POST /auth/mfa/security-key/options', 'second-factor step of a login: works only on a session that holds mfaPending from the password step (auth/securityKeys/loginRoutes.js)'],
     ['POST /auth/mfa/security-key/verify-login', 'second-factor step of a login: the WebAuthn assertion is the credential, checked against the mfaPending user (auth/securityKeys/loginRoutes.js)'],
     ['POST /auth/logout', 'ends the caller\'s own session; without a session it is a no-op answered 200 (auth/login/profileRoutes.js)'],

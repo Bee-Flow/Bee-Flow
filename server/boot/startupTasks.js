@@ -22,7 +22,7 @@ const { runOneShotTasks } = require('./startupOneShots');
 const { startDunningAndTrialSchedulers, startPlanCapDriftAudit, startSeatSync, startPaygDrain } = require('./startupBilling');
 const {
     startRetentionAndComplianceJobs, startConfigInvalidationListener, startModuleSchedulers,
-    startRunnersAndFeeds, startSupportAndSyncJobs,
+    startRunnersAndFeeds, startSupportAndSyncJobs, startCryptoTransition,
 } = require('./startupJobs');
 const { seedSystemAgentsAtBoot } = require('./startupSystemAgents');
 const { startPruneSchedulers } = require('./startupPrunes');
@@ -134,6 +134,8 @@ const STARTUP_PHASES = [
     // First: the other phases read config, and the listener's first connect drops
     // whatever this replica cached while it was not listening.
     startConfigInvalidationListener,
+    // Second: the fallbacks of the phases below ask whether the crypto transition window is open.
+    startCryptoTransition,
     startBootProbes,
     startLicenseAndModuleRuntime,
     runOneShotTasks,

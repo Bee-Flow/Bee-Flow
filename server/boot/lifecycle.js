@@ -125,9 +125,20 @@ function stopMeetingTicks(ticks) {
 }
 
 /**
+ * The crypto transition window (security/cryptoTransition.mts): add the last minute of counters to the stored ones.
+ * Bounded like the chat signals: a lost minute is acceptable, a hung shutdown is not.
+ * @param {{ stop: () => Promise<unknown> } | undefined} transition
+ */
+async function stopCryptoTransition(transition) {
+    try {
+        await Promise.race([(transition || require('../security/cryptoTransition.mts')).stop(), new Promise(r => setTimeout(r, 2000).unref())]);
+    } catch (err) { defaultLog.debug('best-effort', err); }
+}
+
+/**
  * Register the SIGTERM / SIGINT handlers. Returns the shutdown function.
  * `server` is the one startServer returned; without it (a test) the connection steps are skipped.
- * @param {{ otel: { shutdown: Function }, disconnectRedis: Function, server?: ClosableServer, log?: { info?: any, warn?: any }, proc?: NodeJS.Process, deps?: { automationRunner?: any, backgroundRun?: any, meetingRuns?: any, meetingTicks?: { stop: () => void }, chatSignals?: any, configStore?: any, opsMetricsPush?: any, studioAppDbStore?: any, usageOpenObservePush?: any, webpageDbStore?: any } }} opts
+ * @param {{ otel: { shutdown: Function }, disconnectRedis: Function, server?: ClosableServer, log?: { info?: any, warn?: any }, proc?: NodeJS.Process, deps?: { automationRunner?: any, backgroundRun?: any, meetingRuns?: any, meetingTicks?: { stop: () => void }, chatSignals?: any, configStore?: any, cryptoTransition?: { stop: () => Promise<unknown> }, opsMetricsPush?: any, studioAppDbStore?: any, usageOpenObservePush?: any, webpageDbStore?: any } }} opts
  */
 function installGracefulShutdown({ otel, disconnectRedis, server, log = defaultLog, proc = process, deps = {} }) {
     let _shuttingDown = false;
@@ -190,6 +201,7 @@ function installGracefulShutdown({ otel, disconnectRedis, server, log = defaultL
         try { (deps.opsMetricsPush || require('../jobs/opsMetricsPush')).stop(); } catch (err) { defaultLog.debug('best-effort', err); }
         // Chat signals: write the last minute of counters (bounded; a lost minute is acceptable, a hung shutdown is not).
         try { await Promise.race([(deps.chatSignals || require('../core/privacy/chatSignals')).flush(), new Promise(r => setTimeout(r, 2000).unref())]); } catch (err) { defaultLog.debug('best-effort', err); }
+        await stopCryptoTransition(deps.cryptoTransition);
         try { (deps.configStore || require('../stores/configStore'))._stopInvalidationListener(); } catch (err) { defaultLog.debug('best-effort', err); }
         await disconnectRedis(); // shared ioredis client (caching and the session cache)
         // Flush the SQLite blob engines' dirty handles BEFORE exiting. Their own

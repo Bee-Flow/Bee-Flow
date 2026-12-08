@@ -10,8 +10,9 @@
  * not; and being offline is not retried, because the backoff cannot change it.
  */
 
-import { api, ApiError, OfflineError, setConnectivity, setUnauthorizedHandler } from './client';
+import { api, ApiError, forgetSealKey, OfflineError, setConnectivity, setUnauthorizedHandler } from './client';
 import { setServerUrl } from './server';
+import { b64uEncode, generateKeyPair, isSealedRequest, openRequest, sealResponse } from '../crypto/pqSeal';
 
 const mockExpoFetch = jest.fn();
 jest.mock('expo/fetch', () => ({ fetch: (...args: unknown[]) => mockExpoFetch(...args) }));
@@ -229,5 +230,66 @@ describe('a caller whose signal is already aborted', () => {
         await expect(api.get('/api/things', { signal: controller.signal })).rejects.toThrow('Aborted');
         expect(mockExpoFetch).toHaveBeenCalledTimes(1);
         expect(mockExpoFetch.mock.calls[0][1].signal.aborted).toBe(true);
+    });
+});
+
+// The `sealed` option against a server in miniature: it holds a key pair, shows
+// the public half on the key endpoint and answers a sealed request with a sealed
+// answer. The exchange rules and the seal itself run for real (core/api/pqSeal.ts
+// and its own test cover the rules; this is the client's wiring).
+describe('a sealed call', () => {
+    const ROUTE = 'auth.admin-login';
+    const LOGIN = '/auth/admin-login';
+    const BODY = { username: 'ada', password: 'correct-horse-battery-staple' };
+    type Init = { method?: string; body?: string; headers?: Record<string, string> };
+
+    function sealingServer(reply: (body: unknown) => { status: number; body: unknown }) {
+        const pair = generateKeyPair();
+        const seen: { url: string; init?: Init }[] = [];
+        mockExpoFetch.mockImplementation((url: string, init?: Init) => {
+            seen.push({ url, init });
+            if (url.endsWith('/auth/pq/key')) {
+                return serverAnswer(200, { v: 1, alg: 'QSF-ML-KEM-1024-P-384', kid: pair.kid, publicKey: b64uEncode(pair.publicKey), previousKid: null });
+            }
+            const wire: unknown = JSON.parse(String(init?.body));
+            if (!isSealedRequest(wire)) return serverAnswer(400, { error: 'This request must be sealed', code: 'pq_seal_invalid' });
+            const opened = openRequest({ routeId: ROUTE, secretKey: pair.secretKey, wire });
+            const { status, body } = reply(opened.body);
+            return serverAnswer(200, sealResponse({ routeId: ROUTE, kid: opened.kid, resKey: opened.resKey, status, body }));
+        });
+        return seen;
+    }
+
+    beforeEach(() => forgetSealKey());
+
+    it('sends the body sealed, with the headers of every request, and hands back the opened answer', async () => {
+        const seen = sealingServer((body) => ({ status: 200, body: { echoed: body } }));
+
+        await expect(api.post(LOGIN, BODY, { sealed: ROUTE })).resolves.toEqual({ echoed: BODY });
+
+        expect(seen.map((s) => s.url)).toEqual(['https://bee.example/auth/pq/key', `https://bee.example${LOGIN}`]);
+        const init = seen[1]?.init;
+        expect(init?.method).toBe('POST');
+        expect(init?.body).not.toContain('correct-horse');
+        expect(init?.headers).toMatchObject({ 'Content-Type': 'application/json', 'X-Beeflow-Client': 'android' });
+    });
+
+    it('takes the status from inside the seal: a refusal is the ApiError of a plain call', async () => {
+        sealingServer(() => ({ status: 401, body: { error: 'Wrong password', code: 'invalid_credentials' } }));
+
+        const err = await api.post(LOGIN, BODY, { sealed: ROUTE }).catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(ApiError);
+        expect(err).toMatchObject({ status: 401, message: 'Wrong password', code: 'invalid_credentials' });
+    });
+
+    it('sends the request as it is to a server without a key endpoint', async () => {
+        mockExpoFetch.mockImplementation((url: string) =>
+            url.endsWith('/auth/pq/key') ? serverAnswer(404, { error: 'Not found' }) : serverAnswer(200, { ok: true }),
+        );
+
+        await expect(api.post(LOGIN, BODY, { sealed: ROUTE })).resolves.toEqual({ ok: true });
+
+        expect(mockExpoFetch.mock.calls[1][1].body).toBe(JSON.stringify(BODY));
     });
 });

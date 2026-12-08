@@ -61,6 +61,28 @@
             "why": "The phone's flow editor evaluates the same conditions; exprVendor.lockstep.test.ts holds it to both originals. index.d.mts is the hand-written type declaration. regexEngine.mjs is hand-written: the server copy runs RE2 through node:module, the phone runs the native engine behind regex.mjs's checks."
         },
         {
+            "source": "server/shared/pqSeal",
+            "target": "agent-hub/src/shared/pqSeal",
+            "transform": "none",
+            "exclude": [
+                "vectors.gen.mjs"
+            ],
+            "why": "The transport seal (the hybrid KEM seal on sign-in and key requests): the browser seals with the very code the server opens with, and the route ids are one list. vectors.json comes along so the browser's test replays the same recorded exchanges (src/api/pqSeal.vectors.test.ts). vectors.gen.mjs writes that file with node:fs and stays on the server."
+        },
+        {
+            "source": "server/shared/pqSeal",
+            "target": "mobile/src/core/crypto/pqSeal/vendor",
+            "transform": "none",
+            "exclude": [
+                "vectors.gen.mjs"
+            ],
+            "keep": [
+                "index.d.mts",
+                "vectorCheck.d.mts"
+            ],
+            "why": "The transport seal on the phone: the same code and the same route ids as the server and the browser, replayed against the same vectors.json (src/core/api/pqSeal.vectors.test.ts). index.d.mts and vectorCheck.d.mts are the hand-written type declarations (the phone's TypeScript does not read JSDoc)."
+        },
+        {
             "source": "server/shared/appDefinition",
             "target": "agent-hub/src/shared/appDefinition",
             "transform": "none",

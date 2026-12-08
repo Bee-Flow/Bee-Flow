@@ -45,14 +45,18 @@ export interface RefusedError {
     status: number;
 }
 
-export async function mutate(url: string, init?: AuthFetchOptions): Promise<Response> {
-    // The call is passed on exactly as written: a GET without options reaches authFetch(url), not authFetch(url, {}).
-    const res: Response = init === undefined ? await authFetch(url) : await authFetch(url, init);
+/** The check of mutate() on an answer that is already in: the Response on a 2xx, a RefusedError on anything else. */
+export async function checked(res: Response): Promise<Response> {
     if (res.ok) return res;
     const { message, body } = await errorText(res);
     // "Report a problem" attaches the reference of a failed request (api/recentFailures).
     noteFailedReference(referenceOf(body));
     throw new RefusedError(message, { status: res.status, body });
+}
+
+export async function mutate(url: string, init?: AuthFetchOptions): Promise<Response> {
+    // The call is passed on exactly as written: a GET without options reaches authFetch(url), not authFetch(url, {}).
+    return checked(init === undefined ? await authFetch(url) : await authFetch(url, init));
 }
 
 /** What `await res.json()` resolves to (`any` in lib.dom): the shape callers already annotate. */

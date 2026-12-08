@@ -191,6 +191,7 @@ Infrastructure that knows nothing about AI or about any product feature.
 | `utils/` | Small dependency-free helpers. If it needs a store, it is not a util. |
 | `middleware/` | Express middleware (upload guards, public uploads). |
 | `telemetry/` | Metrics, traces and the logger (`telemetry/log.js`). |
+| `security/` | Cryptography that stores and auth share: the crypto transition window (`cryptoTransition.mts`), the envelope format and the scope keys. It knows no product feature; what it tells people goes through a notifier that boot passes in. |
 | `testUtils/` | Test doubles — see the `installResolveStub` warning above. |
 | `journeys/` | User journeys across routes, stores and permissions against the real app in-process (`npm run test:journeys`, ci.yml `server-journeys`); `journeyWorld.testkit.js` says what is real and what is stubbed. |
 | `license/`, `modules/` | Entitlement resolution: what tier an org is on and which capabilities it holds. Classified here, not as features — see the note below. |

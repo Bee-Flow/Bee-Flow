@@ -12,12 +12,19 @@
 //
 // The spec describes no responses: apiJson resolves to the type the caller
 // declares (`const rows: Row[] = await apiJson(...)`), unknown otherwise.
+//
+// `sealed: '<route id>'` sends the call through the transport seal (api/pqSeal.ts): the JSON
+// body goes out sealed to the server's public key and the answer is opened before the caller
+// sees it, as the Response the server would otherwise have sent. The route id is the one the
+// server mounted the seal under (shared/pqSeal/routes.mjs).
 
 import type { ApiOperationKey, ApiOperations, NoParams } from './apiTypes.generated';
 import type { AuthFetchOptions } from '../utils/helpers';
 // Through mutate.ts, which re-exports API_BASE and authFetch: a test that swaps either
 // module (utils/helpers or api/mutate) reaches the typed calls as it reached the hand-written ones.
-import { API_BASE, authFetch, mutate } from './mutate';
+import { API_BASE, authFetch, checked, mutate } from './mutate';
+import type { PqSealRouteId, SealedAnswer } from './pqSeal';
+import { createPqSeal } from './pqSeal';
 
 type Operation<K extends ApiOperationKey> = ApiOperations[K];
 
@@ -37,6 +44,8 @@ interface CallParts<K extends ApiOperationKey> {
     /** A JSON body, checked against the route's body schema. */
     body?: Operation<K>['body'];
     init?: ApiInit;
+    /** Send through the transport seal, under this route id (shared/pqSeal/routes.mjs). */
+    sealed?: PqSealRouteId;
 }
 
 /** The options of one call: `params` is required exactly when the path has parameters. */
@@ -94,28 +103,44 @@ function initOf(method: string, options: CallParts<ApiOperationKey> | undefined)
     return init;
 }
 
-function send<K extends ApiOperationKey>(
-    transport: (url: string, init?: AuthFetchOptions) => Promise<Response>,
-    key: K,
-    args: OptionsArg<K>,
-): Promise<Response> {
+// The seal runs on authFetch, called as written so a test that swaps it reaches the sealed calls too.
+const seal = createPqSeal((url, init) => (init === undefined ? authFetch(url) : authFetch(url, init)));
+
+/**
+ * One exchange on a sealed route by its URL, for a call outside the typed operations: the
+ * status and the parsed body, opened. Does not throw on a non-2xx.
+ */
+export function sealedRequest(routeId: PqSealRouteId, method: string, url: string, body: unknown): Promise<SealedAnswer> {
+    return seal.sealedRequest(routeId, method, url, body);
+}
+
+async function send<K extends ApiOperationKey>(check: boolean, key: K, args: OptionsArg<K>): Promise<Response> {
     const url = apiUrl(key, ...args);
-    const init = initOf(splitKey(key).method, args[0] as CallParts<ApiOperationKey> | undefined);
+    const { method } = splitKey(key);
+    const options = args[0] as CallParts<ApiOperationKey> | undefined;
+    if (options?.sealed !== undefined) {
+        // The seal writes the method and the body itself; headers and a signal pass through.
+        const { body: _unsealedBody, ...extra } = options.init ?? {};
+        const res = await seal.sealedFetch(options.sealed, method, url, options.body, extra);
+        return check ? checked(res) : res;
+    }
+    const transport = check ? mutate : authFetch;
+    const init = initOf(method, options);
     return init === undefined ? transport(url) : transport(url, init);
 }
 
 /** The checked request (mutate): the Response on a 2xx, a RefusedError on anything else. */
 export function apiRequest<K extends ApiOperationKey>(key: K, ...args: OptionsArg<K>): Promise<Response> {
-    return send(mutate, key, args);
+    return send(true, key, args);
 }
 
 /** The unchecked request (authFetch): the Response whatever its status; the caller reads `res.ok`. */
 export function apiFetch<K extends ApiOperationKey>(key: K, ...args: OptionsArg<K>): Promise<Response> {
-    return send(authFetch, key, args);
+    return send(false, key, args);
 }
 
 /** The checked request's parsed JSON body, as the type the caller declares. */
 export async function apiJson<K extends ApiOperationKey, T = unknown>(key: K, ...args: OptionsArg<K>): Promise<T> {
-    const res = await send(mutate, key, args);
+    const res = await send(true, key, args);
     return (await res.json()) as T;
 }

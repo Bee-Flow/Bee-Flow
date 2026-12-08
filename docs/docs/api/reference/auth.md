@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/auth`
 
-176 routes, 92 with a request schema. Back to the [endpoint reference](../reference.md).
+177 routes, 92 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `admin-login`
 
@@ -1313,6 +1313,14 @@ No request schema.
 ### `GET /auth/permissions`
 
 **Access:** Permission `manage_users`
+
+No request schema.
+
+## `pq`
+
+### `GET /auth/pq/key`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
 No request schema.
 

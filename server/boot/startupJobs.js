@@ -121,6 +121,22 @@ function startConfigInvalidationListener(deps = {}) {
 }
 
 /**
+ * The crypto transition window (security/cryptoTransition.mts): records when it started on this
+ * installation (once), then keeps its counters and its notices to the administrators going.
+ * Started here and not when the module is required: the fallbacks that ask it whether the window
+ * is open are loaded by scripts and tests too.
+ * @param {{ cryptoTransition?: { start: (options: { notices: any }) => unknown }, notices?: any }} [deps] test seam
+ */
+function startCryptoTransition(deps = {}) {
+    try {
+        // The notifier is handed in: security/ is platform and does not reach up into compliance/.
+        (deps.cryptoTransition || require('../security/cryptoTransition.mts')).start({ notices: deps.notices || require('../compliance/adminNotices') });
+    } catch (err) {
+        log.warn('[Server] Crypto transition start failed:', /** @type {Error} */ (err).message);
+    }
+}
+
+/**
  * The schedulers that live inside a store or a runner module: the reminder
  * checker, the cowork tick (the one scheduler of cowork runs) with its retention
  * sweep, and the coverage prune of aiTaskRunner, its execution engine. Each is
@@ -367,7 +383,7 @@ function startSupportAndSyncJobs() {
 
 module.exports = {
     startRetentionAndComplianceJobs, startConfigInvalidationListener, startModuleSchedulers,
-    startRunnersAndFeeds, startSupportAndSyncJobs, startSupportRetention,
+    startRunnersAndFeeds, startSupportAndSyncJobs, startSupportRetention, startCryptoTransition,
 };
 
 /** A module whose background work boot starts by name. @typedef {{ start: () => unknown }} Startable */
