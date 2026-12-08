@@ -35,6 +35,7 @@ describe('what a web source shows as, and what the answer cites', () => {
         const answer = 'Zie [de test](https://www.a.nl/1?utm_source=chat) en het rapport (http://b.nl/rapport.pdf). Niet: https://a.nl/20 of https://shop.a.nl/2.';
         expect(citedUrls(sources, answer)).toEqual(['https://a.nl/1', 'https://b.nl/rapport.pdf']);
         expect(citedUrls(sources, '')).toEqual([]);
+        expect(citedUrls(sources, 'De bron is https://a.nl/1')).toEqual(['https://a.nl/1']); // an address that closes the text
         expect(citedUrls(mergeSearches([{ ...second, sources: [{ url: 'https://c.nl/', title: 'Home', host: 'c.nl' }] }]), 'Bron: https://c.nl.')).toEqual(['https://c.nl/']);
     });
 

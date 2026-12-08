@@ -71,6 +71,13 @@ describe('the web sources under an answer', () => {
         expect(allButton()).toHaveTextContent('8 sources');
     });
 
+    it('a source a card of the answer links to is cited too', () => {
+        const card = [{ updateComponents: { surfaceId: 's1', components: [{ id: 'link', component: 'Link', url: 'https://site3.nl/page-3', text: 'site3.nl' }] } }];
+        render(<WebSourcesStrip msg={answer([search(6)], { content: 'From https://site1.nl/page-1.', a2ui: card })} />);
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual([1, 3].map((i) => `https://site${i}.nl/page-${i}`));
+        expect(tiles()[1]).toHaveTextContent('Cited');
+    });
+
     it('a finished answer that cites two of six sources shows two tiles', () => {
         render(<WebSourcesStrip msg={answer([search(6)], { content: 'From https://site1.nl/page-1 and https://site4.nl/page-4.' })} />);
         expect(tiles()).toHaveLength(2);

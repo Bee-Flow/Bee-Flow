@@ -112,6 +112,7 @@ function startsAddress(text: string, at: number): boolean {
 /** The address ends here, not in the middle of a longer path (a query or a fragment is the same page). */
 function endsAddress(text: string, end: number): boolean {
     const next = text.charAt(end);
+    if (!next) return true; // the address closes the text
     if (isLetterOrDigit(next) || '-_%=&~+'.includes(next)) return false;
     return (next !== '/' && next !== '.') || !isLetterOrDigit(text.charAt(end + 1));
 }
