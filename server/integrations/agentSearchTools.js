@@ -13,8 +13,8 @@ const { READ_URL_TOOLS } = require('./readUrlTools');
 const { WEB_SCREENSHOT_TOOLS } = require('./webScreenshotTools');
 const { RECENCY_VALUES } = require('./serperSearch');
 const { webSearchProviderStatus } = require('./webSearchAvailability');
-const { keepServiceImages, serviceMarkdown } = require('./searchServiceAnswer.mts');
-const { cardFromService, handCard } = require('../core/webSearch/searchCard.mts');
+const { keepServiceImages, serviceMarkdown, servicePicturesLater } = require('./searchServiceAnswer.mts');
+const { cardFromService, handCard, withPictures } = require('../core/webSearch/searchCard.mts');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
@@ -267,7 +267,15 @@ async function executeAgentSearchTool(toolName, args, ctx = {}) {
         const images = searchMode === 'web' ? await keepServiceImages(results, data, ctx) : new Map();
         const modeUsed = data.mode_used || searchMode;
         const markdown = serviceMarkdown({ query: String(query), modeUsed, results, maxTokens, data, images });
-        if (ctx.onResults) handCard(ctx.onResults, cardFromService({ query: String(query), modeUsed, results, data, images }));
+        if (ctx.onResults) {
+            const card = cardFromService({ query: String(query), modeUsed, results, data, images });
+            // The hits still without a picture: their page's own, after the text and for the card only.
+            const later = searchMode === 'web' ? servicePicturesLater(results, images, ctx) : null;
+            handCard(ctx.onResults, card, later ? later.then((kept) => {
+                const updated = withPictures(card, kept);
+                return updated === card ? null : updated;
+            }) : null);
+        }
         return markdown;
 
     } catch (err) {

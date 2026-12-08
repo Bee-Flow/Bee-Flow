@@ -44,7 +44,9 @@ const ASK_RULE = (nextStep: string): string => [
 const FREEDOM_RULE = (names: ReadonlySet<string>): string => [
     'Use your own judgement, unasked: show a card instead of text whenever it makes the answer easier to scan, compare, act on or look at, however short the question.',
     `What fits: ${FITS.filter(([tool]) => names.has(tool)).map(([tool, what]) => `${what} (${tool})`).join(', ')}.`,
-    'Add a sentence or two with the conclusion. In doubt between a card and a text list of headlines, results or products: the card.',
+    'Around a card, the text is a real overview in your own words (what stands out, how it connects, what it means for the user), not a one-line conclusion, and does not repeat what the card shows.',
+    'News and research give substance: per item its key facts (who, what, figures, why it matters) in two to four sentences, in the item\'s detail or the text, only from the sources.',
+    'In doubt between a card and a text list of headlines, results or products: the card.',
 ].join(' ');
 
 const TEXT_RULE = 'Text is for prose: explanations, steps, arguments, advice, the summary of a text, drafts, letters, code, one fact (a date, a yes or no, one number), what the user will copy. A small table inside a longer text stays markdown.';

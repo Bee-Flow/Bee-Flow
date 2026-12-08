@@ -7,8 +7,13 @@
  *   cardFromPipeline({ query, settings, results, serp, knowledgeImage, now })   the in-process search
  *   cardFromService({ query, modeUsed, results, data, images, now })             the search service's answer
  *   cardFromImages(query, rows, now)                                              an image search
- *   addWebSearch(list, card)       the turn's cards, within WEB_SEARCH_CARD_MAX_SOURCES: the card as added, or null
- *   handCard(onResults, card)      give a card to the chat that asked for one; its failure never fails the search
+ *   addWebSearch(list, card)       the turn's cards, within WEB_SEARCH_CARD_MAX_SOURCES: the card as added (or, for a
+ *                                  search the list holds, as updated with the pictures it lacked), or null
+ *   withPictures(card, images)     the card with a kept picture for the sources that had none (keyed by the source's url)
+ *   handCard(onResults, card, later?)   give a card to the chat that asked for one, and later its update with the
+ *                                  pictures that came after the text; a failure never fails the search
+ *   webResultsReceiver(list, send) the chat's side: keep each card (and update) in `list` and show it live
+ *   webSearchesSettled(list)       wait for the updates still on their way, before the answer is stored
  *   serpDateToIso(text, now)       Google's date text ("3 days ago", "30 nov. 2026") as yyyy-mm-dd, or null
  *
  * The rules:
@@ -283,13 +288,31 @@ function sameSearch(a: WebSearchCard, b: WebSearchCard): boolean {
     return a.mode === b.mode && (a.recency ?? '') === (b.recency ?? '') && a.query.toLowerCase() === b.query.toLowerCase();
 }
 
+/** The pictures of `card`'s sources that `held` lacks, set on `held` in place; whether any was. */
+function mergePictures(held: WebSearchCard, card: WebSearchCard): boolean {
+    const byUrl = new Map(card.sources.filter((s) => s.image).map((s) => [s.url, s.image as CardImage]));
+    let changed = false;
+    for (const s of held.sources) {
+        const image = s.image ? undefined : byUrl.get(s.url);
+        if (image) {
+            s.image = image;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 /**
  * Add a search's card to the turn's list: the card as added (cut when it
- * crosses the cap), or null (nothing added) for an empty card, a search the
- * list already holds (asked again in the same turn) or a full list.
+ * crosses the cap), or null (nothing added) for an empty card or a full list.
+ * For a search the list already holds (asked again in the same turn, or the
+ * update with the pictures that came late) the held card takes the pictures
+ * its sources lacked: the held card when it changed, else null.
  */
 export function addWebSearch(list: WebSearchCard[], card: WebSearchCard | null | undefined): WebSearchCard | null {
-    if (!card || entries(card) === 0 || list.some((c) => sameSearch(c, card))) return null;
+    if (!card || entries(card) === 0) return null;
+    const held = list.find((c) => sameSearch(c, card));
+    if (held) return mergePictures(held, card) ? held : null;
     const cap = maxCardEntries();
     const left = cap === 0 ? Infinity : cap - list.reduce((n, c) => n + entries(c), 0);
     if (left <= 0) return null;
@@ -305,14 +328,56 @@ export function addWebSearch(list: WebSearchCard[], card: WebSearchCard | null |
     return added;
 }
 
-export type OnWebResults = (card: WebSearchCard) => void;
+/** The card with the kept pictures of its sources that had none, keyed by the source's address; the same card when none. */
+export function withPictures(card: WebSearchCard, images: Map<string, StoredImage>): WebSearchCard {
+    let changed = false;
+    const sources = card.sources.map((s) => {
+        const image = s.image ? undefined : cardImage(images.get(s.url));
+        if (!image) return s;
+        changed = true;
+        return { ...s, image };
+    });
+    return changed ? { ...card, sources } : card;
+}
+
+/** A card, and maybe the promise of its update with the pictures that came after the text (null: none came). */
+export type OnWebResults = (card: WebSearchCard, later?: Promise<WebSearchCard | null>) => void;
 
 /** Give a search's card to the chat that asked for one. A failing receiver never fails the search. */
-export function handCard(onResults: OnWebResults | null | undefined, card: WebSearchCard | null | undefined): void {
+export function handCard(onResults: OnWebResults | null | undefined, card: WebSearchCard | null | undefined, later?: Promise<WebSearchCard | null> | null): void {
     if (!onResults || !card) return;
     try {
-        onResults(card);
+        if (later) onResults(card, later);
+        else onResults(card);
     } catch (err) {
         bestEffort('core/webSearch/searchCard:handCard', err);
     }
+}
+
+/** The updates still on their way, per turn's list. */
+const PENDING = new WeakMap<WebSearchCard[], Set<Promise<void>>>();
+
+/**
+ * The chat's receiver: each card joins `list` (the cards stored with the answer) and is shown with `send`; an update
+ * with late pictures changes the held card and is shown again (the client puts it in place of the card it has).
+ */
+export function webResultsReceiver(list: WebSearchCard[], send: (card: WebSearchCard) => void): OnWebResults {
+    return (card, later) => {
+        const added = addWebSearch(list, card);
+        if (added) send(added);
+        if (!later) return;
+        const pending = PENDING.get(list) ?? new Set<Promise<void>>();
+        PENDING.set(list, pending);
+        const done: Promise<void> = later.then((update) => {
+            const merged = addWebSearch(list, update);
+            if (merged) send(merged);
+        }).catch((err: unknown) => bestEffort('core/webSearch/searchCard:later', err)).finally(() => pending.delete(done));
+        pending.add(done);
+    };
+}
+
+/** Wait for the late pictures of the turn's searches (each has its own deadline), so the stored answer has them. */
+export async function webSearchesSettled(list: WebSearchCard[] | null | undefined): Promise<void> {
+    const pending = list ? PENDING.get(list) : undefined;
+    if (pending?.size) await Promise.allSettled([...pending]);
 }

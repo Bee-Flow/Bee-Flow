@@ -244,3 +244,37 @@ test('the service path hands the web results card to onResults, after its pictur
     await executeAgentSearchTool('agent_search', { query: 'tulp' }, ctx);
     assert.strictEqual(cards.length, 1);
 });
+
+test('the service path: a hit without a picture gets its page head\'s og:image in the card\'s update, never in the text', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 8, 9]);
+    const results = [
+        { title: 'A', url: 'https://a.example/', markdown: 'a', image: 'https://img.a.example/a.png' },
+        { title: 'B', url: 'https://b.example', markdown: 'b' },
+    ];
+    globalThis.fetch = /** @type {any} */ (async () => ({ ok: true, status: 200, text: async () => '', json: async () => ({ mode_used: 'web', results }) }));
+    const { fetchImpl } = pictureFetch(PNG);
+    /** @type {string[]} */
+    const heads = [];
+    const headFetch = async (/** @type {string} */ url) => {
+        heads.push(url);
+        let sent = false;
+        const bytes = Buffer.from('<head><meta property="og:image" content="https://cdn.b.example/lead.png"></head>');
+        return /** @type {any} */ ({
+            ok: true, status: 200, url, headers: { get: () => 'text/html' },
+            body: { getReader: () => ({ read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }), cancel: async () => {} },
+        });
+    };
+    /** @type {any[]} */
+    const later = [];
+    const ctx = {
+        imageOwner: { userId: 'u7' }, imageDeps: { fetchImpl, headFetch, storage: memoryStorage(), measure: async () => null },
+        onResults: (/** @type {any} */ _c, /** @type {any} */ l) => later.push(l),
+    };
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }, ctx));
+    assert.ok(!out.includes('cdn.b.example'));
+    assert.strictEqual(out.split('\n').filter((l) => l.startsWith('Image: ')).length, 1);
+    assert.deepStrictEqual(heads, ['https://b.example/'], 'only the hit without a picture');
+    const updated = await later[0];
+    assert.match(updated.sources[1].image.url, /^\/api\/storage\/file\/users\/u7\/images\/web-/);
+    assert.ok(!JSON.stringify(updated).includes('cdn.b.example'));
+});

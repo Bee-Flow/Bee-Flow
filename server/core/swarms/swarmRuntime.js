@@ -27,7 +27,7 @@ const { buildDirectChatToolStack } = require('../tools/directChatToolStack');
 const { streamWorkerRound, runWorkerToolCalls } = require('./swarmWorkerRound');
 const dlpRunner = require('../dlp/dlpRunner');
 const { buildTokenPreservationAddendum } = require('../dlp/tokenPreservationPrompt');
-const { addWebSearch } = require('../webSearch/searchCard.mts');
+const { webResultsReceiver, webSearchesSettled } = require('../webSearch/searchCard.mts');
 const { emptyHiveMind, appendHiveMindEntry, renderHiveMindForPrompt } = require('./hiveMind.mts');
 
 // ─── Built-in registry ───────────────────────────────────────────────────
@@ -344,10 +344,7 @@ async function runSwarmTurn({
         userAuth: session?.user || null,
         n8nOrgId,
         send,    // some tools (image gen) stream their own SSE events
-        onWebResults: (/** @type {import('../webSearch/searchCard.mts').WebSearchCard} */ card) => {
-            const added = addWebSearch(webSearches, card);
-            if (added) send('web_results', { search: added });
-        },
+        onWebResults: webResultsReceiver(webSearches, (search) => send('web_results', { search })),
     };
     // The resolved Privacy Shield, for its tool block lists (BFSF-354). Once
     // per turn; a failed lookup leaves the lists unapplied, as a missing
@@ -411,6 +408,8 @@ async function runSwarmTurn({
         });
     }
 
+    // The late pictures of the workers' searches, so the stored answer has them (each search has its own deadline).
+    await webSearchesSettled(webSearches);
     runSnapshot.state = 'done';
     runSnapshot.durationMs = Date.now() - startedAt;
     send('swarm_completed', { paused: false, durationMs: runSnapshot.durationMs });

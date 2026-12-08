@@ -117,6 +117,23 @@ test('a list item with a url opens its source: a headline keeps the page it come
     assert.ok(schema.required.includes('url'));
 });
 
+test('a news or research item carries its key facts as a detail under its short subtitle', () => {
+    const def = /** @type {any} */ (widgetToolDefs().find((d) => d.function.name === 'show_list'));
+    const item = def.function.parameters.properties.items.items;
+    assert.ok(item.required.includes('detail'));
+    assert.match(item.properties.detail.description, /the key facts \(who, what, figures, why it matters\) in two to four sentences, from the source, or null/);
+    assert.match(def.function.description, /a news or research item gets its key facts in `detail`; `subtitle` stays one short line/);
+    const detail = 'The bridge closes on Monday for six weeks. The council says repairs cost 2.4 million euros. Traffic goes over the ring road.';
+    const out = compile('show_list', { items: [{ title: 'Storm closes the bridge', subtitle: 'Regional news, 7 December', detail, meta: null, imageUrl: null, badge: null, url: null }] });
+    assert.equal(out.error, undefined);
+    const texts = out.messages.flatMap((/** @type {any} */ m) => m.updateComponents?.components || []).filter((/** @type {any} */ c) => c.component === 'Text').map((/** @type {any} */ c) => c.text);
+    assert.ok(texts.includes(detail), 'the whole detail is on the card');
+    assert.ok(texts.indexOf('Regional news, 7 December') < texts.indexOf(detail), 'under the subtitle');
+    const long = compile('show_list', { items: [{ title: 'T', subtitle: null, detail: 'x'.repeat(2000), meta: null, imageUrl: null, badge: null, url: null }] });
+    const longText = long.messages.flatMap((/** @type {any} */ m) => m.updateComponents?.components || []).find((/** @type {any} */ c) => c.component === 'Text' && c.text.startsWith('xxx'));
+    assert.ok(longText.text.length <= 700, 'a detail is capped');
+});
+
 test('replaceSurfaceId says when to use it, and the definitions stay within their size', () => {
     const defs = widgetToolDefs();
     for (const def of defs) {

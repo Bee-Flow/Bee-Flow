@@ -19,7 +19,7 @@ const toolNamed = (/** @type {string} */ name) => ({ type: 'function', function:
 const ALL = [ASK_FORM_TOOL_NAME, SHOW_UI_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed);
 
 test('the full block is short and leaves the choice to the model: a card, unasked, whenever it helps the reader', () => {
-    assert.ok(SURFACE_GUIDANCE.length <= 2050, `the block is ${SURFACE_GUIDANCE.length} characters`);
+    assert.ok(SURFACE_GUIDANCE.length <= 2400, `the block is ${SURFACE_GUIDANCE.length} characters`);
     assert.ok(SURFACE_GUIDANCE.startsWith('\n\n## Cards, charts and forms\n'));
     assert.match(SURFACE_GUIDANCE, /Use your own judgement, unasked: show a card instead of text whenever it makes the answer easier to scan, compare, act on or look at, however short the question/);
     assert.match(SURFACE_GUIDANCE, /In doubt between a card and a text list of headlines, results or products: the card/);
@@ -50,6 +50,12 @@ test('text keeps what is prose: an explanation, steps, arguments, advice, the su
     assert.match(SURFACE_GUIDANCE, /Text is for prose: explanations, steps, arguments, advice, the summary of a text, drafts, letters, code, one fact \(a date, a yes or no, one number\), what the user will copy/);
     assert.doesNotMatch(SURFACE_GUIDANCE, /, summaries,/, 'a round-up of headlines is not "a summary" that has to be text');
     assert.doesNotMatch(SURFACE_GUIDANCE, /anything of a few lines/, 'a short answer is not text by its length alone');
+});
+
+test('around a card the text is a real overview, and news and research give the key facts per item, only from the sources', () => {
+    assert.doesNotMatch(SURFACE_GUIDANCE, /Add a sentence or two with the conclusion/, 'a one-line wrap-up made news answers too thin');
+    assert.match(SURFACE_GUIDANCE, /Around a card, the text is a real overview in your own words \(what stands out, how it connects, what it means for the user\), not a one-line conclusion, and does not repeat what the card shows\./);
+    assert.match(SURFACE_GUIDANCE, /News and research give substance: per item its key facts \(who, what, figures, why it matters\) in two to four sentences, in the item's detail or the text, only from the sources\./);
 });
 
 test('every tool the block names exists', () => {
@@ -95,7 +101,7 @@ test('surface tools without ask_user: the rules for cards, and no ask_user in th
 test('the block names only the tools that are offered', () => {
     const small = surfaceGuidanceFor([ASK_FORM_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed));
     assert.doesNotMatch(small, /show_ui/, 'a small model gets the widgets without show_ui');
-    assert.match(small, /pictures \(show_gallery\)\. Add a sentence or two with the conclusion/);
+    assert.match(small, /pictures \(show_gallery\)\. Around a card, the text is a real overview/);
     assert.match(small, /show_chart for bar/);
 
     const two = surfaceGuidanceFor(['show_list', 'show_forecast'].map(toolNamed));

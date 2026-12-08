@@ -7,6 +7,9 @@
  *                                           search's time budget (core/webSearch/webImages.mts);
  *                                           keyed by the hit's index, and 'knowledge'
  *   serviceMarkdown({ query, modeUsed, results, maxTokens, data, images })
+ *   servicePicturesLater(results, images, ctx)   for the hits still without a picture, the og:image of their
+ *                                           page's head, kept after the text for the card only
+ *                                           (core/webSearch/latePictures.mts); keyed by the hit's url, or null
  *
  * Google's answer box, knowledge panel, the date, site and picture per hit and
  * related questions come from this server's own search route (routes/search.js);
@@ -19,7 +22,13 @@ import {
     createImageCollector, webSearchImageBudgetMs, imageLine, imagesPerSearch, IMAGE_USE_NOTE,
     type CollectorDeps, type ImageOwner, type StoredImage,
 } from '../core/webSearch/webImages.mts';
+import { canKeepImages } from '../core/webSearch/webImages.mts';
+import { createLatePictures, type LateDeps } from '../core/webSearch/latePictures.mts';
 import type { OnWebResults } from '../core/webSearch/searchCard.mts';
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+const log = nodeRequire('../telemetry/log') as { info: (...a: unknown[]) => void };
 
 export interface ServiceResult {
     title?: string;
@@ -41,7 +50,7 @@ export interface ServiceResponse {
  * The member the pictures are kept for (none: no pictures), the download seams of a test, and who gets the
  * web results card of the search (core/webSearch/searchCard.mts; only the chats ask for one).
  */
-export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps; onResults?: OnWebResults | null }
+export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps & LateDeps; onResults?: OnWebResults | null }
 
 function answerBlock(label: string, a: ServiceAnswer | null | undefined, image: StoredImage | null = null): string {
     if (!a || !a.text) return '';
@@ -66,6 +75,28 @@ export async function keepServiceImages(results: ServiceResult[], data: ServiceR
         if (url) images.add(String(i), [url]);
     });
     return images.settle();
+}
+
+/**
+ * The pictures of the hits that have none after the search's own (`images`): read from their page heads after the
+ * text is ready, for the card only. Null when no card is asked for or no picture may be kept.
+ */
+export function servicePicturesLater(results: ServiceResult[], images: Map<string, StoredImage>, ctx: SearchContext): Promise<Map<string, StoredImage>> | null {
+    if (!ctx.onResults || !canKeepImages(ctx.imageOwner)) return null;
+    const late = createLatePictures({ owner: ctx.imageOwner, deps: ctx.imageDeps });
+    let asked = 0;
+    results.forEach((r, i) => {
+        const url = r.url && URL.canParse(r.url) ? new URL(r.url).href : '';
+        if (!url || images.has(String(i))) return;
+        // Keyed as the card keys its source (searchCard.mts), so the update finds it.
+        late.readHead(url, url);
+        asked += 1;
+    });
+    if (!asked) return null;
+    return late.settle().then(({ images: kept, counts }) => {
+        log.info(`[AgentSearch] late pictures=${counts.ms}ms (heads read ${counts.reads}, found ${counts.found}, kept ${counts.kept})`);
+        return kept;
+    });
 }
 
 function section(r: ServiceResult, i: number, maxTokens: number, image: StoredImage | undefined): string {

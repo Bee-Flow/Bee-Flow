@@ -404,3 +404,91 @@ test('no hits or a failed search never calls onResults', async () => {
     await executeNodeSearchTool('agent_search', { query: 'kapot' }, { search: async () => { throw new Error('quota'); }, now, onResults });
     assert.strictEqual(cards.length, 0);
 });
+
+// ─── Pictures after the text (core/webSearch/latePictures.mts) ───
+
+/** Page heads naming an og:image for the hits in `withImage`. */
+function headFetchFor(withImage) {
+    const asked = [];
+    const headFetch = async (url) => {
+        asked.push(url);
+        const og = withImage.some((w) => url.includes(w)) ? `<meta property="og:image" content="https://cdn.test${new URL(url).host}.png">` : '';
+        let sent = false;
+        const bytes = Buffer.from(`<html><head>${og}</head><body>tekst</body></html>`);
+        return {
+            ok: true, status: 200, url, headers: { get: () => 'text/html' },
+            body: { getReader: () => ({ read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }), cancel: async () => {} },
+        };
+    };
+    return { asked, headFetch };
+}
+
+test('a hit whose page is not read gets its page head\'s picture on the card after the text; the text the model reads is unchanged', async () => {
+    const { imageDeps } = pictureDeps(() => PNG);
+    const { asked, headFetch } = headFetchFor(['site3', 'site4']);
+    const search = serp([hit(1, { image: 'https://img.google.test/1.png' }), hit(2), hit(3), hit(4), hit(5, { image: 'https://img.google.test/5.png' })]);
+    const fetchPage = async (url) => ({ ok: true, url, status: 200, kind: 'html', capped: false, text: 'Tekst.', title: 'T', published: '', siteName: '', description: '', modified: '', lang: 'nl', canonical: '', image: '' });
+    const args = { query: 'ai nieuws', fetch_top_n: 1 };
+    const plain = await executeNodeSearchTool('agent_search', args, { search, fetchPage, now, imageOwner: { userId: 'u9' }, imageDeps: { ...imageDeps, headFetch: async () => { throw new Error('none'); } } });
+    _internals.cache.clear();
+    const sent = [];
+    const updates = [];
+    const out = await executeNodeSearchTool('agent_search', args, {
+        search, fetchPage, now, imageOwner: { userId: 'u9' }, imageDeps: { ...imageDeps, headFetch },
+        onResults: (card, later) => { sent.push(card); if (later) updates.push(later); },
+    });
+    assert.strictEqual(out, plain, 'the model reads byte for byte the same text');
+    assert.ok(!out.includes('cdn.test'));
+    assert.deepStrictEqual(asked.sort(), ['https://site2.nl/p', 'https://site3.nl/p', 'https://site4.nl/p'],
+        'only the hits whose page was not read (the spare page included) and that have no picture of Google\'s');
+    assert.strictEqual(sent.length, 1);
+    assert.deepStrictEqual(sent[0].sources.map((x) => Boolean(x.image)), [true, false, false, false, true]);
+    assert.strictEqual(updates.length, 1);
+    const updated = await updates[0];
+    assert.deepStrictEqual(updated.sources.map((x) => Boolean(x.image)), [true, false, true, true, true]);
+    for (const x of updated.sources.filter((y) => y.image)) assert.match(x.image.url, /^\/api\/storage\/file\/users\/u9\/images\/web-[0-9a-f]{40}\.png$/);
+    assert.ok(!JSON.stringify(updated).includes('cdn.test'), 'never a third-party address on the card');
+    const cards = [];
+    await executeNodeSearchTool('agent_search', args, { search, fetchPage, now, imageOwner: { userId: 'u9' }, imageDeps, onResults: (card) => cards.push(card) });
+    assert.deepStrictEqual(cards[0].sources.map((x) => Boolean(x.image)), [true, false, true, true, true], 'the cached card has the late pictures');
+});
+
+test('a picture still on its way when the text is ready reaches the card in the update, not the text', async () => {
+    const { imageDeps } = pictureDeps(() => PNG);
+    const fast = imageDeps.fetchImpl;
+    imageDeps.fetchImpl = async (url, init) => {
+        if (url.includes('slowish')) await new Promise((r) => setTimeout(r, 500));
+        return fast(url, init);
+    };
+    const search = serp([hit(1, { image: 'https://slowish.test/1.png' }), hit(2, { image: 'https://img.google.test/2.png' })]);
+    const updates = [];
+    const out = await executeNodeSearchTool('agent_search', { query: 'tulpen laat', fetch_top_n: 1 }, {
+        search, fetchPage: async () => null, now, imageOwner: { userId: 'u9' }, imageDeps, onResults: (_card, later) => updates.push(later),
+    });
+    assert.ok(!out.includes('slowish'));
+    assert.strictEqual(out.split('\n').filter((l) => l.startsWith('Image: ')).length, 1);
+    const updated = await updates[0];
+    assert.ok(updated.sources[0].image, 'the late picture is on the card');
+});
+
+test('the timing line of a search with late pictures comes once they are in, with their counts and time', async () => {
+    const lines = [];
+    const info = log.info;
+    log.info = (...a) => { lines.push(a.join(' ')); };
+    try {
+        const { imageDeps } = pictureDeps(() => PNG);
+        const { headFetch } = headFetchFor(['site3']);
+        const updates = [];
+        await executeNodeSearchTool('agent_search', { query: 'geheime vraag', fetch_top_n: 1 }, {
+            search: serp([hit(1), hit(2), hit(3)]), fetchPage: async () => null, now, imageOwner: { userId: 'u9' }, imageDeps: { ...imageDeps, headFetch },
+            onResults: (_card, later) => updates.push(later),
+        });
+        await updates[0];
+    } finally {
+        log.info = info;
+    }
+    const timing = lines.filter((l) => l.startsWith('[NodeSearch] timing'));
+    assert.strictEqual(timing.length, 1, lines.join('\n'));
+    assert.match(timing[0], /pictures=\d+ms \(kept 0\) total=\d+ms late pictures=\d+ms \(heads read 3, found 1, kept 1\)$/);
+    assert.ok(!/geheime|site\d/.test(timing[0]));
+});
