@@ -272,6 +272,67 @@ test('search and URL tools receive mapped values unless the tool policy refuses 
     assert.equal(dispatcher.calls.length, 2);
 });
 
+// ── The public list in the Web Search Guard ─────────────────────────
+// The detector stand-in answers with what the guard hands over for a search
+// query that names companies: the bare name, as an organisation.
+const spansIn = (spans) => async (text, categories) => {
+    const entities = spans
+        .filter(([value, category]) => String(text).includes(value) && categories.includes(category))
+        .map(([value, category]) => ({ text: value, category, label: category }));
+    return { hasPii: entities.length > 0, entities };
+};
+const SEARCH_GUARD = { webSearchGuardEnabled: true, webSearchGuardPiiCategories: ['Organization', 'Person', 'Email'] };
+const SHIELD_NO_TOOL_LISTS = {
+    enabled: true, privacyAction: 'redact', piiAllowPublicOrgs: true,
+    toolPiiPolicy: { external: { blockCategories: [] }, internal: { blockCategories: [] } },
+};
+
+test('a web search keeps the names of well-known public companies and runs, with no audit row', async () => {
+    pii.impl = spansIn([['Google', 'Organization'], ['OpenAI', 'Organization']]);
+    const { ctx } = mkCtx({ ...SEARCH_GUARD, orgShield: SHIELD_NO_TOOL_LISTS });
+    await executeDirectChatToolCall(mkToolCall('agent_search', { query: 'Google and OpenAI latest models' }), ctx);
+    assert.equal(dispatcher.calls.length, 1);
+    assert.equal(dispatcher.calls[0].args.query, 'Google and OpenAI latest models');
+    assert.deepEqual(guardrails.rows, []);
+});
+
+test('the Web Search Guard still blocks what is not on the public list', async () => {
+    const cases = [
+        ['Dekker Techniek', 'Organization', 'Organization'],
+        ['Dirk', 'Person', 'Person'],
+        ['jan@google.com', 'Email', 'Email'],
+        ['Google Advies BV', 'Organization', 'Organization'],
+        ['Googles', 'Organization', 'Organization'],
+    ];
+    for (const [value, category, label] of cases) {
+        guardrails.rows = [];
+        pii.impl = spansIn([['Google', 'Organization'], [value, category]]);
+        const { ctx } = mkCtx({ ...SEARCH_GUARD, orgShield: SHIELD_NO_TOOL_LISTS });
+        const out = await executeDirectChatToolCall(mkToolCall('agent_search', { query: `Google and ${value} news` }), ctx);
+        assert.match(out.content, /Web search blocked/, value);
+        assert.equal(guardrails.rows[0].violation_categories, label, 'the audit row names what was held, not the public name');
+    }
+    assert.equal(dispatcher.calls.length, 0);
+});
+
+test('with the public list switched off, or without the shield settings, the Web Search Guard blocks a public company as before', async () => {
+    pii.impl = spansIn([['Google', 'Organization']]);
+    for (const orgShield of [{ ...SHIELD_NO_TOOL_LISTS, piiAllowPublicOrgs: false }, undefined]) {
+        const { ctx } = mkCtx({ ...SEARCH_GUARD, orgShield });
+        const out = await executeDirectChatToolCall(mkToolCall('agent_search', { query: 'Google news' }), ctx);
+        assert.match(out.content, /Web search blocked/);
+    }
+    assert.equal(dispatcher.calls.length, 0);
+});
+
+test('a monitored search writes no audit row for a public company', async () => {
+    pii.impl = spansIn([['Google', 'Organization']]);
+    const { ctx } = mkCtx({ webSearchGuardEnabled: false, webSearchGuardPiiCategories: ['Organization'], orgShield: SHIELD_NO_TOOL_LISTS });
+    await executeDirectChatToolCall(mkToolCall('agent_search', { query: 'Google news' }), ctx);
+    assert.equal(dispatcher.calls.length, 1);
+    assert.deepEqual(guardrails.rows, []);
+});
+
 // ── T5: tier-tool-params memo ────────────────────────────────────────
 test('T5 memo: one getConfig per shared getter; fixedParams flow through', async () => {
     configHolder.impl = async () => ({ fast: { my_tool: { p: 1 } } });

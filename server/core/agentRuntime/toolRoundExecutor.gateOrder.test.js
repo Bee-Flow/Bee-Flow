@@ -415,6 +415,75 @@ test('the legacy web search guard: enabled blocks external tools, disabled only 
     assert.ok(r.trace.indexOf('guardrail:pii_detected') < r.trace.indexOf('dispatch:web_search'));
 });
 
+// ── The public list in the argument check ────────────────────────────
+// The detector stand-in answers with what the guard hands over for a search
+// query that names companies: the bare name, as an organisation.
+const spansIn = (spans) => (text, cats) => {
+    const entities = spans
+        .filter(([value, category]) => text.includes(value) && cats.includes(category))
+        .map(([value, category]) => ({ text: value, category, label: category, offset: text.indexOf(value), length: value.length }));
+    return { hasPii: entities.length > 0, entities };
+};
+const NOTHING_PERSONAL_OUTSIDE = (extra = {}) => SHIELD({
+    piiAllowPublicOrgs: true, toolPiiPolicy: { external: { blockCategories: ['Organization', 'Person', 'Email'] } }, ...extra,
+});
+const search = (query) => [call('c-1', 'agent_search', { query })];
+
+test('a web search that names well-known public companies runs, with no audit row', async () => {
+    reset({ argPii: spansIn([['Google', 'Organization'], ['OpenAI', 'Organization']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    const { trace } = await round(search('Google and OpenAI latest models'), { dlpShield: NOTHING_PERSONAL_OUTSIDE() });
+    assert.ok(trace.includes('detect:args:Organization+Person+Email'), 'the arguments are still scanned');
+    assert.ok(trace.includes('dispatch:agent_search'));
+    assert.deepStrictEqual(S.dispatchCtx[0].args, { query: 'Google and OpenAI latest models' });
+    assert.deepStrictEqual(S.guardrail, []);
+});
+
+test('what is not on the public list still refuses the search, next to a name that is', async () => {
+    const cases = [
+        ['Dekker Techniek', 'Organization'], ['Dirk', 'Person'], ['jan@google.com', 'Email'],
+        ['Google Advies BV', 'Organization'], ['Googles', 'Organization'],
+    ];
+    for (const [value, category] of cases) {
+        reset({ argPii: spansIn([['Google', 'Organization'], [value, category]]), classOf: { agent_search: 'external' }, tokenMap: {} });
+        const { trace, ctx } = await round(search(`Google and ${value} news`), { dlpShield: NOTHING_PERSONAL_OUTSIDE() });
+        assert.ok(!trace.includes('dispatch:agent_search'), `${category}: ${value}`);
+        assert.strictEqual(ctx.messages[0].content,
+            `[Tool 'agent_search' was not called: its arguments contained ${category}, which org policy forbids sending to external tools. Continue without that information or ask the user how to proceed.]`);
+        assert.deepStrictEqual(S.guardrail.map(g => g.action_taken), ['tool_blocked']);
+    }
+});
+
+test('with the public list switched off, or without the shield settings, a public company refuses the search as before', async () => {
+    const google = spansIn([['Google', 'Organization']]);
+    reset({ argPii: google, classOf: { agent_search: 'external' }, tokenMap: {} });
+    let r = await round(search('Google news'), { dlpShield: NOTHING_PERSONAL_OUTSIDE({ piiAllowPublicOrgs: false }) });
+    assert.ok(!r.trace.includes('dispatch:agent_search'));
+
+    // The legacy guard on an agent whose turn resolved no shield.
+    reset({ argPii: google, classOf: { agent_search: 'external' }, tokenMap: {} });
+    r = await round(search('Google news'), { dlpShield: null, webSearchGuardEnabled: true, webSearchGuardPiiCategories: ['Organization'] });
+    assert.ok(!r.trace.includes('dispatch:agent_search'));
+});
+
+test('the organisation\'s own never-redact terms do not open an outside tool', async () => {
+    reset({ argPii: spansIn([['Dekker Techniek', 'Organization']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    const { trace } = await round(search('Dekker Techniek reviews'), { dlpShield: NOTHING_PERSONAL_OUTSIDE({ piiAllowTerms: ['Dekker Techniek'] }) });
+    assert.ok(!trace.includes('dispatch:agent_search'));
+});
+
+test('a monitored search writes no audit row for a public company, and still one for a person', async () => {
+    const monitored = { dlpShield: SHIELD({ piiAllowPublicOrgs: true }), webSearchGuardEnabled: false, webSearchGuardPiiCategories: ['Organization', 'Person'] };
+    reset({ argPii: spansIn([['Google', 'Organization']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    let r = await round(search('Google news'), monitored);
+    assert.ok(r.trace.includes('dispatch:agent_search'));
+    assert.deepStrictEqual(S.guardrail, []);
+
+    reset({ argPii: spansIn([['Google', 'Organization'], ['Dirk', 'Person']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    r = await round(search('Google and Dirk'), monitored);
+    assert.ok(r.trace.includes('dispatch:agent_search'));
+    assert.deepStrictEqual(S.guardrail.map(g => [g.action_taken, g.violation_categories]), [['pii_detected', 'Person']]);
+});
+
 // ── Gate 2 ───────────────────────────────────────────────────────────
 test('gate 2 holds a confirm call last: after the PII policy, with no lending, dispatch or egress', async () => {
     reset({ verdicts: { gmail_compose: { action: 'confirm', reason: null, effect: 'sends' } } });

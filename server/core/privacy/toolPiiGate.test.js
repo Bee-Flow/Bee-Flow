@@ -109,6 +109,55 @@ test('no guard installed (null answer) stays open, and no shield means no scan',
     assert.strictEqual(gate._deps.detectPii.calls.length, 0);
 });
 
+// ── public names in the arguments ───────────────────────────────────
+
+/** A detector that answers with the given spans where their text occurs: what the guard hands over for a search query. */
+function spanDetector(spans) {
+    return async (text, categories) => {
+        const entities = spans
+            .filter(([value, category]) => text.includes(value) && categories.includes(category))
+            .map(([value, category]) => ({ text: value, category, label: category, offset: text.indexOf(value), length: value.length }));
+        return { hasPii: entities.length > 0, entities, degraded: false };
+    };
+}
+const NO_ORGS_OUTSIDE = shield({ external: { blockCategories: ['Organization', 'Person', 'Email'] } }, { piiAllowPublicOrgs: true });
+
+test('a web search that names well-known public companies is not refused for it', async () => {
+    gate._deps.detectPii = spanDetector([['Google', 'Organization'], ['OpenAI', 'Organization']]);
+    const r = await gate.checkToolArgs({ toolName: 'agent_search', args: { query: 'Google and OpenAI latest models' }, shield: NO_ORGS_OUTSIDE });
+    assert.strictEqual(r.toolClass, 'external');
+    assert.strictEqual(r.verdict, 'allow');
+});
+
+test('an organisation that is not on the public list is still refused, next to one that is', async () => {
+    gate._deps.detectPii = spanDetector([['Google', 'Organization'], ['Dekker Techniek', 'Organization']]);
+    const r = await gate.checkToolArgs({ toolName: 'agent_search', args: { query: 'Google contract with Dekker Techniek' }, shield: NO_ORGS_OUTSIDE });
+    assert.strictEqual(r.verdict, 'block');
+    assert.deepStrictEqual(r.labels, ['Organization']);
+});
+
+test('a person, an address with a listed name in it and a longer name are still refused', async () => {
+    for (const [value, category] of [['Dirk', 'Person'], ['jan@google.com', 'Email'], ['Google Advies BV', 'Organization'], ['Googles', 'Organization']]) {
+        gate._deps.detectPii = spanDetector([[value, category]]);
+        const r = await gate.checkToolArgs({ toolName: 'agent_search', args: { query: `news about ${value}` }, shield: NO_ORGS_OUTSIDE });
+        assert.strictEqual(r.verdict, 'block', `${category}: ${value}`);
+    }
+});
+
+test('with the public list switched off a public company is refused as before', async () => {
+    gate._deps.detectPii = spanDetector([['Google', 'Organization']]);
+    const off = { ...NO_ORGS_OUTSIDE, piiAllowPublicOrgs: false };
+    const r = await gate.checkToolArgs({ toolName: 'agent_search', args: { query: 'Google news' }, shield: off });
+    assert.strictEqual(r.verdict, 'block');
+});
+
+test('the organisation\'s own never-redact terms do not open an outside tool', async () => {
+    gate._deps.detectPii = spanDetector([['Dekker Techniek', 'Organization']]);
+    const own = { ...NO_ORGS_OUTSIDE, piiAllowTerms: ['Dekker Techniek'] };
+    const r = await gate.checkToolArgs({ toolName: 'agent_search', args: { query: 'Dekker Techniek reviews' }, shield: own });
+    assert.strictEqual(r.verdict, 'block');
+});
+
 // ── stripBlockedFromText ────────────────────────────────────────────
 
 test('a blocked category is stripped out of a tool result; the rest stays', async () => {

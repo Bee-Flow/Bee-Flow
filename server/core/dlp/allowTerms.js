@@ -33,6 +33,7 @@
 
 const { PUBLIC_ORGANISATIONS } = require('./publicOrgs');
 const { isCustomTypeId } = require('../privacy/customTypes/ids');
+const log = require('../../telemetry/log');
 
 /**
  * Case-, punctuation- and whitespace-insensitive comparison key.
@@ -105,4 +106,44 @@ function filterAllowedEntities(entities, matcher) {
     return { entities: kept, allowed };
 }
 
-module.exports = { buildAllowMatcher, filterAllowedEntities, normaliseAllowValue };
+/**
+ * What a scan of a tool call's arguments found, without the public names.
+ *
+ * Just before a tool runs, its arguments are scanned and held against the
+ * org's block lists ("Outside tools", "Tools that stay on your own server",
+ * the Web Search Guard). The public list applies there as it does to the
+ * message itself: a listed company reaches the model by name, so a web search
+ * for that same name is not held as personal data either.
+ *
+ * Narrower than the never-redact layer above on purpose:
+ *   - only the shipped public list, by its own rule (an exact Organization
+ *     span, and nothing once the org switched the list off);
+ *   - NOT the org's own never-redact terms: those say what the AI model may
+ *     read, the block lists say what a tool may be given, and the stricter of
+ *     the two keeps deciding;
+ *   - nothing at all without the shield's settings in hand, so a caller that
+ *     cannot say whether the org switched the list off changes nothing.
+ *
+ * @template T
+ * @param {T[] | null | undefined} entities  the scan's spans (`text`, `category`)
+ * @param {object | null | undefined} shieldConfig  the resolved shield (its `piiAllowPublicOrgs`)
+ * @param {string} [tag]  the log line's prefix, the gate that asked
+ * @returns {T[]} the spans the block lists still judge
+ */
+function withoutPublicNames(entities, shieldConfig, tag = 'ToolPiiGuard') {
+    if (!Array.isArray(entities)) return [];
+    if (!shieldConfig || entities.length === 0) return entities;
+    const listOn = /** @type {{ piiAllowPublicOrgs?: unknown }} */ (shieldConfig).piiAllowPublicOrgs !== false;
+    const publicOnly = buildAllowMatcher({ piiAllowPublicOrgs: listOn });
+    const filtered = filterAllowedEntities(entities, publicOnly);
+    if (!filtered.allowed.length) return entities;
+    // Category and count, never the value: same contract as every other line
+    // that reports a detection that was let through.
+    /** @type {Record<string, number>} */
+    const byCat = {};
+    for (const e of filtered.allowed) byCat[e.category] = (byCat[e.category] || 0) + 1;
+    log.info(`[${tag}] public names in tool arguments, ${filtered.allowed.length} span(s) not held against the block list:`, JSON.stringify(byCat));
+    return filtered.entities;
+}
+
+module.exports = { buildAllowMatcher, filterAllowedEntities, normaliseAllowValue, withoutPublicNames };

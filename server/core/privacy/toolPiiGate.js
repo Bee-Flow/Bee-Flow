@@ -132,7 +132,7 @@ async function checkToolArgs({ toolName, args, shield }) {
     if (failed) {
         return shield.privacyAction === 'block' ? { ...allow, verdict: 'unavailable' } : allow;
     }
-    const entities = Array.isArray(scan?.entities) ? scan.entities : [];
+    const entities = require('../dlp/allowTerms').withoutPublicNames(scan?.entities, shield, 'ToolPiiGate'); // a well-known public company is not what the lists are for
     if (entities.length === 0) return allow;
 
     const verdict = isBlockedForTool(toolName, entities.flatMap(categoriesOf), shield.toolPiiPolicy, args || {});
