@@ -3,6 +3,7 @@
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
+    'studio_derive.add_by_hand': 'Add one by hand',
     'studio_derive.add_case': 'Add a value',
     'studio_derive.add_fallback': 'Add another way to find it',
     'studio_derive.add_field': 'Add field',
@@ -51,6 +52,9 @@ module.exports = {
     'studio_derive.details_reads_moved': '{field} reads {read}, which moves to the details table. Keep the fields on this table, or let the rule read another field.',
     'studio_derive.details_set': 'Into the table {table}',
     'studio_derive.dropped': '{n} proposed rules could not be used',
+    'studio_derive.dropped_line': '{field}: {how}',
+    'studio_derive.dropped_no_field': 'A rule without a field to fill',
+    'studio_derive.dropped_other_kind': 'a kind of rule the wizard does not make',
     'studio_derive.expr': 'Expression (the row’s fields by name)',
     'studio_derive.fallback': 'If that finds nothing',
     'studio_derive.field_name': 'Name',

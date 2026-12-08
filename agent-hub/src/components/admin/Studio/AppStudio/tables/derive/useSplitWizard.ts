@@ -67,17 +67,19 @@ export interface PreviewState {
     result: DeriveTryResult | null;
     loading: boolean;
     failed: boolean;
-    /** The preview needs the table to exist on the server. */
+    /** The preview needs the app to exist on the server (a table not saved yet is tried on the sample rows alone). */
     unavailable: boolean;
 }
 
 /** The live preview on the sample values, and the numbers per field measured again with the current rules. */
-export function usePreviewAndStats(appId: string | null, tableId: string, table: ModelTable | undefined, rules: DeriveRule[], sample: { values: SampleValue[]; from: string; isSaved: boolean; base: Record<string, FieldStats> }) {
-    const live = sample.isSaved ? appId : null;
-    const preview = useTried(live, tableId, table, rules, rowsOfValues(sample.values, sample.from));
-    const measure = useTried(live, tableId, table, rules, measureValues(sample.base).map((v) => ({ [sample.from]: v })));
-    const stats = useMemo(() => measuredStats(sample.base, sample.from, measure.result), [sample.base, sample.from, measure.result]);
-    return { preview: { ...preview, unavailable: !sample.isSaved } as PreviewState, stats };
+export function usePreviewAndStats(appId: string | null, tableId: string, table: ModelTable | undefined, rules: DeriveRule[], sample: { values: SampleValue[]; from: string; base: Record<string, FieldStats> }) {
+    const preview = useTried(appId, tableId, table, rules, rowsOfValues(sample.values, sample.from));
+    const measure = useTried(appId, tableId, table, rules, measureValues(sample.base).map((v) => ({ [sample.from]: v })));
+    const stats = useMemo(() => {
+        const types = Object.fromEntries((table?.fields || []).map((field) => [String(field.key ?? ''), String(field.type ?? '')]));
+        return measuredStats(sample.base, sample.from, measure.result, { rules, types });
+    }, [sample.base, sample.from, measure.result, rules, table]);
+    return { preview: { ...preview, unavailable: !appId } as PreviewState, stats };
 }
 
 export interface Proposals {
@@ -89,22 +91,29 @@ export interface Proposals {
     /** The field an improvement is asked for. */
     improving: string | null;
     error: string | null;
-    /** Rules of the answers the server left out, with why. */
+    /** Rules of the last answer the server left out, with why. */
     dropped: NonNullable<DeriveProposal['dropped']>;
+    /** The fields the last answer named (so a rule left out can be said by its field's name). */
+    droppedFields: DeriveProposal['fields'];
     /** What the proposals measured per field. */
     base: Record<string, FieldStats>;
 }
 
-/** The model's proposals, taken into the draft as they come back. Null when the table is not on the server yet. */
-export function useProposals(appId: string | null, tableId: string, input: { from: string; rows: SampleRow[] | null; tables: ModelTable[]; enabled: boolean; setDesign: (fn: (d: Design) => Design) => void }): Proposals | null {
+/**
+ * The model's proposals, taken into the draft as they come back. A table not saved yet (an import
+ * into a new table) is proposed for from its sample rows alone; null without them, and in an app
+ * that is not saved yet.
+ */
+export function useProposals(appId: string | null, tableId: string, input: { from: string; rows: SampleRow[] | null; tables: ModelTable[]; saved: boolean; setDesign: (fn: (d: Design) => Design) => void }): Proposals | null {
     const { t } = useTranslation();
     const mutation = useDeriveProposal(appId, tableId);
     const [base, setBase] = useState<Record<string, FieldStats>>({});
     const [improving, setImproving] = useState<string | null>(null);
-    const [dropped, setDropped] = useState<Proposals['dropped']>([]);
+    const [last, setLast] = useState<Pick<Proposals, 'dropped' | 'droppedFields'>>({ dropped: [], droppedFields: [] });
+    const keepDropped = (p: DeriveProposal) => setLast({ dropped: p.dropped || [], droppedFields: p.fields || [] });
     const { from, rows, tables, setDesign } = input;
     const bodyOf = (extra: { goal?: string; targets?: string[]; unmatched?: string[] }) => ({ from, ...extra, ...(rows?.length ? { rows } : {}) });
-    if (!input.enabled || !from) return null;
+    if (!appId || !from || !(input.saved || rows?.length)) return null;
     return {
         propose: (goal) => {
             setImproving(null);
@@ -112,7 +121,7 @@ export function useProposals(appId: string | null, tableId: string, input: { fro
                 onSuccess: (p) => {
                     setDesign((d) => takeProposal(d.tables, tableId, d.rules, p));
                     setBase((prev) => mergeStats(prev, statsOf(p)));
-                    setDropped(p.dropped || []);
+                    keepDropped(p);
                 },
             });
         },
@@ -121,7 +130,7 @@ export function useProposals(appId: string | null, tableId: string, input: { fro
             mutation.mutate(bodyOf({ goal: goal.trim() || undefined, targets: [key], unmatched: base[key]?.notFound.values || [] }), {
                 onSuccess: (p) => {
                     setDesign((d) => ({ ...d, rules: takeRefinement(tables, tableId, d.rules, key, p).rules }));
-                    setDropped(p.dropped || []);
+                    keepDropped(p);
                 },
                 onSettled: () => setImproving(null),
             });
@@ -129,7 +138,7 @@ export function useProposals(appId: string | null, tableId: string, input: { fro
         busy: mutation.isPending,
         improving,
         error: mutation.isError ? (mutation.error?.message || t('studio_derive.propose_failed', 'No proposal came back.')) : null,
-        dropped,
+        ...last,
         base,
     };
 }

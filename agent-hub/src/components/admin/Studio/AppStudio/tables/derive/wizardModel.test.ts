@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 import {
-    countValues, fieldColumns, highlightParts, kindChoice, ruleLine, rowsOfValues, splittableFields, takeProposal, takeRefinement, withChoiceOptions,
+    countValues, droppedLine, fieldColumns, highlightParts, kindChoice, ruleLine, rowsOfValues, splittableFields, takeProposal, takeRefinement, withChoiceOptions,
 } from './wizardModel';
 import { buildDetailsTable, offersDetails, DETAILS_OFFER_FIELDS } from './detailsTable';
 import { deriveOf } from './deriveModel';
@@ -95,6 +95,16 @@ describe('plain words', () => {
         expect(ruleLine(SPEEDS, table, t)).toBe('Speeds: found in Description');
         expect(ruleLine({ id: 'dr_x', kind: 'expr', target: 'speeds', expr: '1' }, table, t)).toBe('Speeds: worked out from the row');
         expect(kindChoice('keywords', t)).toBe('Choose a label when these words appear');
+    });
+
+    it('says a rule the proposal left out in the UI\'s own words: the field by its name and the kind, never the server\'s sentence', () => {
+        const table = { ...PARTS, fields: [...(PARTS.fields || []), { id: 'fld_s', key: 'speeds', name: 'Speeds', type: 'number' }] };
+        const fields = [{ key: 'size', name: 'Frame size', type: 'text' }];
+        expect(droppedLine({ target: 'speeds', kind: 'code', reason: 'A proposal holds only regex, keywords, split and map rules.' }, table, fields, t))
+            .toBe('Speeds: Work it out with a script');
+        expect(droppedLine({ target: 'size', kind: 'regex', reason: 'It has nothing to match or no value to give.' }, table, fields, t)).toBe('Frame size: Find a number or code in the text');
+        expect(droppedLine({ target: 'weight', kind: 'lookup', reason: 'x' }, table, fields, t)).toBe('weight: a kind of rule the wizard does not make');
+        expect(droppedLine({ target: null, kind: null, reason: 'It is not a rule.' }, table, fields, t)).toBe('A rule without a field to fill');
     });
 });
 

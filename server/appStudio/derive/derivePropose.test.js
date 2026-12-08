@@ -123,6 +123,13 @@ test('a map answer becomes a values table, and an answer that is no proposal is 
 const SPEEDS = { id: 'dr_speeds01', kind: 'regex', target: 'speeds', from: 'description', patterns: ['\\b(\\w+)\\s?SPD\\b'] };
 const LINK = { id: 'dr_suppl001', kind: 'link', target: 'supplier_ref', from: 'supplier', table: SUPPLIERS.id, matchField: 'name' };
 
+test('try: a table not saved yet (no fields) works with sample rows and the draft fields of the designer', async () => {
+    const fresh = { ...ctx, table: { id: 'tbl_newone01', key: '', fields: [] } };
+    const out = await tryRules(fresh, { rules: [SPEEDS], rows: [{ description: 'BIKE 11SPD' }, { description: 'BELL' }], fields: [{ key: 'description', type: 'text' }, { key: 'speeds', type: 'number' }] });
+    assert.deepEqual(out.rows.map((r) => r.output), [{ speeds: 11 }, { speeds: null }]);
+    assert.deepEqual(out.fill, { speeds: 0.5 });
+});
+
 test('try: given rows come back with what the rules made of them, why a rule failed, and the fill', async () => {
     const out = await tryRules(ctx, { rules: [SPEEDS], rows: [{ description: 'BIKE 11SPD' }, { description: 'BIKE XLSPD' }, { description: 'BELL' }, {}] });
     assert.deepEqual(out.rows.map((r) => r.output), [{ speeds: 11 }, { speeds: null }, { speeds: null }, { speeds: null }]);

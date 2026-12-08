@@ -47,6 +47,7 @@ export function runRules(rules: Rule[], row: Row): Row {
 export interface FakeServer {
     /** Stored values of the column and their counts (the data query's answer). */
     counts?: Array<[string, number]>;
+    /** The proposals' answers in turn; a Response is answered as it is (a refusal). */
     proposals?: unknown[];
     dryRun?: Row;
     column?: string;
@@ -59,7 +60,10 @@ export function stubSplitServer(fake: FakeServer): RecordedCall[] {
     return stubRecordingFetch((call) => {
         const body = (call.body || {}) as { rules?: Rule[]; rows?: Row[]; aggregate?: unknown; dryRun?: boolean };
         if (call.url.endsWith('/data/query')) return jsonResponse({ rows: (fake.counts || []).map(([v, n]) => ({ [column]: v, n })) });
-        if (call.url.endsWith('/derive/propose')) return jsonResponse(proposals.shift() ?? { rules: [], fields: [], fill: {} });
+        if (call.url.endsWith('/derive/propose')) {
+            const next = proposals.shift();
+            return next instanceof Response ? next : jsonResponse(next ?? { rules: [], fields: [], fill: {} });
+        }
         if (call.url.endsWith('/derive/run')) return jsonResponse(fake.dryRun ?? { dryRun: true, rows: 0, total: 0, wouldChange: 0, sample: [], errors: 0 });
         if (call.url.endsWith('/derive/try')) {
             const rows = body.rows || [];

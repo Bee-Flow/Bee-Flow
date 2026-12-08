@@ -6,6 +6,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
+import { jsonResponse } from '@/test/recordingFetch';
 import { stubSplitServer } from '@/test/splitWizardServer';
 import SplitColumnWizard from './SplitColumnWizard';
 import type { ModelTable } from '../tablesManagerModel';
@@ -125,6 +126,54 @@ describe('SplitColumnWizard, step 2', () => {
         const fields = onApply.mock.calls[0][0][0].fields;
         expect(fields.find((f: { key: string }) => f.key === 'speeds')).toMatchObject({ name: 'Gears', type: 'number' });
         expect(fields.find((f: { key: string }) => f.key === 'maker')).toMatchObject({ type: 'select', options: ['TORVEL', 'VANTRO'] });
+    }, 10_000);
+
+    it('a field whose rule is edited no longer shows the proposal\'s numbers but what the rule finds in the samples now', async () => {
+        const user = userEvent.setup();
+        stubSplitServer({ counts: COUNTS, proposals: [PROPOSAL] });
+        open();
+        await screen.findByTestId('sample-values');
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+        await user.click(await screen.findByRole('button', { name: 'Edit the field Speeds' }));
+        const editor = screen.getByTestId('field-editor');
+        expect(await within(editor).findByText('found in 50% of 400 values', {}, { timeout: 3000 })).toBeTruthy();
+        const patterns = within(editor).getByLabelText(/Patterns, one per line/);
+        await user.clear(patterns);
+        await user.type(patterns, 'NOWHERE');
+        expect(await within(editor).findByText('found in 0% of the 4 samples', {}, { timeout: 3000 })).toBeTruthy();
+        expect(within(editor).queryByText('found in 50% of 400 values')).toBeNull();
+        await user.click(within(editor).getByRole('button', { name: 'All fields' }));
+        expect(screen.queryByText(/Speeds: not found/)).toBeNull();
+    }, 10_000);
+
+    it('names the rules the proposal left out by field and kind, not with the server\'s English sentence', async () => {
+        const user = userEvent.setup();
+        const reason = 'A proposal holds only regex, keywords, split and map rules.';
+        stubSplitServer({ counts: COUNTS, proposals: [{ ...PROPOSAL, dropped: [{ target: 'speeds', kind: 'code', reason }] }] });
+        open();
+        await screen.findByTestId('sample-values');
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+        await user.click(await screen.findByText('1 proposed rules could not be used'));
+        expect(screen.getByText('Speeds: Work it out with a script')).toBeTruthy();
+        expect(screen.queryByText(reason)).toBeNull();
+    });
+
+    it('adds a field by hand when the model gives no proposal', async () => {
+        const user = userEvent.setup();
+        const calls = stubSplitServer({ counts: COUNTS, proposals: [jsonResponse({ error: 'No AI model is configured for this workspace.' }, 503)] });
+        open();
+        await screen.findByTestId('sample-values');
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+        expect(await screen.findByRole('alert')).toBeTruthy();
+        expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+        await user.click(screen.getByRole('button', { name: 'Add one by hand' }));
+        await user.type(screen.getByLabelText('Name of the new field'), 'Speeds');
+        await user.click(screen.getByRole('button', { name: 'Add field' }));
+        const editor = screen.getByTestId('field-editor');
+        await user.type(within(editor).getByLabelText(/Patterns, one per line/), '(\\d+)SPD');
+        await user.click(within(editor).getByRole('button', { name: 'All fields' }));
+        expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
+        expect(calls.filter((c) => c.url.endsWith('/derive/propose'))).toHaveLength(1);
     }, 10_000);
 
     it('"Add a field" asks what it should find and proposes for it', async () => {

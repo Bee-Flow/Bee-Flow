@@ -77,8 +77,8 @@ function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) 
     const before = tables.find((tb) => tb.id === tableId);
     const table = design.tables.find((tb) => tb.id === tableId);
     const samples = useSampleValues(appId, request, isSaved, from, typed);
-    const proposals = useProposals(appId, tableId, { from, rows: samples.proposeRows, tables, enabled: isSaved, setDesign });
-    const { preview, stats } = usePreviewAndStats(appId, tableId, table, design.rules, { values: samples.values, from, isSaved, base: proposals?.base || NO_STATS });
+    const proposals = useProposals(appId, tableId, { from, rows: samples.proposeRows, tables, saved: isSaved, setDesign });
+    const { preview, stats } = usePreviewAndStats(appId, tableId, table, design.rules, { values: samples.values, from, base: proposals?.base || NO_STATS });
     const result = useMemo(() => applyWizard(design.tables, tableId, design.rules, links, {
         t, destination: destination === 'details' ? { kind: 'details', name: detailsName, before } : { kind: 'fields' },
     }), [design, tableId, links, t, destination, detailsName, before]);

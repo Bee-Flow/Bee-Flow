@@ -1,5 +1,6 @@
 {
   "translations": {
+    "studio_derive.add_by_hand": "Zelf een veld maken",
     "studio_derive.add_case": "Waarde toevoegen",
     "studio_derive.add_fallback": "Nog een manier toevoegen om het te vinden",
     "studio_derive.add_field": "Veld toevoegen",
@@ -47,6 +48,8 @@
     "studio_derive.details_reads_moved": "{field} leest {read}, en dat veld gaat naar de detailtabel. Houd de velden in deze tabel, of laat de regel een ander veld lezen.",
     "studio_derive.details_set": "In de tabel {table}",
     "studio_derive.dropped": "{n} voorgestelde regels konden niet worden gebruikt",
+    "studio_derive.dropped_no_field": "Een regel zonder veld om te vullen",
+    "studio_derive.dropped_other_kind": "een soort regel die de wizard niet maakt",
     "studio_derive.expr": "Expressie (de velden van de rij op naam)",
     "studio_derive.fallback": "Als dat niets vindt",
     "studio_derive.field_name": "Naam",
@@ -164,6 +167,7 @@
   },
   "sameAsEnglish": [
     "studio_derive.details_default",
+    "studio_derive.dropped_line",
     "studio_derive.new_field_type"
   ]
 }

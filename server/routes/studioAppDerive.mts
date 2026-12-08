@@ -22,6 +22,9 @@
  *        200 { rules, fields: [{ key, name, type, options? }], fill: { <target>: 0..1 },
  *              notFound: { <target>: { count, values } }, dropped: [{ target, kind, reason }], sampled }
  *        `rows` are sample rows for a table that is new or empty (the values of `from` in them).
+ *   A try or a proposal WITH sample `rows` also works on a table the designer has not saved yet
+ *   (the path's tableId is not in the saved model): it is taken as a table without fields, and
+ *   nothing stored is read. Without rows, and for `run`, such a table is the 404 it always was.
  *
  * `run` runs the table's SAVED rules over the rows it already holds, as a job in the background
  * (appStudio/derive/deriveBackfill.mts); the GET reads its progress. `try` runs rules that are
@@ -160,20 +163,30 @@ function defaultGates(limiter: LimiterName): Handler[] {
 
 const userIdOf = (req: Request): string => String((req.session as unknown as { user?: { id?: string } })?.user?.id || '');
 
-/** The owner's app, its model and the table the path names; answers the 404 itself and returns null. */
-async function loadOwnedTable(req: Req, res: Response, deps: DeriveRouteDeps): Promise<Ctx | null> {
+/**
+ * A table the designer made and has not saved yet (an import into a new table): only a try or a
+ * proposal that brings its own sample `rows` may work on it, as a table without fields (the draft
+ * `fields` of a try, or a proposal's unsaved source, join it there). Nothing stored is read for it.
+ */
+function draftTableOf(req: Req): DeriveTable | null {
+    const rows = (req.body as { rows?: unknown } | undefined)?.rows;
+    return Array.isArray(rows) && rows.length > 0 ? { id: req.params.tableId, key: '', fields: [] } : null;
+}
+
+/** The owner's app, its model and the table the path names (or, with `draft`, an unsaved one); answers the 404 itself and returns null. */
+async function loadOwnedTable(req: Req, res: Response, deps: DeriveRouteDeps, draft: boolean): Promise<Ctx | null> {
     const app = await deps.getApp(req.params.id);
     if (!app || !app.userId || app.userId !== userIdOf(req)) { res.status(404).json({ error: 'App not found' }); return null; }
     const model = await deps.getModel(app);
-    const table = (model?.tables || []).find((t) => t && t.id === req.params.tableId) || null;
+    const table = (model?.tables || []).find((t) => t && t.id === req.params.tableId) || (model && draft ? draftTableOf(req) : null);
     if (!model || !table) { res.status(404).json({ error: 'Table not found' }); return null; }
     return { app: { id: app.id, userId: app.userId, organizationId: app.organizationId || null }, model, table };
 }
 
 /** A route on the owner's table: the loader, then the work. A thrown HttpError is answered by the terminal handler. */
-function owned(deps: DeriveRouteDeps, work: (ctx: Ctx, req: Req, res: Response) => Promise<void>) {
+function owned(deps: DeriveRouteDeps, work: (ctx: Ctx, req: Req, res: Response) => Promise<void>, opts: { draft?: boolean } = {}) {
     return async (req: Req, res: Response): Promise<void> => {
-        const ctx = await loadOwnedTable(req, res, deps);
+        const ctx = await loadOwnedTable(req, res, deps, opts.draft === true);
         if (ctx) await work(ctx, req, res);
     };
 }
@@ -218,11 +231,11 @@ export function deriveRouter({ deps = defaultDeps(), gates }: { deps?: DeriveRou
     router.post(path('try'), ...gated('deriveTryLimiter'), express.json({ limit: '1mb' }), validate({ params: TableParams, body: TryBody }),
         owned(deps, async (ctx, req, res) => {
             res.json(await deps.tryRules(ctx, req.body as TryInput));
-        }));
+        }, { draft: true }));
     router.post(path('propose'), ...gated('deriveProposeLimiter'), express.json({ limit: '128kb' }), validate({ params: TableParams, body: ProposeBody }),
         owned(deps, async (ctx, req, res) => {
             res.json(await deps.propose(ctx, req.body as ProposeInput, { userId: userIdOf(req) }));
-        }));
+        }, { draft: true }));
     return router;
 }
 

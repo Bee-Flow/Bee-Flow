@@ -9,6 +9,7 @@ import ProposalGrid from './ProposalGrid';
 import { INPUT, LABEL } from './RuleInputs';
 import type { FieldStats } from './fieldStats';
 import type { PreviewState, Proposals } from './useSplitWizard';
+import { droppedLine } from './wizardModel';
 import type { FieldColumn, SampleValue } from './wizardModel';
 import type { ModelTable } from '../tablesManagerModel';
 
@@ -64,34 +65,47 @@ function NotFoundStrip({ column, stats, proposals, goal }: { column: FieldColumn
     );
 }
 
+/**
+ * "Add a field": with the model, it asks what the field should find; a field can always be made by
+ * hand too (a name, then its editor), so a proposal that fails or is refused never leaves the step
+ * without a way on.
+ */
 function AddField({ proposals, onAddByHand, onOpen }: { proposals: Proposals | null; onAddByHand: (name: string) => string | null; onOpen: (key: string) => void }) {
     const { t } = useTranslation();
-    const [asking, setAsking] = useState(false);
+    const [mode, setMode] = useState<'closed' | 'ask' | 'hand'>('closed');
     const [text, setText] = useState('');
-    if (!asking) {
-        return <button type="button" className={SMALL_BTN} onClick={() => setAsking(true)}><Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t('studio_derive.add_rule', 'Add a field')}</button>;
+    if (mode === 'closed') {
+        return (
+            <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className={SMALL_BTN} onClick={() => setMode(proposals ? 'ask' : 'hand')}><Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t('studio_derive.add_rule', 'Add a field')}</button>
+                {proposals ? (
+                    <button type="button" className="px-1 py-1.5 text-xs text-[var(--text-tertiary)] underline" onClick={() => setMode('hand')}>{t('studio_derive.add_by_hand', 'Add one by hand')}</button>
+                ) : null}
+            </div>
+        );
     }
+    const asking = mode === 'ask' && !!proposals;
     const done = () => {
-        if (proposals) proposals.propose(text);
+        if (asking) proposals.propose(text);
         else { const key = onAddByHand(text); if (key) onOpen(key); }
         setText('');
-        setAsking(false);
+        setMode('closed');
     };
     return (
         <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className={LABEL}>{proposals ? t('studio_derive.what_find', 'What should it find?') : t('studio_derive.field_name_new', 'Name of the new field')}</span>
-                <input className={INPUT} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('studio_derive.what_find_example', 'for example: the frame size')} />
+                <span className={LABEL}>{asking ? t('studio_derive.what_find', 'What should it find?') : t('studio_derive.field_name_new', 'Name of the new field')}</span>
+                <input className={INPUT} value={text} onChange={(e) => setText(e.target.value)} placeholder={asking ? t('studio_derive.what_find_example', 'for example: the frame size') : undefined} />
             </label>
-            <button type="button" className={SMALL_BTN} disabled={!text.trim() || !!proposals?.busy} onClick={done}>
-                {proposals ? t('studio_derive.find_it', 'Find it') : t('studio_derive.add_field', 'Add field')}
+            <button type="button" className={SMALL_BTN} disabled={!text.trim() || (asking && proposals.busy)} onClick={done}>
+                {asking ? t('studio_derive.find_it', 'Find it') : t('studio_derive.add_field', 'Add field')}
             </button>
-            <button type="button" className="px-1 py-1.5 text-xs text-[var(--text-tertiary)]" onClick={() => setAsking(false)}>{t('common.cancel', 'Cancel')}</button>
+            <button type="button" className="px-1 py-1.5 text-xs text-[var(--text-tertiary)]" onClick={() => setMode('closed')}>{t('common.cancel', 'Cancel')}</button>
         </div>
     );
 }
 
-function ProposalStatus({ proposals }: { proposals: Proposals | null }) {
+function ProposalStatus({ proposals, table }: { proposals: Proposals | null; table: ModelTable }) {
     const { t } = useTranslation();
     if (!proposals) return null;
     return (
@@ -103,7 +117,7 @@ function ProposalStatus({ proposals }: { proposals: Proposals | null }) {
             {proposals.dropped.length ? (
                 <details className="text-[11px] text-[var(--text-tertiary)]">
                     <summary>{t('studio_derive.dropped', '{n} proposed rules could not be used', { n: proposals.dropped.length })}</summary>
-                    <ul className="list-disc pl-4">{proposals.dropped.map((d, i) => <li key={i}>{d.reason}</li>)}</ul>
+                    <ul className="list-disc pl-4">{proposals.dropped.map((d, i) => <li key={i}>{droppedLine(d, table, proposals.droppedFields, t)}</li>)}</ul>
                 </details>
             ) : null}
         </>
@@ -128,7 +142,7 @@ export default function FieldsStep(props: FieldsStepProps) {
     const fromName = (table.fields || []).find((f) => f.key === from)?.name || from;
     return (
         <div className="flex flex-col gap-3">
-            <ProposalStatus proposals={proposals} />
+            <ProposalStatus proposals={proposals} table={table} />
             {preview.unavailable ? <p className="text-[11px] text-[var(--text-tertiary)]">{t('studio_derive.preview_after_save', 'The preview shows once this table is saved.')}</p> : null}
             {columns.length ? (
                 <ProposalGrid from={from} fromName={fromName} values={values} columns={columns} result={preview.result} stats={stats} onOpen={setEditing} />

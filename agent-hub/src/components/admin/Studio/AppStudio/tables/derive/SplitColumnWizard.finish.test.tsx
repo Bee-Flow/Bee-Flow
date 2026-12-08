@@ -93,11 +93,28 @@ describe('SplitColumnWizard, steps 3 and 4', () => {
 });
 
 describe('SplitColumnWizard on a table that is not saved yet', () => {
-    it('takes typed examples, asks the model nothing, and adds a field by hand into its editor', async () => {
+    it('proposes from the file sample and tries the rules on it, and counts no stored rows', async () => {
+        const calls = stubSplitServer({ proposals: [ONE] });
+        const user = userEvent.setup();
+        const rows = [{ description: 'TORVEL RD5 11SPD' }, { description: 'MERLOK BELL' }];
+        render(withQueryClient(
+            <SplitColumnWizard appId="app1" tables={[PARTS]} request={{ tableId: 'tbl_parts', from: 'description', rows }} isSaved={false} onApply={vi.fn()} onClose={vi.fn()} />,
+        ));
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+        await screen.findByTestId('proposal-grid');
+        expect(calls.find((c) => c.url.endsWith('/derive/propose'))?.body).toEqual({ from: 'description', rows });
+        expect(await screen.findByText('11', { selector: 'td' }, { timeout: 3000 })).toBeTruthy();
+        expect(screen.queryByText('The preview shows once this table is saved.')).toBeNull();
+        for (let step = 3; step <= 4; step += 1) await user.click(screen.getByRole('button', { name: 'Next' }));
+        expect(screen.getByTestId('split-review')).toBeTruthy();
+        expect(calls.some((c) => c.url.endsWith('/derive/run') || c.url.endsWith('/data/query'))).toBe(false);
+    }, 10_000);
+
+    it('in an app that is not saved yet: takes typed examples, asks the model nothing, and adds a field by hand into its editor', async () => {
         const calls = stubSplitServer({});
         const user = userEvent.setup();
         render(withQueryClient(
-            <SplitColumnWizard appId="app1" tables={[PARTS]} request={{ tableId: 'tbl_parts', from: 'description' }} isSaved={false} onApply={vi.fn()} onClose={vi.fn()} />,
+            <SplitColumnWizard appId={null} tables={[PARTS]} request={{ tableId: 'tbl_parts', from: 'description' }} isSaved={false} onApply={vi.fn()} onClose={vi.fn()} />,
         ));
         await user.type(screen.getByLabelText(/Type a few examples/), 'TORVEL 11SPD{enter}MERLOK BELL');
         await user.click(screen.getByRole('button', { name: 'Next' }));

@@ -205,6 +205,20 @@ export function kindChoice(kind: DeriveKind, t: TranslateFn): string {
 export const PLAIN_KINDS: DeriveKind[] = ['regex', 'keywords', 'split', 'map'];
 export const ADVANCED_KINDS: DeriveKind[] = ['expr', 'code'];
 
+const SAID_KINDS: string[] = [...PLAIN_KINDS, ...ADVANCED_KINDS, 'link'];
+
+/**
+ * A rule the proposal left out, in the UI's own words: "Speeds: Find a number or code in the
+ * text". The server's reason is an English sentence, so it is not shown; the field (by its name,
+ * from the table or the proposal's new fields) and the kind say which rule it was.
+ */
+export function droppedLine(d: NonNullable<DeriveProposal['dropped']>[number], table: ModelTable | null | undefined, proposed: DeriveProposal['fields'] | undefined, t: TranslateFn): string {
+    if (!d.target) return t('studio_derive.dropped_no_field', 'A rule without a field to fill');
+    const field = (table?.fields || []).find((x) => x.key === d.target)?.name || (proposed || []).find((x) => x.key === d.target)?.name || d.target;
+    const how = d.kind && SAID_KINDS.includes(d.kind) ? kindChoice(d.kind as DeriveKind, t) : t('studio_derive.dropped_other_kind', 'a kind of rule the wizard does not make');
+    return t('studio_derive.dropped_line', '{field}: {how}', { field, how });
+}
+
 /** "Size: a number or code found in Description", by the fields' names. */
 export function ruleLine(rule: DeriveRule, table: ModelTable | null | undefined, t: TranslateFn): string {
     const nameOf = (key: string) => (table?.fields || []).find((f) => f.key === key)?.name || key;
