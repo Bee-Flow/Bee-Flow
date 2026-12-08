@@ -96,6 +96,23 @@ describe('the web sources under an answer', () => {
         expect(tiles()[1]).toHaveTextContent('Cited');
     });
 
+    it('shows only the tiles that fit whole beside "All sources"; the rest stay one click away', () => {
+        const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.dataset.testid === 'web-sources-strip' ? 600 : 0;
+        });
+        const allWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.dataset.testid === 'web-sources-all' ? 150 : 0;
+        });
+        try {
+            render(<WebSourcesStrip msg={answer([search(8)])} />);
+            expect(tiles().map((a) => a.getAttribute('href'))).toEqual(['https://site0.nl/page-0', 'https://site1.nl/page-1']);
+            expect(allButton()).toHaveTextContent('8 sources');
+        } finally {
+            width.mockRestore();
+            allWidth.mockRestore();
+        }
+    });
+
     it('a finished answer that cites two of six sources shows two tiles', () => {
         render(<WebSourcesStrip msg={answer([search(6)], { content: 'From https://site1.nl/page-1 and https://site4.nl/page-4.' })} />);
         expect(tiles()).toHaveLength(2);

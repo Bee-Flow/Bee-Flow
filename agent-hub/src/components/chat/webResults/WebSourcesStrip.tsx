@@ -14,7 +14,7 @@
  * drawer on the right. A site shows the stored copy of its icon, or a mark drawn from its name, and only the
  * member's own stored files load: nothing is fetched from a third party.
  */
-import { useId, useMemo, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import { Images, PanelRight } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -33,6 +33,32 @@ import { citedFirst, citedUrls, rowSources, siteName } from './webSourceFacts';
 const TILES = 5;
 /** Photos in the row of an answer that has photos only. */
 const THUMBS = 6;
+/** A source tile's width and the gap after it, in pixels (w-44 and gap-2 below). */
+const TILE_STEP = 176 + 8;
+
+/**
+ * How many source tiles fit whole beside the "All sources" tile: a tile cut off at the edge reads as broken, and every
+ * source is one click away on the right. Measured on the row's own width, which its parent sets; null until measured
+ * (and where nothing is laid out), which shows them all.
+ */
+function useTilesThatFit() {
+    const [row, setRow] = useState<HTMLElement | null>(null);
+    const [fit, setFit] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        if (!row) return undefined;
+        const measure = () => {
+            const all = row.querySelector<HTMLElement>('[data-testid="web-sources-all"]');
+            const room = row.clientWidth - (all ? all.offsetWidth + 8 : 0) + 8;
+            setFit(row.clientWidth ? Math.max(1, Math.floor(room / TILE_STEP)) : null);
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') return undefined;
+        const watch = new ResizeObserver(measure);
+        watch.observe(row);
+        return () => watch.disconnect();
+    }, [row]);
+    return { setRow, fit };
+}
 
 const TILE = cx(
     'flex h-12 shrink-0 items-center gap-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] px-2 text-left text-[var(--ui-text)] no-underline',
@@ -132,6 +158,7 @@ function useAllSources(found: AnswerWebSources, title: string) {
 export default function WebSourcesStrip({ msg, allowed = true }: { msg: unknown; allowed?: boolean }) {
     const { t } = useTranslation();
     const newTabHint = useId();
+    const { setRow, fit } = useTilesThatFit();
     const found = useMemo(() => webSourcesOfMessage(msg), [msg]);
     const photos = useMemo(() => photosOf(found.cards), [found.cards]);
     const { sources, cited, row } = useMemo(() => {
@@ -144,10 +171,10 @@ export default function WebSourcesStrip({ msg, allowed = true }: { msg: unknown;
     const all = useAllSources(found, title);
     if (!allowed || (!sources.length && !photos.length)) return null;
     return (
-        <section aria-label={title} data-testid="web-sources-strip" className="mt-3 flex min-w-0 items-center gap-2">
+        <section ref={setRow} aria-label={title} data-testid="web-sources-strip" className="mt-3 flex min-w-0 items-center gap-2">
             <span id={newTabHint} hidden>{t('chat_web_results.opens_new_tab', '(opens in a new tab)')}</span>
             {sources.length > 0
-                ? <ul className={cx(ROW, 'm-0 p-0')}>{row.map((s) => <SourceTile key={s.url} source={s} cited={cited.includes(s.url)} newTabHint={newTabHint} />)}</ul>
+                ? <ul className={cx(ROW, 'm-0 p-0')}>{row.slice(0, fit ?? row.length).map((s) => <SourceTile key={s.url} source={s} cited={cited.includes(s.url)} newTabHint={newTabHint} />)}</ul>
                 : <PhotoRow photos={photos} from={all.target} />}
             {hasMore(sources.length, photos.length) && <AllTile sources={sources.length} photos={photos.length} onOpen={all.open} t={t} />}
             <Drawer open={all.drawer} onClose={all.close} title={title} size="wide" backLabel={t('chat_file_panel.back_to_chat', 'Back to the chat')}>
