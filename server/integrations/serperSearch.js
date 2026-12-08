@@ -52,18 +52,23 @@ const PAGE_SIZE = 10;
 /** @param {unknown} v */
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
+/** Whether a site already has its share of the results (0 = no limit). @param {Map<string, number>} perHost @param {string} host @param {number} perSite */
+const siteFull = (perHost, host, perSite) => perSite > 0 && (perHost.get(host) || 0) >= perSite;
+
 /**
  * Organic hits, then top stories, without the same page twice, with at most
  * WEB_SEARCH_MAX_PER_HOST from one site (0 = no limit), the demoted hosts
  * below the others, then cut to `num`; `position` is the place in that order.
  * @param {Record<string, any>} data
  * @param {number} num
+ * @param {{ oneSite?: boolean }} [opts]
  * @returns {SerpHit[]}
  */
-function hitsOf(data, num) {
+function hitsOf(data, num, { oneSite = false } = {}) {
     const organic = Array.isArray(data.organic) ? data.organic : [];
     const stories = Array.isArray(data.topStories) ? data.topStories : [];
-    const perSite = maxPerHost();
+    // A search inside one site ("site:example.org …") wants that site's pages: the limit per site does not apply.
+    const perSite = oneSite ? 0 : maxPerHost();
     /** @type {Omit<SerpHit, 'position'>[]} */
     const found = [];
     const seen = new Set();
@@ -73,7 +78,7 @@ function hitsOf(data, num) {
         const url = normalizeResultUrl(r?.link);
         if (!url || seen.has(samePageKey(url))) continue;
         const host = hostOf(url);
-        if (perSite > 0 && (perHost.get(host) || 0) >= perSite) continue;
+        if (siteFull(perHost, host, perSite)) continue;
         seen.add(samePageKey(url));
         perHost.set(host, (perHost.get(host) || 0) + 1);
         found.push({
@@ -172,7 +177,7 @@ async function serperSearch({ query, num, recency = null }, { apiKey, fetchImpl 
     ]);
     const organic = [...(Array.isArray(data.organic) ? data.organic : []), ...(Array.isArray(second?.organic) ? second.organic : [])];
     const questions = (Array.isArray(data.peopleAlsoAsk) ? data.peopleAlsoAsk : []).map((q) => str(q?.question)).filter(Boolean).slice(0, 4);
-    return { hits: hitsOf({ ...data, organic }, num), answer: answerBoxOf(data.answerBox), knowledge: knowledgeOf(data.knowledgeGraph), questions };
+    return { hits: hitsOf({ ...data, organic }, num, { oneSite: query.toLowerCase().includes('site:') }), answer: answerBoxOf(data.answerBox), knowledge: knowledgeOf(data.knowledgeGraph), questions };
 }
 
 /** @param {unknown} v */

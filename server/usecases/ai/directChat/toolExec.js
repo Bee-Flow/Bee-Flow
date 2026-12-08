@@ -80,7 +80,7 @@ async function executeDirectChatToolCall(toolCall, ctx) {
     const unoffered = require('./offeredToolGate.mts').refuseUnofferedTool(toolCall, toolName, ctx);
     if (unoffered) return unoffered;
     // The image tool keeps the placeholders: its prompt leaves Bee Flow (core/privacy/imagePrompt.mts).
-    if (!require('../../../core/privacy/imagePrompt.mts').keepsTokensInArgs(toolName)) toolArgs = restoreDlpTokens(toolArgs, ctx.convId, ctx.turnTokenMap?.());
+    if (!require('../../../core/privacy/imagePrompt.mts').keepsTokensInArgs(toolName)) toolArgs = restoreDlpTokens(toolArgs, ctx.convId);
 
     const notebookRefusal = notebookWriteRefusal(toolCall, toolName, toolArgs, ctx);
     if (notebookRefusal) return notebookRefusal;

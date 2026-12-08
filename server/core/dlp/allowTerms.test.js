@@ -153,6 +153,7 @@ test('a listed name inside an address or a longer personal string stays hidden',
 
 // ── The scan of what a tool is about to be given ────────────────────
 
+/** @param {string} text @param {string} category @param {Record<string, unknown>} [more] */
 const found = (text, category, more = {}) => ({ text, category, label: category, ...more });
 
 test('a tool call that names a public company is not held for it', () => {

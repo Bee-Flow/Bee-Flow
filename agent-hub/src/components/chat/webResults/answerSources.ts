@@ -20,17 +20,20 @@ export const NO_ANSWER_SOURCES = NONE;
 
 /**
  * The source of the answer that this link opens; null when it is none of them. The same page first (the key the
- * sources list is merged on, which keeps the parameters that identify a page), then the page address without its
- * parameters, for a link the answer wrote shorter than the source's address.
+ * sources list is merged on, which keeps the parameters that identify a page), then the page address as an
+ * answer may write it (no protocol, www or closing slash), when neither address carries parameters.
  */
 export function sourceForHref<T extends WebSearchSource>(sources: readonly T[], href: string | undefined): T | null {
     if (!href || !sources.length) return null;
     const page = samePage(href);
     const exact = sources.find((s) => samePage(s.url) === page);
     if (exact) return exact;
+    // Parameters can be what tells two pages apart (`?id=1` and `?id=2`), so the shorter form only matches
+    // between addresses that carry none.
+    if (href.includes('?')) return null;
     const key = pageAddress(href);
     if (!key) return null;
-    return sources.find((s) => pageAddress(s.url) === key) ?? null;
+    return sources.find((s) => !s.url.includes('?') && pageAddress(s.url) === key) ?? null;
 }
 
 /** The name a chip shows: the site's own name, else its domain without www. */

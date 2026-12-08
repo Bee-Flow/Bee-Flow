@@ -18,13 +18,40 @@ interface Segment {
 const LATEX_MARKER = /\\(?:frac|dfrac|times|cdot|sqrt|sum|prod|int|left|right|text|approx|leq|geq|neq|pm|div|Delta|alpha|beta|pi|ln|log|exp|min|max)\b|\^\{|_\{|\{,\}/;
 const LATEX_COMMAND = /\\[a-zA-Z]+/g;
 
-/** Splits fenced code blocks and inline code spans out of the text. An unclosed fence runs to the end. */
+const INDENTED = /^(?: {4}|\t)/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
+
+/**
+ * Tells, line by line, whether a line belongs to an indented code block: indented four spaces or a tab, after a
+ * blank line (or at the start of the text), and the text before it is no list item, whose indented paragraphs
+ * are prose.
+ */
+function indentedBlocks(): (line: string) => boolean {
+    let inside = false;
+    let afterBlank = true;
+    let lastText = '';
+    return (line) => {
+        const blank = line.trim() === '';
+        const opens = afterBlank && !LIST_ITEM.test(lastText) && !INDENTED.test(lastText);
+        const inBlock = !blank && INDENTED.test(line) && (inside || opens);
+        inside = inBlock || (inside && blank);
+        afterBlank = blank;
+        if (!blank && !inBlock) lastText = line;
+        return inBlock;
+    };
+}
+
+/**
+ * Splits fenced code blocks, indented code blocks and inline code spans out of the text. An unclosed fence runs
+ * to the end.
+ */
 function splitCode(text: string): Segment[] {
     const segments: Segment[] = [];
     const lines = text.split('\n');
     let prose: string[] = [];
     let fence: string | null = null;
     let code: string[] = [];
+    const inIndentedBlock = indentedBlocks();
     const flushProse = () => {
         if (prose.length) segments.push(...splitInlineCode(prose.join('')));
         prose = [];
@@ -33,7 +60,10 @@ function splitCode(text: string): Segment[] {
         const eol = index < lines.length - 1 ? '\n' : '';
         const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
         if (fence === null) {
-            if (open) {
+            if (inIndentedBlock(line)) {
+                flushProse();
+                segments.push({ code: true, text: line + eol });
+            } else if (open) {
                 flushProse();
                 fence = open[1];
                 code = [line + eol];

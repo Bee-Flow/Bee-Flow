@@ -40,24 +40,16 @@ const { fallback, bestEffort } = require('../../../utils/bestEffort');
  * @typedef {{ toolResult: ToolAnswer, outboundProbe: object | null, toolError: unknown }} Ran
  */
 
-/** @param {Record<string, string> | Map<string, string> | null | undefined} map */
-function ownMap(map) {
-    if (!map) return {};
-    return map instanceof Map ? Object.fromEntries(map) : map;
-}
-
 // Document tools that only read: the open editor is not told to reload.
 const READ_ONLY_DOCUMENT_TOOLS = new Set(['document_read', 'template_fill_status', 'sheet_find', 'sheet_query', 'sheet_evaluate']);
 
-/** Restore the values that the tool policy will check before dispatch. A stored conversation reads its own
- * map; a turn without one (nothing is kept of it) reads the values of this turn.
+/** Restore the values that the tool policy will check before dispatch.
  * @param {ToolArgs} toolArgs
  * @param {string | null | undefined} convId
- * @param {Record<string, string> | Map<string, string> | null | undefined} [turnTokenMap]
  */
-function restoreDlpTokens(toolArgs, convId, turnTokenMap) {
+function restoreDlpTokens(toolArgs, convId) {
     try {
-        const _argMap = convId ? require('../../../core/dlp/dlpRunner').getConversationTokenMap(convId) : ownMap(turnTokenMap);
+        const _argMap = require('../../../core/dlp/dlpRunner').getConversationTokenMap(convId);
         if (_argMap && Object.keys(_argMap).length) return untokeniseToolArgs(toolArgs, _argMap);
     } catch (err) { fallback('usecases/ai/directChat/toolExec:executeDirectChatToolCall#2', err); /* best-effort */ }
     return toolArgs;

@@ -6,9 +6,10 @@
  *   noResults(queries, searchMode)              the recoverable error of a call that found nothing
  *
  * The depth is the server's: the administrator's stored defaults (Admin → AI configuration → Search & retrieval),
- * else the WEB_SEARCH_DEFAULT_* settings (core/webSearch/searchCall.mts). Of the model's arguments only the
- * period (`recency`) is read here; a mode, a result count, a page count or a detail level it still passes is
- * ignored, so an older tool definition keeps working.
+ * else the WEB_SEARCH_DEFAULT_* settings (core/webSearch/searchCall.mts). The tool definition offers the model only the
+ * period (`recency`). A result count, a page count or a detail level that a call still carries (pinned on an agent,
+ * a tier or a saved step) is read as a minimum: it can deepen the search and never makes it shallower. A mode is
+ * ignored.
  *
  * One call gives one result: the hits are numbered on through the queries and the sources are listed once at
  * the end, where the chat's steps line reads them (core/tools/stepFacts.mts).
@@ -44,18 +45,27 @@ function excerptBudget(detailLevel: string, maxChars: number): number {
 /** The period a call limits its results to, when it names one the search knows. */
 const periodOf = (recency: unknown): string | null => (typeof recency === 'string' && RECENCY_VALUES.includes(recency) ? recency : null);
 
-export function searchSettings(args: { recency?: unknown } | null | undefined, defaults: AgentSearchDefaults): SearchSettings {
-    // The administrator's quick mode (snippets only) stays the administrator's choice; the model cannot ask for it.
+/** The pages read per query: the administrator's stored number (1 to 5), else the default. */
+const storedPagesOr = (stored: number): number => (stored ? clamp(stored, 1, 5) : defaultPages());
+const storedDetail = (level: string | undefined): string => (level && DETAIL_LEVELS.includes(level) ? level : 'detailed');
+
+/** The depth a call may still carry (a value pinned on an agent, a tier or a saved step). */
+export interface DepthArgs { recency?: unknown; max_results?: unknown; fetch_top_n?: unknown; detail_level?: unknown }
+
+export function searchSettings(args: DepthArgs | null | undefined, defaults: AgentSearchDefaults): SearchSettings {
+    // The administrator's quick mode (snippets only) stays the administrator's choice; a call cannot ask for it.
     const isWebFast = defaults.mode === 'web_fast';
     const stored = (isWebFast ? defaults.web_fast : defaults.web) || {};
-    const maxResults = clamp(int(stored.max_results) || (isWebFast ? 10 : defaultResults()), 1, isWebFast ? 20 : 10);
-    const storedPages = int(stored.fetch_top_n);
-    const pages = storedPages ? clamp(storedPages, 1, 5) : defaultPages();
-    const detailLevel = stored.detail_level && DETAIL_LEVELS.includes(stored.detail_level) ? stored.detail_level : 'detailed';
+    const call = args || {};
+    const mostResults = isWebFast ? 20 : 10;
+    // A depth in the call only ever deepens the search: a pinned "10 results, 5 pages" is kept, a smaller one is not.
+    const maxResults = Math.max(clamp(int(stored.max_results) || (isWebFast ? 10 : defaultResults()), 1, mostResults), clamp(int(call.max_results), 0, mostResults));
+    const pages = Math.max(storedPagesOr(int(stored.fetch_top_n)), clamp(int(call.fetch_top_n), 0, 5));
+    const detailLevel = call.detail_level === 'highly_detailed' ? 'highly_detailed' : storedDetail(stored.detail_level);
     const maxChars = int(stored.max_tokens_markdown) || (isWebFast ? 1500 : defaultPageChars());
     return {
         searchMode: isWebFast ? 'web_fast' : 'web', isWebFast, maxResults, fetchTopN: isWebFast ? 0 : pages, detailLevel,
-        budget: excerptBudget(detailLevel, maxChars), recency: periodOf(args?.recency),
+        budget: excerptBudget(detailLevel, maxChars), recency: periodOf(call.recency),
     };
 }
 
@@ -68,6 +78,8 @@ export interface FormatHit {
 export interface QuerySearch {
     query: string;
     results: FormatHit[];
+    /** The pages this query found that the result lists under another query of the same call. */
+    also?: FormatHit[];
     serp?: { answer?: Featured | null; knowledge?: Featured | null; questions?: string[] } | null;
     knowledgeImage?: StoredImage | null;
     error?: string;
@@ -94,8 +106,12 @@ function featuredOf(s: QuerySearch): string[] {
 
 /** The part of the result for one query; its hits are numbered from `first`. */
 function queryBlock(s: QuerySearch, first: number, budget: number, heading: string): string {
-    if (!s.results.length) return `${heading}${s.error ? `This search failed: ${s.error}` : 'No results for this query.'}`;
     const featured = featuredOf(s);
+    if (!s.results.length) {
+        if (s.error) return `${heading}This search failed: ${s.error}`;
+        if (!s.also?.length) return `${heading}No results for this query.`;
+        return `${heading}${featured.length ? `${featured.join('\n\n')}\n\n` : ''}The pages for this query are listed under the other searches.`;
+    }
     const sections = s.results.map((r, i) => {
         const body = (r.markdown || r.excerpt || r.content || r.snippet || '').slice(0, Math.round(budget * 1.5));
         const line = resultLine(r);

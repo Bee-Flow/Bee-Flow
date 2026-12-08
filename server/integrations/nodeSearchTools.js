@@ -9,8 +9,8 @@
  * CPU-only install that has a Serper key but no search service.
  *
  * One call carries one to four queries (core/webSearch/searchCall.mts). They are searched at the same time and
- * answered as one result; a page Google lists for two of them belongs to the first, so it is listed once and
- * read once. Per query:
+ * answered as one result; a page Google lists for two of them belongs to the query that ranks it best, so it is
+ * listed once and read once. Per query:
  *   1. Google's hits through Serper (./serperSearch.js), with the answer box and
  *      knowledge panel Google shows above them and the date it shows per hit;
  *      `recency` narrows the hits to the last day, week, month or year.
@@ -66,6 +66,7 @@ const { fetchTopPages, searchDeadlineMs, pagesAsked } = require('./nodeSearchPag
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
 const { canKeepImages } = require('../core/webSearch/webImages.mts');
 const { searchQueries } = require('../core/webSearch/searchCall.mts');
+const { samePageKey } = require('../core/webSearch/pageKey.mts');
 const { searchSettings, formatResults, noResults } = require('./nodeSearchFormat.mts');
 const { rankSearch, passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
 const { cardFromPipeline, handCard, withPictures } = require('../core/webSearch/searchCard.mts');
@@ -263,22 +264,28 @@ async function runPipeline(query, settings, deps) {
 }
 
 /**
- * The same page under its spellings (www or not, a trailing slash or not), as Serper's own
- * dedupe within one query reads it.
- * @param {string} url
+ * Which query lists each page of a call: the one that ranks it best (the earlier query when they rank it the same).
+ * @param {Array<{ serp: { hits: SearchResult[] } } | { error: string }>} found
+ * @returns {Map<string, number>} the page key (core/webSearch/pageKey.mts) and the index of its query
  */
-function pageKey(url) {
-    const u = URL.canParse(url) ? new URL(url) : null;
-    if (!u) return url;
-    const host = u.hostname.startsWith('www.') ? u.hostname.slice(4) : u.hostname;
-    const path = u.pathname.length > 1 && u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
-    return `${host}${path}${u.search}`;
+function pageOwners(found) {
+    /** @type {Map<string, { query: number, place: number }>} */
+    const best = new Map();
+    found.forEach((f, query) => {
+        if ('error' in f) return;
+        f.serp.hits.forEach((h, place) => {
+            const key = samePageKey(h.url) || h.url;
+            const held = best.get(key);
+            if (!held || place < held.place) best.set(key, { query, place });
+        });
+    });
+    return new Map([...best].map(([key, held]) => [key, held.query]));
 }
 
 /**
  * Every query of a call, searched at the same time: first Google's hits for all of them, then the pages. A page
- * an earlier query lists is left to that query, so it is listed once and read once. A query that fails or finds
- * nothing does not cost the others their answer.
+ * two queries list is read and listed once, under the query that ranks it best; the other query keeps it as a
+ * source of its card (`also`). A query that fails or finds nothing does not cost the others their answer.
  * @param {string[]} queries @param {SearchSettings} settings @param {SearchDeps} deps
  * @returns {Promise<Array<import('./nodeSearchFormat.mts').QuerySearch & { later?: Promise<KeptImages> | null }>>}
  */
@@ -288,15 +295,14 @@ async function searchTogether(queries, settings, deps) {
     const base = await pipelineBase(deps).catch(failed);
     if ('error' in base) return queries.map((query) => ({ query, results: [], error: base.error }));
     const found = await Promise.all(queries.map((query) => findHits(query, settings, base, deps).catch(failed)));
-    const seen = new Set();
-    const own = found.map((f) => ('error' in f ? [] : f.serp.hits.filter((h) => {
-        const key = pageKey(h.url);
-        return seen.has(key) ? false : Boolean(seen.add(key));
-    }).map((h) => ({ ...h }))));
+    const owners = pageOwners(found);
+    /** @param {SearchResult} h @param {number} i */
+    const isOwn = (h, i) => owners.get(samePageKey(h.url) || h.url) === i;
     return Promise.all(found.map(async (f, i) => {
         if ('error' in f) return { query: queries[i], results: [], error: f.error };
-        const read = await readHits(f, own[i], settings, base, deps).catch(failed);
-        return 'error' in read ? { query: f.query, results: [], error: read.error } : { query: f.query, ...read };
+        const also = f.serp.hits.filter((h) => !isOwn(h, i)).map((h) => ({ ...h }));
+        const read = await readHits(f, f.serp.hits.filter((h) => isOwn(h, i)).map((h) => ({ ...h })), settings, base, deps).catch(failed);
+        return 'error' in read ? { query: f.query, results: [], error: read.error } : { query: f.query, ...read, also };
     }));
 }
 
@@ -337,7 +343,9 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
  * @returns {QueryCard}
  */
 function queryCard(search, settings, now) {
-    const card = cardFromPipeline({ query: search.query, settings, results: search.results, serp: search.serp, knowledgeImage: search.knowledgeImage, now });
+    // The card keeps every page its query found, also the ones the result lists under another query of the call.
+    const results = [...search.results, ...(search.also || [])];
+    const card = cardFromPipeline({ query: search.query, settings, results, serp: search.serp, knowledgeImage: search.knowledgeImage, now });
     /** @type {QueryCard} */
     const entry = { card, later: null };
     if (search.later) {
@@ -360,7 +368,7 @@ async function searchCall(queries, settings, cacheKey, deps) {
     log.info(`[NodeSearch] ${queries.length} quer${queries.length === 1 ? 'y' : 'ies'} of ${queries.map((q) => q.length).join('+')} chars mode=${settings.searchMode} max=${settings.maxResults} fetch=${settings.fetchTopN} detail=${settings.detailLevel} recency=${settings.recency || '-'}`);
 
     const searches = await searchTogether(queries, settings, deps);
-    const answered = searches.filter((s) => s.results.length > 0);
+    const answered = searches.filter((s) => s.results.length > 0 || (s.also || []).length > 0);
     if (!answered.length) {
         const error = searches.every((s) => s.error) ? searches[0].error : null;
         return { result: error ? `Search failed: ${error}` : noResults(queries, settings.searchMode), cards: [] };

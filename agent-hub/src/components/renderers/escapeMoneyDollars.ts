@@ -10,15 +10,21 @@
  * written. Call it on prose only: code is split off by the caller.
  *
  * A hand-written scan rather than a regex: the input is a model's answer and
- * the scan has to stay linear on anything it is given.
+ * the scan has to stay cheap on anything it is given. The search for a close
+ * stays within MAX_INLINE characters of the `$`, so a pasted price list costs
+ * no more than its length times that bound.
  */
+
+/** The longest inline formula looked for; a `$` with no close this near is a dollar sign. */
+const MAX_INLINE = 400;
 
 const isSpace = (c: string | undefined) => c === undefined || c === ' ' || c === '\t' || c === '\n' || c === '\r';
 const isDigit = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9';
 
 /** The index of the `$` that closes inline math opened at `start`, or -1. */
 function inlineClose(text: string, start: number): number {
-    for (let i = start + 1; i < text.length; i += 1) {
+    const stop = Math.min(text.length, start + 1 + MAX_INLINE);
+    for (let i = start + 1; i < stop; i += 1) {
         const c = text[i];
         if (c === '\\') {
             i += 1;

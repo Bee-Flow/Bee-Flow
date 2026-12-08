@@ -273,19 +273,22 @@ test('the service path searches as deep as the server says: 8 results, 4 pages, 
     }
 });
 
-test('the service path: the administrator\'s stored defaults win, the quick mode included', async () => {
+test('the service path: the administrator\'s stored defaults apply, the quick mode included; a depth in the call only deepens', async () => {
     const requests = serviceFetch();
     const stored = configStore.getConfig;
     /** @type {any} */
     let defaults = { mode: 'web', web: { max_results: 5, fetch_top_n: 2, max_tokens_markdown: 1500, detail_level: 'basic' } };
     configStore.getConfig = async (/** @type {string} */ key) => (key === 'agent_search_defaults' ? defaults : stored(key));
     try {
-        await executeAgentSearchTool('agent_search', { query: 'tulpen', mode: 'web', max_results: 10 });
+        await executeAgentSearchTool('agent_search', { query: 'tulpen', mode: 'web', max_results: 3, fetch_top_n: 1 });
         assert.deepStrictEqual(requests[0].body.web, { max_results: 5, fetch_top_n: 2 });
         assert.deepStrictEqual(requests[0].body.response, { include_citations: true, max_tokens_markdown: 1500, detail_level: 'basic' });
+        // A depth pinned on an agent or a saved step is a minimum.
+        await executeAgentSearchTool('agent_search', { query: 'narcissen', max_results: 10, fetch_top_n: '4', detail_level: 'highly_detailed' });
+        assert.deepStrictEqual([requests[1].body.web, requests[1].body.response.detail_level], [{ max_results: 10, fetch_top_n: 4 }, 'highly_detailed']);
         defaults = { mode: 'web_fast', web_fast: { max_results: 12 } };
-        await executeAgentSearchTool('agent_search', { query: 'rozen', mode: 'web' });
-        assert.deepStrictEqual([requests[1].body.mode, requests[1].body.web.max_results, requests[1].body.response.max_tokens_markdown], ['web_fast', 12, 1500]);
+        await executeAgentSearchTool('agent_search', { query: 'rozen', mode: 'web', fetch_top_n: 5 });
+        assert.deepStrictEqual([requests[2].body.mode, requests[2].body.web, requests[2].body.response.max_tokens_markdown], ['web_fast', { max_results: 12, fetch_top_n: 1 }, 1500]);
     } finally {
         configStore.getConfig = stored;
     }

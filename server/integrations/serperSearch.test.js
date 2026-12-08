@@ -44,9 +44,10 @@ test('hits: the same page once, at most two per site (WEB_SEARCH_MAX_PER_HOST), 
     }
 });
 
-test('hits: three hits of one site become two', () => {
+test('hits: three hits of one site become two; a search inside one site keeps them all', () => {
     const organic = ['a', 'b', 'c'].map((p) => ({ title: p, link: `https://reviews.example/place/${p}` }));
     assert.deepStrictEqual(_internals.hitsOf({ organic }, 10).map((h) => h.title), ['a', 'b']);
+    assert.deepStrictEqual(_internals.hitsOf({ organic }, 10, { oneSite: true }).map((h) => h.title), ['a', 'b', 'c']);
 });
 
 test('hits: a social post found first ends below a news site, nothing is dropped, positions follow the new order', () => {

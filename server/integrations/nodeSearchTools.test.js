@@ -194,7 +194,7 @@ test('passage scoring follows the rerank method; fusion keeps Google\'s order wi
     assert.strictEqual(_internals.fuseWithSearchOrder(plain), plain);
 });
 
-test('settings: the depth of a search is the server\'s, not the model\'s; the administrator\'s stored defaults win', () => {
+test('settings: the depth of a search is the server\'s; a depth in the call can only deepen it', () => {
     const s = (args, defaults = {}) => _internals.searchSettings(args, defaults);
     const plain = s({});
     assert.deepStrictEqual([plain.searchMode, plain.maxResults, plain.fetchTopN, plain.budget], ['web', 8, 4, 3000], '8 results, the 4 best pages, 3000 characters per page');
@@ -202,14 +202,19 @@ test('settings: the depth of a search is the server\'s, not the model\'s; the ad
     const old = s({ mode: 'web_fast', max_results: 3, fetch_top_n: 0, detail_level: 'basic' });
     assert.deepStrictEqual([old.searchMode, old.maxResults, old.fetchTopN, old.budget], ['web', 8, 4, 3000]);
     assert.strictEqual(s({ mode: 'kb' }).searchMode, 'web');
-    const stored = s({ max_results: 9, fetch_top_n: 5 }, { mode: 'web', web: { max_results: '7', fetch_top_n: '2', max_tokens_markdown: '1500' } });
+    const storedDefaults = { mode: 'web', web: { max_results: '7', fetch_top_n: '2', max_tokens_markdown: '1500' } };
+    const stored = s({ max_results: 3, fetch_top_n: 1, detail_level: 'basic' }, storedDefaults);
     assert.deepStrictEqual([stored.maxResults, stored.fetchTopN, stored.budget], [7, 2, 1500]);
+    // A depth pinned on an agent, a tier or a saved step is a minimum: it deepens the search, within the same limits.
+    const pinned = s({ max_results: 9, fetch_top_n: '5', detail_level: 'highly_detailed' }, storedDefaults);
+    assert.deepStrictEqual([pinned.maxResults, pinned.fetchTopN, pinned.budget], [9, 5, 4500]);
+    assert.deepStrictEqual([s({ max_results: 500 }).maxResults, s({ fetch_top_n: 500 }).fetchTopN], [10, 5]);
     assert.strictEqual(s({}, { web: { max_results: '50', fetch_top_n: '9' } }).maxResults, 10);
     assert.strictEqual(s({}, { web: { fetch_top_n: '9' } }).fetchTopN, 5);
     assert.strictEqual(s({}, { web: { detail_level: 'basic' } }).budget, 700);
     assert.strictEqual(s({}, { web: { detail_level: 'highly_detailed' } }).budget, 6000);
     // An administrator who chose the quick mode keeps it, whatever the model asks.
-    const fast = s({ mode: 'web' }, { mode: 'web_fast', web_fast: { max_results: '50' } });
+    const fast = s({ mode: 'web', fetch_top_n: 5 }, { mode: 'web_fast', web_fast: { max_results: '50' } });
     assert.deepStrictEqual([fast.searchMode, fast.maxResults, fast.fetchTopN, fast.budget], ['web_fast', 20, 0, 1500]);
     assert.strictEqual(s({ recency: 'week' }).recency, 'week');
     process.env.WEB_SEARCH_DEFAULT_RESULTS = '5';
@@ -467,7 +472,7 @@ test('several queries in one call: searched at the same time, one result with co
     assert.strictEqual(out.match(/Only cite URLs listed above/g).length, 1);
 });
 
-test('several queries: a page listed under an earlier query is listed once and read once', async () => {
+test('several queries: a page two queries list is listed once and read once', async () => {
     const { search } = serpPerQuery({
         'tulpen prijs': { hits: [hit(1), hit(2)] },
         'tulpen kopen': { hits: [hit(2, { url: 'https://www.site2.nl/p/' }), hit(1), hit(3)] },
@@ -476,8 +481,35 @@ test('several queries: a page listed under an earlier query is listed once and r
     const fetchPage = async (url) => { read.push(url); return page('Tekst over tulpen.')(url); };
     const out = await executeNodeSearchTool('agent_search', { queries: ['tulpen prijs', 'tulpen kopen'] }, { search, fetchPage, now });
     assert.deepStrictEqual([...out.matchAll(/^### \[(\d+)\. (Titel \d)\]/gm)].map((m) => `${m[1]} ${m[2]}`), ['1 Titel 1', '2 Titel 2', '3 Titel 3']);
-    assert.deepStrictEqual(read.sort(), ['https://site1.nl/p', 'https://site2.nl/p', 'https://site3.nl/p'], 'each page once, also under another spelling of its address');
+    // Page 2 is the first hit of the second query: that query reads it, under its own spelling of the address.
+    assert.deepStrictEqual(read.sort(), ['https://site1.nl/p', 'https://site3.nl/p', 'https://www.site2.nl/p/'], 'each page once, also under another spelling of its address');
     assert.match(out, /\*\*Results:\*\* 3 /);
+});
+
+test('several queries: a shared page goes to the query that ranks it best, and stays a source of the other query\'s card', async () => {
+    const { search } = serpPerQuery({
+        'tulpen prijs': { hits: [hit(1), hit(2), hit(5, { url: 'https://site5.nl/p?utm_source=x' })] },
+        'tulpen kopen': { hits: [hit(5), hit(3)] },
+        'tulpen bos': { hits: [hit(1, { url: 'https://www.site1.nl/p' })], answer: { title: 'Bos', text: '€ 5', url: 'https://bos.nl/a', direct: true } },
+    });
+    const read = [];
+    const fetchPage = async (url) => { read.push(url); return page('Tekst over tulpen.')(url); };
+    const cards = [];
+    const out = await executeNodeSearchTool('agent_search', { queries: ['tulpen prijs', 'tulpen kopen', 'tulpen bos'] }, { search, fetchPage, now, onResults: (card) => cards.push(card) });
+    // Page 5 is the third hit of the first query and the first of the second: the second query reads and lists it.
+    assert.deepStrictEqual([...out.matchAll(/^### \[(\d+)\. (Titel \d)\]/gm)].map((m) => `${m[1]} ${m[2]}`), ['1 Titel 1', '2 Titel 2', '3 Titel 5', '4 Titel 3']);
+    assert.ok(out.indexOf('## Search 2') < out.indexOf('### [3. Titel 5]'));
+    assert.strictEqual(read.filter((url) => url.includes('site5')).length, 1, 'read once, a tracking parameter makes no second page');
+    // A query whose pages all stand under another one still gives its quick answer, and says where its pages are.
+    assert.match(out, /## Search 3: "tulpen bos"\n\n## Quick answer \(Google\)\n\n€ 5/);
+    assert.match(out, /The pages for this query are listed under the other searches\./);
+    assert.doesNotMatch(out, /No results for this query/);
+    // Each card keeps every page its query found, so the sources panel can count and filter per query.
+    assert.deepStrictEqual(cards.map((c) => [c.query, c.sources.map((x) => x.host)]), [
+        ['tulpen prijs', ['site1.nl', 'site2.nl', 'site5.nl']],
+        ['tulpen kopen', ['site5.nl', 'site3.nl']],
+        ['tulpen bos', ['site1.nl']],
+    ]);
 });
 
 test('several queries: each query hands its own card to onResults; the same call again comes from the cache', async () => {

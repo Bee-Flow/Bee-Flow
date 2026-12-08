@@ -14,13 +14,13 @@ const { WEB_SCREENSHOT_TOOLS } = require('./webScreenshotTools');
 const { RECENCY_VALUES } = require('./serperSearch');
 const { webSearchProviderStatus } = require('./webSearchAvailability');
 const { keepServiceImages, serviceMarkdownOf, servicePicturesLater } = require('./searchServiceAnswer.mts');
-const { searchQueries, maxQueriesPerCall, defaultResults, defaultPages, defaultPageChars } = require('../core/webSearch/searchCall.mts');
+const { searchQueries, queryRule, defaultResults, defaultPages, defaultPageChars } = require('../core/webSearch/searchCall.mts');
 const { cardFromService, handCard, withPictures } = require('../core/webSearch/searchCard.mts');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
-/** How many further queries a call may carry beside `query`, in the words of the tool description (WEB_SEARCH_MAX_QUERIES). */
-const MORE_QUERIES = maxQueriesPerCall() > 0 ? `up to ${Math.max(maxQueriesPerCall() - 1, 1)} more` : 'more';
+/** The tool's words about several queries in one call; with one query per call it has no `queries` at all. */
+const { single: ONE_QUERY_ONLY, more: MORE_QUERIES, rule: ONE_CALL_RULE } = queryRule();
 
 /**
  * Tool definitions in OpenAI function-calling format.
@@ -35,7 +35,7 @@ const AGENT_SEARCH_TOOLS = [
 
 WHEN NOT TO USE: if the user already gave you a specific URL, read that page (or PDF) with the read_url tool (use its find parameter for a specific article or paragraph) instead of searching. Use browse_web only for interactive or JS-rendered pages and logins. agent_search is for DISCOVERING pages when you don't have a URL.
 
-ONE CALL PER QUESTION: put every search the question needs in this one call: the first in "query", the others (${MORE_QUERIES}) in "queries": the other parts of the question, the other things to compare, a second wording. They run at the same time and come back as one result. For every query the best pages are read and their matching passages returned, so one call is normally enough: call again only when something essential is still missing, never to repeat a search.
+${ONE_CALL_RULE}
 
 MODE:
 • "web" (DEFAULT) — the results with the matching passages of the best pages.
@@ -47,7 +47,7 @@ QUERY TIPS:
 • Good: "weer Amsterdam vandaag", "GPT-5 release date", "React useEffect cleanup"
 • Bad: "what is the current weather forecast temperature in Amsterdam Netherlands today March 2026"
 • Search in the user's language for local topics (Dutch for Dutch weather, etc.)
-• If results are poor, retry with different keywords — don't repeat the same query
+• If the results miss the point, search once more with different keywords; never repeat the same query
 • For news, prices, events or anything that changes, set recency ("day", "week", "month" or "year") so old pages are left out
 
 IMAGES:
@@ -65,11 +65,13 @@ CITATION RULES:
                         type: 'string',
                         description: 'Short Google-style search query, 2-6 words. Use the language most likely to yield good results.'
                     },
-                    queries: {
-                        type: 'array',
-                        items: { type: 'string' },
-                        description: `The further searches of the same question, ${MORE_QUERIES}: short Google-style queries like "query". They run at the same time as "query" and come back in the same result. Use this instead of calling the tool again.`
-                    },
+                    ...(ONE_QUERY_ONLY ? {} : {
+                        queries: {
+                            type: 'array',
+                            items: { type: 'string' },
+                            description: `The further searches of the same question, ${MORE_QUERIES}: short Google-style queries like "query". They run at the same time as "query" and come back in the same result. Use this instead of calling the tool again.`
+                        },
+                    }),
                     mode: {
                         type: 'string',
                         enum: ['web', 'images'],
@@ -147,7 +149,8 @@ const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
  * What every query of a call is asked with: the administrator's stored defaults, else the server's
  * (core/webSearch/searchCall.mts). The model does not choose the depth of a search.
  */
-async function serviceSettings() {
+/** @param {WebSearchArgs} args the call: a depth it carries only deepens the search */
+async function serviceSettings(args) {
     /** @type {{ mode?: string, web_fast?: Record<string, string>, web?: Record<string, string>, include_citations?: boolean }} */
     let defaults = {};
     try {
@@ -160,14 +163,16 @@ async function serviceSettings() {
     // default becomes a working web search.
     const isWebFast = defaults.mode === 'web_fast';
     const stored = (isWebFast ? defaults.web_fast : defaults.web) || {};
+    const mostResults = isWebFast ? 20 : 10;
+    const asked = (/** @type {unknown} */ v, /** @type {number} */ most) => clamp(parseInt(String(v ?? '')) || 0, 0, most);
     return {
         searchMode: isWebFast ? 'web_fast' : 'web',
-        maxResults: clamp(parseInt(stored.max_results) || (isWebFast ? 10 : defaultResults()), 1, isWebFast ? 20 : 10),
+        maxResults: Math.max(clamp(parseInt(stored.max_results) || (isWebFast ? 10 : defaultResults()), 1, mostResults), asked(args.max_results, mostResults)),
         // The service reads at least one page.
-        fetchTopN: isWebFast ? 1 : clamp(parseInt(stored.fetch_top_n) || defaultPages(), 1, 5),
+        fetchTopN: isWebFast ? 1 : Math.max(clamp(parseInt(stored.fetch_top_n) || defaultPages(), 1, 5), asked(args.fetch_top_n, 5)),
         maxTokens: parseInt(stored.max_tokens_markdown) || (isWebFast ? 1500 : defaultPageChars()),
         includeCitations: defaults.include_citations !== false,
-        detailLevel: stored.detail_level || 'detailed',
+        detailLevel: [args.detail_level, stored.detail_level].includes('highly_detailed') ? 'highly_detailed' : stored.detail_level || 'detailed',
     };
 }
 
@@ -291,7 +296,7 @@ async function executeAgentSearchTool(toolName, args, ctx = {}) {
     const queries = searchQueries(args);
     if (!queries.length) return { error: 'query is required' };
 
-    const settings = await serviceSettings();
+    const settings = await serviceSettings(args);
     log.info(`[AgentSearch] Searching: ${queries.length} quer${queries.length === 1 ? 'y' : 'ies'} of ${queries.map((q) => q.length).join('+')} chars (mode=${settings.searchMode}, max=${settings.maxResults}, fetch=${settings.fetchTopN}, detail=${settings.detailLevel})`);
     log.info(`[AgentSearch] Config — includeCitations=${settings.includeCitations}, maxTokens=${settings.maxTokens}`);
     const request = { fetchUrl: `${apiUrl}/tools/search`, headers: await serviceHeaders(args.recency), timeoutMs: searchTimeoutMs(), settings };
@@ -319,7 +324,8 @@ function isAgentSearchTool(toolName) {
  */
 async function picturesFor(args, ctx, imageSearch) {
     const queries = searchQueries(args);
-    const found = await Promise.all((queries.length ? queries : ['']).map((query) => imageSearch({ query, mode: 'images' }, ctx)));
+    const depth = args.max_results === undefined ? {} : { max_results: args.max_results }; // a pinned number of pictures goes with every query
+    const found = await Promise.all((queries.length ? queries : ['']).map((query) => imageSearch({ query, mode: 'images', ...depth }, ctx)));
     const answered = found.filter((answer) => typeof answer === 'string');
     return answered.length ? answered.join('\n\n') : found[0];
 }

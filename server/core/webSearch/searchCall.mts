@@ -23,6 +23,22 @@ export function maxQueriesPerCall(): number {
     return envInt('WEB_SEARCH_MAX_QUERIES', 4, { min: 0 });
 }
 
+/**
+ * The search tool's words about several queries in one call. With one query per call (WEB_SEARCH_MAX_QUERIES=1)
+ * the tool has no `queries` (`single`) and its description does not name it.
+ */
+export function queryRule(): { single: boolean; more: string; rule: string } {
+    const max = maxQueriesPerCall();
+    const more = max > 0 ? `up to ${Math.max(max - 1, 1)} more` : 'more';
+    if (max === 1) {
+        return { single: true, more, rule: 'ONE CALL IS NORMALLY ENOUGH: the best pages of the query are read and their matching passages returned. Call again only when something essential is still missing, never to repeat a search.' };
+    }
+    return {
+        single: false, more,
+        rule: `ONE CALL PER QUESTION: put every search the question needs in this one call: the first in "query", the others (${more}) in "queries": the other parts of the question, the other things to compare, a second wording. They run at the same time and come back as one result. For every query the best pages are read and their matching passages returned, so one call is normally enough: call again only when something essential is still missing, never to repeat a search.`,
+    };
+}
+
 /** WEB_SEARCH_DEFAULT_RESULTS: results per query (default 8, 1 to 10: ten is one page of Google results). */
 export function defaultResults(): number {
     return envInt('WEB_SEARCH_DEFAULT_RESULTS', 8, { min: 1, max: 10 });

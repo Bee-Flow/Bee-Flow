@@ -311,6 +311,10 @@ test('show_forecast with focus: the asked day stands big at the top and is marke
     assert.ok(!Object.values(withCurrent).some((c) => c.text === '7 °C'), 'focus wins over current');
     assert.match(compile('show_forecast', { current: null }).error, /current is required/);
     assert.match(compile('show_forecast', { current: null, focus: { ...focus, high: '' } }).error, /focus\.high is required/);
+    // A focus without its day is no focus: the card shows the conditions now, and asks for them when they are missing.
+    const noDay = byId(compile('show_forecast', { focus: { ...focus, day: '' } }));
+    assert.ok(Object.values(noDay).some((c) => c.text === '7 °C'));
+    assert.match(compile('show_forecast', { current: null, focus: { ...focus, day: '' } }).error, /current is required/);
 
     const def = /** @type {any} */ (widgetToolDefs().find((d) => d.function.name === 'show_forecast')).function;
     assert.match(def.description, /When the user asks about a day other than today, fill `focus` with that day/);

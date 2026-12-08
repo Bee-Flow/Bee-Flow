@@ -285,9 +285,8 @@ async function executeToolRound({
     }
 
     // Searching on round after round: under each search that answered, the model reads that it is time to answer.
-    brakeSearchRound(messageMetadata || {}, toolResults, (r) => r.toolName, (r, note) => {
-        if (typeof r.finalToolResult === 'string' && r.blocked !== true) r.modelNote = note;
-    });
+    brakeSearchRound(messageMetadata || {}, toolResults, (r) => r.toolName, (r, note) => { r.modelNote = note; },
+        (r) => typeof r.finalToolResult === 'string' && r.blocked !== true && !r.finalToolResult.startsWith('[Tool '));
     await processToolResults(rc, deps, toolResults);
 
     // Save conversation after tool execution (so tool calls are persisted)

@@ -60,6 +60,19 @@ function round(turn, names) {
     return results.filter((r) => r.text !== 'result');
 }
 
+test('a round whose searches were all refused or failed does not count, and gets no note', () => {
+    const turn = { webSearchRounds: 2 };
+    const results = [{ name: 'agent_search', text: 'refused', failed: true }, { name: 'agent_search', text: 'refused', failed: true }];
+    brakeSearchRound(turn, results, (r) => r.name, (r, note) => { r.text += note; }, (r) => !r.failed);
+    assert.equal(turn.webSearchRounds, 2);
+    assert.deepEqual(results.map((r) => r.text), ['refused', 'refused']);
+    const mixed = [{ name: 'agent_search', text: 'refused', failed: true }, { name: 'agent_search', text: 'found' }];
+    brakeSearchRound(turn, mixed, (r) => r.name, (r, note) => { r.text += note; }, (r) => !r.failed);
+    assert.equal(turn.webSearchRounds, 3);
+    assert.equal(mixed[0].text, 'refused', 'the note goes under the search that answered only');
+    assert.ok(mixed[1].text.endsWith(ANSWER_NOW_NOTE));
+});
+
 test('from the third search round of a turn every search result of the round carries the note', () => {
     const turn = {};
     assert.equal(round(turn, ['agent_search', 'agent_search']).length, 0, 'two searches in one round are one round');
@@ -81,4 +94,17 @@ test('WEB_SEARCH_ROUNDS_BEFORE_NUDGE moves the brake; 0 switches it off', () => 
     process.env.WEB_SEARCH_ROUNDS_BEFORE_NUDGE = '0';
     const free = {};
     for (let i = 0; i < 6; i += 1) assert.equal(round(free, ['agent_search']).length, 0);
+});
+
+test('the tool\'s words about several queries: with one query per call it does not name "queries"', () => {
+    const { queryRule } = require('./searchCall.mts');
+    assert.deepEqual([queryRule().single, queryRule().more], [false, 'up to 3 more']);
+    assert.match(queryRule().rule, /^ONE CALL PER QUESTION: .*\(up to 3 more\) in "queries"/);
+    process.env.WEB_SEARCH_MAX_QUERIES = '1';
+    try {
+        assert.equal(queryRule().single, true);
+        assert.doesNotMatch(queryRule().rule, /queries/);
+    } finally {
+        delete process.env.WEB_SEARCH_MAX_QUERIES;
+    }
 });

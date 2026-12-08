@@ -66,4 +66,24 @@ describe('normalizeMath', () => {
         const same = ['Take $x^2$ and $a + b$.', 'Block $$a + b$$ here', 'Already \\$5 escaped', 'Run `echo $HOME $PATH` now', '```sh\necho $5 $10\n```'];
         for (const text of same) expect(normalizeMath(text)).toBe(text);
     });
+
+    it('leaves an indented code block alone, and keeps escaping in the indented paragraph of a list item', () => {
+        const block = 'Run this:\n\n    echo $5 $10\n    echo $HOME\n\nIt costs $5 or $10.';
+        expect(normalizeMath(block)).toBe('Run this:\n\n    echo $5 $10\n    echo $HOME\n\nIt costs \\$5 or \\$10.');
+        expect(normalizeMath('- Basic\n\n    from $5 to $10')).toBe('- Basic\n\n    from \\$5 to \\$10');
+        expect(normalizeMath('A long line that wraps\n    with $5 and $10 next')).toBe('A long line that wraps\n    with \\$5 and \\$10 next');
+    });
+
+    it('stays fast on a long text with a dollar sign on every line', () => {
+        const rows = Array.from({ length: 20000 }, (_, i) => 'item' + i + ',$' + i).join('\n');
+        const started = performance.now();
+        const out = normalizeMath(rows);
+        expect(performance.now() - started).toBeLessThan(1500);
+        expect(out.startsWith('item0,\\$0\nitem1,\\$1\n')).toBe(true);
+    });
+
+    it('does not look for a close beyond the longest inline formula', () => {
+        const long = '$' + 'a'.repeat(450) + '$';
+        expect(normalizeMath(long).startsWith('\\$a')).toBe(true);
+    });
 });

@@ -272,18 +272,6 @@ test('search and URL tools receive mapped values unless the tool policy refuses 
     assert.equal(dispatcher.calls.length, 2);
 });
 
-test('a turn without a stored conversation restores its tools\' arguments from the turn\'s own values', async () => {
-    dlp.map = {};
-    const { ctx } = mkCtx({ convId: null, turnTokenMap: () => ({ '[organization_3]': 'Example Company' }) });
-    await executeDirectChatToolCall(mkToolCall('agent_search', { query: '[organization_3] news' }), ctx);
-    assert.equal(dispatcher.calls[0].args.query, 'Example Company news');
-    // A stored conversation keeps reading its own map, as before.
-    dlp.map = { '[organization_3]': 'Stored Company' };
-    const stored = mkCtx({ turnTokenMap: () => ({ '[organization_3]': 'Example Company' }) });
-    await executeDirectChatToolCall(mkToolCall('agent_search', { query: '[organization_3] news' }), stored.ctx);
-    assert.equal(dispatcher.calls[1].args.query, 'Stored Company news');
-});
-
 // ── The public list in the Web Search Guard ─────────────────────────
 // The detector stand-in answers with what the guard hands over for a search
 // query that names companies: the bare name, as an organisation.

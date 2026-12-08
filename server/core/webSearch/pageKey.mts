@@ -49,7 +49,7 @@ export function samePageKey(url: string): string {
     if (!clean) return '';
     const u = new URL(clean);
     const path = u.pathname.length > 1 && u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
-    return `${withoutWww(u.hostname.toLowerCase())}${path}${u.search}`;
+    return `${withoutWww(u.host.toLowerCase())}${path}${u.search}`;
 }
 
 export function resultHost(url: string): string {

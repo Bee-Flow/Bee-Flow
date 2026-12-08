@@ -106,7 +106,8 @@ function dayRows(w: Widget, input: unknown, marked: string): string | null {
 export function forecastWidget(input: Obj): Widget {
     const w = new Widget();
     const place = required(str(input.place, 120), 'place');
-    const focus = isObj(input.focus) ? input.focus : null;
+    // A focus without its day is no focus: the card then shows the conditions now.
+    const focus = isObj(input.focus) && str(input.focus.day, 60) ? input.focus : null;
     const cur = input.current;
     if (!focus && !isObj(cur)) {
         throw new WidgetInputError('current is required: temperature, condition, icon, feelsLike, wind, precipitation (or fill focus with the day the user asked about).');

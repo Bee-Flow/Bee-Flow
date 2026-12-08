@@ -115,7 +115,7 @@ async function executeToolRound(turn, loop, toolCalls, { streamed, run = execute
     // Process draft SSE events sequentially (after all tools settle) to avoid race conditions
     emit(turn, toolResults, { streamed });
     // Searching on round after round: under each search that answered, the model reads that it is time to answer.
-    require('../../../core/webSearch/searchBrake.mts').brakeSearchRound(turn, toolResults, (r) => r._toolName, (r, note) => { if (!r._toolResult?.error) r.content += note; });
+    require('../../../core/webSearch/searchBrake.mts').brakeSearchRound(turn, toolResults, (r) => r._toolName, (r, note) => { r.content += note; }, (r) => !r._toolResult?.error);
     // Strip internal fields before pushing to messages
     if (streamed) turn.messages.push(...toolResults.map(({ _toolResult, _toolName, ...rest }) => rest));
     else turn.messages.push(...toolResults.map(({ _toolResult, ...rest }) => rest));

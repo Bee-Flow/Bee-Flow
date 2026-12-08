@@ -37,8 +37,6 @@ function createToolContextFactory(turn) {
         streamed, userAuth,
         convId: turn.convId, resolvedTier: turn.resolvedTier, userOrgId: turn.userOrgId, userId: turn.userId,
         n8nOrgId: turn.n8nOrgId, req: turn.req,
-        // The values behind this turn's placeholders, for a turn without a stored conversation (usecases/ai/directChat/toolExecSteps.js).
-        turnTokenMap: () => turn.piiTokenMap,
         // The project this turn validated (./promptContext.js): read_project_meeting reads its meeting notes only.
         projectId: typeof turn.validProjectId === 'string' && turn.validProjectId ? turn.validProjectId : null,
         regexConfig: turn.regexConfig, webSearchGuardPiiCategories: turn.webSearchGuardPiiCategories,
