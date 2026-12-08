@@ -22,6 +22,7 @@ import path from 'node:path';
 import { readEvent, editedFile } from './lib/event.mjs';
 import { repoPath } from './lib/repo.mjs';
 import { run, classify, plain } from './lib/proc.mjs';
+import { nodeCommand } from './lib/nodeVersion.mjs';
 
 const TIMEOUT_MS = 120_000; // settings.json allows 130 s
 
@@ -116,8 +117,13 @@ if (rel.startsWith('server/') && /\.[cm]?jsx?$/.test(rel)) {
   process.exit(0);
 }
 
+// Run the test on the Node the checkout pins (.nvmrc), not on whatever Node runs this hook:
+// native modules and newer crypto fail on the wrong major, and that is not a test result.
+const pinned = nodeCommand(repo, spawnArgs[1]);
+if (!pinned) process.exit(0); // the pinned Node is not available here: no signal either way
 const superseded = claimLatestRun(path.join(repo, rel));
-const [cmd, args, opts] = spawnArgs;
+const [cmd, args] = pinned;
+const opts = spawnArgs[2];
 const res = await run(cmd, args, { ...opts, timeoutMs: TIMEOUT_MS });
 const verdict = classify(res, { failCodes: [1] });
 
