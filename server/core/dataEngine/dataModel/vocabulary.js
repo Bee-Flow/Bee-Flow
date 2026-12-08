@@ -71,6 +71,13 @@ const FIELD_DISPLAY = Object.freeze({
     MAX_UNIT_LEN: 16,
 });
 
+/**
+ * `field.description` (optional, a field option marked in vocabularySince.js): one line on what
+ * the field means, read by the assistant that looks up rows (core/dataEngine/tableLookup.mts).
+ * Any field type; shown, never stored in a column.
+ */
+const MAX_FIELD_DESCRIPTION_LEN = 300;
+
 // The negations sit beside their positives on purpose: an author who can say
 // "contains" and cannot say "does not contain" writes the inverse as a second
 // step, and a `notIn` expressed as N `neq` conditions is N rows of UI that the
@@ -317,6 +324,7 @@ module.exports = {
     APP_ONLY_FIELD_TYPES,
     TEXT_FORMATS,
     FIELD_DISPLAY,
+    MAX_FIELD_DESCRIPTION_LEN,
     FILTER_OPS,
     RESERVED_DATASET_IDS,
     AGG_FNS,

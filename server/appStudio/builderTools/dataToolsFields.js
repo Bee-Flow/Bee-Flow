@@ -189,6 +189,16 @@ function fieldDefault(raw, sameTypeOld, at) {
 }
 
 /**
+ * A key that stays through a type change: the spec's value (null included), else the old field's.
+ * @param {CheckedFieldSpec} raw
+ * @param {DataField|null|undefined} old
+ * @param {'access' | 'description'} key
+ */
+function keptThroughTypes(raw, old, key) {
+    return raw[key] !== undefined ? raw[key] : old?.[key];
+}
+
+/**
  * The optional field rules (validation, dynamicDefault): the spec's value, null
  * clears it, absent inherits the field it evolves (same type only: a rule of the
  * old type does not apply to the new one). The model validator judges the shape.
@@ -200,10 +210,13 @@ function fieldDefault(raw, sameTypeOld, at) {
  */
 function applyFieldRules(field, raw, sameTypeOld, old) {
     const pick = (/** @type {'validation' | 'dynamicDefault' | 'format' | 'display'} */ key) => (raw[key] !== undefined ? raw[key] : sameTypeOld?.[key]);
-    // Column rights (columnRights.mts) are about who, not about the type: they stay through a
-    // type change too. The spec's value, null clears them, absent keeps what the field had.
-    const access = raw.access !== undefined ? raw.access : old?.access;
+    // Column rights (columnRights.mts) are about who, and the description about what the field
+    // MEANS, not about the type: they stay through a type change too. The spec's value, null
+    // clears them, absent keeps what the field had.
+    const access = keptThroughTypes(raw, old, 'access');
     if (access !== undefined && access !== null) field.access = access;
+    const description = keptThroughTypes(raw, old, 'description');
+    if (description !== undefined && description !== null) field.description = description;
     // validation, and the schema-3 text format and display (fieldFormats.mts): same rule.
     for (const key of /** @type {const} */ (['validation', 'format', 'display'])) {
         const value = pick(key);
@@ -345,7 +358,7 @@ function applyComputed(field, raw, old, at) {
  *   relation?: { tableId?: string, table?: string, displayFieldKey?: string, displayField?: string, many?: unknown, onDelete?: unknown },
  *   computed?: { expr?: unknown, type?: string, stored?: unknown },
  *   validation?: unknown, dynamicDefault?: unknown, format?: unknown, display?: unknown, access?: unknown, lookup?: unknown, rollup?: unknown,
- *   indexed?: unknown, fulltext?: unknown,
+ *   indexed?: unknown, fulltext?: unknown, description?: unknown,
  * }} FieldSpec  one entry of app_upsert_table's fields[] as authored
  * @typedef {FieldSpec & { key: string, type: string }} CheckedFieldSpec  a spec past checkFieldSpec: a valid key and type
  */

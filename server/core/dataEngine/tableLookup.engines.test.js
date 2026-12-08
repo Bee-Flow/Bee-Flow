@@ -103,8 +103,16 @@ for (const [name, make] of APP_ENGINES) {
                 assert.strictEqual(exact.output.has_more, true);
                 assert.ok(!exact.output.total_capped);
                 const broad = await L.lookup(target, { search: 'switch' }, CAPS);
-                assert.strictEqual(broad.output.total, 1000);
-                assert.strictEqual(broad.output.total_capped, true);
+                assert.strictEqual(broad.output.total, 2000);
+                assert.ok(!broad.output.total_capped);
+                process.env.TABLE_LOOKUP_COUNT_CAP = '1000';
+                try {
+                    const capped = await L.lookup(target, { search: 'switch' }, CAPS);
+                    assert.strictEqual(capped.output.total, 1000);
+                    assert.strictEqual(capped.output.total_capped, true);
+                } finally {
+                    delete process.env.TABLE_LOOKUP_COUNT_CAP;
+                }
             });
 
             await t.test('a batch of lookups returns flat rows with their lookup index', async () => {

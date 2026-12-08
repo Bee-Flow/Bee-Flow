@@ -18,6 +18,18 @@
  *       the step already runs as its viewer with a resolved role; the same read plan and
  *       access filter as the step's contextSources.
  *
+ * WHAT A TARGET KNOWS BEYOND ITS ROWS (an app table with its own storage only; a table
+ * that reads a Studio datatable is read as before):
+ *   related   per single relation field, the table it points at under the reader's access
+ *             filter on it (aggregateRelated.relatedTablesFor, the read path's own rule):
+ *             filters `<relation>.<column>` and relation cells answered by name.
+ *   details   its details table (tableLookupDerived.detailsTableOf), its fields offered as
+ *             `details.<field>` columns under that table's own access filter.
+ *   derived   where the values of fields its derive rules fill come from.
+ *   profile   the column profile (tableProfiles.profileSource): cached for a reader who sees
+ *             every row, computed on a small table for anyone else.
+ *   trigram   the schema pg_trgm lives in on Postgres, for find_values (looked up once).
+ *
  * A refusal throws a TableTargetError. `app_table_forbidden` and `app_table_not_found`
  * are ANSWERS about this person (the caller leaves the table out of the tool), anything
  * else is "could not find out". A stranger to the app and a member of an app that was
@@ -25,7 +37,10 @@
  */
 
 import { createRequire } from 'node:module';
-import type { LookupTarget, LookupTableMeta, AccessFilter } from '../core/dataEngine/tableLookup.mts';
+import type { LookupTarget, LookupTableMeta, AccessFilter, LinkedTable, DetailsTable } from '../core/dataEngine/tableLookup.mts';
+import { DETAILS_PREFIX, derivedFieldsOf, detailsTableOf } from './tableLookupDerived.mts';
+import { profileSource } from './tableProfiles.mts';
+import type { ProfileDeps } from './tableProfiles.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -34,6 +49,7 @@ type AppRow = Obj & { id: string; userId: string; organizationId?: string | null
 type Model = { tables?: unknown[] } & Obj;
 type TableDef = LookupTableMeta & { id?: string; key?: string; name?: string };
 type Plan = { tableMeta: TableDef; role: string | null; viewer: Obj; dialect?: string; query: (sql: string, params: unknown[]) => Promise<unknown> };
+type Who = { role: unknown; viewer: unknown; dialect?: string };
 export type Asker = { userId: string; orgIds?: Iterable<string>; userGroups?: string[]; homeOrgId?: string | null; identityError?: string | null };
 
 export type TargetDeps = {
@@ -45,6 +61,12 @@ export type TargetDeps = {
     withViewerAttributes(viewer: Obj, model: Model): Promise<Obj>;
     readPlan(app: AppRow, table: TableDef, viewer: Obj, role: string | null): Promise<Plan>;
     compileAccessFilter(tableMeta: TableDef, role: string | null, viewer: Obj, mode: string, opts: { dialect?: string }): AccessFilter;
+    /** Per relation key of `tableMeta`: the table it points at with the reader's access filter on it. */
+    relatedTables(model: Model, tableMeta: TableDef, keys: string[], who: Who): Record<string, { tableMeta: TableDef; accessFilter: AccessFilter }>;
+    /** The schema pg_trgm lives in, read through `query`; null without it or on SQLite. */
+    trigramSchema(query: Plan['query'], dialect: string | undefined): Promise<string | null>;
+    /** What the profile source reads and writes through (tests hand in their own). */
+    profileDeps?: Partial<ProfileDeps>;
 };
 
 export const ANSWERED_APP_TABLE_REFUSALS: ReadonlySet<string> = new Set(['app_table_forbidden', 'app_table_not_found']);
@@ -103,7 +125,29 @@ function defaultDeps(): TargetDeps {
         withViewerAttributes: (viewer, model) => (nodeRequire('./viewerAttributes.mts') as { withViewerAttributes(v: Obj, m: unknown): Promise<Obj> }).withViewerAttributes(viewer, model),
         readPlan: (app, table, viewer, role) => (nodeRequire('./stepDataSource') as { readPlan: TargetDeps['readPlan'] }).readPlan(app, table, viewer, role),
         compileAccessFilter: (tableMeta, role, viewer, mode, opts) => gateway().compileAccessFilter(tableMeta, role, viewer, mode, opts),
+        relatedTables: (model, tableMeta, keys, who) => (nodeRequire('../core/dataEngine/aggregateRelated.mts') as {
+            relatedTablesFor(m: unknown, t: TableDef, k: string[], w: Who): Record<string, { tableMeta: TableDef; accessFilter: AccessFilter }>;
+        }).relatedTablesFor(model, tableMeta, keys, who),
+        trigramSchema: trigramSchemaDefault,
     };
+}
+
+let trigramLookup: Promise<string | null> | null = null;
+
+/** The schema of the pg_trgm extension, asked once per process; null on SQLite, without it, or when the question fails. */
+function trigramSchemaDefault(query: Plan['query'], dialect: string | undefined): Promise<string | null> {
+    const resolved = (nodeRequire('../core/dataEngine/engineFlag') as { resolveDialect(o: unknown): string }).resolveDialect({ dialect });
+    if (resolved !== 'pg') return Promise.resolve(null);
+    if (!trigramLookup) {
+        trigramLookup = query(
+            "SELECT n.nspname AS schema FROM pg_catalog.pg_extension e JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'", [],
+        ).then((res) => {
+            const rows = Array.isArray(res) ? res : (res && typeof res === 'object' && Array.isArray((res as Obj).rows) ? (res as Obj).rows as Obj[] : []);
+            const schema = rows[0] && (rows[0] as Obj).schema;
+            return typeof schema === 'string' && schema ? schema : null;
+        }, () => { trigramLookup = null; return null; });
+    }
+    return trigramLookup;
 }
 
 function findTable(model: Model | null, tableId: string): TableDef | null {
@@ -123,25 +167,63 @@ const nameOf = (v: { name?: unknown; key?: unknown; id?: unknown } | null | unde
     return typeof n === 'string' && n ? n.slice(0, 80) : dflt;
 };
 
+type TargetCtx = { app: AppRow; model: Model; table: TableDef; who: { viewer: Obj; role: string | null }; named: { id: string; name: string } };
+
+/** The single relation fields among `columns`, each with the table it points at, as the reader reads it. */
+function relatedOf(model: Model, plan: Plan, columns: string[], d: TargetDeps): Record<string, LinkedTable> {
+    const fields = Array.isArray(plan.tableMeta.fields) ? plan.tableMeta.fields : [];
+    const keys = fields.filter((f) => f.type === 'relation' && !(f.relation && f.relation.many === true) && columns.includes(String(f.key))).map((f) => String(f.key));
+    if (!keys.length) return {};
+    const found = d.relatedTables(model, plan.tableMeta, keys, { role: plan.role, viewer: plan.viewer, dialect: plan.dialect });
+    const out: Record<string, LinkedTable> = {};
+    for (const [key, rel] of Object.entries(found)) out[key] = { ...rel, name: nameOf(rel.tableMeta, 'Table') };
+    return out;
+}
+
+/** The details table of the table, under the reader's access filter on it, or null. */
+function detailsOf(model: Model, plan: Plan, d: TargetDeps): DetailsTable | null {
+    const found = detailsTableOf(model, plan.tableMeta);
+    if (!found) return null;
+    // The reader's filter on that table, by the read path's own rule (a role that may not read it reads no row).
+    const probe = { fields: [{ key: DETAILS_PREFIX, type: 'relation', relation: { table: String(found.table.id ?? found.table.key) } }] };
+    const rel = d.relatedTables(model, probe as TableDef, [DETAILS_PREFIX], { role: plan.role, viewer: plan.viewer, dialect: plan.dialect })[DETAILS_PREFIX];
+    if (!rel) return null;
+    return { prefix: DETAILS_PREFIX, tableMeta: rel.tableMeta, accessFilter: rel.accessFilter, link: found.link, name: nameOf(found.table, 'Details') };
+}
+
+/** `details.<field>` for every field of the details table a lookup could offer (the reader's rights narrow it later). */
+function detailsColumns(details: DetailsTable | null): string[] {
+    if (!details) return [];
+    return appTableColumns(details.tableMeta).filter((k) => k !== details.link).map((k) => `${details.prefix}.${k}`);
+}
+
 /** The target of one table, read through `plan` with the access filter of `plan.role`. */
-async function targetOf(app: AppRow, table: TableDef, who: { viewer: Obj; role: string | null }, named: { id: string; name: string }, d: TargetDeps): Promise<LookupTarget> {
+async function targetOf(ctx: TargetCtx, d: TargetDeps): Promise<LookupTarget> {
+    const { app, model, table, who, named } = ctx;
     const plan = await d.readPlan(app, table, who.viewer, who.role);
     const accessFilter = d.compileAccessFilter(plan.tableMeta, plan.role, plan.viewer, 'read', { dialect: plan.dialect });
-    return {
-        table: named,
-        tableMeta: plan.tableMeta,
-        accessFilter,
-        dialect: plan.dialect,
-        query: plan.query,
-        columns: appTableColumns(plan.tableMeta),
+    const columns = appTableColumns(plan.tableMeta);
+    const base: LookupTarget = { table: named, tableMeta: plan.tableMeta, accessFilter, dialect: plan.dialect, query: plan.query, columns };
+    // A table that reads a Studio datatable has no relations, rules or profile of this app.
+    if (table.source !== undefined && table.source !== null) return base;
+    const details = detailsOf(model, plan, d);
+    const target: LookupTarget = {
+        ...base,
+        columns: [...columns, ...detailsColumns(details)],
+        related: relatedOf(model, plan, columns, d),
+        details,
+        derived: derivedFieldsOf(model, plan.tableMeta),
+        trigram: () => d.trigramSchema(plan.query, plan.dialect),
     };
+    target.profile = profileSource(app, table, target, { columnsOf: appTableColumns, ...(d.profileDeps || {}) });
+    return target;
 }
 
 /** For an AI step: the table as the step's viewer and role read it. */
 export async function appTableTarget(app: AppRow, model: Model, table: TableDef, who: { viewer: Obj; role: string | null }, given: Partial<TargetDeps> = {}): Promise<LookupTarget> {
     const d = { ...defaultDeps(), ...given };
     const id = String(table.id ?? table.key ?? '');
-    return targetOf(app, table, who, { id, name: nameOf(table, 'Table') }, d);
+    return targetOf({ app, model, table, who, named: { id, name: nameOf(table, 'Table') } }, d);
 }
 
 /** The app the person asking may open, with the person's role in it, or a TableTargetError. */
@@ -174,6 +256,6 @@ export async function appTableTargetForAsker(appId: string, tableId: string, ask
     const id = `${appId}/${tableId}`;
     const name = `${nameOf(app, 'App')} › ${nameOf(table, 'Table')}`;
     const description = typeof table.description === 'string' ? table.description.slice(0, 200) : '';
-    const target = await targetOf(app, table, { viewer, role }, { id, name }, d);
+    const target = await targetOf({ app, model, table, who: { viewer, role }, named: { id, name } }, d);
     return { table: { id, name, description }, target, orgId: app.organizationId || null };
 }

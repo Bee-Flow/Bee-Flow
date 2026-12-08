@@ -50,7 +50,8 @@ anything (exit 1).
 `drive-builder.js`, `drive-app-builder.js`, `drive-playbook.js`,
 `builder-trace-from-log.mjs`, `builder-briefs/`, `playbook-cases/`,
 `print-playbook-briefs.js`, `playbook-compliance-dry-run.js`,
-`print-model-prompt.js`, `eval-auto-tier.mjs` (+ corpus), `seed-usage.js`,
+`print-model-prompt.js`, `eval-auto-tier.mjs` (+ corpus), `lookup-golden.mts`
+(the AI table lookup golden set, needs `--budget`), `seed-usage.js`,
 `run-usage-push.js`, `generate-test-invoices.js`, `template-to-file.js`,
 `research/`.
 

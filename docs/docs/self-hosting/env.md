@@ -364,6 +364,9 @@ How much an AI reads from a table per lookup: an agent's `datatable_query` (on a
 |----------|---------|---------|
 | `TABLE_LOOKUP_MAX_RESULT_CHARS` | `12000` | Characters of one lookup answer. Rows that do not fit are left out, and the answer says how many. An App Studio AI step stays under its own tool-result limit (7500) whatever this is set to. `0` = no limit. |
 | `TABLE_LOOKUP_MAX_CALLS_PER_STEP` | `8` | `lookup_table` calls one App Studio AI step may make. Past it the model hears that the budget is used and answers with what it found. One call can hold up to 25 lookups. `0` = unlimited. |
+| `TABLE_LOOKUP_COUNT_CAP` | `1000000` | Rows one lookup counts exactly for its total. A larger match is reported as "more than" this number, and a count that takes too long is reported as unknown. `0` = no limit. |
+| `TABLE_LOOKUP_PROFILE_LIVE_ROWS` | `50000` | Rows an App Studio table may hold for the AI's `describe` (fill rate, value range and common values per column) to be computed on the spot. A larger table gets it in the background and the answer says so; a reader limited by a row rule always gets it under that rule, so above this size not at all. `0` = no limit. |
+| `TABLE_LOOKUP_PROFILE_REFRESH_SECONDS` | `300` | Seconds between two background refreshes of one table's cached column profile after its data changed. Until then the AI gets the older profile, marked as such. `0` = no wait. |
 
 ## AI steps and automation concurrency
 

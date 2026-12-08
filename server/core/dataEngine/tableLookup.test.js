@@ -224,13 +224,49 @@ test('the total query runs only when there is a second page', async () => {
             ? { rows: Array.from({ length: 11 }, (_, i) => ({ id: `r${i}`, code: 'A' })) }
             : { rows: [{ total: 1001 }] }),
     });
-    const r2 = await L.lookup(many.target, { search: 'a' }, CAPS);
-    assert.strictEqual(many.calls.length, 2);
-    assert.match(many.calls[1].sql, /LIMIT \?\) "capped"$/);
-    assert.strictEqual(many.calls[1].params.at(-1), 1001);
-    assert.strictEqual(r2.output.returned, 10);
-    assert.strictEqual(r2.output.total, 1000);
-    assert.strictEqual(r2.output.total_capped, true);
+    process.env.TABLE_LOOKUP_COUNT_CAP = '1000';
+    try {
+        const r2 = await L.lookup(many.target, { search: 'a' }, CAPS);
+        assert.strictEqual(many.calls.length, 2);
+        assert.match(many.calls[1].sql, /LIMIT \?\) "capped"$/);
+        assert.strictEqual(many.calls[1].params.at(-1), 1001);
+        assert.strictEqual(r2.output.returned, 10);
+        assert.strictEqual(r2.output.total, 1000);
+        assert.strictEqual(r2.output.total_capped, true);
+    } finally {
+        delete process.env.TABLE_LOOKUP_COUNT_CAP;
+    }
+});
+
+test('the total is exact by default, far beyond a page, and 0 counts without a cap', async () => {
+    const page = { rows: Array.from({ length: 11 }, (_, i) => ({ id: `r${i}`, code: 'A' })) };
+    const many = target({ query: (sql, params, n) => (n === 1 ? page : { rows: [{ total: 4210 }] }) });
+    const r = await L.lookup(many.target, { search: 'a' }, CAPS);
+    assert.strictEqual(r.output.total, 4210);
+    assert.ok(!r.output.total_capped);
+    assert.strictEqual(many.calls[1].params.at(-1), 1_000_001);
+    process.env.TABLE_LOOKUP_COUNT_CAP = '0';
+    try {
+        const plain = target({ query: (sql, params, n) => (n === 1 ? page : { rows: [{ total: 4210 }] }) });
+        await L.lookup(plain.target, { search: 'a' }, CAPS);
+        assert.doesNotMatch(plain.calls[1].sql, /"capped"/);
+    } finally {
+        delete process.env.TABLE_LOOKUP_COUNT_CAP;
+    }
+});
+
+test('a count that runs past the deadline answers the page, marked, instead of failing', async () => {
+    const t = target({
+        query: (sql, params, n) => {
+            if (n === 1) return { rows: Array.from({ length: 11 }, (_, i) => ({ id: `r${i}`, code: 'A' })) };
+            throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' });
+        },
+    });
+    const r = await L.lookup(t.target, { search: 'a' }, CAPS);
+    assert.ok(!r.output.error);
+    assert.strictEqual(r.output.returned, 10);
+    assert.strictEqual(r.output.total_capped, true);
+    assert.ok(r.output.notes.some((n) => /counting all matches took too long/.test(n)));
 });
 
 test('a timeout answers query_timeout with the fields, a hint and no values, and the batch stops', async () => {

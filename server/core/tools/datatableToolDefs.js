@@ -1,6 +1,6 @@
 // @typecheck
 const log = require('../../telemetry/log');
-const { describeColumns, renderTableLine, lookupToolParameters, usableColumns, CHAT_MAX_LOOKUPS, LOOKUP_MAX_LIMIT } = require('../dataEngine/tableLookup.mts');
+const { describeColumns, renderTableLine, lookupToolParameters, usableColumns, profileFor, CHAT_MAX_LOOKUPS, LOOKUP_MAX_LIMIT, LOOKUP_GUIDANCE } = require('../dataEngine/tableLookup.mts');
 
 /** Organisation datatable rows always live in Postgres (stores/datatableDbStore.js). */
 const PG = Object.freeze({ dialect: 'pg' });
@@ -275,13 +275,15 @@ async function describeGrantedTable(datatableId, grant, asker, deps) {
     // described: a field column rights hide is not named to the model either.
     const readable = usableColumns(target);
     if (readable.length === 0) return { refused: true };
+    // A cached profile only: describing the tools never reads a table.
+    const cached = target.profile ? await target.profile('cached').catch(() => ({ profile: null })) : { profile: null };
     return {
         table: {
             id: datatableId,
             name: table.name,
             description: table.description,
             scope: grant.scope,
-            columns: describeColumns(target.tableMeta, readable),
+            columns: describeColumns(target.tableMeta, readable, { ...target, profile: profileFor(cached.profile, readable) }),
         },
     };
 }
@@ -317,7 +319,8 @@ function toolDefinitionFor(tables, { unavailable = 0 } = {}) {
                 + 'items at once use `lookups` (one call, each with its own search or filters). Ask only the '
                 + '`fields` you need. When `total` is more than returned, add a word or a filter rather than '
                 + 'paging. `distinct` lists the values a column holds. Only the columns listed above can be '
-                + 'used; created_at and updated_at can be used for ordering and date filters too.',
+                + 'used (and <relation>.<column> in a filter); created_at and updated_at can be used for ordering and date filters too. '
+                + LOOKUP_GUIDANCE,
             parameters: lookupToolParameters({
                 idParam: 'datatable_id', ids: tables.map(t => t.id),
                 maxLookups: CHAT_MAX_LOOKUPS, maxLimit: MAX_ROW_LIMIT, lookupMaxLimit: LOOKUP_MAX_LIMIT,
