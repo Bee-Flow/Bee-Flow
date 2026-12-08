@@ -228,6 +228,8 @@ function createTurnState({
         // Set by propose_webpage_plan: the loops stop after the current round
         // so the user can approve before any file is touched.
         webpagePlanProposedThisTurn: false,
+        // The turn ended on a round that only showed cards under its text (usecases/ai/directChat/cardTurnEnd.mts).
+        endedOnCard: false,
         // Set by ask_user: the form the person answers next; the loops stop like after a plan.
         askForm: /** @type {import('../../../core/conversation/askForm.mts').AskForm | null} */ (null),
         // The answer stopped at the output cap with no continuation left (core/agentRuntime/chatStream/lengthContinuation.mts).

@@ -209,9 +209,11 @@ test('news when little has been reported yet today: say so in one sentence, then
     assert.match(paragraphOf('**Current events and news**'), /When little has been reported yet today, say so in one sentence and then give the latest developments of the past days, each with its date; never stop at "nothing confirmed yet"\./);
 });
 
-test('several pages are read in one round, and with a card the text comes first: the card ends the turn', () => {
+test('several pages are read in one round, and with a card the text comes first', () => {
     assert.match(paragraphOf('**Web Search**'), /When several pages are needed, read them in ONE round: several read_url calls in the same message; they run at the same time\./);
-    assert.match(paragraphOf('**Answers from web sources**'), /With a card, write the text of the answer first and call the card tool in the same message: the card is shown under the text and ends your turn\./);
+    assert.match(paragraphOf('**Answers from web sources**'), /With a card, write the text of the answer first and call the card tool in the same message: the card is shown under the text\./);
+    // Whether a card ends the turn follows a switch, so that sentence rides with the card rules (core/conversation/surfaceGuidance.mts).
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /ends your turn/);
     const { READ_URL_TOOLS } = require('../../../integrations/readUrlTools');
     assert.match(READ_URL_TOOLS[0].function.description, /Several pages: call read_url for each of them in the same message; they are read at the same time\./);
 });

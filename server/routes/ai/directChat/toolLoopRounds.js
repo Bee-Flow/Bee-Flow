@@ -7,10 +7,7 @@
  */
 
 const log = require('../../../telemetry/log');
-const {
-    ACTIVATE_SESSION_SKILL_TOOL_NAME,
-    COMPLETE_SESSION_SKILL_TOOL_NAME,
-} = require('../../../core/tools/sessionSkillRuntime');
+const { ACTIVATE_SESSION_SKILL_TOOL_NAME, COMPLETE_SESSION_SKILL_TOOL_NAME } = require('../../../core/tools/sessionSkillRuntime');
 const { applyTokenMapToMessages } = require('../../../core/dlp/applyTokenMapToOutbound');
 const { executeDirectChatToolCall } = require('../../../usecases/ai/directChat/toolExec');
 const { skipToolPrecheck } = require('../../../usecases/ai/directChat/volatileLayout');
@@ -123,6 +120,7 @@ async function executeToolRound(turn, loop, toolCalls, { streamed, run = execute
     // A file stored again this round: what this turn read or saw of it before is stale.
     require('../../../core/documents/chatFilesPrompt.mts').collapseAfterOfficeEdits(turn.messages, toolResults);
     roundPictures.placeRoundPictures(turn.messages, pictures, { inResult: turn.adapter?.name === 'claude', results: toolResults });
+    return toolResults;
 }
 
 /**
@@ -333,8 +331,9 @@ async function streamFollowUp(turn, loop, toolRound, followStreamCallback, { wit
  * @param {Turn} turn
  * @param {ToolLoop} loop
  * @param {ReturnType<typeof import('../../../usecases/ai/directChat/streamCallbacks').createStreamCallbacks>['follow']} followStreamCallback
+ * @param {Partial<Parameters<typeof executeToolRound>[3]>} [seams] test seams of the round's tools
  */
-async function runStreamedToolRounds(turn, loop, followStreamCallback) {
+async function runStreamedToolRounds(turn, loop, followStreamCallback, seams = {}) {
     let toolRound = 0;
     while (
         !turn.clientGone &&
@@ -361,13 +360,15 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback) {
             thinking: snapshotThinkingParts(turn),
         }, turn.streamReasoningSource));
         turn.streamReasoningSource = null; // OpenAI's encrypted reasoning of this stream (streamCallbacks.js), used once
-        await executeToolRound(turn, loop, turn.streamToolCalls, { streamed: true });
+        const toolResults = await executeToolRound(turn, loop, turn.streamToolCalls, { ...seams, streamed: true });
         // If the AI proposed a webpage plan, stop the streaming tool loop and
         // let the next streamed text come out (the AI's summary alongside the
         // plan card). No further file edits run this turn.
         if (turn.webpagePlanProposedThisTurn) break;
         // ask_user: one closing round without tools (a short line above the card), then the person answers.
         if (turn.askForm) { await streamFollowUp(turn, loop, toolRound, followStreamCallback, { withoutTools: true }); turn.streamToolCalls = []; break; }
+        // Only cards, under text the answer already has: the turn ends here, no further model round (cardTurnEnd.mts).
+        if (!pipelineNeedsWrapUp(turn) && require('../../../usecases/ai/directChat/cardTurnEnd.mts').endTurnOnCards(turn, toolResults)) break;
         await streamFollowUp(turn, loop, toolRound, followStreamCallback);
     }
     // The rounds are used up while a tool is still asked for: one closing round without tools (closingRound.mts).
@@ -394,4 +395,4 @@ async function runToolLoop(turn, loop, persistInterruptedTurn) {
     return true;
 }
 
-module.exports = { runToolLoop, executeToolRound };
+module.exports = { runToolLoop, executeToolRound, runStreamedToolRounds };
