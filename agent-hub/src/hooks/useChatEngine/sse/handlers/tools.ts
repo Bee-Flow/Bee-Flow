@@ -195,10 +195,12 @@ export const toolHandlers: SseHandlerMap = {
         const { setMessages } = ctx;
         const { assistantMsgId } = ids;
         // Latest frame only — no accumulation, matches Tests Studio's
-        // useTestRunEvents discipline for bounded memory.
+        // useTestRunEvents discipline for bounded memory. The frame carries the
+        // address of the page it shows, so the address bar follows the browser.
+        const pageUrl = typeof data.url === 'string' && (data.url.startsWith('https://') || data.url.startsWith('http://')) ? data.url : null;
         setMessages(prev => prev.map(m =>
             (m.id === assistantMsgId && m.browserPreview?.sessionId === data.sessionId)
-                ? { ...m, browserPreview: { ...m.browserPreview, frame: data.b64 } }
+                ? { ...m, browserPreview: { ...m.browserPreview, frame: data.b64, url: pageUrl || m.browserPreview?.url } }
                 : m
         ));
     },

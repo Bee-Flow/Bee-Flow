@@ -373,6 +373,15 @@ describe('the widget compositions', () => {
         expect(within(surface).getByRole('img', { name: 'One' })).toHaveAttribute('src', `${API_BASE}/api/storage/file/1`);
     });
 
+    it('a table column with an empty label keeps an empty header; a column without a label shows its key', () => {
+        const surface = showSurface([
+            { id: 'cmp', component: 'Table', columns: [{ key: 'criterion', label: '' }, { key: 'a', label: 'Option A' }, { key: 'b' }], rows: [{ criterion: 'Price', a: 'Low', b: 'High' }] },
+        ]);
+        const headers = within(surface).getAllByRole('columnheader');
+        expect(headers.map((h) => h.textContent)).toEqual(['', 'Option A', 'b']);
+        expect(surface).not.toHaveTextContent('criterion');
+    });
+
     it('forecast day rows: weighted cells line up, the icon cell needs no text-sized minimum, low and high sit on a baseline', () => {
         const surface = showSurface([
             { id: 'days', component: 'List', children: { componentId: 'day', path: '/days' } },

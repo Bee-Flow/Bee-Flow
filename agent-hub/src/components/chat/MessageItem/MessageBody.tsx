@@ -109,8 +109,9 @@ export function AssistantPreamble(p: PreambleProps) {
 
             {/* Live browser preview (browse_web) — mounted independently of
                 msg.toolCall (last-write-wins across parallel tools), so a
-                co-running agent_search can't hide it. */}
-            {msg.browserPreview && <BrowserLivePreview preview={msg.browserPreview} />}
+                co-running agent_search can't hide it. It follows the steps:
+                once they move into "How I got this answer" it leaves the answer. */}
+            <BrowserPreviewAbove msg={msg} inTrace={p.stepsInTrace} />
         </>
     );
 }
@@ -118,6 +119,11 @@ export function AssistantPreamble(p: PreambleProps) {
 /** The steps of the answer above it, unless they are shown inside "How I got this answer" (stepsPlacement.ts). */
 function StepsAbove({ msg, sessionSkills, inTrace, t }: { msg: ChatMessage; sessionSkills: SkillSummary[]; inTrace: boolean; t: Translate }) {
     return inTrace ? null : <ChatActivity msg={msg} sessionSkills={sessionSkills} t={t} />;
+}
+
+/** The live browser preview, while the steps are shown above the answer (the same rule as StepsAbove). */
+function BrowserPreviewAbove({ msg, inTrace }: { msg: ChatMessage; inTrace: boolean }) {
+    return msg.browserPreview && !inTrace ? <BrowserLivePreview preview={msg.browserPreview} /> : null;
 }
 
 /** The draft cards (with their per-draft statuses) and map embeds. */

@@ -1,8 +1,12 @@
+import { escapeMoneyDollars } from './escapeMoneyDollars';
+
 /**
  * Turns the other ways a model writes math into the `$…$` / `$$…$$` forms that
  * remark-math understands: `\( … \)`, `\[ … \]`, and LaTeX placed in plain
  * brackets or parentheses. Code (fenced and inline) is never touched, and
  * text that is cut off mid-formula (a streaming answer) is left as it is.
+ * A `$` that is money rather than math ("$5 or $10") is escaped, so it stays
+ * a plain dollar sign.
  */
 
 /** A piece of the answer: code that must stay byte for byte, or prose to normalise. */
@@ -134,8 +138,9 @@ function normaliseProse(text: string): string {
 /** The answer text with every formula written as `$…$` or `$$…$$`; everything else unchanged. */
 export function normalizeMath(text: string): string {
     if (typeof text !== 'string' || text.length === 0) return text;
-    if (!text.includes('\\') && !text.includes('{,}') && !text.includes('^{') && !text.includes('_{')) return text;
+    const hasFormula = text.includes('\\') || text.includes('{,}') || text.includes('^{') || text.includes('_{');
+    if (!hasFormula && !text.includes('$')) return text;
     return splitCode(text)
-        .map((segment) => (segment.code ? segment.text : normaliseProse(segment.text)))
+        .map((segment) => (segment.code ? segment.text : escapeMoneyDollars(hasFormula ? normaliseProse(segment.text) : segment.text)))
         .join('');
 }

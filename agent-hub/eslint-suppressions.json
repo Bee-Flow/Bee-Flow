@@ -7150,11 +7150,6 @@
       "count": 1
     }
   },
-  "src/components/chat/MessageItem/BrowserLivePreview.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/chat/MessageItem/CalendarDraftCard.tsx": {
     "complexity": {
       "count": 1

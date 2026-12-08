@@ -171,7 +171,7 @@ test('runBrowseTask: seed nav + extract + done returns the extracted answer, fir
     const res = await runBrowseTask({
         task: 'find the key fact',
         startUrl: 'https://example.com/article',
-        onFrame: (b64) => frames.push(b64),
+        onFrame: (b64, url) => frames.push({ b64, url }),
         onAction: (a) => actions.push(a),
     });
 
@@ -180,6 +180,7 @@ test('runBrowseTask: seed nav + extract + done returns the extracted answer, fir
     assert.ok(res.answer.includes('(Source: https://example.com/article)'), 'the page address is added to a saved note');
     assert.ok(res.visitedUrls.includes('https://example.com/article'), JSON.stringify(res.visitedUrls));
     assert.ok(frames.length >= 1, 'at least one frame emitted (after seed nav)');
+    assert.strictEqual(frames[0].url, 'https://example.com/article', 'a frame carries the address of the page in the picture');
     assert.ok(actions.some(a => a.tool === 'pw_get_text'), 'actions include pw_get_text');
     assert.ok(navHistory.includes('https://example.com/article'), 'seed navigation happened');
     const firstUser = sentMessages[0].find(m => m.role === 'user');
