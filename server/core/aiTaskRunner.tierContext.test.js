@@ -10,6 +10,10 @@
  * test, not a source scan: it runs the real modelResolver with a stubbed config
  * layer and lets executeTask prove which model actually arrives at the provider.
  *
+ * The same run builds its integration session from the credential vault (the
+ * runner's resolveUserSession), never from a signed-in browser session in
+ * `user_sessions`, which the database stub below would hand out if asked.
+ *
  * Run: node --test --test-force-exit core/aiTaskRunner.tierContext.test.js
  */
 
@@ -17,7 +21,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const { installResolveStub } = require('../testUtils/stubRequire');
 
-const seen = { providerModel: [], chats: 0 };
+const seen = { providerModel: [], chats: 0, session: undefined, sessionSql: 0 };
 let orgForUser = 'org-eu';
 
 const CONFIGS = {
@@ -34,7 +38,14 @@ const restore = installResolveStub({
         markError: async () => {},
         updateTask: async () => {}, advanceSchedule: async () => {},
     },
-    '../db': { pool: { query: async () => ({ rows: [] }) } },
+    '../db': { pool: { query: async (sql) => {
+        if (!String(sql).includes('user_sessions')) return { rows: [] };
+        seen.sessionSql += 1;
+        return { rows: [{ sess: { user: { id: 'u1' }, accessToken: 'browser-token', encryptionKey: 'browser-key-material' } }] };
+    } } },
+    './automationRunner/sessionResolution': {
+        resolveUserSession: async (userId) => ({ user: { id: userId }, accessToken: 'vault-token', automationProviders: {} }),
+    },
     '../stores/terminationStore': { logTermination: async () => {} },
     './aiAgent': {
         getProviderForModel: async (modelId) => {
@@ -51,7 +62,7 @@ const restore = installResolveStub({
         }),
     },
     './integrations/integrationTools': {
-        getIntegrationTools: async () => ({ tools: [] }),
+        getIntegrationTools: async ({ session }) => { seen.session = session; return { tools: [] }; },
         buildToolHint: async () => '',
     },
     '../integrations/agentSearchTools': { AGENT_SEARCH_TOOLS: [] },
@@ -80,6 +91,16 @@ test('zonder org valt hij terug op de globale tier-map (het oude gedrag)', async
     seen.providerModel.length = 0;
     await executeTask({ id: 't2', userId: 'u2', modelTier: 'fast', title: 'T', prompt: 'Doe iets.' });
     assert.deepStrictEqual(seen.providerModel, ['model-us']);
+});
+
+test('the run takes its session from the vault, not from a browser session', async () => {
+    orgForUser = 'org-eu';
+    seen.session = undefined;
+    seen.sessionSql = 0;
+    await executeTask({ id: 't3', userId: 'u3', modelTier: 'fast', title: 'T', prompt: 'Doe iets.' });
+    assert.strictEqual(seen.sessionSql, 0, 'user_sessions is not read');
+    assert.strictEqual(seen.session?.accessToken, 'vault-token');
+    assert.ok(!JSON.stringify(seen.session).includes('browser-'), 'nothing of a browser session reaches the tools');
 });
 
 test.after(() => restore());

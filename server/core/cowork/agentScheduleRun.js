@@ -32,7 +32,7 @@ const { agentRoutinesAllowed } = require('./agentRoutinesGate.mts');
  * `trigger` marks a run started by an event (a new mail) rather than the clock: see EventRunTrigger.
  */
 async function executeAgentRun(task, { manual = false, store = require('../../stores/coworkStore'), trigger = /** @type {EventRunTrigger | null} */ (null), due = false, maxMs = /** @type {number | undefined} */ (undefined), claimed = /** @type {string | null} */ (null), lease = NO_LEASE } = {}, deps) {
-    const { scheduleText, resolveUserSession, isRepeating, failRun, NOTIFICATION } = deps;
+    const { scheduleText, isRepeating, failRun, NOTIFICATION } = deps;
     const services = servicesOf(deps);
     const startTime = Date.now();
     log.info(`[AITaskRunner] Executing ${task.id} as agent ${task.agentId}`);
@@ -61,7 +61,7 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
             return;
         }
 
-        const userAuth = await buildScheduleUserAuth(task, agent, resolveUserSession, services.buildUserAuth);
+        const userAuth = await buildScheduleUserAuth(task, agent, services.buildUserAuth);
         run.parts = eventRunParts(task, scheduleText, trigger);
         run.parts.extraMetadata = { ...run.parts.extraMetadata, coworkRun, conversationOrigin: 'cowork', signal: deadline.signal };
         const thread = { ...task, conversationId: await conversationForRun(task, services.agentStore) };
@@ -155,27 +155,12 @@ async function failAgentRun(task, reason, caught, { run, coworkRun, trigger, man
 }
 
 /**
- * Resolve OAuth credentials for this schedule. Default path: long-lived
- * encrypted vault (`automation_credentials`) with auto-refresh, so the
- * schedule works even when the user is offline. The legacy session-borrow
- * path is kept behind AUTOMATION_AUTH_LEGACY=1 for one release in case of
- * regressions.
+ * Resolve OAuth credentials for this schedule from the long-lived encrypted
+ * vault (`automation_credentials`) with auto-refresh, so the schedule works
+ * even when the user is offline. A signed-in browser session is never taken
+ * over; an empty vault fails the run with needs_reauth.
  */
-async function buildScheduleUserAuth(task, agent, resolveUserSession, buildUserAuth) {
-    const useLegacy = require('../../utils/automationAuthLegacy').automationAuthLegacy() === '1';
-    if (useLegacy) {
-        const session = await resolveUserSession(task.userId);
-        return {
-            accessToken: session?.accessToken || null,
-            nextcloudUrl: null,
-            appPasswordUsername: session?.appPassword?.username || null,
-            appPassword: session?.appPassword?.password || null,
-            encryptionKey: session?.encryptionKey || null,
-            userId: task.userId,
-            session,
-            userOrgId: session?.user?.organizationId || agent.organization_id || null,
-        };
-    }
+async function buildScheduleUserAuth(task, agent, buildUserAuth) {
     const enabledIntegrations = Array.isArray(agent?.config?.enabledIntegrations)
         ? agent.config.enabledIntegrations
         : [];
@@ -391,7 +376,6 @@ module.exports = { executeAgentRun };
  * What aiTaskRunner hands in (see the module docblock).
  * @typedef {{
  *   scheduleText: string,
- *   resolveUserSession: (userId: string) => Promise<Record<string, any> | null>,
  *   isRepeating: (task: ScheduleTask) => boolean,
  *   failRun: (task: ScheduleTask, err: Error, opts: { manual: boolean, store: typeof import('../../stores/coworkStore'), close?: Record<string, unknown> }) => Promise<void>,
  *   NOTIFICATION: { category: string, link: string | null, prefix: string },

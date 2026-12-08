@@ -5,7 +5,6 @@
  * identity stamping, and the shared enabled-integrations merge re-export.
  */
 
-const { pool } = require('../../db');
 const log = require('../../telemetry/log');
 
 // ── Session resolution ──────────────────────────────────
@@ -23,12 +22,10 @@ const log = require('../../telemetry/log');
 //      We ask for ALL OAuth providers the user has connected so the catalog
 //      registers every integration the user has rights to use, exactly
 //      matching the build-time catalog.
-//   2. user_sessions row — last-resort backstop for installs that haven't
-//      backfilled the vault yet, or for cases where the vault returns null.
-//      This fallback is ON BY DEFAULT and disabled by setting
-//      AUTOMATION_AUTH_LEGACY=0 (see the `!== '0'` gate below). It sources OAuth
-//      tokens from live browser sessions, so disable it once every user's
-//      credentials live in the automation-credentials vault.
+//   2. the connector identity, for a Nextcloud-connector user.
+//   3. nothing (null): the run's OAuth steps report "not connected". A
+//      signed-in browser session is never taken over: its row holds that
+//      tab's tokens and key material, not credentials for unattended work.
 
 // Connector-bound users authenticate to Nextcloud through the ExApp reverse
 // proxy, not OAuth — so their automation session must carry the instance binding
@@ -93,9 +90,8 @@ async function resolveUserSession(userId) {
 
     // Connector-bound users have no OAuth vault entry (buildUserAuth → null),
     // but still need a session carrying their connector identity so NC tools
-    // authenticate via the ExApp proxy on scheduled/offline runs. Must come
-    // before the warm-session backstop below — that backstop is the only thing
-    // that currently rescues these users, and it's absent on headless runs.
+    // authenticate via the ExApp proxy on scheduled/offline runs; without it
+    // they would have no session at all on a headless run.
     if (userRow && userRow.provider === 'nextcloud_connector') {
         return withConnectorIdentity({
             user: {
@@ -109,25 +105,6 @@ async function resolveUserSession(userId) {
         }, userRow);
     }
 
-    // Last-resort: legacy user_sessions row. Kept behind a flag so we can
-    // ditch it once every install has been migrated to the vault.
-    if (require('../../utils/automationAuthLegacy').automationAuthLegacy() !== '0') {
-        try {
-            const { rows } = await pool.query(
-                `SELECT sess FROM user_sessions
-                 WHERE sess::jsonb -> 'user' ->> 'id' = $1
-                   AND expire > NOW()
-                 ORDER BY expire DESC LIMIT 1`,
-                [userId],
-            );
-            if (rows.length > 0) {
-                const sess = typeof rows[0].sess === 'string' ? JSON.parse(rows[0].sess) : rows[0].sess;
-                return sess;
-            }
-        } catch (err) {
-            log.error(`[AutomationRunner] legacy session lookup error for user ${userId}:`, /** @type {Error} */ (err).message);
-        }
-    }
     return null;
 }
 

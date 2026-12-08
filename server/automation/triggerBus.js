@@ -211,23 +211,15 @@ async function runDeclaredSource(sub, passCtx) {
  *
  * Source order:
  *   1. automationAuth vault (`automation_credentials` table) — long-lived,
- *      auto-refreshing tokens. Works for users who connected after the
- *      vault feature shipped.
- *   2. user_sessions row — same store the chat path uses via `req.session`.
- *      This is the canonical source for users who connected before the
- *      vault existed; their tokens never landed in automation_credentials.
+ *      auto-refreshing tokens.
+ *   2. the connector identity, for a Nextcloud-connector user.
+ *   Otherwise null: the poller has no credentials and the user reconnects the
+ *   app on the Integrations page. A signed-in browser session is never taken
+ *   over; its row holds that tab's tokens and key material.
  *
- * Both paths return the same shape: `{ accessToken, refreshToken,
- *   oauthProvider, automationProviders, _source }`. The `_source` tag lets
- * the diagnose endpoint show the user where their credentials came from
- * ("vault" / "session") so they understand whether the Integrations page
- * needs a re-connect.
- *
- * Note: the user_sessions fallback is not gated by a flag — when a user has working chat-side Gmail tokens
- * but an empty vault, we should ALWAYS use them rather than silently
- * failing the trigger. The trade-off: when their browser session expires,
- * the poller goes dark until they sign in again. Opportunistic vault
- * migration is a separate, future cleanup.
+ * The result has the shape `{ accessToken, refreshToken, oauthProvider,
+ *   automationProviders, _source }`. The `_source` tag ("vault" /
+ * "connector") tells a diagnosis where the credentials came from.
  * @param {string} userId
  */
 async function loadSession(userId) {
@@ -280,30 +272,7 @@ async function loadSession(userId) {
         return { ...connectorFields, automationProviders: {}, _source: 'connector' };
     }
 
-    // 2) user_sessions fallback. Same shape as req.session for the chat path:
-    //    { user: { id, ... }, accessToken, refreshToken, oauthProvider, ... }
-    //    (connector-bound users already returned above at step 1.5.)
-    const { pool } = require('../db');
-    try {
-        const { rows } = await pool.query(
-            `SELECT sess FROM user_sessions
-             WHERE sess::jsonb -> 'user' ->> 'id' = $1 AND expire > NOW()
-             ORDER BY expire DESC LIMIT 1`, [userId],
-        );
-        if (!rows[0]) return null;
-        const sess = typeof rows[0].sess === 'string' ? JSON.parse(rows[0].sess) : rows[0].sess;
-        if (!sess?.accessToken) return null;
-        return {
-            accessToken: sess.accessToken,
-            refreshToken: sess.refreshToken || null,
-            oauthProvider: sess.oauthProvider || null,
-            automationProviders: sess.automationProviders || {},
-            _source: 'session',
-        };
-    } catch (e) {
-        log.warn(`[TriggerBus] user_sessions fallback failed for user ${userId}: ${/** @type {Error} */ (e).message}`);
-        return null;
-    }
+    return null;
 }
 
 // What the extracted modules (pollers, escalation, MS Graph renewal, latest
