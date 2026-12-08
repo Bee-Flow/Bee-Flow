@@ -76,6 +76,19 @@ describe('a citation in an answer is drawn as a source chip', () => {
         expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
 
+    it('the preview shows the stored icon of the site, and its letters when the source has none', async () => {
+        const user = userEvent.setup();
+        const icon = '/api/storage/file/users/u1/images/web-icon-law.ico';
+        answer('Claim ([Rijksoverheid](https://rijksoverheid.nl/wet/nieuw)) and ([nos.nl](https://nos.nl/artikel/1)).', [{ ...law, image: undefined, icon }, news]);
+        await user.tab();
+        const pictures = screen.getByRole('tooltip').querySelectorAll('img');
+        expect(pictures).toHaveLength(1);
+        expect(pictures[0]).toHaveAttribute('src', expect.stringContaining(icon));
+        expect(pictures[0]).toHaveAttribute('alt', '');
+        await user.tab();
+        expect(screen.getByRole('tooltip').querySelector('[data-site-mark]')).toHaveTextContent('No');
+    });
+
     it('closes the preview when the focus leaves the chip', async () => {
         const user = userEvent.setup();
         answer('Claim ([Rijksoverheid](https://rijksoverheid.nl/wet/nieuw)) and [elsewhere](https://example.com).');

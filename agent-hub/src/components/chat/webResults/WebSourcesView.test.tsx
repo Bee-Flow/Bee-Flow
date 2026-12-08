@@ -41,6 +41,18 @@ describe('the full view of an answer\'s web sources', () => {
         expect(row.querySelector('img')).toBeNull();
     });
 
+    it('a source row shows the stored icon of its site in place of the letters; another host\'s address is never an icon', () => {
+        const cards = search(2, { sources: [source(0, { icon: own('web-icon-0') }), source(1, { icon: 'https://site1.nl/favicon.ico' })] });
+        render(<WebSourcesView cards={cards} answer="" />);
+        const icon = rows()[0]!.querySelector('img')!;
+        expect(icon).toHaveAttribute('src', `${API_BASE || ''}${own('web-icon-0')}`);
+        expect(icon).toHaveAttribute('alt', '');
+        expect(rows()[0]!.querySelector('[data-site-mark]')).toBeNull();
+        expect(rows()[1]!.querySelector('[data-site-mark]')).toHaveTextContent('Si');
+        expect(document.body.innerHTML).not.toContain('favicon');
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
     it('few sources from one search, each site once: the list and its count, no control that would change nothing', () => {
         render(<WebSourcesView cards={search(3, { sources: [0, 1, 2].map((i) => source(i, { date: '2026-12-01' })) })} answer="" />);
         expect(rows()).toHaveLength(3);

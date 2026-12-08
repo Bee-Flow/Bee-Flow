@@ -11,8 +11,8 @@
  * The row holds a few small tiles (site, title, the picture the search kept of the page) that open the page in a new
  * tab without a referrer, and after it one tile, always in sight, that opens everything (all sources, the filters, the photos) on the right of
  * the chat, where a file or a picture opens (./WebSourcesPanel.tsx); in a chat without a place beside it, in a
- * drawer on the right. A site's mark is drawn from its name and only the member's own stored pictures load: nothing
- * is fetched from a third party.
+ * drawer on the right. A site shows the stored copy of its icon, or a mark drawn from its name, and only the
+ * member's own stored files load: nothing is fetched from a third party.
  */
 import { useId, useMemo, useState } from 'react';
 import { Images, PanelRight } from 'lucide-react';
@@ -43,7 +43,7 @@ const TILE = cx(
 function TileLead({ source }: { source: MergedSource }) {
     const src = useOwnPictureSrc();
     const [broken, setBroken] = useState(false);
-    if (!source.image || broken) return <SiteMark host={source.host} size="md" />;
+    if (!source.image || broken) return <SiteMark host={source.host} icon={source.icon} size="md" />;
     return (
         <img src={src(source.image.url)} alt="" loading="lazy" onError={() => setBroken(true)}
             className="size-8 shrink-0 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] object-cover" />

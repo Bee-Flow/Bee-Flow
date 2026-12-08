@@ -106,7 +106,7 @@ function SourcePreview({ id, source }: { id: string; source: WebSearchSource }) 
             {source.image && <PreviewPicture url={source.image.url} />}
             <span className={cx('block font-medium line-clamp-2 break-words', TEXT_SM)}>{source.title}</span>
             <span className={cx('mt-1 flex min-w-0 items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
-                <SiteMark host={source.host} />
+                <SiteMark host={source.host} icon={source.icon} />
                 <span className="min-w-0 truncate">{[chipLabel(source), when].filter(Boolean).join(' · ')}</span>
             </span>
             {snippet && <span className={cx('mt-1 block line-clamp-3 break-words text-[var(--ui-text-muted)]', TEXT_SM)}>{snippet}</span>}
