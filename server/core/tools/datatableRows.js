@@ -50,4 +50,32 @@ function renderRowText(row, columns, deps) {
     return text.length > MAX_ROW_CHARS ? `${text.slice(0, MAX_ROW_CHARS)}…` : text;
 }
 
-module.exports = { MAX_CELL_CHARS, ORDERABLE_SYSTEM_COLUMNS, rowLabel, clampRowLimit, renderRowText };
+/**
+ * The parts of an answer besides its rows that carry stored values: the common values of a
+ * `distinct`, what describe, find_values and aggregate found, and the notes (an empty answer
+ * names the stored values that come closest there).
+ */
+const VALUE_PARTS = Object.freeze(['values', 'describe', 'find_values', 'aggregate', 'notes']);
+
+/**
+ * Everything in an answer that came out of the table, as one text for the privacy scan:
+ * the rows, then every part of VALUE_PARTS the answer has. A part a later change adds
+ * values to belongs in VALUE_PARTS, or it reaches the model unscanned.
+ * @param {Record<string, unknown>} output
+ * @param {Record<string, unknown>[]} rows
+ * @param {string[]} shown
+ * @param {{ renderRow: (row: Record<string, unknown>, columns: string[]) => string }} deps
+ */
+function answerText(output, rows, shown, deps) {
+    const parts = rows.map(row => renderRowText(row, shown, deps));
+    for (const key of VALUE_PARTS) {
+        const part = output[key];
+        if (part === undefined || part === null) continue;
+        if (key === 'notes' && Array.isArray(part)) parts.push(...part.map(String));
+        else if (key === 'values' && Array.isArray(part)) parts.push(part.map((/** @type {{ value?: unknown, count?: unknown }} */ v) => `${String(v.value)}: ${String(v.count)}`).join('\n'));
+        else parts.push(`${key}: ${JSON.stringify(part)}`);
+    }
+    return parts.filter(Boolean).join('\n\n');
+}
+
+module.exports = { MAX_CELL_CHARS, ORDERABLE_SYSTEM_COLUMNS, VALUE_PARTS, rowLabel, clampRowLimit, renderRowText, answerText };

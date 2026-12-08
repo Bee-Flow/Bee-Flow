@@ -94,6 +94,7 @@ const { compileIdList, compileKeyValues, compileDeleteAll, compileDeleteOlderTha
 const { encodeCursor, decodeCursor, resolvePrimarySort, keysetClause, recordOrderBy, MAX_ORDER_BY, resolveOrderBy, orderByClause, orderKeysetClause, encodeOrderCursor } = require('./queryCompilerOrder.mts');
 const { recordSelectList, computedSelectFor, computedReadMeta } = require('./queryCompilerSelect.mts');
 const { compileAggregate } = require('./queryCompilerAggregate.mts');
+const { compileValueSearch } = require('./queryCompilerValues.mts');
 const { recordShape, compileExpandLookup, EXPAND_LOOKUP_BATCH } = require('./queryCompilerRelation.mts');
 const { scopeColumns, scopeRead, visibleColumns, OWNER_ACCESS } = require('./columnRights.mts');
 
@@ -314,6 +315,7 @@ module.exports = {
     compileRecordCount,
     compileGetById,
     compileAggregate,
+    compileValueSearch,
     compileInsert,
     compileUpdate,
     compileDelete,

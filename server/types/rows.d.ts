@@ -3767,6 +3767,15 @@ declare namespace DbRow {
         status: string;
         table_id: string;
     }
+    /** Row of `studio_app_table_profiles`. */
+    interface StudioAppTableProfiles {
+        app_id: string;
+        computed_at: Date;
+        data_version: number;
+        model_sig: string;
+        profile: Json;
+        table_id: string;
+    }
     /** Row of `studio_app_templates`. */
     interface StudioAppTemplates {
         category: string | null;

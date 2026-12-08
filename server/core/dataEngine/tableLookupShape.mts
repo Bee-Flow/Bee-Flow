@@ -14,11 +14,32 @@ export type Clause = Record<string, unknown>;
 export type LookupField = {
     key?: string; id?: string; type?: string; label?: string; name?: string;
     fulltext?: boolean; indexed?: boolean; unique?: boolean; options?: unknown;
-    computed?: { stored?: boolean } | null; relation?: { many?: boolean } | null;
+    description?: unknown; display?: { unit?: unknown; currency?: unknown } | null;
+    computed?: { stored?: boolean; type?: string } | null;
+    relation?: { many?: boolean; table?: string; displayField?: string } | null;
 };
-export type LookupTableMeta = { id?: string; key?: string; fields?: LookupField[]; indexes?: unknown; [k: string]: unknown };
+export type LookupTableMeta = { id?: string; key?: string; name?: string; fields?: LookupField[]; indexes?: unknown; [k: string]: unknown };
 export type AccessFilter = { where: string; params: unknown[]; columns?: unknown };
 export type Row = Record<string, unknown>;
+/** A table a lookup reads through: the table and the reader's access predicate on it. */
+export type LinkedTable = { tableMeta: LookupTableMeta; accessFilter: AccessFilter; name?: string };
+/**
+ * The details table of the target (one row per row of the target, through a single unique
+ * relation `link` of it): its readable fields are offered as `<prefix>.<field>` columns.
+ */
+export type DetailsTable = LinkedTable & { prefix: string; link: string };
+/** Where a derived field's value comes from (an app table's derive rules). */
+export type DerivedInfo = { kind: string; from?: string | null };
+/** One column of a table profile. */
+export type ProfileColumn = {
+    fill: number; filled: number; distinct?: number; min?: unknown; max?: unknown;
+    top?: Array<{ value: unknown; count: number }>; complete?: boolean;
+};
+export type TableProfile = { rows: number; computedAt: string; columns: Record<string, ProfileColumn> };
+/** What a target's profile source answers: the profile (or null), and whether it is older than the data. */
+export type ProfileAnswer = { profile: TableProfile | null; stale?: boolean; note?: string };
+/** What a profile source reads a target through: the reader's access filter and columns at call time. */
+export type ProfileView = Pick<LookupTarget, 'tableMeta' | 'accessFilter' | 'dialect' | 'query' | 'columns' | 'details'>;
 export type LookupTarget = {
     table: { id: string; name: string };
     tableMeta: LookupTableMeta;
@@ -26,6 +47,18 @@ export type LookupTarget = {
     dialect?: string;
     query: (sql: string, params: unknown[]) => Promise<unknown>;
     columns: string[];
+    /** Per relation field of the table: the table it points at (filters `<relation>.<column>`, readable names). */
+    related?: Record<string, LinkedTable>;
+    details?: DetailsTable | null;
+    derived?: Record<string, DerivedInfo>;
+    /**
+     * The column profile: 'cached' never reads the table, 'describe' may compute one. `view` is
+     * the target as the call reads it (its access filter and columns at call time): a caller that
+     * narrowed a copy of the target (a grant's own-rows scope) hands in that copy.
+     */
+    profile?: (mode: 'cached' | 'describe', view: ProfileView) => Promise<ProfileAnswer>;
+    /** The schema pg_trgm lives in, or null when the database has none. */
+    trigram?: () => Promise<string | null>;
 };
 export type LookupCaps = {
     defaultLimit: number; maxLimit: number;
@@ -33,6 +66,11 @@ export type LookupCaps = {
     maxChars: number; withIds: boolean;
 };
 export type Lookup = { search: string | null; terms: string[]; filters: Clause[] };
+/** A call that asks about the table instead of for rows (tableLookupOps.mts). */
+export type LookupOp =
+    | { kind: 'describe'; columns: string[] }
+    | { kind: 'find_values'; terms: string[]; columns: string[]; named: boolean }
+    | { kind: 'aggregate'; fn: string; field: string | null; groupBy: string[] };
 export type LookupPlan = {
     table: { id: string; name: string };
     columns: string[];
@@ -45,12 +83,23 @@ export type LookupPlan = {
     lookups: Lookup[];
     batch: boolean;
     distinct: string | null;
+    op: LookupOp | null;
     notes: string[];
 };
-export type LookupEntry = { i: number; rows: Row[]; hasMore?: boolean; total?: number; capped?: boolean };
+export type LookupEntry = {
+    i: number; rows: Row[]; hasMore?: boolean; total?: number; capped?: boolean;
+    /** The count ran past the statement deadline: `total` is what was returned, not the count. */
+    countUnknown?: boolean;
+    /** The rows came from the same filters with text equality without regard to case. */
+    caseInsensitive?: boolean;
+    /** No row matched: per filtered column, the stored values that look like what was asked. */
+    nearest?: Record<string, Array<{ value: unknown; rows: number }>>;
+};
 export type LookupRun = {
     entries: LookupEntry[];
     distinct?: { values: Array<{ value: unknown; count: number }>; more: boolean };
+    /** The answer of an op (describe, find_values, aggregate), already shaped. */
+    op?: Obj;
     timeout?: Obj;
     error?: string;
 };
@@ -71,13 +120,29 @@ export const MAX_SEARCH_FIELDS = 3;
 /** Columns a result carries when the model names none. */
 export const MAX_RETURNED_COLUMNS = 12;
 export const MAX_CELL_CHARS = 300;
-/** A total above this is reported as "COUNT_CAP or more". */
-export const COUNT_CAP = 1000;
+/**
+ * The count of a lookup stops at TABLE_LOOKUP_COUNT_CAP rows (a total above it is
+ * reported as "that many or more"); 0 counts every row. A count that runs past the
+ * statement deadline answers what it returned, marked, instead of failing the lookup.
+ */
+export function countCap(): number {
+    const n = envInt('TABLE_LOOKUP_COUNT_CAP', 1_000_000, { min: 0 });
+    return n === 0 ? Number.POSITIVE_INFINITY : n;
+}
 export const DISTINCT_TOP = 30;
+/** Terms and columns of one find_values. */
+export const MAX_VALUE_TERMS = 5;
+export const MAX_VALUE_COLUMNS = 6;
+/** Values find_values answers per column, and nearest values per column of an empty answer. */
+export const VALUES_PER_COLUMN = 8;
+export const NEAREST_PER_COLUMN = 5;
+/** What an `aggregate` may fold, and by how many columns it may group. */
+export const LOOKUP_AGG_FNS: readonly string[] = Object.freeze(['count', 'sum', 'avg', 'min', 'max', 'countDistinct']);
+export const MAX_GROUP_COLUMNS = 2;
 /** Characters of one table in a tool description. */
 export const MAX_TABLE_LINE_CHARS = 1200;
-const MAX_OPTIONS = 12;
-const MAX_OPTION_CHARS = 120;
+export const MAX_OPTIONS = 12;
+export const MAX_OPTION_CHARS = 120;
 const STEP_RESULT_CHARS = 7500;
 
 /** System columns a model may order and filter by: when a row was touched, never by whom. */
@@ -136,7 +201,7 @@ export function fieldMapOf(tableMeta: LookupTableMeta): Map<string, LookupField>
 }
 
 /** A field with a column the compiler can read: no read-time formula, no lookup, rollup or many relation. */
-function hasColumn(f: LookupField | undefined): boolean {
+export function hasColumn(f: LookupField | undefined): boolean {
     if (!f || typeof f.key !== 'string' || PERSON_COLUMNS.has(f.key)) return false;
     if (f.type === 'computed') return !!(f.computed && f.computed.stored === true);
     if (NO_COLUMN_TYPES.has(String(f.type))) return false;
@@ -149,100 +214,42 @@ function hasColumn(f: LookupField | undefined): boolean {
  * column, and not hidden from the reader's role (columnRights.mts reads the
  * hidden ones off the access filter).
  */
-export function usableColumns(target: Pick<LookupTarget, 'tableMeta' | 'accessFilter' | 'columns'>): string[] {
-    let visible: LookupTableMeta = target.tableMeta;
-    try {
-        visible = scopeColumns(target.tableMeta as never, target.accessFilter).tableMeta as LookupTableMeta;
-    } catch {
-        return [];
-    }
-    const fm = fieldMapOf(visible);
+export function usableColumns(target: Pick<LookupTarget, 'tableMeta' | 'accessFilter' | 'columns'> & { details?: DetailsTable | null }): string[] {
+    const fm = visibleFields(target.tableMeta, target.accessFilter);
+    if (!fm) return [];
+    const viaDetails = target.details ? new Set(detailsFieldKeys(target.details)) : null;
+    const prefix = target.details ? `${target.details.prefix}.` : null;
     const seen = new Set<string>();
     return (Array.isArray(target.columns) ? target.columns : []).filter((k) => {
         if (typeof k !== 'string' || seen.has(k)) return false;
         seen.add(k);
+        if (prefix && viaDetails && k.startsWith(prefix)) return viaDetails.has(k.slice(prefix.length));
         return hasColumn(fm.get(k));
     });
 }
 
-function optionValues(raw: unknown): string[] {
-    if (!Array.isArray(raw)) return [];
-    const out: string[] = [];
-    let chars = 0;
-    for (const o of raw) {
-        const v = isObj(o) ? (o.value ?? o.key ?? o.label) : o;
-        if (v === null || v === undefined || typeof v === 'object') continue;
-        const s = String(v).slice(0, 40);
-        if (!s || out.includes(s)) continue;
-        if (out.length >= MAX_OPTIONS || chars + s.length > MAX_OPTION_CHARS) break;
-        out.push(s);
-        chars += s.length + 1;
+/** The fields of a table its reader's role may read (column rights applied), or null when that cannot be told. */
+export function visibleFields(tableMeta: LookupTableMeta, accessFilter: AccessFilter): Map<string, LookupField> | null {
+    try {
+        return fieldMapOf(scopeColumns(tableMeta as never, accessFilter).tableMeta as LookupTableMeta);
+    } catch {
+        return null;
     }
-    return out;
 }
 
-function indexedKeys(tableMeta: LookupTableMeta): Set<string> {
-    const out = new Set<string>();
-    const indexes = Array.isArray(tableMeta?.indexes) ? tableMeta.indexes : [];
-    for (const idx of indexes) {
-        const first = isObj(idx) && Array.isArray(idx.fields) ? idx.fields[0] : null;
-        if (typeof first === 'string') out.add(first);
-    }
-    return out;
+/** The fields of a details table its reader may read: every field with a column except its link and file fields. */
+export function detailsFieldKeys(details: DetailsTable): string[] {
+    if (details.accessFilter.where === '1=0') return [];
+    const fm = visibleFields(details.tableMeta, details.accessFilter);
+    if (!fm) return [];
+    return [...fm.values()].filter((f) => hasColumn(f) && f.key !== details.link && f.type !== 'file').map((f) => f.key as string);
 }
 
-export type ColumnDescription = { key: string; type: string; label?: string; flags: string[]; options?: string[] };
-
-/** The readable columns of a table, as the model is told about them. */
-export function describeColumns(tableMeta: LookupTableMeta, columns: string[]): ColumnDescription[] {
-    const fm = fieldMapOf(tableMeta);
-    const indexes = indexedKeys(tableMeta);
-    const out: ColumnDescription[] = [];
-    for (const key of Array.isArray(columns) ? columns : []) {
-        const f = fm.get(key);
-        if (hasColumn(f)) out.push(describeColumn(key, f as LookupField, indexes.has(key)));
-    }
-    return out;
-}
-
-function describeColumn(key: string, field: LookupField, inIndex: boolean): ColumnDescription {
-    const type = typeof field.type === 'string' ? field.type : 'text';
-    const flags: string[] = [];
-    if (field.fulltext === true && SEARCH_FIELD_TYPES.has(type)) flags.push('word search');
-    if (field.indexed === true || field.unique === true || inIndex) flags.push('indexed');
-    const named = typeof field.label === 'string' ? field.label : field.name;
-    const raw = typeof named === 'string' ? named.trim() : '';
-    const label = raw && raw !== key ? raw.slice(0, 60) : undefined;
-    const options = (type === 'select' || type === 'multiselect') ? optionValues(field.options) : [];
-    return { key, type, ...(label ? { label } : {}), flags, ...(options.length ? { options } : {}) };
-}
-
-function columnText(c: ColumnDescription): string {
-    const label = c.label ? ` "${c.label}"` : '';
-    const bits = [c.type, ...c.flags].join(', ');
-    const opts = c.options && c.options.length ? `: ${c.options.join('|')}` : '';
-    return `${c.key}${label} (${bits}${opts})`;
-}
-
-/**
- * One table in a tool description, at most MAX_TABLE_LINE_CHARS: its id and
- * name, then the columns until the budget runs out (`+N more columns`), then
- * the caller's own lines (whose rows it returns).
- */
-export function renderTableLine(t: { id: string; name: string; description?: string; columns: ColumnDescription[]; lines?: string[] }): string {
-    const head = `- id "${t.id}" — ${t.name}${t.description ? `: ${t.description}` : ''}`.slice(0, 300);
-    const tail = (t.lines || []).map((l) => `\n  ${l}`).join('');
-    const budget = MAX_TABLE_LINE_CHARS - head.length - tail.length - 30;
-    const parts: string[] = [];
-    let used = 0;
-    for (const c of t.columns) {
-        const text = columnText(c);
-        if (used + text.length + 2 > budget) break;
-        parts.push(text);
-        used += text.length + 2;
-    }
-    const more = t.columns.length - parts.length;
-    return `${head}\n  columns: ${parts.join(', ')}${more > 0 ? `, +${more} more columns` : ''}${tail}`;
+/** The field behind a column name: a field of the table, or `<prefix>.<field>` of its details table. */
+export function columnField(target: Pick<LookupTarget, 'tableMeta' | 'details'>, key: string): LookupField | undefined {
+    const d = target.details;
+    if (d && key.startsWith(`${d.prefix}.`)) return fieldMapOf(d.tableMeta).get(key.slice(d.prefix.length + 1));
+    return fieldMapOf(target.tableMeta).get(key);
 }
 
 // ── The tool's parameters ───────────────────────────────────────────
@@ -252,7 +259,7 @@ export function lookupToolParameters(o: { idParam: string; ids: string[]; maxLoo
     const filterItems = {
         type: 'object',
         properties: {
-            field: { type: 'string', description: 'A column of the chosen table.' },
+            field: { type: 'string', description: 'A column of the chosen table, or <relation column>.<column of the table it points at>.' },
             op: { type: 'string', enum: [...FILTER_OPS] },
             value: { description: 'The value to compare against. A list for in/notIn, a [min, max] pair for between, nothing for isNull/isNotNull. For search: words that must all appear in that column.' },
         },
@@ -284,6 +291,31 @@ export function lookupToolParameters(o: { idParam: string; ids: string[]; maxLoo
                 },
             },
             distinct: { type: 'string', description: 'A column: return its most common values with their counts (under the same search and filters) instead of rows.' },
+            describe: {
+                description: 'true (or a list of columns): instead of rows, describe the columns: what each holds, how many rows have a value, '
+                    + 'the number of different values, the lowest and highest, and the most common values (all of them when there are few).',
+            },
+            find_values: {
+                type: 'object',
+                description: 'Before filtering on a text value you are not sure is stored that way: find the stored values that hold or look like these terms, '
+                    + 'with their row counts, per column. Give several spellings at once.',
+                properties: {
+                    terms: { type: 'array', items: { type: 'string' }, maxItems: MAX_VALUE_TERMS },
+                    columns: { type: 'array', items: { type: 'string' }, maxItems: MAX_VALUE_COLUMNS, description: 'Text or select columns; default: the likely ones.' },
+                },
+                required: ['terms'],
+            },
+            aggregate: {
+                type: 'object',
+                description: 'Count or total rows in the database instead of reading them (under the same search and filters): '
+                    + 'count, sum, avg, min, max or countDistinct of a column, optionally per value of one or two columns (group_by).',
+                properties: {
+                    op: { type: 'string', enum: [...LOOKUP_AGG_FNS] },
+                    field: { type: 'string', description: 'The column to fold; not needed for count.' },
+                    group_by: { type: 'array', items: { type: 'string' }, maxItems: MAX_GROUP_COLUMNS },
+                },
+                required: ['op'],
+            },
         },
         ...(o.idRequired === false ? {} : { required: [o.idParam] }),
     };

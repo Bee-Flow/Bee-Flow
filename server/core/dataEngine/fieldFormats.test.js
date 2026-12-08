@@ -45,6 +45,18 @@ test('save time: format, display and autonumber are judged per type', () => {
     assert.deepEqual(errs({ type: 'json', default: '[]' }), []);
 });
 
+test('save time: a field description is a short line of text on any type', () => {
+    const errs = (field) => fieldShapeErrors(field, 'f');
+    assert.deepEqual(errs({ type: 'text', description: 'Frame size in centimetres, as printed on the tube.' }), []);
+    assert.deepEqual(errs({ type: 'relation', description: 'The supplier.' }), []);
+    assert.deepEqual(errs({ type: 'number', description: null }), [], 'null counts as absent');
+    assert.match(errs({ type: 'text', description: 42 })[0], /f\.description must be text/);
+    assert.match(errs({ type: 'text', description: '  ' })[0], /f\.description is empty/);
+    assert.match(errs({ type: 'text', description: 'x'.repeat(301) })[0], /at most 300 characters/);
+    assert.deepEqual(validateDataModel(modelOf([{ type: 'text', description: 'Shown to the assistant.' }])).errors, []);
+    assert.equal(validateDataModel(modelOf([{ type: 'text', description: 7 }])).errors.length, 1);
+});
+
 test('canonicalize makes an autonumber unique and not required, and leaves other fields alone', () => {
     const { model } = canonicalizeDataModel(modelOf([{ type: 'autonumber', required: true }, { type: 'text' }]));
     const [auto, text] = model.tables[0].fields;

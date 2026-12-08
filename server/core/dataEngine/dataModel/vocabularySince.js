@@ -159,6 +159,13 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
                 + 'text and richtext fields only. Turning it on builds the index over the rows the table holds, and every later write keeps it current. '
                 + 'App tables only. null removes it.',
         }),
+        description: Object.freeze({
+            since: 3,
+            shape: `<text, at most ${vocabulary.MAX_FIELD_DESCRIPTION_LEN} characters> | null`,
+            description: 'One line on what the field means, for the assistant that reads rows. '
+                + 'The assistant that looks up rows in the table reads it beside the name. Say what a value stands for and how it is written ("Frame size in cm as printed on the tube"), not what the name already says. '
+                + 'Any field type; it stays through a type change. null removes it.',
+        }),
     }),
     // Keys of a table declaration (`model.tables[]`) beside id, key, name, icon, fields, access and source.
     tableOptions: Object.freeze({

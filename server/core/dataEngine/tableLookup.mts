@@ -35,10 +35,25 @@
  * table as if they matched.
  *
  * SIZE. A lookup returns a few rows. More than one page is answered with a
- * `total` from a capped count (it stops reading at COUNT_CAP + 1), so the model
- * learns "there are 1000+ matches, add a word" instead of paging. The answer is
+ * `total` from a count (exact up to TABLE_LOOKUP_COUNT_CAP; a count that runs
+ * past the statement deadline answers what it returned, marked), so the model
+ * learns "there are 4,210 matches, add a word" instead of paging. The answer is
  * kept under a character budget by dropping whole rows from the end, so it is
  * always valid JSON.
+ *
+ * AN EMPTY ANSWER IS FEEDBACK. A lookup that found nothing with a text `eq` tries
+ * the same filters again without regard to case (an exact eq reads an index, so
+ * it goes first); still nothing, and it answers per filtered text column the
+ * stored values that look like what was asked (tableLookupRows.nearestValues).
+ *
+ * RELATIONS AND DETAILS. A filter may name `<relation>.<column>` (one hop, under
+ * the related table's own access filter) and a relation cell is answered with the
+ * name of the row it points at. A details table (one row per row, through a single
+ * unique relation) adds its readable fields as `<prefix>.<field>` columns.
+ *
+ * DERIVED VALUES. A column an app's derive rules fill and that is empty for a row
+ * is answered as "null (not found)": the rules did not find it in the source text,
+ * which may still hold it (search that column).
  *
  * FAILURE. A read that ran past the statement deadline answers `query_timeout`
  * with the fields of the read and a hint, never a value from a row; a batch
@@ -49,18 +64,27 @@
 import { createRequire } from 'node:module';
 import { isQueryTimeout, queryTimeoutAnswer } from './queryTimeout.mts';
 import { lookupFilters, parseLookup } from './tableLookupParse.mts';
-import { COUNT_CAP, DISTINCT_TOP, MAX_CELL_CHARS, TIMEOUT_HINT, isObj } from './tableLookupShape.mts';
-import type { Lookup, LookupCaps, LookupEntry, LookupPlan, LookupRun, LookupTarget, Obj, Row } from './tableLookupShape.mts';
+import { DISTINCT_TOP, MAX_CELL_CHARS, TIMEOUT_HINT, countCap, isObj } from './tableLookupShape.mts';
+import type { Clause, Lookup, LookupCaps, LookupEntry, LookupPlan, LookupRun, LookupTarget, Obj, Row } from './tableLookupShape.mts';
+import { CASE_FREE_NOTE, caseInsensitive, nearestNote, nearestText, nearestValues, relatedFor, usesRelated, withDetails, withRelationNames } from './tableLookupRows.mts';
+import { runOp } from './tableLookupOpsRun.mts';
 
 export * from './tableLookupShape.mts';
+export * from './tableLookupDescribe.mts';
+export { computeProfile, liveProfile, profileFor, profileLiveRows } from './tableLookupProfile.mts';
 export { parseLookup, lookupFilters } from './tableLookupParse.mts';
+
+/** What a derived column that is empty for a row answers. */
+export const NOT_FOUND = 'null (not found)';
+/** Empty lookups of one batch that get nearest values (each costs a read per filtered column). */
+const MAX_FEEDBACK_LOOKUPS = 3;
 
 const nodeRequire = createRequire(import.meta.url);
 
 type QueryCompiler = {
-    compileRecordList(t: unknown, o: Obj, a: unknown): { sql: string; params: unknown[]; limit: number };
-    compileRecordCount(t: unknown, o: Obj, a: unknown): { sql: string; params: unknown[] };
-    compileAggregate(t: unknown, o: Obj, a: unknown): { sql: string; params: unknown[] };
+    compileRecordList(t: unknown, o: Obj, a: unknown, r?: unknown): { sql: string; params: unknown[]; limit: number };
+    compileRecordCount(t: unknown, o: Obj, a: unknown, r?: unknown): { sql: string; params: unknown[] };
+    compileAggregate(t: unknown, o: Obj, a: unknown, r?: unknown): { sql: string; params: unknown[] };
     CompileError: new (m: string) => Error;
 };
 const qc = (): QueryCompiler => nodeRequire('./queryCompiler') as QueryCompiler;
@@ -80,6 +104,12 @@ function timeoutOf(plan: LookupPlan, lookup: Lookup, done: number): Obj {
     return { error: base.error, code: base.code, fields: base.fields, hint: TIMEOUT_HINT, done };
 }
 
+/** The related tables a read hands the compiler: only when a filter goes through one, so every other read compiles as before. */
+function readOf(target: LookupTarget, filters: Clause[]): { related: NonNullable<ReturnType<typeof relatedFor>> } | undefined {
+    const related = usesRelated(filters) ? relatedFor(target) : undefined;
+    return related ? { related } : undefined;
+}
+
 async function runDistinct(target: LookupTarget, plan: LookupPlan): Promise<NonNullable<LookupRun['distinct']>> {
     const { filters, match } = lookupFilters(plan, plan.lookups[0]);
     const compiled = qc().compileAggregate(target.tableMeta, {
@@ -89,30 +119,65 @@ async function runDistinct(target: LookupTarget, plan: LookupPlan): Promise<NonN
         sort: { field: 'n', dir: 'desc' },
         limit: DISTINCT_TOP + 1,
         dialect: target.dialect,
-    }, target.accessFilter);
+    }, target.accessFilter, readOf(target, filters)?.related);
     const rows = rowsOf(await target.query(compiled.sql, compiled.params));
+    const named = await withRelationNames(target, rows.slice(0, DISTINCT_TOP), plan.distinct ? [plan.distinct] : []);
     return {
-        values: rows.slice(0, DISTINCT_TOP).map((r) => ({ value: cellValue(r.value), count: Number(r.n) || 0 })),
+        values: named.map((r) => ({ value: cellValue(r.value), count: Number(r.n) || 0 })),
         more: rows.length > DISTINCT_TOP,
     };
 }
 
-async function runOne(target: LookupTarget, plan: LookupPlan, lookup: Lookup, i: number): Promise<LookupEntry> {
-    const { filters, match } = lookupFilters(plan, lookup);
+/** The rows of one filter list: the page and whether more match. */
+async function readRows(target: LookupTarget, plan: LookupPlan, filters: Clause[], match: 'all' | 'any'): Promise<{ rows: Row[]; hasMore: boolean }> {
     const compiled = qc().compileRecordList(target.tableMeta, {
         filters, match,
         ...(plan.sort ? { sort: [plan.sort] } : {}),
         limit: plan.limit, maxLimit: plan.limit,
         dialect: target.dialect,
-    }, target.accessFilter);
+    }, target.accessFilter, readOf(target, filters));
     const all = rowsOf(await target.query(compiled.sql, compiled.params));
     // compileRecordList asks for limit+1 as a probe; the probe row never reaches a model.
-    const rows = all.slice(0, compiled.limit);
-    const hasMore = all.length > compiled.limit;
-    if (!hasMore) return { i, rows, hasMore, total: rows.length, capped: false };
-    const count = qc().compileRecordCount(target.tableMeta, { filters, match, cap: COUNT_CAP + 1, dialect: target.dialect }, target.accessFilter);
-    const n = Number(rowsOf(await target.query(count.sql, count.params))[0]?.total) || rows.length;
-    return { i, rows, hasMore, total: Math.min(n, COUNT_CAP), capped: n > COUNT_CAP };
+    return { rows: all.slice(0, compiled.limit), hasMore: all.length > compiled.limit };
+}
+
+/** How many rows match, exact up to the cap; a count past the statement deadline answers null. */
+async function countRows(target: LookupTarget, filters: Clause[], match: 'all' | 'any'): Promise<number | null> {
+    const cap = countCap();
+    const count = qc().compileRecordCount(target.tableMeta, {
+        filters, match, ...(Number.isFinite(cap) ? { cap: cap + 1 } : {}), dialect: target.dialect,
+    }, target.accessFilter, readOf(target, filters));
+    try {
+        return Number(rowsOf(await target.query(count.sql, count.params))[0]?.total) || 0;
+    } catch (e) {
+        if (isQueryTimeout(e)) return null;
+        throw e;
+    }
+}
+
+async function runOne(target: LookupTarget, plan: LookupPlan, lookup: Lookup, i: number, feedback: boolean): Promise<LookupEntry> {
+    const { filters, match } = lookupFilters(plan, lookup);
+    let page = await readRows(target, plan, filters, match);
+    let used = filters;
+    let caseFree = false;
+    if (!page.rows.length) {
+        const ci = caseInsensitive(target, filters);
+        if (ci) {
+            const again = await readRows(target, plan, ci, match);
+            if (again.rows.length) { page = again; used = ci; caseFree = true; }
+        }
+    }
+    const { rows, hasMore } = page;
+    const flags = caseFree ? { caseInsensitive: true } : {};
+    if (!rows.length) {
+        const nearest = feedback ? await nearestValues(target, filters) : null;
+        return { i, rows, hasMore, total: 0, capped: false, ...(nearest ? { nearest } : {}) };
+    }
+    if (!hasMore) return { i, rows, hasMore, total: rows.length, capped: false, ...flags };
+    const n = await countRows(target, used, match);
+    if (n === null) return { i, rows, hasMore, total: rows.length, capped: true, countUnknown: true, ...flags };
+    const cap = countCap();
+    return { i, rows, hasMore, total: Math.min(Math.max(n, rows.length), cap), capped: n > cap, ...flags };
 }
 
 /**
@@ -123,10 +188,20 @@ async function runOne(target: LookupTarget, plan: LookupPlan, lookup: Lookup, i:
  */
 export async function runLookup(target: LookupTarget, plan: LookupPlan): Promise<LookupRun> {
     const run: LookupRun = { entries: [] };
+    let feedback = MAX_FEEDBACK_LOOKUPS;
     for (let i = 0; i < plan.lookups.length; i++) {
         try {
+            if (plan.op) {
+                const answer = await runOp(target, plan, plan.op);
+                if (answer.timeout) run.timeout = timeoutOf(plan, plan.lookups[0], 0);
+                else run.op = answer;
+                break;
+            }
             if (plan.distinct) { run.distinct = await runDistinct(target, plan); break; }
-            run.entries.push(await runOne(target, plan, plan.lookups[i], i));
+            const entry = await runOne(target, plan, plan.lookups[i], i, feedback > 0);
+            if (entry.nearest) feedback -= 1;
+            entry.rows = await withRelationNames(target, await withDetails(target, entry.rows, plan.fields), plan.fields);
+            run.entries.push(entry);
         } catch (e) {
             if (isQueryTimeout(e)) { run.timeout = timeoutOf(plan, plan.lookups[i], i); break; }
             if (e instanceof qc().CompileError) { run.error = `That lookup could not be built: ${(e as Error).message}`; break; }
@@ -154,13 +229,20 @@ function cellValue(v: unknown): unknown {
     return s.length > MAX_CELL_CHARS ? `${s.slice(0, MAX_CELL_CHARS)}…` : s;
 }
 
-/** The asked columns of one row, empty cells left out, `row_id` first when ids are asked for. */
-export function projectRow(row: Row, fields: string[], withIds: boolean): Row {
+/**
+ * The asked columns of one row, empty cells left out, `row_id` first when ids are
+ * asked for. An empty derived column (`derived`) is kept as NOT_FOUND, so "the
+ * rules found nothing" is not mistaken for "not asked".
+ */
+export function projectRow(row: Row, fields: string[], withIds: boolean, derived?: ReadonlySet<string>): Row {
     const out: Row = {};
     if (withIds) out.row_id = row.id ?? null;
     for (const key of fields) {
         const v = cellValue(row[key]);
-        if (v === null || v === '') continue;
+        if (v === null || v === '') {
+            if (derived && derived.has(key)) out[key] = NOT_FOUND;
+            continue;
+        }
         out[key] = v;
     }
     return out;
@@ -171,12 +253,12 @@ export function projectRow(row: Row, fields: string[], withIds: boolean): Row {
  * within `caps.maxChars`: rows are dropped from the end, each lookup keeping its
  * first row as long as anything can; `cut` and `dropped` say so.
  */
-export function compact(entries: LookupEntry[], plan: LookupPlan, caps: LookupCaps): { results: Row[]; kept: Row[]; cut: boolean; dropped: number; perLookup: number[] } {
+export function compact(entries: LookupEntry[], plan: LookupPlan, caps: LookupCaps, derived?: ReadonlySet<string>): { results: Row[]; kept: Row[]; cut: boolean; dropped: number; perLookup: number[] } {
     type Item = { lookup: number; first: boolean; out: Row; row: Row };
     const items: Item[] = [];
     for (const e of entries) {
         e.rows.forEach((row, k) => {
-            const out = projectRow(row, plan.fields, caps.withIds);
+            const out = projectRow(row, plan.fields, caps.withIds, derived);
             items.push({ lookup: e.i, first: k === 0, row, out: plan.batch ? { lookup: e.i, ...out } : out });
         });
     }
@@ -209,20 +291,22 @@ export function compact(entries: LookupEntry[], plan: LookupPlan, caps: LookupCa
  * `{ error, code: 'query_timeout', fields, hint, done }` to what was found
  * before it; any other failure is `{ error }` alone.
  */
-export function lookupResult(plan: LookupPlan, run: LookupRun, caps: LookupCaps): { output: Obj; rows: Row[] } {
+export function lookupResult(plan: LookupPlan, run: LookupRun, caps: LookupCaps, derived?: ReadonlySet<string>): { output: Obj; rows: Row[] } {
     if (run.error) return { output: { error: run.error }, rows: [] };
     const head = resultHead(plan);
     const notes = [...plan.notes];
+    if (plan.op) return { output: opResult(head, run, notes, caps), rows: [] };
     if (plan.distinct && run.distinct) {
         const fit = fitValues(run.distinct.values, caps.maxChars);
         const cut: Obj = fit.dropped > 0 ? { cut: true, dropped: fit.dropped } : {};
         if (fit.dropped > 0) notes.push(`${fit.dropped} value(s) were left out to keep this answer small: add a search or a filter.`);
         return { output: { ...head, distinct: plan.distinct, values: fit.values, more: run.distinct.more, ...cut, ...(notes.length ? { notes } : {}) }, rows: [] };
     }
-    const packed = compact(run.entries, plan, caps);
+    const packed = compact(run.entries, plan, caps, derived);
     const body: Obj = { ...head, results: packed.results, returned: packed.results.length };
     if (plan.batch) body.lookups = run.entries.map((e) => batchEntry(plan, e, packed.perLookup[e.i] ?? 0));
     else Object.assign(body, singleTotals(run.entries[0], notes));
+    feedbackNotes(run.entries, plan, notes);
     if (packed.cut) {
         body.cut = true;
         body.dropped = packed.dropped;
@@ -231,6 +315,39 @@ export function lookupResult(plan: LookupPlan, run: LookupRun, caps: LookupCaps)
     if (notes.length) body.notes = notes;
     if (run.timeout) Object.assign(body, run.timeout);
     return { output: body, rows: packed.kept };
+}
+
+/** What an op answered, with the plan's notes, cut to the budget by dropping listed values from the end. */
+function opResult(head: Obj, run: LookupRun, notes: string[], caps: LookupCaps): Obj {
+    if (!run.op) return { ...head, ...(run.timeout || {}), ...(notes.length ? { notes } : {}) };
+    const own = Array.isArray(run.op.notes) ? run.op.notes as string[] : [];
+    const body: Obj = { ...head, ...run.op };
+    const all = [...notes, ...own];
+    if (all.length) body.notes = all; else delete body.notes;
+    let text = JSON.stringify(body);
+    // A describe or find_values longer than the budget loses its listed values, last column first.
+    const lists = [isObj(body.describe) ? body.describe.columns : null, isObj(body.find_values) ? body.find_values.values : null];
+    for (const list of lists) {
+        if (!Array.isArray(list)) continue;
+        while (Number.isFinite(caps.maxChars) && text.length > caps.maxChars && list.length > 1) {
+            list.pop();
+            body.cut = true;
+            text = JSON.stringify(body);
+        }
+    }
+    return body;
+}
+
+/** Notes for entries that came back through a case-free retry, with nearest values, or with a count that stopped. */
+function feedbackNotes(entries: LookupEntry[], plan: LookupPlan, notes: string[]): void {
+    const where = (e: LookupEntry): string => (plan.batch ? `lookup ${e.i}: ` : '');
+    for (const e of entries) {
+        if (e.caseInsensitive) notes.push(`${where(e)}${CASE_FREE_NOTE}`);
+        if (e.countUnknown) notes.push(`${where(e)}counting all matches took too long: more than ${e.rows.length} rows match.`);
+    }
+    const near = entries.filter((e) => e.nearest);
+    if (!near.length) return;
+    notes.push(nearestNote(near.map((e) => `${where(e)}${nearestText(e.nearest || {})}`)));
 }
 
 /** Distinct values within `maxChars`: the least common ones (at the end) are dropped first. */
@@ -269,7 +386,7 @@ function batchEntry(plan: LookupPlan, e: LookupEntry, returned: number): Obj {
 
 function singleTotals(e: LookupEntry | undefined, notes: string[]): Obj {
     if (!e) return { has_more: false, total: 0 };
-    if (e.hasMore) notes.push('More rows match than were returned: add a distinctive word or a filter rather than paging.');
+    if (e.hasMore) notes.push('More rows match than were returned: add a distinctive word or a filter, or use aggregate for counts and totals, rather than paging.');
     return { has_more: !!e.hasMore, total: e.total ?? e.rows.length, ...(e.capped ? { total_capped: true } : {}) };
 }
 
@@ -278,5 +395,6 @@ export async function lookup(target: LookupTarget, args: unknown, caps: LookupCa
     const parsed = parseLookup(args, target, caps);
     if ('error' in parsed) return { output: { error: parsed.error }, rows: [] };
     const run = await runLookup(target, parsed.plan);
-    return { ...lookupResult(parsed.plan, run, caps), plan: parsed.plan };
+    const derived = target.derived ? new Set(Object.keys(target.derived)) : undefined;
+    return { ...lookupResult(parsed.plan, run, caps, derived), plan: parsed.plan };
 }

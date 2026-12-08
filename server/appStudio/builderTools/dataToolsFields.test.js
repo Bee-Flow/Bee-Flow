@@ -111,3 +111,13 @@ test('buildField carries the optional field rules: given, cleared with null, inh
     const back = buildField({ key: 'day', type: 'date', default: '2026-02-02' }, { ...stamped, default: undefined, dynamicDefault: 'today' }, 'fields[1]', MODEL).field;
     assert.deepEqual([back.default, 'dynamicDefault' in back], ['2026-02-02', false], 'a static default replaces the inherited dynamic one');
 });
+
+test('buildField carries a description: given, kept through a type change, cleared with null', () => {
+    const made = buildField({ key: 'size', type: 'text', description: 'Frame size in cm.' }, null, 'fields[0]', MODEL).field;
+    assert.equal(made.description, 'Frame size in cm.');
+    assert.equal('description' in buildField({ key: 'size', type: 'text' }, null, 'fields[0]', MODEL).field, false);
+    const old = { id: 'fld_s', key: 'size', name: 'Size', type: 'text', required: false, unique: false, description: 'Frame size in cm.' };
+    assert.equal(buildField({ key: 'size', type: 'text' }, old, 'fields[0]', MODEL).field.description, 'Frame size in cm.', 'inherited');
+    assert.equal(buildField({ key: 'size', type: 'number' }, old, 'fields[0]', MODEL).field.description, 'Frame size in cm.', 'about the meaning, not the type');
+    assert.equal('description' in buildField({ key: 'size', type: 'text', description: null }, old, 'fields[0]', MODEL).field, false, 'null clears');
+});
