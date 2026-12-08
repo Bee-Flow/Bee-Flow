@@ -9,6 +9,8 @@ import {
 
 /** A display figure stays a figure: a longer temperature text (a sentence) drops to a heading size. */
 const DISPLAY_CHARS = 9;
+/** The most of a list item's detail shown: two to four sentences. */
+const DETAIL_MAX = 700;
 
 function currentConditions(w: Widget, cur: Obj): string {
     const icon = w.add('Icon', { name: str(cur.icon, 30) || 'cloud' });
@@ -101,7 +103,7 @@ function siteLink(w: Widget, url: string, field: string): string {
     }, 'link');
 }
 
-/** show_list: {title, items [{title, subtitle, meta, imageUrl, badge, url}]} */
+/** show_list: {title, items [{title, subtitle, detail, meta, imageUrl, badge, url}]}; a detail is the item's key facts, a few sentences. */
 export function listWidget(input: Obj): Widget {
     const w = new Widget();
     const title = required(str(input.title), 'title');
@@ -109,7 +111,8 @@ export function listWidget(input: Obj): Widget {
     if (items.length === 0) throw new WidgetInputError('items needs at least one entry.');
     const rows = items.map((it, i) => {
         const image = mediaUrl(it.imageUrl, `items[${i}].imageUrl`);
-        const lines = [w.text(required(str(it.title, 160), `items[${i}].title`), 'h3'), str(it.subtitle, 200) && w.caption(str(it.subtitle, 200)), str(it.meta, 120) && w.caption(str(it.meta, 120))];
+        const lines = [w.text(required(str(it.title, 160), `items[${i}].title`), 'h3'), str(it.subtitle, 200) && w.caption(str(it.subtitle, 200)),
+            str(it.detail, DETAIL_MAX) && w.text(str(it.detail, DETAIL_MAX)), str(it.meta, 120) && w.caption(str(it.meta, 120))];
         const badge = str(it.badge, 40), url = str(it.url, 2000);
         if (url) lines.push(siteLink(w, url, `items[${i}].url`));
         return w.row([

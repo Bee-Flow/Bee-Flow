@@ -154,6 +154,10 @@ test('the news rule asks for the source and date of each fact, not for a form: a
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /each with that source as a link and with its date/);
 });
 
+test('a news answer gives substance: the key facts per story and an overview, nothing beyond the sources', () => {
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Give substance, not headlines: per story or finding its key facts \(who, what, figures, why it matters\) in two to four sentences, and an overview of what they add up to; nothing the sources do not say\./);
+});
+
 test('one route for charts and dashboards in every text the model reads: a chart in a workbook is office_edit add_chart, a dashboard of files a new workbook', () => {
     const { SPREADSHEET_TOOLS } = require('../../../integrations/spreadsheetTools');
     const { madeDocumentsNote } = require('../../../core/documents/madeDocumentsPrompt.mts');

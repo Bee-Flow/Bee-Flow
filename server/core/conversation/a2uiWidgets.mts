@@ -99,10 +99,10 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_list', surface: 'list', build: listWidget,
-        description: 'Show items of the same kind as a list card: news headlines, search results, products, places, files, tasks. Use whenever the answer is three or more such items the user will scan, browse or pick from; give each item the `url` of the page it comes from, so every headline or result keeps its source. Steps, arguments and the points of an explanation stay a markdown list; items weighed on the same criteria are show_comparison.',
+        description: 'Show items of the same kind as a list card: news headlines, search results, products, places, files, tasks. Use whenever the answer is three or more such items the user will scan, browse or pick from; give each item the `url` of the page it comes from, so every headline or result keeps its source; a news or research item gets its key facts in `detail`; `subtitle` stays one short line (source, date). Steps, arguments and the points of an explanation stay a markdown list; items weighed on the same criteria are show_comparison.',
         properties: {
             title: S,
-            items: arrayOf(strict({ title: S, subtitle: SN, meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN, url: text('https URL of the page the item comes from, exactly as given, or null', true) }), 15),
+            items: arrayOf(strict({ title: S, subtitle: SN, detail: text('the key facts (who, what, figures, why it matters) in two to four sentences, from the source, or null', true), meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN, url: text('https URL of the page the item comes from, exactly as given, or null', true) }), 15),
         },
     },
     {
