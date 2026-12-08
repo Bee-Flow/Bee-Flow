@@ -6,6 +6,8 @@
  *   AnswerSourcesContext                 the merged sources of the answer on screen; empty everywhere else
  *   sourceForHref(sources, href)         the source a link points at, or null
  *   isCitationLink(link)                 whether a link stands as a citation after a claim (the chip rule)
+ *   citedSource(sources, link)           the source a link cites when it is drawn as a chip, or null (both together)
+ *   BRACKET_PAIRS                        the brackets a group of citations may stand in: ( ) and [ ]
  */
 import { createContext } from 'react';
 import type { WebSearchSource } from './webResultsModel';
@@ -46,33 +48,41 @@ function withoutWww(text: string): string {
     return lower.startsWith('www.') ? lower.slice(4) : lower;
 }
 
-/** A markdown link as written: `[text](address)`, used to step over the other citations of the same parentheses. */
-const MARKDOWN_LINK = /\[[^\]\n]*\]\([^)\s]*\)/g;
+/**
+ * A markdown link as written: `[text](address)`, used to step over the other citations of the same brackets. The text
+ * holds no `[`, so the opening bracket of "[[A](u), [B](v)]" is not read as part of the first link.
+ */
+const MARKDOWN_LINK = /\[[^[\]\n]*\]\([^)\s]*\)/g;
 const SEPARATORS = ' \t,;';
 
-function trimSeparatorsEnd(text: string): string {
+/** Opening bracket to closing bracket, for a group of citations: "claim ([A](u))" and "claim [[A](u)]". */
+export const BRACKET_PAIRS: Readonly<Record<string, string>> = Object.freeze({ '(': ')', '[': ']' });
+
+export function trimSeparatorsEnd(text: string): string {
     let end = text.length;
     while (end > 0 && SEPARATORS.includes(text.charAt(end - 1))) end -= 1;
     return text.slice(0, end);
 }
 
-function trimSeparatorsStart(text: string): string {
+export function trimSeparatorsStart(text: string): string {
     let at = 0;
     while (at < text.length && SEPARATORS.includes(text.charAt(at))) at += 1;
     return text.slice(at);
 }
 
 /**
- * The link stands inside parentheses with nothing but other links beside it: "claim ([Site](url))" or
- * "claim ([A](u), [B](v))". Text next to it inside the parentheses ("(see [A](u), page 3)") makes it prose.
+ * The link stands inside one pair of brackets with nothing but other links beside it: "claim ([Site](url))",
+ * "claim ([A](u), [B](v))" or "claim [[Site](url)]". Text next to it inside the brackets ("(see [A](u), page 3)")
+ * makes it prose.
  */
-function standsInParentheses(markdown: string, start: number, end: number): boolean {
+function standsInBrackets(markdown: string, start: number, end: number): boolean {
     const lineStart = markdown.lastIndexOf('\n', start - 1) + 1;
     const nextBreak = markdown.indexOf('\n', end);
     const lineEnd = nextBreak === -1 ? markdown.length : nextBreak;
     const before = trimSeparatorsEnd(markdown.slice(lineStart, start).replace(MARKDOWN_LINK, ''));
     const after = trimSeparatorsStart(markdown.slice(end, lineEnd).replace(MARKDOWN_LINK, ''));
-    return before.endsWith('(') && after.startsWith(')');
+    const closer = BRACKET_PAIRS[before.slice(-1)];
+    return !!closer && after.startsWith(closer);
 }
 
 export interface LinkInText {
@@ -89,7 +99,7 @@ export interface LinkInText {
 /**
  * The chip rule. A link to one of the answer's sources is drawn as a chip when it reads as a citation after a claim:
  *   - its text is the site's name or domain (ignoring case and "www."), or the bare address itself; or
- *   - it stands inside parentheses on its own (only other links beside it).
+ *   - it stands inside parentheses or square brackets on its own (only other links beside it).
  * Any other link text (an article title used as words of the sentence) stays an ordinary link, so the sentence
  * keeps reading as written.
  */
@@ -101,7 +111,14 @@ export function isCitationLink({ text, href, source, markdown, start, end }: Lin
         if (pageAddress(said) === pageAddress(href)) return true;
     }
     if (markdown && typeof start === 'number' && typeof end === 'number' && start >= 0 && end <= markdown.length && start < end) {
-        return standsInParentheses(markdown, start, end);
+        return standsInBrackets(markdown, start, end);
     }
     return false;
+}
+
+/** The source a link cites when it is drawn as a chip: one of the answer's sources, read as a citation. Null otherwise. */
+export function citedSource<T extends WebSearchSource>(sources: readonly T[], link: Omit<LinkInText, 'source' | 'href'> & { href: string | undefined }): T | null {
+    const source = sourceForHref(sources, link.href);
+    if (!source || !link.href) return null;
+    return isCitationLink({ ...link, href: link.href, source }) ? source : null;
 }

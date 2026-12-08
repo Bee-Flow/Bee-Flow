@@ -10,7 +10,7 @@ import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import { AnswerSourcesContext, chipLabel, isCitationLink, sourceForHref } from './answerSources';
+import { AnswerSourcesContext, chipLabel, citedSource } from './answerSources';
 import { useOwnPictureSrc } from './WebResultsPhotos';
 import { SiteMark } from './WebSourceList';
 import type { WebSearchSource } from './webResultsModel';
@@ -154,12 +154,9 @@ function SourceChip({ source, href }: { source: WebSearchSource; href: string })
  */
 export function AnswerLink({ href, node, markdown, children, ...props }: ComponentPropsWithoutRef<'a'> & { node?: unknown; markdown?: string }) {
     const sources = useContext(AnswerSourcesContext);
-    const source = sourceForHref(sources, href);
-    if (source && href) {
-        const position = (node as Position | undefined)?.position;
-        const cited = isCitationLink({ text: textOf(children), href, source, markdown, start: position?.start?.offset, end: position?.end?.offset });
-        if (cited) return <SourceChip source={source} href={href} />;
-    }
+    const position = (node as Position | undefined)?.position;
+    const source = citedSource(sources, { text: textOf(children), href, markdown, start: position?.start?.offset, end: position?.end?.offset });
+    if (source && href) return <SourceChip source={source} href={href} />;
     return (
         <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
             {children}

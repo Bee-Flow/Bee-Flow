@@ -9,6 +9,8 @@ import { PreContext, StreamingContext, MarkdownSourceContext, CodeRenderer } fro
 import WebpageLinkCard from '../webpages/WebpageLinkCard';
 import DocumentLinkCard from '../documents/DocumentLinkCard';
 import { AnswerLink } from '../chat/webResults/SourceChip';
+import { AnswerSourcesContext } from '../chat/webResults/answerSources';
+import { citationBrackets } from '../chat/webResults/citationBrackets';
 import { guardedImage } from './remoteImages';
 import { normalizeMath } from './normalizeMath';
 import { DOCUMENT_CARD, WEBPAGE_CARD, WRAPPING_FENCE_CLOSE, WRAPPING_FENCE_OPEN, anchorKey, headingSlug, stripDirectiveBlocks } from './markdownRules';
@@ -268,12 +270,18 @@ function MarkdownRendererReactMarkdown({ inline, isLoading, allowRemoteImages, p
         // Allow overriding/extending components
         ...(overrides || {}),
     }), [allowRemoteImages, overrides]);
+    // In a chat answer with web sources, the brackets around a group of source chips are not drawn (citationBrackets).
+    const sources = React.useContext(AnswerSourcesContext);
+    const rehypePlugins = useMemo(() => {
+        const base = inline ? INLINE_REHYPE : BLOCK_REHYPE;
+        return sources.length ? [...base, citationBrackets(sources)] : base;
+    }, [inline, sources]);
     return (
         <StreamingContext.Provider value={isLoading}>
             <MarkdownSourceContext.Provider value={cleanContent}>
                 <ReactMarkdown
                     remarkPlugins={inline ? INLINE_REMARK : BLOCK_REMARK}
-                    rehypePlugins={inline ? INLINE_REHYPE : BLOCK_REHYPE}
+                    rehypePlugins={rehypePlugins}
                     {...(inline ? INLINE_OPTIONS : {})}
                     components={components}
                 >
