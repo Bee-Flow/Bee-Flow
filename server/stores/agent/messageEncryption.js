@@ -78,7 +78,7 @@ function encryptMessages(messagesJson, encryptionKeyBase64, conversationId = nul
         }
 
         const iv = crypto.randomBytes(ENCRYPTION_IV_LENGTH);
-        const cipher = crypto.createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
+        const cipher = crypto.createCipheriv(ENCRYPTION_ALGORITHM, key, iv, { authTagLength: 16 });
         if (aad) cipher.setAAD(aad);
 
         let encrypted = cipher.update(messagesJson, 'utf8', 'hex');
@@ -147,7 +147,7 @@ function tryDecryptMessages(storedData, encryptionKeyBase64, conversationId = nu
 
         const iv = Buffer.from(parsed.iv, 'hex');
         const authTag = Buffer.from(parsed.authTag, 'hex');
-        const decipher = crypto.createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
+        const decipher = crypto.createDecipheriv(ENCRYPTION_ALGORITHM, key, iv, { authTagLength: 16 });
         if (aad) decipher.setAAD(aad);
         decipher.setAuthTag(authTag);
 

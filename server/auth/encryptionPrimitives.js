@@ -189,7 +189,7 @@ async function deriveKEK_LEGACY(password, salt) {
  */
 function wrapDEK(dek, key, context) {
     const iv = crypto.randomBytes(IV_LENGTH);
-    const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+    const cipher = crypto.createCipheriv(ALGORITHM, key, iv, { authTagLength: 16 });
     // AAD binds ciphertext to context — prevents cross-user replay
     cipher.setAAD(Buffer.from(context));
     let wrapped = cipher.update(dek);
@@ -241,7 +241,7 @@ function unwrapDEK(wrappedDEK, key, context) {
         const iv = Buffer.from(wrappedDEK.iv, encoding);
         const authTag = Buffer.from(wrappedDEK.authTag, encoding);
         const data = Buffer.from(wrappedDEK.data, encoding);
-        const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+        const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, { authTagLength: 16 });
         decipher.setAAD(Buffer.from(context));
         decipher.setAuthTag(authTag);
         let dek = decipher.update(data);
@@ -249,7 +249,7 @@ function unwrapDEK(wrappedDEK, key, context) {
         return dek;
     } catch (err) {
         // Expected: wrong key or tampered ciphertext
-        if (/** @type {Error} */ (err).message?.includes('Unsupported state') || err.code === 'ERR_CRYPTO_AEAD_TAG') {
+        if (/** @type {Error} */ (err).message?.includes('Unsupported state') || err.code === 'ERR_CRYPTO_AEAD_TAG' || err.code === 'ERR_CRYPTO_INVALID_AUTH_TAG') {
             return null;
         }
         // Unexpected error — log for debugging

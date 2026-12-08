@@ -92,7 +92,7 @@ function _toObject(value) {
  */
 function buildEnvelope(plaintext, key, aad) {
     const iv = crypto.randomBytes(IV_LEN);
-    const cipher = crypto.createCipheriv(ALG, key, iv);
+    const cipher = crypto.createCipheriv(ALG, key, iv, { authTagLength: 16 });
     cipher.setAAD(Buffer.from(String(aad), 'utf8'));
     const ct = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
     return {
@@ -123,7 +123,7 @@ function openEnvelope(envelope, key, aad) {
     if (env.alg && env.alg !== ALG_LABEL) throw new FieldDecryptError(`Unsupported envelope alg: ${env.alg}`);
     if (!key) throw new FieldDecryptError('No key available to open envelope');
     try {
-        const decipher = crypto.createDecipheriv(ALG, key, Buffer.from(env.iv, 'hex'));
+        const decipher = crypto.createDecipheriv(ALG, key, Buffer.from(env.iv, 'hex'), { authTagLength: 16 });
         decipher.setAAD(Buffer.from(String(aad), 'utf8'));
         decipher.setAuthTag(Buffer.from(env.tag, 'hex'));
         return decipher.update(Buffer.from(env.ct, 'hex'), undefined, 'utf8') + decipher.final('utf8');

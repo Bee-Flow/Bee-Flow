@@ -56,7 +56,7 @@ function keyBytes(fileKey: string): Buffer {
 /** Bytes encrypted under the file's data key, bound to the version row they belong to. */
 export function encryptBytes(bytes: Buffer, fileKey: string, versionId: string): Buffer {
     const iv = randomBytes(IV_BYTES);
-    const cipher = createCipheriv('aes-256-gcm', keyBytes(fileKey), iv);
+    const cipher = createCipheriv('aes-256-gcm', keyBytes(fileKey), iv, { authTagLength: TAG_BYTES });
     cipher.setAAD(Buffer.from(`bflf:${versionId}`));
     const ct = Buffer.concat([cipher.update(bytes), cipher.final()]);
     return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), ct]);
@@ -69,7 +69,7 @@ export const isEncrypted = (stored: Buffer): boolean => stored.length >= MAGIC.l
 export function decryptBytes(stored: Buffer, fileKey: string, versionId: string): Buffer {
     if (!isEncrypted(stored)) throw new Error('library file: the stored bytes are not encrypted');
     const at = MAGIC.length;
-    const decipher = createDecipheriv('aes-256-gcm', keyBytes(fileKey), stored.subarray(at, at + IV_BYTES));
+    const decipher = createDecipheriv('aes-256-gcm', keyBytes(fileKey), stored.subarray(at, at + IV_BYTES), { authTagLength: TAG_BYTES });
     decipher.setAAD(Buffer.from(`bflf:${versionId}`));
     decipher.setAuthTag(stored.subarray(at + IV_BYTES, at + IV_BYTES + TAG_BYTES));
     return Buffer.concat([decipher.update(stored.subarray(at + IV_BYTES + TAG_BYTES)), decipher.final()]);
