@@ -27,6 +27,17 @@ export const PQ_SEAL_ROUTES = Object.freeze({
     'auth.sso-encryption-unlock': { method: 'POST', path: '/auth/sso-encryption-unlock' },
     'auth.sso-change-pin': { method: 'POST', path: '/auth/sso-change-pin' },
     'auth.sso-recovery': { method: 'POST', path: '/auth/sso-recovery' },
+    // The second step of a sign-in: its answer is the sign-in's answer (a new account's recovery key included).
+    'auth.mfa-verify-login': { method: 'POST', path: '/auth/mfa/verify-login' },
+    'auth.mfa-security-key-verify-login': { method: 'POST', path: '/auth/mfa/security-key/verify-login' },
+    // Second-factor enrolment: the authenticator secret and the recovery codes, each shown once.
+    'auth.mfa-setup': { method: 'POST', path: '/auth/mfa/setup' },
+    'auth.mfa-enable': { method: 'POST', path: '/auth/mfa/enable' },
+    'auth.mfa-recovery-codes': { method: 'POST', path: '/auth/mfa/recovery-codes/regenerate' },
+    'auth.security-key-register': { method: 'POST', path: '/auth/mfa/security-keys/registration/verify' },
+    // An administrator creating an account or changing one: the body may carry a password.
+    'auth.user-create': { method: 'POST', path: '/auth/users' },
+    'auth.user-update': { method: 'PUT', path: '/auth/users/:id' },
     'opaque.register.start': { method: 'POST', path: '/auth/opaque/register/start' },
     'opaque.register.finish': { method: 'POST', path: '/auth/opaque/register/finish' },
     'opaque.login.start': { method: 'POST', path: '/auth/opaque/login/start' },

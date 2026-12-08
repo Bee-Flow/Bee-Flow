@@ -1,8 +1,8 @@
 import { KeyRound, Loader2, AlertCircle, Check } from 'lucide-react';
 import React, { useId, useState } from 'react';
-import { postForBody } from '../../api/postForBody';
+import { clientUpdateText } from '../../api/clientUpdate';
 import { useTranslation } from '../../hooks/useTranslation';
-import { apiUrl } from '@/api/typedRequest';
+import { apiFetch } from '@/api/typedRequest';
 
 /** Settings → Security: change the password of an account that has one. */
 export default function ChangePassword() {
@@ -22,14 +22,13 @@ export default function ChangePassword() {
         if (newPassword !== confirm) { setErr(t('login.passwords_no_match', 'Passwords do not match')); return; }
         setBusy(true);
         try {
-            const { ok, body: data } = await postForBody(apiUrl('POST /auth/change-password'), {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ oldPassword, newPassword }),
-            });
-            if (ok && data.success) {
+            // Both passwords go through the transport seal.
+            const res = await apiFetch('POST /auth/change-password', { body: { oldPassword, newPassword }, sealed: 'auth.change-password' });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
                 setOk(true); setOld(''); setNew(''); setConfirm('');
             } else {
-                setErr(data.error || t('changepw.failed', 'Failed to change password'));
+                setErr(clientUpdateText(t, data) ?? (data.error || t('changepw.failed', 'Failed to change password')));
             }
         } catch (e) { setErr(t('login.connection_error', 'Connection error. Please try again.')); }
         finally { setBusy(false); }

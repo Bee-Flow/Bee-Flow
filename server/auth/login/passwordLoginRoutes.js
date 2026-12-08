@@ -23,6 +23,7 @@ const { finalizeLogin, prepareLoginDek } = require('./finalizeLogin');
 const { mfaMethodsFor, parkPendingLogin } = require('./pendingMfa');
 const { ssoPasswordSignInRefusal, SSO_PASSWORD_REFUSAL, isSsoAccount } = require('../secondFactorDuty.mts');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 
@@ -126,7 +127,7 @@ async function refusedSsoPassword(req, res, { storedUser, username, startedAt })
     return true;
 }
 
-router.post('/admin-login', loginIpLimiter, validate({ body: LoginBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/admin-login', loginIpLimiter, pqSeal('auth.admin-login'), validate({ body: LoginBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     // Taken before any work, so every failure exit can be padded to the same
     // floor regardless of which branch produced it — see padFailureResponse.
     const startedAt = Date.now();

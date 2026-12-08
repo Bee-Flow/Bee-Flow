@@ -21,6 +21,7 @@
 const express = require('express');
 const { z } = require('../../utils/zod');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { HttpError } = require('../../core/http/errors');
 const { credentialJson } = require('./schemas');
 const { saveChallenge } = require('./saveChallenge');
@@ -86,7 +87,7 @@ function createSecurityKeyLoginRouter(deps) {
         res.json({ options });
     });
 
-    router.post('/mfa/security-key/verify-login', limiter, validate({ body: VerifyBody }), async (req, res) => {
+    router.post('/mfa/security-key/verify-login', limiter, pqSeal('auth.mfa-security-key-verify-login'), validate({ body: VerifyBody }), async (req, res) => {
         // Taken first, so the success path hands completePendingLogin the same floor
         // /mfa/verify-login does.
         const startedAt = Date.now();

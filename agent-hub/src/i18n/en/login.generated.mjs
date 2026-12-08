@@ -79,4 +79,7 @@ export default {
     "login.invite_link_error": "Something went wrong opening this invitation. Please try the link again or ask for a new one.",
     "login.org_logo_alt": "Organization",
     "login.form_label": "Login form",
+    "login.client_update_title": "Update needed",
+    "login.client_update_required": "This version of Bee Flow is out of date. Reload the page to get the current version, then try again.",
+    "login.client_update_required_app": "This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.",
 };

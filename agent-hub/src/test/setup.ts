@@ -4,6 +4,11 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
+import { __setSealingForTests } from '../api/pqSealMode';
+
+// A screen's test pins the JSON that screen sends on a mocked transport: sealed calls go out as
+// they are here. api/pqSeal.test.ts turns the seal back on for itself (api/pqSealMode.ts).
+__setSealingForTests(false);
 
 // The EN i18n catalogue is loaded asynchronously in production (it was 55% of
 // the entry chunk; see hooks/useTranslation.jsx) and every surface that

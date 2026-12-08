@@ -95,6 +95,10 @@ module.exports = {
         // FILE is acceptable and never who sent it — the gate on those routes
         // is the (tagged) org-admin check sitting beside it.
         'receiveImageMiddleware',
+        // The transport seal (auth/pqSeal/middleware.mts): opens a sealed body
+        // and seals the answer. It decides how the request is READ and never
+        // who sent it; the gates of a sealed route are the ones it had.
+        'pqSealMiddleware',
     ],
 
     routes: {

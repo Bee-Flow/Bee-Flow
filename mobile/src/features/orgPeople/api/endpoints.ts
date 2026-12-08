@@ -74,7 +74,7 @@ export interface MemberPatch {
 }
 
 export async function updateMember(id: string, patch: MemberPatch): Promise<void> {
-    await api.put(`/auth/users/${seg(id)}`, patch);
+    await api.put(`/auth/users/${seg(id)}`, patch, { sealed: 'auth.user-update' });
 }
 
 export async function deleteMember(id: string): Promise<void> {

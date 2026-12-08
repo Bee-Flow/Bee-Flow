@@ -23,6 +23,7 @@ import React, {
 } from 'react';
 
 import { accessKeys } from '@/core/access/keys';
+import { forgetSealKey } from '@/core/api/client';
 import { onServerUrlChange } from '@/core/api/server';
 import { clearSessionCache } from '@/core/api/sessionCache';
 import { wipeSealed } from '@/core/crypto/sealed';
@@ -163,6 +164,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // Unsaved edits kept on this phone are the person's own: they go with them.
             await wipeSealed();
             await clearSessionToken();
+            // The next person asks the server for its transport seal key themselves.
+            forgetSealKey();
             queryClient.clear();
             await clearAccountData();
             setPermissions(null);

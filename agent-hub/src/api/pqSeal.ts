@@ -9,6 +9,8 @@
 // The seal's code (a post-quantum KEM) is loaded on the first sealed call, not with the page.
 
 import type { PqSealRouteId } from '@shared/pqSeal/routes.mjs';
+import { CLIENT_VERSION } from '../utils/appVersion';
+import { sealingOn } from './pqSealMode';
 import type { AuthFetchOptions } from '../utils/helpers';
 import { API_BASE } from '../utils/helpers';
 import { logger } from '../utils/logger';
@@ -30,6 +32,8 @@ export interface SealedAnswer {
 
 const KEY_PATH = '/auth/pq/key';
 const JSON_TYPE = { 'Content-Type': 'application/json' };
+/** Every sealed call says which build sent it: the server counts the builds that still send without a seal. */
+const VERSION_HEADER = { 'X-Beeflow-Client-Version': CLIENT_VERSION };
 /** Statuses a Response may not carry a body with. */
 const BODILESS = new Set([204, 205, 304]);
 
@@ -59,7 +63,7 @@ export function createPqSeal(transport: SealTransport, keyUrl = `${API_BASE}${KE
     const send = async (method: string, url: string, body: unknown, init?: SealInit) => exchange(await transport(url, {
         ...init,
         method,
-        headers: { ...JSON_TYPE, ...(init?.headers as Record<string, string> | undefined) },
+        headers: { ...JSON_TYPE, ...VERSION_HEADER, ...(init?.headers as Record<string, string> | undefined) },
         body: JSON.stringify(body),
     }));
     let client: Promise<{ sealedRequest: (routeId: string, method: string, url: string, body: unknown, context?: unknown) => Promise<SealedAnswer> }> | null = null;
@@ -68,7 +72,11 @@ export function createPqSeal(transport: SealTransport, keyUrl = `${API_BASE}${KE
         fetchKey: async () => exchange(await transport(keyUrl)),
     })));
 
-    const sealedRequest: PqSeal['sealedRequest'] = async (routeId, method, url, body, init) => (await loaded()).sealedRequest(routeId, method, url, body, init);
+    const sealedRequest: PqSeal['sealedRequest'] = async (routeId, method, url, body, init) => {
+        // Off only under the unit tests of a screen (pqSealMode.ts): the call goes out as it is.
+        if (!sealingOn()) return { ...(await send(method, url, body, init)), sealed: false };
+        return (await loaded()).sealedRequest(routeId, method, url, body, init);
+    };
     return {
         sealedRequest,
         sealedFetch: async (...args) => asResponse(await sealedRequest(...args)),

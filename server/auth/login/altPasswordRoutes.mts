@@ -22,6 +22,7 @@
 import { createRequire } from 'node:module';
 import { isSsoAccount, isIdpSession, passwordSignInAllowed } from '../secondFactorDuty.mts';
 import type { AccountRow } from '../secondFactorDuty.mts';
+import { pqSeal } from '../pqSeal/middleware.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -126,7 +127,7 @@ export function createAltPasswordRouter(deps: AltPasswordDeps) {
         res.json(statusOf(row, req.session, deps.hasRecentAuth));
     });
 
-    router.put('/password-signin', deps.requireAuth, deps.validateBody, async (req: AltRequest, res: AltResponse) => {
+    router.put('/password-signin', deps.requireAuth, pqSeal('auth.password-signin'), deps.validateBody, async (req: AltRequest, res: AltResponse) => {
         const userId = String(req.session.user?.id);
         const row = await deps.getUser(userId);
         const refused = setRefusal(row, req);

@@ -145,7 +145,9 @@ async function opaquePinRegister(pin: string, confirmReplace: boolean): Promise<
 
 /** POST /auth/sso-encryption-setup — the PIN goes to the server on this path. */
 async function legacyPinSetup(pin: string): Promise<PinSetupResult> {
-    const res = readPinOutcome(await api.post<unknown>('/auth/sso-encryption-setup', { pin }, { retry: false }));
+    const res = readPinOutcome(
+        await api.post<unknown>('/auth/sso-encryption-setup', { pin }, { retry: false, sealed: 'auth.sso-encryption-setup' }),
+    );
     if (!res?.success) throw new Error(res?.error || translate('mobile.onboarding.encryption_setup_failed', 'Encryption setup failed.'));
     return { recoveryKey: res.recoveryKey ?? null, dek: null, mode: 'legacy' };
 }
@@ -230,7 +232,9 @@ async function opaquePinLogin(pin: string): Promise<PinUnlockResult> {
 /** POST /auth/sso-encryption-unlock — 401 is a wrong PIN, not a dead session. */
 async function legacyPinUnlock(pin: string): Promise<PinUnlockResult> {
     try {
-        const res = readPinOutcome(await api.post<unknown>('/auth/sso-encryption-unlock', { pin }, { retry: false }));
+        const res = readPinOutcome(
+            await api.post<unknown>('/auth/sso-encryption-unlock', { pin }, { retry: false, sealed: 'auth.sso-encryption-unlock' }),
+        );
         if (res?.needsSetup) return { dek: null, needsSetup: true, mode: 'legacy' };
         if (!res?.success) throw new WrongPinError();
         return { dek: null, needsSetup: false, mode: 'legacy' };
@@ -259,7 +263,7 @@ export async function recoverWithRecoveryKey(
             await api.post<unknown>(
                 '/auth/sso-recovery',
                 { recoveryKey: recoveryKey.trim(), newPin },
-                { retry: false },
+                { retry: false, sealed: 'auth.sso-recovery' },
             ),
         );
         if (!res?.success) throw new Error(res?.error || translate('mobile.onboarding.recovery_failed', 'Recovery failed.'));

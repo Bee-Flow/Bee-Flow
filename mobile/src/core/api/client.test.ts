@@ -10,7 +10,7 @@
  * not; and being offline is not retried, because the backoff cannot change it.
  */
 
-import { api, ApiError, forgetSealKey, OfflineError, setConnectivity, setUnauthorizedHandler } from './client';
+import { api, ApiError, CLIENT_VERSION, forgetSealKey, OfflineError, setConnectivity, setUnauthorizedHandler } from './client';
 import { setServerUrl } from './server';
 import { b64uEncode, generateKeyPair, isSealedRequest, openRequest, sealResponse } from '../crypto/pqSeal';
 
@@ -271,7 +271,35 @@ describe('a sealed call', () => {
         const init = seen[1]?.init;
         expect(init?.method).toBe('POST');
         expect(init?.body).not.toContain('correct-horse');
-        expect(init?.headers).toMatchObject({ 'Content-Type': 'application/json', 'X-Beeflow-Client': 'android' });
+        expect(init?.headers).toMatchObject({ 'Content-Type': 'application/json', 'X-Beeflow-Client': 'android', 'X-Beeflow-Client-Version': CLIENT_VERSION });
+    });
+
+    it('says which build is calling on a plain call too, in the characters the server reads', async () => {
+        mockExpoFetch.mockImplementation(() => serverAnswer(200, { ok: true }));
+
+        await api.get('/api/things');
+
+        expect(CLIENT_VERSION).toMatch(/^[A-Za-z0-9.+_-]{1,24}$/);
+        expect(mockExpoFetch.mock.calls[0][1].headers).toMatchObject({ 'X-Beeflow-Client': 'android', 'X-Beeflow-Client-Version': CLIENT_VERSION });
+    });
+
+    it('tells the person to update when the server no longer accepts this build', async () => {
+        // A server whose key this build cannot get sends the request as it is; after its
+        // transition window the route answers 426.
+        mockExpoFetch.mockImplementation((url: string) =>
+            url.endsWith('/auth/pq/key')
+                ? serverAnswer(404, { error: 'Not found' })
+                : serverAnswer(426, { error: 'This version of the app is no longer supported. Update Bee Flow to continue.', code: 'client_update_required' }),
+        );
+
+        const err = await api.post(LOGIN, BODY, { sealed: ROUTE }).catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(ApiError);
+        expect(err).toMatchObject({
+            status: 426,
+            code: 'client_update_required',
+            message: 'This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.',
+        });
     });
 
     it('takes the status from inside the seal: a refusal is the ApiError of a plain call', async () => {

@@ -12,6 +12,7 @@ const router = express.Router();
 const { setupSSOUserDEK, unlockSSOUserDEK, unlockWithRecoveryKey, secureClear, hasSSOUserPin } = require('../encryption');
 const { requireRecentAuth } = require('../recentAuth');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 
@@ -55,7 +56,7 @@ const RecoveryBody = z.object({
 }).strict();
 
 // SSO Encryption PIN Setup — first-time SSO user sets their encryption PIN
-router.post('/sso-encryption-setup', validate({ body: SetupBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-encryption-setup', pqSeal('auth.sso-encryption-setup'), validate({ body: SetupBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
@@ -93,7 +94,7 @@ router.post('/sso-encryption-setup', validate({ body: SetupBody }), async (/** @
 });
 
 // SSO Encryption PIN Unlock — returning SSO user enters their PIN
-router.post('/sso-encryption-unlock', validate({ body: UnlockBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-encryption-unlock', pqSeal('auth.sso-encryption-unlock'), validate({ body: UnlockBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
@@ -118,7 +119,7 @@ router.post('/sso-encryption-unlock', validate({ body: UnlockBody }), async (/**
 });
 
 // SSO Encryption PIN Change — re-wrap DEK with new PIN
-router.post('/sso-change-pin', validate({ body: ChangePinBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-change-pin', pqSeal('auth.sso-change-pin'), validate({ body: ChangePinBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
@@ -153,7 +154,7 @@ router.post('/sso-change-pin', validate({ body: ChangePinBody }), async (/** @ty
 });
 
 // SSO Recovery — unlock with recovery key and set new PIN
-router.post('/sso-recovery', validate({ body: RecoveryBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-recovery', pqSeal('auth.sso-recovery'), validate({ body: RecoveryBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }

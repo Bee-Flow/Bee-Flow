@@ -124,7 +124,7 @@ async function toggleUserGroup(fetchData: UseOrgGroupsOptions['fetchData'], user
         ? currentGroups.filter(g => g !== groupId)
         : [...currentGroups, groupId];
     try {
-        const res = await apiRequest('PUT /auth/users/{id}', { params: { id: userId }, body: { groups: updatedGroups } }).catch((err: unknown) => {
+        const res = await apiRequest('PUT /auth/users/{id}', { params: { id: userId }, body: { groups: updatedGroups }, sealed: 'auth.user-update' }).catch((err: unknown) => {
             if (err instanceof ApiError) return null;
             throw err;
         });

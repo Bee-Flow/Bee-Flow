@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react';
 import type { TranslateFn } from '../../hooks/useTranslation';
+import { clientUpdateText } from '../../api/clientUpdate';
 import { postResendVerification, postSignup } from '../../api/loginRequests';
 import type { AuthAnswer, ClearedSignupData, OnLogin, Setter } from './loginShared';
 import { clearedSignupData } from './loginShared';
@@ -125,7 +126,7 @@ export function useSignupActions(deps: SignupActionsDeps) {
             } else if (res.ok && data.success) {
                 onLogin(data.user, data.recoveryKey);
             } else {
-                setError(data.error || t('login.signup_failed'));
+                setError(clientUpdateText(t, data) ?? (data.error || t('login.signup_failed')));
             }
         } catch {
             setError('Connection error. Please try again.');

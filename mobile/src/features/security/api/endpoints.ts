@@ -34,7 +34,7 @@ export async function startMfaSetup(
     force = false,
     { retry }: Pick<RequestOptions, 'retry'> = {},
 ): Promise<MfaSetup | null> {
-    return readMfaSetup(await api.post<unknown>('/auth/mfa/setup', { force }, { retry }));
+    return readMfaSetup(await api.post<unknown>('/auth/mfa/setup', { force }, { retry, sealed: 'auth.mfa-setup' }));
 }
 
 /** Verify a code against the pending secret and only then persist it. The
@@ -43,7 +43,7 @@ export async function enableMfa(
     code: string,
     { retry }: Pick<RequestOptions, 'retry'> = {},
 ): Promise<RecoveryCodesResponse | null> {
-    return readRecoveryCodes(await api.post<unknown>('/auth/mfa/enable', { code }, { retry }));
+    return readRecoveryCodes(await api.post<unknown>('/auth/mfa/enable', { code }, { retry, sealed: 'auth.mfa-enable' }));
 }
 
 export async function disableMfa(code: string): Promise<void> {
@@ -54,12 +54,12 @@ export async function disableMfa(code: string): Promise<void> {
  *  this resolves, so the caller MUST show them before navigating away. */
 export async function regenerateRecoveryCodes(code: string): Promise<RecoveryCodesResponse | null> {
     return readRecoveryCodes(
-        await api.post<unknown>('/auth/mfa/recovery-codes/regenerate', { code }),
+        await api.post<unknown>('/auth/mfa/recovery-codes/regenerate', { code }, { sealed: 'auth.mfa-recovery-codes' }),
     );
 }
 
 /** Re-wraps the data key under the new password — which is why the old one is
  *  required, and why this cannot be done from a reset link alone. */
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
-    await api.post('/auth/change-password', { oldPassword, newPassword });
+    await api.post('/auth/change-password', { oldPassword, newPassword }, { sealed: 'auth.change-password' });
 }

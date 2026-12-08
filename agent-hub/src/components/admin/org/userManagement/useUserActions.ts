@@ -4,6 +4,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import type { AdminMessage, AdminUser, AskConfirm, UserFormData } from './types';
 import { ApiError } from '@/api/mutate';
+import { clientUpdateText } from '@/api/clientUpdate';
 import { approvePendingUser } from '../useOrgMemberRoles';
 import { costLimitToInput, parseCostLimitInput } from './costLimitInput';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
@@ -142,14 +143,14 @@ export default function useUserActions({ loadData, setMessage, askConfirm, t, is
             return;
         }
         try {
-            const res = await apiFetch('POST /auth/users', { body: withoutLimits(userData) });
+            const res = await apiFetch('POST /auth/users', { body: withoutLimits(userData), sealed: 'auth.user-create' });
             if (res.ok) {
                 setMessage({ type: 'success', text: 'User created successfully' });
                 setShowAddUser(false);
                 loadData();
             } else {
                 const data = await res.json();
-                setMessage({ type: 'error', text: data.error || 'Failed to create user' });
+                setMessage({ type: 'error', text: clientUpdateText(t, data) ?? (data.error || 'Failed to create user') });
             }
         } catch (err) {
             setMessage({ type: 'error', text: 'Connection error' });
@@ -174,6 +175,7 @@ export default function useUserActions({ loadData, setMessage, askConfirm, t, is
             const res = await apiFetch('PUT /auth/users/{id}', {
                 params: { id: userData.id },
                 body: { ...rest, ...limits.fields, ...extra },
+                sealed: 'auth.user-update',
             });
             if (res.ok) {
                 setMessage({ type: 'success', text: 'User updated successfully' });
@@ -200,7 +202,7 @@ export default function useUserActions({ loadData, setMessage, askConfirm, t, is
                 setPlatformRoleRefusal(t('admin_org.platform_admin_last', 'This is the last active platform administrator, so the server keeps the role. Make another account a platform administrator first.'));
                 return;
             }
-            setMessage({ type: 'error', text: data.error || 'Failed to update user' });
+            setMessage({ type: 'error', text: clientUpdateText(t, data) ?? (data.error || 'Failed to update user') });
         } catch (err) {
             setMessage({ type: 'error', text: 'Connection error' });
         }

@@ -6,7 +6,7 @@
  * broken.
  */
 
-import { ApiError, OfflineError } from './client';
+import { ApiError, apiErrorFromBody, OfflineError } from './client';
 import { describeError } from './errors';
 
 describe('describeError', () => {
@@ -108,6 +108,20 @@ describe('describeError', () => {
             message: 'Bee Flow will pick up where you left off once you are back on a network.',
             retryable: true,
         });
+    });
+
+    it('sends a build the server no longer accepts to the update, and offers no retry', () => {
+        // The client builds this error from the server's 426 (apiErrorFromBody), in
+        // the person's language; a retry from the same build gets the same answer.
+        const refused = apiErrorFromBody(426, { error: 'Update required', code: 'client_update_required' });
+
+        expect(describeError(refused)).toEqual({
+            title: 'Update needed',
+            message: 'This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.',
+            retryable: false,
+        });
+        // The status alone is not the story: another 426 keeps the server's sentence.
+        expect(describeError(apiErrorFromBody(426, { error: 'Upgrade the connection.' })).message).toBe('Upgrade the connection.');
     });
 
     it('still reads a 403 with no code as an entitlement refusal', () => {

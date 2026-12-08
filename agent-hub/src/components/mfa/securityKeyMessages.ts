@@ -23,6 +23,7 @@ const MESSAGES: Record<SecurityKeyErrorCode, [string, string]> = {
     no_security_key_here: ['mfa.security_key_none_here', 'None of your security keys is registered for this address.'],
     no_pending_login: ['mfa.attempts_exhausted', 'Too many failed attempts. Sign in again with your password.'],
     mfa_attempts_exhausted: ['mfa.attempts_exhausted', 'Too many failed attempts. Sign in again with your password.'],
+    client_update_required: ['login.client_update_required', 'This version of Bee Flow is out of date. Reload the page to get the current version, then try again.'],
     failed: ['mfa.request_failed', 'Request failed. Please try again.'],
 };
 

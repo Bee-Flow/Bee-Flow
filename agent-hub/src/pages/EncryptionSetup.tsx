@@ -6,10 +6,10 @@ import { errorMessage } from '../utils/caughtError';
 import ReauthNotice from '../components/mfa/ReauthNotice';
 import { setupPinWithOpaque } from './encryptionPinSetup';
 import { apiFetch } from '@/api/typedRequest';
+import { clientUpdateText } from '@/api/clientUpdate';
 
 /**
  * EncryptionSetup — Intercepts SSO login when encryption PIN is needed.
- * 
  * Four modes:
  * 1. mode='setup': First-time SSO user — choose a PIN, get recovery key
  * 2. mode='unlock': Returning SSO user — enter existing PIN to unlock
@@ -50,12 +50,12 @@ const EncryptionSetup = ({ mode, onComplete, recoveryKeyProp }: { mode: 'setup' 
 
         // Legacy fallback — PIN sent to server (for users without OPAQUE support)
         try {
-            const res = await apiFetch('POST /auth/sso-encryption-setup', { body: { pin } });
+            const res = await apiFetch('POST /auth/sso-encryption-setup', { body: { pin }, sealed: 'auth.sso-encryption-setup' });
             const data = await res.json();
             if (res.ok && data.success) {
                 setRecoveryKey(data.recoveryKey);
             } else {
-                setError(data.error || 'Setup failed');
+                setError(clientUpdateText(t, data) ?? (data.error || 'Setup failed'));
             }
         } catch {
             setError('Connection error');
@@ -95,14 +95,14 @@ const EncryptionSetup = ({ mode, onComplete, recoveryKeyProp }: { mode: 'setup' 
 
         // Legacy fallback
         try {
-            const res = await apiFetch('POST /auth/sso-encryption-unlock', { body: { pin } });
+            const res = await apiFetch('POST /auth/sso-encryption-unlock', { body: { pin }, sealed: 'auth.sso-encryption-unlock' });
             const data = await res.json();
             if (res.ok && data.success) {
                 onComplete();
             } else if (data.needsSetup) {
                 window.location.reload();
             } else {
-                setError(data.error || 'Incorrect PIN');
+                setError(clientUpdateText(t, data) ?? (data.error || 'Incorrect PIN'));
             }
         } catch {
             setError('Connection error');
@@ -128,13 +128,13 @@ const EncryptionSetup = ({ mode, onComplete, recoveryKeyProp }: { mode: 'setup' 
 
         setIsLoading(true);
         try {
-            const res = await apiFetch('POST /auth/sso-recovery', { body: { recoveryKey: recoveryInput.trim(), newPin } });
+            const res = await apiFetch('POST /auth/sso-recovery', { body: { recoveryKey: recoveryInput.trim(), newPin }, sealed: 'auth.sso-recovery' });
             const data = await res.json();
             if (res.ok && data.success) {
                 setRecoveryKey(data.recoveryKey);
                 setShowRecovery(false);
             } else {
-                setError(data.error || 'Recovery failed');
+                setError(clientUpdateText(t, data) ?? (data.error || 'Recovery failed'));
             }
         } catch {
             setError('Connection error');

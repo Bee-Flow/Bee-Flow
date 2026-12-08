@@ -3,6 +3,7 @@ import { securityKeyErrorCode, signInWithSecurityKey } from '../../api/queries/s
 import { securityKeyMessage } from '../../components/mfa/securityKeyMessages';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import { opaqueLogin } from '../../lib/opaque';
+import { clientUpdateText } from '../../api/clientUpdate';
 import { postAdminLogin, postMfaVerifyLogin, postSetup } from '../../api/loginRequests';
 import { messageOf } from '../../utils/caughtError';
 import type { AuthAnswer, OnLogin, Setter } from './loginShared';
@@ -69,7 +70,7 @@ export function useLoginActions(deps: LoginActionsDeps) {
                     setError('');
                 } else {
                     const data: AuthAnswer = await res.json();
-                    setError(data.error || t('login.setup_failed'));
+                    setError(clientUpdateText(t, data) ?? (data.error || t('login.setup_failed')));
                 }
             } else {
                 const res = await postAdminLogin(username, password);
@@ -110,7 +111,7 @@ export function useLoginActions(deps: LoginActionsDeps) {
                     // A work account without an allowed password, or without two-step verification.
                     setError(t('password_signin.login_use_work_account', 'Sign in with your work account (Microsoft or Google). Ask your administrator if you need to sign in with a password.'));
                 } else {
-                    setError(data.error || t('login.login_failed'));
+                    setError(clientUpdateText(t, data) ?? (data.error || t('login.login_failed')));
                 }
             }
         } catch {
@@ -145,7 +146,7 @@ export function useLoginActions(deps: LoginActionsDeps) {
                 // could only ever answer "no pending login".
                 endMfaWith(data.error ?? '');
             } else {
-                setError(data.error || t('mfa.invalid_code', 'Invalid code. Please try again.'));
+                setError(clientUpdateText(t, data) ?? (data.error || t('mfa.invalid_code', 'Invalid code. Please try again.')));
             }
         } catch {
             setError(t('login.connection_error'));

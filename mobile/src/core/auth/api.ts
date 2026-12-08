@@ -67,7 +67,7 @@ export async function fetchPermissions(signal?: AbortSignal): Promise<Permission
 export async function passwordLogin(username: string, password: string): Promise<LoginResponse> {
     try {
         return readLoginResponse(
-            await api.post<unknown>('/auth/admin-login', { username, password }, { retry: false }),
+            await api.post<unknown>('/auth/admin-login', { username, password }, { retry: false, sealed: 'auth.admin-login' }),
         );
     } catch (err) {
         // The OPAQUE hint arrives as HTTP 400 with a body, which the client
@@ -79,7 +79,9 @@ export async function passwordLogin(username: string, password: string): Promise
 }
 
 export async function verifyMfaLogin(code: string): Promise<LoginResponse> {
-    return readLoginResponse(await api.post<unknown>('/auth/mfa/verify-login', { code }, { retry: false }));
+    return readLoginResponse(
+        await api.post<unknown>('/auth/mfa/verify-login', { code }, { retry: false, sealed: 'auth.mfa-verify-login' }),
+    );
 }
 
 export interface OpaqueLoginResult {

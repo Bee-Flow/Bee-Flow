@@ -9,7 +9,7 @@
 
 import { translate } from '@/core/i18n';
 
-import { ApiError, OfflineError } from './client';
+import { ApiError, CLIENT_UPDATE_CODE, OfflineError } from './client';
 
 export interface DescribedError {
     title: string;
@@ -116,6 +116,10 @@ function describeApiError(error: ApiError): DescribedError {
         };
     }
     if (error.status === 403) return describeForbidden(error);
+    if (errorCode(error) === CLIENT_UPDATE_CODE) {
+        // client.ts already put the translated sentence in the message.
+        return { title: translate('login.client_update_title', 'Update needed'), message: error.message, retryable: false };
+    }
     if (error.status === 404) {
         return {
             title: translate('error.not_found', 'Not found'),

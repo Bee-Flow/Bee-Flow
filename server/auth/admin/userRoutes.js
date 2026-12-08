@@ -28,6 +28,7 @@ const { rewrapUserDEKCompat, adminResetUser } = require('../encryption');
 const { validatePassword } = require('../passwordPolicy');
 const { checkResourceLimits } = require('../../core/entitlements/limits');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { bodyOf } = require('../../core/http/schemaParts');
 const {
     repairIfOrphaned,
@@ -156,7 +157,8 @@ router.get('/users', requireAuth, async (req, res) => {
 });
 
 // Create user
-router.post('/users', requireOrgAdminForUser, validate({ body: CreateUserBody }), async (req, res) => {
+// The seal opens first on both user writes: the gate reads the role, the organisation and the groups from the body.
+router.post('/users', pqSeal('auth.user-create'), requireOrgAdminForUser, validate({ body: CreateUserBody }), async (req, res) => {
     const { username, displayName, firstName, lastName, email, phone, avatar, avatarType, password, role, groups, orgRole, organizationId } = req.body;
 
     if (isPlatformOperator(username)) {
@@ -284,7 +286,7 @@ router.post('/users', requireOrgAdminForUser, validate({ body: CreateUserBody })
 
 // Update user. The steps are in userUpdateSupportRoutes.js; this is their order, and
 // every refusal is answered before anything is written.
-router.put('/users/:id', requireOrgAdminForUser, async (req, res) => {
+router.put('/users/:id', pqSeal('auth.user-update'), requireOrgAdminForUser, async (req, res) => {
     const { id } = req.params;
     const body = req.body || {};
 
@@ -442,7 +444,7 @@ router.delete('/users/:id/avatar', requireOrgAdminForUser, async (req, res) => {
 });
 
 // Change own password (user-facing, requires old password for DEK re-wrap)
-router.post('/change-password', requireAuth, validate({ body: ChangePasswordBody }), async (req, res) => {
+router.post('/change-password', requireAuth, pqSeal('auth.change-password'), validate({ body: ChangePasswordBody }), async (req, res) => {
     const { oldPassword, newPassword } = req.body;
     const userId = req.session.user?.id;
 

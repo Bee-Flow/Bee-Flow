@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ApiError } from '@/api/mutate';
+import { clientUpdateText } from '@/api/clientUpdate';
 import { toast } from '@/components/shared/Toast';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
 import type { ImageLimits } from '@/utils/imageLimits';
@@ -50,7 +51,7 @@ export interface UseOrgMemberRolesOptions {
 /** PUT a member's self-hosted monthly AI budget (null = none), then re-read the directory. */
 async function updateUserCostLimit(fetchData: UseOrgMemberRolesOptions['fetchData'], userId: string, value: number | null) {
     try {
-        const res = await apiRequest('PUT /auth/users/{id}', { params: { id: userId }, body: { monthlyCostLimit: value } }).catch((err: unknown) => {
+        const res = await apiRequest('PUT /auth/users/{id}', { params: { id: userId }, body: { monthlyCostLimit: value }, sealed: 'auth.user-update' }).catch((err: unknown) => {
             if (!(err instanceof ApiError)) throw err;
             // A refused save must not pass for a saved one: the editor closes on the old value.
             toast.error(`Failed to update the budget (${err.status})`);
@@ -66,7 +67,7 @@ async function updateUserCostLimit(fetchData: UseOrgMemberRolesOptions['fetchDat
 /** Let a pending account in: it becomes an active member. True when the server accepted it. */
 export async function approvePendingUser(userId: string): Promise<boolean> {
     try {
-        const res = await apiRequest('PUT /auth/users/{id}', { params: { id: userId }, body: { status: 'active', orgRole: 'user' } }).catch((err: unknown) => {
+        const res = await apiRequest('PUT /auth/users/{id}', { params: { id: userId }, body: { status: 'active', orgRole: 'user' }, sealed: 'auth.user-update' }).catch((err: unknown) => {
             if (err instanceof ApiError) return null;
             throw err;
         });
@@ -103,7 +104,7 @@ export default function useOrgMemberRoles({ fetchData, confirm }: UseOrgMemberRo
     const handleUserRoleChange = async (userId: string, newRole: string, opts: Record<string, unknown> = {}) => {
         setRoleChangeError('');
         try {
-            const res = await apiFetch('PUT /auth/users/{id}', { params: { id: userId }, body: { orgRole: newRole, ...opts } });
+            const res = await apiFetch('PUT /auth/users/{id}', { params: { id: userId }, body: { orgRole: newRole, ...opts }, sealed: 'auth.user-update' });
             if (res.ok) {
                 setEditingUserRole(null);
                 setPendingSelfDemotion(null);
@@ -117,7 +118,7 @@ export default function useOrgMemberRoles({ fetchData, confirm }: UseOrgMemberRo
                 setPendingSelfDemotion({ userId, newRole, message: data.hint?.message || data.error });
                 return;
             }
-            setRoleChangeError(data.error || t('admin.role_change_failed', 'That role change could not be applied.'));
+            setRoleChangeError(clientUpdateText(t, data) ?? (data.error || t('admin.role_change_failed', 'That role change could not be applied.')));
         } catch (err) {
             console.error('Failed to update user role:', err);
             setRoleChangeError(t('admin.role_change_failed', 'That role change could not be applied.'));

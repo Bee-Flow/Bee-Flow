@@ -46,6 +46,13 @@ export interface PqSealDeps {
 }
 
 /** What a sealed request carries after the seal opened. */
+/**
+ * The seal as a route sees it. It reads no path parameter, and says so with the widest plain
+ * type: a bare `RequestHandler` would make the router type every `req.params` value of the
+ * route it sits on as `string | string[]`, where the path alone gives `string`.
+ */
+export type PqSealHandler = RequestHandler<Record<string, string>>;
+
 export interface PqSealedRequest extends Request {
     pqSealed?: true;
 }
@@ -114,34 +121,57 @@ async function openSealed(deps: PqSealDeps, routeId: string, req: PqSealedReques
 
 /**
  * The seal middleware for any route id, over the given collaborators (tests hand in their own;
- * routes use `pqSeal`).
+ * routes use `pqSeal`). A function is asked on every request, so what it answers may change.
  */
-export function createPqSeal(overrides: Partial<PqSealDeps> = {}): (routeId: string) => RequestHandler {
-    let deps: PqSealDeps | null = null;
-    const d = (): PqSealDeps => (deps ??= { ...realDeps(), ...overrides });
-    return (routeId) => function pqSealMiddleware(req: Request, res: Response, next: NextFunction): void {
-        if (hasSealMarker(req.body)) {
-            openSealed(d(), routeId, req, res).then(() => next(), next);
-            return;
+export function createPqSeal(overrides: Partial<PqSealDeps> | (() => Partial<PqSealDeps> | null) = {}): (routeId: string) => PqSealHandler {
+    let real: PqSealDeps | null = null;
+    let fixed: PqSealDeps | null = null;
+    const d = (): PqSealDeps => {
+        if (typeof overrides === 'function') return { ...(real ??= realDeps()), ...overrides() };
+        return (fixed ??= { ...realDeps(), ...overrides });
+    };
+    return (routeId) => {
+        function pqSealMiddleware(req: Request, res: Response, next: NextFunction): void {
+            const deps = d();
+            if (hasSealMarker(req.body)) {
+                openSealed(deps, routeId, req, res).then(() => next(), next);
+                return;
+            }
+            if (!deps.isFallbackOpen(deps.now())) {
+                next(new HttpError(426, 'client_update_required', 'This version of the app is no longer supported. Update Bee Flow to continue.'));
+                return;
+            }
+            deps.noteLegacyUse('unsealed_request', `${routeId}|${normalizeClient(req.headers['x-beeflow-client'])}|${clientVersionOf(req.headers['x-beeflow-client-version'])}`);
+            next();
         }
-        if (!d().isFallbackOpen(d().now())) {
-            next(new HttpError(426, 'client_update_required', 'This version of the app is no longer supported. Update Bee Flow to continue.'));
-            return;
-        }
-        d().noteLegacyUse('unsealed_request', `${routeId}|${normalizeClient(req.headers['x-beeflow-client'])}|${clientVersionOf(req.headers['x-beeflow-client-version'])}`);
-        next();
+        return Object.assign(pqSealMiddleware, { pqSealRouteId: routeId });
     };
 }
 
-const sealFor = createPqSeal();
+/** What a test put under the routes' own seal, or null: the real keyring, window and clock. */
+let routeOverrides: Partial<PqSealDeps> | null = null;
+
+const sealFor = createPqSeal(() => routeOverrides);
 
 /**
  * The seal on one route of shared/pqSeal/routes.mjs. Mount it after the rate limiter and before
- * `validate()` and the handler.
+ * `validate()`, the handler, and any middleware that reads the body (a limiter keyed on a body
+ * field, a gate that checks one): before the seal opens, the body is the seal.
  */
-export function pqSeal(routeId: PqSealRouteId): RequestHandler {
+export function pqSeal(routeId: PqSealRouteId): PqSealHandler {
     if (!isPqSealRouteId(routeId)) throw new Error(`pqSeal: "${String(routeId)}" is not a route id of shared/pqSeal/routes.mjs`);
     return sealFor(routeId);
+}
+
+/** The route id a handler seals under, or null when it is not a seal. */
+export function sealRouteIdOf(handler: unknown): string | null {
+    const id = (handler as { pqSealRouteId?: unknown } | null)?.pqSealRouteId;
+    return typeof id === 'string' ? id : null;
+}
+
+/** Tests: other collaborators under every mounted `pqSeal()` (a key pair, a window, a clock); null puts the real ones back. */
+export function __setDepsForTests(deps: Partial<PqSealDeps> | null): void {
+    routeOverrides = deps;
 }
 
 /** Did this request arrive sealed (and has it been opened)? */

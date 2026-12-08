@@ -20,6 +20,9 @@
  */
 
 import { fetch as expoFetch } from 'expo/fetch';
+import Constants from 'expo-constants';
+
+import { translate } from '@/core/i18n';
 
 import type { PqSealRouteId, SealContext, SealedCall } from './pqSeal';
 import { createPqSeal, PQ_KEY_PATH } from './pqSeal';
@@ -178,6 +181,16 @@ export function getSessionToken(): string | null {
 }
 
 /**
+ * The app's version as the version header carries it: letters, digits and
+ * `. - + _`, at most 24 characters (what the server reads; anything else it
+ * counts as unknown).
+ */
+export const CLIENT_VERSION =
+    String(Constants.expoConfig?.version ?? '')
+        .replace(/[^A-Za-z0-9.+_-]/g, '')
+        .slice(0, 24) || '0';
+
+/**
  * The headers every request to a Bee Flow server carries, whichever code path
  * sends it.
  *
@@ -197,6 +210,8 @@ export function authHeaders(extra?: Record<string, string>): Record<string, stri
         // mobile traffic identifiable in server logs without any per-user
         // identifier.
         'X-Beeflow-Client': 'android',
+        // Which build: the server counts the builds that still reach it the old way.
+        'X-Beeflow-Client-Version': CLIENT_VERSION,
     };
     // Present only for an SSO session; see setSessionToken above.
     if (sessionToken) headers['X-Session-Token'] = sessionToken;
@@ -242,6 +257,18 @@ export function notifyUnauthorized(path: string): void {
 }
 
 /**
+ * The server no longer accepts this build: 426 with the code
+ * `client_update_required`. A route with the transport seal answers it to a
+ * request that arrived without one once the server's transition window has
+ * closed.
+ */
+export const CLIENT_UPDATE_CODE = 'client_update_required';
+
+function isClientUpdateRequired(status: number, body: unknown): boolean {
+    return status === 426 && !!body && typeof body === 'object' && (body as { code?: unknown }).code === CLIENT_UPDATE_CODE;
+}
+
+/**
  * The ApiError for a refusal whose body has already been parsed (`null` when
  * it was not JSON). The sentence is the server's `error` when that is prose —
  * the HttpError shape — else its `message`, because reading `error` first
@@ -254,6 +281,17 @@ export function apiErrorFromBody(status: number, body: unknown, fallback = `HTTP
         message?: unknown;
     };
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+    if (isClientUpdateRequired(status, body)) {
+        // The one refusal whose way out is outside the app: say so in the person's language,
+        // on whichever screen shows this error's message.
+        return new ApiError(
+            translate(
+                'login.client_update_required_app',
+                'This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.',
+            ),
+            { status, body },
+        );
+    }
     const err = text(error);
     // A bare code still beats the status: it at least says what refused.
     const sentence = (err && !isErrorCode(err) ? err : undefined) ?? text(message) ?? err ?? fallback;

@@ -16,6 +16,7 @@ const { loadConfig, saveConfig } = require('../permissions');
 const { MIN_PASSWORD_LENGTH, validatePasswordAsync } = require('../passwordPolicy');
 const signupCaptcha = require('../signupCaptcha');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { listMicrosoftLogins } = require('../oauth/microsoftConnections.mts');
@@ -111,7 +112,7 @@ router.get('/setup-status', async (/** @type {import('express').Request} */ req,
 });
 
 // Initial admin setup (set password for first time)
-router.post('/setup', validate({ body: SetupBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/setup', pqSeal('auth.setup'), validate({ body: SetupBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     // INIT_ADMIN_PASSWORD hands the operator password to boot-init. While it
     // is set, that is the only way to claim the account: /setup stays closed,
     // also when boot-init refused the value or has not run yet.

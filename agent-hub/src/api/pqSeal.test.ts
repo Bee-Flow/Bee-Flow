@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generateKeyPair, isSealedRequest, openRequest, sealResponse } from '@shared/pqSeal/index.mjs';
 import { b64uEncode } from '@shared/pqSeal/codec.mjs';
 import { RefusedError } from './mutate';
 import { createPqSeal } from './pqSeal';
+import { __setSealingForTests } from './pqSealMode';
 import { apiFetch, apiJson, apiRequest, sealedRequest } from './typedRequest';
 import { API_BASE } from '../utils/helpers';
+import { CLIENT_VERSION } from '../utils/appVersion';
 
 // A server in miniature: it holds a key pair, shows the public half on the key endpoint and
 // answers a sealed request with a sealed answer. Everything in between (authFetch, the shared
@@ -43,6 +45,10 @@ function fakeServer(answer: (body: unknown) => { status: number; body: unknown }
     return { fetchMock, seen, rotate: () => { pair = generateKeyPair(); } };
 }
 
+// The test setup sends sealed calls as they are; here the seal itself is the subject.
+beforeAll(() => __setSealingForTests(true));
+afterAll(() => __setSealingForTests(false));
+
 describe('the sealed option of the typed requests', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -65,6 +71,13 @@ describe('the sealed option of the typed requests', () => {
             expect(login?.init?.method).toBe('POST');
             expect(String(login?.init?.body)).not.toContain('correct-horse');
             expect(login?.init?.headers).toMatchObject({ 'Content-Type': 'application/json' });
+        });
+
+        it('says which build sent the call', async () => {
+            await apiRequest('POST /auth/admin-login', { body: { username: 'ada', password: 'pw-for-the-version-test' }, sealed: ROUTE });
+            const login = server.seen.find((s) => s.url === URL_LOGIN);
+            expect(CLIENT_VERSION).toMatch(/^[A-Za-z0-9.+_-]{1,24}$/);
+            expect(login?.init?.headers).toMatchObject({ 'X-Beeflow-Client-Version': CLIENT_VERSION });
         });
 
         it('passes the caller headers and signal through, and leaves the method to the route', async () => {
@@ -135,5 +148,19 @@ describe('createPqSeal', () => {
         const res = await createPqSeal(transport, '/k').sealedFetch(ROUTE, 'POST', '/login', { a: 1 });
         expect(res.status).toBe(204);
         expect(await res.text()).toBe('');
+    });
+});
+
+describe('with sealing off, as the test setup leaves it', () => {
+    beforeEach(() => __setSealingForTests(false));
+    afterEach(() => { __setSealingForTests(true); vi.unstubAllGlobals(); });
+
+    it('sends the call as it is, without asking for the key', async () => {
+        const server = fakeServer(() => ({ status: 200, body: {} }));
+        vi.stubGlobal('fetch', server.fetchMock);
+        const res = await apiFetch('POST /auth/admin-login', { body: { username: 'ada', password: 'pw-sent-as-it-is' }, sealed: ROUTE });
+        expect(res.status).toBe(400);
+        expect(server.seen.map((s) => s.url)).toEqual([URL_LOGIN]);
+        expect(JSON.parse(String(server.seen[0]?.init?.body))).toEqual({ username: 'ada', password: 'pw-sent-as-it-is' });
     });
 });

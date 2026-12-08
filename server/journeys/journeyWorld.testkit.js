@@ -113,8 +113,8 @@ const { stubModel, stubEmbedder, parseSse, STUB_MODEL, PRICES } = require('./stu
  * @type {Record<string, () => Array<[string, ...Handler[]]>>}
  */
 const MOUNTS = {
-    // index.js: app.use('/auth', authRouter)
-    auth: () => [['/auth', require('../auth/router')]],
+    // index.js: app.use('/auth', authRouter), then the two routers it mounts on '/auth/mfa' (mfaRoutes, securityKeys.managementRouter)
+    auth: () => [['/auth', require('../auth/router')], ['/auth/mfa', require('../auth/mfaRoutes')], ['/auth/mfa', require('../auth/securityKeys').managementRouter]],
     // index.js: app.use('/agents/memory', memoryRouter); app.use('/agents', requireTraining('agents'), agentsRouter)
     agents: () => {
         const { requireTraining } = require('../learning/requireTraining');

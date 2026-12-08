@@ -16,7 +16,7 @@ import { uploadFillFile } from '@/features/forms/api/fillUpload';
 import { uploadFile, kbIngestTarget } from '@/features/knowledge/api/upload';
 import { uploadRecording } from '@/features/recording/api/upload';
 
-import { ApiError, setSessionToken, setUnauthorizedHandler } from './client';
+import { ApiError, CLIENT_VERSION, setSessionToken, setUnauthorizedHandler } from './client';
 import { setServerUrl } from './server';
 import { setAuthHeaders, uploadError } from './xhrUpload';
 
@@ -86,6 +86,7 @@ describe('setAuthHeaders', () => {
         expect(xhr.headers).toEqual({
             Accept: 'application/json',
             'X-Beeflow-Client': 'android',
+            'X-Beeflow-Client-Version': CLIENT_VERSION,
             'X-Session-Token': 'sso-token',
         });
     });

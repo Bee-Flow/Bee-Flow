@@ -1,4 +1,5 @@
 import type { TranslateFn } from '../../hooks/useTranslation';
+import { clientUpdateText } from '../../api/clientUpdate';
 import { postForgotPassword, postResetPassword } from '../../api/loginRequests';
 import type { AuthAnswer, Setter } from './loginShared';
 
@@ -43,7 +44,7 @@ export function usePasswordResetActions(deps: PasswordResetDeps) {
                 setResetKeyReset(data.encryptionKeyReset === true);
                 setResetDone(true);
             } else {
-                setError(data.error || t('reset.failed', 'Failed to reset password.'));
+                setError(clientUpdateText(t, data) ?? (data.error || t('reset.failed', 'Failed to reset password.')));
             }
         } catch {
             setError(t('login.connection_error'));

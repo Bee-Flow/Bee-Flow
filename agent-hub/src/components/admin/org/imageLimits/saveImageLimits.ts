@@ -15,7 +15,7 @@ export async function saveImageLimits(
     { fetchData, failText }: { fetchData: () => Promise<void> | void; failText: string },
 ): Promise<boolean> {
     try {
-        if ('user' in target) await apiRequest('PUT /auth/users/{id}', { params: { id: target.user }, body: { imageLimits: limits } });
+        if ('user' in target) await apiRequest('PUT /auth/users/{id}', { params: { id: target.user }, body: { imageLimits: limits }, sealed: 'auth.user-update' });
         else await apiRequest('PUT /auth/groups/{id}', { params: { id: target.group }, body: { perUserImageLimits: limits } });
     } catch (err) {
         if (!(err instanceof ApiError)) console.error('Failed to save image limits:', err);
