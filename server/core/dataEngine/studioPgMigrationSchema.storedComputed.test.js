@@ -3,8 +3,8 @@
  * data model save does, so on Postgres such a field is a plain column that the
  * table's row trigger assigns (dataModel/storedComputedTrigger.mts), fields
  * that read each other included. A field whose expression Postgres refuses, or
- * whose result its column does not take, stops the move at the check of that
- * field, before a row is copied.
+ * whose result its column does not take, fails the move before a row is copied,
+ * and the error names that field (studioPgMoveProblems.mts).
  *
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test core/dataEngine/studioPgMigrationSchema.storedComputed.test.js
  */
@@ -38,12 +38,12 @@ async function move(schema, m) {
     await pg.exec(`CREATE SCHEMA ${schema}; SET search_path = ${schema}, pg_temp`);
     await client.query('BEGIN');
     try {
-        const demoted = await createSchemaObjects(client, m);
+        await createSchemaObjects(client, m);
         await client.query('COMMIT');
-        return { demoted, error: null };
+        return { error: null };
     } catch (error) {
         await client.query('ROLLBACK');
-        return { demoted: null, error };
+        return { error };
     }
 }
 
@@ -56,9 +56,8 @@ test('stored computed fields become plain columns that the trigger assigns, a fi
         stored('fld_a00004', 'label', "brand_norm || ' x' || qty"),
         stored('fld_a00005', 'twice', 'qty * 2', 'integer'),
     );
-    const { demoted, error } = await move('moved_ok', m);
+    const { error } = await move('moved_ok', m);
     assert.strictEqual(error, null);
-    assert.deepStrictEqual(demoted, [], 'nothing became a plain field');
     const { rows: cols } = await client.query(
         `SELECT attname, attgenerated FROM pg_attribute WHERE attrelid = 'catalogue'::regclass AND attname IN ('brand_norm', 'label', 'twice') ORDER BY attname`,
     );
@@ -70,11 +69,15 @@ test('stored computed fields become plain columns that the trigger assigns, a fi
     assert.deepStrictEqual([rows[0].brand_norm, rows[0].label, Number(rows[0].twice)], ['TORVEL', 'TORVEL x4', 8]);
 });
 
-test('a field Postgres refuses stops the move at the check of that field: an unknown function, text into a number', async () => {
+test('a field Postgres refuses fails the move and is named: an unknown function, text into a number', async () => {
     const unknown = await move('moved_fn', model(stored('fld_a00003', 'year', "strftime('%Y', brand)")));
-    assert.strictEqual(unknown.error && unknown.error.code, '42883');
+    assert.strictEqual(unknown.error && unknown.error.code, 'move_refused');
+    assert.deepStrictEqual(unknown.error.problems.map((p) => p.field), ['year']);
+    assert.strictEqual(unknown.error.cause && unknown.error.cause.code, '42883');
     const mixed = await move('moved_type', model(stored('fld_a00003', 'n', "brand || '-x'", 'number')));
-    assert.strictEqual(mixed.error && mixed.error.code, '42804');
+    assert.strictEqual(mixed.error && mixed.error.code, 'move_refused');
+    assert.deepStrictEqual(mixed.error.problems.map((p) => p.field), ['n']);
+    assert.strictEqual(mixed.error.cause && mixed.error.cause.code, '42804');
     const { rows } = await client.query(`SELECT to_regclass('moved_fn.catalogue') AS a, to_regclass('moved_type.catalogue') AS b`);
     assert.deepStrictEqual(rows, [{ a: null, b: null }], 'nothing of either schema stays');
 });

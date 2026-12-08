@@ -1,9 +1,8 @@
 // @typecheck
 /**
- * Transaction-scoped sub-factories of the Postgres app-data engine
- * (pgAppEngine.js composes them). `makeTx` owns the ownership/interlock check and
- * the app-scoped transaction; `makeStatements` and `makeMigration` run on top of
- * it. Moved verbatim out of createPgAppEngine: same SQL, same scoping.
+ * Transaction-scoped sub-factories of the Postgres app-data engine (pgAppEngine.js composes
+ * them). `makeTx` owns the ownership/interlock check and the app-scoped transaction;
+ * `makeStatements` and `makeMigration` run on top of it.
  *
  * @typedef {import('./pgAppEngineHelpers').EngineError} EngineError
  */
@@ -18,12 +17,9 @@ const { bestEffort } = require('../../utils/bestEffort');
 const { runTransaction } = require('../../utils/txRollback');
 
 /**
- * A mapped engine error keeps the plan index of the migration statement that
- * failed (or the op index of the probe that failed) and its SQLSTATE (the
- * store maps both to a fixed reason). An error from the row trigger that
- * assigns a table's stored computed fields also keeps the function and the line
- * of the assignment that failed (`computedTrigger`), which is how the field is
- * named: on the mapped error and on an error that passes through unmapped.
+ * A mapped engine error keeps the plan index of the failed migration statement (or probe op)
+ * and its SQLSTATE (the store maps both to a fixed reason). An error from a stored-computed row trigger also keeps
+ * the function and line that failed (`computedTrigger`), mapped or not: that names the field.
  * @param {Error & { migrationStatementIndex?: number, migrationOpIndex?: number, sqlState?: string, computedTrigger?: { fn: string, line: number } }} mapped
  * @param {{ migrationStatementIndex?: unknown, migrationOpIndex?: unknown, code?: unknown }} original
  */
@@ -86,9 +82,8 @@ function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCa
                 moving.expose = true;
                 throw moving;
             }
-            // The move has ended and this app is still not on Postgres: its move failed (the
-            // reason, per field, is on its row and in its data model screen). Said as a sentence
-            // that names nothing of the app, so the routes pass it on.
+            // The move ended and this app is not on Postgres: it failed (reasons on its row and in
+            // its data model screen). The sentence names nothing of the app, so routes pass it on.
             /** @type {EngineError & { safe?: boolean, expose?: boolean }} */
             const e = new Error('The data of this app could not be moved to the new database yet. The owner can open the data model to see why.');
             e.code = 'engine_not_moved';
@@ -278,8 +273,7 @@ function makeMigration({ logPrefix, schemaIdent, assertOwnership, withAppTx }) {
      * With { client } the statements run on the CALLER's transaction (no
      * BEGIN/COMMIT here — the B3 migrator owns the boundary; note SET LOCAL
      * search_path then lives until the caller's COMMIT). Without it, the
-     * engine opens its own transaction. With { beforePlan } the caller's step runs first, in
-     * that transaction and on the schema (core/dataEngine/storedComputedConvert.mts).
+     * engine opens its own transaction. { beforePlan } runs first, in it (storedComputedConvert.mts).
      * @param {string} ownerId
      * @param {string} appId
      * @param {string[]} orderedDDL
