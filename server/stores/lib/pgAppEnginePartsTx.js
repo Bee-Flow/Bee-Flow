@@ -273,13 +273,14 @@ function makeMigration({ logPrefix, schemaIdent, assertOwnership, withAppTx }) {
      * With { client } the statements run on the CALLER's transaction (no
      * BEGIN/COMMIT here — the B3 migrator owns the boundary; note SET LOCAL
      * search_path then lives until the caller's COMMIT). Without it, the
-     * engine opens its own transaction.
+     * engine opens its own transaction. With { beforePlan } the caller's step runs first, in
+     * that transaction and on the schema (core/dataEngine/storedComputedConvert.mts).
      * @param {string} ownerId
      * @param {string} appId
      * @param {string[]} orderedDDL
-     * @param {{ targetVersion?: number | null, client?: import('pg').PoolClient | null, probes?: Array<{ sql: string, at: number, opIndex: number, refuse?: boolean, tableKey?: string }> }} [opts]
+     * @param {{ targetVersion?: number | null, client?: import('pg').PoolClient | null, probes?: Array<{ sql: string, at: number, opIndex: number, refuse?: boolean, tableKey?: string }>, beforePlan?: ((client: { query: (sql: string, params?: unknown[]) => Promise<any> }) => Promise<unknown>) | null }} [opts]
      */
-    async function applyMigration(ownerId, appId, orderedDDL, { targetVersion = null, client = null, probes = [] } = {}) {
+    async function applyMigration(ownerId, appId, orderedDDL, { targetVersion = null, client = null, probes = [], beforePlan = null } = {}) {
         if (!Array.isArray(orderedDDL)) {
             throw new Error('applyMigration requires an array of DDL strings');
         }
@@ -295,6 +296,7 @@ function makeMigration({ logPrefix, schemaIdent, assertOwnership, withAppTx }) {
             // would fall through to pg_temp and CREATE TABLE would land in a
             // TEMPORARY schema — a silent data-loss trap.
             await c.query(`CREATE SCHEMA IF NOT EXISTS ${schemaIdent(appId)}`);
+            if (beforePlan) await beforePlan(c);
             /** @type {{ sql: string; reason: string; }[]} */
             const skipped = [];
             let applied = 0;

@@ -23,6 +23,7 @@ process.env.NODE_ENV = 'test';
 
 const engineFlag = require('./engineFlag');
 const dm = require('./dataModel');
+const { probeSql, prepareColumnsSql } = require('../core/dataEngine/dataModel/storedComputedTrigger.mts');
 
 const f = (over) => ({ id: 'fld_aaaa11', key: 'x', required: false, unique: false, ...over });
 
@@ -125,13 +126,16 @@ test('pg migrationPlan emits pg-typed DDL end to end', (t) => {
     const oldModel = { tables: [] };
     const newModel = { tables: [FULL_TABLE] };
     const plan = dm.migrationPlan(oldModel, newModel);
-    // The table, the check of its stored computed field, the function and the trigger.
-    assert.strictEqual(plan.length, 4);
+    // The table, its columns as the check needs them (nothing to do for a table that was just
+    // made), the check of its stored computed field, the function and the trigger.
+    assert.strictEqual(plan.length, 5);
     assert.match(plan[0], /TIMESTAMPTZ/);
     assert.ok(!plan[0].includes('_sc_'), 'the planner plans the function and the trigger as statements of their own');
-    assert.match(plan[1], /^SELECT CAST\(\("amount" \* "qty"\) AS NUMERIC\) /, 'the check of the expression, which reads no row');
-    assert.match(plan[2], /^CREATE OR REPLACE FUNCTION "_sc_tbl_full01"\(\)/);
-    assert.match(plan[3], /^CREATE OR REPLACE TRIGGER "_sc_tbl_full01"/);
+    const total = FULL_TABLE.fields.find((field) => field.computed && field.computed.stored);
+    assert.strictEqual(plan[1], prepareColumnsSql('orders', [total]));
+    assert.strictEqual(plan[2], probeSql(FULL_TABLE, total), 'the check of the expression, which touches no row');
+    assert.match(plan[3], /^CREATE OR REPLACE FUNCTION "_sc_tbl_full01"\(\)/);
+    assert.match(plan[4], /^CREATE OR REPLACE TRIGGER "_sc_tbl_full01"/);
 
     const plan2 = dm.migrationPlan(newModel, {
         tables: [{ ...FULL_TABLE, fields: [...FULL_TABLE.fields, { id: 'fld_15', key: 'extra', type: 'number' }] }],

@@ -27,6 +27,8 @@ interface DataModelDeps {
     planMigration: (oldModel: unknown, newModel: unknown, opts?: Record<string, unknown>) => PlanResult;
     emptyDataModel: () => Record<string, unknown>;
     unconvertibleWhere: (conv: { from: string; to: string; safe: boolean }, col: string, newF: ConvField, dialect?: string) => string | null;
+    /** core/dataEngine/storedComputedConvert.mts: the engine's `beforePlan` step for the model a schema holds. */
+    convertBeforePlan?: (model: unknown) => (client: unknown) => Promise<unknown>;
 }
 interface DbStoreDeps {
     query: (ownerId: string, appId: string, sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
@@ -285,6 +287,12 @@ export type SaveRefusal =
 
 export type PlannedOutcome = { ok: true; probed: ProbeCount[] } | { ok: false; probed: ProbeCount[]; result: SaveRefusal };
 
+/** What the Postgres engine takes besides the plan: the save's transaction, and the conversion of the schema before it. */
+function pgOptions(client: unknown, current: unknown): Record<string, unknown> {
+    const convert = current === undefined ? undefined : deps.dataModel.convertBeforePlan;
+    return { client, ...(convert ? { beforePlan: convert(current) } : {}) };
+}
+
 /**
  * Run a planned migration on the per-app engine (`client`: the save's own
  * Postgres transaction). A refusing probe and a failing recompute/convert
@@ -292,11 +300,16 @@ export type PlannedOutcome = { ok: true; probed: ProbeCount[] } | { ok: false; p
  * other error is thrown. `refuseUnsupported` (a save that converts types):
  * a type change outside the safe pairs is refused before anything runs,
  * instead of leaving a model whose type no longer matches its column.
+ *
+ * `current` is the model the app holds. On Postgres the engine first brings a
+ * schema whose stored computed fields are still generated columns to the form
+ * the plan is written for, once per schema and from that model
+ * (core/dataEngine/storedComputedConvert.mts convertUnlessMarked).
  */
 export async function applyPlanned(
     io: MigrationIo,
-    { ownerId, appId, client, planned, nextVersion, refuseUnsupported = false }:
-        { ownerId: string; appId: string; client: unknown; planned: PlanResult; nextVersion: number; refuseUnsupported?: boolean },
+    { ownerId, appId, client, planned, nextVersion, refuseUnsupported = false, current }:
+        { ownerId: string; appId: string; client: unknown; planned: PlanResult; nextVersion: number; refuseUnsupported?: boolean; current?: unknown },
 ): Promise<PlannedOutcome> {
     const unsupported = refuseUnsupported ? buildMigrationReport(planned).unsupported : [];
     if (unsupported.length) return { ok: false, probed: [], result: { ok: false, conversionUnsupported: true, conversions: unsupported } };
@@ -304,7 +317,7 @@ export async function applyPlanned(
         const res = await io.applyMigration(ownerId, appId, planned.statements, {
             targetVersion: nextVersion,
             ...(planned.probes.length ? { probes: planned.probes } : {}),
-            ...(io.isPg() ? { client } : {}),
+            ...(io.isPg() ? pgOptions(client, current) : {}),
         });
         return { ok: true, probed: res && Array.isArray(res.probed) ? res.probed : [] };
     } catch (e) {

@@ -245,7 +245,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
     // and repair it — simply does not exist.
     const nextVersion = currentVersion + 1;
     const planned = planMigration(currentModel, model, stage ? {} : { convertTypes, onUnconvertible });
-    const applied = await applyPlanned(io, { ownerId, appId, client, planned, nextVersion, refuseUnsupported: convertTypes && !stage });
+    const applied = await applyPlanned(io, { ownerId, appId, client, planned, nextVersion, refuseUnsupported: convertTypes && !stage, current: currentModel });
     // A refusal is thrown so the transaction rolls back what the migration already ran.
     if ('result' in applied) throw Object.assign(new Error('data model change refused'), { saveResult: applied.result });
     const payload = JSON.stringify(model ?? {});

@@ -57,9 +57,31 @@ test('COLLATE NOCASE on a comparison of two values becomes lower() on both sides
     );
     assert.equal(rewriteSqliteCalls("iif((a = b COLLATE NOCASE), 'same', 'other')"), "(CASE WHEN (lower(a) = lower(b)) THEN 'same' ELSE 'other' END)");
     assert.equal(rewriteSqliteCalls("'a = b COLLATE NOCASE'"), "'a = b COLLATE NOCASE'");
-    // Not a comparison of two values on its own: left as written, for Postgres to refuse by name.
-    for (const expr of ['a || b = c COLLATE NOCASE', 'a = b COLLATE NOCASE || c', 'a COLLATE NOCASE', "a IN ('x', 'y') COLLATE NOCASE", 'a = b COLLATE RTRIM']) {
-        assert.equal(rewriteSqliteCalls(expr), expr);
+});
+
+test('COLLATE NOCASE anywhere in the operands of a comparison folds both sides; on LIKE and after IN it does nothing and goes', () => {
+    // SQLite lets the collation of any value of an operand decide the comparison.
+    assert.equal(rewriteSqliteCalls('a || b = c COLLATE NOCASE'), 'lower(a || b) = lower(c)');
+    assert.equal(rewriteSqliteCalls('a = b COLLATE NOCASE || c'), 'lower(a) = lower(b || c)');
+    assert.equal(rewriteSqliteCalls("a COLLATE NOCASE || '-' || b <> upper(c) || 'x'"), "lower(a || '-' || b) <> lower(upper(c) || 'x')");
+    assert.equal(rewriteSqliteCalls('1 + (a = b COLLATE NOCASE)'), '1 + (lower(a) = lower(b))');
+    // The value on the left of IN decides how the list is compared.
+    assert.equal(rewriteSqliteCalls("brand COLLATE NOCASE IN ('vantro', other)"), "lower(brand) IN (lower('vantro'), lower(other))");
+    assert.equal(rewriteSqliteCalls("iif(brand COLLATE NOCASE NOT IN ('vantro', 'torvel'), 1, 0)"), "(CASE WHEN lower(brand) NOT IN (lower('vantro'), lower('torvel')) THEN 1 ELSE 0 END)");
+    // After the list it is the collation of the outcome, which SQLite compares nothing with.
+    assert.equal(rewriteSqliteCalls("a IN ('x', 'y') COLLATE NOCASE"), "a IN ('x', 'y')");
+    // SQLite's LIKE does not look at a collation.
+    assert.equal(rewriteSqliteCalls("a LIKE 'van%' COLLATE NOCASE"), "a ILIKE 'van%'");
+    assert.equal(rewriteSqliteCalls("a COLLATE NOCASE NOT LIKE b || '%' AND c = d"), "a NOT ILIKE b || '%' AND c = d");
+    assert.equal(rewriteSqliteCalls("a COLLATE NOCASE LIKE '10!%%' ESCAPE '!'"), "a ILIKE '10!%%' ESCAPE '!'");
+    assert.equal(rewriteSqliteCalls("a LIKE '10!%%' ESCAPE '!' COLLATE NOCASE"), "a ILIKE '10!%%' ESCAPE '!' COLLATE NOCASE", 'on the escape character: not an operand of LIKE');
+    // Anything else is left as written, for Postgres to refuse by name: a value on its own, another
+    // collation in the same comparison (the left one wins in SQLite), a list item, BETWEEN, inside a call.
+    for (const expr of [
+        'a COLLATE NOCASE', 'a = b COLLATE RTRIM', 'a COLLATE BINARY = b COLLATE NOCASE', "a IN ('x' COLLATE NOCASE, 'y')",
+        "a BETWEEN 'a' AND 'b' COLLATE NOCASE", "upper(a COLLATE NOCASE) = 'X'", 'a < b = c COLLATE NOCASE',
+    ]) {
+        assert.equal(rewriteSqliteCalls(expr).replace('COLLATE BINARY', 'COLLATE "C"'), expr.replace('COLLATE BINARY', 'COLLATE "C"'));
     }
 });
 
@@ -80,6 +102,13 @@ test('each idiom answers the same on SQLite as written and on Postgres as rewrit
         "iif(brand = 'vantro' COLLATE NOCASE, 'vantro', 'other')",
         "CASE WHEN brand COLLATE NOCASE <> 'MERLOK' THEN 'not merlok' ELSE 'merlok or none' END",
         "iif('a' < 'B' COLLATE BINARY, 'before', 'after')",
+        "iif(brand || '-' || a = 'vantro-' || a COLLATE NOCASE, 'same', 'other')",
+        "iif(brand = 'MERLO' COLLATE NOCASE || 'k', 'merlok', 'other')",
+        "iif(brand COLLATE NOCASE IN ('vantro', 'torvel'), 'known', 'unknown')",
+        "iif(brand COLLATE NOCASE NOT IN ('vantro', 'torvel'), 'other', 'ours')",
+        "iif(brand IN ('vantro', 'merlok') COLLATE NOCASE, 'listed', 'not listed')",
+        "iif(description LIKE '%EBIKE%' COLLATE NOCASE, 'ebike', 'other')",
+        "iif(brand COLLATE NOCASE NOT LIKE 'van%', 'not vantro', 'vantro')",
         "iif(round(CAST(a AS REAL) / b, 2) = 2.5, 'two and a half', 'other')",
         "iif(CAST(a AS REAL) / 2 > 1.4, 'more', 'less')",
     ];

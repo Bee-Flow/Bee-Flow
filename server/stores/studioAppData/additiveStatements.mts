@@ -22,14 +22,15 @@ const FTS_BUILD_STATEMENTS: readonly RegExp[] = [
  * fields on Postgres (core/dataEngine/dataModel/storedComputedTrigger.mts and
  * migrationTriggerSteps.mts). None of them takes a column or a value away: the
  * trigger comes off while the plan runs and is made again, a generated column
- * keeps its values when it becomes a plain one, the check reads no row and the
- * recompute assigns the stored computed fields only. `_sc_…` is a name no field
- * or table of the model can have.
+ * keeps its values when it becomes a plain one, the check is one UPDATE that
+ * matches no row (no `;` outside a string literal, and it ends in WHERE false)
+ * and the recompute assigns the stored computed fields only. `_sc_…` is a name
+ * no field or table of the model can have.
  */
 const TRIGGER_STATEMENTS: readonly RegExp[] = [
     /^DROP TRIGGER IF EXISTS "_sc_[a-z0-9_]+" ON "(?:[^"]|"")*"$/,
     /^DO \$prep\$ DECLARE r record; BEGIN FOR r IN SELECT a\.attname FROM pg_catalog\.pg_attribute /,
-    /^SELECT CAST\(\(.*\) AS (?:TEXT|NUMERIC|BIGINT)\) FROM "(?:[^"]|"")*" LIMIT 0$/s,
+    /^UPDATE "(?:[^"]|"")*" SET "(?:[^"]|"")*" = \((?:[^;']|'[^']*')*\) WHERE false$/,
     /^CREATE OR REPLACE FUNCTION "_sc_[a-z0-9_]+"\(\) RETURNS trigger LANGUAGE plpgsql /,
     /^CREATE OR REPLACE TRIGGER "_sc_[a-z0-9_]+" BEFORE INSERT OR UPDATE ON "(?:[^"]|"")*" FOR EACH ROW EXECUTE FUNCTION "_sc_[a-z0-9_]+"\(\)$/,
     /^UPDATE "(?:[^"]|"")*" SET "id" = "id"$/,

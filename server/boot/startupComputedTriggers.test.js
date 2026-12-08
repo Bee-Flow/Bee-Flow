@@ -17,6 +17,7 @@ process.env.NODE_ENV = 'test';
 
 const { newPglite } = require('../testUtils/pgliteTemplate');
 const { pgliteQuery } = require('../testUtils/pglitePool');
+const { lockPool, recordingLog } = require('../testUtils/bootPass.testkit');
 const { schemaNameFor } = require('../stores/datatableDbStore');
 const { convertGeneratedColumns, startComputedTriggerConversion, LOCK_NAME } = require('./startupComputedTriggers.mts');
 const { STARTUP_PHASES } = require('./startupTasks');
@@ -39,41 +40,9 @@ test.before(async () => {
 });
 test.after(async () => { if (pg) await pg.close(); });
 
-/** A pool whose only connection answers the advisory lock: `free` says whether this replica gets it. */
-function lockPool(free = true) {
-    const seen = { tries: 0, unlocks: 0, released: 0, /** @type {string[]} */ names: [] };
-    return {
-        seen,
-        connect: async () => ({
-            /** @param {string} sql @param {unknown[]} [params] */
-            query: async (sql, params) => {
-                if (sql.includes('pg_try_advisory_lock')) {
-                    seen.tries++;
-                    seen.names.push(String(params && params[0]));
-                    return { rows: [{ locked: free }] };
-                }
-                if (sql.includes('pg_advisory_unlock')) seen.unlocks++;
-                return { rows: [] };
-            },
-            release: () => { seen.released++; },
-        }),
-    };
-}
-
-function fakeLog() {
-    /** @type {Array<{ level: string, msg: string }>} */
-    const lines = [];
-    return {
-        lines,
-        info: (/** @type {string} */ msg) => { lines.push({ level: 'info', msg }); },
-        warn: (/** @type {string} */ msg) => { lines.push({ level: 'warn', msg }); },
-        error: (/** @type {string} */ msg) => { lines.push({ level: 'error', msg }); },
-    };
-}
-
 function harness({ free = true } = {}) {
-    const pool = lockPool(free);
-    const log = fakeLog();
+    const pool = lockPool({ held: free ? 0 : Infinity });
+    const log = recordingLog();
     const db = {
         getAll: async (/** @type {string} */ sql, /** @type {unknown[]} */ params) => (await q(sql, params)).rows,
         getClient: async () => ({ query: q, release: () => {} }),

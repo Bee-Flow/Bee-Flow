@@ -127,7 +127,7 @@ test('Postgres: a dependent stored field keeps its column through the conversion
     // The check of the expression against the converted column is the statement of the recompute op.
     const rec = ops.find((o) => o.kind === 'recompute');
     assert.deepStrictEqual([rec.reason, rec.storage, rec.first, rec.last], ['dependency', 'trigger', 5, 5]);
-    assert.strictEqual(statements[5], 'SELECT CAST(("price" * 2) AS NUMERIC) FROM "items" LIMIT 0');
+    assert.strictEqual(statements[5], 'UPDATE "items" SET "dbl" = ("price" * 2) WHERE false');
     assert.deepStrictEqual(probes.map((p) => [p.at, p.refuse]), [[2, true], [5, false]]);
     // Then the function and the trigger again, and the rows.
     assert.match(statements[6], /^CREATE OR REPLACE FUNCTION "_sc_tbl_a"\(\)/);

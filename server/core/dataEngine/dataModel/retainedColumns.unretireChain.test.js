@@ -47,7 +47,7 @@ test('returning stored computed fields get their columns back, are checked, and 
     assert.equal(back[0], 'DROP TRIGGER IF EXISTS "_sc_tbl_calc" ON "calc"');
     assert.ok(back.some((s) => s.includes("'_r_fld_b'") && s.includes('RENAME COLUMN')), 'the column of b moves back');
     assert.ok(back.some((s) => s.includes("'_r_fld_p'") && s.includes('RENAME COLUMN')), 'and so does the column of p');
-    assert.ok(back.includes('SELECT CAST(("a" + 1) AS NUMERIC) FROM "calc" LIMIT 0'));
+    assert.ok(back.includes('UPDATE "calc" SET "b" = ("a" + 1) WHERE false'));
     const fn = back.find((s) => s.startsWith('CREATE OR REPLACE FUNCTION "_sc_tbl_calc"()'));
     assert.ok(fn.indexOf('NEW."a" :=') < fn.indexOf('NEW."b" :='), 'b is assigned after what it reads');
     assert.equal(back.at(-1), 'UPDATE "calc" SET "id" = "id"');

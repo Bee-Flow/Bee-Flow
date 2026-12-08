@@ -18,6 +18,7 @@ const assert = require('node:assert');
 process.env.NODE_ENV = 'test';
 
 const { usePgAppEngine } = require('../../../testUtils/pgAppEngine.testkit');
+const { plain, stored } = require('../../../testUtils/modelFields.testkit');
 const { planMigration } = require('./migrationPlan');
 const { validateDataModel } = require('../../../appStudio/dataModel/modelValidate');
 const { compileInsert, compileUpdate, compileUpsertByKey, compileUpsertById } = require('../queryCompilerWrite');
@@ -26,11 +27,6 @@ const { triggerName } = require('./storedComputedTrigger.mts');
 
 const ALL = { where: '1=1', params: [] };
 const PG = { dialect: 'pg' };
-
-const plain = (key, type, extra = {}) => ({ id: `fld_${key.replace(/_/g, '')}0`, key, name: key, type, ...extra });
-const stored = (key, expr, type) => ({
-    id: `fld_${key.replace(/_/g, '')}0`, key, name: key, type: 'computed', computed: { expr, stored: true, ...(type ? { type } : {}) },
-});
 
 const BASE = [
     plain('sku', 'text', { unique: true }), plain('brand', 'text'),
@@ -190,7 +186,7 @@ test('a changed expression: no column is dropped, one backfill, every reader has
     const next = withExpr(MODEL, 'brand_norm', 'lower(trim(brand))');
     const planned = await db.migrate(next);
     assert.ok(!planned.statements.some((s) => /DROP COLUMN/.test(s)), 'the column stays');
-    assert.deepStrictEqual(planned.statements.filter((s) => /^UPDATE /.test(s)), ['UPDATE "catalogue" SET "id" = "id"']);
+    assert.deepStrictEqual(planned.statements.filter((s) => /^UPDATE /.test(s) && !/ WHERE false$/.test(s)), ['UPDATE "catalogue" SET "id" = "id"'], 'one statement writes rows');
     const a = await db.row('B100');
     assert.deepStrictEqual([a.brand_norm, a.label], ['torvel', 'torvel B100']);
     const recomputed = planned.ops.filter((o) => o.kind === 'recompute');

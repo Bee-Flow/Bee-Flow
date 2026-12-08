@@ -25,10 +25,14 @@
  *   - the time zone, the date and interval styles and the number and time
  *     locales, so a value never depends on the session that happened to write it.
  *
- * Postgres checks only the syntax of a function body when it is created. The
- * probe (probeSql) is the same expression as a SELECT over the table: an unknown
- * function or column, or types that do not combine, fail there, on a statement
- * that belongs to one field.
+ * Postgres checks only the syntax of a function body when it is created, and an
+ * explicit cast converts what the expression gives row by row (text to a number
+ * through its digits). So each field has a check (probeSql): an UPDATE of the
+ * field's column to its expression that matches no row. An unknown function or
+ * column, types that do not combine, and a result the column does not take by
+ * assignment (text into a number) fail there, as they would for a generated
+ * column, on a statement that belongs to one field. The cast in the function
+ * then only ever does what the check accepted.
  *
  * Postgres does not know which columns the function reads. The planner therefore
  * makes the function again in every plan that changes a column of the table
@@ -117,11 +121,24 @@ const QUERY_WORDS = new Set(['select', 'table', 'values']);
 
 type Lexed = { tokens: Array<{ kind: string; text: string }> } | { error: string };
 
+/** Does every `)` close a `(` of the text itself, and is none left open? */
+function isBalanced(tokens: Array<{ kind: string; text: string }>): boolean {
+    let depth = 0;
+    for (const t of tokens) {
+        if (t.kind !== 'op') continue;
+        if (t.text === '(') depth += 1;
+        if (t.text === ')' && (depth -= 1) < 0) return false;
+    }
+    return depth === 0;
+}
+
 /** Why the text cannot be written into a function, or null. `sql` has its columns written quoted. */
 function notRowLocal(sql: string): string | null {
     const lexed = tokenize(sql);
     // Not the tokens of an expression (a `;`, a comment, a name with a dot): its columns cannot be found either.
     if ('error' in lexed) return `it is not an expression (${lexed.error})`;
+    // Written inside parentheses, the text must end where they end.
+    if (!isBalanced(lexed.tokens)) return 'it is not an expression (unbalanced parentheses)';
     return lexed.tokens.some((t) => t.kind === 'word' && QUERY_WORDS.has(t.text.toLowerCase())) ? 'it holds a query' : null;
 }
 
@@ -167,10 +184,14 @@ function valueSql(field: DepField, columns: Set<string>, prefix: string): string
 
 /**
  * The statement that checks one field's expression against its table without
- * reading a row: unknown names and types that do not combine fail here.
+ * touching a row: an UPDATE of the field's column that matches none. Unknown
+ * names and types that do not combine fail here, and so does an expression
+ * whose result the column does not take by assignment (SQLSTATE 42804), which
+ * the cast in the function would only refuse per row. The table has the
+ * field's column, as a plain column, when this runs.
  */
 export function probeSql(table: DepTable, field: DepField): string {
-    return `SELECT ${valueSql(field, columnNames(table), '')} FROM ${qi(String(table.key))} LIMIT 0`;
+    return `UPDATE ${qi(String(table.key))} SET ${qi(field.key)} = (${withColumns(field, columnNames(table), '')}) WHERE false`;
 }
 
 export interface TriggerLine { fieldId: string; fieldKey: string; line: number }

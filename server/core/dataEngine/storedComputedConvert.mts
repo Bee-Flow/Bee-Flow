@@ -25,7 +25,9 @@
  * computed once, after the trigger is there.
  *
  * When every table went through, the schema's `_meta` row `computed_mode` says
- * `trigger`.
+ * `trigger`. convertUnlessMarked reads that mark: it is the step a caller runs
+ * before a plan on the schema (the engine's `beforePlan`), so the first plan on
+ * a schema converts all of it and every later one costs the read of the mark.
  *
  * The caller owns the transaction and has set the search path to the schema.
  */
@@ -33,6 +35,7 @@
 import { createRequire } from 'node:module';
 import type { DepTable } from './dataModel/computedDeps.mts';
 import { backfillSql, prepareColumnsSql, probeSql, storedComputedTriggerDdl, storedFieldsInOrder } from './dataModel/storedComputedTrigger.mts';
+import { envInt } from '../../utils/envNumber.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { isPhysical } = nodeRequire('./dataModel/migrationShape') as { isPhysical(table: unknown): boolean };
@@ -164,4 +167,67 @@ export async function computedModeOf(client: Queryable): Promise<string | null> 
     if (!reg.rows[0] || !reg.rows[0].t) return null;
     const { rows } = await client.query(`SELECT value FROM "_meta" WHERE key = $1`, [COMPUTED_MODE_KEY]);
     return rows[0] && typeof rows[0].value === 'string' ? rows[0].value : null;
+}
+
+type Log = { warn(msg: string): void };
+
+/** How long a conversion waits for a table somebody else holds (ms; 0 = as long as it takes). */
+export const LOCK_TIMEOUT_ENV = 'STUDIO_COMPUTED_CONVERT_LOCK_TIMEOUT_MS';
+export const DEFAULT_LOCK_TIMEOUT_MS = 15_000;
+
+const sqlStateOf = (e: unknown): string => (e && typeof e === 'object' && typeof (e as { code?: unknown }).code === 'string'
+    ? (e as { code: string }).code : 'error');
+
+/**
+ * The conversion inside somebody else's transaction, so that it can never be
+ * the reason that transaction fails or hangs: under a savepoint, and with the
+ * lock time-out of the conversion for as long as it runs (the caller's own
+ * value is put back). The SQLSTATE alone when it was undone as a whole.
+ */
+async function convertGuarded(client: Queryable, model: unknown, lockTimeoutMs: number): Promise<ConvertOutcome | { code: string }> {
+    const before = await client.query(`SELECT current_setting('lock_timeout') AS v`);
+    const restore = (): Promise<unknown> => client.query(`SELECT set_config('lock_timeout', $1, true)`, [String(before.rows[0] ? before.rows[0].v : '0')]);
+    await client.query('SAVEPOINT stored_computed_before_plan');
+    try {
+        await client.query(`SELECT set_config('lock_timeout', $1, true)`, [String(Math.max(0, Math.floor(lockTimeoutMs)))]);
+        const outcome = await convertSchemaToTriggers(client, model);
+        await client.query('RELEASE SAVEPOINT stored_computed_before_plan');
+        await restore();
+        return outcome;
+    } catch (e) {
+        await client.query('ROLLBACK TO SAVEPOINT stored_computed_before_plan');
+        await client.query('RELEASE SAVEPOINT stored_computed_before_plan');
+        await restore();
+        return { code: sqlStateOf(e) };
+    }
+}
+
+/**
+ * Before a plan runs on the schema on the search path: convert it for `model`
+ * (the model the schema holds now, not the one the plan leads to) unless its
+ * mark says that was done. A new schema is marked by its first plan.
+ *
+ * Nothing here stops the plan, which converts the tables it changes itself: a
+ * table that cannot be converted (its check fails, or somebody holds it for
+ * longer than the lock time-out) keeps working as it is, the schema stays
+ * unmarked and the next plan tries again. One line names such tables by key and
+ * SQLSTATE. Null when the schema carried the mark, or nothing could be done.
+ */
+export async function convertUnlessMarked(client: Queryable, model: unknown, opts: { log?: Log; lockTimeoutMs?: number } = {}): Promise<ConvertOutcome | null> {
+    if ((await computedModeOf(client)) === COMPUTED_MODE_TRIGGER) return null;
+    const lockTimeoutMs = opts.lockTimeoutMs ?? envInt(LOCK_TIMEOUT_ENV, DEFAULT_LOCK_TIMEOUT_MS, { min: 0 });
+    const outcome = await convertGuarded(client, model, lockTimeoutMs);
+    const failed = 'code' in outcome ? [`the schema ${outcome.code}`] : outcome.failed.map((f) => `${f.table} ${f.code || 'error'}`);
+    if (failed.length) {
+        const { rows } = await client.query('SELECT current_schema() AS schema');
+        (opts.log || (nodeRequire('../../telemetry/log') as Log)).warn(
+            `[StudioEngine] ${String(rows[0] && rows[0].schema)}: stored computed fields stay generated columns for now (${failed.join(', ')})`,
+        );
+    }
+    return 'code' in outcome ? null : outcome;
+}
+
+/** convertUnlessMarked as the step an engine's applyMigration takes (`beforePlan`). */
+export function convertBeforePlan(model: unknown): (client: Queryable) => Promise<ConvertOutcome | null> {
+    return (client) => convertUnlessMarked(client, model);
 }

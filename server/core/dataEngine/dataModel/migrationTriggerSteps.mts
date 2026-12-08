@@ -22,6 +22,10 @@
  *                       table without stored computed fields loses its function.
  *   createTableTrigger  step 3: a new table's checks (one op per field, so a
  *                       refusal names its field), its function and its trigger.
+ *                       Before the checks the same statement as prepareColumns:
+ *                       nothing for a table that was just made, and what the
+ *                       checks need for one the schema already had (a check is
+ *                       an UPDATE of the field's column, which must be plain).
  *
  * Every statement is idempotent (IF EXISTS, OR REPLACE), so a replayed plan ends
  * in the same place. SQLite plans none of this.
@@ -112,7 +116,11 @@ export function regenerateTriggers(p: TriggerPlanContext): void {
 /** Step 3, after the CREATE TABLE of a new table: see the header. */
 export function createTableTrigger(p: TriggerPlanContext, nt: PlanTable): void {
     if (!rebuildSteps.isTriggerKept(p)) return;
-    for (const field of storedFieldsInOrder(nt as DepTable)) {
+    const stored = storedFieldsInOrder(nt as DepTable);
+    if (!stored.length) return;
+    // CREATE TABLE IF NOT EXISTS leaves a table the schema already has as it is: the checks need plain columns.
+    p.plan.push(prepareColumnsSql(nt.key, stored));
+    for (const field of stored) {
         rebuildSteps.pushOp(p, [probeSql(nt as DepTable, field)], {
             ...rebuildSteps.opBase('check', 'new', { nt, ot: null, nf: field, of: null }), storage: 'trigger',
         });

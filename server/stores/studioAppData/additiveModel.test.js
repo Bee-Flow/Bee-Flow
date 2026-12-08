@@ -77,7 +77,7 @@ test('pg: the statements around the trigger of a table are additive, each in the
     const { plan, refused } = additiveOn('pg', model([TITLE, NOTE]), model([TITLE, NOTE, UPPER]));
     assert.deepStrictEqual(refused, []);
     assert.deepStrictEqual(plan.map((s) => s.split(' ').slice(0, 2).join(' ')), [
-        'DROP TRIGGER', 'DO $prep$', 'ALTER TABLE', 'SELECT CAST((upper("title"))', 'CREATE OR', 'CREATE OR', 'UPDATE "items"',
+        'DROP TRIGGER', 'DO $prep$', 'ALTER TABLE', 'UPDATE "items"', 'CREATE OR', 'CREATE OR', 'UPDATE "items"',
     ]);
     // A statement that only looks like one of them is not.
     const stray = [
@@ -85,7 +85,8 @@ test('pg: the statements around the trigger of a table are additive, each in the
         'DROP TRIGGER IF EXISTS "mine" ON "items"',
         'CREATE OR REPLACE FUNCTION "mine"() RETURNS trigger LANGUAGE plpgsql AS $f$BEGIN RETURN NULL; END$f$',
         'DO $prep$ BEGIN DELETE FROM "items"; END $prep$',
-        'SELECT CAST((1) AS TEXT) FROM "items" LIMIT 0; DELETE FROM "items"',
+        'UPDATE "items" SET "title_upper" = (1) WHERE true; UPDATE "items" SET "title" = (NULL) WHERE false',
+        'UPDATE "items" SET "title_upper" = (1) WHERE true',
     ];
     bindCycleDeps({ dataModel: { ...dataModel, migrationPlan: () => stray, planMigration: () => ({ statements: stray, ops: [] }) }, studioAppDbStore: null, studioAppStore: null });
     assert.deepStrictEqual(additiveModel(model([TITLE]), model([TITLE])).refused, stray);

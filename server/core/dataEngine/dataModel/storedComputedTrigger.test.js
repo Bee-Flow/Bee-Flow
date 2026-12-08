@@ -61,7 +61,7 @@ test('columns become NEW."column": bare names in lower case, quoted names as wri
     assert.ok(fn.sql.includes(`NEW."b" := CAST((CAST(NEW."qty" AS text) || NEW."text" || date(NEW."date")) AS TEXT);`), fn.sql);
     assert.ok(fn.sql.includes(`NEW."c" := CAST((NEW."created_by" || NEW."id") AS TEXT);`), 'the system columns are columns of the row');
     assert.ok(fn.sql.includes(`NEW."d" := CAST((unknown_name || NEW."brand") AS TEXT);`), 'a name that is no column is left for the check to refuse');
-    assert.equal(probeSql(t, t.fields[4]), `SELECT CAST((upper("brand") || 'brand' || "brand") AS TEXT) FROM "catalogue" LIMIT 0`);
+    assert.equal(probeSql(t, t.fields[4]), `UPDATE "catalogue" SET "a" = (upper("brand") || 'brand' || "brand") WHERE false`);
 });
 
 test('the fields are assigned in the order they read each other, and each on a line the function reports', () => {
@@ -160,6 +160,8 @@ test('a text that holds a query, or that is no expression, is never written into
     const texts = [
         '(SELECT 1)', 'brand || (select brand from catalogue)', '(VALUES (1))', '(TABLE catalogue)',
         "brand); DELETE FROM catalogue; --", 'brand /* x */', 'catalogue.brand', "brand || 'open",
+        // Written inside parentheses, the text may not close them itself.
+        "brand), brand = ('x'", 'upper(brand',
     ];
     for (const expr of texts) {
         const t = table([plain('brand'), stored('leak', expr)]);

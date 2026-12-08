@@ -18,6 +18,7 @@ const assert = require('node:assert');
 process.env.NODE_ENV = 'test';
 
 const { usePgAppEngine } = require('../../testUtils/pgAppEngine.testkit');
+const { plain, stored } = require('../../testUtils/modelFields.testkit');
 const { planMigration } = require('./dataModel/migrationPlan');
 const { validateDataModel } = require('../../appStudio/dataModel/modelValidate');
 const { compileInsert, compileUpdate } = require('./queryCompilerWrite');
@@ -25,11 +26,6 @@ const { convertSchemaToTriggers, computedModeOf } = require('./storedComputedCon
 
 const ALL = { where: '1=1', params: [] };
 const PG = { dialect: 'pg' };
-
-const plain = (key, type, extra = {}) => ({ id: `fld_${key.replace(/_/g, '')}0`, key, name: key, type, ...extra });
-const stored = (key, expr, type) => ({
-    id: `fld_${key.replace(/_/g, '')}0`, key, name: key, type: 'computed', computed: { expr, stored: true, ...(type ? { type } : {}) },
-});
 
 const BASE = [
     plain('sku', 'text', { unique: true }), plain('brand', 'text'),
@@ -240,4 +236,14 @@ test('a plan for another table leaves the generated columns of this one alone, a
     assert.deepStrictEqual(computedOf(await db.row('B600')), ['TORVEL', 'TORVEL B600', 9, 10.89]);
     await db.exec({ sql: `INSERT INTO parts (id, name) VALUES ('p1', 'saddle')`, params: [] });
     assert.strictEqual((await db.all('SELECT name_norm FROM parts'))[0].name_norm, 'SADDLE');
+});
+
+test('a plan that makes a table the schema already has (a model that lost track of it) turns its generated columns into plain ones before the checks', async () => {
+    const db = await openGenerated();
+    const before = await db.all('SELECT * FROM catalogue ORDER BY sku');
+    await db.apply(planMigration({ tables: [] }, MODEL, PG));
+    assert.deepStrictEqual(await db.generated(), []);
+    assert.deepStrictEqual(await db.all('SELECT * FROM catalogue ORDER BY sku'), before, 'no row changed');
+    await db.insert({ sku: 'B300', brand: 'torvel', price: 5, qty: 2 });
+    assert.deepStrictEqual(computedOf(await db.row('B300')), ['TORVEL', 'TORVEL B300', 10, 12.1]);
 });

@@ -354,7 +354,7 @@ test('migrationPlan: an ALTER-added stored-computed column is VIRTUAL on SQLite 
     assert.deepEqual(pg.filter((s) => !/^(DO|CREATE OR REPLACE FUNCTION) /.test(s)), [
         'DROP TRIGGER IF EXISTS "_sc_tl" ON "lines"',
         'ALTER TABLE "lines" ADD COLUMN IF NOT EXISTS "dbl" NUMERIC',
-        'SELECT CAST(("qty" * 2) AS NUMERIC) FROM "lines" LIMIT 0',
+        'UPDATE "lines" SET "dbl" = ("qty" * 2) WHERE false',
         'CREATE OR REPLACE TRIGGER "_sc_tl" BEFORE INSERT OR UPDATE ON "lines" FOR EACH ROW EXECUTE FUNCTION "_sc_tl"()',
         'UPDATE "lines" SET "id" = "id"',
     ]);

@@ -5,8 +5,9 @@
  *
  * A server made such schemas until stored computed fields were kept by a trigger. They keep
  * working as they are, so nothing waits for this pass: it is no boot step and /api/ready does
- * not look at it. What it prevents is the first data model change on such a table doing the
- * conversion for that table alone.
+ * not look at it. What it spares is the first data model change of an app doing the conversion
+ * of its schema inside the save (convertUnlessMarked), or, for a datatable scope, a plan
+ * converting the one table it changes.
  *
  * The usual start costs one query: no schema holds a generated column, so there is nothing to
  * do and no lock is asked for. A schema that no app and no datatable scope owns is left alone
@@ -18,7 +19,7 @@
 
 import { createRequire } from 'node:module';
 
-import { convertSchemaToTriggers } from '../core/dataEngine/storedComputedConvert.mts';
+import { convertSchemaToTriggers, DEFAULT_LOCK_TIMEOUT_MS, LOCK_TIMEOUT_ENV } from '../core/dataEngine/storedComputedConvert.mts';
 import type { ConvertOutcome } from '../core/dataEngine/storedComputedConvert.mts';
 import { envInt } from '../utils/envNumber.mts';
 
@@ -44,8 +45,7 @@ export type ComputedTriggerDeps = {
 };
 
 export const LOCK_NAME = 'beeflow:stored-computed-triggers';
-export const LOCK_TIMEOUT_ENV = 'STUDIO_COMPUTED_CONVERT_LOCK_TIMEOUT_MS';
-const DEFAULT_LOCK_TIMEOUT_MS = 15_000;
+export { LOCK_TIMEOUT_ENV };
 const APP_PREFIX = 'app_';
 
 /** Whose schema it is, and how its model row is read and locked. */

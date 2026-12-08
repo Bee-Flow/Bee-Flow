@@ -17,45 +17,9 @@ const assert = require('node:assert/strict');
 const { startStudioEngineMigration, moveAppsToPostgres, LOCK_NAME, BOOT_STEP } = require('./startupStudioEngine.mts');
 const state = require('../utils/studioEngineMigrationState.mts');
 const { startStudioAppJobs } = require('./startupJobs');
+const { lockPool, recordingLog } = require('../testUtils/bootPass.testkit');
 
 /** @typedef {import('../core/dataEngine/studioPgMigration.mts').AppRow} App */
-
-/**
- * A pool whose only connection answers the advisory lock as told: `held` is how many times the
- * lock is found taken before it is free.
- * @param {{ held?: number }} [o]
- */
-function lockPool({ held = 0 } = {}) {
-    const seen = { tries: 0, unlocks: 0, released: 0, /** @type {string[]} */ names: [] };
-    const pool = {
-        seen,
-        connect: async () => ({
-            /** @param {string} sql @param {string[]} [params] */
-            query: async (sql, params) => {
-                if (sql.includes('pg_try_advisory_lock')) {
-                    seen.tries++;
-                    seen.names.push(String(params && params[0]));
-                    return { rows: [{ locked: seen.tries > held }] };
-                }
-                if (sql.includes('pg_advisory_unlock')) seen.unlocks++;
-                return { rows: [] };
-            },
-            release: () => { seen.released++; },
-        }),
-    };
-    return pool;
-}
-
-function fakeLog() {
-    /** @type {Array<{ level: string, msg: string }>} */
-    const lines = [];
-    return {
-        lines,
-        info: (/** @type {string} */ msg) => { lines.push({ level: 'info', msg }); },
-        warn: (/** @type {string} */ msg) => { lines.push({ level: 'warn', msg }); },
-        error: (/** @type {string} */ msg) => { lines.push({ level: 'error', msg }); },
-    };
-}
 
 /** @param {string} id @returns {App} */
 const app = (id) => ({ id, user_id: 'owner-1', name: `App ${id}` });
@@ -79,7 +43,7 @@ function harness({ apps = [], failing = [], held = 0, lockAttempts = 1, onMove }
         /** @type {Array<{ name: string, work: PromiseLike<unknown> }>} */ tracked: [],
     };
     const pool = lockPool({ held });
-    const log = fakeLog();
+    const log = recordingLog();
     /** @type {Required<import('./startupStudioEngine.mts').StudioEngineDeps>} */
     const deps = {
         dialect: 'pg',
