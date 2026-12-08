@@ -12,7 +12,7 @@
  *
  * The env flag picks THIS REPLICA's engine; the per-app safety interlock is
  * studio_apps.engine, which the selected engine verifies before touching an
- * app (pg refuses non-'pg' apps with { code: 'engine_mismatch' }, or
+ * app (pg refuses non-'pg' apps with { code: 'engine_not_moved' }, or
  * { code: 'engine_migrating' } while the server is still moving apps at start;
  * the sqlite side refuses an app that has moved, see assertServable below).
  * A server on 'pg' moves the apps that are still on sqlite by itself at start:

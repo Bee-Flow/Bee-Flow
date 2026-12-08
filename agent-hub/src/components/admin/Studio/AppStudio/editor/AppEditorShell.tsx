@@ -53,6 +53,8 @@ import './editor.css';
  */
 export interface AppEditorShellProps {
     app: HeaderApp;
+    /** Open on this view instead of the canvas: 'data' for a link to the app's data model. */
+    initialView?: 'data' | null;
     onClose?: () => void;
     onAppUpdated?: (app: HeaderApp) => void;
     chatSlot?: ReactNode;
@@ -71,15 +73,15 @@ const EditorChromeContext = EditorChromeContextJs;
 const BuildCueContext = BuildCueContextJs;
 const DropHintContext = DropHintContextJs;
 
-export default function AppEditorShell({ app, onClose, onAppUpdated, chatSlot }: AppEditorShellProps) {
+export default function AppEditorShell({ app, initialView = null, onClose, onAppUpdated, chatSlot }: AppEditorShellProps) {
     return (
         <AppEditorProvider app={app}>
-            <EditorChrome app={app} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} />
+            <EditorChrome app={app} initialView={initialView} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} />
         </AppEditorProvider>
     );
 }
 
-function EditorChrome({ app, onClose, onAppUpdated, chatSlot }: AppEditorShellProps) {
+function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot }: AppEditorShellProps) {
     const { definition, version, screenId, mode, streamLock, dispatch } = useAppEditorState();
     const { t } = useTranslation();
 
@@ -127,7 +129,7 @@ function EditorChrome({ app, onClose, onAppUpdated, chatSlot }: AppEditorShellPr
     // segmented control and reports through onViewChange; the shell only uses
     // it to hide the canvas (the views render from the header, above it) and
     // the inspector while one of PANEL_VIEWS fills the column.
-    const [editorView, setEditorView] = useState<HeaderView>('edit');
+    const [editorView, setEditorView] = useState<HeaderView>(initialView ?? 'edit');
 
     // ---- presenter mode ----------------------------------------------------
     // Shift+P, shared flag with the automation canvas (shared/builder/presenterFlag):
@@ -193,7 +195,7 @@ function EditorChrome({ app, onClose, onAppUpdated, chatSlot }: AppEditorShellPr
 
             <EditorCenter
                 app={app} onAppUpdated={onAppUpdated} onClose={onClose} history={history} commitDefinition={commitDefinition}
-                save={save} commandOpen={commandOpen} setCommandOpen={setCommandOpen} editorView={editorView} setEditorView={setEditorView}
+                save={save} commandOpen={commandOpen} setCommandOpen={setCommandOpen} editorView={editorView} setEditorView={setEditorView} initialView={initialView}
                 buildCue={buildCue} dropHint={dropHint} drag={drag} activeDrag={activeDrag} testActionState={testActionState}
             />
 
@@ -222,6 +224,7 @@ interface EditorCenterProps {
     setCommandOpen: (open: boolean) => void;
     editorView: HeaderView;
     setEditorView: (view: HeaderView) => void;
+    initialView: 'data' | null;
     buildCue: BuildCue | null;
     dropHint: DropHint | null;
     drag: ReturnType<typeof useCanvasDrag>;
@@ -231,7 +234,7 @@ interface EditorCenterProps {
 
 /** CENTER — the header, the canvas (or the view that replaces it) and the drag overlay. */
 function EditorCenter({
-    app, onAppUpdated, onClose, history, commitDefinition, save, commandOpen, setCommandOpen, editorView, setEditorView,
+    app, onAppUpdated, onClose, history, commitDefinition, save, commandOpen, setCommandOpen, editorView, setEditorView, initialView,
     buildCue, dropHint, drag, activeDrag, testActionState,
 }: EditorCenterProps) {
     const { t } = useTranslation();
@@ -254,6 +257,7 @@ function EditorCenter({
             >
                 <EditorHeader
                     app={app}
+                    initialView={initialView}
                     onAppUpdated={onAppUpdated}
                     onClose={onClose}
                     onCommit={commitDefinition}

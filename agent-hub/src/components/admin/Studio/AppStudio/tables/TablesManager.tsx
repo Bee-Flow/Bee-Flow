@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ComponentType, Dispatch } from 'react';
 import EmptyTablesDialog from './EmptyTablesDialog';
+import EngineMoveNotice from './EngineMoveNotice';
 import MigrationPreviewDialog from './MigrationPreviewDialog';
 import type { EmptyTablesResult } from './recordsApi';
 import RowsTabJs from './RowsTab';
@@ -162,6 +163,9 @@ export default function TablesManager(props: TablesManagerProps) {
     // Derived fields: the split wizard, and the save that notes which tables' rules changed.
     const derive = useDeriveWiring(data);
     const { save } = derive;
+    const { engineMove } = data;
+    // An app whose data is not on the new database yet moves when its data model is saved, changed or not.
+    const canSave = dirty || engineMove.state.moveOnSave;
 
     const savedIds = useMemo(() => new Set((savedTables || []).map((tbl) => tbl.id)), [savedTables]);
     const savedById = useMemo(() => {
@@ -200,6 +204,7 @@ export default function TablesManager(props: TablesManagerProps) {
     ) : selected ? (
         <TableDetail table={selected} tables={tables} savedTable={savedById.get(selected.id) || null} onChange={data.renameSelected} roles={roleKeys}
             isSaved={savedIds.has(selected.id)} source={selectedSource} onGenerate={generate} onSave={save} saving={saving} dirty={dirty}
+            focusField={engineMove.focus}
             derive={{ appId, onSplit: () => derive.openSplit({ tableId: selected.id }), offerBackfill: derive.offersBackfill(selected.id) }} />
     ) : <NoTableSelected onAdd={data.addTable} />;
 
@@ -214,10 +219,12 @@ export default function TablesManager(props: TablesManagerProps) {
             // max-w-4xl gave the designer about 616px of usable width, so every
             // one of those was scrolling inside a column.
             size="full"
-            footer={<ManagerFooter saving={saving} dirty={dirty} onClose={onClose} onSave={save} />}
+            footer={<ManagerFooter saving={saving} dirty={canSave} onClose={onClose} onSave={save} />}
         >
             {loading || !model ? <Spinner label={t('studio_apps_tables.manager.loading', 'Loading tables…')} /> : (
               <>
+                <EngineMoveNotice state={engineMove.state} tables={tables} disabled={saving}
+                    onEdit={engineMove.openField} onKeepValues={engineMove.keepValues} />
                 <ManagerTabBar activeTab={activeTab} onTab={setActiveTab} selected={selected} selectedSaved={selectedSaved} selectedSource={selectedSource} />
 
                 {activeTab === 'people' ? (

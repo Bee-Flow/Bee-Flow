@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
@@ -18,6 +18,11 @@ interface RepeatableListProps<T> {
     duplicateItem?: (item: T) => T;
     /** Opt-in cap: at this many rows the "Add" button is not rendered. */
     maxItems?: number;
+    /**
+     * Opt-in: open the row whose item has this id, scroll to it and put the cursor in it.
+     * `n` changes for every request, so asking again for the same row opens it again.
+     */
+    openItem?: { id: string; n: number } | null;
 }
 
 /**
@@ -45,20 +50,49 @@ function syncCollapsed(prev: Record<string, boolean>, items: unknown[]): Record<
     return changed ? next : prev;
 }
 
+/** The map with the row `openKey` open, when that row is there. */
+const withOpen = (map: Record<string, boolean>, openKey: string | null) => (
+    openKey && openKey in map && map[openKey] !== false ? { ...map, [openKey]: false } : map
+);
+
 /**
  * Collapse state — UI-only, NOT persisted. Rows default to collapsed; a key
  * is added the first time it is seen (during render, through a state update
  * React applies before painting, never by mutating state) and dropped once
- * its row is gone, so the map never grows forever.
+ * its row is gone, so the map never grows forever. `open` opens one row
+ * when a new request names it (the `openItem` prop).
  */
-function useCollapsedRows(items: unknown[], collapsible: boolean) {
-    const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>(() => (collapsible ? syncCollapsed({}, items) : {}));
-    useAdjustOnChange([items, collapsible], () => {
-        if (collapsible) setCollapsedMap(prev => syncCollapsed(prev, items));
+function useCollapsedRows(items: unknown[], collapsible: boolean, open: { key: string; request: string } | null) {
+    const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>(() => (
+        collapsible ? withOpen(syncCollapsed({}, items), open?.key ?? null) : {}
+    ));
+    const request = open?.request ?? null;
+    useAdjustOnChange([items, collapsible, request], ([, , previousRequest]) => {
+        if (!collapsible) return;
+        // A new request opens its row once; after that the person may close it again.
+        const openKey = request !== previousRequest ? (open?.key ?? null) : null;
+        setCollapsedMap(prev => withOpen(syncCollapsed(prev, items), openKey));
     });
     const toggleCollapsed = (key: string) => setCollapsedMap(prev => ({ ...prev, [key]: !prev[key] }));
     const expand = (key: string) => setCollapsedMap(prev => ({ ...prev, [key]: false }));
     return { collapsedMap, toggleCollapsed, expand };
+}
+
+/**
+ * The `openItem` request: the row key it names, plus a key per request (so asking again for
+ * the same row is a new request), and the effect that scrolls to that row and puts the cursor in it.
+ */
+function useOpenRow(openItem: { id: string; n: number } | null) {
+    const key = openItem ? `id:${openItem.id}` : null;
+    const request = openItem ? `${key}#${openItem.n}` : null;
+    const listRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!request || !key) return;
+        const row = Array.from(listRef.current?.children || []).find((el) => (el as HTMLElement).dataset.rowKey === key) as HTMLElement | undefined;
+        row?.scrollIntoView?.({ block: 'nearest' });
+        row?.querySelector<HTMLElement>('input, select, textarea')?.focus();
+    }, [request, key]);
+    return { open: key && request ? { key, request } : null, listRef };
 }
 
 interface RowHeaderProps {
@@ -123,9 +157,10 @@ function RowHeader({ idx, count, customLabel, collapsible, isCollapsed, onToggle
  * "Duplicate" button between ↓ and Remove. When omitted, the button isn't
  * rendered — no other repeater sees any change.
  */
-export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, label, addLabel, itemLabel, collapsible = false, duplicateItem, maxItems }: RepeatableListProps<T>) {
+export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, label, addLabel, itemLabel, collapsible = false, duplicateItem, maxItems, openItem = null }: RepeatableListProps<T>) {
     const { t } = useTranslation();
-    const { collapsedMap, toggleCollapsed, expand } = useCollapsedRows(items, collapsible);
+    const { open, listRef } = useOpenRow(openItem);
+    const { collapsedMap, toggleCollapsed, expand } = useCollapsedRows(items, collapsible, open);
     const update = (idx: number, next: T) => {
         const copy = [...items];
         copy[idx] = next;
@@ -158,7 +193,7 @@ export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, l
             {label ? (
                 <div className="text-xs font-medium text-[var(--text-secondary)] mb-2">{label}</div>
             ) : null}
-            <div className="flex flex-col gap-3">
+            <div ref={listRef} className="flex flex-col gap-3">
                 {items.map((item, idx) => {
                     const customLabel = typeof itemLabel === 'function'
                         ? String(itemLabel(item, idx) || '').trim()
@@ -170,6 +205,7 @@ export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, l
                     return (
                     <div
                         key={idx}
+                        data-row-key={rowKey}
                         className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3"
                     >
                         <RowHeader

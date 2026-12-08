@@ -13,6 +13,7 @@ const { validateDataModel, canonicalizeIndexRefs } = require('../../appStudio/da
 const { loadOwnedApp, handleErr } = require('./appDataContext');
 const { bestEffort } = require('../../utils/bestEffort');
 const { validateDatasetParams } = require('../../appStudio/datasetParams.mts');
+const { engineFieldsOf, saveByMoving, ANSWERED } = require('./appDataMove.mts');
 
 /**
  * A descriptor's parameters checked before it is stored: answered 422 here and
@@ -113,6 +114,8 @@ async function getSchema(req, res) {
         res.json({
             model: meta ? meta.model : null,
             modelVersion: meta ? meta.modelVersion : 0,
+            // Where the data is, and per field why its move to Postgres failed (appDataMove.mts).
+            ...(await engineFieldsOf(app)),
         });
     } catch (err) { handleErr(res, err, 'schema.get'); }
 }
@@ -153,9 +156,13 @@ async function putSchema(req, res) {
         const allErrors = [...errors, ...rowFilterErrors];
         if (allErrors.length) return res.status(422).json({ error: 'Data model failed validation', errors: allErrors });
 
+        // An app whose data is not on Postgres yet on a Postgres server: the save moves it.
+        const moved = await saveByMoving(res, app, model, body);
+        if (moved === ANSWERED) return;
+
         const onUnconvertible = body.onUnconvertible === 'clear' ? 'clear' : 'refuse';
         // A dry run answers what the save would do to the rows; nothing is written.
-        if (body.dryRun === true) {
+        if (!moved && body.dryRun === true) {
             const preview = await studioAppDataStore.previewDataModelChange(app.id, app.userId, model, { onUnconvertible });
             if (!preview.ok) return res.status(422).json({ error: 'Data model failed validation', errors: preview.errors || [] });
             // The dry run answers what the save would: a type change it cannot convert is refused.
@@ -166,7 +173,7 @@ async function putSchema(req, res) {
             return res.json({ dryRun: true, currentVersion: preview.currentVersion, report: preview.report });
         }
         const expectedVersion = Number.isInteger(body.expectedVersion) ? body.expectedVersion : null;
-        const result = await studioAppDataStore.saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible });
+        const result = moved || await studioAppDataStore.saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible });
         if (migrationRefusal(res, result)) return;
         if (result.invalid) return res.status(422).json({ error: 'Data model failed validation', errors: result.errors });
         if (result.notFound) return res.status(404).json({ error: 'App not found' });
@@ -193,7 +200,11 @@ async function putSchema(req, res) {
             log.warn(`[StudioAppData] sync scheduling failed for app ${app.id}: ${/** @type {Error} */ (e).message}`);
         }
 
-        res.json({ success: true, version: result.version, report: result.report, ...(rowFilterWarnings.length ? { warnings: rowFilterWarnings } : {}) });
+        res.json({
+            success: true, version: result.version, report: result.report,
+            ...(moved ? { moved: true } : {}),
+            ...(rowFilterWarnings.length ? { warnings: rowFilterWarnings } : {}),
+        });
     } catch (err) { handleErr(res, err, 'schema.put'); }
 }
 

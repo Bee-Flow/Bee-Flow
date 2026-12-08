@@ -16,9 +16,12 @@
  * replica stopped. When it does get the lock it only moves apps nobody has tried yet.
  *
  * Every app is its own transaction. An app that fails stays on SQLite with the reason on its row
- * (studio_apps.engine_migration_error) and is tried again at the next start; the others move.
+ * (studio_apps.engine_migration_error, and per field engine_migration_problems; one log line per
+ * field) and is tried again at the next start; the others move. Its owner sees the reasons in
+ * the data model, and saving a fixed model moves the app at once (studioPgSaveAndMove.mts).
  * After the pass the server looks again for a while (followUpPasses): an app that appeared on
- * SQLite later, made by a pod of the old version during a rolling upgrade, is moved then.
+ * SQLite later, made by a pod of the old version during a rolling upgrade, is moved then, and so
+ * is a failed app whose model changed since its failure was recorded.
  * A server on STUDIO_APP_ENGINE=sqlite moves nothing.
  */
 
@@ -30,6 +33,7 @@ import { migrateStudioApp } from '../core/dataEngine/studioPgMigration.mts';
 import type { AppRow, MigrationResult } from '../core/dataEngine/studioPgMigration.mts';
 import { runMigrationPass } from '../core/dataEngine/studioPgMigrationPass.mts';
 import type { PassSummary } from '../core/dataEngine/studioPgMigrationPass.mts';
+import type { MoveProblem } from '../core/dataEngine/studioPgMoveProblems.mts';
 import { listAppsToMove, realMigrationIo, recordMoveFailure } from '../core/dataEngine/studioPgMigrationIo.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -47,7 +51,7 @@ export type StudioEngineDeps = {
     ready?: () => Promise<unknown>;
     listApps?: (opts: { onlyNew: boolean }) => Promise<AppRow[]>;
     migrateApp?: (app: AppRow) => Promise<MigrationResult>;
-    recordFailure?: (app: AppRow, message: string) => Promise<void>;
+    recordFailure?: (app: AppRow, message: string, problems: MoveProblem[]) => Promise<void>;
     /** The engine facade: what it cached about an app is dropped after the app's commit. */
     dbStore?: { invalidate(appId: string): Promise<void> | void };
     sleep?: (ms: number) => Promise<void>;
@@ -96,9 +100,10 @@ function passOf(deps: StudioEngineDeps, log: Log): (opts: { onlyNew: boolean }) 
 function summaryLine(s: PassSummary): string {
     const parts = [`moved ${s.migrated} of ${s.total} App Studio apps from SQLite to Postgres in ${Math.round(s.ms / 100) / 10} s`];
     if (s.skipped) parts.push(`${s.skipped} were already moved`);
-    if (s.converted) parts.push(`${s.converted} computed fields became plain fields`);
     if (s.valueProblems) parts.push(`${s.valueProblems} values did not fit their field type and were stored as empty`);
-    if (s.failed.length) parts.push(`${s.failed.length} FAILED and stay on SQLite until the next start: ${s.failed.map((f) => f.id).join(', ')}`);
+    if (s.failed.length) {
+        parts.push(`${s.failed.length} FAILED and stay on SQLite until their owner saves a fixed data model or the next start: ${s.failed.map((f) => f.id).join(', ')}`);
+    }
     return `[StudioEngine] ${parts.join('; ')}`;
 }
 
@@ -137,7 +142,7 @@ export async function moveNewAppsToPostgres(deps: StudioEngineDeps = {}): Promis
 /**
  * The later looks after the boot pass. During a rolling upgrade a pod of the old version keeps
  * serving, and an app it creates after the boot pass listed its apps is on SQLite; on this server
- * it would answer engine_mismatch until the next start. These looks move it. They do not mark the
+ * it would answer engine_not_moved until the next start. These looks move it. They do not mark the
  * server as moving: an app being moved is held by its own transaction.
  */
 async function followUpPasses(deps: StudioEngineDeps, log: Log): Promise<void> {

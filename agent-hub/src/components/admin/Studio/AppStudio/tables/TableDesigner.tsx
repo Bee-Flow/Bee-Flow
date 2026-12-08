@@ -18,6 +18,7 @@ import { isLinkType, withLinkType } from './linkedFieldsModel';
 import RelationDisplayField from './RelationDisplayField';
 import TableIndexesEditor from './TableIndexesEditor';
 import type { ModelField, ModelTable } from './tablesManagerModel';
+import type { FieldFocus } from './useEngineMove';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 /**
@@ -326,9 +327,11 @@ interface TableDesignerProps {
     /** The app's role keys, for the column rights of a field. Left out for a linked table (its rights live on the Studio table). */
     roles?: string[] | null;
     disabled?: boolean;
+    /** Open this field and put the cursor in it (the data model's "Edit field"). */
+    focusField?: FieldFocus | null;
 }
 
-export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false }: TableDesignerProps) {
+export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false, focusField = null }: TableDesignerProps) {
     const { t } = useTranslation();
     if (!table) return null;
     const set = (patch: Partial<ModelTable>) => onChange({ ...table, ...patch });
@@ -354,6 +357,7 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
                 label={t('studio_apps_tables.designer.fields', 'Fields')}
                 addLabel={t('studio_apps_tables.designer.add_field', 'Add field')}
                 collapsible
+                openItem={focusField}
                 itemLabel={(f) => f.name || f.key}
                 renderItem={(field, update) => (
                     <FieldEditor

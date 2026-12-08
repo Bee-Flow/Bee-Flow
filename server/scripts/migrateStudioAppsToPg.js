@@ -32,6 +32,7 @@ const { translateComputedExpr } = require('../core/dataEngine/computedDialect');
 const { coerceForPg } = require('../core/dataEngine/studioPgMigrationValues.mts');
 const { migrateOneInTx, migrateStudioApp, MIGRATED_SHA } = require('../core/dataEngine/studioPgMigration.mts');
 const { runMigrationPass } = require('../core/dataEngine/studioPgMigrationPass.mts');
+const { problemsOf, problemLine } = require('../core/dataEngine/studioPgMoveProblems.mts');
 const { ignoreGone } = require('../utils/bestEffort');
 
 function parseArgs(argv) {
@@ -74,13 +75,12 @@ async function main() {
             const res = await migrateStudioApp(io, appRow, { dryRun: opts.dryRun, ignoreSha: opts.ignoreSha });
             report.apps.push(res);
             console.log(`  → ${res.status}${res.reason ? ` (${res.reason})` : ''}`);
-            if (res.degradedComputed.length) {
-                console.warn(`  ! ${res.degradedComputed.length} computed field(s) became plain fields holding their last values — see the report`);
-            }
         } catch (e) {
-            report.apps.push({ id: appRow.id, name: appRow.name || null, status: 'failed', error: e.message });
+            const problems = problemsOf(e);
+            report.apps.push({ id: appRow.id, name: appRow.name || null, status: 'failed', error: e.message, problems });
             console.error(`  ✖ FAILED: ${e.message}`);
-            if (!opts.dryRun) await recordMoveFailure(appRow, e.message).catch((err) => console.error(`  the failure could not be recorded on the app: ${err.message}`));
+            for (const p of problems) console.error(`    ${problemLine(p)}`);
+            if (!opts.dryRun) await recordMoveFailure(appRow, e.message, problems).catch((err) => console.error(`  the failure could not be recorded on the app: ${err.message}`));
             if (!opts.keepGoing) break;
         }
     }

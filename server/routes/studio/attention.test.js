@@ -113,6 +113,7 @@ function makeDeps(overrides = {}) {
         },
         projectStore: { listUserProjects: async () => { bump('projects'); return [{ id: 'pr1', name: 'Invoice rollout' }]; } },
         configStore: { getConfig: async () => null },
+        appEngine: { failedMoves: async () => [] },
         db: {
             getAll: async (sql, params) => {
                 bump('agents'); calls.sql.push({ sql, params });

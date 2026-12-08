@@ -12,6 +12,8 @@ import toast from '@/components/shared/Toast';
 
 export interface AppStudioSectionProps {
     initialAppId?: string | null;
+    /** The view the deep-linked app opens on: 'data' opens its data model (studio/apps/<id>/data). */
+    initialAppView?: string | null;
     onNavigate?: (path: string) => void;
     onEditingChange?: (editing: boolean) => void;
 }
@@ -31,14 +33,16 @@ export interface AppStudioSectionProps {
  */
 export default function AppStudioSection({
     initialAppId = null,
+    initialAppView = null,
     onNavigate = () => {},
     onEditingChange = () => {},
 }: AppStudioSectionProps) {
     const { t } = useTranslation();
     const [openApp, setOpenApp] = useState<HeaderApp | null>(null);
     const [opening, setOpening] = useState(false);
-    // A "Remix with AI" open carries a prompt to prefill the builder composer.
-    const [initialPrompt, setInitialPrompt] = useState('');
+    // What the editor opens with: the prompt of a "Remix with AI" open for the builder composer, and the
+    // view (the data model for a deep link that asks for it, else the canvas).
+    const [openWith, setOpenWith] = useState<{ prompt: string; view: 'data' | null }>({ prompt: '', view: null });
     const didAutoOpen = useRef(false);
 
     // Refs for the callbacks so an unstable identity from the parent never
@@ -57,13 +61,13 @@ export default function AppStudioSection({
         return () => { if (editing) onEditingChangeRef.current?.(false); };
     }, [editing]);
 
-    const openById = useCallback(async (id: string, { prompt = '' }: { prompt?: string } = {}) => {
+    const openById = useCallback(async (id: string, { prompt = '', view = null }: { prompt?: string; view?: 'data' | null } = {}) => {
         setOpening(true);
         try {
             const res = await studioAppsApi.getApp(id);
             const app = res?.app;
             if (!app?.id) throw new Error(t('studio_apps_edit.index.not_found', 'App not found'));
-            setInitialPrompt(prompt || '');
+            setOpenWith({ prompt: prompt || '', view });
             setOpenApp(app);
             onNavigateRef.current?.(`studio/apps/${app.id}`);
         } catch (err) {
@@ -80,8 +84,8 @@ export default function AppStudioSection({
     useEffect(() => {
         if (!initialAppId || didAutoOpen.current) return;
         didAutoOpen.current = true;
-        openById(initialAppId);
-    }, [initialAppId, openById]);
+        openById(initialAppId, { view: initialAppView === 'data' ? 'data' : null });
+    }, [initialAppId, initialAppView, openById]);
 
     const handleOpenFromList = useCallback((app: { id?: string } | null | undefined, openOptions: { remix?: boolean; prompt?: string } = {}) => {
         if (app?.id) openById(app.id, { prompt: openOptions?.remix ? openOptions.prompt : '' });
@@ -103,9 +107,10 @@ export default function AppStudioSection({
         return (
             <AppEditorShell
                 app={openApp}
+                initialView={openWith.view}
                 onClose={handleClose}
                 onAppUpdated={handleAppUpdated}
-                chatSlot={<BuilderChatPane appId={openApp.id} initialPrompt={initialPrompt} onAppUpdated={handleAppUpdated} />}
+                chatSlot={<BuilderChatPane appId={openApp.id} initialPrompt={openWith.prompt} onAppUpdated={handleAppUpdated} />}
             />
         );
     }
