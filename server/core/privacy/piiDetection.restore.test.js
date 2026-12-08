@@ -73,6 +73,13 @@ test('restoreTokens restores capitalised / spaced drift ([Person 2])', () => {
     assert.strictEqual(restoreTokens('zie [ person_2 ] hierboven', map), 'zie Jane Doe hierboven');
 });
 
+test('restoreTokens restores a token the model only capitalised ([Organization_3])', () => {
+    const map = { '[organization_3]': 'Acme', '[person_2]': 'Jane' };
+    assert.strictEqual(restoreTokens('news about [Organization_3] and [PERSON_2]', map), 'news about Acme and Jane');
+    // A capitalised token that is no key of this map stays as written.
+    assert.strictEqual(restoreTokens('news about [Organization_9]', map), 'news about [Organization_9]');
+});
+
 test('restoreTokens drift pass handles repeated + multiple mangled tokens', () => {
     const map = { '[person_1]': 'Ann', '[person_2]': 'Bob', '[email_2]': 'a@b.nl' };
     assert.strictEqual(

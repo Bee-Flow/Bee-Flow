@@ -127,9 +127,18 @@ test('a listed name with a letter or a word added is another name and stays hidd
     for (const name of ['Stripes', 'Canvas', 'Dirks', 'Googles', 'Microsofts']) {
         assert.strictEqual(m.isAllowed(name, 'Organization'), false, name);
     }
-    for (const name of ['Google Gemini', 'Microsoft Copilot', 'Apple Inc', 'Microsoft Corporation', 'Google-topman', 'Dirk Bosch']) {
+    for (const name of ['Google Advies BV', 'Microsoft Partners Utrecht', 'Apple Tree Consultancy', 'Google-topman', 'Dirk Bosch']) {
         assert.strictEqual(m.isAllowed(name, 'Organization'), false, name);
     }
+});
+
+test('a vendor named with its well-known product or legal form is on the list as that whole name', () => {
+    const m = buildAllowMatcher({});
+    for (const name of ['Google Gemini', 'Microsoft Copilot', 'Microsoft Teams', 'Apple Inc', 'Microsoft Corporation', 'OpenAI ChatGPT']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), true, name);
+        assert.strictEqual(m.isAllowed(name, 'Person'), false, `${name} as a person`);
+    }
+    assert.strictEqual(buildAllowMatcher({ piiAllowPublicOrgs: false }).isAllowed('Google Gemini', 'Organization'), false);
 });
 
 test('a listed name inside an address or a longer personal string stays hidden', () => {

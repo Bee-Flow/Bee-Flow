@@ -49,6 +49,13 @@ const PUBLIC_ORGANISATIONS = [
     'Exact', 'AFAS', 'Twinfield', 'Visma', 'Unit4', 'TOPdesk', 'Zendesk', 'vPlan', 'Firebird', 'Syntess', 'Frappe', '2BA',
     'HubSpot', 'Mailchimp', 'Trello', 'Asana', 'Monday.com', 'ServiceNow',
 
+    // A vendor named together with its product or its legal form, which the detector reads as ONE organisation.
+    // Matching is exact, so each combination is listed; only combinations everyone knows.
+    'Microsoft Teams', 'Microsoft Copilot', 'Microsoft Azure', 'Microsoft Office', 'Microsoft Word', 'Microsoft Excel',
+    'Microsoft Outlook', 'Microsoft Windows', 'Microsoft Corporation', 'Windows',
+    'Google Gemini', 'Google Maps', 'Google Chrome', 'Google Drive', 'Google Docs', 'Google Search', 'Google LLC', 'Alphabet',
+    'OpenAI ChatGPT', 'GitHub Copilot', 'Apple Inc', 'Apple iPhone', 'iPhone', 'Amazon Alexa', 'Meta AI', 'Meta Platforms',
+
     // IT services / consulting (public, and named as vendors not as clients)
     'Capgemini', 'Accenture', 'Deloitte', 'KPMG', 'PwC', 'EY', 'McKinsey',
     'Infosys', 'Cognizant', 'Atos', 'Sopra Steria', 'Ordina', 'Centric',

@@ -51,8 +51,9 @@ function withoutRepeatedParticle(value, before) {
  * first, then a drift-tolerant bracketed span:
  *   - Exact — the original verbatim-token restore (incl. legacy `[PII:cat:n]`
  *     shapes and a real token immediately followed by an unrelated digit,
- *     `[person_2]5` → `Jane5`). Substitution still requires an exact (case-
- *     sensitive) map key, so case-folding here never mis-restores.
+ *     `[person_2]5` → `Jane5`). A match in another case (`[Person_2]`) is the
+ *     same token capitalised by the model and restores through the normalised
+ *     index; a span that normalises to no key of the map stays as written.
  *   - Drift — when the model NATURALISES a token while writing (drops the
  *     underscore `[person_2]`→`[person2]`, or pushes the counter outside the
  *     brackets `[email_2]`→`[email]2`), the exact branch misses it. The fallback
@@ -92,21 +93,24 @@ function restoreTokens(text, tokenMap) {
     return text.replace(re, (m, bracket, tail, offset, whole) => {
         const at = (/** @type {string} */ value) => withoutRepeatedParticle(value, whole.slice(Math.max(0, offset - 6), offset));
         if (Object.prototype.hasOwnProperty.call(tokenMap, m)) return at(tokenMap[m]);
-        if (bracket) {
-            if (tail) {
-                // `[email]2` — counter outside the brackets. Try the whole span
-                // first; fall back to the bracket alone so a real token trailed
-                // by an unrelated digit keeps that digit (`[person2]5` → `Jane5`).
-                const withTail = byNorm.get(_normToken(bracket + tail));
-                if (withTail !== undefined) return at(withTail);
-                const bracketOnly = byNorm.get(_normToken(bracket));
-                if (bracketOnly !== undefined) return at(bracketOnly) + tail;
-            } else {
-                const v = byNorm.get(_normToken(bracket));
-                if (v !== undefined) return at(v);
-            }
+        if (!bracket) {
+            // The exact branch matched in another case (`[Organization_3]` for the key `[organization_3]`): the
+            // same token, capitalised by the model. Restored through the normalised index, like every other drift.
+            const sameToken = byNorm.get(_normToken(m));
+            return sameToken !== undefined ? at(sameToken) : m;
         }
-        return m;
+        if (tail) {
+            // `[email]2` — counter outside the brackets. Try the whole span
+            // first; fall back to the bracket alone so a real token trailed
+            // by an unrelated digit keeps that digit (`[person2]5` → `Jane5`).
+            const withTail = byNorm.get(_normToken(bracket + tail));
+            if (withTail !== undefined) return at(withTail);
+            const bracketOnly = byNorm.get(_normToken(bracket));
+            if (bracketOnly !== undefined) return at(bracketOnly) + tail;
+            return m;
+        }
+        const v = byNorm.get(_normToken(bracket));
+        return v !== undefined ? at(v) : m;
     });
 }
 

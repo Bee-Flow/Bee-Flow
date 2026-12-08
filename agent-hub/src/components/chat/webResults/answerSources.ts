@@ -9,7 +9,7 @@
  */
 import { createContext } from 'react';
 import type { WebSearchSource } from './webResultsModel';
-import { pageAddress } from './webSourceFacts';
+import { pageAddress, samePage } from './webSourceFacts';
 
 const NONE: readonly WebSearchSource[] = Object.freeze([]);
 
@@ -18,9 +18,16 @@ export const AnswerSourcesContext = createContext<readonly WebSearchSource[]>(NO
 /** The empty list, shared, for an answer without web sources. */
 export const NO_ANSWER_SOURCES = NONE;
 
-/** The source of the answer that this link opens, compared by page address; null when it is none of them. */
+/**
+ * The source of the answer that this link opens; null when it is none of them. The same page first (the key the
+ * sources list is merged on, which keeps the parameters that identify a page), then the page address without its
+ * parameters, for a link the answer wrote shorter than the source's address.
+ */
 export function sourceForHref<T extends WebSearchSource>(sources: readonly T[], href: string | undefined): T | null {
     if (!href || !sources.length) return null;
+    const page = samePage(href);
+    const exact = sources.find((s) => samePage(s.url) === page);
+    if (exact) return exact;
     const key = pageAddress(href);
     if (!key) return null;
     return sources.find((s) => pageAddress(s.url) === key) ?? null;
