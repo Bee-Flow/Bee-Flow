@@ -219,7 +219,7 @@ async function datasetQueryStep(app, model, step, ctx, helpers) {
         if (step.writeTo.replaceWhere !== undefined && step.writeTo.replaceWhere !== null) {
             const prepared = await writeToRows.prepareReplace(app, table, step.writeTo.replaceWhere, run);
             if (writeToRows.isRefusal(prepared)) return prepared;
-            await writeToRows.replaceBefore(app, table, prepared.filters, run, ctx.writeSource);
+            await writeToRows.replaceBefore(app, table, prepared.filters, run, { source: ctx.writeSource, model });
         }
 
         for (const row of result.rows) {

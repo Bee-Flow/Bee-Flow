@@ -79,13 +79,14 @@ function droppedFieldsHint(oldFields, fields) {
 
 /**
  * New derive rules on a table that holds rows: those rows keep their values until a backfill runs.
- * @param {{ derive?: unknown }} args
+ * @param {{ derive?: unknown, deriveDetails?: unknown }} args
  * @param {number} rowCount
  * @returns {string | null}
  */
 function deriveHint(args, rowCount) {
-    if (!Array.isArray(args.derive) || !args.derive.length || !rowCount) return null;
-    return `The derive rules run on the rows a mailbox file import writes from now on. The ${rowCount} row(s) already in the table keep their values: look with app_run_derive { tableId } (a dry run), then fill them with dryRun:false.`;
+    const given = (/** @type {unknown} */ v) => Array.isArray(v) && v.length > 0;
+    if (!(given(args.derive) || given(args.deriveDetails)) || !rowCount) return null;
+    return `The derive rules run on every row written from now on (a form, an action, an import, a connector sync). The ${rowCount} row(s) already in the table keep their values: look with app_run_derive { tableId } (a dry run), then fill them with dryRun:false.`;
 }
 
 module.exports = { conversionCheck, readTimeHint, staleIndexHint, droppedFieldsHint, deriveHint };

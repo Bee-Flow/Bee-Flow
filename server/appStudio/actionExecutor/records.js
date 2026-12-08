@@ -54,6 +54,8 @@ const { bumpVersion, bumpCount, bumpDatatable } = require('./bookkeeping.mts');
 const { applyFieldRules, applyFieldRulesToRows } = require('../../core/dataEngine/fieldRules.mts');
 const { writeRow, insertsWithLinks, hasDeleteRules, eraseWithRules, refusingLinks } = require('./linkWrites.mts'); // many relations, onDelete rules
 const { execWrite, execCreates } = require('./recordWriteExec.mts');
+const { deriveCreates, deriveUpdate } = require('./recordDerive.mts'); // the table's derive rules
+const { sourceRefusal, managedRefusal } = require('./stepRefusals.mts'); // refusals a step answers with its message
 
 // ── Record writes ───────────────────────────────────────────────────
 
@@ -93,10 +95,12 @@ function withFieldRules(table, values, viewer, recordId) {
  * @param {import('./shared').DataModel} model
  * @param {import('./shared').DataTable} table
  * @param {Record<string, any>} values
- * @param {{ viewer?: any, recordId?: string, expectedUpdatedAt?: any, source?: unknown }} [opts]  `source`: where the write
- *   comes from; only a write that names one can start a record trigger (recordWriteExec.mts, triggers/recordTriggerRule.mts)
+ * @param {{ viewer?: any, recordId?: string, expectedUpdatedAt?: any, source?: unknown, derive?: boolean | 'details' }} [opts]  `source`: where the write
+ *   comes from; only a write that names one can start a record trigger (recordWriteExec.mts, triggers/recordTriggerRule.mts).
+ *   `derive: false`: the values already hold what the table's derive rules make of them; `'details'`: so do the
+ *   fields of the row, only the details tables are to be written (the mailbox file import)
  */
-async function writeRecord(app, model, table, values, { viewer, recordId, expectedUpdatedAt = null, source } = {}) {
+async function writeRecord(app, model, table, values, { viewer, recordId, expectedUpdatedAt = null, source, derive = true } = {}) {
     values = withFieldRules(table, values, viewer, recordId);
     if (datatableSource.isDatatableBacked(table)) {
         return writeDatatableRecord(app, table, values, { viewer, recordId, expectedUpdatedAt });
@@ -110,9 +114,12 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
         rlsGateway.assertCanWrite(table, role, 'create');
         await assertRowQuota(app, table.key);  // 409 at per-table/app row caps
         await assertDbByteQuota(app);          // 409 at the DB byte ceiling
-        const { id } = await writeRow(app, { model, table, viewer: v, source }, values, (vals) => queryCompiler.compileInsert(table, vals, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
+        // The table's derive rules fill their fields in the same insert; a details row follows it.
+        const derived = await deriveCreates({ app, model, table }, [values], derive);
+        const { id } = await writeRow(app, { model, table, viewer: v, source }, derived.rows[0], (vals) => queryCompiler.compileInsert(table, vals, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
         await bumpVersion(app, table.key);
         await bumpCount(app, table.key, 1);
+        await derived.after([id]);
         return { id, created: true };
     }
 
@@ -120,10 +127,14 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
     rlsGateway.assertCanWrite(table, role, 'update');
     await assertDbByteQuota(app); // updates only need headroom, not row budget
     const accessFilter = rlsGateway.compileAccessFilter(table, role, v, 'update');
+    const derived = await deriveUpdate({ app, model, table }, String(recordId), values, derive);
     // expectedUpdatedAt (optional) makes this a compare-and-set: see
     // queryCompiler.compileUpdate. Only the record API passes it.
-    const { changes } = await writeRow(app, { model, table, viewer: v, recordId, update: true, source }, values, (vals) => queryCompiler.compileUpdate(table, recordId, vals, accessFilter, { expectedUpdatedAt }));
-    if (changes > 0) await bumpVersion(app, table.key);
+    const { changes } = await writeRow(app, { model, table, viewer: v, recordId, update: true, source }, derived.values, (vals) => queryCompiler.compileUpdate(table, recordId, vals, accessFilter, { expectedUpdatedAt }));
+    if (changes > 0) {
+        await bumpVersion(app, table.key);
+        await derived.after();
+    }
     return { id: recordId, updated: changes > 0, changes };
 }
 
@@ -139,9 +150,10 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
  * @param {import('./shared').DataModel} model
  * @param {import('./shared').DataTable} table
  * @param {Record<string, any>[]} rows
- * @param {{ viewer?: any, source?: unknown, multiRow?: boolean }} [opts]  `source`: as in writeRecord (each created row is one change); `multiRow`: recordWriteExec.mts execCreates
+ * @param {{ viewer?: any, source?: unknown, multiRow?: boolean, derive?: boolean | 'details' }} [opts]  `source`: as in writeRecord (each created row is one change); `multiRow`: recordWriteExec.mts execCreates;
+ *   `derive`: as in writeRecord
  */
-async function writeRecordBatch(app, model, table, rows, { viewer, source, multiRow } = {}) {
+async function writeRecordBatch(app, model, table, rows, { viewer, source, multiRow, derive = true } = {}) {
     rows = applyFieldRulesToRows(table, rows, { op: 'create', viewerId: viewer && typeof viewer === 'object' ? viewer.id : undefined, role: viewer && typeof viewer === 'object' ? viewer.role ?? null : null });
     if (datatableSource.isDatatableBacked(table)) {
         // The permission is ALSO asked for an empty batch, exactly like
@@ -158,10 +170,13 @@ async function writeRecordBatch(app, model, table, rows, { viewer, source, multi
     await assertRowQuota(app, table.key);
     await assertDbByteQuota(app);
 
-    const { statements, ids } = await insertsWithLinks(app, { model, table, viewer: v }, rows, (list) => compileInserts(table, list, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
+    // The table's derive rules fill their fields in the same inserts; the details rows follow them.
+    const derived = await deriveCreates({ app, model, table }, rows, derive);
+    const { statements, ids } = await insertsWithLinks(app, { model, table, viewer: v }, derived.rows, (list) => compileInserts(table, list, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
     await execCreates(studioAppDbStore, app, table, statements, ids, { source, viewer: v, multiRow });
     await bumpVersion(app, table.key);
     await bumpCount(app, table.key, ids.length);
+    await derived.after(ids);
     return ids;
 }
 
@@ -299,33 +314,6 @@ async function deleteRecord(app, model, step, ctx) {
 //   THE DIALECT comes from the resolution (`pg`) and is used everywhere. The App Studio
 //   engine flag may say 'sqlite' on the same server; a compile under the wrong dialect is
 //   not a crash but silently different SQL.
-
-/**
- * Every refusal of the rights layer carries `safe:true`, the same flag the read path
- * uses (`appStudio/readError.js`), and comes back as a step error WITH the message in it.
- * Without that translation the dispatcher would collapse a 422 or a 503 into "Step failed",
- * and then it would say "something went wrong" where "this table is linked read-only" belongs.
- *
- * Everything without the flag passes UNTOUCHED to the dispatcher, which already knows
- * AccessError (403), CompileError (422) and the quota form (409).
- */
-function sourceRefusal(e) {
-    if (!e || e.safe !== true) return null;
-    return { ok: false, error: e.message, code: 'datatable_source' };
-}
-
-/**
- * A row write to a Solution stage's reference table (queryCompiler
- * RowsLockedError): the rows are the release's. Answered as a step failure
- * that keeps its code, so the app can say "change it in Dev and deploy"
- * instead of the dispatcher's generic "Step failed". The record API and the
- * other choke-point callers get the error itself (status 409, code
- * `managed_part`) and answer it as their own 409.
- */
-function managedRefusal(e) {
-    if (!(e instanceof queryCompiler.RowsLockedError)) return null;
-    return { ok: false, error: e.message, code: 'managed_part' };
-}
 
 /**
  * The context in which `datatableSource` expects a viewer: the same shape that

@@ -611,6 +611,7 @@ No request schema.
 | `goal` | string |  | min length 1; max length 1000 |
 | `targets` | array of string |  | max items 12 |
 | `unmatched` | array of string |  | max items 50 |
+| `rows` | array of object |  | max items 2000 |
 
 ### `GET /api/studio-apps/:id/data/tables/:tableId/derive/run`
 
@@ -663,6 +664,7 @@ No request schema.
 | `fields[].key` | string | yes | min length 1; max length 63 |
 | `fields[].type` | string | yes | min length 1; max length 20 |
 | `fields[].name` | string |  | max length 200 |
+| `destination` | object |  |  |
 
 ### `GET /api/studio-apps/:id/data/tables/:tableId/records`
 

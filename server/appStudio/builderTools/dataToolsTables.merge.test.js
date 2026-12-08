@@ -130,12 +130,22 @@ test('derive rules as stored: given replaces, null removes, absent keeps', () =>
     assert.deepEqual(replaced.table.derive, [rule('dr_second01', '/')]);
     assert.deepEqual(replaced.hints, [], 'no rows yet, nothing to backfill');
     const populated = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: [rule('dr_second01', '/')], fields: keep(ORDERS) }, { tbl_orders01: 12 });
-    assert.match(populated.hints[0], /^The derive rules run on the rows a mailbox file import writes from now on\. The 12 row\(s\) already in the table keep their values: look with app_run_derive/);
+    assert.match(populated.hints[0], /^The derive rules run on every row written from now on \(a form, an action, an import, a connector sync\)\. The 12 row\(s\) already in the table keep their values: look with app_run_derive/);
     const removed = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: null, fields: keep(ORDERS) });
     assert.equal('derive' in removed.table, false);
     const created = mergeTableOp(model(), { key: 'parts', derive: [rule('dr_first001', '-')], fields: [{ key: 'title', type: 'text' }, { key: 'total', type: 'number' }] });
     assert.deepEqual(created.table.derive, [rule('dr_first001', '-')]);
     assert.equal('derive' in mergeTableOp(model(), { key: 'plain', fields: [{ key: 'a', type: 'text' }] }).table, false);
+});
+
+test('rule sets for a details table as stored: given replaces, null removes, absent keeps', () => {
+    const set = (id) => ({ id, destination: { kind: 'details', table: 'tbl_specs001', link: 'fld_link0001' }, rules: [{ id: 'dr_size0001', kind: 'regex', from: 'title', target: 'size', patterns: ['(\\d+)CM'] }] });
+    const withSets = { ...ORDERS, deriveDetails: [set('ds_first001')] };
+    assert.deepEqual(mergeTableOp(model(withSets), { tableId: 'tbl_orders01', fields: keep(ORDERS) }).table.deriveDetails, [set('ds_first001')]);
+    const replaced = mergeTableOp(model(withSets), { tableId: 'tbl_orders01', deriveDetails: [set('ds_second01')], fields: keep(ORDERS) }, { tbl_orders01: 3 });
+    assert.deepEqual(replaced.table.deriveDetails, [set('ds_second01')]);
+    assert.match(replaced.hints[0], /^The derive rules run on every row written from now on/);
+    assert.equal('deriveDetails' in mergeTableOp(model(withSets), { tableId: 'tbl_orders01', deriveDetails: null, fields: keep(ORDERS) }).table, false);
 });
 
 test('the input model is never touched, and a create past the table limit is refused', () => {

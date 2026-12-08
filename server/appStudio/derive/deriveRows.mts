@@ -43,6 +43,27 @@ export async function readPage(app: App, table: DeriveTable, fields: DeriveField
     });
 }
 
+/** Ids per read of rows by id. */
+const IDS_PER_READ = 500;
+
+/** The rows with these ids (those that exist), as { id, ...fields }, in no particular order. */
+export async function readRows(app: App, table: DeriveTable, fields: DeriveField[], ids: string[], deps: RowsDeps = {}): Promise<Obj[]> {
+    const names = fields.map((field) => field.key).filter((k) => k !== 'id');
+    const cols = ['id', ...names].map(base.qi).join(', ');
+    const out: Obj[] = [];
+    const wanted = [...new Set(ids.map(String))];
+    for (let at = 0; at < wanted.length; at += IDS_PER_READ) {
+        const chunk = wanted.slice(at, at + IDS_PER_READ);
+        const sql = `SELECT ${cols} FROM ${base.qi(table.key)} WHERE ${base.qi('id')} IN (${chunk.map(() => '?').join(', ')})`;
+        for (const r of rowsOf(await queryOf(deps)(app.userId, app.id, sql, chunk))) {
+            const row: Obj = { id: String(r.id) };
+            for (const field of fields) row[field.key] = storedValue(r[field.key], field.type);
+            out.push(row);
+        }
+    }
+    return out;
+}
+
 /** How many rows the table holds. */
 export async function countRows(app: App, table: DeriveTable, deps: RowsDeps = {}): Promise<number> {
     const rows = rowsOf(await queryOf(deps)(app.userId, app.id, `SELECT COUNT(*) AS n FROM ${base.qi(table.key)}`, []));

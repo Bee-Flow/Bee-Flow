@@ -3668,6 +3668,14 @@ declare namespace DbRow {
         table_id: string | null;
         updated_at: Date;
     }
+    /** Row of `studio_app_derive_stale`. */
+    interface StudioAppDeriveStale {
+        app_id: string;
+        last_marked_at: Date;
+        marked_at: Date;
+        reason: string;
+        table_id: string;
+    }
     /** Row of `studio_app_email_log`. */
     interface StudioAppEmailLog {
         app_id: string;
@@ -3754,6 +3762,7 @@ declare namespace DbRow {
         id: string;
         kind: string;
         rows: number;
+        rules_hash: string | null;
         started_at: Date;
         status: string;
         table_id: string;

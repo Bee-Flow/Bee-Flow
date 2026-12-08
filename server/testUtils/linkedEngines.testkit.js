@@ -99,4 +99,19 @@ function useEngineAsAppStore(engine) {
     };
 }
 
-module.exports = { bootLinkedEngines, useEngineAsAppStore };
+/**
+ * Run `fn` on each engine in turn, with the engine serving the app store, after emptying `tables`
+ * (list a child table before the table it points at).
+ * @param {Record<string, { run: (sql: string, params: unknown[]) => Promise<unknown>, dialect: string }>} engines
+ * @param {string[]} tables
+ * @param {(engine: any) => Promise<void>} fn
+ */
+async function onEachEngine(engines, tables, fn) {
+    for (const engine of Object.values(engines)) {
+        for (const table of tables) await engine.run(`DELETE FROM "${table}"`, []);
+        const restore = useEngineAsAppStore(engine);
+        try { await fn(engine); } finally { restore(); }
+    }
+}
+
+module.exports = { bootLinkedEngines, useEngineAsAppStore, onEachEngine };

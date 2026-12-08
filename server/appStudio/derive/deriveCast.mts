@@ -29,7 +29,7 @@ const hasValidation = (field: DeriveField): boolean => {
 
 /** What castValue answers for a value that does not fit the field. */
 export const NO_FIT: unique symbol = Symbol('derive.noFit');
-export type Cast = string | number | boolean | null | typeof NO_FIT;
+export type Cast = string | number | boolean | string[] | null | typeof NO_FIT;
 
 const TRUE_VALUES: readonly unknown[] = [true, 1, '1', 't', 'true'];
 
@@ -39,10 +39,37 @@ function optionSet(field: DeriveField): Set<string> | null {
     return new Set(list.map((o) => String(o !== null && typeof o === 'object' ? ((o as { value?: unknown; label?: unknown }).value ?? (o as { label?: unknown }).label ?? '') : o)));
 }
 
+/** The values of a list, one text each: trimmed, empty ones and repeats left out. */
+function listOf(value: unknown): string[] | null {
+    const items = Array.isArray(value) ? value : [value];
+    const out: string[] = [];
+    for (const item of items) {
+        if (item === null || item === undefined) continue;
+        if (typeof item === 'object') return null;
+        const text = String(item).trim();
+        if (text && !out.includes(text)) out.push(text);
+    }
+    return out;
+}
+
+/** A list of choices: every value a rule found, each one of the field's options when it has some. */
+function multiCaster(field: DeriveField): (value: unknown) => Cast {
+    const options = optionSet(field);
+    return (value) => {
+        if (value === null || value === undefined || value === '') return null;
+        const list = listOf(value);
+        if (list === null) return NO_FIT;
+        if (!list.length) return null;
+        if (options && list.some((v) => !options.has(v))) return NO_FIT;
+        return list;
+    };
+}
+
 /** A caster for one field: the option set and the type are read once, not per row. */
 export function casterFor(field: DeriveField): (value: unknown) => Cast {
     const type = field.type;
     if (type === 'relation') return (v) => (v === null || v === undefined || v === '' ? null : String(v));
+    if (type === 'multiselect') return multiCaster(field);
     const cellType = type === 'number' || type === 'date' || type === 'datetime' || type === 'bool' ? type : 'text';
     const options = type === 'select' ? optionSet(field) : null;
     const whole = type === 'number' && field.subtype === 'integer';
@@ -65,6 +92,7 @@ function typeReason(field: DeriveField): string {
     if (field.type === 'date' || field.type === 'datetime') return 'the result is not a date';
     if (field.type === 'bool') return 'the result is not yes or no';
     if (field.type === 'select') return 'the result is not one of the field\'s choices';
+    if (field.type === 'multiselect') return 'a result is not one of the field\'s choices';
     return 'the result does not fit the field';
 }
 
@@ -72,6 +100,16 @@ function typeReason(field: DeriveField): string {
 export function noFitReason(field: DeriveField): string {
     const reason = typeReason(field);
     return hasValidation(field) ? `${reason} or breaks the field's rules` : reason;
+}
+
+/** A stored list of choices (JSON text in both engines) as a list; null when it holds none. */
+function storedList(v: unknown): string[] | null {
+    let list: unknown = v;
+    if (typeof v === 'string') {
+        try { list = JSON.parse(v); } catch { list = [v]; }
+    }
+    const out = listOf(list);
+    return out && out.length ? out : null;
 }
 
 /**
@@ -82,6 +120,7 @@ export function storedValue(v: unknown, type: string | undefined): unknown {
     if (v === null || v === undefined) return null;
     if (type === 'bool') return TRUE_VALUES.includes(v);
     if (type === 'number') { const n = Number(v); return Number.isFinite(n) ? n : null; }
+    if (type === 'multiselect') return storedList(v);
     if (type === 'date') return (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10);
     if (type === 'datetime') {
         const text = v instanceof Date ? v.toISOString() : String(v);

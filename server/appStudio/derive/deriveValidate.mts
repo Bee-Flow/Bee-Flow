@@ -13,6 +13,10 @@
  *   - Patterns are the regular-expression subset of the expression language (shared/expr/regex.mjs,
  *     RE2: no look-around, no back-references); a formula is checked by its parser; code passes the
  *     checks of an app's code step (no syntax error, no blocking finding, no network or database).
+ *
+ * ruleListErrors checks one list of rules against a scope (the fields it may fill and what it may
+ * read); the rule sets of a details table use it with the details table's fields as their targets
+ * (deriveDetails.mts detailsSetErrors). A multiselect target takes regex, keywords and map rules.
  */
 
 import { createRequire } from 'node:module';
@@ -36,6 +40,22 @@ export type DeriveValidateCtx = {
     connectors?: unknown;
 };
 
+/**
+ * Which fields one list of rules reads and writes. The rules of `table.derive` read and write the
+ * table's own fields (`targets` null). A details set (deriveDetails.mts) reads the table's fields
+ * and writes fields of its details table: `table` then holds both, `targets` names the writable
+ * ones and `targetsOf` says whose they are.
+ */
+export type RuleListScope = {
+    table: DeriveTable;
+    targets: Set<string> | null;
+    targetsOf: string;
+    /** Targets another writer keeps for itself, with the reason. */
+    reserved: Map<string, string>;
+    /** Patterns counted so far over the table's rule sets (one budget per table). */
+    patterns: { count: number };
+};
+
 const RULE_ID = /^dr_[a-z0-9]{6,12}$/;
 const COMMON_KEYS = ['id', 'kind', 'target', 'from', 'when'];
 const KIND_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -51,6 +71,9 @@ const KIND_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
 type Ctx = {
     table: DeriveTable;
     fields: Map<string, DeriveField>;
+    /** The fields a rule may write (null: any field of the table), and whose fields they are. */
+    targets: Set<string> | null;
+    targetsOf: string;
     /** Targets of the rules before the one being checked. */
     earlier: Set<string>;
     /** field key → why the mailbox import keeps it for itself */
@@ -82,11 +105,11 @@ function reservedByImport(table: DeriveTable, connectors: unknown): Map<string, 
 function targetProblem(key: unknown, ctx: Ctx, link: boolean): string | null {
     if (typeof key !== 'string' || !key) return 'needs a target field';
     const field = ctx.fields.get(key);
-    if (!field) return `target "${key}" is not a field of the table`;
+    if (!field || (ctx.targets && !ctx.targets.has(key))) return `target "${key}" is not a field of ${ctx.targetsOf}`;
     if (link) {
         if (field.type !== 'relation' || field.relation?.many === true) return `target "${key}" must be a single relation field`;
     } else if (!DERIVE_TARGET_TYPES.includes(String(field.type))) {
-        return `target "${key}" (${field.type}) cannot be written by a rule: use a text, number, date, yes/no or choice field`;
+        return `target "${key}" (${field.type}) cannot be written by a rule: use a text, number, date, yes/no, choice or list-of-choices field`;
     }
     if (field.required === true || field.unique === true) return `target "${key}" is required or unique, and a rule may leave a row empty or give two rows the same value`;
     const reserved = ctx.reserved.get(key);
@@ -284,20 +307,17 @@ const targetKeys = (rule: unknown): string[] => {
     return (Array.isArray(list) ? list : []).filter((t): t is string => typeof t === 'string');
 };
 
-/** Everything wrong with a table's derive rules, as sentences. An absent or null `derive` is fine. */
-export function deriveRuleErrors(table: DeriveTable, where: string, context: DeriveValidateCtx = {}): string[] {
-    const rules = table.derive;
-    if (rules === undefined || rules === null) return [];
-    const at = `${where}.derive`;
-    if (!ownStorage(table)) return [`${at}: only a table with its own rows takes derive rules`];
-    if (!Array.isArray(rules) || rules.length > MAX_DERIVE_RULES) return [`${at} must be a list of at most ${MAX_DERIVE_RULES} rules`];
+/** What is wrong with one list of rules, as sentences prefixed with `at[i]`; `scope` says what they read and write. */
+export function ruleListErrors(rules: unknown[], at: string, scope: RuleListScope, context: DeriveValidateCtx = {}): string[] {
     const ctx: Ctx = {
-        table,
-        fields: new Map((Array.isArray(table.fields) ? table.fields : []).filter(isObject).map((f) => [f.key, f])),
+        table: scope.table,
+        fields: new Map((Array.isArray(scope.table.fields) ? scope.table.fields : []).filter(isObject).map((f) => [f.key, f])),
+        targets: scope.targets,
+        targetsOf: scope.targetsOf,
         earlier: new Set(),
-        reserved: reservedByImport(table, context.connectors),
+        reserved: scope.reserved,
         tablesById: context.tablesById || new Map(),
-        patterns: { count: 0 },
+        patterns: scope.patterns,
     };
     const errors: string[] = [];
     const seenIds = new Set<string>();
@@ -307,7 +327,31 @@ export function deriveRuleErrors(table: DeriveTable, where: string, context: Der
         errors.push(...ruleErrors(rule, ctx, seenIds, later).map((m) => `${at}[${i}]: ${m}`));
         for (const t of targetKeys(rule)) ctx.earlier.add(t);
     });
-    if (ctx.patterns.count > MAX_TABLE_PATTERNS) errors.push(`${at} holds ${ctx.patterns.count} patterns; the most one table takes is ${MAX_TABLE_PATTERNS}`);
-    if (rules.filter((r) => isObject(r) && r.kind === 'code').length > MAX_CODE_RULES) errors.push(`${at} holds more than ${MAX_CODE_RULES} code rules`);
+    return errors;
+}
+
+/** The `code` rules among `rules`. */
+export const codeRuleCount = (rules: unknown[]): number => rules.filter((r) => isObject(r) && r.kind === 'code').length;
+
+/** The fields a mailbox import of `table` keeps for itself (a rule never writes them), with the reason. */
+export function importReserved(table: DeriveTable, connectors: unknown): Map<string, string> {
+    return reservedByImport(table, connectors);
+}
+
+/** A table with rows of its own (not linked to a Studio datatable). */
+export const hasOwnStorage = ownStorage;
+
+/** Everything wrong with a table's derive rules, as sentences. An absent or null `derive` is fine. */
+export function deriveRuleErrors(table: DeriveTable, where: string, context: DeriveValidateCtx = {}): string[] {
+    const rules = table.derive;
+    if (rules === undefined || rules === null) return [];
+    const at = `${where}.derive`;
+    if (!ownStorage(table)) return [`${at}: only a table with its own rows takes derive rules`];
+    if (!Array.isArray(rules) || rules.length > MAX_DERIVE_RULES) return [`${at} must be a list of at most ${MAX_DERIVE_RULES} rules`];
+    const patterns = { count: 0 };
+    const scope: RuleListScope = { table, targets: null, targetsOf: 'the table', reserved: reservedByImport(table, context.connectors), patterns };
+    const errors = ruleListErrors(rules, at, scope, context);
+    if (patterns.count > MAX_TABLE_PATTERNS) errors.push(`${at} holds ${patterns.count} patterns; the most one table takes is ${MAX_TABLE_PATTERNS}`);
+    if (codeRuleCount(rules) > MAX_CODE_RULES) errors.push(`${at} holds more than ${MAX_CODE_RULES} code rules`);
     return errors;
 }

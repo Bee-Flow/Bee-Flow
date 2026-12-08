@@ -30,6 +30,12 @@
  * the same batch). A filter-mode child records nothing: its rows are picked by the statement
  * itself inside the transaction, so they cannot be read by id before and after it. Without an
  * origin or an armed table the batch is the statements it always was.
+ *
+ * DERIVE RULES. The statements are compiled before any runs, so a child's derived values are
+ * made after the commit (derive/deriveSync.mts rederiveRows): the rows a by-id create or update
+ * wrote, when its values touch a field a rule reads. A filter-mode update cannot name its rows,
+ * so it marks the table stale and the stale pass derives it. Best effort: the step already
+ * committed, and what could not be derived is marked stale.
  */
 
 import { createRequire } from 'node:module';
@@ -44,7 +50,7 @@ type Obj = Record<string, unknown>;
 type App = { id: string; userId: string; organizationId?: string | null };
 type Table = Obj & { key: string; id?: string };
 type Statement = { sql: string; params: unknown[]; expectChanges?: boolean };
-type Planned = { kind: string; table: Table; statement: Statement | null; result: Obj; expectedUpdatedAt: string | null; resultVar: string | null; bulk?: boolean; note?: string };
+type Planned = { kind: string; table: Table; statement: Statement | null; result: Obj; expectedUpdatedAt: string | null; resultVar: string | null; bulk?: boolean; note?: string; values?: Obj };
 
 const { TRANSACTION_CHILD_KINDS, MAX_TRANSACTION_STEPS } = nodeRequire('../../shared/appDefinition/stepFlow.mjs') as {
     TRANSACTION_CHILD_KINDS: readonly string[]; MAX_TRANSACTION_STEPS: number;
@@ -76,6 +82,14 @@ type Deps = {
         compileUpdateMatching(t: Table, v: Obj, f: unknown[], a: unknown, o: Obj): { sql: string; params: unknown[] };
         clampBulkLimit(l: unknown): number;
     };
+    derive(): DeriveSync;
+};
+
+type DeriveCtx = { app: App; model: unknown; table: Table };
+type DeriveSync = {
+    hasWriteDerive(t: Table): boolean;
+    rederiveRows(ctx: DeriveCtx, writes: Array<{ id: string; values: Obj }>): Promise<void>;
+    markTableStale(ctx: DeriveCtx): Promise<void>;
 };
 
 /**
@@ -110,7 +124,13 @@ function defaultDeps(): Deps {
         records: bookkeepingStore(),
         describeStepError: (nodeRequire('./stepErrors.mts') as { describeStepError: Deps['describeStepError'] }).describeStepError,
         bulk: nodeRequire('../../core/dataEngine/queryCompilerBulk.mts'),
+        derive: deriveSync,
     };
+}
+
+/** derive/deriveSync.mts, by its feature name: the rules write rows through the record layer, so it never requires them. */
+function deriveSync(): DeriveSync {
+    return (nodeRequire('../../core/featureModules') as { featureModule: (n: string) => DeriveSync }).featureModule('appStudio/derive/deriveSync');
 }
 
 const refuse = (error: string, code: string): { ok: false; error: string; code: string; retryable: false } => ({ ok: false, error, code, retryable: false });
@@ -152,7 +172,7 @@ function planChild(d: Deps, app: App, model: unknown, child: Obj, i: number, ctx
         d.rls.assertCanWrite(table, role, 'create');
         const values = applyFieldRules(table, d.shared.resolveValues(child.values, ctx, scope), { op: 'create', viewerId: viewer.id, role });
         const c = d.queryCompiler.compileInsert(table, values, { createdBy: viewer.id ?? null, orgId: app.organizationId || null });
-        return { kind, table, statement: { sql: c.sql, params: c.params }, result: { id: c.id, created: true }, expectedUpdatedAt: null, resultVar };
+        return { kind, table, statement: { sql: c.sql, params: c.params }, result: { id: c.id, created: true }, expectedUpdatedAt: null, resultVar, values };
     }
     if (child.filter !== undefined && child.filter !== null) return planFilterChild(d, { table, child, i, kind, ctx, scope, viewer, resultVar });
     const recordId = d.shared.coerceRecordId(d.shared.resolveBinding(child.recordId, ctx, scope));
@@ -165,7 +185,7 @@ function planChild(d: Deps, app: App, model: unknown, child: Obj, i: number, ctx
         const raw = child.expectedUpdatedAt !== undefined ? d.shared.resolveBinding(child.expectedUpdatedAt, ctx, scope) : null;
         const expectedUpdatedAt = typeof raw === 'string' && raw ? raw : null;
         const c = d.queryCompiler.compileUpdate(table, recordId, values, filter, { expectedUpdatedAt });
-        return { kind, table, statement: { sql: c.sql, params: c.params, expectChanges: true }, result: { id: recordId, updated: true, changes: 1 }, expectedUpdatedAt, resultVar };
+        return { kind, table, statement: { sql: c.sql, params: c.params, expectChanges: true }, result: { id: recordId, updated: true, changes: 1 }, expectedUpdatedAt, resultVar, values };
     }
     const c = d.queryCompiler.compileDelete(table, recordId, filter);
     return { kind, table, statement: { sql: c.sql, params: c.params, expectChanges: true }, result: { id: recordId, deleted: true, changes: 1 }, expectedUpdatedAt: null, resultVar };
@@ -267,6 +287,25 @@ async function bookkeeping(d: Deps, app: App, plan: Planned[]): Promise<void> {
     }
 }
 
+/** After the commit: the rows the children wrote get their derived values (see the header). */
+async function deriveAfter(d: Deps, app: App, model: unknown, plan: Planned[]): Promise<void> {
+    const writes = new Map<Table, { rows: Array<{ id: string; values: Obj }>; stale: boolean }>();
+    for (const p of plan) {
+        if (!p.statement || p.kind === 'delete_record' || !d.derive().hasWriteDerive(p.table)) continue;
+        const entry = writes.get(p.table) ?? { rows: [], stale: false };
+        writes.set(p.table, entry);
+        if (p.bulk) entry.stale = true;
+        else if (typeof p.result.id === 'string' && p.values) entry.rows.push({ id: p.result.id, values: p.values });
+    }
+    for (const [table, { rows, stale }] of writes) {
+        const ctx = { app, model, table };
+        if (stale) await d.derive().markTableStale(ctx);
+        try { await d.derive().rederiveRows(ctx, rows); } catch {
+            await d.derive().markTableStale(ctx);
+        }
+    }
+}
+
 /**
  * Run a `transaction` step. Throws only what the dispatcher maps itself (an
  * access refusal, a compile error, a quota error, before anything is written);
@@ -297,6 +336,7 @@ export async function transactionStep(app: App, model: unknown, step: Obj, ctx: 
         p.result.changed = Number(o && o.changes) || 0;
     });
     await bookkeeping(d, app, plan);
+    await deriveAfter(d, app, model, plan);
     const notes = plan.map((p) => p.note).filter((n): n is string => !!n);
     const result: Obj = { results: plan.map((p) => p.result), vars, count: plan.length };
     if (notes.length) result.notes = notes;

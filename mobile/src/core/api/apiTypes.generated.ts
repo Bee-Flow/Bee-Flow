@@ -5680,6 +5680,7 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/propose': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         from: string;
         goal?: string;
+        rows?: Array<Record<string, unknown>>;
         targets?: Array<string>;
         unmatched?: Array<string>;
     }>;
@@ -5689,6 +5690,13 @@ export interface ApiOperations {
         sample?: number;
     }>;
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/try': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        destination?: {
+            kind: 'fields';
+        } | {
+            kind: 'details';
+            link: string;
+            table: string;
+        };
         fields?: Array<{
             key: string;
             name?: string;
