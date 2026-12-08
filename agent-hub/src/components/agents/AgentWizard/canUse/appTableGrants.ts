@@ -40,7 +40,7 @@ export interface AppTableRow {
 }
 
 /** What a table picked in the picker gets: every column, and every row the asker's role in the app may read. */
-export const APP_TABLE_GRANT_DEFAULT = Object.freeze({ scope: 'all', columns: '*' });
+const APP_TABLE_GRANT_DEFAULT = Object.freeze({ scope: 'all', columns: '*' });
 
 type ToolsConfigLike = Record<string, unknown> | null | undefined;
 

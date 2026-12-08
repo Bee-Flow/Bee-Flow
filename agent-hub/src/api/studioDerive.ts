@@ -8,7 +8,7 @@ import { apiJson } from './typedRequest';
 /** A rule that computes one field (or, for 'code', several) from other fields of the row. */
 export type DeriveKind = 'regex' | 'keywords' | 'split' | 'map' | 'expr' | 'code' | 'link';
 
-export interface DeriveWhen {
+interface DeriveWhen {
     field: string;
     op: 'matches' | 'eq' | 'neq' | 'in' | 'isNull' | 'isNotNull';
     value?: unknown;

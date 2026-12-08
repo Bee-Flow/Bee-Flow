@@ -24,7 +24,6 @@ import type { ModelTable } from '../tablesManagerModel';
  * The result goes into the draft model; the existing Save changes stores it.
  */
 
-export type { SplitRequest } from './deriveModel';
 
 export interface SplitColumnWizardProps {
     appId: string | null;

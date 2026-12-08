@@ -106,7 +106,7 @@ function SourcePicker({ rule, table, onChange, disabled }: PickerProps) {
 }
 
 /** The sample values next to what the rule made of them, and how often it filled the field. */
-export function RulePreview({ rule, preview, loading, failed }: { rule: DeriveRule; preview?: DeriveTryResult | null; loading?: boolean; failed?: boolean }) {
+function RulePreview({ rule, preview, loading, failed }: { rule: DeriveRule; preview?: DeriveTryResult | null; loading?: boolean; failed?: boolean }) {
     const { t } = useTranslation();
     const targets = ruleTargets(rule);
     if (failed) return <p className="text-[11px] text-[var(--text-tertiary)]">{t('studio_derive.preview_failed', 'No preview: the rule could not be tried on the samples.')}</p>;

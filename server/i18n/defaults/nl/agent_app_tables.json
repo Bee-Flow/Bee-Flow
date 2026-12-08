@@ -1,7 +1,6 @@
 {
   "translations": {
     "agent_app_tables.apply": "Toepassen",
-    "agent_app_tables.apps": "Apps",
     "agent_app_tables.apps_unreadable": "Je apps konden niet worden geladen.",
     "agent_app_tables.cancel": "Annuleren",
     "agent_app_tables.description": "De agent zoekt rijen op in deze tabellen terwijl hij antwoordt. Hij leest ze als degene die de vraag stelt: alleen wie de app mag openen krijgt rijen, en alleen de rijen die zijn rol daar mag zien.",
@@ -18,5 +17,7 @@
     "agent_app_tables.tables_unreadable": "De tabellen van deze app konden niet worden geladen.",
     "agent_app_tables.title": "App-tabellen die de agent mag lezen"
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "agent_app_tables.apps"
+  ]
 }

@@ -36,6 +36,7 @@ const ENGINE_FILES = [
     'path.mjs',
     'pathLabel.mjs',
     'regex.mjs',
+    'regexExtract.mjs',
     'routeFollow.mjs',
     'ruleFields.mjs',
     'rules.mjs',

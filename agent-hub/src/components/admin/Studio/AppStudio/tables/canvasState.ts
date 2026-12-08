@@ -9,8 +9,8 @@
  * returns the SAME state object, so it causes no re-render.
  */
 
-export interface XY { x: number; y: number }
-export interface Size { width: number; height: number }
+interface XY { x: number; y: number }
+interface Size { width: number; height: number }
 
 export interface CanvasState {
     positions: Record<string, XY>;

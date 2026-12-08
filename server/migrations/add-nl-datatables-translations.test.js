@@ -30,7 +30,9 @@ test('every English datatables.* key has a Dutch one (or is declared identical)'
     // into your organisation's processing record", "type the table's name to
     // confirm"), so half-translated is the one outcome worth failing a build.
     const same = new Set([...SAME_AS_ENGLISH, ...NC.SAME_AS_ENGLISH, ...SS.SAME_AS_ENGLISH, ...FA.SAME_AS_ENGLISH]);
+    // A key added later has its Dutch in the namespace file (i18n/defaults/nl/datatables.json).
+    const later = require('../i18n/defaults/nl/datatables.json').translations;
     const untranslated = Object.keys(GUI_DEFAULTS)
-        .filter(k => k.startsWith('datatables.') && !(k in NL_TRANSLATIONS) && !(k in NC.NL_TRANSLATIONS) && !(k in SS.NL_TRANSLATIONS) && !(k in FA.NL_TRANSLATIONS) && !(k in QU.NL_TRANSLATIONS) && !same.has(k));
+        .filter(k => k.startsWith('datatables.') && !(k in NL_TRANSLATIONS) && !(k in NC.NL_TRANSLATIONS) && !(k in SS.NL_TRANSLATIONS) && !(k in FA.NL_TRANSLATIONS) && !(k in QU.NL_TRANSLATIONS) && !same.has(k) && !(k in later));
     assert.deepStrictEqual(untranslated, []);
 });

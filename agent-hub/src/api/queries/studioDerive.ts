@@ -11,7 +11,7 @@ import type { DeriveJob, DeriveProposal, DeriveRule, DeriveTryResult, DraftField
 /** How many stored rows the wizard reads to find distinct sample values. */
 const SAMPLE_ROWS = 200;
 /** How often the job is read again while it runs. */
-export const DERIVE_POLL_MS = 2000;
+const DERIVE_POLL_MS = 2000;
 
 const keys = {
     sample: (appId: string, tableId: string) => ['studioDerive', 'sample', appId, tableId] as const,

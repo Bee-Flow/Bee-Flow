@@ -28,9 +28,9 @@ export interface SplitRequest {
 /** Opens the wizard (threaded from the tables manager down to the import set-up). */
 export type OpenSplit = (request: SplitRequest) => void;
 
-export const MAX_DERIVE_RULES = 40;
+const MAX_DERIVE_RULES = 40;
 /** How many distinct sample values the wizard shows and previews. */
-export const SAMPLE_VALUES = 20;
+const SAMPLE_VALUES = 20;
 
 /** The kinds a person adds by hand; 'link' is made by the wizard's last step. */
 export const HAND_KINDS: DeriveKind[] = ['regex', 'keywords', 'split', 'map', 'expr', 'code'];
@@ -93,7 +93,7 @@ function randId(): string {
     while (s.length < 8) s += Math.floor(Math.random() * 36).toString(36);
     return s.slice(0, 8);
 }
-export function newRuleId(): string { return `dr_${randId()}`; }
+function newRuleId(): string { return `dr_${randId()}`; }
 
 /** A rule of `kind` with the inputs it needs, still empty. */
 export function newRule(kind: DeriveKind, from: string, target = ''): DeriveRule {
