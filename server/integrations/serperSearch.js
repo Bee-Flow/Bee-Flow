@@ -17,13 +17,19 @@
  * A hit, a top story and the knowledge panel carry Google's picture of it
  * (`image`: absolute https, else ''), downloaded later only for a member who
  * may keep it (core/webSearch/webImages.mts).
- * The same page is listed once (www or not, a trailing slash or not), and one
- * site gives at most MAX_PER_HOST hits.
+ * The same page is listed once (core/webSearch/pageKey.mts: www or not, a
+ * trailing slash or not, tracking parameters or not), one site gives at most
+ * WEB_SEARCH_MAX_PER_HOST hits, and hits on social networks and short-video
+ * pages go below the others (core/webSearch/hostRules.mts) before the hits are
+ * cut to the number asked, so the pages read for the answer are the
+ * informative ones.
  */
 
 const { fetchFixedEndpoint } = require('../utils/fixedEndpointFetch.mts');
 const { fallback } = require('../utils/bestEffort');
 const { httpsImageUrl } = require('../core/webSearch/imageUrl.mts');
+const { normalizeResultUrl, samePageKey, resultHost: hostOf } = require('../core/webSearch/pageKey.mts');
+const { maxPerHost, demoteLowValue } = require('../core/webSearch/hostRules.mts');
 
 const SERPER_URL = 'https://google.serper.dev/search';
 const SERPER_IMAGES_URL = 'https://google.serper.dev/images';
@@ -31,9 +37,6 @@ const SERPER_TIMEOUT_MS = 12000;
 /** @type {Readonly<Record<string, string>>} */
 const RECENCY_TBS = Object.freeze({ day: 'qdr:d', week: 'qdr:w', month: 'qdr:m', year: 'qdr:y' });
 const RECENCY_VALUES = Object.freeze(Object.keys(RECENCY_TBS));
-const TRACKING_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'mc_cid', 'mc_eid', 'ref', 'srsltid'];
-/** At most this many hits from one site, so one site cannot fill the whole answer. */
-const MAX_PER_HOST = 3;
 /** Hits per Serper request: one search credit (a larger `num` is billed as two). */
 const PAGE_SIZE = 10;
 
@@ -46,46 +49,13 @@ const PAGE_SIZE = 10;
  * @typedef {(url: string, init: Record<string, unknown>) => Promise<Response>} SerpFetch
  */
 
-/**
- * The address without tracking parameters and fragment: what is fetched and cited.
- * @param {unknown} raw
- */
-function normalizeResultUrl(raw) {
-    let u;
-    try { u = new URL(String(raw || '')); } catch (_) { return ''; }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
-    u.hash = '';
-    for (const p of TRACKING_PARAMS) u.searchParams.delete(p);
-    return u.toString();
-}
-
-/**
- * The same page under its spellings (www or not, a trailing slash or not).
- * @param {string} url  already normalised
- */
-function samePageKey(url) {
-    const u = new URL(url);
-    const host = u.hostname.startsWith('www.') ? u.hostname.slice(4) : u.hostname;
-    const path = u.pathname.length > 1 && u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
-    return `${host}${path}${u.search}`;
-}
-
-/** @param {string} url */
-function hostOf(url) {
-    try {
-        const host = new URL(url).hostname.toLowerCase();
-        return host.startsWith('www.') ? host.slice(4) : host;
-    } catch (_) {
-        return '';
-    }
-}
-
 /** @param {unknown} v */
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
 /**
- * Organic hits, then top stories, without the same page twice and with at most
- * MAX_PER_HOST from one site.
+ * Organic hits, then top stories, without the same page twice, with at most
+ * WEB_SEARCH_MAX_PER_HOST from one site (0 = no limit), the demoted hosts
+ * below the others, then cut to `num`; `position` is the place in that order.
  * @param {Record<string, any>} data
  * @param {number} num
  * @returns {SerpHit[]}
@@ -93,8 +63,9 @@ const str = (v) => (typeof v === 'string' ? v.trim() : '');
 function hitsOf(data, num) {
     const organic = Array.isArray(data.organic) ? data.organic : [];
     const stories = Array.isArray(data.topStories) ? data.topStories : [];
-    /** @type {SerpHit[]} */
-    const hits = [];
+    const perSite = maxPerHost();
+    /** @type {Omit<SerpHit, 'position'>[]} */
+    const found = [];
     const seen = new Set();
     /** @type {Map<string, number>} */
     const perHost = new Map();
@@ -102,21 +73,19 @@ function hitsOf(data, num) {
         const url = normalizeResultUrl(r?.link);
         if (!url || seen.has(samePageKey(url))) continue;
         const host = hostOf(url);
-        if ((perHost.get(host) || 0) >= MAX_PER_HOST) continue;
+        if (perSite > 0 && (perHost.get(host) || 0) >= perSite) continue;
         seen.add(samePageKey(url));
         perHost.set(host, (perHost.get(host) || 0) + 1);
-        hits.push({
+        found.push({
             title: str(r.title) || 'Untitled',
             url,
             snippet: str(r.snippet) || (str(r.source) ? `${str(r.source)} (news)` : ''),
             date: str(r.date),
-            position: hits.length + 1,
             host,
             image: httpsImageUrl(r.imageUrl),
         });
-        if (hits.length >= num) break;
     }
-    return hits;
+    return demoteLowValue(found, (h) => h.url).slice(0, num).map((h, i) => ({ ...h, position: i + 1 }));
 }
 
 /**
@@ -247,6 +216,7 @@ module.exports = {
     serperSearch,
     serperImages,
     normalizeResultUrl,
+    samePageKey,
     RECENCY_VALUES,
-    _internals: { hitsOf, answerBoxOf, knowledgeOf, imagesOf, hostOf, MAX_PER_HOST, PAGE_SIZE },
+    _internals: { hitsOf, answerBoxOf, knowledgeOf, imagesOf, hostOf, PAGE_SIZE },
 };
