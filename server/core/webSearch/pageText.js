@@ -11,12 +11,12 @@
  *                                        page declares (header, byte-order mark or
  *                                        <meta>), UTF-8 when it declares none
  *   pageText(html, { scope, baseUrl })   → { title, description, siteName, published,
- *                                        modified, lang, canonical, image, text }
+ *                                        modified, lang, canonical, image, icon, text }
  *       scope 'main' (web search): the main content only, chosen by the page's own
  *       landmarks (<main>, <article>, role=main) or else by where the paragraphs are;
  *       scope 'full' (read_url): the whole body without menus, banners and scripts.
  *       image: the page's own picture (og:image, else twitter:image), resolved
- *       against `baseUrl` (the page's address); https only, else ''.
+ *       against `baseUrl` (the page's address); https only, else ''. icon: ./pageIcon.mts.
  *   pageImageOf(html, baseUrl)           that picture alone, from as much of the page as
  *                                        was read (its head is enough)
  *
@@ -26,6 +26,7 @@
 
 const cheerio = require('cheerio');
 const { httpsImageUrl } = require('./imageUrl.mts');
+const { declaredIcon } = require('./pageIcon.mts');
 
 /** @typedef {import('domhandler').AnyNode} AnyNode */
 /** @typedef {import('domhandler').Element} Element */
@@ -167,6 +168,7 @@ function metadataOf($, baseUrl) {
         canonical: ($('link[rel="canonical"]').attr('href') || '').trim().slice(0, 2000),
         image: httpsImageUrl(firstMeta($, ['meta[property="og:image:secure_url"]', 'meta[property="og:image"]', 'meta[property="og:image:url"]',
             'meta[name="twitter:image"]', 'meta[name="twitter:image:src"]', 'meta[property="twitter:image"]']), baseUrl || null),
+        icon: declaredIcon($, baseUrl || null),
     };
 }
 

@@ -19,8 +19,8 @@
  *   photoSite(photo)                     the site a photo came from (its host, else its page's), or ''
  *   summaryOf(searches)                  the counts and what the controls can offer
  *
- * A picture is only ever the member's own stored copy (/api/storage/file/...); every other address is dropped while
- * reading, so nothing here can make the browser load a third party's picture.
+ * A picture, and the icon of a source's site, is only ever the member's own stored copy (/api/storage/file/...); every
+ * other address is dropped while reading, so nothing here can make the browser load anything from a third party.
  */
 
 import { samePage } from './webSourceFacts';
@@ -30,6 +30,8 @@ interface WebSearchImage { url: string; width: number | null; height: number | n
 export interface WebSearchSource {
     url: string; title: string; host: string; site?: string; snippet?: string;
     date?: string; dateText?: string; kind?: 'pdf'; image?: WebSearchImage;
+    /** The stored copy of the site's icon, when the search kept one. */
+    icon?: string;
 }
 export interface WebSearchCard {
     query: string; searchedAt: string; mode: 'web' | 'web_fast' | 'images'; recency?: string;
@@ -123,6 +125,8 @@ function readSource(value: unknown): WebSearchSource | null {
     if (r.kind === 'pdf') out.kind = 'pdf';
     const image = readImage(r.image);
     if (image) out.image = image;
+    const icon = ownFileUrl(r.icon);
+    if (icon) out.icon = icon;
     return out;
 }
 
@@ -206,7 +210,13 @@ export function mergeSearches(searches: readonly WebSearchCard[]): MergedSource[
             if (!seen.snippet && source.snippet) seen.snippet = source.snippet;
         });
     });
-    return [...byPage.values()].sort((a, b) => byRank(a.rank, b.rank)).map((entry, order) => ({ ...entry.source, order }));
+    // One icon per site: every source of a site shows the icon one of the searches kept of it.
+    const icons = new Map<string, string>();
+    for (const card of searches) for (const s of card.sources) if (s.icon && !icons.has(s.host)) icons.set(s.host, s.icon);
+    return [...byPage.values()].sort((a, b) => byRank(a.rank, b.rank)).map((entry, order) => {
+        const icon = icons.get(entry.source.host);
+        return icon ? { ...entry.source, order, icon } : { ...entry.source, order };
+    });
 }
 
 function dayOf(source: WebSearchSource): number | null {

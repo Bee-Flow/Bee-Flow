@@ -13,8 +13,8 @@
  *   rowSources(sources, cited, max)      the tiles of the row under the answer: the cited sources once there are any,
  *                                        else all; at most ROW_PER_SITE of one site, at most `max`
  *
- * A site's mark is drawn from its name: no icon is fetched from the site or from anyone else, which would tell them
- * who reads what.
+ * A site's mark is drawn from its name. It stands where the search kept no copy of the site's icon: the reader's
+ * device fetches no icon from the site or from anyone else, which would tell them who reads what.
  */
 import type { WebSearchSource } from './webResultsModel';
 
@@ -30,7 +30,7 @@ function isLetterOrDigit(c: string): boolean {
     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
 }
 
-/** Two letters of the site's own name ("No" for nos.nl, "Bb" for news.bbc.co.uk): its mark where no icon may be fetched. */
+/** Two letters of the site's own name ("No" for nos.nl, "Bb" for news.bbc.co.uk): its mark where no copy of its icon was kept. */
 export function siteMark(host: string): string {
     const labels = host.toLowerCase().split('.').filter(Boolean);
     if (labels[0] === 'www') labels.shift();

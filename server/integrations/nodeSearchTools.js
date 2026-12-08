@@ -43,7 +43,8 @@
  *      budget, and, for a hit without any, the og:image of its page's head,
  *      read in parallel from the start. They never reach the text the model
  *      reads: the chat gets them as an update of the search's card, and the
- *      answer is stored with them.
+ *      answer is stored with them. For a chat that takes the card, the icons of
+ *      the sources' sites come with that update (core/webSearch/siteIcons.mts).
  * An answer is kept for a few minutes per call, so a repeated call costs no
  * Serper credit and no fetches. Next to the markdown each query makes the card
  * the chat draws under "Web results" (core/webSearch/searchCard.mts), handed to
@@ -69,7 +70,8 @@ const { searchQueries } = require('../core/webSearch/searchCall.mts');
 const { samePageKey } = require('../core/webSearch/pageKey.mts');
 const { searchSettings, formatResults, noResults } = require('./nodeSearchFormat.mts');
 const { rankSearch, passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
-const { cardFromPipeline, handCard, withPictures } = require('../core/webSearch/searchCard.mts');
+const { cardFromPipeline, handCard } = require('../core/webSearch/searchCard.mts');
+const { cardIconsLater, cardLater } = require('../core/webSearch/cardLater.mts');
 const { startPictures, picturesAfterText, stageTimer } = require('./nodeSearchPictures.mts');
 
 /** Once the text is ready, how much longer the answer waits for pictures still on their way. */
@@ -89,7 +91,7 @@ const IN_FLIGHT = new Map();
 /**
  * One search hit, enriched along the way.
  * @typedef {import('./serperSearch').SerpHit & { content?: string, excerpt?: string, markdown?: string, score?: number,
- *   published?: string, siteName?: string, kind?: string, pageImage?: string,
+ *   published?: string, siteName?: string, kind?: string, pageImage?: string, pageIcon?: string,
  *   keptImage?: import('../core/webSearch/webImages.mts').StoredImage }} SearchResult
  * @typedef {import('./nodeSearchFormat.mts').AgentSearchDefaults} AgentSearchDefaults
  * @typedef {import('./nodeSearchFormat.mts').SearchSettings} SearchSettings
@@ -180,7 +182,7 @@ async function serperKey() {
 /**
  * @typedef {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date,
  *   imageOwner?: import('../core/webSearch/webImages.mts').ImageOwner | null,
- *   imageDeps?: import('../core/webSearch/latePictures.mts').LateDeps,
+ *   imageDeps?: import('../core/webSearch/latePictures.mts').LateDeps & import('../core/webSearch/siteIcons.mts').IconDeps,
  *   onResults?: ((card: import('../core/webSearch/searchCard.mts').WebSearchCard) => void) | null }} SearchDeps
  *   test seams, the member the pictures are kept for (none: no pictures), and who gets the web results card
  * @typedef {{ query: string, maxResults: number, fetchTopN: number, budget: number, recency?: string | null, apiKey?: string }} WebSearchRequest
@@ -338,25 +340,21 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
 }
 
 /**
- * The card of one query, with the promise of its update once the late pictures are in.
+ * The card of one query, with the promise of its update once the late pictures and the icons of its sites are in.
  * @param {Awaited<ReturnType<typeof searchTogether>>[number]} search @param {SearchSettings} settings @param {Date} now
+ * @param {SearchDeps} deps
  * @returns {QueryCard}
  */
-function queryCard(search, settings, now) {
+function queryCard(search, settings, now, deps) {
     // The card keeps every page its query found, also the ones the result lists under another query of the call.
     const results = [...search.results, ...(search.also || [])];
     const card = cardFromPipeline({ query: search.query, settings, results, serp: search.serp, knowledgeImage: search.knowledgeImage, now });
     /** @type {QueryCard} */
     const entry = { card, later: null };
-    if (search.later) {
-        // The update is the cached card too, so the same call again shows the pictures at once.
-        entry.later = search.later.then((images) => {
-            const updated = withPictures(card, images);
-            if (updated === card) return null;
-            entry.card = updated;
-            return updated;
-        }, (err) => fallback('integrations/nodeSearchTools:later', err, null));
-    }
+    // Icons only where a chat takes the card: nobody else would show them.
+    const icons = deps.onResults ? cardIconsLater(card, { owner: deps.imageOwner, pages: results, deps: deps.imageDeps }) : null;
+    // The update is the cached card too, so the same call again shows the pictures and icons at once.
+    entry.later = cardLater(card, search.later, icons, (updated) => { entry.card = updated; });
     return entry;
 }
 
@@ -377,7 +375,7 @@ async function searchCall(queries, settings, cacheKey, deps) {
     /** @type {SearchOutcome} */
     const outcome = {
         result: formatResults({ searches, settings, today: now.toISOString().slice(0, 10) }),
-        cards: answered.map((s) => queryCard(s, settings, now)),
+        cards: answered.map((s) => queryCard(s, settings, now, deps)),
     };
     // A call with a query that failed or found nothing is asked again next time, not answered from here.
     return answered.length === searches.length ? RESULT_CACHE.set(cacheKey, outcome) : outcome;

@@ -7,8 +7,9 @@
  * "Cited" (the sheet keeps every source). An answer that cites nothing keeps the row in search order.
  *
  * An answer with photos only shows them as thumbnails that open full screen. All of it is worked out on the phone
- * (the web's own model, mirrored), with no request. A site's mark is drawn from its name and only the member's own
- * stored pictures load, from this server with the session's headers: nothing is fetched from a third party.
+ * (the web's own model, mirrored), with no request. A site shows the stored copy of its icon, or a mark drawn from
+ * its name, and only the member's own stored files load, from this server with the session's headers: nothing is
+ * fetched from a third party.
  */
 
 import { Image } from 'expo-image';
@@ -40,7 +41,7 @@ function SourceTile({ source, cited, t }: { source: MergedSource; cited: boolean
         <Pressable accessibilityRole="link" accessibilityLabel={`${site}, ${source.title}`} onPress={() => openInBrowser(source.url)} style={styles.tile} testID="web-source-tile">
             {picture
                 ? <Image source={picture} style={styles.tileThumb} contentFit="cover" testID="web-source-tile-photo" />
-                : <SiteMark host={source.host} large />}
+                : <SiteMark host={source.host} icon={source.icon} large />}
             <View style={styles.tileText}>
                 <Text variant="caption" tone="tertiary" numberOfLines={1}>{site}</Text>
                 <Text variant="caption" weight="medium" numberOfLines={1}>{source.title}</Text>

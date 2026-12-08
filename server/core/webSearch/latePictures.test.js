@@ -12,6 +12,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createLatePictures, latePicturesMs, latePicturesMax } = require('./latePictures.mts');
+const { withEnv } = require('./webCopies.fixture');
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4, 5, 6]);
 
@@ -41,17 +42,6 @@ function deps({ slow = () => false } = {}) {
         buildProxyUrl: (k) => `/api/storage/file/${k}`,
     };
     return { pages, pictures, deps: { headFetch, fetchImpl, storage, measure: async () => ({ width: 1200, height: 630 }) } };
-}
-
-function withEnv(vars, fn) {
-    const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
-    Object.assign(process.env, vars);
-    return Promise.resolve().then(fn).finally(() => {
-        for (const [k, v] of Object.entries(before)) {
-            if (v === undefined) delete process.env[k];
-            else process.env[k] = v;
-        }
-    });
 }
 
 test('a page head\'s og:image and a known page picture are kept for the member, keyed by the hit', async () => {

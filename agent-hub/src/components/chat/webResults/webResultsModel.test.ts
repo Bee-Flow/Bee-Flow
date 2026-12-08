@@ -37,10 +37,38 @@ describe('readWebSearches', () => {
         expect(JSON.stringify(card)).not.toMatch(/cdn\.example|evil\.example|score|extra/);
     });
 
+    it('keeps the icon of a source\'s site only as an own stored file', () => {
+        const [card] = readWebSearches([{
+            query: 'q', mode: 'web', searchedAt: 'x',
+            sources: [
+                { url: 'https://a.nl/', title: 'A', host: 'a.nl', icon: own('web-icon-a') },
+                { url: 'https://b.nl/', title: 'B', host: 'b.nl', icon: 'https://b.nl/favicon.ico' },
+                { url: 'https://c.nl/', title: 'C', host: 'c.nl', icon: '/api/storage/file/../c.ico' },
+                { url: 'https://d.nl/', title: 'D', host: 'd.nl', icon: { url: own('d') } },
+                { url: 'https://e.nl/', title: 'E', host: 'e.nl', icon: `//e.nl${own('e')}` },
+            ],
+        }]);
+        expect(card.sources.map((s) => s.icon)).toEqual([own('web-icon-a'), undefined, undefined, undefined, undefined]);
+        expect(JSON.stringify(card)).not.toContain('favicon');
+    });
+
     it('reads anything else as no cards', () => {
         expect(readWebSearches(undefined)).toEqual([]);
         expect(readWebSearches({})).toEqual([]);
         expect(readWebSearches([null, 3, { sources: 'x' }])).toEqual([]);
+    });
+});
+
+describe('the icon of a site in the merged list', () => {
+    const site = (query: string, pages: string[], icon?: string): WebSearchCard => ({
+        query, mode: 'web', searchedAt: '2026-12-07T09:00:00.000Z',
+        sources: pages.map((page) => ({ url: `https://a.nl/${page}`, title: page, host: 'a.nl', ...(icon ? { icon } : {}) })).concat({ url: `https://b.nl/${query}`, title: 'B', host: 'b.nl' }),
+    });
+
+    it('every source of a site shows the icon one search kept of it; a site without one has none', () => {
+        const merged = mergeSearches([site('one', ['1', '2']), site('two', ['2', '3'], own('web-icon-a'))]);
+        expect(merged.filter((s) => s.host === 'a.nl').map((s) => s.icon)).toEqual([own('web-icon-a'), own('web-icon-a'), own('web-icon-a')]);
+        for (const s of merged.filter((x) => x.host === 'b.nl')) expect(s).not.toHaveProperty('icon');
     });
 });
 

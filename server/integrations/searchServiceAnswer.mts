@@ -27,6 +27,7 @@ import { canKeepImages } from '../core/webSearch/webImages.mts';
 import { createLatePictures, type LateDeps } from '../core/webSearch/latePictures.mts';
 import { CITATION_NOTE } from '../core/webSearch/searchCall.mts';
 import type { OnWebResults } from '../core/webSearch/searchCard.mts';
+import type { IconDeps } from '../core/webSearch/siteIcons.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -52,7 +53,7 @@ export interface ServiceResponse {
  * The member the pictures are kept for (none: no pictures), the download seams of a test, and who gets the
  * web results card of the search (core/webSearch/searchCard.mts; only the chats ask for one).
  */
-export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps & LateDeps; onResults?: OnWebResults | null }
+export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps & LateDeps & IconDeps; onResults?: OnWebResults | null }
 
 function answerBlock(label: string, a: ServiceAnswer | null | undefined, image: StoredImage | null = null): string {
     if (!a || !a.text) return '';

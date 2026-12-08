@@ -1,13 +1,14 @@
 /**
- * The pieces the phone's sources row and its sheet share: a site's mark (two letters of its own name: no icon is
- * fetched from the site or from anyone else), a source row for the sheet (a quiet line with the mark, the site, the
+ * The pieces the phone's sources row and its sheet share: a site's mark (the copy of its icon the search kept on
+ * this server, else two letters of its own name: the phone fetches no icon from the site or from anyone else), a
+ * source row for the sheet (a quiet line with the mark, the site, the
  * date and "Cited", the title, two lines of the snippet without that date), a photo thumbnail named by its title
  * and site, and the counts. Only the member's own stored pictures load (the mirrored reader drops every other
  * address), from this server with the session's headers.
  */
 
 import { Image } from 'expo-image';
-import React from 'react';
+import React, { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { authHeaders } from '@/core/api/client';
@@ -40,6 +41,8 @@ export const makeStyles = (theme: Theme) => ({
         alignItems: 'center' as const, justifyContent: 'center' as const,
     },
     markLarge: { width: 32, height: 32, borderRadius: theme.radii.sm },
+    icon: { width: 20, height: 20, borderRadius: 5 },
+    iconLarge: { width: 32, height: 32, borderRadius: theme.radii.sm },
     tileIcon: { width: 32, height: 32, alignItems: 'center' as const, justifyContent: 'center' as const },
     tileThumb: { width: 32, height: 32, borderRadius: theme.radii.sm, borderWidth: 1, borderColor: theme.colors.borderDefault },
     thumb: { width: 48, height: 48, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.borderDefault },
@@ -65,9 +68,25 @@ export function openInBrowser(url: string | undefined): void {
     if (url && (url.startsWith('https://') || url.startsWith('http://'))) void Linking.openURL(url).catch(() => undefined);
 }
 
-/** The site's mark: two letters of its domain on the surface, never a fetched icon. */
-export function SiteMark({ host, large = false }: { host: string; large?: boolean }) {
+const OWN_FILE = '/api/storage/file/';
+
+/** The stored copy of a site's icon, for this server with the session's headers; null for any other address. */
+function keptIcon(icon: string | undefined): ImageSource | null {
+    return icon?.startsWith(OWN_FILE) ? imageSource({ url: icon, mimeType: 'image/png' }, getServerUrl(), authHeaders()) ?? null : null;
+}
+
+/**
+ * The site's mark: the stored copy of its icon when the search kept one, else two letters of its domain on the
+ * surface; the letters too when the icon does not load. The site's name stands next to it.
+ */
+export function SiteMark({ host, icon, large = false }: { host: string; icon?: string; large?: boolean }) {
     const styles = useThemedStyles(makeStyles);
+    const [failed, setFailed] = useState('');
+    const kept = failed === icon ? null : keptIcon(icon);
+    if (kept) {
+        const box = large ? styles.iconLarge : styles.icon;
+        return <Image source={kept} style={box} contentFit="contain" onError={() => setFailed(icon ?? '')} accessibilityElementsHidden importantForAccessibility="no" testID="web-source-icon" />;
+    }
     return (
         <View style={[styles.mark, large ? styles.markLarge : null]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="web-source-mark">
             <Text variant="caption" tone="secondary" weight="semibold" maxFontSizeMultiplier={1}>{siteMark(host) || '·'}</Text>
@@ -97,7 +116,7 @@ export function SourceRow({ source, cited = false }: { source: MergedSource; cit
         <Pressable accessibilityRole="link" onPress={() => openInBrowser(source.url)} style={styles.row} testID="web-source-row">
             <View style={styles.rowText}>
                 <View style={styles.rowMeta}>
-                    <SiteMark host={source.host} />
+                    <SiteMark host={source.host} icon={source.icon} />
                     <Text variant="caption" tone="tertiary" numberOfLines={1} style={styles.siteText}>{meta}</Text>
                 </View>
                 <Text variant="body" weight="medium" numberOfLines={2}>{source.title}</Text>

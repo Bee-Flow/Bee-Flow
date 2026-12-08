@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSourcesStrip from './WebSourcesStrip';
@@ -48,19 +48,37 @@ describe('the web sources under an answer', () => {
         expect(within(strip()).queryByRole('button', { expanded: true })).not.toBeInTheDocument();
     });
 
-    it('a tile opens the page in a new tab without a referrer; the site has a mark of its own letters, never a fetched icon', () => {
-        render(<WebSourcesStrip msg={answer([search(3, { photos: [{ url: 'https://cdn.example/x.png', title: 'Hot link' }] })])} />);
+    it('a tile opens the page in a new tab without a referrer; the site\'s icon is a stored copy; without one, a mark of its own letters; nothing is loaded from another host', () => {
+        const sources = [source(0, { image: { url: own('a'), width: 640, height: 480 } }), source(1, { icon: own('web-icon-1') }), source(2), source(3, { icon: 'https://site3.nl/favicon.ico' })];
+        render(<WebSourcesStrip msg={answer([search(4, { sources, photos: [{ url: 'https://cdn.example/x.png', title: 'Hot link' }] })])} />);
         const tile = tiles()[1]!;
         expect(tile).toHaveAttribute('target', '_blank');
         expect(tile).toHaveAttribute('rel', 'noopener noreferrer');
         expect(tile).toHaveAccessibleDescription('(opens in a new tab)');
-        expect(tile.querySelector('[data-site-mark]')).toHaveTextContent('Si');
+        const icon = tile.querySelector('img')!;
+        expect(icon).toHaveAttribute('src', `${API_BASE || ''}${own('web-icon-1')}`);
+        expect(icon).toHaveAttribute('alt', '');
+        expect(tile.querySelector('[data-site-mark]')).toBeNull();
+        for (const without of [tiles()[2]!, tiles()[3]!]) {
+            expect(without.querySelector('[data-site-mark]')).toHaveTextContent('Si');
+            expect(without.querySelector('img')).toBeNull();
+        }
         const pictures = [...document.querySelectorAll('img')];
-        expect(pictures).toHaveLength(1);
+        expect(pictures).toHaveLength(2);
         for (const img of pictures) expect(img.getAttribute('src')).toMatch(new RegExp(`^${API_BASE || ''}/api/storage/file/`));
         expect(document.body.innerHTML).not.toContain('cdn.example');
         expect(document.body.innerHTML).not.toContain('favicon');
+        expect(document.querySelector('link[rel~="icon"]')).toBeNull();
         expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('an icon that does not load gives way to the mark of the site\'s letters', () => {
+        render(<WebSourcesStrip msg={answer([search(2, { sources: [source(0, { icon: own('web-icon-0') }), source(1)] })])} />);
+        const tile = tiles()[0]!;
+        expect(tile.querySelector('[data-site-mark]')).toBeNull();
+        fireEvent.error(tile.querySelector('img')!);
+        expect(tile.querySelector('img')).toBeNull();
+        expect(tile.querySelector('[data-site-mark]')).toHaveTextContent('Si');
     });
 
     it('once the finished answer cites sources, the row shows only those, marked cited; "All sources" still counts every one', () => {

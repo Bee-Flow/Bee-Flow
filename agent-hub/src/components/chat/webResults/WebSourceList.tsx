@@ -4,7 +4,8 @@
  * referrer, two lines of the snippet without the date the quiet line already shows, and the picture the search kept
  * of the page, when it kept one.
  *
- * A site's mark is two letters of its own name on the surface: no icon is fetched from the site or from a service,
+ * A site's mark is its icon when the search kept a copy of it (the member's own stored file, fetched by the server),
+ * else two letters of its own name on the surface. The browser fetches no icon from the site or from a service,
  * which would tell them who reads what.
  */
 import { useState } from 'react';
@@ -19,8 +20,18 @@ import { siteMark, siteName, snippetOf } from './webSourceFacts';
 
 const MARK_SIZE = { sm: 'size-5 rounded-[5px] text-[10px]', md: 'size-8 rounded-[var(--ui-radius-sm)] text-[11px]' } as const;
 
-/** The site's mark: two letters of its domain, never a fetched icon. `md`: as large as a tile's picture. */
-export function SiteMark({ host, size = 'sm' }: { host: string; size?: keyof typeof MARK_SIZE }) {
+/**
+ * The site's mark: the stored copy of its icon when the source has one (`icon`, an own storage address; another
+ * address shows nothing), else two letters of its domain; the letters too when the icon does not load. `md`: as
+ * large as a tile's picture. The site's name stands next to it, so the icon says nothing to a screen reader.
+ */
+export function SiteMark({ host, icon, size = 'sm' }: { host: string; icon?: string; size?: keyof typeof MARK_SIZE }) {
+    const src = useOwnPictureSrc();
+    const [broken, setBroken] = useState('');
+    const address = icon && broken !== icon ? src(icon) : '';
+    if (address) {
+        return <img src={address} alt="" loading="lazy" data-site-icon="" onError={() => setBroken(icon ?? '')} className={cx('shrink-0 object-contain', MARK_SIZE[size])} />;
+    }
     return (
         <span aria-hidden="true" data-site-mark=""
             className={cx('inline-flex shrink-0 select-none items-center justify-center border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] font-semibold leading-none tracking-tight text-[var(--ui-text-muted)]', MARK_SIZE[size])}>
@@ -41,7 +52,7 @@ function MetaLine({ source, cited }: { source: MergedSource; cited: boolean }) {
     const parts = [siteName(source), when, source.kind === 'pdf' ? t('chat_web_results.pdf', 'PDF') : ''].filter(Boolean);
     return (
         <p className={cx('m-0 flex min-w-0 items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
-            <SiteMark host={source.host} />
+            <SiteMark host={source.host} icon={source.icon} />
             <span className="min-w-0 truncate">{parts.join(' · ')}</span>
             {cited && <Tag label={t('chat_web_results.cited', 'Cited')} className="shrink-0" />}
         </p>

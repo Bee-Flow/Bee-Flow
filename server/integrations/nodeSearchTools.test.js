@@ -36,6 +36,7 @@ stub('../core/providers', {
 
 const log = require('../telemetry/log');
 const { executeNodeSearchTool, _internals } = require('./nodeSearchTools');
+const { createIconMemo } = require('../core/webSearch/siteIcons.mts');
 
 beforeEach(() => {
     config = {};
@@ -680,4 +681,35 @@ test('the timing line of a search with late pictures comes once they are in, wit
     assert.strictEqual(timing.length, 1, lines.join('\n'));
     assert.match(timing[0], /pictures=\d+ms \(kept 0\) total=\d+ms late pictures=\d+ms \(heads read 3, found 1, kept 1\)$/);
     assert.ok(!/geheime|site\d/.test(timing[0]));
+});
+
+// ─── The icons of the sources' sites (core/webSearch/siteIcons.mts) ───
+
+test('the icons of the sources\' sites reach the card after the text: the icon a read page declared, else the site\'s own; the text is unchanged', async () => {
+    pages(1);
+    const { asked, imageDeps } = pictureDeps(() => PNG);
+    const deps = { search: serp([hit(1), hit(2), hit(3)]), fetchPage: page('Tekst over tulpen.', { icon: 'https://static.test/icon-64.png' }), now, imageDeps: { ...imageDeps, memo: createIconMemo() } };
+    const iconsAsked = () => asked.filter((u) => u.includes('favicon') || u.includes('icon-64')).sort();
+    const args = { query: 'tulpen iconen' };
+    const plain = await executeNodeSearchTool('agent_search', args, { ...deps, imageOwner: { userId: 'u9' } });
+    assert.deepStrictEqual(iconsAsked(), [], 'no icon is looked for where no chat takes the card');
+    _internals.cache.clear();
+    const sent = [];
+    const updates = [];
+    const onResults = (card, later) => { sent.push(card); updates.push(later); };
+    const out = await executeNodeSearchTool('agent_search', args, { ...deps, imageOwner: { userId: 'u9' }, onResults });
+    assert.strictEqual(out, plain, 'the model reads byte for byte the same text');
+    assert.ok(sent[0].sources.every((x) => !x.icon), 'the first card does not wait for icons');
+    const updated = await updates[0];
+    for (const x of updated.sources) assert.match(x.icon, /^\/api\/storage\/file\/users\/u9\/images\/web-icon-[0-9a-f]{40}\.png$/);
+    assert.deepStrictEqual(iconsAsked(), ['https://site2.nl/favicon.ico', 'https://site3.nl/favicon.ico', 'https://static.test/icon-64.png'],
+        'the read page\'s declared icon for its site, the default icon for the others');
+    assert.ok(!/favicon|static\.test/.test(JSON.stringify(updated)), 'never a third-party address on the card');
+    await executeNodeSearchTool('agent_search', args, { ...deps, imageOwner: { userId: 'u9' }, onResults });
+    assert.ok(sent[1].sources.every((x) => x.icon), 'the cached card has the icons');
+    // An incognito turn keeps nothing: no icons, and no update to wait for.
+    await executeNodeSearchTool('agent_search', args, { ...deps, imageOwner: { userId: 'u9', incognito: true }, onResults });
+    assert.strictEqual(updates[2], undefined);
+    assert.ok(sent[2].sources.every((x) => !x.icon));
+    assert.strictEqual(iconsAsked().length, 3);
 });

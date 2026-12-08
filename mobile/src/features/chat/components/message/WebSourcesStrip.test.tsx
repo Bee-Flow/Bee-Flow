@@ -55,6 +55,20 @@ it('a site has a mark of its own letters; the one kept picture loads from this s
     expect(image?.props.source).toEqual([expect.objectContaining({ uri: `https://bee.example${own('a')}`, headers: expect.objectContaining({ 'X-Beeflow-Client': 'android' }) })]);
 });
 
+it('a site whose icon the search kept shows that stored copy, from this server with the session headers; its letters when the icon does not load', async () => {
+    const icon = own('web-icon-1');
+    const sources = card(3).sources.map((s, i) => (i === 1 ? { ...s, icon } : i === 2 ? { ...s, icon: 'https://site0.nl/favicon.ico' } : s));
+    await renderWithProviders(<WebSourcesStrip message={message(3, { sources })} />);
+    const icons = screen.getAllByTestId('web-source-icon', { includeHiddenElements: true });
+    expect(icons).toHaveLength(1);
+    expect(icons[0]!.props.source).toEqual([expect.objectContaining({ uri: `https://bee.example${icon}`, headers: expect.objectContaining({ 'X-Beeflow-Client': 'android' }) })]);
+    // An address that is not this server's stored copy is never loaded: that site keeps its letters.
+    expect(screen.getAllByTestId('web-source-mark', { includeHiddenElements: true })).toHaveLength(1);
+    await fireEvent(icons[0]!, 'error', { nativeEvent: { error: 'not found' } });
+    expect(screen.queryByTestId('web-source-icon', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getAllByTestId('web-source-mark', { includeHiddenElements: true })).toHaveLength(2);
+});
+
 it('a tile opens the source in the browser', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     await renderWithProviders(<WebSourcesStrip message={message(2)} />);

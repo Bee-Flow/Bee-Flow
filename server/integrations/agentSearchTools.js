@@ -15,7 +15,8 @@ const { RECENCY_VALUES } = require('./serperSearch');
 const { webSearchProviderStatus } = require('./webSearchAvailability');
 const { keepServiceImages, serviceMarkdownOf, servicePicturesLater } = require('./searchServiceAnswer.mts');
 const { searchQueries, queryRule, defaultResults, defaultPages, defaultPageChars } = require('../core/webSearch/searchCall.mts');
-const { cardFromService, handCard, withPictures } = require('../core/webSearch/searchCard.mts');
+const { cardFromService, handCard } = require('../core/webSearch/searchCard.mts');
+const { cardIconsLater, cardLater } = require('../core/webSearch/cardLater.mts');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
@@ -269,12 +270,9 @@ function handServiceCard(search, ctx) {
     const { query, modeUsed, results, data } = search;
     const images = search.images || new Map();
     const card = cardFromService({ query, modeUsed, results, data, images });
-    // The hits still without a picture: their page's own, after the text and for the card only.
+    // The hits still without a picture: their page's own, after the text and for the card only; with it, the icons of the sites.
     const later = modeUsed === 'web' ? servicePicturesLater(results, images, ctx) : null;
-    handCard(ctx.onResults, card, later ? later.then((kept) => {
-        const updated = withPictures(card, kept);
-        return updated === card ? null : updated;
-    }) : null);
+    handCard(ctx.onResults, card, cardLater(card, later, cardIconsLater(card, { owner: ctx.imageOwner, deps: ctx.imageDeps })));
 }
 
 /**
