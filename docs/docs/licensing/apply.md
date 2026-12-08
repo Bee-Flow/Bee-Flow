@@ -21,8 +21,9 @@ One setting is optional:
 | `LICENSE_JWKS_URL` | Bee Flow's key set (`https://license.beeflow.nl/v1/jwks.json`). It must be an `https://` URL. With it the server follows a key rotation without a new image: it takes a key from the set only when the keys built into the image signed that set. The self-host Compose file (`docker-compose.from-registry.yml`, what `./selfhost.sh` runs) passes it through to the server; with another Compose file, add it to the server's `environment:` list yourself. |
 
 `LICENSE_PUBLIC_KEY` and `LICENSE_PUBLIC_KEY_FILE` name a public key for
-development (a server that does not run with `NODE_ENV=production`). The
-released image ignores them and says so once in its log; see
+development (a server run from a checkout, not with `NODE_ENV=production`). A
+release image ignores them whatever `NODE_ENV` says, and says so once in its
+log; see
 [Licence trust keys](../self-hosting/env.md#licence-trust-keys).
 
 An admin blob (`beeflow-admin-v1.…`, see below) is not signed and needs no

@@ -7,9 +7,10 @@
  * don't add a dependency for one signature scheme.
  *
  * Trust model (trustKeys.mts):
- *   - In production the trust keys are the files in `license/trust/`, built
- *     into the image. `LICENSE_PUBLIC_KEY` / `LICENSE_PUBLIC_KEY_FILE` name a
- *     key for development only and are ignored when NODE_ENV=production.
+ *   - On a release image the trust keys are the files in `license/trust/`,
+ *     built into the image. `LICENSE_PUBLIC_KEY` / `LICENSE_PUBLIC_KEY_FILE`
+ *     name a key for development only and are ignored on a release image (the
+ *     image's marker, or NODE_ENV=production: pinnedKeys.mts `pinnedOnly`).
  *   - A token also carries a second, post-quantum signature (pqs.mts): one
  *     that is there and wrong is refused, one that is missing is accepted
  *     only while the crypto transition window is open (pqsPolicy.mts).
@@ -33,15 +34,15 @@ const ALG = 'RS256';
 
 const JWKS_URL = process.env.LICENSE_JWKS_URL || '';
 // The JWKS is how the trust root rotates, so it travels over TLS only: a key set read over plain
-// http is whatever the network put there. Production refuses such a URL; elsewhere it is a warning.
+// http is whatever the network put there. A release image refuses such a URL; elsewhere it is a warning.
 if (JWKS_URL && !/^https:\/\//i.test(JWKS_URL)) {
-    if (process.env.NODE_ENV === 'production') throw new Error('LICENSE_JWKS_URL must be an https:// URL (the key set is the licence trust root)');
-    log.warn(`[License Verify] LICENSE_JWKS_URL is not https (${JWKS_URL.split('/')[0]}//…): accepted outside production only`);
+    if (trustKeys.pinnedOnly()) throw new Error('LICENSE_JWKS_URL must be an https:// URL (the key set is the licence trust root)');
+    log.warn(`[License Verify] LICENSE_JWKS_URL is not https (${JWKS_URL.split('/')[0]}//…): accepted outside a release image only`);
 }
 
 /**
  * The key a token without a kid is verified against, as `{ key: <PEM>, source }`. Which keys a
- * server trusts is trustKeys.mts: in production the keys built into the image, elsewhere a key
+ * server trusts is trustKeys.mts: on a release image the keys built into it, elsewhere a key
  * given by setting first.
  */
 const loadPublicKey = trustKeys.loadPublicKey;
@@ -252,6 +253,8 @@ module.exports = {
     verifyPqs,
     kidForPem,
     verifyCompactRs256,
+    // The RS256 key a development server is given for module packages (null on a release image).
+    modulePublicKeyOverride: trustKeys.modulePublicKeyOverride,
 };
 
 /**

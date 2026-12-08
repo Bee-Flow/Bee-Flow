@@ -192,12 +192,17 @@ COPY --from=geo --chmod=a+rX,go-w /geo /app/geo
 # names an absent folder fails — so they only ever arrive through this COPY.
 COPY --chmod=a+rX,go-w . .
 
-# The licence trust keys are part of the image: a production server verifies
+# The licence trust keys are part of the image: a release image verifies
 # licences, module grants and module packages against /app/license/trust/*.pub
 # and against no key given at run time (license/trustKeys.mts). A white-label
 # build that runs its own licence server names another directory of the build
 # context here (its RS256 and ML-DSA-87 public keys as SPKI PEM, `*.pub`); the
 # keys land in the same fixed place, so nothing at run time can point elsewhere.
+# The marker /app/license/trust/.release-image is what makes this a release
+# image (license/pinnedKeys.mts `isReleaseImage`): with it, the settings that
+# name a key at run time (LICENSE_PUBLIC_KEY*, LICENSE_PQ_PUBLIC_KEY*,
+# MODULES_PUBLIC_KEY*) are ignored whatever NODE_ENV says. It belongs to root,
+# so the server cannot remove it; a checkout and the dev stage have none.
 ARG LICENSE_TRUST_DIR=license/trust
 RUN if [ "$LICENSE_TRUST_DIR" != "license/trust" ]; then \
         test -d "/app/$LICENSE_TRUST_DIR" || { echo "LICENSE_TRUST_DIR=$LICENSE_TRUST_DIR is not a directory in the build context" >&2; exit 1; }; \
@@ -206,7 +211,10 @@ RUN if [ "$LICENSE_TRUST_DIR" != "license/trust" ]; then \
         && rm -rf /app/license/trust \
         && mv /app/license/trust.build /app/license/trust \
         && chmod -R a+rX,go-w /app/license/trust; \
-    fi
+    fi \
+    && mkdir -p /app/license/trust \
+    && echo 'release image: only the keys in this directory are trusted' > /app/license/trust/.release-image \
+    && chmod 0444 /app/license/trust/.release-image
 
 # What `node` may write, and nothing else. Every write the server does at run
 # time lands in one of these (checked 2026-09-23 against every mkdir, write,

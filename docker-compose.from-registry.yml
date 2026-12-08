@@ -165,8 +165,8 @@ services:
       # ── Licence validation ──
       # The server verifies licence keys, module grants and module packages
       # against the licence public keys built into this image
-      # (server/license/trustKeys.mts). In this image, which runs with
-      # NODE_ENV=production, that is the only source:
+      # (server/license/trustKeys.mts). This is a release image, so that is
+      # the only source, whatever NODE_ENV says:
       #   - LICENSE_PUBLIC_KEY and LICENSE_PUBLIC_KEY_FILE name a key for
       #     development. They are passed through so that a value set in .env
       #     shows up as one warning in the server log ("ignored") instead of

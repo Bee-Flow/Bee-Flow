@@ -66,6 +66,8 @@ scripts/pubkey_fedora
 # The licence trust keys (PUBLIC keys, SPKI PEM) a production image verifies
 # licences, grants and module packages against: server/license/trustKeys.mts.
 !server/license/trust/*.pub
+# The release-image marker: written by server/Dockerfile, never part of a checkout.
+server/license/trust/.release-image
 
 # ── Databases ───────────────────────────────────────────────────
 *.db

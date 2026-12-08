@@ -54,3 +54,7 @@ appStudio/compat
 
 # Python wheels (a local pip download) never belong in the image
 *.whl
+
+# The release-image marker is written by the runtime stage of the Dockerfile
+# itself (license/pinnedKeys.mts); one left in a checkout never travels along.
+license/trust/.release-image

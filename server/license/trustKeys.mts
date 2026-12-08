@@ -1,18 +1,18 @@
 /**
  * The keys a licence, a module grant and a module package are verified against.
  *
- * PINNED KEYS (pinnedKeys.mts). In production the trust keys are the files in `license/trust/`
- * and nothing else: they are built into the image. A key given by a setting counts outside
- * production only.
+ * PINNED KEYS (pinnedKeys.mts). On a release image (pinnedOnly(): the image's marker, or
+ * NODE_ENV=production) the trust keys are the files in `license/trust/` and nothing else: they
+ * are built into the image. A key given by a setting counts outside a release image only.
  *
  * THE KEY SET. With LICENSE_JWKS_URL set, the licence server's signed key set is read from
  * `jwks.sig` next to it: a bf-pqs-v1 token (RS256 outside, ML-DSA-87 inside) whose payload holds
  * both published key sets. It counts only when BOTH signatures verify against pinned keys, so a
  * key reaches this server through the licence server or not at all. The last accepted token is
  * kept in the config store and verified again before it is used; keys remembered from a key set
- * without a signature are dropped in production.
+ * without a signature are dropped on a release image.
  *
- * Outside production an unsigned key set (`jwks.json`, `jwks-pq.json`) is still read when no
+ * Outside a release image an unsigned key set (`jwks.json`, `jwks-pq.json`) is still read when no
  * signed one verifies, so a development stack works against a local licence server.
  */
 
@@ -21,10 +21,10 @@ import type { KeyObject } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { envInt } from '../utils/envNumber.mts';
 import { checkPqs, pqKid, PQ_ALG, PQ_KEY_TYPE } from './pqs.mts';
-import { isProduction, isRsa, pinnedKeys, __resetPinnedForTests } from './pinnedKeys.mts';
+import { isReleaseImage, isRsa, pinnedKeys, pinnedOnly, __resetPinnedForTests } from './pinnedKeys.mts';
 import type { TrustKey } from './pinnedKeys.mts';
 
-export { rsaKid, kidForPem, trustFileName, pinnedKeys, loadPublicKey, __setRsaKeyForTests, __setPqKeysForTests } from './pinnedKeys.mts';
+export { rsaKid, kidForPem, trustFileName, pinnedKeys, pinnedOnly, isReleaseImage, modulePublicKeyOverride, loadPublicKey, __setRsaKeyForTests, __setPqKeysForTests } from './pinnedKeys.mts';
 export type { KeySource, TrustKey } from './pinnedKeys.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -66,8 +66,8 @@ let refreshing: Promise<void> | null = null;
 function jwksUrl(): string | null {
     const url = (process.env.LICENSE_JWKS_URL ?? '').trim();
     if (!url) return null;
-    // The key set travels over TLS only in production (verify.js refuses to load otherwise).
-    if (isProduction() && !url.toLowerCase().startsWith('https://')) return null;
+    // The key set travels over TLS only on a release image (verify.js refuses to load otherwise).
+    if (pinnedOnly() && !url.toLowerCase().startsWith('https://')) return null;
     return url;
 }
 
@@ -205,7 +205,7 @@ async function fetchUnsigned(url: string): Promise<KeySet | null> {
     pqKeysOf(await getJson(pqUrl, 'jwks_pq'), set);
     if (!warnedUnsigned && (set.rsa.size > 0 || set.pq.size > 0)) {
         warnedUnsigned = true;
-        log().warn('[License Verify] an unsigned key set is accepted outside production only');
+        log().warn('[License Verify] an unsigned key set is accepted outside a release image only');
     }
     rememberKnownKeys(set).catch((err: unknown) => bestEffort('license/trustKeys:rememberKnownKeys', err));
     return set;
@@ -214,7 +214,7 @@ async function fetchUnsigned(url: string): Promise<KeySet | null> {
 async function refreshOnce(url: string): Promise<void> {
     const now = Date.now();
     const signed = await fetchSigned(url);
-    const set = signed ?? (isProduction() ? null : await fetchUnsigned(url));
+    const set = signed ?? (pinnedOnly() ? null : await fetchUnsigned(url));
     if (set) live = { fetchedAt: now, set, signed: signed !== null };
 }
 
@@ -323,7 +323,7 @@ export async function resolveRsaKey(kid: string | number | null | undefined): Pr
         const key = set.rsa.get(name);
         if (key) return key;
     }
-    if (!isProduction()) {
+    if (!pinnedOnly()) {
         try {
             const remembered = await knownKey(name);
             if (remembered) return remembered;
@@ -351,16 +351,17 @@ export async function resolvePqKey(kid: string | null | undefined): Promise<KeyO
 // ── Boot ────────────────────────────────────────────────────────────────────
 
 /**
- * Boot: say which keys this server trusts, and check again what earlier runs stored. In
- * production the keys remembered without a signature are dropped, and a stored key set that no
+ * Boot: say which keys this server trusts, and check again what earlier runs stored. On a
+ * release image the keys remembered without a signature are dropped, and a stored key set that no
  * longer verifies against the pinned keys is removed. Never throws.
  */
 export async function start(): Promise<void> {
     try {
         const pinned = pinnedKeys();
         const kids = (keys: TrustKey[]): string => keys.map((k) => `${k.kid} (${k.source})`).join(', ') || 'none';
-        log().info(`[License Verify] trust keys: RS256 ${kids(pinned.rsa)}; ${PQ_ALG} ${kids(pinned.pq)}`);
-        if (!isProduction()) return;
+        const mode = isReleaseImage() ? 'release image' : pinnedOnly() ? 'NODE_ENV=production' : 'development';
+        log().info(`[License Verify] trust keys (${mode}): RS256 ${kids(pinned.rsa)}; ${PQ_ALG} ${kids(pinned.pq)}`);
+        if (!pinnedOnly()) return;
         if (pinned.rsa.length === 0) log().warn('[License Verify] no RS256 licence key is built into this image: licences, grants and module packages cannot be verified');
         const config = configStore();
         const known = await config.getConfig(KNOWN_KEYS_CONFIG_KEY);
@@ -381,8 +382,8 @@ export async function start(): Promise<void> {
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
-/** Tests: another trust directory (null: the real one), and nothing remembered from before. */
-export function __resetForTests(options: { trustDir?: string | null } = {}): void {
+/** Tests: another trust directory and release marker (null: the real ones), and nothing remembered from before. */
+export function __resetForTests(options: { trustDir?: string | null; releaseMarker?: string | null } = {}): void {
     __resetPinnedForTests(options);
     warnedUnsigned = false;
     live = { fetchedAt: 0, set: emptySet(), signed: false };

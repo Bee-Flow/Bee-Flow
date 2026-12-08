@@ -102,10 +102,19 @@ node scripts/sign.mjs ../path/to/my-module/example_module-1.0.0.bfmod ./keys/pri
 `sign.mjs` prints the `kid` (`sha256(SPKI public PEM).slice(0,16)`), the
 `pq kid` (`sha256(SPKI DER of the ML-DSA-87 public key).slice(0,16)`) and the
 package sha256. The install verifies the RS256 signature against the package
-trust root resolved by that `kid` (in production the keys built into the
-server image and the licence server's signed key set; `MODULES_PUBLIC_KEY`
-names another RS256 key), and the second signature against the ML-DSA-87 key
-resolved by the `pq kid`.
+trust root resolved by that `kid` (on a release image the keys built into the
+server image and the licence server's signed key set, and nothing else), and
+the second signature against the ML-DSA-87 key resolved by the `pq kid`.
+
+To test a package you sign with your own key, run the server from a checkout
+(`npm run dev:server`) with `MODULES_PUBLIC_KEY` (an inline PEM) or
+`MODULES_PUBLIC_KEY_FILE` (a path) set to your RS256 public key: it is then the
+only RS256 key a package is verified against. These settings are for
+development only. A release image ignores them, whatever `NODE_ENV` says, with
+one warning in its log; a package installed there must be signed by a key
+built into the image (`server/license/trust/`) or one the licence server's
+signed key set holds. A build of your own can put your public keys in that
+directory with `--build-arg LICENSE_TRUST_DIR=<directory under server/>`.
 
 `--pq-key` is what makes the signature hybrid (needs Node 24 or newer). A
 package signed without it carries the RS256 signature only: a server accepts

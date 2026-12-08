@@ -44,7 +44,7 @@ The authoritative table is [`LICENSE.md`](https://github.com/Bee-Flow/Bee-Flow/b
 The verification code is part of the source-available server — read it in [`server/license/`](https://github.com/Bee-Flow/Bee-Flow/tree/main/server/license). Three files:
 
 - `verify.js` — JWT signature verification: `RS256`, plus a second, post-quantum signature (`ML-DSA-87`) carried in the `pqs` claim (`pqs.mts`). A key whose second signature is present but wrong is refused.
-- `trustKeys.mts` and `pinnedKeys.mts` — which public keys count. A production server trusts only the keys built into its image (`server/license/trust/*.pub`) and keys from the licence server's key set that those built-in keys signed. `LICENSE_PUBLIC_KEY` and `LICENSE_PUBLIC_KEY_FILE` name a key for development only; a production server ignores them. See [Applying a licence key](apply.md#public-key).
+- `trustKeys.mts` and `pinnedKeys.mts` — which public keys count. A release image (marked by its build, whatever `NODE_ENV` says) trusts only the keys built into it (`server/license/trust/*.pub`) and keys from the licence server's key set that those built-in keys signed. `LICENSE_PUBLIC_KEY`, `LICENSE_PUBLIC_KEY_FILE` and, for module packages, `MODULES_PUBLIC_KEY` name a key for development only; a release image ignores them. See [Applying a licence key](apply.md#public-key).
 - `tiers.js` — feature-flag mapping per tier (source of truth).
 - `middleware.js` — `requireLicenseFeature(name)` Express middleware.
 

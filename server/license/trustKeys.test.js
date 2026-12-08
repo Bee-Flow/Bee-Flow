@@ -6,6 +6,7 @@
  *
  *   - production: the files in the trust directory and nothing else; a key given by setting is
  *     ignored, with one warning;
+ *   - a release image (the marker its build writes) is production whatever NODE_ENV says;
  *   - outside production a key given by setting counts, before the trust directory;
  *   - the licence server's key set counts only as a token that BOTH a pinned RS256 key and a
  *     pinned ML-DSA-87 key signed; the last accepted one is kept and verified again before use;
@@ -37,7 +38,7 @@ const { startWindow } = require('./pqsWindow.testkit');
 
 const JWKS_URL = 'https://license.example.test/v1/jwks.json';
 const SIG_URL = 'https://license.example.test/v1/jwks.sig';
-const ENV = ['NODE_ENV', 'LICENSE_JWKS_URL', 'LICENSE_PUBLIC_KEY', 'LICENSE_PUBLIC_KEY_FILE', 'LICENSE_ALLOW_BUNDLED_KEY', 'LICENSE_PQ_PUBLIC_KEY', 'LICENSE_PQ_PUBLIC_KEY_FILE'];
+const ENV = ['NODE_ENV', 'LICENSE_JWKS_URL', 'LICENSE_PUBLIC_KEY', 'LICENSE_PUBLIC_KEY_FILE', 'LICENSE_ALLOW_BUNDLED_KEY', 'LICENSE_PQ_PUBLIC_KEY', 'LICENSE_PQ_PUBLIC_KEY_FILE', 'MODULES_PUBLIC_KEY', 'MODULES_PUBLIC_KEY_FILE'];
 const savedEnv = Object.fromEntries(ENV.map((name) => [name, process.env[name]]));
 
 function rsaPair(bits = 2048) {
@@ -65,6 +66,11 @@ const trustDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-trust-'));
 const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-trust-empty-'));
 fs.writeFileSync(path.join(trustDir, `rs256-${pinnedRsa.kid}.pub`), pinnedRsa.publicKey);
 fs.writeFileSync(path.join(trustDir, `ml-dsa-87-${pinnedPq.kid}.pub`), pinnedPq.publicKey);
+// The marker a release image's build writes, and a path where there is none (a checkout).
+const markerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-release-'));
+const releaseMarker = path.join(markerDir, '.release-image');
+const noMarker = path.join(markerDir, 'absent');
+fs.writeFileSync(releaseMarker, 'release image\n');
 
 /** The key set the licence server publishes, as the token it signs. */
 function keySetToken({ rsa = pinnedRsa, pqPair = pinnedPq, revokedRsa = [], revokedPq = [], over = {}, second = true } = {}) {
@@ -114,17 +120,21 @@ after(async () => {
         if (savedEnv[name] === undefined) delete process.env[name];
         else process.env[name] = savedEnv[name];
     }
-    trustKeys.__resetForTests({ trustDir: null });
+    trustKeys.__resetForTests({ trustDir: null, releaseMarker: null });
     fs.rmSync(trustDir, { recursive: true, force: true });
+    fs.rmSync(markerDir, { recursive: true, force: true });
     fs.rmSync(emptyDir, { recursive: true, force: true });
     await w.stop();
 });
 
-/** A server in `env` (NODE_ENV and the settings under test) with the given trust directory. */
-function server(env, dir = trustDir) {
+/**
+ * A server in `env` (NODE_ENV and the settings under test) with the given trust directory, run
+ * from a checkout (no release marker) unless `marker` names one.
+ */
+function server(env, dir = trustDir, marker = noMarker) {
     for (const name of ENV) delete process.env[name];
     Object.assign(process.env, { NODE_ENV: 'production', ...env });
-    trustKeys.__resetForTests({ trustDir: dir });
+    trustKeys.__resetForTests({ trustDir: dir, releaseMarker: marker });
 }
 beforeEach(() => {
     served = {};
@@ -184,6 +194,55 @@ test('production: a key given by setting is ignored, with one warning that names
     } finally {
         fs.rmSync(keyFile, { force: true });
     }
+});
+
+test('a release image with NODE_ENV=development still trusts only the keys built into it, with one warning', async () => {
+    const keyFile = path.join(emptyDir, 'given-release.txt');
+    fs.writeFileSync(keyFile, foreignRsa.publicKey);
+    try {
+        server({
+            NODE_ENV: 'development',
+            LICENSE_PUBLIC_KEY: foreignRsa.publicKey.replaceAll('\n', '\\n'),
+            LICENSE_PQ_PUBLIC_KEY: foreignPq.publicKey,
+            MODULES_PUBLIC_KEY: foreignRsa.publicKey,
+            MODULES_PUBLIC_KEY_FILE: keyFile,
+        }, trustDir, releaseMarker);
+        assert.equal(trustKeys.isReleaseImage(), true);
+        assert.equal(trustKeys.pinnedOnly(), true);
+        assert.deepEqual(trustKeys.loadPublicKey(), { key: pinnedRsa.publicKey, source: 'pinned' });
+        assert.deepEqual(trustKeys.pinnedKeys().rsa.map((k) => k.source), ['pinned']);
+        assert.deepEqual(trustKeys.pinnedKeys().pq.map((k) => k.source), ['pinned']);
+        assert.equal(trustKeys.modulePublicKeyOverride(), null, 'a module package key by setting is ignored too');
+        assert.equal(await trustKeys.resolvePqKey(foreignPq.kid), null);
+
+        w.afterTheWindow();
+        const selfMade = signHybrid(claims({ tier: 'enterprise' }), { privateKey: foreignRsa.privateKey, pqPair: foreignPq });
+        assert.deepEqual(await verify.verifyToken(selfMade), { valid: false, error: 'invalid_signature' });
+
+        trustKeys.modulePublicKeyOverride();
+        const ignored = warnings.filter((line) => line.includes('ignored'));
+        assert.equal(ignored.length, 1, warnings.join('\n'));
+        for (const name of ['LICENSE_PUBLIC_KEY', 'LICENSE_PQ_PUBLIC_KEY', 'MODULES_PUBLIC_KEY', 'MODULES_PUBLIC_KEY_FILE']) {
+            assert.ok(ignored[0].includes(name), name);
+        }
+    } finally {
+        fs.rmSync(keyFile, { force: true });
+    }
+});
+
+test('without the marker NODE_ENV=development counts the settings, the module package key included', () => {
+    server({ NODE_ENV: 'development', MODULES_PUBLIC_KEY: foreignRsa.publicKey.replaceAll('\n', '\\n') });
+    assert.equal(trustKeys.isReleaseImage(), false);
+    assert.equal(trustKeys.pinnedOnly(), false);
+    assert.equal(trustKeys.modulePublicKeyOverride(), foreignRsa.publicKey);
+    assert.deepEqual(warnings, []);
+});
+
+test('a release image refuses a plain-http key set address whatever NODE_ENV says', async () => {
+    server({ NODE_ENV: 'development', LICENSE_JWKS_URL: 'http://license.example.test/v1/jwks.json' }, trustDir, releaseMarker);
+    served = { 'http://license.example.test/v1/jwks.sig': { token: keySetToken() } };
+    assert.equal(pemOf(await trustKeys.resolveRsaKey(servedRsa.kid)), pinnedRsa.publicKey);
+    assert.deepEqual(asked, []);
 });
 
 test('production: an empty setting is no setting, and warns about nothing', () => {
