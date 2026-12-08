@@ -54,55 +54,8 @@ const { bumpVersion, bumpCount, bumpDatatable } = require('./bookkeeping.mts');
 const { applyFieldRules, applyFieldRulesToRows } = require('../../core/dataEngine/fieldRules.mts');
 const { writeRow, insertsWithLinks, hasDeleteRules, eraseWithRules, refusingLinks } = require('./linkWrites.mts'); // many relations, onDelete rules
 const { execWrite, execCreates } = require('./recordWriteExec.mts');
-const { featureModule } = require('../../core/featureModules');
-
-// ── Derived values (the table's derive rules) ───────────────────────
-
-/**
- * True when the table has derive rules (`derive`, or rule sets for a details table): only then is
- * the rules' module asked for. It is looked up by its feature name (boot/featureModules.js): the
- * rules write rows through this module (a link rule, a details table), so it never requires them.
- * @param {unknown} table
- */
-function hasDeriveRules(table) {
-    const t = /** @type {{ derive?: unknown, deriveDetails?: unknown }} */ (table && typeof table === 'object' ? table : {});
-    return (Array.isArray(t.derive) && t.derive.length > 0) || (Array.isArray(t.deriveDetails) && t.deriveDetails.length > 0);
-}
-
-/** appStudio/derive/deriveSync.mts. */
-function writeDerive() {
-    return featureModule('appStudio/derive/deriveSync');
-}
-
-const NOTHING_AFTER = async () => {};
-
-/**
- * The rows of a create with their derived fields, and what follows the insert (the details rows).
- * `derive: false` (or a table without rules) gives the rows as they are; `'details'` runs only the
- * rule sets of details tables (the rows already hold what the table's own rules make of them).
- * @param {{ app: AppRef, model: import('./shared').DataModel, table: import('./shared').DataTable }} ctx
- * @param {Record<string, any>[]} rows
- * @param {boolean | 'details' | undefined} derive
- * @returns {Promise<{ rows: Record<string, any>[], after: (ids: Array<string | null | undefined>) => Promise<void> }>}
- */
-async function deriveCreates(ctx, rows, derive) {
-    if (derive === false || !hasDeriveRules(ctx.table)) return { rows, after: NOTHING_AFTER };
-    const out = await writeDerive().deriveForCreate(/** @type {any} */ (ctx), rows, { detailsOnly: derive === 'details' });
-    return { rows: out.values, after: out.after };
-}
-
-/**
- * The values of an update with the derived fields they change, and what follows it (the details row).
- * @param {{ app: AppRef, model: import('./shared').DataModel, table: import('./shared').DataTable }} ctx
- * @param {string} recordId
- * @param {Record<string, any>} values
- * @param {boolean | 'details' | undefined} derive
- * @returns {Promise<{ values: Record<string, any>, after: () => Promise<void> }>}
- */
-async function deriveUpdate(ctx, recordId, values, derive) {
-    if (derive === false || !hasDeriveRules(ctx.table)) return { values, after: NOTHING_AFTER };
-    return writeDerive().deriveForUpdate(/** @type {any} */ (ctx), recordId, values, { detailsOnly: derive === 'details' });
-}
+const { deriveCreates, deriveUpdate } = require('./recordDerive.mts'); // the table's derive rules
+const { sourceRefusal, managedRefusal } = require('./stepRefusals.mts'); // refusals a step answers with its message
 
 // ── Record writes ───────────────────────────────────────────────────
 
@@ -363,33 +316,6 @@ async function deleteRecord(app, model, step, ctx) {
 //   not a crash but silently different SQL.
 
 /**
- * Every refusal of the rights layer carries `safe:true`, the same flag the read path
- * uses (`appStudio/readError.js`), and comes back as a step error WITH the message in it.
- * Without that translation the dispatcher would collapse a 422 or a 503 into "Step failed",
- * and then it would say "something went wrong" where "this table is linked read-only" belongs.
- *
- * Everything without the flag passes UNTOUCHED to the dispatcher, which already knows
- * AccessError (403), CompileError (422) and the quota form (409).
- */
-function sourceRefusal(e) {
-    if (!e || e.safe !== true) return null;
-    return { ok: false, error: e.message, code: 'datatable_source' };
-}
-
-/**
- * A row write to a Solution stage's reference table (queryCompiler
- * RowsLockedError): the rows are the release's. Answered as a step failure
- * that keeps its code, so the app can say "change it in Dev and deploy"
- * instead of the dispatcher's generic "Step failed". The record API and the
- * other choke-point callers get the error itself (status 409, code
- * `managed_part`) and answer it as their own 409.
- */
-function managedRefusal(e) {
-    if (!(e instanceof queryCompiler.RowsLockedError)) return null;
-    return { ok: false, error: e.message, code: 'managed_part' };
-}
-
-/**
  * The context in which `datatableSource` expects a viewer: the same shape that
  * dataReadRunner passes along, so that reading and writing share one decision.
  * `writeViewer` fills in the role when the route only sent `{id}`.
@@ -620,7 +546,6 @@ module.exports = {
     // For the filter-scoped writes (bulkRecords.mts, writeTarget.mts, writeToRows.mts,
     // replaceRecords.mts), which require this module and never the other way round.
     compileInserts,
-    deriveCreates,
     resolveWrite,
     dtStore,
     bumpVersion,

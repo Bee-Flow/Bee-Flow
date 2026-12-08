@@ -29,9 +29,7 @@
  * are mapped and before it is compared with what the table holds (mailboxFileImportRows.mts). A rule
  * that fails on a row leaves its target empty and is counted (`deriveErrors`), it never fails the
  * file. Rows a `link` rule adds to another table are tallied apart: a file that fails takes them
- * back after its own rows, and removing rows missing from the file never touches them. The
- * writes pass `derive: 'details'`: the fields of this table are already derived here, so the
- * write only fills the details tables of the table's `deriveDetails` rule sets.
+ * back after its own rows, and removing rows missing from the file never touches them. Writes pass derive 'details' (recordDerive.mts).
  *
  * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
  * read and written, and only rows this connector's import inserted earlier (the row ledger in

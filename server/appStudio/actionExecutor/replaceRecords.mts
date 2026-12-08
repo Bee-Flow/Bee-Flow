@@ -13,7 +13,7 @@
  * (triggers/recordCapture.mts). Every other replace runs the statements it always ran.
  *
  * DERIVE RULES. The new rows get their derived fields before the batch is compiled, and their
- * details rows once it ran (records.js deriveCreates, as every create); `derive: false` skips it.
+ * details rows once it ran (recordDerive.mts, as every create); `derive: false` skips it.
  *
  * Returns `{ ids, deleted }`. A source mirror is refused (`safe`, 422): its rows live in the
  * source and cannot be replaced together with the inserts.
@@ -27,6 +27,7 @@ import { execSegments } from './recordWriteExec.mts';
 import type { Segment } from './recordWriteExec.mts';
 import { matchIds, resolveWriteTarget } from './writeTarget.mts';
 import { armedOn } from '../triggers/recordCapture.mts';
+import { deriveCreates } from './recordDerive.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -44,7 +45,6 @@ export type ReplaceOpts = { viewer?: unknown; filters: Filter[]; limit: number; 
 
 const records = nodeRequire('./records') as {
     compileInserts(t: unknown, rows: Obj[], o: { createdBy: unknown; orgId: unknown; dialect?: string }): { statements: Statement[]; ids: string[] };
-    deriveCreates(ctx: { app: App; model: unknown; table: Table }, rows: Obj[], derive: boolean | 'details' | undefined): Promise<{ rows: Obj[]; after: (ids: string[]) => Promise<void> }>;
     resolveWrite(app: App, table: Table, viewer: unknown, action: 'create' | 'delete'): Promise<Bound>;
     dtStore(): { batch(a: string, b: string, s: Statement[]): Promise<BatchResult> };
     isSourceMirror(bound: Bound): boolean;
@@ -78,7 +78,7 @@ async function deleteSegments(app: App, table: Table, viewer: Viewer, access: un
 export async function replaceRecordBatch(app: App, model: unknown, table: Table, rows: Obj[], opts: ReplaceOpts): Promise<{ ids: string[]; deleted: number }> {
     const writer: Viewer = opts.viewer && typeof opts.viewer === 'object' ? opts.viewer as Viewer : {};
     const ruled = applyFieldRulesToRows(table, Array.isArray(rows) ? rows : [], { op: 'create', viewerId: writer.id, role: writer.role ?? null });
-    const derived = await records.deriveCreates({ app, model, table }, ruled, opts.derive);
+    const derived = await deriveCreates({ app, model, table }, ruled, opts.derive);
     const out = datatableSource.isDatatableBacked(table)
         ? await replaceDatatableBatch(app, table, derived.rows, opts)
         : await replaceOwnBatch(app, model, table, derived.rows, opts);
