@@ -54,6 +54,27 @@ test('an admin may, and the values are stored as before', async () => {
     assert.ok(db.queries.some((q) => /config/i.test(q)));
 });
 
+test('with nothing stored the settings page shows the depth the server searches with', async () => {
+    const names = ['WEB_SEARCH_DEFAULT_RESULTS', 'WEB_SEARCH_DEFAULT_PAGES', 'WEB_SEARCH_DEFAULT_PAGE_CHARS'];
+    const saved = names.map((name) => process.env[name]);
+    names.forEach((name) => { delete process.env[name]; });
+    try {
+        const res = await api.call('GET', '/ai/agent-search/defaults', {});
+        assert.strictEqual(res.status, 200, res.text);
+        assert.deepStrictEqual(res.body.web, { max_results: 8, fetch_top_n: 4, max_tokens_markdown: 3000, detail_level: 'detailed' });
+        assert.deepStrictEqual(res.body.web_fast, { max_results: 10, max_tokens_markdown: 1500, detail_level: 'detailed' });
+
+        process.env.WEB_SEARCH_DEFAULT_RESULTS = '6';
+        process.env.WEB_SEARCH_DEFAULT_PAGES = '0';
+        process.env.WEB_SEARCH_DEFAULT_PAGE_CHARS = '9000';
+        const tuned = await api.call('GET', '/ai/agent-search/defaults', {});
+        // Within what the page can store: at least one page, at most 5000 characters.
+        assert.deepStrictEqual(tuned.body.web, { max_results: 6, fetch_top_n: 1, max_tokens_markdown: 5000, detail_level: 'detailed' });
+    } finally {
+        names.forEach((name, i) => { if (saved[i] === undefined) delete process.env[name]; else process.env[name] = saved[i]; });
+    }
+});
+
 test('MCP bodies and the registry query are closed', async () => {
     const ADMIN = { ...h.USER, role: 'admin' };
     h.assertRefused(assert, await api.call('POST', '/ai/mcp-servers/user-credentials', { body: { serverId: 's', credKey: 'k', val: 'x' } }), 'body', /"val"/);

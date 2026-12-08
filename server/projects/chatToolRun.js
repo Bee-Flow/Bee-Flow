@@ -9,6 +9,7 @@
 'use strict';
 
 const { MAX_ROUNDS, SEARCH_TOOL } = require('./chatTools');
+const { searchQueryText } = require('../core/webSearch/searchCall.mts');
 
 /** Room for one answer with a whole document (markup and stylesheet) in its tool call. */
 const TOOL_MAX_TOKENS = 12_000;
@@ -73,7 +74,7 @@ async function answerWithTools({ tools, definitions, runToolLoop, shield, shield
         const refusal = await gate.refuse(name, real);
         if (refusal) return JSON.stringify({ ok: false, error: refusal.modelError });
         if (isSearch) {
-            const blocked = await guardSearch(String(real?.query ?? ''));
+            const blocked = await guardSearch(searchQueryText(real));
             if (blocked) return JSON.stringify({ ok: false, error: blocked.modelError });
         }
         const out = await run.execute(name, real);

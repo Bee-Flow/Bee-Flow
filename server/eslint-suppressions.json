@@ -5609,14 +5609,6 @@
       "count": 1
     }
   },
-  "integrations/agentSearchTools.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "integrations/automationEvolutionTools.js": {
     "complexity": {
       "count": 1
@@ -5958,11 +5950,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "integrations/nodeSearchTools.js": {
-    "complexity": {
       "count": 1
     }
   },
