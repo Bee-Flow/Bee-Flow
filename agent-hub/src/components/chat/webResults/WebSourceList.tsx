@@ -21,7 +21,7 @@ import { siteMark, siteName, snippetOf } from './webSourceFacts';
 const MARK_SIZE = { sm: 'size-5 rounded-[5px] text-[10px]', md: 'size-8 rounded-[var(--ui-radius-sm)] text-[11px]' } as const;
 
 /**
- * The site's mark: the stored copy of its icon when the source has one (`icon`, an own storage address: any other
+ * The site's mark: the stored copy of its icon when the source has one (`icon`, an own storage address; another
  * address shows nothing), else two letters of its domain; the letters too when the icon does not load. `md`: as
  * large as a tile's picture. The site's name stands next to it, so the icon says nothing to a screen reader.
  */
