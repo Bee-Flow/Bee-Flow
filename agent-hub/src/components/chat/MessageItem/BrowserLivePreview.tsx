@@ -13,7 +13,7 @@ import useTranslation from '@/hooks/useTranslation';
 export default function BrowserLivePreview({ preview }: { preview?: BrowserPreview | null }) {
     const { t } = useTranslation();
     if (!preview) return null;
-    const { url, task, queued, queuePosition, frame, action, ended } = preview;
+    const { url, queued, queuePosition, frame, action, ended } = preview;
 
     // Nothing to show yet and not queued → don't render an empty box.
     if (!frame && !queued) {
@@ -29,7 +29,8 @@ export default function BrowserLivePreview({ preview }: { preview?: BrowserPrevi
                 className="flex items-center gap-1.5 px-2 py-1 text-[10px] truncate [color:var(--text-tertiary)]! [border-bottom:1px_solid_var(--border-subtle)]"
             >
                 <Globe className="w-3 h-3 flex-shrink-0" />
-                <span className="truncate">{url || task || t('chat.msg.browsing', 'Browsing…')}</span>
+                {/* The address of the page in the picture (it follows each frame); never the task sentence. */}
+                <span className="truncate">{url || t('chat.msg.browsing', 'Browsing…')}</span>
                 {ended && <span className="ml-auto flex-shrink-0 opacity-70">{t('chat.msg.browse_done', 'done')}</span>}
             </div>
 
