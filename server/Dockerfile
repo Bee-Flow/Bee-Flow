@@ -9,7 +9,7 @@
 # or against BROWSER_WS_ENDPOINT, so `playwright` stays a thin client.
 
 # ── deps ─────────────────────────────────────────────────────────────────────
-FROM node:22.23.5-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS deps
+FROM node:24.22.3-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
 
 WORKDIR /app
 
@@ -63,7 +63,7 @@ CMD ["node_modules/.bin/nodemon", "--ignore", "data/", "--ignore", "components/"
 # metadata marker with its database_type. A failed download FAILS THE BUILD,
 # because an image without it records every call as "unknown location";
 # GEO_DB_OPTIONAL=1 builds without it for a hotfix when download.db-ip.com is down.
-FROM node:22.23.5-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS geo
+FROM node:24.22.3-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS geo
 
 ARG GEO_DB_MONTH=""
 ARG GEO_DB_OPTIONAL=0
@@ -122,7 +122,7 @@ RUN git init -q . \
     && CGO_ENABLED=0 go build -mod=mod -trimpath -ldflags='-s -w -X github.com/docker/buildx/version.Version=v0.38.0 -X github.com/docker/buildx/version.Revision=0dbe87f36ed472fe36b6796c3f70b4210a731fc5' -o /out/docker-buildx ./cmd/buildx
 
 # ── runtime ──────────────────────────────────────────────────────────────────
-FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS runtime
+FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS runtime
 
 # The gid that owns /var/run/docker.sock on the host. The server runs as `node`
 # and still shells out to `docker build` / `docker run` (services/pwtRunner.js,

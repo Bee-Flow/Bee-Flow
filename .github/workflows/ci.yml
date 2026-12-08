@@ -1874,7 +1874,7 @@ jobs:
           directory: desktop
       # Three typecheck programs (the Node side, the browser side of the local
       # shell pages, the e2e suite), eslint, then `node --test` over the
-      # TypeScript sources directly (Node 22 strips the types). The suites that
+      # TypeScript sources directly (Node 24 strips the types). The suites that
       # matter most are the security ones: the navigation policy and the
       # deep-link parser, both reachable from any web page on the machine.
       - name: Verify (typecheck, lint, unit tests)

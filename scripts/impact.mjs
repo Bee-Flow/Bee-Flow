@@ -283,7 +283,7 @@ function testCommand(pkg, files) {
         case 'mobile':
             return { cwd: 'mobile', argv: [HEAVY, './node_modules/.bin/jest', '-w', '2', ...rel('mobile')] };
         case 'desktop':
-            // desktop/package.json: `node --test "src/**/*.test.ts"`, TypeScript run as is by Node 22.
+            // desktop/package.json: `node --test "src/**/*.test.ts"`, TypeScript run as is by Node 24.
             return { cwd: 'desktop', argv: [HEAVY, 'node', '--test', ...rel('desktop')] };
         default:
             return { cwd: '.', argv: [HEAVY, 'node', '--test', ...files] };

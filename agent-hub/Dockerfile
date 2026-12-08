@@ -3,7 +3,7 @@
 # BuildKit schedules them CONCURRENTLY — the embed build no longer adds its full
 # duration to the wall clock (~104s → overlapped with the ~74s main build on a
 # multi-core box). npm ci and the context copy still happen exactly once.
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS src
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS src
 
 WORKDIR /app
 

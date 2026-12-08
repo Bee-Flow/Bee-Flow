@@ -11,9 +11,9 @@
     },
     "main": "expo-router/entry",
     "engines": {
-        "node": ">=22.0.0 <23.0.0"
+        "node": ">=24 <25"
     },
-    "packageManager": "npm@10.9.0",
+    "packageManager": "npm@11.19.1",
     "scripts": {
         "start": "expo start --dev-client",
         "android": "expo run:android",
@@ -34,9 +34,10 @@
         "@expo-google-fonts/geist": "^0.4.2",
         "@expo-google-fonts/ibm-plex-sans": "^0.4.1",
         "@expo-google-fonts/inter": "^0.4.2",
-        "@noble/ciphers": "^2.4.0",
-        "@noble/curves": "^2.4.0",
-        "@noble/hashes": "^2.4.0",
+        "@noble/ciphers": "2.4.0",
+        "@noble/curves": "2.4.0",
+        "@noble/hashes": "2.4.0",
+        "@noble/post-quantum": "0.7.1",
         "@react-native-async-storage/async-storage": "2.2.0",
         "@react-native-community/netinfo": "12.0.1",
         "@tanstack/react-query": "^5.104.5",

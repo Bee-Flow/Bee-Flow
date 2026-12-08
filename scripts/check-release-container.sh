@@ -34,7 +34,7 @@ if [[ "$service" == server ]]; then
             const [major, minor] = version.split(".").map(Number);
             assert.ok(major > 7 || (major === 7 && minor >= 1), `Expected cross-spawn >=7.1.0, found ${version}`);
         '\''
-        node -e '\''const a=require("assert/strict");a.equal(process.version,"v22.23.5");a.equal(require("/usr/local/lib/node_modules/npm/package.json").version,"12.2.1");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/brace-expansion/package.json").version,"5.0.12");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/package.json").version,"4.3.0");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/undici/package.json").version,"6.29.1");const vm=require("isolated-vm");const isolate=new vm.Isolate({memoryLimit:16});a.equal(isolate.createContextSync().evalSync("6*7"),42);isolate.dispose();'\''
+        node -e '\''const a=require("assert/strict");a.equal(process.version,"v24.22.3");a.equal(require("/usr/local/lib/node_modules/npm/package.json").version,"12.2.1");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/brace-expansion/package.json").version,"5.0.12");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/package.json").version,"4.3.0");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/undici/package.json").version,"6.29.1");const vm=require("isolated-vm");const isolate=new vm.Isolate({memoryLimit:16});a.equal(isolate.createContextSync().evalSync("6*7"),42);isolate.dispose();'\''
         npm --version
         docker --version | grep -q "version 29.9.2,"
         docker buildx version
@@ -68,7 +68,7 @@ elif [[ "$service" == office-render ]]; then
         done
         test -z "$(find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -print)"
         test -z "$(find /usr -type f -path "*/Archive/Tar*" -print)"
-        node -e '\''require("assert/strict").equal(process.version,"v22.23.5")'\''
+        node -e '\''require("assert/strict").equal(process.version,"v24.22.3")'\''
         grep -q DisableMacrosExecution /opt/office-render/profile/user/registrymodifications.xcu
         # raptor2 rebuilt with the upstream fix of CVE-2025-71436 (office-render/patches), not the build the distribution ships.
         dpkg-query -W -f="\${Version}" libraptor2-0 | grep -q "+beeflow1\$"
@@ -92,7 +92,7 @@ elif [[ "$service" == pwt-runner ]]; then
 elif [[ "$service" == connector ]]; then
     docker run --rm --network none --read-only --entrypoint /bin/sh "$image" -ec '
         test -z "$(command -v npm || true)"
-        node -e '\''require("assert/strict").equal(process.version,"v22.23.5")'\''
+        node -e '\''require("assert/strict").equal(process.version,"v24.22.3")'\''
         frpc --version | grep -qx 0.61.1
         # harp-start.sh runs the connector as the node user through su-exec.
         command -v su-exec >/dev/null

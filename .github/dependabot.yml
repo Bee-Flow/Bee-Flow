@@ -105,13 +105,14 @@ updates:
       - dependency-name: "@opentelemetry/api"
         versions: [">=1.10.0"]
       - dependency-name: playwright
-      # The runtime is Node 22 (.nvmrc, engines, node:22 images); the types
-      # follow the runtime major, not the newest Node (#33).
+      # The runtime is Node 24 (.nvmrc, engines, node:24 images); the types
+      # follow the runtime major, not the newest Node (#33). A major above 24
+      # stays held until the runtime moves.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
-      # isolated-vm 7 needs Node >= 24 (engines) and ships no prebuild for
-      # Node 22's ABI (#150). 6.2.0 carries 7.0.1's ExternalCopy fix. Lift with
-      # the move to Node 24, together with a code-sandbox test run.
+      # isolated-vm 7 needs Node >= 24 (engines) (#150). 6.2.0 carries 7.0.1's
+      # ExternalCopy fix and ships prebuilds for Node 24's ABI (137), so the
+      # Node 24 runtime keeps it. Lift in its own PR, with a code-sandbox test run.
       - dependency-name: isolated-vm
         update-types: ["version-update:semver-major"]
     labels: [dependencies, security]
@@ -187,7 +188,7 @@ updates:
       # Every major waits for a deliberate move (header, MAJORS).
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Node 22 runtime (.nvmrc): @types/node follows the runtime major (see /server).
+      # Node 24 runtime (.nvmrc): @types/node follows the runtime major (see /server).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     labels: [dependencies]
@@ -302,7 +303,7 @@ updates:
       # <6.1.0, no TS 7 JS API before 7.1). Lift with agent-hub's entry.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # Node 22 runtime (.nvmrc): @types/node follows the runtime major (see /server).
+      # Node 24 runtime (.nvmrc): @types/node follows the runtime major (see /server).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
       # eslint and @eslint/js follow agent-hub's eslint major (version-drift
@@ -326,7 +327,7 @@ updates:
       # Every major waits for a deliberate move (header, MAJORS).
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Node 22 runtime (.nvmrc): @types/node follows the runtime major (see /server).
+      # Node 24 runtime (.nvmrc): @types/node follows the runtime major (see /server).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     labels: [dependencies, security]
@@ -364,7 +365,7 @@ updates:
       # Every major waits for a deliberate move (header, MAJORS).
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Node 22 runtime (.nvmrc): @types/node follows the runtime major (see /server).
+      # Node 24 runtime (.nvmrc): @types/node follows the runtime major (see /server).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     labels: [dependencies]
@@ -508,7 +509,7 @@ updates:
     rebase-strategy: disabled
     # Digest refreshes and patch tags only, stricter than the header's rule
     # for the other ecosystems (which also take minors). A base-image major or minor is a runtime change, not a
-    # refresh: node 22 → 24 against an .nvmrc that CI tests on 22, python
+    # refresh: node 24 → 26 against an .nvmrc that CI tests on 24, python
     # 3.12 → 3.13 under wheels built for 3.12, CUDA 12.4 → 12.6 under torch.
     # Those are made by hand, one image at a time, never bundled into the
     # monthly group with fifteen digest bumps.

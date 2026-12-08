@@ -202,7 +202,7 @@ npm run dist:linux # or dist:mac / dist:win — installers into release/
 ```
 
 There is **no application bundler and no unit-test framework** in this package.
-Node 22 strips TypeScript types itself, so `node --test` runs the sources with
+Node 24 strips TypeScript types itself, so `node --test` runs the sources with
 no toolchain in between; `tsc` emits the main process; the four local pages are
 HTML, CSS and ES modules that a browser loads directly. The one exception is the
 preload, which esbuild bundles into a single file because the sandbox allows it

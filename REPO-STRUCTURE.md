@@ -12,7 +12,7 @@ top-level directories and explains how paid features are gated by license keys.
 
 | Directory | Stack | What it is |
 |---|---|---|
-| `server/` | Node 22 / Express 5 | Core API: agents, automations, RAG, auth, licensing. The largest module — see [`server/ARCHITECTURE.md`](server/ARCHITECTURE.md). |
+| `server/` | Node 24 / Express 5 | Core API: agents, automations, RAG, auth, licensing. The largest module — see [`server/ARCHITECTURE.md`](server/ARCHITECTURE.md). |
 | `agent-hub/` | React 19 / Vite 7 / Tailwind 4 | Frontend SPA ("Agent Hub"). |
 | `desktop/` | Electron 44 / TypeScript | Desktop client for Linux, macOS and Windows. The opposite choice from `mobile/`: it loads `agent-hub/` from the user's own server rather than bundling a copy, so the UI can never drift from the API. What it adds is what a browser tab cannot do — tray, global shortcut, native notifications, `beeflow://` deep links, and a bridge to the Nextcloud desktop client. See [`desktop/README.md`](desktop/README.md). |
 | `mobile/` | Expo SDK 57 / React Native 0.86 | Native Android client, shipped as an APK. Not a wrapper around `agent-hub/` — it renders native views and has its own phone-shaped information architecture. See [`mobile/README.md`](mobile/README.md). |

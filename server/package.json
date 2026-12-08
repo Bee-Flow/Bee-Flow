@@ -1,12 +1,12 @@
 {
   "name": "bee-flow-server",
   "version": "1.0.0",
-  "description": "Bee Flow AI core API: agents, automations, RAG, auth and licensing (Node 22 / Express 5)",
+  "description": "Bee Flow AI core API: agents, automations, RAG, auth and licensing (Node 24 / Express 5)",
   "main": "index.js",
   "engines": {
-    "node": ">=22.15.0 <23.0.0"
+    "node": ">=24 <25"
   },
-  "packageManager": "npm@10.9.0",
+  "packageManager": "npm@11.19.1",
   "scripts": {
     "start": "node index.js",
     "db:migrate": "node migrateDb.js",
@@ -38,6 +38,10 @@
     "@mistralai/mistralai": "^3.4.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/canvas": "^1.0.13",
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/auto-instrumentations-node": "^0.81.2",
     "@opentelemetry/core": "^2.12.0",
@@ -140,7 +144,7 @@
     "@types/express": "^5.0.6",
     "@types/jsdom": "^30.0.0",
     "@types/mailparser": "^3.9.0",
-    "@types/node": "^22.20.5",
+    "@types/node": "^24.19.4",
     "@types/qrcode": "^1.5.6",
     "c8": "^12.0.0",
     "eslint": "^10.13.0",
