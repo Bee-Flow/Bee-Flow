@@ -7,7 +7,7 @@
 
 const { getOne, getAll } = require('../db');
 const { dep } = require('./memoryDeps');
-const { resolveWriteContext, hydrateRows, ENVELOPE_LIKE } = dep('memoryCrypto');
+const { resolveWriteContext, hydrateRows, unreadableCount, ENVELOPE_LIKE } = dep('memoryCrypto');
 
 /** The store's schema-init memo, installed by stores/memoryStore (read per call). */
 const initDB = () => dep('initDB')();
@@ -64,11 +64,12 @@ async function searchUserMemories(userId, { limit = 50, offset = 0, search = nul
             ORDER BY importance DESC, updated_at DESC LIMIT ${cap}
         `, params);
         const q = needle.toLowerCase();
-        const hits = (await hydrateRows(rows)).filter((/** @type {Record<string, any>} */ m) =>
+        const opened = await hydrateRows(rows);
+        const hits = opened.filter((/** @type {Record<string, any>} */ m) =>
             [m.content, m.subject, m.attribute, m.value].some((/** @type {unknown} */ v) => typeof v === 'string' && v.toLowerCase().includes(q)));
         return {
             items: hits.slice(safeOffset, safeOffset + safeLimit),
-            total: hits.length, limit: safeLimit, offset: safeOffset, truncated: rows.length >= cap,
+            total: hits.length, limit: safeLimit, offset: safeOffset, truncated: rows.length >= cap, unreadable: unreadableCount(opened),
         };
     }
 
@@ -87,7 +88,8 @@ async function searchUserMemories(userId, { limit = 50, offset = 0, search = nul
         LIMIT $${params.length - 1} OFFSET $${params.length}
     `, params);
     const countRow = await getOne(`SELECT COUNT(*)::int AS total FROM user_memories WHERE ${whereSql}`, params.slice(0, -2));
-    return { items: await hydrateRows(items), total: countRow?.total || 0, limit: safeLimit, offset: safeOffset };
+    const opened = await hydrateRows(items);
+    return { items: opened, total: countRow?.total || 0, limit: safeLimit, offset: safeOffset, unreadable: unreadableCount(opened) };
 }
 
 /**

@@ -26,6 +26,13 @@ const SCOPES = Object.freeze(['personal', 'agent', 'project', 'all']);
 
 /** Longest page, and the most rows a JS-side (sealed) search will scan. */
 const MAX_LIMIT = 200;
+
+/**
+ * How many rows a hydrateRows call could not open (stores/memoryCrypto), for
+ * the list results: an unreadable row is left out of the page but counted.
+ * @param {unknown} rows
+ */
+const unreadableOf = (rows) => require('./memoryCrypto').unreadableCount(rows);
 const DEFAULT_SCAN_LIMIT = 1000;
 const EXPORT_CAP = 10000;
 
@@ -113,11 +120,12 @@ function makeListing({ db, crypto, ready }, presentMemories) {
                 const rows = await db().getAll(
                     `SELECT * FROM user_memories WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${cap}`, params);
                 const q = needle.toLowerCase();
-                const hits = (await hydrateRows(rows)).filter((m) =>
+                const opened = await hydrateRows(rows);
+                const hits = opened.filter((m) =>
                     [m.content, m.summary, m.subject, m.attribute, m.value].some((v) => typeof v === 'string' && v.toLowerCase().includes(q)));
                 return {
                     items: await presentMemories(hits.slice(offset, offset + limit)),
-                    total: hits.length, limit, offset, truncated: rows.length >= cap,
+                    total: hits.length, limit, offset, truncated: rows.length >= cap, unreadable: unreadableOf(opened),
                 };
             }
             params.push(`%${needle.replace(/[\\%_]/g, '\\$&')}%`);
@@ -129,7 +137,8 @@ function makeListing({ db, crypto, ready }, presentMemories) {
         const rows = await db().getAll(
             `SELECT * FROM user_memories WHERE ${whereSql} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params);
         const count = await db().getOne(`SELECT COUNT(*)::int AS total FROM user_memories WHERE ${whereSql}`, params);
-        return { items: await presentMemories(await hydrateRows(rows)), total: count?.total || 0, limit, offset };
+        const opened = await hydrateRows(rows);
+        return { items: await presentMemories(opened), total: count?.total || 0, limit, offset, unreadable: unreadableOf(opened) };
     }
 
     /**
@@ -197,7 +206,8 @@ function makeListing({ db, crypto, ready }, presentMemories) {
         const rows = await db().getAll(
             `SELECT * FROM user_memories WHERE ${where} ORDER BY created_at ASC, id LIMIT ${lim} OFFSET ${off}`, [userId]);
         const count = await db().getOne(`SELECT COUNT(*)::int AS total FROM user_memories WHERE ${where}`, [userId]);
-        return { items: await presentMemories(await crypto().hydrateRows(rows)), total: count?.total || 0 };
+        const opened = await crypto().hydrateRows(rows);
+        return { items: await presentMemories(opened), total: count?.total || 0, unreadable: unreadableOf(opened) };
     }
 
     /**
