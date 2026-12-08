@@ -19,7 +19,7 @@ const toolNamed = (/** @type {string} */ name) => ({ type: 'function', function:
 const ALL = [ASK_FORM_TOOL_NAME, SHOW_UI_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed);
 
 test('the full block is short and leaves the choice to the model: a card, unasked, whenever it helps the reader', () => {
-    assert.ok(SURFACE_GUIDANCE.length <= 2400, `the block is ${SURFACE_GUIDANCE.length} characters`);
+    assert.ok(SURFACE_GUIDANCE.length <= 2950, `the block is ${SURFACE_GUIDANCE.length} characters`);
     assert.ok(SURFACE_GUIDANCE.startsWith('\n\n## Cards, charts and forms\n'));
     assert.match(SURFACE_GUIDANCE, /Use your own judgement, unasked: show a card instead of text whenever it makes the answer easier to scan, compare, act on or look at, however short the question/);
     assert.match(SURFACE_GUIDANCE, /In doubt between a card and a text list of headlines, results or products: the card/);
@@ -40,6 +40,7 @@ test('the block says what fits which card: headlines and results with their sour
         show_comparison: /options to choose from \(show_comparison\)/,
         show_timeline: /a schedule or dated events \(show_timeline\)/,
         show_gallery: /pictures \(show_gallery\)/,
+        show_calculator: /costs, a loan or a conversion to try with other figures \(show_calculator\)/,
         show_ui: /anything else with structure \(show_ui\)/,
     };
     for (const name of [SHOW_UI_TOOL_NAME, ...WIDGET_TOOL_NAMES]) assert.ok(name in fits, `${name} has an example`);
@@ -71,8 +72,18 @@ test('a card shows only data that was given, and the sources that do not fit sta
     assert.match(SURFACE_GUIDANCE, /Never write the JSON or Express of an interface in your answer/);
 });
 
-test('one chart route per chart type', () => {
+test('one chart route per chart type, and a series of figures from the sources is a chart, unasked', () => {
     assert.match(SURFACE_GUIDANCE, /show_chart for bar, line, area, pie and donut; a vega-lite block only for other chart types; mermaid for structure and flow, not for numbers/);
+    assert.match(SURFACE_GUIDANCE, /Charts: a series of figures from the sources \(prices over time, a ranking with values\) is a show_chart, unasked\./);
+});
+
+test('figures on a card are copied from the source, and a difference between sources is said', () => {
+    assert.match(SURFACE_GUIDANCE, /Copy figures, prices and dates exactly from the source, never rounded or recomputed; when sources differ, show the one you cite and say so in the text\./);
+});
+
+test('places are a list card with picture, what they are known for, where and the source, at least five when there are', () => {
+    assert.match(SURFACE_GUIDANCE, /Places \(restaurants, hotels, shops, sights\): show_list, per place its picture if a tool gave one, what it is known for, address or area, and the source link; at least five when the sources have them\./);
+    assert.doesNotMatch(surfaceGuidanceFor(['show_forecast', 'show_chart'].map(toolNamed)), /Places/, 'no places rule without show_list');
 });
 
 test('the agent\'s own presentation instructions win', () => {
@@ -101,7 +112,7 @@ test('surface tools without ask_user: the rules for cards, and no ask_user in th
 test('the block names only the tools that are offered', () => {
     const small = surfaceGuidanceFor([ASK_FORM_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed));
     assert.doesNotMatch(small, /show_ui/, 'a small model gets the widgets without show_ui');
-    assert.match(small, /pictures \(show_gallery\)\. Around a card, the text is a real overview/);
+    assert.match(small, /to try with other figures \(show_calculator\)\. Around a card, the text is a real overview/);
     assert.match(small, /show_chart for bar/);
 
     const two = surfaceGuidanceFor(['show_list', 'show_forecast'].map(toolNamed));

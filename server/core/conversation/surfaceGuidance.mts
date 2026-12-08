@@ -18,6 +18,7 @@
 
 const ASK_USER = 'ask_user';
 const SHOW_CHART = 'show_chart';
+const SHOW_LIST = 'show_list';
 const WIDGET_PREFIX = 'show_';
 
 /** What fits which tool, in the order the block names them; show_ui last, for what no widget fits. */
@@ -31,6 +32,7 @@ const FITS: ReadonlyArray<readonly [tool: string, what: string]> = [
     ['show_comparison', 'options to choose from'],
     ['show_timeline', 'a schedule or dated events'],
     ['show_gallery', 'pictures'],
+    ['show_calculator', 'costs, a loan or a conversion to try with other figures'],
     ['show_ui', 'anything else with structure'],
 ];
 
@@ -51,9 +53,11 @@ const FREEDOM_RULE = (names: ReadonlySet<string>): string => [
 
 const TEXT_RULE = 'Text is for prose: explanations, steps, arguments, advice, the summary of a text, drafts, letters, code, one fact (a date, a yes or no, one number), what the user will copy. A small table inside a longer text stays markdown.';
 
-const CARD_RULES = 'A card shows only data from a tool result, a file or the user\'s message, never figures from memory. Do not repeat a card in text; sources go in the card (an item\'s url, the card\'s sources), the rest as text links. Never write the JSON or Express of an interface in your answer: when a show_* call fails, fix it once, else answer in text.';
+const CARD_RULES = 'A card shows only data from a tool result, a file or the user\'s message, never figures from memory. Copy figures, prices and dates exactly from the source, never rounded or recomputed; when sources differ, show the one you cite and say so in the text. Do not repeat a card in text; sources go in the card (an item\'s url, the card\'s sources), the rest as text links. Never write the JSON or Express of an interface in your answer: when a show_* call fails, fix it once, else answer in text.';
 
-const CHART_RULE = 'Charts: show_chart for bar, line, area, pie and donut; a vega-lite block only for other chart types; mermaid for structure and flow, not for numbers.';
+const CHART_RULE = 'Charts: a series of figures from the sources (prices over time, a ranking with values) is a show_chart, unasked. show_chart for bar, line, area, pie and donut; a vega-lite block only for other chart types; mermaid for structure and flow, not for numbers.';
+
+const PLACES_RULE = 'Places (restaurants, hotels, shops, sights): show_list, per place its picture if a tool gave one, what it is known for, address or area, and the source link; at least five when the sources have them.';
 
 const CLOSING = 'When the user names the form (a chart, a table, "in words", "a list I can copy"), follow that. A file they ask for (Excel, Word, PDF, slides) is a file, not a card. Your own instructions about how to present answers come first.';
 
@@ -65,6 +69,7 @@ function cardBlock(names: ReadonlySet<string>): string {
         ...(names.has(ASK_USER) ? [ASK_RULE('a button on a card or one plain sentence')] : []),
         CARD_RULES,
         ...(names.has(SHOW_CHART) ? [CHART_RULE] : []),
+        ...(names.has(SHOW_LIST) ? [PLACES_RULE] : []),
         CLOSING,
     ].join('\n');
 }
