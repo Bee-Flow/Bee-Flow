@@ -44,6 +44,9 @@
  *                                           organizations.org_root_key,
  *                                           voiceprints.voiceprint_enc
  *     'appcred-v1'        userStore       — users."appPassword"
+ *     'routine-vault-v1'  supportInbox    — support_inboxes.encrypted_tokens
+ *     (cache)             integrationCache — integration_response_cache is emptied,
+ *                                           not rotated (its keys are master-derived too)
  *
  *   organizations.org_root_key is the one on this list that is not a
  *   credential. It is the Org Root Key that WRAPS every user DEK in the org
@@ -77,8 +80,9 @@
  *
  *   NOTE: import-store envelopes (if any deployment uses them) are not yet
  *   covered — check server/stores/importStore.js before promoting NEW.
- *   secretBox (support-inbox) derives from SESSION_SECRET,
- *   not the master, so it is deliberately out of scope here.
+ *   secretBox values sealed under SESSION_SECRET (support-inbox tokens and
+ *   integration-cache payloads written before 2026-12) are not on the master
+ *   chain; the support-inbox ones are moved onto it by a boot migration.
  *
  * Don't run this on more than one node at a time — the UPDATE batches
  * are serialised but a concurrent run on a different node would re-rotate
@@ -303,6 +307,23 @@ async function main() {
             table: 'organizations', idCol: 'id', orgCol: 'id',
             valueCols: ['org_root_key'], label: 'organizations',
         });
+    });
+    await runPass('support_inboxes.encrypted_tokens', async () => {
+        // Mailbox OAuth tokens of the tenant support inboxes. Tokens still in the
+        // old SESSION_SECRET format (`iv:tag:hex`) are not JSON and are skipped
+        // as not sealed; the boot migration support-inbox-tokens-vault-2026-12
+        // moves them to the vault.
+        await rotateOrgVaultColumns({
+            table: 'support_inboxes', idCol: 'id', orgCol: 'organization_id',
+            valueCols: ['encrypted_tokens'], label: 'support_inboxes',
+        });
+    });
+    await runPass('integration_response_cache', async () => {
+        // A cache, not data: its keys are an HMAC under a master-derived key as
+        // well, so after the switch no row would be found again. Emptied, and the
+        // next run of each step makes its call for real.
+        const { rowCount } = await client.query("DELETE FROM integration_response_cache");
+        console.log(`[rotate] integration_response_cache emptied — ${rowCount || 0} cached answer(s) dropped`);
     });
     await runPass('voiceprints.voiceprint_enc', async () => {
         // upsertVoiceprint refuses a row without an organization, so the

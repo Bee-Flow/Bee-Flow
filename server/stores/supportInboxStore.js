@@ -20,11 +20,6 @@ const { makeStoreInit } = require('./lib/storeInit');
 const { buildUpdate } = require('./lib/sqlBuilder');
 const log = require('../telemetry/log');
 
-const ENCRYPTION_KEY_SOURCE = process.env.SESSION_SECRET;
-if (!ENCRYPTION_KEY_SOURCE || ENCRYPTION_KEY_SOURCE.length < 32) {
-    throw new Error('[SupportInboxStore] SESSION_SECRET must be set (≥32 chars) — it derives the AES-256 key for mailbox OAuth-token encryption. See .env.example.');
-}
-
 const INIT_SQL = `
 CREATE TABLE IF NOT EXISTS support_inboxes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -128,17 +123,100 @@ async function _initDB() {
     }
 }
 
-// ── Token encryption (AES-256-GCM, per-store salt) ──────────────────────────
-// One audited cipher (utils/secretBox); the scrypt key is derived once and
-// cached, not on every encrypt/decrypt. The DISTINCT salt is deliberate: a
-// SESSION_SECRET compromise scoped to one feature's ciphertext must not
-// trivially decrypt the other's — never share this salt with another store.
+// ── Token encryption ────────────────────────────────────────────────────────
+// The OAuth tokens are sealed with the org vault (stores/orgVault.js): a key
+// derived from MASTER_ENCRYPTION_KEY per organisation, the chain every other
+// stored credential is on, so scripts/rotateMasterKey.js rotates them too.
+//
+// Tokens written before were sealed by utils/secretBox under a key derived from
+// SESSION_SECRET (`iv:tag:hex`, never JSON). While the crypto transition window
+// is open (security/cryptoTransition.mts) such a value is still read, counted as
+// `legacy_envelope_read`, and sealed again under the vault by the reader
+// (getInboxWithTokens) and by the boot migration support-inbox-tokens-vault-2026-12.
+const orgVault = require('./orgVault');
 const { createSecretBox } = require('../utils/secretBox');
-const _tokenBox = createSecretBox(ENCRYPTION_KEY_SOURCE, 'support-inbox-salt', { logPrefix: '[SupportInboxStore]' });
-/** @param {Record<string, unknown>} tokens */
-const encryptTokens = (tokens) => _tokenBox.encrypt(tokens);
-/** @param {string} encryptedStr */
-const decryptTokens = (encryptedStr) => _tokenBox.decrypt(encryptedStr);
+
+/** @type {ReturnType<typeof createSecretBox> | null} */
+let _legacyBox = null;
+/** The SESSION_SECRET box the tokens were sealed with before, or null without that secret. */
+function legacyTokenBox() {
+    const secret = process.env.SESSION_SECRET;
+    if (!secret || secret.length < 32) return null;
+    _legacyBox ??= createSecretBox(secret, 'support-inbox-salt', { logPrefix: '[SupportInboxStore]' });
+    return _legacyBox;
+}
+
+/**
+ * Whether a stored token value is in the SESSION_SECRET format (not a vault envelope).
+ * @param {unknown} blob
+ */
+const isLegacyTokenBlob = (blob) => typeof blob === 'string' && blob !== '' && !blob.trimStart().startsWith('{');
+
+/**
+ * @param {Record<string, unknown>} tokens
+ * @param {string} organizationId
+ * @returns {string}
+ */
+function encryptTokens(tokens, organizationId) {
+    if (!organizationId) throw new Error('[SupportInboxStore] an organisation is required to seal mailbox tokens');
+    return /** @type {string} */ (orgVault.encryptJSON(tokens, organizationId));
+}
+
+/**
+ * The tokens of a stored value, or null when it does not open.
+ * @param {string | null | undefined} blob
+ * @param {string} organizationId
+ * @returns {any}
+ */
+function decryptTokens(blob, organizationId) {
+    if (!blob) return null;
+    if (!isLegacyTokenBlob(blob)) return orgVault.decryptJSON(blob, organizationId);
+    const transition = require('../security/cryptoTransition.mts');
+    if (!transition.isFallbackOpen()) {
+        log.error('[SupportInboxStore] mailbox tokens in the old format after the transition window; reconnect the mailbox');
+        return null;
+    }
+    const box = legacyTokenBox();
+    const tokens = box ? box.decrypt(blob) : null;
+    if (tokens !== null) transition.noteLegacyUse('legacy_envelope_read', 'support_inbox_tokens');
+    return tokens;
+}
+
+/**
+ * Seal a row's old-format tokens under the vault. Compare-and-set on the stored
+ * value, so a token refresh that wrote in between is never overwritten.
+ * @param {{ id: string, organization_id: string }} row
+ * @param {string} oldBlob
+ * @param {Record<string, unknown>} tokens
+ * @returns {Promise<boolean>} whether the row was rewritten
+ */
+async function resealLegacyTokens(row, oldBlob, tokens) {
+    const res = await pool.query(
+        'UPDATE support_inboxes SET encrypted_tokens = $1 WHERE id = $2 AND encrypted_tokens = $3',
+        [encryptTokens(tokens, row.organization_id), row.id, oldBlob]);
+    return (res.rowCount || 0) > 0;
+}
+
+/**
+ * Every inbox whose tokens are still in the old format, sealed under the vault
+ * (the boot migration support-inbox-tokens-vault-2026-12). A value that does not
+ * open is left as it is and counted: it was unreadable before this ran.
+ * @returns {Promise<{ resealed: number, unreadable: number }>}
+ */
+async function resealAllLegacyTokens() {
+    await initDB();
+    const { rows } = await pool.query(
+        `SELECT id, organization_id, encrypted_tokens FROM support_inboxes
+          WHERE encrypted_tokens IS NOT NULL AND encrypted_tokens <> '' AND encrypted_tokens NOT LIKE '{%'`);
+    let resealed = 0;
+    let unreadable = 0;
+    for (const row of rows) {
+        const tokens = decryptTokens(row.encrypted_tokens, row.organization_id);
+        if (tokens === null) { unreadable += 1; continue; }
+        if (await resealLegacyTokens(row, row.encrypted_tokens, tokens)) resealed += 1;
+    }
+    return { resealed, unreadable };
+}
 
 // Columns safe to return to the client (never the encrypted token blob).
 const PUBLIC_COLS = `id, organization_id, created_by, provider, email_address, display_name,
@@ -214,8 +292,13 @@ async function getInboxWithTokens(id) {
     const { rows } = await pool.query(`SELECT * FROM support_inboxes WHERE id = $1`, [id]);
     const row = rows[0];
     if (!row) return null;
-    row.tokens = decryptTokens(row.encrypted_tokens);
+    const blob = row.encrypted_tokens;
+    row.tokens = decryptTokens(blob, row.organization_id);
     delete row.encrypted_tokens;
+    if (row.tokens !== null && isLegacyTokenBlob(blob)) {
+        await resealLegacyTokens(row, blob, row.tokens)
+            .catch((/** @type {Error} */ e) => log.warn('[SupportInboxStore] resealing old-format tokens failed:', e.message));
+    }
     return row;
 }
 
@@ -333,11 +416,13 @@ const TOKEN_COLUMNS = { tokens: 'encrypted_tokens', emailAddress: 'email_address
  */
 async function updateTokens(id, tokens, { emailAddress } = {}) {
     await initDB();
+    const { rows: owner } = await pool.query('SELECT organization_id FROM support_inboxes WHERE id = $1', [id]);
+    if (!owner[0]) return;
     const built = /** @type {{ sql: string, params: unknown[] }} */ (buildUpdate({ // `tokens` always maps to a column
         table: 'support_inboxes',
         // An empty address is not an address: keep the one the mailbox already
         // resolved rather than blanking it on a reconnect that omitted it.
-        updates: { tokens: encryptTokens(tokens), emailAddress: emailAddress || undefined },
+        updates: { tokens: encryptTokens(tokens, owner[0].organization_id), emailAddress: emailAddress || undefined },
         columnMap: TOKEN_COLUMNS,
         extraSet: ['active = true', 'updated_at = now()'],
         where: [{ col: 'id', value: id }],
@@ -614,4 +699,5 @@ module.exports = {
     setScanState,
     encryptTokens,
     decryptTokens,
+    resealAllLegacyTokens,
 };

@@ -53,7 +53,7 @@
 const crypto = require('crypto');
 const { run, getOne } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
-const { createSecretBox } = require('../utils/secretBox');
+const orgVault = require('./orgVault');
 const log = require('../telemetry/log');
 
 const TABLE = 'integration_response_cache';
@@ -90,43 +90,48 @@ const REFUSAL_LOG_INTERVAL_MS = 3_600_000;
 const _usage = new Map();          // orgId → { at, rowCount, bytes }
 const _refusalLoggedAt = new Map();// orgId → epoch ms of the last ops line
 
-// Resolved lazily, never defaulted: this cache holds third-party integration
-// responses (mail, calendar, CRM rows), and a baked-in fallback would encrypt
-// them under a constant published with the source. index.js refuses to boot
-// without SESSION_SECRET, so this only fires for a module loaded outside the
-// server — which is exactly where a silent public key would go unnoticed.
-// Same hard-fail as supportInboxStore/storageProxy.
-function sessionSecret() {
-    const s = process.env.SESSION_SECRET;
+// The payload is sealed with the org vault (stores/orgVault.js: a key derived
+// from MASTER_ENCRYPTION_KEY per organisation) and the cache key is an HMAC
+// under a key derived from the same master, so nothing here hangs on
+// SESSION_SECRET any more. Resolved lazily and never defaulted: this cache
+// holds third-party integration responses (mail, calendar, CRM rows), and a
+// baked-in fallback would key them under a constant published with the source.
+// index.js refuses to boot without the master; this only fires for a module
+// loaded outside the server.
+//
+// Rows written before were keyed and sealed under SESSION_SECRET. Their keys
+// are not found by the new HMAC, so they are misses that age out within their
+// TTL (pruneExpired); nothing reads them with the old key, because a miss only
+// makes the call for real. A master-key rotation empties the table
+// (scripts/rotateMasterKey.js) for the same reason.
+function masterSecret() {
+    const s = process.env.MASTER_ENCRYPTION_KEY;
     if (!s || s.length < 32) {
-        throw new Error('[IntegrationCache] SESSION_SECRET must be set (≥32 chars) — it derives the AES-256 key for cached integration responses. See .env.example.');
+        throw new Error('[IntegrationCache] MASTER_ENCRYPTION_KEY must be set (≥32 chars) — it keys the cached integration responses. See .env.example.');
     }
     return s;
 }
 
-// Distinct salt per feature — a SESSION_SECRET compromise scoped to one
-// feature's blobs must not trivially decrypt another's (see secretBox).
-let _box = null;
-function box() {
-    if (!_box) {
-        _box = createSecretBox(
-            sessionSecret(),
-            'integration-response-cache-salt',
-            { logPrefix: '[IntegrationCache]' },
-        );
-    }
-    return _box;
-}
 
 let _keySecret = null;
 function keySecret() {
     if (_keySecret === null) {
-        _keySecret = crypto.createHash('sha256')
-            .update(sessionSecret())
-            .update('integration-response-cache-key')
+        _keySecret = crypto.createHmac('sha384', masterSecret())
+            .update('beeflow:integration-cache:key:v2')
             .digest();
     }
     return _keySecret;
+}
+
+/**
+ * The payload of a stored row, or null when it does not open (a tampered row,
+ * a row from before the key change, a rotated master).
+ * @param {string} payload
+ * @param {string} organizationId
+ */
+function openPayload(payload, organizationId) {
+    if (typeof payload !== 'string' || !payload.startsWith('{')) return null;
+    return orgVault.decryptJSON(payload, organizationId);
 }
 
 /**
@@ -135,7 +140,7 @@ function keySecret() {
  * would be served one answer within a run and a different one across runs.
  */
 function cacheKey(parts) {
-    return crypto.createHmac('sha256', keySecret())
+    return crypto.createHmac('sha384', keySecret())
         .update(String(parts || ''))
         .digest('hex');
 }
@@ -185,10 +190,10 @@ async function get(key, organizationId, { maxAgeSeconds = null } = {}) {
         if (!row) return null;
         // decrypt returns null on a tampered or unreadable blob — treated as a
         // miss, never as an empty answer.
-        const value = box().decrypt(row.payload);
+        const value = openPayload(row.payload, organizationId);
         if (value === null) {
             // And REAPED, not left to expire. A blob that will not decrypt
-            // never will — a SESSION_SECRET rotation invalidates every row at
+            // never will — a master-key rotation invalidates every row at
             // once — so leaving it costs a fetch and a failed decrypt on every
             // run that asks for it, for up to the full TTL.
             await run(`DELETE FROM ${TABLE} WHERE cache_key = $1 AND organization_id = $2`,
@@ -234,7 +239,7 @@ async function getStale(key, organizationId, { graceSeconds } = {}) {
             [key, organizationId, grace],
         );
         if (!row) return null;
-        const value = box().decrypt(row.payload);
+        const value = openPayload(row.payload, organizationId);
         if (value === null) {
             // Same reaping as `get`: a blob that will not decrypt never will.
             await run(`DELETE FROM ${TABLE} WHERE cache_key = $1 AND organization_id = $2`,
@@ -337,7 +342,7 @@ async function put({ key, organizationId, userId, toolName, value, ttlSeconds, m
         // automation has to be handed back whole; the org budget is about the
         // size of the table.
         if (Buffer.byteLength(json, 'utf8') > maxBytes) return false;
-        payload = box().encrypt(value);
+        payload = /** @type {string} */ (orgVault.encryptJSON(value, organizationId));
         payloadBytes = Buffer.byteLength(payload, 'utf8');
     } catch (_) {
         return false;
