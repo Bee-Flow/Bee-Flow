@@ -25,6 +25,8 @@ const { autonumberBackfillDdl } = require('./autonumber');
 const { exprMentions } = require('./fieldConversion.mts');
 const { survivingAlterable, pushOp, pushProbe, opBase, rebuildStoredComputed, convertingKeysOf } = require('./migrationRebuild');
 const { junctionSteps, dropJunctions, indexSteps } = require('./migrationLinked');
+const { isManyRelation, junctionName } = require('./linkedFields');
+const { tableDrops } = require('./migrationDrops.mts');
 const {
     retireMetaFor, retiredColumnKey, readRetireState, retainConflicts,
     retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl,
@@ -38,6 +40,21 @@ const {
 //     physical, materialised, dialect, plan }
 // and pushes its statements onto p.plan, in the order the header lists.
 // ---------------------------------------------------------------------------
+
+/**
+ * 0. Leaving tables whose key another table takes in this same plan (a table deleted and made
+ * again under the same name, a rename onto a freed key), with the junctions of their many
+ * relations: gone before the rename or the CREATE that needs the name. See ./migrationDrops.mts.
+ */
+function dropReplacedTables(p) {
+    if (p.retain) return;
+    for (const ot of p.drops.first) {
+        for (const of of ot.fields) {
+            if (isManyRelation(of)) p.plan.push(`DROP TABLE IF EXISTS ${qi(junctionName(ot.id, of.id))}`);
+        }
+        p.plan.push(`DROP TABLE IF EXISTS ${qi(ot.key)}`);
+    }
+}
 
 /** 1. Table renames (id survives, key changed). */
 function renameTables(p) {
@@ -164,16 +181,14 @@ function dropColumns(p) {
  * 7. Dropped tables (last, so nothing references them mid-plan). Only tables
  * that HAD a physical table: a linked table leaving the model leaves nothing
  * behind to drop, and a DROP on its key could hit the same-named table of
- * another kind.
+ * another kind. A table goes before the table it points at; the ones step 0
+ * took are not repeated (their key now names another table).
  */
 function dropTables(p) {
     // Under retainRetired a table leaving the release is detached, never
     // dropped: a deploy must not destroy data a rollback brings back.
     if (p.retain) return;
-    for (const [id, ot] of p.oldTables) {
-        if (!p.inScope(id) || !isPhysical(ot)) continue;
-        if (!p.newTables.has(id)) p.plan.push(`DROP TABLE IF EXISTS ${qi(ot.key)}`);
-    }
+    for (const ot of p.drops.last) p.plan.push(`DROP TABLE IF EXISTS ${qi(ot.key)}`);
 }
 
 /**
@@ -181,6 +196,7 @@ function dropTables(p) {
  * `oldModel`'s physical schema to `newModel`'s. Diffing is by STABLE id, so a
  * key change is a RENAME. Order (each group before the next):
  *
+ *   0. replaced tables          DROP TABLE of a leaving table whose key another table takes
  *   1. table renames            ALTER TABLE … RENAME TO
  *   2. column renames           ALTER TABLE … RENAME COLUMN
  *   3. new tables               CREATE TABLE (+ unique indexes)
@@ -191,7 +207,7 @@ function dropTables(p) {
  *   5b. declared indexes        DROP INDEX / CREATE INDEX (table.indexes, migrationLinked.js)
  *   6. dropped columns          DROP INDEX (if unique) then DROP COLUMN
  *   6b. dropped junctions       DROP TABLE of a many relation that left the model
- *   7. dropped tables           DROP TABLE
+ *   7. dropped tables           DROP TABLE, a table before the table it points at
  *
  * Renames run first so later column ops address the new table name. New tables
  * precede new columns so a relation ADD COLUMN can reference a freshly-created
@@ -297,8 +313,11 @@ function planMigration(oldModel, newModel, opts = {}) {
         convertTypes: opts.convertTypes === true,
         onUnconvertible: /** @type {'refuse' | 'clear'} */ (opts.onUnconvertible === 'clear' ? 'clear' : 'refuse'),
         convertingKeys: new Map(), ops: [], probes: [],
+        drops: /** @type {import('./migrationDrops.mts').TableDrops} */ ({ first: [], last: [] }),
     };
     p.convertingKeys = convertingKeysOf(p);
+    p.drops = tableDrops({ oldTables, newTables, physical, inScope, isPhysical });
+    dropReplacedTables(p);     // 0
     renameTables(p);           // 1
     retireFields(p);           // 1b
     renameColumns(p);          // 2
