@@ -60,6 +60,7 @@ export function A2uiText({ c, at, shell }: NodeProps) {
         <Wrapper
             {...shell.aria}
             data-a2ui="Text"
+            data-variant={caption ? 'caption' : undefined}
             className={cx('min-w-0 break-words', caption ? cx(TEXT_SM, 'text-[var(--ui-text-muted)]') : TEXT_MD, shell.className)}
         >
             <MarkdownRenderer content={text} inline={inline} />

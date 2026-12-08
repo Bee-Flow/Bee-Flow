@@ -11,6 +11,7 @@
  */
 
 import { BASIC_FUNCTIONS } from './catalog.mjs';
+import { formulaProblem } from './calculate.mjs';
 import { parseTemplate } from './expression.mjs';
 import { A2UI_LIMITS, BASIC_CATALOG_ID } from './limits.mjs';
 import { isJsonPointer } from './pointer.mjs';
@@ -247,6 +248,20 @@ function checkArgs(name, args, path, c, opts) {
         c.fail(path, `${name} needs ${spec.oneOfRequired.join(' or ')}${where}.`);
     }
     if (name === 'formatString' && typeof args.value === 'string') checkTemplate(args.value, child(path, 'value'), c, opts.depth + 1);
+    if (name === 'calculate') checkFormula(args, path, c, where);
+}
+
+/**
+ * A literal calculate formula parses and reads only the names of its literal `values`.
+ * @param {Record<string, unknown>} args
+ * @param {string} path
+ * @param {Checker} c
+ * @param {string} where
+ */
+function checkFormula(args, path, c, where) {
+    if (typeof args.formula !== 'string' || !isPlainObject(args.values)) return;
+    const problem = formulaProblem(args.formula, Object.keys(args.values));
+    if (problem) c.fail(child(path, 'formula'), `${problem.charAt(0).toUpperCase()}${problem.slice(1)}${where}.`);
 }
 
 /**

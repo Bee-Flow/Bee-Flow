@@ -27,7 +27,7 @@
  * Files: limits (constants), catalog (the basic catalogue as data and the AI's reference), validate +
  * validateComponents + validateProps + validateValues (the checks), upgrade (v0.9 -> v1.0), state (reducer),
  * pointer, evaluate + functions + expression (formatString's `${...}`) + regex + regexParse (the regex dialect and
- * its safety check), action, mcp, imageFrame, util.
+ * its safety check), calculate (arithmetic on the shared expression engine, ../expr), action, mcp, imageFrame, util.
  *
  * Not supported, by design: callRendererFunction / callAgentFunction (the AI is the agent; a validation error
  * says so), inline catalogues, other catalogues than the basic one, the MCP catalogue (a surface never calls a
@@ -49,6 +49,7 @@ export {
     evaluateDynamic, evaluateChecks, coerceBoolean, resolveActionEvent, evaluateAs, runActionFunction, toA2uiText, isValidationResult,
 } from './evaluate.mjs';
 export { checkA2uiRegex } from './regex.mjs';
+export { calculateFormula, formulaProblem, isFormulaName, MAX_FORMULA_CHARS } from './calculate.mjs';
 export { sanitizeA2uiAction, a2uiActionModelText } from './action.mjs';
 export { a2uiFromMcpResult } from './mcp.mjs';
 export { isAllowedA2uiMediaUrl, isA2uiIdentifier, isSurfaceId } from './util.mjs';

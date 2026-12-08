@@ -98,6 +98,12 @@
     height: 2.75rem;
 }
 
+/* An icon that says what a small value is (wind, rain, feels like, low and high) keeps to the size of that text. */
+.a2ui-surface [data-a2ui="Row"]:has(> [data-a2ui="Text"][data-variant="caption"]) > [data-a2ui="Icon"] {
+    width: 1rem;
+    height: 1rem;
+}
+
 /* A Row of nothing but images is a gallery: an even grid of same-shaped tiles. */
 .a2ui-surface [data-a2ui="Row"]:has(> [data-a2ui="Image"]):not(:has(> :not([data-a2ui="Image"]))) {
     display: grid;

@@ -417,6 +417,34 @@ describe('the widget compositions', () => {
         open.mockRestore();
     });
 
+    it('a calculator: changing an input changes the outcome at once; no outcome is a dash, never NaN', async () => {
+        const user = userEvent.setup();
+        const values = { amount: { '@path': '/in/amount' }, factor: { '@path': '/in/factor' } };
+        const outcome = (formula: string) => ({ '@call': 'formatNumber', args: { value: { '@call': 'calculate', args: { formula, values } }, decimals: 0 } });
+        const surface = showSurface([
+            { id: 'amount', component: 'TextField', label: 'Amount', variant: 'number', value: { '@path': '/in/amount' } },
+            {
+                id: 'factor', component: 'ChoicePicker', label: 'Factor', variant: 'mutuallyExclusive', value: { '@path': '/in/factor' },
+                options: [{ label: 'Double', value: '2' }, { label: 'Triple', value: '3' }],
+            },
+            { id: 'total', component: 'Stat', label: 'Total', value: outcome('amount * factor') },
+            { id: 'share', component: 'Stat', label: 'Share', value: outcome('100 / (amount - 250)'), unit: '%' },
+        ], { in: { amount: 100, factor: ['2'] } });
+        const stat = (label: string) => within(surface).getByText(label).closest('[data-a2ui="Stat"]') as HTMLElement;
+        expect(stat('Total')).toHaveTextContent('Total200');
+        const field = within(surface).getByLabelText('Amount');
+        await user.clear(field);
+        await user.type(field, '250');
+        expect(stat('Total')).toHaveTextContent('Total500');
+        expect(stat('Share')).toHaveTextContent('Share—');
+        expect(stat('Share')).not.toHaveTextContent('%');
+        await user.click(within(surface).getByRole('radio', { name: 'Triple' }));
+        expect(stat('Total')).toHaveTextContent('Total750');
+        await user.clear(field);
+        expect(stat('Total')).toHaveTextContent('Total—');
+        expect(surface).not.toHaveTextContent(/NaN|Infinity/);
+    });
+
     it('an image that fails to load collapses instead of leaving an empty box', () => {
         const surface = showSurface([{ id: 'hero', component: 'Image', url: '/api/storage/file/missing', variant: 'header', description: 'Storefront' }]);
         failToLoad(within(surface).getByRole('img', { name: 'Storefront' }));
