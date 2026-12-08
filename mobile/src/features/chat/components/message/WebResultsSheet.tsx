@@ -1,8 +1,10 @@
 /**
- * The whole of the web results in a sheet (the web's expanded card): the sources with a text filter, the sites and
- * searches as chips, "With photo" and "PDF", a period and the sort order, and every photo with its title and the page
- * it came from. Everything is narrowed on the phone with the mirrored model: no request. A control only shows when it
- * can change something, and "Clear filters" undoes them all at once.
+ * Everything of an answer's web sources in a sheet (the web's panel beside the chat): the sources, with what the
+ * answer cites marked and first, and every photo with its title and the page it came from. Above the list: the
+ * searches of the answer as one row of their own (one of them, or all), and the controls that can change this list:
+ * a text filter, the sites, "With photo" and "PDF", a period, the order. A control that would change nothing is not
+ * drawn (the mirrored model's controlsOf). Everything is narrowed on the phone: no request. "Clear filters" undoes
+ * them all at once.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -10,102 +12,139 @@ import { Pressable, View } from 'react-native';
 
 import { useTranslation, type TranslateFn } from '@/core/i18n';
 import { useThemedStyles } from '@/core/theme/ThemeProvider';
-import {
-    EMPTY_FILTER, filterSources, isFiltered, photoSite, siteCounts, sortSources,
-    type MergedSource, type WebResultsFilter, type WebResultsPeriod, type WebResultsSort, type WebResultsSummary, type WebSearchPhoto,
-} from '@/features/chat/mirror/webResultsModel';
+import { controlsOf, EMPTY_FILTER, filterSources, isFiltered, photoSite, sortSources, summaryOf, type MergedSource, type WebResultsControls, type WebResultsFilter, type WebResultsPeriod, type WebResultsSort, type WebSearchCard, type WebSearchPhoto } from '@/features/chat/mirror/webResultsModel';
+import { citedFirst } from '@/features/chat/mirror/webSourceFacts';
 import { ImageLightbox } from '@/shared/markdown';
 import { Chip, FilterPills, SearchField, Sheet, Text } from '@/shared/ui';
 
-import { makeStyles, openInBrowser, PhotoThumb, SourceRow, type OpenedPhoto } from './WebResultsParts';
+import { counted, makeStyles, openInBrowser, PhotoThumb, SourceRow, type OpenedPhoto } from './WebResultsParts';
 
 export type WebResultsView = 'sources' | 'photos';
 
-const MAX_SITE_CHIPS = 8;
+interface FilterState { filter: WebResultsFilter; onFilter: (f: WebResultsFilter) => void; controls: WebResultsControls; t: TranslateFn }
 
-function toggled(list: readonly string[], value: string): string[] {
-    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-}
-
-function Chips({ sources, summary, filter, onFilter, t }: { sources: MergedSource[]; summary: WebResultsSummary; filter: WebResultsFilter; onFilter: (f: WebResultsFilter) => void; t: TranslateFn }) {
+/** The searches of the answer: one of them, or all. */
+function Searches({ filter, onFilter, controls, total, t }: FilterState & { total: number }) {
     const styles = useThemedStyles(makeStyles);
-    const all = siteCounts(sources);
-    const sites = all.length > 1 ? all.slice(0, MAX_SITE_CHIPS) : [];
-    const queries = summary.queries.length > 1 ? summary.queries : [];
-    if (!sites.length && !queries.length && !summary.hasSourcePhotos && !summary.hasPdf) return null;
+    if (!controls.queries.length) return null;
     return (
-        <View style={styles.chips}>
-            {sites.map(({ host, count }) => (
-                <Chip key={host} label={host} count={count} selected={filter.hosts.includes(host)} onPress={() => onFilter({ ...filter, hosts: toggled(filter.hosts, host) })} />
-            ))}
-            {queries.map((q) => (
-                <Chip key={`q:${q}`} label={`“${q}”`} selected={filter.queries.includes(q)} onPress={() => onFilter({ ...filter, queries: toggled(filter.queries, q) })} />
-            ))}
-            {summary.hasSourcePhotos ? (
-                <Chip label={t('chat_web_results.with_photo', 'With photo')} selected={filter.withPhoto} onPress={() => onFilter({ ...filter, withPhoto: !filter.withPhoto })} />
-            ) : null}
-            {summary.hasPdf ? (
-                <Chip label={t('chat_web_results.pdf', 'PDF')} selected={filter.pdfOnly} onPress={() => onFilter({ ...filter, pdfOnly: !filter.pdfOnly })} />
-            ) : null}
+        <View style={styles.group}>
+            <Text variant="caption" tone="tertiary" weight="medium">{t('chat_web_results.queries_label', 'Searches')}</Text>
+            <FilterPills<string>
+                scroll
+                value={filter.queries[0] ?? ''}
+                onChange={(query) => onFilter({ ...filter, queries: query ? [query] : [] })}
+                accessibilityLabel={t('chat_web_results.queries_label', 'Searches')}
+                options={[
+                    { value: '', label: t('chat_web_results.all_searches', 'All searches'), count: total },
+                    ...controls.queries.map((q) => ({ value: q.query, label: `“${q.query}”`, count: q.count })),
+                ]}
+            />
         </View>
     );
 }
 
-function PeriodAndSort({ hasDates, filter, onFilter, sort, onSort, t }: { hasDates: boolean; filter: WebResultsFilter; onFilter: (f: WebResultsFilter) => void; sort: WebResultsSort; onSort: (s: WebResultsSort) => void; t: TranslateFn }) {
+/** The sites as one row (only when some site has more than one source), then "With photo" and "PDF". */
+function SitesAndKinds({ filter, onFilter, controls, t }: FilterState) {
+    const styles = useThemedStyles(makeStyles);
     return (
         <>
-            {hasDates ? (
+            {controls.sites.length ? (
+                <FilterPills<string>
+                    scroll
+                    value={filter.hosts[0] ?? ''}
+                    onChange={(host) => onFilter({ ...filter, hosts: host ? [host] : [] })}
+                    accessibilityLabel={t('chat_web_results.sites_label', 'Sites')}
+                    options={[{ value: '', label: t('chat_web_results.all_sites', 'All sites') }, ...controls.sites.map((s) => ({ value: s.host, label: s.host, count: s.count }))]}
+                />
+            ) : null}
+            {controls.withPhoto || controls.pdf ? (
+                <View style={styles.chips}>
+                    {controls.withPhoto ? (
+                        <Chip label={t('chat_web_results.with_photo', 'With photo')} selected={filter.withPhoto} onPress={() => onFilter({ ...filter, withPhoto: !filter.withPhoto })} />
+                    ) : null}
+                    {controls.pdf ? (
+                        <Chip label={t('chat_web_results.pdf', 'PDF')} selected={filter.pdfOnly} onPress={() => onFilter({ ...filter, pdfOnly: !filter.pdfOnly })} />
+                    ) : null}
+                </View>
+            ) : null}
+        </>
+    );
+}
+
+function periodLabel(t: TranslateFn, period: WebResultsPeriod): string {
+    if (period === 'week') return t('chat_web_results.period_week', 'Past week');
+    if (period === 'month') return t('chat_web_results.period_month', 'Past month');
+    if (period === 'year') return t('chat_web_results.period_year', 'Past year');
+    return t('chat_web_results.period_all', 'Any time');
+}
+
+function sortLabel(t: TranslateFn, sort: WebResultsSort): string {
+    if (sort === 'newest') return t('chat_web_results.sort_newest', 'Newest first');
+    if (sort === 'oldest') return t('chat_web_results.sort_oldest', 'Oldest first');
+    if (sort === 'site') return t('chat_web_results.sort_site', 'Site A–Z');
+    return t('chat_web_results.sort_relevance', 'Relevance');
+}
+
+function PeriodAndSort({ filter, onFilter, controls, sort, onSort, t }: FilterState & { sort: WebResultsSort; onSort: (s: WebResultsSort) => void }) {
+    return (
+        <>
+            {controls.periods.length ? (
                 <FilterPills<WebResultsPeriod>
                     scroll
                     value={filter.period}
                     onChange={(period) => onFilter({ ...filter, period })}
                     accessibilityLabel={t('chat_web_results.period_label', 'Period')}
-                    options={[
-                        { value: 'all', label: t('chat_web_results.period_all', 'Any time') },
-                        { value: 'week', label: t('chat_web_results.period_week', 'Past week') },
-                        { value: 'month', label: t('chat_web_results.period_month', 'Past month') },
-                        { value: 'year', label: t('chat_web_results.period_year', 'Past year') },
-                    ]}
+                    options={controls.periods.map((period) => ({ value: period, label: periodLabel(t, period) }))}
                 />
             ) : null}
-            <FilterPills<WebResultsSort>
-                scroll
-                value={sort}
-                onChange={onSort}
-                accessibilityLabel={t('chat_web_results.sort_label', 'Sort')}
-                options={[
-                    { value: 'relevance', label: t('chat_web_results.sort_relevance', 'Relevance') },
-                    ...(hasDates ? [
-                        { value: 'newest' as const, label: t('chat_web_results.sort_newest', 'Newest first') },
-                        { value: 'oldest' as const, label: t('chat_web_results.sort_oldest', 'Oldest first') },
-                    ] : []),
-                    { value: 'site', label: t('chat_web_results.sort_site', 'Site A–Z') },
-                ]}
-            />
+            {controls.sorts.length ? (
+                <FilterPills<WebResultsSort>
+                    scroll
+                    value={sort}
+                    onChange={onSort}
+                    accessibilityLabel={t('chat_web_results.sort_label', 'Sort')}
+                    options={controls.sorts.map((order) => ({ value: order, label: sortLabel(t, order) }))}
+                />
+            ) : null}
         </>
     );
 }
 
-function SourcesView({ sources, summary, t }: { sources: MergedSource[]; summary: WebResultsSummary; t: TranslateFn }) {
+function SourcesView({ sources, cited, t }: { sources: MergedSource[]; cited: readonly string[]; t: TranslateFn }) {
+    const styles = useThemedStyles(makeStyles);
     const [filter, setFilter] = useState<WebResultsFilter>(EMPTY_FILTER);
     const [sort, setSort] = useState<WebResultsSort>('relevance');
     const [now] = useState(() => Date.now());
-    const shown = useMemo(() => sortSources(filterSources(sources, filter, now), sort), [sources, filter, sort, now]);
+    const controls = useMemo(() => controlsOf(sources, now), [sources, now]);
+    const shown = useMemo(() => {
+        const list = sortSources(filterSources(sources, filter, now), sort);
+        return sort === 'relevance' ? citedFirst(list, cited) : list;
+    }, [sources, filter, sort, now, cited]);
+    const filtered = isFiltered(filter);
+    const state = { filter, onFilter: setFilter, controls, t };
     return (
         <>
-            <SearchField value={filter.text} onChangeText={(text) => setFilter({ ...filter, text })} placeholder={t('chat_web_results.filter_label', 'Filter sources')} />
-            <Chips sources={sources} summary={summary} filter={filter} onFilter={setFilter} t={t} />
-            <PeriodAndSort hasDates={summary.hasDates} filter={filter} onFilter={setFilter} sort={sort} onSort={setSort} t={t} />
-            {isFiltered(filter) ? (
-                <Pressable accessibilityRole="button" onPress={() => setFilter(EMPTY_FILTER)}>
-                    <Text variant="caption" tone="accent">{t('chat_web_results.clear', 'Clear filters')}</Text>
-                </Pressable>
+            <Searches {...state} total={sources.length} />
+            {controls.text ? (
+                <SearchField value={filter.text} onChangeText={(text) => setFilter({ ...filter, text })} placeholder={t('chat_web_results.filter_label', 'Filter sources')} />
             ) : null}
-            <Text variant="caption" tone="tertiary" accessibilityLiveRegion="polite">
-                {t('chat_web_results.shown', '{shown} of {total} sources', { shown: shown.length, total: sources.length })}
-            </Text>
+            <SitesAndKinds {...state} />
+            <PeriodAndSort {...state} sort={sort} onSort={setSort} />
+            <View style={styles.status}>
+                <Text variant="caption" tone="tertiary" accessibilityLiveRegion="polite">
+                    {filtered
+                        ? t('chat_web_results.shown', '{shown} of {total} sources', { shown: shown.length, total: sources.length })
+                        : counted(t, sources.length, 'sources')}
+                </Text>
+                {filtered ? (
+                    <Pressable accessibilityRole="button" onPress={() => setFilter(EMPTY_FILTER)} hitSlop={8}>
+                        <Text variant="caption" tone="accent">{t('chat_web_results.clear', 'Clear filters')}</Text>
+                    </Pressable>
+                ) : null}
+            </View>
             {shown.length
-                ? shown.map((s) => <SourceRow key={s.url} source={s} />)
+                ? shown.map((s) => <SourceRow key={s.url} source={s} cited={cited.includes(s.url)} />)
                 : <Text variant="body" tone="tertiary">{t('chat_web_results.no_match', 'No sources match')}</Text>}
         </>
     );
@@ -129,16 +168,30 @@ function PhotoRow({ photo, onOpen }: { photo: WebSearchPhoto; onOpen: (photo: Op
     );
 }
 
-export function WebResultsSheet({ sources, photos, summary, view, onView, onClose }: {
-    sources: MergedSource[]; photos: WebSearchPhoto[]; summary: WebResultsSummary;
+/** The search engine's own short answer, when a search had one. */
+function QuickAnswer({ cards, t }: { cards: readonly WebSearchCard[]; t: TranslateFn }) {
+    const styles = useThemedStyles(makeStyles);
+    const answer = useMemo(() => summaryOf(cards).answer, [cards]);
+    if (!answer) return null;
+    return (
+        <View style={styles.group}>
+            <Text variant="caption" weight="medium">{answer.title || t('chat_web_results.quick_answer', 'Quick answer')}</Text>
+            <Text variant="caption" tone="secondary">{answer.text}</Text>
+        </View>
+    );
+}
+
+export function WebResultsSheet({ sources, cited, photos, cards, view, onView, onClose }: {
+    sources: MergedSource[]; cited: readonly string[]; photos: WebSearchPhoto[]; cards: readonly WebSearchCard[];
     /** The tab on screen; null keeps the sheet closed. */
     view: WebResultsView | null; onView: (view: WebResultsView) => void; onClose: () => void;
 }) {
     const t = useTranslation();
     const [opened, setOpened] = useState<OpenedPhoto | null>(null);
     const current: WebResultsView = !sources.length ? 'photos' : !photos.length ? 'sources' : view ?? 'sources';
+    const title = sources.length ? t('chat_web_results.tab_sources', 'Sources') : t('chat_web_results.tab_photos', 'Photos');
     return (
-        <Sheet visible={view !== null} onClose={onClose} title={t('chat_web_results.title', 'Web results')} tall>
+        <Sheet visible={view !== null} onClose={onClose} title={title} tall>
             {sources.length && photos.length ? (
                 <FilterPills<WebResultsView>
                     value={current}
@@ -150,9 +203,12 @@ export function WebResultsSheet({ sources, photos, summary, view, onView, onClos
                     ]}
                 />
             ) : null}
-            {current === 'sources'
-                ? <SourcesView sources={sources} summary={summary} t={t} />
-                : photos.map((p) => <PhotoRow key={p.url} photo={p} onOpen={setOpened} />)}
+            {current === 'sources' ? (
+                <>
+                    <QuickAnswer cards={cards} t={t} />
+                    <SourcesView sources={sources} cited={cited} t={t} />
+                </>
+            ) : photos.map((p) => <PhotoRow key={p.url} photo={p} onOpen={setOpened} />)}
             <ImageLightbox source={opened?.source ?? null} alt={opened?.title} onClose={() => setOpened(null)} />
         </Sheet>
     );

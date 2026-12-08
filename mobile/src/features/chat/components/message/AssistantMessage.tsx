@@ -30,7 +30,7 @@ import { AnswerTrace } from './AnswerTrace';
 import { MessageActions } from './MessageActions';
 import { StoppedNote } from './StoppedNote';
 import { ThinkingPanel } from './ThinkingPanel';
-import { WebResultsCard } from './WebResultsCard';
+import { WebSourcesStrip } from './WebSourcesStrip';
 
 const makeStyles = (theme: Theme) => ({
     answer: { paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.sm },
@@ -61,12 +61,13 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
         <View style={styles.answer}>
             <ThinkingPanel message={message} />
             {stepsBelow ? null : <ActivityCard message={message} />}
-            <WebResultsCard message={message} />
             {message.pendingToolCalls?.length ? (
                 <ToolConfirmCard calls={message.pendingToolCalls} onDecide={onToolDecision} decided={toolDecisions} />
             ) : null}
             <AnswerBody message={message} onRetry={onRetry ? () => onRetry(message) : undefined} onLongPress={copy} />
             <AnswerCards message={message} />
+            {/* The web sources of the answer: one row under its text, so the answer itself starts at the top. */}
+            <WebSourcesStrip message={message} />
             <StoppedNote message={message} />
             <AnswerChips message={message} />
             <AnswerTrace message={message} withSteps={stepsBelow} />
