@@ -83,6 +83,31 @@ test('PUT /schema of an app not on Postgres saves by moving and answers like any
     assert.deepEqual(moveCalls.map((c) => [c.appId, c.ownerId, c.expectedVersion, c.dryRun]), [[APP.id, OWNER, 5, false]]);
 });
 
+test('PUT /schema that moved values stored as empty says how many, in the log and in the answer (counts only, no values)', async (t) => {
+    const result = {
+        coercionCount: 3, coercionFallbacks: [{ table: 'bikes', rowId: 'b1', column: 'frame_size', reason: 'not a number, stored as empty' }],
+        danglingRelations: [{ table: 'bikes', column: 'brand_ref', rows: 2, sampleRowIds: ['b1', 'b2'] }],
+    };
+    useDeps({ out: { ok: true, version: 6, result } });
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { out } = await put({ model: MODEL, expectedVersion: 5 });
+    assert.deepEqual(out.report.emptied, { values: 3, relations: 2 });
+    const lines = warn.mock.calls.map((c) => c.arguments.map(String).join(' '));
+    assert.deepEqual(lines, [`[StudioAppData] app ${APP.id}: 3 values did not fit their field type and 2 relation values pointed at a missing row; they were stored as empty`]);
+
+    const dry = await put({ model: MODEL, expectedVersion: 5, dryRun: true });
+    assert.equal(dry.out, ANSWERED);
+    assert.deepEqual(dry.res.body.report.emptied, { values: 3, relations: 2 }, 'a dry run says it before anything is written');
+});
+
+test('PUT /schema that moved every value as it was logs nothing about values', async (t) => {
+    useDeps({ out: { ok: true, version: 6, result: { coercionCount: 0, coercionFallbacks: [], danglingRelations: [] } } });
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { out } = await put({ model: MODEL, expectedVersion: 5 });
+    assert.deepEqual(out.report.emptied, { values: 0, relations: 0 });
+    assert.equal(warn.mock.calls.length, 0);
+});
+
 test('PUT /schema whose move Postgres still refuses answers 422 migration_failed with every field', async () => {
     useDeps({ out: { ok: false, problems: PROBLEMS, message: 'refused' } });
     const { out, res } = await put({ model: MODEL });

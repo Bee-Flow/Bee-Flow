@@ -522,6 +522,16 @@ describe('TablesManager — an app whose data is not on the new database yet', (
         expect(screen.queryByText('The data of this app is not on the new database yet')).not.toBeInTheDocument();
     });
 
+    it('a save that moved the data and left values empty says how many', async () => {
+        asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: true, version: 6, moved: true, report: { emptied: { values: 3, relations: 2 } } });
+        renderManager();
+        await screen.findByText('bikes.size_code');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith(
+            'Data model saved. The data of this app is now on the new database. 5 values did not fit their field and were left empty.'));
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
     it('can be saved unchanged, and a refused move shows what is left', async () => {
         const other = { ...PROBLEM, field: 'brand', fieldId: 'fld_brand1', reasonId: 'invalid_value', reason: 'x', detail: undefined };
         asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: false, migrationFailed: true, failure: { reason: 'invalid_value', table: 'bikes', field: 'brand' }, problems: [other] });

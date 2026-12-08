@@ -33,6 +33,14 @@ export interface MoveSaveResult {
     moved?: boolean;
     migrationFailed?: boolean;
     problems?: unknown;
+    /** A moving save counts the values it stored as empty: did not fit their field, or named a missing row. */
+    report?: { emptied?: { values?: number; relations?: number } } | null;
+}
+
+/** How many values a moving save stored as empty. */
+function emptiedCount(res: MoveSaveResult): number {
+    const e = res.report?.emptied;
+    return (Number(e?.values) || 0) + (Number(e?.relations) || 0);
 }
 
 export function useEngineMove({ tables, setModel, setSelectedId, showTables, t }: EngineMoveInputs) {
@@ -49,7 +57,13 @@ export function useEngineMove({ tables, setModel, setSelectedId, showTables, t }
     const saved = (res: MoveSaveResult): boolean => {
         if (res.ok && res.moved) {
             setState(MOVED_STATE);
-            toast.success(t('studio_app_move.saved_and_moved', 'Data model saved. The data of this app is now on the new database.'));
+            const emptied = emptiedCount(res);
+            if (emptied > 0) {
+                toast.info(t('studio_app_move.saved_and_moved_emptied',
+                    'Data model saved. The data of this app is now on the new database. {n} values did not fit their field and were left empty.', { n: emptied }));
+            } else {
+                toast.success(t('studio_app_move.saved_and_moved', 'Data model saved. The data of this app is now on the new database.'));
+            }
             return true;
         }
         const problems = problemsOf(res.problems);

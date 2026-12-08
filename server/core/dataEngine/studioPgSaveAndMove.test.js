@@ -208,3 +208,44 @@ test('what a move cannot carry: renamed table and field keys, and a type change 
         { kind: 'field_type', table: 'shops', field: 'stock', from: 'number', to: 'text' },
     ]);
 });
+
+test('a relation that turns from single to many, or back, is refused: its links live in a column on one side and in a junction on the other', () => {
+    const single = { id: 'fld_brand2', key: 'brand_ref', type: 'relation', relation: { tableId: 'tbl_brands', many: false } };
+    const many = { ...single, relation: { ...single.relation, many: true } };
+    const before = { tables: [{ id: 'tbl_a', key: 'orders', fields: [single] }] };
+    const after = { tables: [{ id: 'tbl_a', key: 'orders', fields: [many] }] };
+    assert.deepEqual(unmovableChanges(before, after), [
+        { kind: 'field_type', table: 'orders', field: 'brand_ref', from: 'single relation', to: 'many relation' },
+    ]);
+    assert.deepEqual(unmovableChanges(after, before), [
+        { kind: 'field_type', table: 'orders', field: 'brand_ref', from: 'many relation', to: 'single relation' },
+    ]);
+    // A plain field that becomes a many relation would arrive without values as well.
+    const text = { id: 'fld_brand2', key: 'brand_ref', type: 'text' };
+    assert.deepEqual(unmovableChanges({ tables: [{ id: 'tbl_a', key: 'orders', fields: [text] }] }, after).map((c) => [c.kind, c.from, c.to]),
+        [['field_type', 'text', 'many relation']]);
+    // A many relation that stays many carries (its junction is copied).
+    assert.deepEqual(unmovableChanges(after, after), []);
+});
+
+test('a stored computed field carries only as the plain field of its result type', () => {
+    const label = { id: 'fld_label1', key: 'label', type: 'computed', computed: { type: 'text', stored: true, expr: "brand || '-' || code" } };
+    const sized = { id: 'fld_size02', key: 'size2', type: 'computed', computed: { type: 'integer', stored: true, expr: 'frame_size * 2' } };
+    const ratio = { id: 'fld_ratio1', key: 'ratio', type: 'computed', computed: { type: 'number', stored: true, expr: 'frame_size / 3.0' } };
+    const before = { tables: [{ id: 'tbl_a', key: 'bikes', fields: [label, sized, ratio] }] };
+    const asPlain = (/** @type {any} */ f, /** @type {any} */ rest) => ({ id: f.id, key: f.key, ...rest });
+    const fits = { tables: [{ id: 'tbl_a', key: 'bikes', fields: [
+        asPlain(label, { type: 'text' }), asPlain(sized, { type: 'number', subtype: 'integer' }), asPlain(ratio, { type: 'number' }),
+    ] }] };
+    assert.deepEqual(unmovableChanges(before, fits), []);
+    // A whole number result also fits a decimal number field.
+    assert.deepEqual(unmovableChanges(before, { tables: [{ id: 'tbl_a', key: 'bikes', fields: [asPlain(sized, { type: 'number' })] }] }), []);
+    const misfits = { tables: [{ id: 'tbl_a', key: 'bikes', fields: [
+        asPlain(label, { type: 'number' }), asPlain(sized, { type: 'date' }), asPlain(ratio, { type: 'number', subtype: 'integer' }),
+    ] }] };
+    assert.deepEqual(unmovableChanges(before, misfits), [
+        { kind: 'field_type', table: 'bikes', field: 'label', from: 'computed text', to: 'number' },
+        { kind: 'field_type', table: 'bikes', field: 'size2', from: 'computed integer', to: 'date' },
+        { kind: 'field_type', table: 'bikes', field: 'ratio', from: 'computed number', to: 'whole number' },
+    ]);
+});

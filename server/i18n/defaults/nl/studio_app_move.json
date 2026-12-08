@@ -17,6 +17,7 @@
     "studio_app_move.reason.unknown_column": "De expressie noemt een kolom die de tabel niet heeft.",
     "studio_app_move.reason.unknown_function": "De expressie roept een functie aan die de nieuwe database niet heeft.",
     "studio_app_move.saved_and_moved": "Datamodel opgeslagen. De gegevens van deze app staan nu in de nieuwe database.",
+    "studio_app_move.saved_and_moved_emptied": "Datamodel opgeslagen. De gegevens van deze app staan nu in de nieuwe database. {n} waarden pasten niet in hun veld en zijn leeg gelaten.",
     "studio_app_move.title": "De gegevens van deze app staan nog niet in de nieuwe database"
   },
   "sameAsEnglish": []

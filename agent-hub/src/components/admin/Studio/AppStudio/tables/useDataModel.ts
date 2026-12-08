@@ -54,7 +54,12 @@ interface SaveResult {
     moved?: boolean;
     /** A refused move: the fields it could not carry. */
     problems?: unknown;
-    report?: { recomputed?: Array<{ rows?: number | null }>; converted?: Array<{ rows?: number | null }> } | null;
+    report?: {
+        recomputed?: Array<{ rows?: number | null }>;
+        converted?: Array<{ rows?: number | null }>;
+        /** A moving save: the values it stored as empty (useEngineMove). */
+        emptied?: { values?: number; relations?: number };
+    } | null;
 }
 
 /** "Data model saved", plus how many rows a recompute or conversion touched. */

@@ -18,6 +18,7 @@ import { readEngineState, realMigrationIo } from '../../core/dataEngine/studioPg
 import type { EngineState } from '../../core/dataEngine/studioPgMigrationIo.mts';
 import { saveAndMove } from '../../core/dataEngine/studioPgSaveAndMove.mts';
 import type { SaveAndMoveIo, SaveAndMoveResult, UnmovableChange } from '../../core/dataEngine/studioPgSaveAndMove.mts';
+import type { MigrationResult } from '../../core/dataEngine/studioPgMigration.mts';
 import type { DataModel, Queryable } from '../../core/dataEngine/studioPgMigrationSchema.mts';
 import { failureOf, problemLine } from '../../core/dataEngine/studioPgMoveProblems.mts';
 import type { MoveProblem } from '../../core/dataEngine/studioPgMoveProblems.mts';
@@ -100,8 +101,22 @@ function unmovableSentence(c: UnmovableChange): string {
     return `The field "${c.table}.${c.field}" cannot change from ${c.from} to ${c.to} while its data moves to the new database. Save the other changes first, then change its type.`;
 }
 
-/** The empty migration report a moving save answers (the rows are copied, nothing is converted). */
-const MOVE_REPORT = Object.freeze({ statements: 0, summary: 'the data moved to the new database with this model', recomputed: [], converted: [], unsupported: [], indexed: [] });
+/** How many values the move stored as empty: values that did not fit their field, relation values that named a missing row. */
+type Emptied = { values: number; relations: number };
+
+function emptiedBy(result: Partial<MigrationResult> | null | undefined): Emptied {
+    const values = result && Number.isFinite(result.coercionCount) ? Number(result.coercionCount) : 0;
+    const dangling = result && Array.isArray(result.danglingRelations) ? result.danglingRelations : [];
+    return { values, relations: dangling.reduce((n, d) => n + (Number(d.rows) || 0), 0) };
+}
+
+/**
+ * The migration report a moving save answers: the rows are copied, nothing is converted, and
+ * `emptied` counts the values stored as empty (the editor says how many).
+ */
+function moveReport(emptied: Emptied) {
+    return { statements: 0, summary: 'the data moved to the new database with this model', recomputed: [], converted: [], unsupported: [], indexed: [], emptied };
+}
 
 /** A refused move answered as a refused save, so the editor words it the same way and can show every field. */
 function answerRefused(res: Response, problems: MoveProblem[]): void {
@@ -138,13 +153,18 @@ async function settle(res: Response, app: App, out: SaveAndMoveResult, dryRun: b
         answerRefused(res, out.problems);
         return ANSWERED;
     }
+    const emptied = emptiedBy(out.result);
     if (dryRun) {
-        res.json({ dryRun: true, currentVersion: out.version - 1, report: MOVE_REPORT, moves: true });
+        res.json({ dryRun: true, currentVersion: out.version - 1, report: moveReport(emptied), moves: true });
         return ANSWERED;
     }
     await Promise.resolve(current().invalidate(app.id)).catch((err: unknown) => log.warn(`[StudioAppData] app ${app.id} moved, but its cached state could not be dropped:`, err));
     log.info(`[StudioAppData] app ${app.id}: its data moved to Postgres with the saved data model (version ${out.version})`);
-    return { ok: true, version: out.version, report: MOVE_REPORT, moved: true };
+    // The same line the start-up pass writes for an app it moved (counts only, never a value).
+    if (emptied.values || emptied.relations) {
+        log.warn(`[StudioAppData] app ${app.id}: ${emptied.values} values did not fit their field type and ${emptied.relations} relation values pointed at a missing row; they were stored as empty`);
+    }
+    return { ok: true, version: out.version, report: moveReport(emptied), moved: true };
 }
 
 /**

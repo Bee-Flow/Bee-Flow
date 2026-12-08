@@ -44730,6 +44730,7 @@ const EN_DEFAULTS = {
     "studio_app_move.reason.unknown_column": "The expression names a column the table does not have.",
     "studio_app_move.reason.unknown_function": "The expression calls a function the new database does not have.",
     "studio_app_move.saved_and_moved": "Data model saved. The data of this app is now on the new database.",
+    "studio_app_move.saved_and_moved_emptied": "Data model saved. The data of this app is now on the new database. {n} values did not fit their field and were left empty.",
     "studio_app_move.title": "The data of this app is not on the new database yet",
     "studio_apps_aggregates.agg_count_distinct": "Distinct count",
     "studio_apps_aggregates.bin_hint": "Groups the numbers in steps, e.g. 0–9, 10–19 for a step of 10.",

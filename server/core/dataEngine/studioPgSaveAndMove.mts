@@ -9,14 +9,16 @@
  * Postgres still refuses a field, nothing changes and the answer names the fields again.
  *
  * What the move cannot carry is refused before anything runs (unmovableChanges): the copy goes by
- * table and field key, so a renamed key would arrive empty, and a field whose type changes would
- * lose the values that do not fit the new type without asking. Those changes are made after the
- * move, by the ordinary save, which converts and asks.
+ * table and field key, so a renamed key would arrive empty; a field whose type changes would
+ * lose the values that do not fit the new type without asking (a stored computed field carries
+ * only as the plain field of its result type); and a relation that turns between single and many
+ * would leave its links behind. Those changes are made after the move, by the ordinary save,
+ * which converts and asks.
  */
 
 import { migrateStudioApp } from './studioPgMigration.mts';
 import type { MigrationIo, MigrationResult } from './studioPgMigration.mts';
-import { physicalTables } from './studioPgMigrationSchema.mts';
+import { physicalTables, plainFieldOf } from './studioPgMigrationSchema.mts';
 import type { DataModel, ModelField, ModelTable, Queryable } from './studioPgMigrationSchema.mts';
 import { problemsOf } from './studioPgMoveProblems.mts';
 import type { MoveProblem } from './studioPgMoveProblems.mts';
@@ -57,6 +59,42 @@ export type SaveAndMoveResult =
 
 const fieldsOf = (t: ModelTable): ModelField[] => (Array.isArray(t.fields) ? t.fields.filter((f) => f && typeof f.id === 'string') : []);
 const isComputed = (f: ModelField): boolean => f.type === 'computed';
+const typeOf = (f: ModelField): string => String(f.type || 'text');
+const isManyRelation = (f: ModelField): boolean => f.type === 'relation' && !!f.relation && f.relation.many === true;
+
+/** A field's type in the words of a refusal: a relation says whether it is single or many. */
+function typeLabel(f: ModelField): string {
+    if (isComputed(f)) return `computed ${String((f.computed && f.computed.type) || 'text')}`;
+    if (f.type === 'relation') return isManyRelation(f) ? 'many relation' : 'single relation';
+    if (f.type === 'number' && f.subtype === 'integer') return 'whole number';
+    return typeOf(f);
+}
+
+/**
+ * Does the plain field `now` take the values of the stored computed field `old` as they are?
+ * Only the plain field of its result type does (plainFieldOf); a whole number result also fits
+ * a decimal number field. Any other type would empty the values that do not fit.
+ */
+function fitsResultType(old: ModelField, now: ModelField): boolean {
+    const plain = plainFieldOf(old);
+    if (typeOf(now) !== typeOf(plain)) return false;
+    return now.subtype !== 'integer' || plain.subtype === 'integer';
+}
+
+/**
+ * Does the copy lose the values of a field whose id stays? Its type changes for a column with
+ * values (a plain field, or a stored computed field that becomes plain other than as its result
+ * type), or it turns into or out of a many relation (a relation between single and many: its
+ * links live in a column on one side and in a junction on the other, and the copy reads each
+ * side only where the SQLite file keeps it). A field that becomes computed takes its values from
+ * the expression; a lookup or rollup holds none.
+ */
+function losesValues(old: ModelField, now: ModelField): boolean {
+    if (isComputed(now)) return false;
+    if (isComputed(old)) return hasOwnColumn(old) && !fitsResultType(old, now);
+    if (isManyRelation(old) !== isManyRelation(now)) return true;
+    return hasOwnColumn(old) && hasOwnColumn(now) && typeOf(old) !== typeOf(now);
+}
 
 /** The changes of one table the move cannot carry. */
 function tableChanges(before: ModelTable, after: ModelTable): UnmovableChange[] {
@@ -65,11 +103,12 @@ function tableChanges(before: ModelTable, after: ModelTable): UnmovableChange[] 
     const next = new Map(fieldsOf(after).map((f) => [f.id, f]));
     for (const old of fieldsOf(before)) {
         const now = next.get(old.id);
-        // Only a column with values in the SQLite file is copied; a field without one has nothing to lose.
-        if (!now || !hasOwnColumn(old) || !hasOwnColumn(now)) continue;
-        if (old.key !== now.key) out.push({ kind: 'field_key', table: before.key, field: old.key, from: old.key, to: now.key });
-        else if (!isComputed(old) && !isComputed(now) && (old.type || 'text') !== (now.type || 'text')) {
-            out.push({ kind: 'field_type', table: before.key, field: old.key, from: String(old.type || 'text'), to: String(now.type || 'text') });
+        if (!now) continue;
+        // Only a column with values in the SQLite file is copied by key; a renamed field without one has nothing to lose.
+        if (hasOwnColumn(old) && hasOwnColumn(now) && old.key !== now.key) {
+            out.push({ kind: 'field_key', table: before.key, field: old.key, from: old.key, to: now.key });
+        } else if (losesValues(old, now)) {
+            out.push({ kind: 'field_type', table: before.key, field: old.key, from: typeLabel(old), to: typeLabel(now) });
         }
     }
     return out;
@@ -77,9 +116,10 @@ function tableChanges(before: ModelTable, after: ModelTable): UnmovableChange[] 
 
 /**
  * What a save from `current` to `next` changes that the move cannot carry: a renamed table or
- * field key (the copy goes by key) and a changed type of a plain field with a column (values
- * that do not fit would be emptied without asking). A stored computed field that becomes a plain
- * field of its result type, or a plain field that becomes computed, carries.
+ * field key (the copy goes by key), a changed type of a field with a column (values that do not
+ * fit would be emptied without asking) and a relation that turns between single and many (the
+ * copy would leave its links behind). A stored computed field that becomes the plain field of
+ * its result type, or a plain field that becomes computed, carries.
  */
 export function unmovableChanges(current: DataModel, next: DataModel): UnmovableChange[] {
     const after = new Map(physicalTables(next).map((t) => [t.id, t]));
