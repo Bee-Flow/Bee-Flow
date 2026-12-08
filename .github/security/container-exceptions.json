@@ -1292,6 +1292,44 @@
       "references": [
         "https://github.com/isaacs/node-tar/security/advisories"
       ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-08",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140118",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar denial of service (an uncapped linkpath makes async path reservation quadratic until the heap runs out), fixed only in tar 8. tar 8 breaks node-gyp 13, and npm 12.2.3 and node-gyp 13.1.0 still depend on tar ^7, so the fix waits for releases on tar 8; same expiry as the other node-tar reviews.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp. node-gyp runs at image build time only. npm runs as a separate child process for allow-listed CMS components and administrator-approved MCP packages from the npm registry, so a crafted archive could at most exhaust the memory of that child, not the server process. The server process never imports tar; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-08",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140119",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar denial of service (a deep symlink linkpath in async extract makes path reservation quadratic until the heap runs out), fixed only in tar 8. tar 8 breaks node-gyp 13, and npm 12.2.3 and node-gyp 13.1.0 still depend on tar ^7, so the fix waits for releases on tar 8; same expiry as the other node-tar reviews.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp. node-gyp runs at image build time only. npm runs as a separate child process for allow-listed CMS components and administrator-approved MCP packages from the npm registry, so a crafted archive could at most exhaust the memory of that child, not the server process. The server process never imports tar; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
     }
   ]
 }
