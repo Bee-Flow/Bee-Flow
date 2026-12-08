@@ -146,8 +146,9 @@ function withHead(out, text, capped) {
  * @param {string} toolName
  * @param {{url?: string, find?: string}} args
  * @param {{fetchImpl?: import('../core/webSearch/pageFetch').PageFetch, readPdfText?: (bytes: Buffer, url: string) => Promise<string>,
- *   failedPages?: import('../core/webSearch/failedPages.mts').FailedPages}} [opts] test seams: fetchImpl defaults to the SSRF-guarded
- *   safeFetch, readPdfText to pdfjs, failedPages to the server's memo of pages that did not answer
+ *   failedPages?: import('../core/webSearch/failedPages.mts').FailedPages, member?: string | null}} [opts] test seams: fetchImpl defaults to the SSRF-guarded
+ *   safeFetch, readPdfText to pdfjs, failedPages to the server's memo of pages that did not answer; `member` is who asks
+ *   (that memo is per member, and without one nothing is remembered)
  * @returns {Promise<string>} JSON string
  */
 async function executeReadUrlTool(toolName, args = {}, opts = {}) {
@@ -159,7 +160,8 @@ async function executeReadUrlTool(toolName, args = {}, opts = {}) {
 
     // A page that did not answer a moment ago is not waited for again: the same failure, at once.
     const memo = opts.failedPages || failedPages;
-    const failedBefore = memo.recall(parsed.href);
+    const member = typeof opts.member === 'string' ? opts.member : '';
+    const failedBefore = memo.recall(member, parsed.href);
     if (failedBefore) return err(failureText(failedBefore) + NOT_TRIED_AGAIN);
 
     const page = await fetchPageText(parsed.href, {
@@ -168,7 +170,7 @@ async function executeReadUrlTool(toolName, args = {}, opts = {}) {
         readPdfText: opts.readPdfText,
     });
     if (!page.ok) {
-        memo.remember(parsed.href, page);
+        memo.remember(member, parsed.href, page);
         return err(failureText(page));
     }
     const { text, capped } = page;
