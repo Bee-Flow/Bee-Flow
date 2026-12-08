@@ -92,14 +92,15 @@ function AllTile({ sources, photos, onOpen, t }: { sources: number; photos: numb
 }
 
 /** One row that scrolls sideways (a swipe, the Tab key, or Shift and the wheel) under no scrollbar of its own. */
-const ROW = 'm-0 flex min-w-0 list-none gap-2 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+const ROW = 'flex min-w-0 list-none gap-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 /** The photos of an answer that searched for pictures only: thumbnails that open the picture on the right. */
 function PhotoRow({ photos, from }: { photos: readonly WebSearchPhoto[]; from: WebSourcesTarget }) {
     const { src, open, viewer } = usePhotoOpener(photos, from);
     return (
         <>
-            <ul className={ROW}>
+            {/* Room around the thumbnails for their focus ring, which a scrolling row would cut off. */}
+            <ul className={cx(ROW, '-m-1 p-1')}>
                 {photos.slice(0, THUMBS).map((photo, i) => (
                     <li key={photo.url} className="shrink-0"><PhotoButton photo={photo} src={src(photo.url)} onOpen={() => open(i)} className="size-12" /></li>
                 ))}
@@ -144,7 +145,7 @@ export default function WebSourcesStrip({ msg, allowed = true }: { msg: unknown;
         <section aria-label={title} data-testid="web-sources-strip" className="mt-3 flex min-w-0 items-center gap-2">
             <span id={newTabHint} hidden>{t('chat_web_results.opens_new_tab', '(opens in a new tab)')}</span>
             {sources.length > 0
-                ? <ul className={ROW}>{sources.slice(0, TILES).map((s) => <SourceTile key={s.url} source={s} cited={cited.includes(s.url)} newTabHint={newTabHint} />)}</ul>
+                ? <ul className={cx(ROW, 'm-0 p-0')}>{sources.slice(0, TILES).map((s) => <SourceTile key={s.url} source={s} cited={cited.includes(s.url)} newTabHint={newTabHint} />)}</ul>
                 : <PhotoRow photos={photos} from={all.target} />}
             {hasMore(sources.length, photos.length) && <AllTile sources={sources.length} photos={photos.length} onOpen={all.open} t={t} />}
             <Drawer open={all.drawer} onClose={all.close} title={title} size="wide" backLabel={t('chat_file_panel.back_to_chat', 'Back to the chat')}>

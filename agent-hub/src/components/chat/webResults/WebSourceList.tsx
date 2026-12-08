@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
-import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { cx, FOCUS_RING, FOCUS_RING_INSET, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Tag } from '@/ui/Tag';
 import { openableUrl } from '../a2ui/links';
 import { useOwnPictureSrc } from './WebResultsPhotos';
@@ -64,12 +64,13 @@ function SourceRow({ source, cited, newTabHint }: { source: MergedSource; cited:
     const snippet = snippetOf(source);
     const title = href ? (
         <a href={href} target="_blank" rel="noopener noreferrer" aria-describedby={newTabHint}
-            className={cx('rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] no-underline hover:underline', FOCUS_RING)}>{source.title}</a>
+            className={cx('rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] no-underline hover:underline', FOCUS_RING_INSET)}>{source.title}</a>
     ) : <span className="font-medium text-[var(--ui-text)]">{source.title}</span>;
     return (
         <li className="flex gap-3 py-3" data-cited={cited ? '' : undefined}>
             <div className={cx('flex min-w-0 flex-1 flex-col gap-1', TEXT_SM)}>
                 <MetaLine source={source} cited={cited} />
+                {/* Two lines at most; the link's focus ring is drawn inside it, where the clamp does not cut it off. */}
                 <div className="line-clamp-2 break-words">{title}</div>
                 {snippet && <p className={cx('m-0 line-clamp-2 break-words text-[var(--ui-text-muted)]', TEXT_SM)}>{snippet}</p>}
             </div>
