@@ -23,9 +23,11 @@
  *     not one D's mailbox import or D's own rules fill, and its key is not also a field of T
  *     (a rule reads and writes one row of names).
  *   - The sets of a table share the table's budgets of rules, patterns and code rules.
+ *
+ * Writing the details rows is deriveDetailsWrite.mts (the model validator reads this file, and
+ * must not reach the record writes from here).
  */
 
-import { createRequire } from 'node:module';
 import {
     MAX_CODE_RULES, MAX_DERIVE_RULES, MAX_DETAILS_SETS, MAX_TABLE_PATTERNS,
     deriveTargets, hasStoredColumn, isObject, rulesOf,
@@ -33,9 +35,6 @@ import {
 } from './deriveShape.mts';
 import { codeRuleCount, hasOwnStorage, importReserved, ruleListErrors, type DeriveValidateCtx } from './deriveValidate.mts';
 
-const nodeRequire = createRequire(import.meta.url);
-
-type App = { id: string; userId: string; organizationId?: string | null };
 type Model = { tables?: unknown[]; connectors?: unknown };
 
 const SET_ID = /^ds_[a-z0-9]{6,12}$/;
@@ -213,39 +212,4 @@ export function detailsSetErrors(table: DeriveTable, where: string, model: Model
     if (patterns.count > MAX_TABLE_PATTERNS) errors.push(`${at}: the rules of this table hold ${patterns.count} patterns; the most one table takes is ${MAX_TABLE_PATTERNS}`);
     if (code > MAX_CODE_RULES) errors.push(`${at}: the rules of this table hold more than ${MAX_CODE_RULES} code rules`);
     return errors;
-}
-
-// ── Writing ─────────────────────────────────────────────────────────────────
-
-type Viewer = { id: string; role: string };
-export type UpsertFn = (app: App, model: unknown, table: never, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean }) => Promise<{ inserted: string[]; updated: number; unchanged: number; wouldInsert: number }>;
-export type DetailsWriteDeps = { upsertRows?: UpsertFn };
-
-/** One parent row's details: the parent's id and the values the set made for it. */
-export type DetailsRow = { id: string; values: Obj };
-export type DetailsWritten = { inserted: number; updated: number; unchanged: number };
-
-function upsertOf(deps: DetailsWriteDeps): UpsertFn {
-    return deps.upsertRows || ((...a) => (nodeRequire('../actionExecutor/upsertByKey.mts') as { upsertRowsByKey: UpsertFn }).upsertRowsByKey(...a));
-}
-
-/**
- * Write the details of `rows` into the details table: one row per parent, found by the link field
- * (created when missing, updated when a value differs, left alone when not). `targets` are the
- * fields the set writes; one a failed rule left out of a row is not written for it. A dry run
- * writes nothing and counts what would be written.
- */
-export async function writeDetails(ctx: { app: App; model: Model }, target: DetailsTarget, rows: DetailsRow[], opts: { targets: string[]; dryRun?: boolean; deps?: DetailsWriteDeps }): Promise<DetailsWritten> {
-    if (!rows.length) return { inserted: 0, updated: 0, unchanged: 0 };
-    const linkKey = target.link.key;
-    const records = rows.map((r) => {
-        const out: Obj = { [linkKey]: r.id };
-        // A target a failed rule left out of the row keeps what is stored (deriveCompile.mts keepAsCame).
-        for (const k of opts.targets) if (Object.hasOwn(r.values, k)) out[k] = r.values[k];
-        return out;
-    });
-    const res = await upsertOf(opts.deps || {})(ctx.app, ctx.model, target.table as never, records, {
-        keyFields: [linkKey], viewer: { id: ctx.app.userId, role: 'owner' }, dryRun: opts.dryRun === true,
-    });
-    return { inserted: opts.dryRun ? res.wouldInsert : res.inserted.length, updated: res.updated, unchanged: res.unchanged };
 }

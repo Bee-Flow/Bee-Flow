@@ -45,7 +45,8 @@ import type { DeriveSessionOpts } from './deriveSession.mts';
 import { readRows, storedFields, type RowsDeps } from './deriveRows.mts';
 import { storedValue } from './deriveCast.mts';
 import { ruleSetsOf, type DeriveField, type DeriveTable, type Obj } from './deriveShape.mts';
-import { writeDetails, type DetailsRow, type DetailsTarget, type DetailsWriteDeps } from './deriveDetails.mts';
+import type { DetailsTarget } from './deriveDetails.mts';
+import { writeDetails, type DetailsRow, type DetailsWriteDeps } from './deriveDetailsWrite.mts';
 import { openRuleSets, type OpenedSet, type RuleSetsRun } from './deriveSets.mts';
 
 const nodeRequire = createRequire(import.meta.url);

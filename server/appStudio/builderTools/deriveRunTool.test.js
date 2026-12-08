@@ -85,6 +85,24 @@ test('rules given: they are checked like a save, then tried instead of the saved
     }
 });
 
+test('rules for a details table go with their destination, checked as a details set', async () => {
+    const link = { id: 'fld_plnk01', key: 'plain', name: 'Plain', type: 'relation', unique: true, relation: { table: PLAIN.id, onDelete: 'cascade' } };
+    const SPECS = { id: 'tbl_spec01', key: 'specs', name: 'Specs', fields: [link, { id: 'fld_size1', key: 'size', name: 'Size', type: 'number' }] };
+    const withDetails = () => ({ ...draft(), dataModel: { ...draft().dataModel, tables: [PARTS, PLAIN, SPECS] } });
+    const d = deps();
+    const rules = [{ id: 'dr_size0001', kind: 'regex', from: 'title', target: 'size', patterns: ['(\\d+)CM'] }];
+    const destination = { kind: 'details', table: SPECS.id, link: link.id };
+    const r = await applyRunDerive(withDetails(), { tableId: PLAIN.id, rules, destination }, d);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(d.log.dryRuns[0].opts, { sample: TOOL_SAMPLE, rules, destination });
+
+    const wrongTarget = await applyRunDerive(withDetails(), { tableId: PLAIN.id, rules: [{ ...rules[0], target: 'nope' }], destination }, d);
+    assert.equal(wrongTarget.error, 'These rules cannot run.');
+    const badShape = await applyRunDerive(withDetails(), { tableId: PLAIN.id, rules, destination: { kind: 'details', table: SPECS.id } }, d);
+    assert.match(badShape.error, /^destination is/);
+    assert.equal(d.log.dryRuns.length, 1);
+});
+
 test('a real run takes the saved rules only, starts the job and answers at once', async () => {
     const d = deps();
     const r = await applyRunDerive(draft(), { tableId: PARTS.id, dryRun: false }, d);
@@ -160,7 +178,7 @@ test('the registry file: a write over MCP, off the small menu, with its verb', (
     const tool = require('./tools/app_run_derive.js');
     assert.deepEqual([tool.name, tool.since, tool.mutating, tool.dataModel, tool.core, tool.mcp], ['app_run_derive', 3, true, true, false, true]);
     assert.deepEqual(tool.schema.required, ['tableId']);
-    assert.deepEqual(Object.keys(tool.schema.properties).sort(), ['dryRun', 'rules', 'sample', 'status', 'tableId']);
+    assert.deepEqual(Object.keys(tool.schema.properties).sort(), ['destination', 'dryRun', 'rules', 'sample', 'status', 'tableId']);
     assert.equal(tool.verb.key, 'studio_derive_tool.act_run_derive');
     assert.match(tool.description, /Only the app owner/);
 });

@@ -36,9 +36,10 @@ import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
 import type { DeriveSessionOpts } from './deriveSession.mts';
 import { countRows, readPage, storedFields, type RowsDeps } from './deriveRows.mts';
-import { ruleSetsOf, type DeriveField, type DeriveRule, type DeriveTable, type Obj } from './deriveShape.mts';
+import { ruleSetsOf, type DeriveField, type DeriveRule, type DeriveTable, type DetailsDestination, type Obj } from './deriveShape.mts';
 import { openRuleSets, type RuleSetsRun } from './deriveSets.mts';
-import { writeDetails, type DetailsTarget, type DetailsWriteDeps } from './deriveDetails.mts';
+import type { DetailsTarget } from './deriveDetails.mts';
+import { writeDetails, type DetailsWriteDeps } from './deriveDetailsWrite.mts';
 import type { JobProgress, TableJob, TableJobStore } from '../../stores/studioAppData/tableJobs.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -220,7 +221,7 @@ async function runJob(jobId: string, ctx: Ctx, run: RuleSetsRun, opts: { deps: B
             ctx, run, deps, maxRows: 0,
             onPage: async (page, p) => {
                 progress.changed += await writeDiffs(ctx, page.diffs, seams);
-                // A target a failed rule left out of a row is not written (deriveDetails.mts writeDetails).
+                // A target a failed rule left out of a row is not written (deriveDetailsWrite.mts writeDetails).
                 progress.changed += await pageDetails(ctx, page.details, deps, false);
                 progress.done = p.done;
                 progress.errors = p.errors;
@@ -295,11 +296,21 @@ export type DryRun = {
     detailsWouldChange: number;
 };
 
-/** What a run would change, without writing: `rules` instead of the table's own tries unsaved rules (for fields of the row). */
-export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: DeriveRule[] } = {}, deps: BackfillDeps = {}): Promise<DryRun> {
+/** The id a set of unsaved rules for a details table goes by in a dry run. */
+export const TRY_SET_ID = 'ds_tryout0';
+
+/** The table with unsaved `rules` instead of its own: for its fields, or (with a destination) for one details table. */
+export function tableWithRules(table: DeriveTable, rules: DeriveRule[], destination?: DetailsDestination | null): DeriveTable {
+    return destination
+        ? { ...table, derive: undefined, deriveDetails: [{ id: TRY_SET_ID, destination, rules }] }
+        : { ...table, derive: rules, deriveDetails: undefined };
+}
+
+/** What a run would change, without writing: `rules` instead of the table's own tries unsaved rules (for fields of the row, or with `destination` for a details table). */
+export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: DeriveRule[]; destination?: DetailsDestination | null } = {}, deps: BackfillDeps = {}): Promise<DryRun> {
     assertRules(ctx.table, opts.rules);
     const keep = Math.min(MAX_SAMPLE, Math.max(0, Math.floor(opts.sample ?? DEFAULT_SAMPLE)));
-    const table = opts.rules ? { ...ctx.table, derive: opts.rules, deriveDetails: undefined } : ctx.table;
+    const table = opts.rules ? tableWithRules(ctx.table, opts.rules, opts.destination) : ctx.table;
     const run = openRuleSets({ ...ctx, table }, { dryRun: true, codeSlotWaitMs: INTERACTIVE_SLOT_WAIT_MS, deps: deps.session });
     const sample: Diff[] = [];
     let wouldChange = 0;

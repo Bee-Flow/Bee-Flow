@@ -13,6 +13,10 @@
  *   - Patterns are the regular-expression subset of the expression language (shared/expr/regex.mjs,
  *     RE2: no look-around, no back-references); a formula is checked by its parser; code passes the
  *     checks of an app's code step (no syntax error, no blocking finding, no network or database).
+ *
+ * ruleListErrors checks one list of rules against a scope (the fields it may fill and what it may
+ * read); the rule sets of a details table use it with the details table's fields as their targets
+ * (deriveDetails.mts detailsSetErrors). A multiselect target takes regex, keywords and map rules.
  */
 
 import { createRequire } from 'node:module';

@@ -12,6 +12,15 @@
  * rest, and changes nothing twice). `beat` answers false once that happened, so a job that was
  * only slow stops instead of running beside its successor.
  *
+ * THE RULES A JOB RAN WITH. `start` records a hash of the table's rules (`rules_hash`);
+ * `lastDoneHash` gives the hash of the newest job that finished, so a reader can tell whether the
+ * stored rows were derived with the rules as saved now.
+ *
+ * STALE MARKS (studio_app_derive_stale, one per table). A write that could not derive its rows
+ * marks the table (`markStale`, the first reason kept); the stale pass (appStudio/derive/
+ * deriveStalePass.mts) lists the oldest (`listStale`), and a finished job clears the marks made
+ * before it started (`clearStale`).
+ *
  * Only the newest KEEP jobs of a table are kept. The rows go with their app (the foreign key).
  */
 
@@ -128,6 +137,17 @@ export function makeTableJobStore(db: Queryable, { ready = async () => {}, stale
         return typeof rows[0]?.rules_hash === 'string' ? rows[0].rules_hash : null;
     }
 
+    return { start, beat, finish, latest, lastDoneHash, ...makeStaleMarks(db, ready) };
+}
+
+export type StaleMark = { appId: string; tableId: string; reason: string; markedAt: string | null };
+
+function markOf(r: Record<string, unknown>): StaleMark {
+    return { appId: String(r.app_id), tableId: String(r.table_id), reason: String(r.reason), markedAt: iso(r.marked_at) };
+}
+
+/** The stale marks of the tables (see STALE MARKS in the header). */
+function makeStaleMarks(db: Queryable, ready: () => Promise<unknown>) {
     /** The table's derived values may be behind: a mark the stale pass picks up (one per table, the first reason kept). */
     async function markStale(appId: string, tableId: string, reason: string): Promise<void> {
         await ready();
@@ -160,13 +180,7 @@ export function makeTableJobStore(db: Queryable, { ready = async () => {}, stale
         );
     }
 
-    return { start, beat, finish, latest, lastDoneHash, markStale, staleOf, listStale, clearStale };
-}
-
-export type StaleMark = { appId: string; tableId: string; reason: string; markedAt: string | null };
-
-function markOf(r: Record<string, unknown>): StaleMark {
-    return { appId: String(r.app_id), tableId: String(r.table_id), reason: String(r.reason), markedAt: iso(r.marked_at) };
+    return { markStale, staleOf, listStale, clearStale };
 }
 
 export type TableJobStore = ReturnType<typeof makeTableJobStore>;

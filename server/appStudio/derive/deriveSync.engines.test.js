@@ -225,3 +225,40 @@ test('a filter-mode update derives the rows it changed', async () => {
         assert.equal(num((await specsOf(engine, id))[0].frame_cm), 40);
     });
 });
+
+test('a backfill fills the fields and the details rows of rows written without the rules; pending says when one is due', async () => {
+    const { usePglitePool } = require('../../testUtils/pglitePool');
+    const { makeTableJobStore, TABLE_JOBS_DDL } = require('../../stores/studioAppData/tableJobs.mts');
+    const { startBackfill, dryRunBackfill, backfillPending } = require('./deriveBackfill.mts');
+    const { pg, close } = usePglitePool();
+    closers.push(close);
+    await pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY); INSERT INTO studio_apps (id) VALUES ('${app.id}')`);
+    for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);
+    const jobs = makeTableJobStore({ query: (sql, params) => pg.query(sql, params) });
+    const ctx = { app, model: MODEL, table: PRODUCTS };
+    await onBoth(async (engine) => {
+        await pg.exec('DELETE FROM studio_app_table_jobs; DELETE FROM studio_app_derive_stale');
+        const ids = await writeRecordBatch(app, MODEL, PRODUCTS, [
+            { code: 'K-1', brand: 'TORVEL', description: 'TORVEL BIKE 11SPD CARBON 54CM' },
+            { code: 'K-2', brand: 'MERLOK', description: 'MERLOK BELL' },
+        ], { viewer: OWNER, multiRow: true, derive: false });
+        assert.deepEqual(await backfillPending(ctx, { jobs }), { rulesChanged: true, stale: false }, 'no run used these rules yet');
+        await jobs.markStale(app.id, PRODUCTS.id, 'sync');
+
+        const dry = await dryRunBackfill(ctx, {}, { jobs });
+        assert.deepEqual([dry.wouldChange, dry.detailsWouldChange], [2, 2], engine.dialect);
+        assert.equal((await specsOf(engine, ids[0])).length, 0, 'a dry run writes no details row');
+
+        const started = await startBackfill(ctx, { jobs });
+        await started.finished;
+        const row = await product(engine, ids[0]);
+        assert.deepEqual([num(row.speeds), row.category, list(row.tags)], [11, 'bike', ['carbon']]);
+        const specs = await specsOf(engine, ids[0]);
+        assert.deepEqual(specs.map((s) => [num(s.frame_cm), s.material]), [[54, 'carbon']]);
+        assert.equal((await specsOf(engine, ids[1])).length, 1, 'a row the details rules find nothing in still gets its details row');
+        assert.deepEqual(await backfillPending(ctx, { jobs }), { rulesChanged: false, stale: false }, 'the finished run used these rules and cleared the mark');
+
+        const changed = { ...PRODUCTS, derive: PRODUCTS.derive.slice(0, 2) };
+        assert.equal((await backfillPending({ app, table: changed }, { jobs })).rulesChanged, true, 'rules saved after the run');
+    });
+});

@@ -1,0 +1,47 @@
+/**
+ * Writing a details table (deriveDetails.mts says what one is): the values a rule set made for
+ * each row of the parent table go into one row of the details table each, by an upsert keyed on
+ * the link field (actionExecutor/upsertByKey.mts): created the first time, updated after.
+ */
+
+import { createRequire } from 'node:module';
+import type { DetailsTarget } from './deriveDetails.mts';
+import type { Obj } from './deriveShape.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+
+type App = { id: string; userId: string; organizationId?: string | null };
+type Model = { tables?: unknown[]; connectors?: unknown };
+
+type Viewer = { id: string; role: string };
+export type UpsertFn = (app: App, model: unknown, table: never, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean }) => Promise<{ inserted: string[]; updated: number; unchanged: number; wouldInsert: number }>;
+export type DetailsWriteDeps = { upsertRows?: UpsertFn };
+
+/** One parent row's details: the parent's id and the values the set made for it. */
+export type DetailsRow = { id: string; values: Obj };
+export type DetailsWritten = { inserted: number; updated: number; unchanged: number };
+
+function upsertOf(deps: DetailsWriteDeps): UpsertFn {
+    return deps.upsertRows || ((...a) => (nodeRequire('../actionExecutor/upsertByKey.mts') as { upsertRowsByKey: UpsertFn }).upsertRowsByKey(...a));
+}
+
+/**
+ * Write the details of `rows` into the details table: one row per parent, found by the link field
+ * (created when missing, updated when a value differs, left alone when not). `targets` are the
+ * fields the set writes; one a failed rule left out of a row is not written for it. A dry run
+ * writes nothing and counts what would be written.
+ */
+export async function writeDetails(ctx: { app: App; model: Model }, target: DetailsTarget, rows: DetailsRow[], opts: { targets: string[]; dryRun?: boolean; deps?: DetailsWriteDeps }): Promise<DetailsWritten> {
+    if (!rows.length) return { inserted: 0, updated: 0, unchanged: 0 };
+    const linkKey = target.link.key;
+    const records = rows.map((r) => {
+        const out: Obj = { [linkKey]: r.id };
+        // A target a failed rule left out of the row keeps what is stored (deriveCompile.mts keepAsCame).
+        for (const k of opts.targets) if (Object.hasOwn(r.values, k)) out[k] = r.values[k];
+        return out;
+    });
+    const res = await upsertOf(opts.deps || {})(ctx.app, ctx.model, target.table as never, records, {
+        keyFields: [linkKey], viewer: { id: ctx.app.userId, role: 'owner' }, dryRun: opts.dryRun === true,
+    });
+    return { inserted: opts.dryRun ? res.wouldInsert : res.inserted.length, updated: res.updated, unchanged: res.unchanged };
+}

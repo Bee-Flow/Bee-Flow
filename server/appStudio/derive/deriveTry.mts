@@ -16,9 +16,9 @@ import { createRequire } from 'node:module';
 import { deriveRuleErrors } from './deriveValidate.mts';
 import { openDerive } from './deriveSession.mts';
 import { readPage, storedFields } from './deriveRows.mts';
-import { INTERACTIVE_SLOT_WAIT_MS, type BackfillDeps } from './deriveBackfill.mts';
-import { detailsTargetOf, isDetailsLink, workTableOf, writableFields } from './deriveDetails.mts';
-import { deriveTargets, type DeriveRule, type DeriveTable, type Obj } from './deriveShape.mts';
+import { INTERACTIVE_SLOT_WAIT_MS, tableWithRules, type BackfillDeps } from './deriveBackfill.mts';
+import { detailsSetErrors, detailsTargetOf, isDetailsLink, workTableOf, writableFields } from './deriveDetails.mts';
+import { deriveTargets, type DeriveRule, type DeriveTable, type DetailsDestination, type Obj } from './deriveShape.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../../core/http/errors') as { HttpError: new (status: number, code: string, message: string, details?: unknown) => Error };
@@ -38,11 +38,13 @@ export type Tried = {
     fill: Record<string, number>;
 };
 
-/** What a save would say about these rules on this table, as sentences ([] when they are fine). */
-export function rulesErrors(ctx: Pick<Ctx, 'model' | 'table'>, rules: unknown): string[] {
+/** What a save would say about these rules on this table (for a details table with `destination`), as sentences ([] when they are fine). */
+export function rulesErrors(ctx: Pick<Ctx, 'model' | 'table'>, rules: unknown, destination?: DetailsDestination | null): string[] {
     const tables = ((ctx.model.tables || []) as DeriveTable[]).filter((t) => t && typeof t.id === 'string');
+    const context = { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: ctx.model.connectors };
+    if (destination) return detailsSetErrors(tableWithRules(ctx.table, rules as DeriveRule[], destination), 'table', ctx.model, context);
     const candidate = { ...ctx.table, derive: rules } as DeriveTable;
-    return deriveRuleErrors(candidate, 'table', { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: ctx.model.connectors });
+    return deriveRuleErrors(candidate, 'table', context);
 }
 
 /** Refuse rules a save would refuse. */

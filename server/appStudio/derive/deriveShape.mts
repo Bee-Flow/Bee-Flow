@@ -2,10 +2,16 @@
  * DERIVE RULES of an app table (`model.tables[].derive`): the shape and its limits.
  *
  * An ordered list of rules that compute field values from other fields of the same row. They run
- * on every row the mailbox file import writes, in its preview and dry run, and in a backfill over
+ * on every write of a row that sets a field they read (deriveSync.mts: the record API, steps,
+ * imports, connector syncs), in the mailbox import's preview and dry run, and in a backfill over
  * the rows already stored (deriveBackfill.mts). The targets are ordinary stored fields.
  *
  *   { id: 'dr_ab12cd', target: 'speeds', from: 'description', kind: 'regex', patterns: ['(\\d+)\\s?SPD'] }
+ *
+ * RULE SETS. `derive` is the set for the fields of the row itself (FIELDS_SET_ID). A table may
+ * also carry `deriveDetails`: sets whose targets are fields of a DETAILS TABLE, one row of it per
+ * row (deriveDetails.mts), each `{ id: 'ds_…', destination: { kind: 'details', table, link }, rules }`.
+ * ruleSetsOf gives them all in one shape, the fields set first.
  *
  * One rule set, three readers: the validator (deriveValidate.mts), the compiler and runtime
  * (deriveCompile.mts) and the AI proposal (derivePropose.mts). This file is what they share.
