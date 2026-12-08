@@ -1,7 +1,9 @@
 /**
  * App Studio data model, migration planning: WHICH stored computed fields of a
  * surviving table a plan drops and adds, and in what order (the statements are
- * pushed by ./migrationRebuild.js, step 4b).
+ * pushed by ./migrationRebuild.js, step 4b). This is the SQLite reading, where a
+ * stored computed field is a generated column; on Postgres it is a plain column
+ * a trigger assigns and ./migrationComputedTrigger.mts decides.
  *
  * A stored computed field is a generated column. Neither database changes,
  * converts or drops a column while a generated column still reads it, and a
@@ -67,6 +69,8 @@ export interface TableRebuild {
     touched: Set<string>;
     /** The keys of the stored computed fields that read a field in the model the app has. */
     readersOf: (fieldId: string) => string[];
+    /** Postgres only (./migrationComputedTrigger.mts): what happens to the table's function and trigger. */
+    trigger?: import('./migrationComputedTrigger.mts').TriggerPlan;
 }
 
 const exprOf = (f: DepField): string => (f.computed && typeof f.computed.expr === 'string' ? f.computed.expr : '');

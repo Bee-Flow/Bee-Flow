@@ -32,7 +32,7 @@ interface DbStoreDeps {
     query: (ownerId: string, appId: string, sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
 }
 
-export type OpKind = 'recompute' | 'convert' | 'unsupported' | 'drop' | 'index';
+export type OpKind = 'recompute' | 'convert' | 'unsupported' | 'drop' | 'index' | 'check';
 
 export interface PlanOp {
     kind: OpKind;
@@ -50,8 +50,8 @@ export interface PlanOp {
     dependents?: string[];
     /** recompute: the stored computed fields the expression reads. */
     reads?: string[];
-    /** recompute: how this engine keeps the column it adds. */
-    storage?: 'stored' | 'virtual';
+    /** recompute, check: how this engine keeps the field's column. */
+    storage?: 'stored' | 'virtual' | 'trigger';
     /** index: what is built. */
     index?: { name: string; kind: 'index' | 'fulltext'; fields: string[] };
     first: number;
@@ -59,15 +59,28 @@ export interface PlanOp {
 }
 
 export interface PlanProbe { sql: string; at: number; opIndex: number; refuse: boolean; tableKey?: string }
-export interface PlanResult { statements: string[]; ops: PlanOp[]; probes: PlanProbe[] }
+/** A trigger function a plan made on Postgres (core/dataEngine/dataModel/migrationTriggerSteps.mts). */
+export interface PlannedTrigger {
+    tableId: string;
+    tableKey: string;
+    name: string;
+    /** The line of the function each stored computed field is assigned on. */
+    lines: Array<{ fieldId: string; fieldKey: string; line: number }>;
+    /** The plan index of the UPDATE that recomputes the table's rows, or -1. */
+    backfillAt: number;
+}
+export interface PlanResult { statements: string[]; ops: PlanOp[]; probes: PlanProbe[]; triggers?: PlannedTrigger[] }
 export interface ProbeCount { opIndex: number; refuse?: boolean; n: number; bad: number; samples?: string[] }
 
 interface ReportEntry { tableId: string; table: string; fieldId: string; field: string }
 export interface RecomputeEntry extends ReportEntry {
     reason: string;
     rows: number | null;
-    /** How this engine keeps the column: SQLite can only add a generated column to an existing table as VIRTUAL. */
-    storage?: 'stored' | 'virtual';
+    /**
+     * How this engine keeps the column: SQLite can only add a generated column to an existing
+     * table as VIRTUAL; on Postgres it is a plain column the table's trigger assigns.
+     */
+    storage?: 'stored' | 'virtual' | 'trigger';
     note?: string;
 }
 export interface ConvertEntry extends ReportEntry {
@@ -249,7 +262,7 @@ export async function previewAgainst(
     const plan = dm.planMigration(currentModel, model, { convertTypes: true, onUnconvertible: onUnconvertible === 'clear' ? 'clear' : 'refuse' });
     const probed: ProbeCount[] = [];
     for (const [i, op] of plan.ops.entries()) {
-        if (op.kind === 'unsupported' || op.kind === 'drop') continue;
+        if (op.kind === 'unsupported' || op.kind === 'drop' || op.kind === 'check') continue;
         const c = await countOp(appId, ownerId, op, model);
         if (c) probed.push({ ...c, opIndex: i });
     }

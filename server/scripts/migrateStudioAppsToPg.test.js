@@ -8,18 +8,17 @@
  * than none:
  *   • every row arrives, typed — booleans become booleans, numbers numbers;
  *   • a stored computed column is translated and still computes in Postgres;
- *   • an UNtranslatable computed expression degrades to a plain column that
- *     keeps the values SQLite already materialized, and says so in the report;
+ *   • a stored computed expression Postgres refuses fails the move of that app
+ *     and leaves nothing of it behind;
  *   • batching (>500 rows) copies everything exactly once;
  *   • a dry run leaves Postgres empty and the app still on sqlite;
  *   • an already-migrated app is skipped, not migrated twice;
  *   • lookup, rollup and many-relation fields, linked tables, declared indexes
  *     and foreign keys arrive as a new Postgres app would have them;
- *   • one bad value, one dangling relation or one untranslatable computed field
- *     never costs the app its move;
+ *   • one bad value or one dangling relation never costs the app its move;
  *   • a file that is not the one the app row names is refused.
  *
- * Run: cd server && node --test scripts/migrateStudioAppsToPg.test.js
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test scripts/migrateStudioAppsToPg.test.js
  */
 
 'use strict';
@@ -247,12 +246,12 @@ test('an already-migrated app is skipped, never migrated twice', async (t) => {
     assert.match(res.reason, /already on the pg engine/);
 });
 
-test('an untranslatable computed expression degrades to a plain column that KEEPS its values', async (t) => {
+test('a stored computed expression Postgres refuses fails the move of that app, and nothing of it stays', async (t) => {
     if (skipNoSqlite(t)) return;
     const APP2 = 'app-bbbb2222-cccc-3333-dddd-444444444444';
     await addApp(APP2, 'Odd expr', { sha: sqliteSha });
 
-    // A function Postgres does not have — the DDL must fail and fall back.
+    // A function Postgres does not have: the check of the field fails before any row is copied.
     const oddModel = {
         modelVersion: 1,
         tables: [{
@@ -272,18 +271,19 @@ test('an untranslatable computed expression degrades to a plain column that KEEP
     };
 
     await client.query('BEGIN');
-    const res = await _migrateOne(
-        deps({ loadModel: async () => oddModel, streamBlob: async () => copyFixture() }),
-        { id: APP2, user_id: OWNER, engine: 'sqlite' },
+    await assert.rejects(
+        _migrateOne(
+            deps({ loadModel: async () => oddModel, streamBlob: async () => copyFixture() }),
+            { id: APP2, user_id: OWNER, engine: 'sqlite' },
+        ),
+        (e) => /** @type {{ code?: string }} */ (e).code === '42883',
     );
-    await client.query('COMMIT');
+    await client.query('ROLLBACK');
 
-    assert.strictEqual(res.status, 'migrated');
-    assert.strictEqual(res.degradedComputed.length, 1);
-    assert.strictEqual(res.degradedComputed[0].field, 'csv_line');
-    // The values SQLite computed still travel — a frozen column beats a lost one.
-    const { rows } = await pg.query(`SELECT csv_line FROM "app_${APP2}"."lines" WHERE id = 'rec_000007'`);
-    assert.strictEqual(rows[0].csv_line, '7;Item 7;20', 'the materialized SQLite value was copied');
+    const { rows: schemas } = await pg.query(`SELECT 1 FROM information_schema.schemata WHERE schema_name = $1`, [`app_${APP2}`]);
+    assert.strictEqual(schemas.length, 0, 'no schema, no table, no row');
+    const { rows: flag } = await pg.query(`SELECT engine FROM studio_apps WHERE id = $1`, [APP2]);
+    assert.strictEqual(flag[0].engine, 'sqlite', 'the app stays where its data is');
 });
 
 test('REFUSES to migrate when the blob is unreadable but metadata says it has bytes', async (t) => {
@@ -633,58 +633,68 @@ test('--ignore-sha moves the file that is there (an operator\'s decision), and s
 
 // ── One computed field Postgres refuses ─────────────────────────────
 
-test('only the computed field Postgres refuses becomes a plain field, in the table and in the model', async (t) => {
+test('one computed field Postgres refuses: the app and its model stay as they were; with the expression fixed the app moves and both fields compute', async (t) => {
     if (skipNoSqlite(t)) return;
     const DEMO = 'app-bbbb8888-cccc-9999-dddd-000000000001';
-    const model = {
+    const modelWith = (oddExpr) => ({
         tables: [{
             id: 'tbl_items01', key: 'items',
             fields: [
                 { id: 'fld_iname1', key: 'name', type: 'text' },
                 { id: 'fld_ipos01', key: 'pos', type: 'number', subtype: 'integer' },
                 { id: 'fld_ilow01', key: 'name_lower', name: 'Lower', type: 'computed', computed: { type: 'text', stored: true, expr: 'lower(name)' } },
-                { id: 'fld_ibad01', key: 'odd', name: 'Odd', type: 'computed', computed: { type: 'integer', stored: true, expr: 'no_such_function_in_postgres(pos)' } },
+                { id: 'fld_ibad01', key: 'odd', name: 'Odd', type: 'computed', computed: { type: 'integer', stored: true, expr: oddExpr } },
             ],
         }],
-    };
-    const file = sqliteFile('demote', (db, sys) => {
+    });
+    const model = modelWith('no_such_function_in_postgres(pos)');
+    const file = sqliteFile('refused', (db, sys) => {
         db.exec(`CREATE TABLE "items" (${SYS}, "name" TEXT, "pos" INTEGER,
             "name_lower" TEXT GENERATED ALWAYS AS (lower(name)) STORED, "odd" INTEGER GENERATED ALWAYS AS (pos * 2) STORED)`);
         db.prepare(`INSERT INTO "items" ("id","created_at","updated_at","created_by","org_id","name","pos") VALUES (?,?,?,?,?,?,?)`).run(...sys('i1'), 'Alpha', 21);
     });
+    // The mover removes the file it was handed: every try gets a copy.
+    const copy = () => { const c = tmpFile('refused-copy'); fs.copyFileSync(file, c); return c; };
     await addApp(DEMO, 'One bad field', { sha: sha256File(file) });
     await pg.query(`INSERT INTO studio_app_data_meta (app_id, owner_user_id, model, model_version) VALUES ($1,$2,$3::jsonb,$4)`, [DEMO, OWNER, JSON.stringify(model), 5]);
     await pg.query(`UPDATE studio_apps SET data_model_version = 5 WHERE id = $1`, [DEMO]);
+    const schema = schemaOf(DEMO);
 
     await client.query('BEGIN');
     // No loadModel: the model is read from its row, under the lock.
-    const res = await _migrateOne(deps({ loadModel: undefined, streamBlob: async () => file }), { id: DEMO, user_id: OWNER, engine: 'sqlite' });
+    await assert.rejects(
+        _migrateOne(deps({ loadModel: undefined, streamBlob: async () => copy() }), { id: DEMO, user_id: OWNER, engine: 'sqlite' }),
+        (e) => /** @type {{ code?: string }} */ (e).code === '42883',
+    );
+    await client.query('ROLLBACK');
+    const kept = await pg.query(`SELECT model, model_version FROM studio_app_data_meta WHERE app_id = $1`, [DEMO]);
+    assert.deepStrictEqual(kept.rows[0].model, model, 'the field is still the computed field its owner wrote');
+    assert.strictEqual(kept.rows[0].model_version, 5);
+    const still = await pg.query(`SELECT engine, data_model_version FROM studio_apps WHERE id = $1`, [DEMO]);
+    assert.deepStrictEqual(still.rows[0], { engine: 'sqlite', data_model_version: 5 });
+    assert.strictEqual((await pg.query(`SELECT 1 FROM information_schema.schemata WHERE schema_name = $1`, [schema])).rows.length, 0);
+
+    // With an expression Postgres takes, the app moves.
+    await pg.query(`UPDATE studio_app_data_meta SET model = $2::jsonb WHERE app_id = $1`, [DEMO, JSON.stringify(modelWith('pos * 2'))]);
+    await client.query('BEGIN');
+    const res = await _migrateOne(deps({ loadModel: undefined, streamBlob: async () => copy() }), { id: DEMO, user_id: OWNER, engine: 'sqlite' });
     await client.query('COMMIT');
+    try { fs.unlinkSync(file); } catch { /* gone */ }
 
     assert.strictEqual(res.status, 'migrated');
-    assert.deepStrictEqual(res.degradedComputed.map((d) => `${d.table}.${d.field}`), ['items.odd'], 'the field that works stays computed');
-    const schema = schemaOf(DEMO);
+    assert.deepStrictEqual(res.degradedComputed, []);
     const cols = await pg.query(`SELECT column_name, data_type, is_generated FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'items' AND column_name IN ('name_lower','odd') ORDER BY column_name`, [schema]);
     assert.deepStrictEqual(cols.rows, [
-        { column_name: 'name_lower', data_type: 'text', is_generated: 'ALWAYS' },
+        { column_name: 'name_lower', data_type: 'text', is_generated: 'NEVER' },
         { column_name: 'odd', data_type: 'bigint', is_generated: 'NEVER' },
-    ]);
+    ], 'plain columns: the trigger of the table assigns them');
     const { rows } = await pg.query(`SELECT name_lower, odd FROM "${schema}"."items"`);
-    assert.strictEqual(rows[0].name_lower, 'alpha', 'computed by Postgres');
-    assert.strictEqual(Number(rows[0].odd), 42, 'the value SQLite computed travelled');
-
-    const meta = await pg.query(`SELECT model, model_version FROM studio_app_data_meta WHERE app_id = $1`, [DEMO]);
-    const fieldOf = (name) => meta.rows[0].model.tables[0].fields.find((field) => field['key'] === name);
-    assert.deepStrictEqual(fieldOf('odd'), { id: 'fld_ibad01', key: 'odd', name: 'Odd', type: 'number', subtype: 'integer' },
-        'a plain field of its result type: a new row can be given a value, instead of staying empty for good');
-    assert.strictEqual(fieldOf('name_lower').type, 'computed');
-    assert.strictEqual(meta.rows[0].model_version, 6, 'one version on, so an editor holding the old model cannot save the computed field back');
-    const app = await pg.query(`SELECT data_model_version FROM studio_apps WHERE id = $1`, [DEMO]);
-    assert.strictEqual(app.rows[0].data_model_version, 6);
-    const stamp = await pg.query(`SELECT value FROM "${schema}"."_meta" WHERE key = 'schema_stamp'`);
-    assert.strictEqual(stamp.rows[0].value, '6');
-    // A new row takes a value for the field that is now plain.
-    await pg.query(`INSERT INTO "${schema}"."items" (id, name, pos, odd) VALUES ('i2', 'Beta', 1, 7)`);
+    assert.strictEqual(rows[0].name_lower, 'alpha');
+    assert.strictEqual(Number(rows[0].odd), 42);
+    // A new row is computed by Postgres.
+    await pg.query(`INSERT INTO "${schema}"."items" (id, name, pos) VALUES ('i2', 'Beta', 4)`);
+    const added = await pg.query(`SELECT name_lower, odd FROM "${schema}"."items" WHERE id = 'i2'`);
+    assert.deepStrictEqual([added.rows[0].name_lower, Number(added.rows[0].odd)], ['beta', 8]);
 });
 
 // ── What was cached about the rows ──────────────────────────────────

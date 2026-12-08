@@ -1,11 +1,12 @@
 // @typecheck strict
 /**
  * The one piece of author-written SQL in a data model is a stored computed
- * column's expression, and ddl.js places it inside
- * `GENERATED ALWAYS AS (<expr>) STORED`. Whatever reaches that spot must be
- * an expression and nothing more: no second statement, no clause that closes
- * the parenthesis early and continues the column definition, no reference
- * into another schema.
+ * column's expression. On SQLite ddl.js places it inside
+ * `GENERATED ALWAYS AS (<expr>) STORED`; on Postgres it is the right-hand side
+ * of an assignment in the table's trigger function (storedComputedTrigger.mts).
+ * Whatever reaches either spot must be an expression and nothing more: no
+ * second statement, no clause that closes the parenthesis early and continues
+ * what surrounds it, no reference into another schema.
  *
  * A denylist of characters cannot promise that. This reads the text as the
  * tokens an expression is made of and refuses anything else:

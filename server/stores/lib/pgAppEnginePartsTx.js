@@ -12,7 +12,7 @@
 const log = require('../../telemetry/log');
 const {
     MAX_RESULT_ROWS, MAX_BATCH_STATEMENTS, OWNERSHIP_TTL_MS,
-    quoteIdent, validateSql, toDollarParams, normalizeParams, normalizeRows, mapPgError,
+    quoteIdent, validateSql, toDollarParams, normalizeParams, normalizeRows, mapPgError, computedTriggerSite,
 } = require('./pgAppEngineHelpers');
 const { bestEffort } = require('../../utils/bestEffort');
 const { runTransaction } = require('../../utils/txRollback');
@@ -20,12 +20,18 @@ const { runTransaction } = require('../../utils/txRollback');
 /**
  * A mapped engine error keeps the plan index of the migration statement that
  * failed (or the op index of the probe that failed) and its SQLSTATE (the
- * store maps both to a fixed reason).
- * @param {Error & { migrationStatementIndex?: number, migrationOpIndex?: number, sqlState?: string }} mapped
+ * store maps both to a fixed reason). An error from the row trigger that
+ * assigns a table's stored computed fields also keeps the function and the line
+ * of the assignment that failed (`computedTrigger`), which is how the field is
+ * named: on the mapped error and on an error that passes through unmapped.
+ * @param {Error & { migrationStatementIndex?: number, migrationOpIndex?: number, sqlState?: string, computedTrigger?: { fn: string, line: number } }} mapped
  * @param {{ migrationStatementIndex?: unknown, migrationOpIndex?: unknown, code?: unknown }} original
  */
 function keepStatementIndex(mapped, original) {
-    if (!mapped || !original || mapped === original) return mapped;
+    if (!mapped || !original) return mapped;
+    const site = computedTriggerSite(original);
+    if (site) mapped.computedTrigger = site;
+    if (mapped === original) return mapped;
     const hasStatement = Number.isInteger(original.migrationStatementIndex);
     const hasOp = Number.isInteger(original.migrationOpIndex);
     if (hasStatement) mapped.migrationStatementIndex = /** @type {number} */ (original.migrationStatementIndex);

@@ -260,8 +260,37 @@ function mapPgError(err) {
     return err;
 }
 
+const TRIGGER_CONTEXT_START = 'PL/pgSQL function ';
+const TRIGGER_CONTEXT_END = ' at assignment';
+const TRIGGER_NAME_RE = /^_sc_[a-z0-9_]{1,59}$/;
+
+/**
+ * Where a stored computed field failed, when the error comes from the row
+ * trigger that assigns a table's stored computed fields
+ * (core/dataEngine/dataModel/storedComputedTrigger.mts): Postgres puts
+ * `PL/pgSQL function <schema>._sc_<table id>() line <n> at assignment` first in
+ * the error's context. Answers the function's name and the line, or null for
+ * any other error. Only these two are read from the context; the text itself is
+ * never passed on.
+ * @param {unknown} err
+ * @returns {{ fn: string, line: number } | null}
+ */
+function computedTriggerSite(err) {
+    const where = err && typeof err === 'object' ? /** @type {{ where?: unknown }} */ (err).where : null;
+    if (typeof where !== 'string' || !where.startsWith(TRIGGER_CONTEXT_START)) return null;
+    const first = where.split('\n', 1)[0];
+    const call = first.indexOf('() line ');
+    if (call < 0 || !first.endsWith(TRIGGER_CONTEXT_END)) return null;
+    // The function is named with its schema: the trigger function sees only the built-in ones.
+    const qualified = first.slice(TRIGGER_CONTEXT_START.length, call);
+    const fn = qualified.slice(qualified.lastIndexOf('.') + 1);
+    const line = Number(first.slice(call + '() line '.length, first.length - TRIGGER_CONTEXT_END.length));
+    return TRIGGER_NAME_RE.test(fn) && Number.isInteger(line) && line > 0 ? { fn, line } : null;
+}
+
 module.exports = {
     MAX_SQL_BYTES,
+    computedTriggerSite,
     MAX_RESULT_ROWS,
     MAX_BATCH_STATEMENTS,
     OWNERSHIP_TTL_MS,

@@ -13,9 +13,12 @@ const {
     isAlterPhysical,
     ddlForStoredComputedColumn,
     dropColumnDdl,
+    addColumnDdl,
 } = require('./ddl');
 const { fieldConversion, conversionDdl, unconvertibleWhere } = require('./fieldConversion.mts');
 const { tableRebuild } = require('./migrationComputed.mts');
+const { tableRebuildTrigger } = require('./migrationComputedTrigger.mts');
+const { probeSql } = require('./storedComputedTrigger.mts');
 const { referencedFields, isStoredComputedField } = require('./computedDeps.mts');
 const { resolveDialect } = require('../engineFlag');
 
@@ -101,14 +104,22 @@ function opBase(kind, reason, { nt, ot, nf, of }) {
  * the op carries the row count probe. Every drop is an op too, so a statement
  * the database refuses names its field (migrationPreview.migrationFailureFor).
  *
+ * ON POSTGRES a stored computed field is a plain column that the table's row
+ * trigger assigns (./storedComputedTrigger.mts), so nothing pins a column and a
+ * changed rule keeps its column: ./migrationComputedTrigger.mts decides which
+ * columns go and come, the adds carry a check of the expression instead of the
+ * recompute, and ./migrationTriggerSteps.mts makes the function again and
+ * recomputes the rows once, after the adds.
+ *
  * @param {RebuildContext} p
  * @returns {Map<string, TableRebuild>}  per surviving table id
  */
 function storedComputedRebuilds(p) {
     /** @type {Map<string, TableRebuild>} */
     const out = new Map();
+    const decide = isTriggerKept(p) ? tableRebuildTrigger : tableRebuild;
     for (const [id, nt, ot] of survivingAlterable(p)) {
-        out.set(id, tableRebuild({
+        out.set(id, decide({
             nt, ot,
             converting: new Set(p.convertingIds.get(id) || []),
             retain: !!p.retain,
@@ -119,13 +130,22 @@ function storedComputedRebuilds(p) {
 }
 
 /**
+ * Are stored computed fields plain columns a trigger assigns (Postgres), not generated columns (SQLite)?
+ * @param {{ dialect?: string }} p
+ */
+function isTriggerKept(p) {
+    return resolveDialect({ dialect: p.dialect }) === 'pg';
+}
+
+/**
  * How a stored computed column added by this plan is kept: SQLite can only add a
- * VIRTUAL one to an existing table (computed on read), Postgres adds it STORED.
+ * VIRTUAL one to an existing table (computed on read), on Postgres the table's
+ * trigger assigns it.
  * @param {OpContext} p
- * @returns {'stored' | 'virtual'}
+ * @returns {'trigger' | 'virtual'}
  */
 function addedStorage(p) {
-    return resolveDialect({ dialect: p.dialect }) === 'pg' ? 'stored' : 'virtual';
+    return isTriggerKept(p) ? 'trigger' : 'virtual';
 }
 
 /**
@@ -187,16 +207,35 @@ function storedReads(table, field) {
 }
 
 /**
- * The ADD of one stored computed column as a recompute op with its row count probe.
+ * The statements of one recompute op. SQLite: the ADD of the generated column.
+ * Postgres: the ADD of the plain column when this plan gives the field one, and
+ * the check of its expression against the table (the trigger function is made
+ * and the rows are recomputed after every add, ./migrationTriggerSteps.mts).
+ * @param {OpContext} p
+ * @param {ModelTable} nt
+ * @param {ModelField} field
+ * @param {boolean} withColumn
+ * @returns {string[]}
+ */
+function recomputeStatements(p, nt, field, withColumn) {
+    const add = ddlForStoredComputedColumn(nt.key, field, p.dialect);
+    if (!isTriggerKept(p)) return [add];
+    const check = probeSql(/** @type {import('./computedDeps.mts').DepTable} */ (nt), /** @type {import('./computedDeps.mts').DepField} */ (field));
+    return withColumn ? [add, check] : [check];
+}
+
+/**
+ * One stored computed field as a recompute op with its row count probe.
  * @param {OpContext} p
  * @param {ModelTable} nt
  * @param {ModelTable} ot
  * @param {{ field: ModelField, old: ModelField | null, reason: string, reads?: string[] }} add
+ * @param {boolean} [withColumn]  Postgres: the plan adds the field's column (false: it is there already)
  */
-function pushStoredComputedAdd(p, nt, ot, add) {
+function pushStoredComputedAdd(p, nt, ot, add, withColumn = true) {
     const at = p.plan.length;
     const reads = add.reads || storedReads(nt, add.field);
-    const opIndex = pushOp(p, [ddlForStoredComputedColumn(nt.key, add.field, p.dialect, nt.fields)], {
+    const opIndex = pushOp(p, recomputeStatements(p, nt, add.field, withColumn), {
         ...opBase('recompute', add.reason, { nt, ot, nf: add.field, of: add.old }),
         storage: addedStorage(p),
         ...(reads.length ? { reads } : {}),
@@ -212,8 +251,14 @@ function pushStoredComputedAdd(p, nt, ot, add) {
 function addStoredComputed(p) {
     for (const [, nt, ot] of survivingAlterable(p)) {
         const rebuild = p.rebuilds.get(nt.id);
+        const trigger = rebuild ? rebuild.trigger : undefined;
+        // Postgres: a field that was stored computed and is a plain field of another key or type now.
+        for (const nf of trigger ? trigger.plainAdds : []) {
+            p.plan.push(...addColumnDdl(nt.key, nt.id, nf, p.newKeyById, p.dialect));
+        }
         for (const add of rebuild ? rebuild.adds : []) {
-            pushStoredComputedAdd(p, nt, ot, /** @type {{ field: ModelField, old: ModelField | null, reason: string, reads: string[] }} */ (add));
+            pushStoredComputedAdd(p, nt, ot, /** @type {{ field: ModelField, old: ModelField | null, reason: string, reads: string[] }} */ (add),
+                !trigger || trigger.columns.has(add.field.id));
         }
     }
 }
@@ -253,6 +298,7 @@ function convertingIdsOf(p) {
 
 module.exports = {
     survivingAlterable, pushOp, pushProbe, opBase, rebuildStoredComputed, convertingIdsOf, storedComputedRebuilds, pushStoredComputedAdd,
+    isTriggerKept,
 };
 
 /** @typedef {import('./migrationShape').ModelTable} ModelTable */
@@ -263,12 +309,15 @@ module.exports = {
  * One report entry of a plan (planMigration `ops`).
  *   drop       a column dropped (a stored computed field rebuilt or removed, a removed field); `dependents`:
  *              the keys of the stored computed fields that read it in the old model
- *   recompute  a stored computed column added; `storage` says how this engine keeps it, `reads` the keys of
- *              the stored computed fields its expression reads
+ *   recompute  a stored computed field whose value is computed again for the rows the table holds; `storage`
+ *              says how this engine keeps it (SQLite: a `virtual` column added to the table; Postgres: a plain
+ *              column the table's `trigger` assigns), `reads` the keys of the stored computed fields its
+ *              expression reads
+ *   check      Postgres: the expression of a stored computed field of a NEW table, checked against that table
  *   index      a declared index or the full-text objects of a field built; `index` names it
- * @typedef {{ kind: 'recompute' | 'convert' | 'unsupported' | 'drop' | 'index', reason: string, tableId: string, tableKey: string,
+ * @typedef {{ kind: 'recompute' | 'convert' | 'unsupported' | 'drop' | 'index' | 'check', reason: string, tableId: string, tableKey: string,
  *   oldTableKey: string, fieldId: string, fieldKey: string, oldFieldKey: string, from?: string, to?: string,
- *   action?: 'refuse' | 'clear', dependents?: string[], reads?: string[], storage?: 'stored' | 'virtual',
+ *   action?: 'refuse' | 'clear', dependents?: string[], reads?: string[], storage?: 'stored' | 'virtual' | 'trigger',
  *   index?: { name: string, kind: 'index' | 'fulltext', fields: string[] }, first: number, last: number }} PlanOp
  */
 
@@ -280,7 +329,7 @@ module.exports = {
 
 /**
  * The part of migrationPlan's context step 4b reads and writes.
- * @typedef {OpContext & { oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>,
+ * @typedef {OpContext & { oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>, newKeyById: Map<string, string>,
  *   inScope: (id: string) => boolean, alterable: (id: string) => boolean,
  *   convertTypes: boolean, onUnconvertible: 'refuse' | 'clear', convertingIds: Map<string, string[]>,
  *   rebuilds: Map<string, TableRebuild>, retain?: unknown, returningIds?: (nt: ModelTable) => Set<string> }} RebuildContext

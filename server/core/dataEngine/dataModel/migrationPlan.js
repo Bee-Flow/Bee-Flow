@@ -26,6 +26,7 @@ const {
 } = require('./migrationRebuild');
 const { junctionSteps, dropJunctions, indexSteps } = require('./migrationLinked');
 const { dropTouchedObjects, fulltextSteps, droppedTableFulltext } = require('./migrationIndexes.mts');
+const { dropTriggersFirst, prepareColumns, regenerateTriggers, createTableTrigger } = require('./migrationTriggerSteps.mts');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
 const {
@@ -98,7 +99,9 @@ function createTables(p) {
     for (const [id, nt] of p.newTables) {
         if (!p.inScope(id) || !p.physical.has(id)) continue;
         if (!p.oldTables.has(id) || p.materialised.has(id)) {
-            p.plan.push(ddlForTable(nt, /** @type {Parameters<typeof ddlForTable>[1]} */ ({ tableKeyById: p.newKeyById, dialect: p.dialect })));
+            const ctx = { tableKeyById: p.newKeyById, dialect: p.dialect, storedComputedTrigger: false };
+            p.plan.push(ddlForTable(nt, /** @type {Parameters<typeof ddlForTable>[1]} */ (ctx)));
+            createTableTrigger(p, nt); // Postgres: the trigger of its stored computed fields, with a check per field
         }
     }
 }
@@ -112,7 +115,7 @@ function addColumns(p) {
             if (oldIds.has(nf.id)) continue;
             // A retired field coming back: its column never left the table.
             if (p.retain && p.retain.meta.has(nf.id) && retiredHadColumn(p.retain.meta.get(nf.id))) {
-                p.plan.push(...unretireDdl(nt, nf, p.retain.meta.get(nf.id), p.newKeyById, p.dialect));
+                p.plan.push(...unretireDdl(nt, nf, p.retain.meta.get(nf.id), p.newKeyById));
                 continue;
             }
             // A stored-computed field IS physical, but addColumnDdl refuses
@@ -128,7 +131,7 @@ function addColumns(p) {
                 // computed field 4b rebuilds or another new stored computed
                 // field waits for 4b, which adds it in dependency order
                 // (migrationComputed.mts): the column it reads is not there
-                // yet, or cannot change under it.
+                // yet, or cannot change under it. Postgres: every one waits (migrationComputedTrigger.mts).
                 if (rebuild && rebuild.deferred.has(nf.id)) continue;
                 pushStoredComputedAdd(p, nt, ot, { field: nf, old: null, reason: 'new' });
                 continue;
@@ -212,6 +215,7 @@ function dropTables(p) {
  *   0b. touched indexes         DROP of the declared indexes and full-text objects on every column this
  *                               plan drops, converts or rebuilds (migrationIndexes.mts); 5b and 5c make
  *                               the surviving ones again
+ *   0c. computed triggers       Postgres: DROP TRIGGER where 4b makes the function again (migrationTriggerSteps.mts)
  *   1. table renames            ALTER TABLE … RENAME TO
  *   2. column renames           ALTER TABLE … RENAME COLUMN
  *   3. new tables               CREATE TABLE (+ unique indexes)
@@ -220,6 +224,8 @@ function dropTables(p) {
  *   4b. stored-computed rebuilds DROP (readers first), type conversions, ADD (what is read first);
  *                               every stored computed field that reads a changed, converted or removed
  *                               column goes with it (migrationComputed.mts). Never CASCADE.
+ *                               Postgres (a plain column a row trigger assigns): the columns that really go or come, a
+ *                               check per changed expression, the function again and one recomputing UPDATE (migrationComputedTrigger.mts)
  *   5. unique toggles           CREATE/DROP UNIQUE INDEX on surviving columns
  *   5b. declared indexes        DROP INDEX / CREATE INDEX (table.indexes and field.indexed, migrationLinked.js)
  *   5c. full-text objects       the index (Postgres) or FTS table and triggers (SQLite) of field.fulltext
@@ -274,8 +280,10 @@ function dropTables(p) {
  * (default) adds a refusing probe per conversion, 'clear' sets the values that
  * cannot convert to NULL.
  *
- * Returns `{ statements, ops, probes }`:
- *   ops     the report entries: { kind: 'recompute'|'convert'|'unsupported'|'drop'|'index',
+ * Returns `{ statements, ops, probes, triggers }`:
+ *   triggers  Postgres: the trigger functions the plan makes, with the line each field is assigned on and
+ *           the index of the recomputing UPDATE (migrationTriggerSteps.mts), so a failure names its field.
+ *   ops     the report entries: { kind: 'recompute'|'convert'|'unsupported'|'drop'|'index'|'check',
  *           reason, tableId, tableKey, oldTableKey, fieldId, fieldKey,
  *           oldFieldKey, from?, to?, action?, first, last } (statement range;
  *           -1 when the op has no statement). See migrationRebuild.js PlanOp
@@ -337,6 +345,7 @@ function planMigration(oldModel, newModel, opts = {}) {
         rebuilds: /** @type {Map<string, import('./migrationComputed.mts').TableRebuild>} */ (new Map()),
         droppedIndexes: /** @type {Set<string>} */ (new Set()),
         droppedFulltext: /** @type {Set<string>} */ (new Set()),
+        triggers: /** @type {import('./migrationTriggerSteps.mts').PlannedTrigger[]} */ ([]),
         // A retired field that comes back keeps its column: step 4 puts it back, 4b leaves it alone.
         returningIds: (/** @type {ModelTable} */ nt) => new Set(retain
             ? nt.fields.filter((f) => retain.meta.has(f.id) && retiredHadColumn(retain.meta.get(f.id))).map((f) => f.id)
@@ -348,20 +357,23 @@ function planMigration(oldModel, newModel, opts = {}) {
     p.drops = tableDrops({ oldTables, newTables, physical, inScope, isPhysical });
     dropReplacedTables(p);     // 0
     dropTouchedObjects(p);     // 0b (indexes and full-text objects on columns this plan changes)
+    dropTriggersFirst(p);      // 0c (Postgres: the stored-computed triggers 4b makes again)
     renameTables(p);           // 1
     retireFields(p);           // 1b
     renameColumns(p);          // 2
     createTables(p);           // 3
     addColumns(p);             // 4
     junctionSteps(p);          // 4a (many relations, migrationLinked.js)
+    prepareColumns(p);         // 4b (Postgres: columns as the trigger expects them)
     rebuildStoredComputed(p);  // 4b (with the type conversions)
+    regenerateTriggers(p);     // 4b (Postgres: the trigger function again, the rows recomputed)
     toggleUnique(p);           // 5
     indexSteps(p);             // 5b (declared indexes)
     fulltextSteps(p);          // 5c (full-text objects, migrationIndexes.mts)
     dropColumns(p);            // 6
     dropJunctions(p);          // 6b
     dropTables(p);             // 7
-    return { statements: p.plan, ops: p.ops, probes: p.probes };
+    return { statements: p.plan, ops: p.ops, probes: p.probes, triggers: p.triggers };
 }
 
 /**
@@ -383,6 +395,6 @@ module.exports = { migrationPlan, planMigration, retireMetaFor, retiredColumnKey
  *   retain: ReturnType<typeof retainOptions>, inScope: (id: string) => boolean, alterable: (id: string) => boolean,
  *   physical: Set<string>, materialised: Set<string>, dialect: string, plan: string[],
  *   ops: import('./migrationRebuild').PlanOp[], probes: import('./migrationRebuild').OpContext['probes'],
- *   convertingIds: Map<string, string[]>, rebuilds: Map<string, import('./migrationComputed.mts').TableRebuild>,
- *   droppedIndexes: Set<string>, droppedFulltext: Set<string>, returningIds: (nt: ModelTable) => Set<string> }} PlanContext
+ *   convertingIds: Map<string, string[]>, rebuilds: Map<string, import('./migrationComputed.mts').TableRebuild>, droppedIndexes: Set<string>,
+ *   droppedFulltext: Set<string>, returningIds: (nt: ModelTable) => Set<string>, triggers: import('./migrationTriggerSteps.mts').PlannedTrigger[] }} PlanContext
  */

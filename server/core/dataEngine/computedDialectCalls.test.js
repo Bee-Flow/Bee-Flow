@@ -1,11 +1,12 @@
 /**
  * The SQLite idioms of a stored computed expression on Postgres: the rewrite
  * (computedDialectCalls.mts, through computedDialect.translateComputedExpr) and
- * the written-out chain of stored computed fields (computedExprFor with the
- * table's fields). Each idiom is EXECUTED on SQLite as written and on Postgres
- * (PGlite) as rewritten, over the same rows: the two must answer the same.
+ * a chain of stored computed fields, which each engine keeps its own way (a
+ * generated column on SQLite, a column the table's trigger assigns on Postgres).
+ * Each idiom is EXECUTED on SQLite as written and on Postgres (PGlite) as
+ * rewritten, over the same rows: the two must answer the same.
  *
- * Run: cd server && node --test core/dataEngine/computedDialectCalls.test.js
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test core/dataEngine/computedDialectCalls.test.js
  */
 
 'use strict';
@@ -37,6 +38,31 @@ test('ifnull, iif, instr, min/max and LIKE are rewritten; strings and other call
     assert.deepEqual(sqliteOnlyFunctions("strftime('%Y', d) || printf('%d', n) || strftime('%m', d) || 'hex(x)'"), ['strftime', 'printf']);
 });
 
+test('CAST(… AS REAL) becomes NUMERIC, COLLATE BINARY the "C" collation', () => {
+    assert.equal(rewriteSqliteCalls('round(CAST(a AS REAL) / b, 2)'), 'round(CAST(a AS NUMERIC) / b, 2)');
+    assert.equal(rewriteSqliteCalls('cast(a as real)'), 'cast(a as NUMERIC)');
+    assert.equal(rewriteSqliteCalls("CAST(a AS TEXT) || 'AS REAL)'"), "CAST(a AS TEXT) || 'AS REAL)'", 'other types and strings are left alone');
+    assert.equal(rewriteSqliteCalls('real * 2'), 'real * 2', 'a column of that name is no type');
+    assert.equal(rewriteSqliteCalls("a < 'B' COLLATE BINARY"), `a < 'B' COLLATE "C"`);
+});
+
+test('COLLATE NOCASE on a comparison of two values becomes lower() on both sides', () => {
+    assert.equal(rewriteSqliteCalls("brand = 'vantro' COLLATE NOCASE"), "lower(brand) = lower('vantro')");
+    assert.equal(rewriteSqliteCalls('a COLLATE NOCASE <> b'), 'lower(a) <> lower(b)');
+    assert.equal(rewriteSqliteCalls('a collate nocase >= b collate nocase'), 'lower(a) >= lower(b)');
+    assert.equal(
+        rewriteSqliteCalls("CASE WHEN trim(a) = ifnull(b, '') COLLATE NOCASE AND c = d THEN 1 ELSE 0 END"),
+        "CASE WHEN lower(trim(a)) = lower(coalesce(b, '')) AND c = d THEN 1 ELSE 0 END",
+        'a call is a value, and its own rewrite still happens',
+    );
+    assert.equal(rewriteSqliteCalls("iif((a = b COLLATE NOCASE), 'same', 'other')"), "(CASE WHEN (lower(a) = lower(b)) THEN 'same' ELSE 'other' END)");
+    assert.equal(rewriteSqliteCalls("'a = b COLLATE NOCASE'"), "'a = b COLLATE NOCASE'");
+    // Not a comparison of two values on its own: left as written, for Postgres to refuse by name.
+    for (const expr of ['a || b = c COLLATE NOCASE', 'a = b COLLATE NOCASE || c', 'a COLLATE NOCASE', "a IN ('x', 'y') COLLATE NOCASE", 'a = b COLLATE RTRIM']) {
+        assert.equal(rewriteSqliteCalls(expr), expr);
+    }
+});
+
 test('each idiom answers the same on SQLite as written and on Postgres as rewritten', async () => {
     const rows = [
         ['r1', 'TORVEL CT2-LTD EBIKE 3X8 500WH', null, 5, 2],
@@ -51,6 +77,11 @@ test('each idiom answers the same on SQLite as written and on Postgres as rewrit
         'min(a, b)',
         'max(a, b, 4)',
         "CASE WHEN instr(ifnull(description, ''), 'CT2') > 0 THEN 'torvel' ELSE ifnull(brand, '?') END",
+        "iif(brand = 'vantro' COLLATE NOCASE, 'vantro', 'other')",
+        "CASE WHEN brand COLLATE NOCASE <> 'MERLOK' THEN 'not merlok' ELSE 'merlok or none' END",
+        "iif('a' < 'B' COLLATE BINARY, 'before', 'after')",
+        "iif(round(CAST(a AS REAL) / b, 2) = 2.5, 'two and a half', 'other')",
+        "iif(CAST(a AS REAL) / 2 > 1.4, 'more', 'less')",
     ];
     const lite = new Database(':memory:');
     lite.exec('CREATE TABLE t (id TEXT PRIMARY KEY, description TEXT, brand TEXT, a INTEGER, b INTEGER)');
@@ -85,21 +116,17 @@ const CHAIN = {
     ],
 };
 
-test('Postgres: a stored computed field that reads another is written out, cast to the type its column has', () => {
+test('a stored computed field that reads another reads its column on both engines; Postgres gets plain columns and a trigger', () => {
     const fields = CHAIN.fields;
-    assert.equal(computedExprFor('dbl * 2', 'sqlite', { fields, key: 'quad' }), 'dbl * 2', 'SQLite reads the generated column itself');
-    assert.equal(computedExprFor('dbl * 2', 'pg', { fields, key: 'quad' }), '((qty * 2)::NUMERIC) * 2');
-    assert.equal(
-        computedExprFor('length(label)', 'pg', { fields, key: 'len' }),
-        "length(((name || ':' || ((((qty * 2)::NUMERIC) * 2)::NUMERIC))::TEXT))",
-    );
-    assert.equal(computedExprFor("'dbl' || \"dbl\"", 'pg', { fields, key: 'x' }), "'dbl' || ((qty * 2)::NUMERIC)", 'a name in a string is not a read');
-    assert.equal(computedExprFor('dbl * 2', 'pg'), 'dbl * 2', 'without the fields nothing is written out');
-    const circle = [stored('a', 'b + 1', 'number'), stored('b', 'a + 1', 'number')];
-    assert.equal(computedExprFor('b + 1', 'pg', { fields: circle, key: 'a' }), '((a + 1)::NUMERIC) + 1', 'a circle stops instead of looping');
-    assert.match(ddlForTable(CHAIN, { dialect: 'pg' }), /"quad" NUMERIC GENERATED ALWAYS AS \(\(\(qty \* 2\)::NUMERIC\) \* 2\) STORED/);
-    assert.match(ddlForStoredComputedColumn('chain', fields[3], 'pg', fields), /ADD COLUMN IF NOT EXISTS "quad" NUMERIC GENERATED ALWAYS AS \(\(\(qty \* 2\)::NUMERIC\) \* 2\) STORED$/);
+    assert.equal(computedExprFor('dbl * 2', 'sqlite'), 'dbl * 2');
+    assert.equal(computedExprFor('dbl * 2', 'pg'), 'dbl * 2', 'nothing is written out');
+    const pg = ddlForTable(CHAIN, { dialect: 'pg' });
+    assert.ok(!pg.includes('GENERATED ALWAYS'));
+    assert.match(pg, /\n {2}"quad" NUMERIC,\n/);
+    assert.match(pg, /NEW\."quad" := CAST\(\(NEW\."dbl" \* 2\) AS NUMERIC\);\nNEW\."label" := CAST\(\(NEW\."name" \|\| ':' \|\| NEW\."quad"\) AS TEXT\);/);
+    assert.equal(ddlForStoredComputedColumn('chain', fields[3], 'pg'), 'ALTER TABLE "chain" ADD COLUMN IF NOT EXISTS "quad" NUMERIC');
     assert.match(ddlForTable(CHAIN, { dialect: 'sqlite' }), /"quad" REAL GENERATED ALWAYS AS \(dbl \* 2\) STORED/);
+    assert.equal(ddlForStoredComputedColumn('chain', fields[3], 'sqlite'), 'ALTER TABLE "chain" ADD COLUMN "quad" REAL GENERATED ALWAYS AS (dbl * 2) VIRTUAL');
 });
 
 test('a chain of stored computed fields creates and answers the same on both engines', async () => {

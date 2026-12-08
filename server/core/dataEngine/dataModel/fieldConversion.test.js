@@ -94,22 +94,46 @@ test('migrationPlan() is planMigration().statements, and without convertTypes a 
 });
 
 test('a renamed stored computed field drops the OLD key', () => {
-    const plan = migrationPlan(T([PRICE, DBL()]), T([PRICE, DBL('price * 2', 'twice')]), { dialect: 'pg' });
-    assert.deepStrictEqual(plan[0], 'ALTER TABLE "items" DROP COLUMN IF EXISTS "dbl"');
-    assert.match(plan[1], /ADD COLUMN IF NOT EXISTS "twice"/);
+    const models = [T([PRICE, DBL()]), T([PRICE, DBL('price * 2', 'twice')])];
+    const lite = migrationPlan(models[0], models[1], { dialect: 'sqlite' });
+    assert.deepStrictEqual(lite[0], 'ALTER TABLE "items" DROP COLUMN "dbl"');
+    assert.match(lite[1], /ADD COLUMN "twice"/);
+    // Postgres: a plain column goes and a plain column comes, between the trigger coming off and going back on.
+    const pg = migrationPlan(models[0], models[1], { dialect: 'pg' });
+    assert.strictEqual(pg[0], 'DROP TRIGGER IF EXISTS "_sc_tbl_a" ON "items"');
+    const drop = pg.indexOf('ALTER TABLE "items" DROP COLUMN IF EXISTS "dbl"');
+    const add = pg.indexOf('ALTER TABLE "items" ADD COLUMN IF NOT EXISTS "twice" NUMERIC');
+    assert.ok(drop > 0 && add > drop, pg.join('\n'));
+    assert.strictEqual(pg.at(-1), 'UPDATE "items" SET "id" = "id"');
 });
 
-test('a dependent stored field is dropped before the conversion and re-added after; ops carry their statement range', () => {
+test('SQLite: a dependent stored field is dropped before the conversion and re-added after', () => {
     const before = T([PRICE, DBL()]);
     const after = T([{ ...PRICE, type: 'number' }, DBL()]);
-    const { statements, ops, probes } = planMigration(before, after, { dialect: 'pg', convertTypes: true });
-    assert.strictEqual(statements[0], 'ALTER TABLE "items" DROP COLUMN IF EXISTS "dbl"');
-    assert.match(statements.at(-1), /ADD COLUMN IF NOT EXISTS "dbl"/);
+    const { statements, ops } = planMigration(before, after, { dialect: 'sqlite', convertTypes: true });
+    assert.strictEqual(statements[0], 'ALTER TABLE "items" DROP COLUMN "dbl"');
+    assert.match(statements.at(-1), /ADD COLUMN "dbl" REAL GENERATED ALWAYS AS \(price \* 2\) VIRTUAL/);
+    assert.deepStrictEqual(ops.map((o) => [o.kind, o.reason]), [['drop', 'dependency'], ['convert', 'type'], ['recompute', 'dependency']]);
+});
+
+test('Postgres: a dependent stored field keeps its column through the conversion and is recomputed after; ops carry their statement range', () => {
+    const before = T([PRICE, DBL()]);
+    const after = T([{ ...PRICE, type: 'number' }, DBL()]);
+    const { statements, ops, probes, triggers } = planMigration(before, after, { dialect: 'pg', convertTypes: true });
+    assert.ok(!statements.some((s) => /DROP COLUMN/.test(s)), 'a plain column does not stand in the way of the conversion');
+    assert.strictEqual(statements[0], 'DROP TRIGGER IF EXISTS "_sc_tbl_a" ON "items"');
     const conv = ops.find((o) => o.kind === 'convert');
-    assert.deepStrictEqual([conv.first, conv.last, conv.from, conv.to], [1, 3, 'text', 'number']);
+    assert.deepStrictEqual([conv.first, conv.last, conv.from, conv.to], [2, 4, 'text', 'number']);
+    // The check of the expression against the converted column is the statement of the recompute op.
     const rec = ops.find((o) => o.kind === 'recompute');
-    assert.deepStrictEqual([rec.reason, rec.first, rec.last], ['dependency', 4, 4]);
-    assert.deepStrictEqual(probes.map((p) => [p.at, p.refuse]), [[1, true], [4, false]]);
+    assert.deepStrictEqual([rec.reason, rec.storage, rec.first, rec.last], ['dependency', 'trigger', 5, 5]);
+    assert.strictEqual(statements[5], 'SELECT CAST(("price" * 2) AS NUMERIC) FROM "items" LIMIT 0');
+    assert.deepStrictEqual(probes.map((p) => [p.at, p.refuse]), [[2, true], [5, false]]);
+    // Then the function and the trigger again, and the rows.
+    assert.match(statements[6], /^CREATE OR REPLACE FUNCTION "_sc_tbl_a"\(\)/);
+    assert.match(statements[7], /^CREATE OR REPLACE TRIGGER "_sc_tbl_a"/);
+    assert.strictEqual(statements[8], 'UPDATE "items" SET "id" = "id"');
+    assert.deepStrictEqual(triggers, [{ tableId: 'tbl_a', tableKey: 'items', name: '_sc_tbl_a', lines: [{ fieldId: 'f3', fieldKey: 'dbl', line: 2 }], backfillAt: 8 }]);
 });
 
 test('probes refuse only in refuse mode; clear mode updates instead', () => {

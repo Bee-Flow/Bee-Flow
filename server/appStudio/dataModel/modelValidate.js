@@ -66,7 +66,8 @@ function tableSourceErrors(source, where) {
     return errors;
 }
 
-// The computed expression lands inside `GENERATED ALWAYS AS (…) STORED`, so it
+// The computed expression lands inside `GENERATED ALWAYS AS (…) STORED` (SQLite)
+// or in the table's trigger function (Postgres), so it
 // is read as the tokens an expression is made of (computedExprGuard.js): a
 // string that is bounded, balanced, and holds nothing but literals, column
 // names, expression keywords and listed functions.

@@ -4,8 +4,9 @@
  * gets it as an expression in the select list, `(<expr>) AS "key"`.
  *
  * The expression is author text that lands in a SELECT, which is a wider spot
- * than the `GENERATED ALWAYS AS (…)` a stored computed column lands in: the
- * DDL forbids subqueries and other tables, a select list does not. So this
+ * than the generated column (SQLite) or the trigger assignment (Postgres) a
+ * stored computed column lands in: there the expression reads one row of one
+ * table, a select list can reach further. So this
  * guard is stricter than appStudio/dataModel/computedExprGuard.js and does not
  * pass the text on; it rebuilds the SQL from the tokens it checked:
  *   - a word is a keyword from a short list, a function from a list of

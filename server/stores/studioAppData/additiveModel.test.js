@@ -29,7 +29,11 @@ const model = (fields, extra = {}) => ({
 /** additiveModel with the planner fixed on one dialect (the store plans for the engine the process runs). */
 function additiveOn(dialect, current, next) {
     bindCycleDeps({
-        dataModel: { ...dataModel, migrationPlan: (a, b, opts = {}) => dataModel.migrationPlan(a, b, { ...opts, dialect }) },
+        dataModel: {
+            ...dataModel,
+            migrationPlan: (a, b, opts = {}) => dataModel.migrationPlan(a, b, { ...opts, dialect }),
+            planMigration: (a, b, opts = {}) => dataModel.planMigration(a, b, { ...opts, dialect }),
+        },
         studioAppDbStore: null, studioAppStore: null,
     });
     return additiveModel(current, next);
@@ -52,6 +56,40 @@ for (const dialect of ['sqlite', 'pg']) {
         assert.ok(out.refused.every((s) => /^DROP /.test(s)));
     });
 }
+
+const UPPER = { id: 'fld_upper1', key: 'title_upper', name: 'Upper', type: 'computed', computed: { expr: 'upper(title)', stored: true }, required: false, unique: false };
+
+for (const dialect of ['sqlite', 'pg']) {
+    test(`${dialect}: a new stored computed field is additive; a changed rule of one the app has is not`, () => {
+        const added = additiveOn(dialect, model([TITLE, NOTE]), model([TITLE, NOTE, UPPER]));
+        assert.strictEqual(added.invalid, null);
+        assert.ok(added.plan.some((s) => /ADD COLUMN (IF NOT EXISTS )?"title_upper"/.test(s)), added.plan.join('\n'));
+        assert.deepStrictEqual(added.refused, [], added.plan.join('\n'));
+
+        const changed = additiveOn(dialect, model([TITLE, NOTE, UPPER]), model([TITLE, NOTE, { ...UPPER, computed: { expr: 'lower(title)', stored: true } }]));
+        assert.ok(changed.refused.length >= 1, changed.plan.join('\n'));
+        // What is refused is about that field: its column on SQLite, the check of its new rule on Postgres.
+        assert.ok(changed.refused.every((s) => s.includes('title_upper') || s.includes('lower("title")')), changed.refused.join('\n'));
+    });
+}
+
+test('pg: the statements around the trigger of a table are additive, each in the form the planner writes it', () => {
+    const { plan, refused } = additiveOn('pg', model([TITLE, NOTE]), model([TITLE, NOTE, UPPER]));
+    assert.deepStrictEqual(refused, []);
+    assert.deepStrictEqual(plan.map((s) => s.split(' ').slice(0, 2).join(' ')), [
+        'DROP TRIGGER', 'DO $prep$', 'ALTER TABLE', 'SELECT CAST((upper("title"))', 'CREATE OR', 'CREATE OR', 'UPDATE "items"',
+    ]);
+    // A statement that only looks like one of them is not.
+    const stray = [
+        'UPDATE "items" SET "id" = "id", "title" = NULL',
+        'DROP TRIGGER IF EXISTS "mine" ON "items"',
+        'CREATE OR REPLACE FUNCTION "mine"() RETURNS trigger LANGUAGE plpgsql AS $f$BEGIN RETURN NULL; END$f$',
+        'DO $prep$ BEGIN DELETE FROM "items"; END $prep$',
+        'SELECT CAST((1) AS TEXT) FROM "items" LIMIT 0; DELETE FROM "items"',
+    ];
+    bindCycleDeps({ dataModel: { ...dataModel, migrationPlan: () => stray, planMigration: () => ({ statements: stray, ops: [] }) }, studioAppDbStore: null, studioAppStore: null });
+    assert.deepStrictEqual(additiveModel(model([TITLE]), model([TITLE])).refused, stray);
+});
 
 test('a statement that only looks like a word-search build is refused', () => {
     const current = model([TITLE]);

@@ -4,7 +4,7 @@
  * reasons. The per-app engine is a real in-memory better-sqlite3 database
  * behind the engine's query() shape.
  *
- * Run: cd server && node --test stores/studioAppData/migrationPreview.test.js
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test stores/studioAppData/migrationPreview.test.js
  */
 
 'use strict';
@@ -155,9 +155,24 @@ test('a failure names the fields from the model: the readers of a dropped column
     assert.deepStrictEqual(failure.dependents, ['score2'], 'from the model the app has, never the database text');
     assert.ok(!JSON.stringify(failure).includes('drifted'));
 
+    // A new stored computed field on Postgres: its check is the statement of its op.
     const addPlan = dataModel.planMigration(model([STATUS, SCORE, DUE]), model([STATUS, SCORE, DUE, PLUS]), { dialect: 'pg' });
-    const chain = migrationFailureFor({ migrationStatementIndex: 0, code: '42P17', message: 'cannot use generated column "score2" in column generation expression' }, addPlan);
-    assert.deepStrictEqual([chain.kind, chain.reason, chain.field, chain.dependents], ['recompute', 'generated_chain', 'plus', ['score2']]);
+    const added = addPlan.ops.find((o) => o.kind === 'recompute' && o.fieldKey === 'plus');
+    assert.deepStrictEqual([added.reason, added.storage, added.reads], ['new', 'trigger', ['score2']]);
+    const refused = migrationFailureFor({ migrationStatementIndex: added.last, code: '42883', message: 'function nosuch(numeric) does not exist' }, addPlan);
+    assert.deepStrictEqual([refused.kind, refused.reason, refused.field], ['recompute', 'unknown_function', 'plus']);
+
+    // A row that fails while the table's rows are recomputed: the line of the trigger function names the field.
+    const [trigger] = addPlan.triggers;
+    assert.deepStrictEqual(trigger.lines.map((l) => l.fieldKey), ['score2', 'plus'], 'in the order they are assigned');
+    const at = { migrationStatementIndex: trigger.backfillAt, code: '22012', message: 'division by zero' };
+    const failed = migrationFailureFor({ ...at, computedTrigger: { fn: trigger.name, line: trigger.lines[1].line } }, addPlan);
+    assert.deepStrictEqual([failed.kind, failed.reason, failed.table, failed.field], ['recompute', 'division_by_zero', 'tasks', 'plus']);
+    // A field the plan did not report (it only rides along in the function) is named all the same.
+    const along = migrationFailureFor({ ...at, computedTrigger: { fn: trigger.name, line: trigger.lines[0].line } }, addPlan);
+    assert.deepStrictEqual([along.kind, along.reason, along.field], ['recompute', 'division_by_zero', 'score2']);
+    assert.strictEqual(migrationFailureFor(at, addPlan), null, 'without the line no field is guessed');
+    assert.strictEqual(migrationFailureFor({ ...at, computedTrigger: { fn: '_sc_other', line: 2 } }, addPlan), null);
 });
 
 test('the report: an index build with its row count, a VIRTUAL column said to be computed on read, every statement in a dry run', async (t) => {
@@ -182,6 +197,6 @@ test('the report: an index build with its row count, a VIRTUAL column said to be
 
     const saved = buildMigrationReport(dataModel.planMigration(before, after, { dialect: 'pg' }), []);
     assert.match(saved.summary, /… \+\d+ more/, 'a save keeps the short line');
-    assert.strictEqual(saved.recomputed[0].storage, 'stored');
+    assert.strictEqual(saved.recomputed[0].storage, 'trigger');
     assert.strictEqual(saved.recomputed[0].note, undefined);
 });

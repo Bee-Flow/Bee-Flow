@@ -12,6 +12,11 @@
  *   min(a, b, …)     least(…), NULL when any argument is NULL (SQLite's rule; least alone skips NULLs)
  *   max(a, b, …)     greatest(…), the same way
  *   a LIKE b         a ILIKE b                              SQLite's LIKE ignores case
+ *   CAST(x AS REAL)  CAST(x AS NUMERIC)                     the type a number field has on Postgres
+ *   x COLLATE BINARY x COLLATE "C"                          byte order
+ *   a = b COLLATE NOCASE   lower(a) = lower(b)              any comparison of two values that is a
+ *                                                           condition on its own; the collation may
+ *                                                           stand on either side
  *
  * Everything else is left as it is. A SQLite-only function without a Postgres
  * form (sqliteOnlyFunctions) stays in the text and Postgres refuses it.
@@ -82,35 +87,110 @@ function argRanges(tokens: Token[], open: number, close: number): Array<[number,
     return out;
 }
 
-/** The expression with the SQLite calls and LIKE rewritten for Postgres; unchanged when it is not an expression. */
+const isWord = (t: Token | undefined, upper: string): boolean => !!t && t.kind === 'word' && t.text.toUpperCase() === upper;
+const isOneOf = (t: Token | undefined, words: Set<string>): boolean => !!t && t.kind === 'word' && words.has(t.text.toUpperCase());
+
+/** Words that are part of the grammar, never a value. */
+const NOT_A_VALUE = new Set(['CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'AND', 'OR', 'NOT', 'IS', 'IN', 'LIKE', 'GLOB', 'BETWEEN', 'ESCAPE', 'AS', 'COLLATE', 'NOCASE', 'BINARY']);
+const COMPARISONS = new Set(['=', '<>', '!=', '<', '<=', '>', '>=']);
+/** What may stand right before, and right after, a comparison that is a condition on its own. */
+const BEFORE_CONDITION = new Set(['AND', 'OR', 'NOT', 'WHEN', 'THEN', 'ELSE']);
+const AFTER_CONDITION = new Set(['AND', 'OR', 'THEN', 'ELSE', 'END', 'WHEN']);
+const startsCondition = (before: Token | undefined): boolean => isOp(before, '(') || isOp(before, ',') || isOneOf(before, BEFORE_CONDITION);
+const endsCondition = (after: Token | undefined): boolean => isOp(after, ')') || isOp(after, ',') || isOneOf(after, AFTER_CONDITION);
+
+/**
+ * Where the value that starts at token `k` ends (exclusive), or -1: a column, a
+ * literal, a call or a parenthesised expression. Not an expression with operators.
+ */
+function valueEnd(tokens: Token[], k: number, hi: number): number {
+    const t = tokens[k];
+    if (k >= hi || !t) return -1;
+    const open = isOp(t, '(') ? k : t.kind === 'word' && k + 1 < hi && isOp(tokens[k + 1], '(') ? k + 1 : -1;
+    if (open >= 0) {
+        const close = closingParen(tokens, open, hi);
+        return close < 0 ? -1 : close + 1;
+    }
+    if (t.kind === 'op' || isOneOf(t, NOT_A_VALUE)) return -1;
+    return k + 1;
+}
+
+const isNocase = (tokens: Token[], k: number, hi: number): boolean => k + 1 < hi && isWord(tokens[k], 'COLLATE') && isWord(tokens[k + 1], 'NOCASE');
+
+interface NocaseComparison { left: [number, number]; op: number; right: [number, number]; end: number }
+
+/**
+ * `a = b COLLATE NOCASE` (or the collation on the left, or on both) starting at
+ * token `k`, when it is a condition on its own: two values and one comparison,
+ * with nothing around them that binds tighter. Anything else is left for
+ * Postgres to refuse, which names the field.
+ */
+function nocaseComparison(tokens: Token[], k: number, lo: number, hi: number): NocaseComparison | null {
+    if (k > lo && !startsCondition(tokens[k - 1])) return null;
+    const leftEnd = valueEnd(tokens, k, hi);
+    if (leftEnd < 0) return null;
+    const op = isNocase(tokens, leftEnd, hi) ? leftEnd + 2 : leftEnd;
+    if (op >= hi || tokens[op].kind !== 'op' || !COMPARISONS.has(tokens[op].text)) return null;
+    const rightEnd = valueEnd(tokens, op + 1, hi);
+    if (rightEnd < 0) return null;
+    const end = isNocase(tokens, rightEnd, hi) ? rightEnd + 2 : rightEnd;
+    const isFolded = op !== leftEnd || end !== rightEnd;
+    if (!isFolded || (end < hi && !endsCondition(tokens[end]))) return null;
+    return { left: [k, leftEnd], op, right: [op + 1, rightEnd], end };
+}
+
+/** Tokens `k` up to `next` replaced by `text`. */
+interface Rewrite { text: string; next: number }
+type Render = (lo: number, hi: number) => string;
+
+/** The keyword rewrites that replace one or two tokens: LIKE, CAST(… AS REAL), COLLATE BINARY. */
+function keywordRewrite(tokens: Token[], k: number, hi: number): Rewrite | null {
+    const t = tokens[k];
+    if (isWord(t, 'LIKE')) return { text: 'ILIKE', next: k + 1 };
+    // SQLite's REAL is a double; Postgres's is a float4, and round(x, n) takes a NUMERIC.
+    if (isWord(t, 'REAL') && isWord(tokens[k - 1], 'AS') && isOp(tokens[k + 1], ')')) return { text: 'NUMERIC', next: k + 1 };
+    // Byte order: what Postgres calls the "C" collation.
+    if (isWord(t, 'COLLATE') && k + 1 < hi && isWord(tokens[k + 1], 'BINARY')) return { text: 'COLLATE "C"', next: k + 2 };
+    return null;
+}
+
+/** A call with a rule (ifnull, iif, instr, min, max), its arguments rewritten first. */
+function callRewrite(tokens: Token[], k: number, hi: number, render: Render): Rewrite | null {
+    const t = tokens[k];
+    const rule = t.kind === 'word' && isOp(tokens[k + 1], '(') ? RULES[t.text.toLowerCase()] : undefined;
+    const close = rule ? closingParen(tokens, k + 1, hi) : -1;
+    if (!rule || close < 0) return null;
+    const text = rule(argRanges(tokens, k + 1, close).map(([a, b]) => render(a, b)));
+    return text === null ? null : { text, next: close + 1 };
+}
+
+function rewriteAt(tokens: Token[], k: number, lo: number, hi: number, render: Render): Rewrite | null {
+    const folded = nocaseComparison(tokens, k, lo, hi);
+    if (folded) {
+        const side = ([a, b]: [number, number]): string => `lower(${render(a, b)})`;
+        return { text: `${side(folded.left)} ${tokens[folded.op].text} ${side(folded.right)}`, next: folded.end };
+    }
+    return keywordRewrite(tokens, k, hi) || callRewrite(tokens, k, hi, render);
+}
+
+/** The expression with the SQLite calls and keywords rewritten for Postgres; unchanged when it is not an expression. */
 export function rewriteSqliteCalls(expr: string): string {
     if (typeof expr !== 'string' || !expr) return expr;
     const lexed = tokenize(expr);
     if ('error' in lexed || !lexed.tokens.length) return expr;
     const tokens = lexed.tokens;
 
-    const render = (lo: number, hi: number): string => {
+    const render: Render = (lo, hi) => {
         if (lo >= hi) return '';
         let out = '';
         let cursor = tokens[lo].at;
         let k = lo;
         while (k < hi) {
-            const t = tokens[k];
-            if (t.kind === 'word' && t.text.toUpperCase() === 'LIKE') {
-                out += `${expr.slice(cursor, t.at)}ILIKE`;
-                cursor = t.end;
-                k += 1;
-                continue;
-            }
-            const rule = t.kind === 'word' && isOp(tokens[k + 1], '(') ? RULES[t.text.toLowerCase()] : undefined;
-            const close = rule ? closingParen(tokens, k + 1, hi) : -1;
-            const replacement = rule && close > 0
-                ? rule(argRanges(tokens, k + 1, close).map(([a, b]) => render(a, b)))
-                : null;
-            if (replacement === null) { k += 1; continue; }
-            out += expr.slice(cursor, t.at) + replacement;
-            cursor = tokens[close].end;
-            k = close + 1;
+            const rewrite = rewriteAt(tokens, k, lo, hi, render);
+            if (!rewrite) { k += 1; continue; }
+            out += expr.slice(cursor, tokens[k].at) + rewrite.text;
+            cursor = tokens[rewrite.next - 1].end;
+            k = rewrite.next;
         }
         return out + expr.slice(cursor, tokens[hi - 1].end);
     };

@@ -106,9 +106,13 @@ function scenarios(name, dialect, open) {
         const planned = plan(indexed, next, dialect);
         const firstAlter = planned.statements.findIndex((s) => /^ALTER TABLE/.test(s));
         const earlyDrops = planned.statements.slice(0, firstAlter);
-        for (const ids of [[F.sku.id], [F.price.id], [F.brand_norm.id], [F.brand.id, F.price.id]]) {
+        // SQLite builds the column of a stored computed field anew when its rule changes, so its index goes
+        // first. Postgres keeps the column (the rows are recomputed in place) and the index with it.
+        const rebuilt = dialect === 'pg' ? [] : [[F.brand_norm.id]];
+        for (const ids of [[F.sku.id], [F.price.id], ...rebuilt, [F.brand.id, F.price.id]]) {
             assert.ok(earlyDrops.includes(`DROP INDEX IF EXISTS "${ixName(...ids)}"`), `${ids.join('+')} dropped before the first ALTER`);
         }
+        if (dialect === 'pg') assert.ok(!planned.statements.includes(`DROP INDEX IF EXISTS "${ixName(F.brand_norm.id)}"`));
         await db.apply(planned);
         const rows = await db.all('SELECT * FROM catalogue ORDER BY id');
         assert.strictEqual(rows.length, ROWS.length);
@@ -117,6 +121,8 @@ function scenarios(name, dialect, open) {
         assert.ok(!('sku' in rows[0]));
         const names = (await db.objects()).filter((n) => n.startsWith('ixd_')).sort();
         assert.deepStrictEqual(names, [ixName(F.price.id), ixName(F.brand_norm.id), ixName(F.brand.id, F.price.id)].sort());
+        // The index on the recomputed column answers with the new values.
+        assert.deepStrictEqual((await db.all(`SELECT id FROM catalogue WHERE brand_norm = 'vantro' ORDER BY id`)).map((r) => r.id), ['rec_2', 'rec_3']);
         await db.close();
     });
 

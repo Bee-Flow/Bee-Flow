@@ -15,7 +15,7 @@ const { initDB } = require('./schema');
 const { mapMetaRow } = require('./rowMappers');
 const { recountRows, bumpDataVersion } = require('./rowCounts');
 const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
-const { isAdditiveStatement } = require('./additiveStatements.mts');
+const { isAdditiveStatement, changedRuleStatements } = require('./additiveStatements.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 // db.withTransaction's runner over io.getClient, so a test hands in its own database.
 const { runTransaction, rollback } = require('../../utils/txRollback');
@@ -300,6 +300,10 @@ async function previewDataModelChange(appId, ownerId, model, opts = {}) {
  * non-unique indexes. Anything else (a rename, a DROP, a unique index on an
  * existing table, a NOT NULL column) is listed in `refused`.
  *
+ * A stored computed field whose rule changes is refused too: on Postgres its
+ * statements read like those of a new one, so the plan's report decides
+ * (additiveStatements.mts changedRuleStatements).
+ *
  * Pure. `invalid` is the validator's errors when the merged model is not a
  * valid model (a new field reusing a retained field's key).
  *
@@ -310,7 +314,9 @@ function additiveModel(current, model) {
     const { errors } = validateDataModel(merged);
     if (errors.length) return { model: merged, plan: [], refused: [], invalid: errors };
     const plan = migrationPlan(current, merged);
-    return { model: merged, plan, refused: plan.filter((stmt) => !isAdditiveStatement(stmt)), invalid: null };
+    const refused = plan.filter((stmt) => !isAdditiveStatement(stmt));
+    for (const stmt of changedRuleStatements(planMigration(current, merged))) if (!refused.includes(stmt)) refused.push(stmt);
+    return { model: merged, plan, refused, invalid: null };
 }
 
 /** `model` plus every table and field of `current` it leaves out (matched by stable id). */
