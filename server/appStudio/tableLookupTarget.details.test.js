@@ -72,6 +72,25 @@ test('a details field the reader\'s role may not read is not usable, nor describ
     assert.match(L.parseLookup({ filters: [{ field: 'details.cost', op: 'gt', value: 1 }] }, target, L.chatLookupCaps()).error, /not a column you may filter on/);
 });
 
+test('a details field a rule set of the parent fills is derived: described, "null (not found)" when empty, its source searched', async () => {
+    // A word-search title column, and no rule of its own: only the details rule set reads description.
+    const parent = {
+        ...BIKES,
+        fields: [...BIKES.fields, { id: 'k4', key: 'title', type: 'text', fulltext: true }],
+        derive: [],
+        deriveDetails: [{ id: 'ds_abcdef', destination: { kind: 'details', table: 'tbl_sizes', link: 's1' }, rules: [{ id: 'dr_bcdefa', kind: 'regex', target: 'frame_cm', from: 'description', patterns: ['(\\d+) ?cm'] }] }],
+    };
+    const target = await T.appTableTarget(APP, { tables: [BRANDS, parent, SIZES] }, parent, WHO, deps);
+    assert.deepStrictEqual(target.derived['details.frame_cm'], { kind: 'regex', from: 'description' });
+    const usable = L.usableColumns(target);
+    const line = L.renderTableLine({ id: 'b', name: 'Bikes', columns: L.describeColumns(target.tableMeta, usable, target) });
+    assert.match(line, /details\.frame_cm[^\n]*derived: taken out of description/);
+    const parsed = L.parseLookup({ search: 'torvel' }, target, L.chatLookupCaps());
+    assert.ok(parsed.plan, parsed.error);
+    assert.deepStrictEqual(parsed.plan.searchFields, ['title', 'description'], 'the raw source joins the word-search column');
+    assert.strictEqual(L.projectRow({ id: 'b1', 'details.frame_cm': null }, ['details.frame_cm'], false, new Set(Object.keys(target.derived)))['details.frame_cm'], 'null (not found)');
+});
+
 test('a table that reads a Studio datatable is read as before', async () => {
     const target = await T.appTableTarget(APP, MODEL, LINKED, WHO, deps);
     assert.ok(!target.related && !target.details && !target.derived && !target.profile && !target.trigram);

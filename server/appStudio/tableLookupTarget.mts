@@ -207,16 +207,15 @@ async function targetOf(ctx: TargetCtx, d: TargetDeps): Promise<LookupTarget> {
     // A table that reads a Studio datatable has no relations, rules or profile of this app.
     if (table.source !== undefined && table.source !== null) return base;
     const details = detailsOf(model, plan, d);
-    const target: LookupTarget = {
+    return {
         ...base,
         columns: [...columns, ...detailsColumns(details)],
         related: relatedOf(model, plan, columns, d),
         details,
         derived: derivedFieldsOf(model, plan.tableMeta),
         trigram: () => d.trigramSchema(plan.query, plan.dialect),
+        profile: profileSource(app, table, { columnsOf: appTableColumns, ...(d.profileDeps || {}) }),
     };
-    target.profile = profileSource(app, table, target, { columnsOf: appTableColumns, ...(d.profileDeps || {}) });
-    return target;
 }
 
 /** For an AI step: the table as the step's viewer and role read it. */

@@ -367,6 +367,7 @@ How much an AI reads from a table per lookup: an agent's `datatable_query` (on a
 | `TABLE_LOOKUP_COUNT_CAP` | `1000000` | Rows one lookup counts exactly for its total. A larger match is reported as "more than" this number, and a count that takes too long is reported as unknown. `0` = no limit. |
 | `TABLE_LOOKUP_PROFILE_LIVE_ROWS` | `50000` | Rows an App Studio table may hold for the AI's `describe` (fill rate, value range and common values per column) to be computed on the spot. A larger table gets it in the background and the answer says so; a reader limited by a row rule always gets it under that rule, so above this size not at all. `0` = no limit. |
 | `TABLE_LOOKUP_PROFILE_REFRESH_SECONDS` | `300` | Seconds between two background refreshes of one table's cached column profile after its data changed. Until then the AI gets the older profile, marked as such. `0` = no wait. |
+| `TABLE_LOOKUP_PROFILE_QUIET_SECONDS` | `30` | Seconds an App Studio table must go without writes (record writes, imports, a derive run) before its column profile is made again in the background, so the AI's next tool description already has it. Only for tables above `TABLE_LOOKUP_PROFILE_LIVE_ROWS` rows or that have a profile already; a table written without pause still gets one after `TABLE_LOOKUP_PROFILE_REFRESH_SECONDS`. `0` = not after writes (the profile is then made at the AI's next look). |
 
 ## AI steps and automation concurrency
 

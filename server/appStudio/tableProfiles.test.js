@@ -59,7 +59,7 @@ beforeEach(() => P._resetSchedule());
 test('a reader who sees every row: describe computes and keeps the profile of a small table, then reads it back', async () => {
     const engine = await engineWithRows(6);
     const { kept, d } = deps(engine, { dataVersion: 3, rows: 6 });
-    const source = P.profileSource(APP, BIKES, targetOf(engine, ALL), d);
+    const source = (mode) => P.profileSource(APP, BIKES, d)(mode, targetOf(engine, ALL));
     assert.deepStrictEqual(await source('cached'), { profile: null }, 'the description path never reads the table');
     await new Promise((r) => setTimeout(r, 20)); // the background profile it started
     assert.strictEqual(kept.get('app-1/tbl_bikes').dataVersion, 3);
@@ -76,7 +76,7 @@ test('a profile of older data is answered marked stale and made again in the bac
     const { kept, d } = deps(engine, state);
     await P.refreshProfile(APP, BIKES, d);
     state.dataVersion = 4;
-    const source = P.profileSource(APP, BIKES, targetOf(engine, ALL), d);
+    const source = (mode) => P.profileSource(APP, BIKES, d)(mode, targetOf(engine, ALL));
     const answer = await source('cached');
     assert.strictEqual(answer.stale, true);
     assert.strictEqual(answer.profile.rows, 6);
@@ -84,14 +84,14 @@ test('a profile of older data is answered marked stale and made again in the bac
     assert.strictEqual(kept.get('app-1/tbl_bikes').dataVersion, 4);
     // A changed field list makes it stale too.
     const changed = { ...BIKES, fields: [...BIKES.fields, { id: 'f3', key: 'note', type: 'text' }] };
-    assert.strictEqual((await P.profileSource(APP, changed, targetOf(engine, ALL), d)('cached')).stale, true);
+    assert.strictEqual((await P.profileSource(APP, changed, d)('cached', targetOf(engine, ALL))).stale, true);
     await engine.close();
 });
 
 test('a big table without a profile: describe starts one instead of reading every row now', async () => {
     const engine = await engineWithRows(3);
     const { d } = deps(engine, { dataVersion: 1, rows: 10_000_000 });
-    const answer = await P.profileSource(APP, BIKES, targetOf(engine, ALL), d)('describe');
+    const answer = await P.profileSource(APP, BIKES, d)('describe', targetOf(engine, ALL));
     assert.strictEqual(answer.profile, null);
     assert.match(answer.note, /being made/);
     await engine.close();
@@ -103,13 +103,13 @@ test('TABLE_LOOKUP_PROFILE_LIVE_ROWS: a lower limit refuses a live profile, 0 me
     const prev = process.env.TABLE_LOOKUP_PROFILE_LIVE_ROWS;
     try {
         process.env.TABLE_LOOKUP_PROFILE_LIVE_ROWS = '1';
-        const refused = await P.profileSource(APP, BIKES, targetOf(engine, MINE), d)('describe');
+        const refused = await P.profileSource(APP, BIKES, d)('describe', targetOf(engine, MINE));
         assert.strictEqual(refused.profile, null);
         assert.match(refused.note, /too large to profile/);
         process.env.TABLE_LOOKUP_PROFILE_LIVE_ROWS = '0';
-        assert.strictEqual((await P.profileSource(APP, BIKES, targetOf(engine, MINE), d)('describe')).profile.rows, 2);
+        assert.strictEqual((await P.profileSource(APP, BIKES, d)('describe', targetOf(engine, MINE))).profile.rows, 2);
         P._resetSchedule();
-        assert.strictEqual((await P.profileSource(APP, BIKES, targetOf(engine, ALL), d)('describe')).profile.rows, 6, 'a full reader computes it at once too');
+        assert.strictEqual((await P.profileSource(APP, BIKES, d)('describe', targetOf(engine, ALL))).profile.rows, 6, 'a full reader computes it at once too');
     } finally {
         if (prev === undefined) delete process.env.TABLE_LOOKUP_PROFILE_LIVE_ROWS; else process.env.TABLE_LOOKUP_PROFILE_LIVE_ROWS = prev;
     }
@@ -121,11 +121,55 @@ test('a reader with a row rule never gets the cached profile, only one under the
     const { kept, d } = deps(engine, { dataVersion: 1, rows: 6 });
     await P.refreshProfile(APP, BIKES, d);
     assert.strictEqual(kept.size, 1);
-    const source = P.profileSource(APP, BIKES, targetOf(engine, MINE), d);
+    const source = (mode) => P.profileSource(APP, BIKES, d)(mode, targetOf(engine, MINE));
     assert.deepStrictEqual(await source('cached'), { profile: null });
     const live = await source('describe');
     assert.strictEqual(live.profile.rows, 2, 'counted under the reader\'s own filter');
     await engine.close();
+});
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('after writes a large table gets its profile once it is quiet, one profile for many writes', async () => {
+    const engine = await engineWithRows(3);
+    const { kept, d } = deps(engine, { dataVersion: 7, rows: 10_000_000 });
+    let reads = 0;
+    const given = { ...d, tableDef: async (app, key) => { reads += 1; return key === 'bikes' ? BIKES : null; }, quietMs: 15 };
+    for (let i = 0; i < 5; i++) P.noteTableChanged(APP, 'bikes', given);
+    assert.strictEqual(kept.size, 0, 'nothing while writes come in');
+    await wait(80);
+    assert.strictEqual(reads, 1, 'one profile for the five writes');
+    assert.strictEqual(kept.get('app-1/tbl_bikes').dataVersion, 7);
+    await engine.close();
+});
+
+test('after writes a small table without a profile waits for its first describe; one with a profile is kept current', async () => {
+    const engine = await engineWithRows(3);
+    const state = { dataVersion: 1, rows: 3 };
+    const { kept, d } = deps(engine, state);
+    const given = { ...d, tableDef: async () => BIKES, quietMs: 10 };
+    P.noteTableChanged(APP, 'bikes', given);
+    await wait(50);
+    assert.strictEqual(kept.size, 0);
+    await P.refreshProfile(APP, BIKES, d);
+    state.dataVersion = 2;
+    P.noteTableChanged(APP, 'bikes', given);
+    await wait(50);
+    assert.strictEqual(kept.get('app-1/tbl_bikes').dataVersion, 2);
+    await engine.close();
+});
+
+test('TABLE_LOOKUP_PROFILE_QUIET_SECONDS=0 makes no profile after writes', async () => {
+    const prev = process.env.TABLE_LOOKUP_PROFILE_QUIET_SECONDS;
+    let reads = 0;
+    try {
+        process.env.TABLE_LOOKUP_PROFILE_QUIET_SECONDS = '0';
+        P.noteTableChanged(APP, 'bikes', { tableDef: async () => { reads += 1; return BIKES; } });
+        await wait(30);
+        assert.strictEqual(reads, 0);
+    } finally {
+        if (prev === undefined) delete process.env.TABLE_LOOKUP_PROFILE_QUIET_SECONDS; else process.env.TABLE_LOOKUP_PROFILE_QUIET_SECONDS = prev;
+    }
 });
 
 test('a background profile runs once at a time per table and not again too soon', async () => {

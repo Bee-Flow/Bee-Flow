@@ -55,7 +55,7 @@ function describedColumn(target: LookupTarget, key: string, profile: TableProfil
 async function runDescribe(target: LookupTarget, op: Extract<LookupOp, { kind: 'describe' }>): Promise<Obj> {
     const own = op.columns.filter((k) => !k.includes('.'));
     let answer: { profile: TableProfile | null; stale?: boolean; note?: string };
-    if (target.profile) answer = await target.profile('describe');
+    if (target.profile) answer = await target.profile('describe', target);
     else answer = own.length ? await liveProfile(target, own) : { profile: null };
     const profile = profileFor(answer.profile, own);
     const notes: string[] = [];
@@ -104,20 +104,23 @@ type AggregateOp = Extract<LookupOp, { kind: 'aggregate' }>;
 
 async function aggregateRows(target: LookupTarget, op: AggregateOp, filters: unknown, match: unknown): Promise<Row[]> {
     const groupBy = op.groupBy.map((field, i) => ({ field, as: `g${i}` }));
+    const asked = { fn: op.fn, ...(op.field ? { field: op.field } : {}), as: 'value' };
+    // Without groups, the rows that matched are counted beside the answer: a sum of 0 over rows that matched is an answer.
+    const matched = !groupBy.length && op.fn !== 'count' ? [{ fn: 'count', as: 'matched' }] : [];
     const c = qc().compileAggregate(target.tableMeta, {
         filters, match, groupBy,
-        aggregates: [{ fn: op.fn, ...(op.field ? { field: op.field } : {}), as: 'value' }],
+        aggregates: [asked, ...matched],
         ...(groupBy.length ? { sort: { field: 'value', dir: 'desc' } } : {}),
         limit: DISTINCT_TOP + 1, dialect: target.dialect,
     }, target.accessFilter, relatedOf(target, filters));
     return rowsOf(await target.query(c.sql, c.params));
 }
 
-/** No group, or one value that counted nothing (0) or had nothing to sum or compare (null). */
+/** No row matched: no group, or a count of 0 (the count asked, or the rows counted beside a sum, avg, min or max). */
 function aggregateEmpty(rows: Row[], op: AggregateOp): boolean {
     if (op.groupBy.length) return rows.length === 0;
-    const v = rows[0]?.value;
-    return v === null || v === undefined || Number(v) === 0;
+    const n = op.fn === 'count' ? rows[0]?.value : rows[0]?.matched;
+    return !(Number(n) > 0);
 }
 
 /**

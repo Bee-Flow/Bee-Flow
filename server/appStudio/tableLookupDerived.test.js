@@ -32,13 +32,33 @@ test('a derived field says the kind of its first rule and the field it reads', (
     assert.deepStrictEqual(derivedFieldsOf({ tables: [] }, { fields: [] }), {});
 });
 
-test('rules that write into a details table count for that table, also as one rule set', () => {
-    const sets = { ...BIKES, derive: [{ rules: [{ id: 'dr_dddddd', kind: 'regex', target: 'frame_cm', from: 'description', patterns: ['x'] }], destination: { kind: 'details', table: 'tbl_sizes', link: 's1' } }] };
-    const model = { tables: [sets, SIZES] };
-    assert.deepStrictEqual(derivedFieldsOf(model, SIZES), { frame_cm: { kind: 'regex', from: 'description' } });
-    assert.deepStrictEqual(derivedFieldsOf(model, sets), {});
-    const single = { ...BIKES, derive: { rules: sets.derive[0].rules, destination: sets.derive[0].destination } };
-    assert.deepStrictEqual(derivedFieldsOf({ tables: [single, SIZES] }, SIZES), { frame_cm: { kind: 'regex', from: 'description' } });
+// A details rule set as the derive rules keep it: `table.deriveDetails`, its link named by field id.
+const DETAILS_SET = {
+    id: 'ds_aaaaaa',
+    destination: { kind: 'details', table: 'tbl_sizes', link: 's1' },
+    rules: [{ id: 'dr_dddddd', kind: 'regex', target: 'frame_cm', from: 'description', patterns: ['(\\d+) ?cm'] }],
+};
+
+test('the parent offers the fields its details rule sets fill as details.<field>, read from its own field', () => {
+    const bikes = { ...BIKES, deriveDetails: [DETAILS_SET] };
+    const derived = derivedFieldsOf({ tables: [bikes, SIZES] }, bikes);
+    assert.deepStrictEqual(derived[`${DETAILS_PREFIX}.frame_cm`], { kind: 'regex', from: 'description' });
+    assert.ok(!Object.hasOwn(derived, 'frame_cm'), 'not a field of the parent itself');
+    assert.deepStrictEqual(derived.gears, { kind: 'regex', from: 'description' }, 'its own rules still count');
+});
+
+test('the details table read on its own: the fields a parent fills are derived, from a field it does not hold', () => {
+    const bikes = { ...BIKES, deriveDetails: [DETAILS_SET] };
+    assert.deepStrictEqual(derivedFieldsOf({ tables: [bikes, SIZES] }, SIZES), { frame_cm: { kind: 'regex', from: null } });
+});
+
+test('a details rule set whose table is not the details table the lookup uses adds nothing to the parent', () => {
+    const elsewhere = { ...DETAILS_SET, destination: { kind: 'details', table: 'tbl_gone', link: 's1' } };
+    const bikes = { ...BIKES, deriveDetails: [elsewhere] };
+    assert.ok(!Object.keys(derivedFieldsOf({ tables: [bikes, SIZES] }, bikes)).some((k) => k.startsWith(`${DETAILS_PREFIX}.`)));
+    const byKey = { ...DETAILS_SET, destination: { kind: 'details', table: 'tbl_sizes', link: 'bike' } };
+    const keyed = { ...BIKES, deriveDetails: [byKey] };
+    assert.ok(Object.hasOwn(derivedFieldsOf({ tables: [keyed, SIZES] }, keyed), `${DETAILS_PREFIX}.frame_cm`), 'a link named by key is found too');
 });
 
 test('the details table is the one table with a single unique relation to it', () => {

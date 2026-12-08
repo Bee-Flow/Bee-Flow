@@ -276,7 +276,8 @@ async function describeGrantedTable(datatableId, grant, asker, deps) {
     const readable = usableColumns(target);
     if (readable.length === 0) return { refused: true };
     // A cached profile only: describing the tools never reads a table.
-    const cached = target.profile ? await target.profile('cached').catch(() => ({ profile: null })) : { profile: null };
+    // Read as this grant reads the table: an own-rows scope narrowed `target`'s access filter.
+    const cached = target.profile ? await target.profile('cached', target).catch(() => ({ profile: null })) : { profile: null };
     return {
         table: {
             id: datatableId,

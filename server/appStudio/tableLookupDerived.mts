@@ -2,25 +2,26 @@
  * What an AI table lookup (core/dataEngine/tableLookup.mts) needs to know about an app
  * table beyond its fields, read off the data model:
  *
- *   derivedFieldsOf(model, table)   per field the table's derive rules fill: the rule's kind
- *                                   and the field it reads (`from`). Rules that write into a
- *                                   details table (a rule set with `destination.kind: 'details'`)
- *                                   count for that table's fields.
+ *   derivedFieldsOf(model, table)   per column the table's derive rules fill: the rule's kind
+ *                                   and the field it reads (`from`). The fields its details rule
+ *                                   sets fill count as its `details.<field>` columns.
  *   detailsTableOf(model, table)    the table's DETAILS table: a table with its own storage
  *                                   whose one single relation to this table is unique (one
  *                                   details row per row), with that relation's key. Null when
  *                                   there is none, more than one, or the table already has a
  *                                   field named like the prefix the lookup would use.
  *
- * The derive rules are read in every shape the model may hold them in: a list of rules, or
- * rule sets `{ rules, destination }` (one object or a list of them).
+ * The derive rules are read as the model keeps them (appStudio/derive/deriveShape.mts):
+ * `table.derive`, a list of rules for the table's own fields, and `table.deriveDetails`, rule
+ * sets `{ id, destination: { kind: 'details', table, link }, rules }` whose targets are fields
+ * of a details table (`table` its id, `link` the id of its relation field back).
  */
 
 import type { DerivedInfo } from '../core/dataEngine/tableLookupShape.mts';
 
 type Obj = Record<string, unknown>;
-type Field = Obj & { key?: string; type?: string; unique?: boolean; relation?: { table?: string; many?: boolean } | null };
-type Table = Obj & { id?: string; key?: string; name?: string; fields?: Field[]; derive?: unknown; source?: unknown };
+type Field = Obj & { id?: string; key?: string; type?: string; unique?: boolean; relation?: { table?: string; many?: boolean } | null };
+type Table = Obj & { id?: string; key?: string; name?: string; fields?: Field[]; derive?: unknown; deriveDetails?: unknown; source?: unknown };
 type Model = Obj & { tables?: unknown[] };
 
 /** The name the lookup offers a details table's fields under: `details.<field>`. */
@@ -31,18 +32,20 @@ const tablesOf = (model: Model | null | undefined): Table[] => (model && Array.i
 const fieldsOf = (t: Table): Field[] => (Array.isArray(t.fields) ? t.fields.filter(isObj) as Field[] : []);
 const refersTo = (ref: unknown, t: Table): boolean => typeof ref === 'string' && !!ref && (ref === t.id || ref === t.key);
 
-type RuleSet = { rules: Obj[]; destination: Obj | null };
+/** A rule set that fills fields of a details table: that table and its link field (by id, or key). */
+type DetailsSet = { table: string; link: string; rules: Obj[] };
 
-/** The rule sets of a table's `derive`, whatever shape it is stored in. */
-function ruleSets(derive: unknown): RuleSet[] {
-    if (Array.isArray(derive)) {
-        if (derive.every((r) => isObj(r) && Array.isArray(r.rules))) return derive.flatMap(ruleSets);
-        return [{ rules: derive.filter(isObj), destination: null }];
-    }
-    if (isObj(derive) && Array.isArray(derive.rules)) {
-        return [{ rules: derive.rules.filter(isObj), destination: isObj(derive.destination) ? derive.destination : null }];
-    }
-    return [];
+/** The rules of `table.derive` (the fields of the table itself). */
+const ownRules = (table: Table): Obj[] => (Array.isArray(table.derive) ? table.derive.filter(isObj) : []);
+
+/** The rule sets of `table.deriveDetails`. */
+function detailsSets(table: Table): DetailsSet[] {
+    const list = Array.isArray(table.deriveDetails) ? table.deriveDetails.filter(isObj) : [];
+    return list.flatMap((s) => {
+        const dest = isObj(s.destination) ? s.destination : null;
+        if (!dest || dest.kind !== 'details' || typeof dest.table !== 'string' || !Array.isArray(s.rules)) return [];
+        return [{ table: dest.table, link: typeof dest.link === 'string' ? dest.link : '', rules: s.rules.filter(isObj) }];
+    });
 }
 
 /** The field keys one rule fills. */
@@ -51,27 +54,45 @@ function targetsOf(rule: Obj): string[] {
     return typeof rule.target === 'string' ? [rule.target] : [];
 }
 
-function record(out: Record<string, DerivedInfo>, rule: Obj): void {
+/** Records the columns `rule` fills (`prefix.` + key); `from` only when it is a column of the table read. */
+function record(out: Record<string, DerivedInfo>, rule: Obj, opts: { prefix?: string; keepFrom: boolean }): void {
     const kind = typeof rule.kind === 'string' ? rule.kind : 'expr';
-    const from = typeof rule.from === 'string' && rule.from ? rule.from : null;
-    for (const key of targetsOf(rule)) if (!Object.hasOwn(out, key)) out[key] = { kind, from };
+    const from = opts.keepFrom && typeof rule.from === 'string' && rule.from ? rule.from : null;
+    for (const key of targetsOf(rule)) {
+        const name = opts.prefix ? `${opts.prefix}.${key}` : key;
+        if (!Object.hasOwn(out, name)) out[name] = { kind, from };
+    }
+}
+
+/** Whether a set's link (a field id or key) names the field `linkKey` of `details`. */
+function sameLink(details: Table, linkKey: string, setLink: string): boolean {
+    const field = fieldsOf(details).find((f) => f.key === linkKey);
+    return !!field && (setLink === field.key || setLink === field.id);
 }
 
 /**
- * Per field of `table` that derive rules fill, where its value comes from. A rule set
- * with a details destination counts for the details table it names, and its `from`
- * stays a field of the table the rules belong to.
+ * Per column of `table` that derive rules fill, where its value comes from:
+ *   - its own fields (`table.derive`);
+ *   - the fields of its details table its details rule sets fill (`table.deriveDetails`), as
+ *     `details.<field>`, with `from` the field of `table` they read (a word search adds it);
+ *   - read as a details table itself: the fields a parent's details rule sets fill, without a
+ *     `from` (the field read is the parent's, not a column here).
  */
 export function derivedFieldsOf(model: Model | null | undefined, table: Table): Record<string, DerivedInfo> {
     const out: Record<string, DerivedInfo> = {};
-    for (const set of ruleSets(table.derive)) {
-        if (set.destination && set.destination.kind === 'details') continue;
-        for (const rule of set.rules) record(out, rule);
+    for (const rule of ownRules(table)) record(out, rule, { keepFrom: true });
+    const details = detailsTableOf(model, table);
+    if (details) {
+        for (const set of detailsSets(table)) {
+            if (!refersTo(set.table, details.table) || !sameLink(details.table, details.link, set.link)) continue;
+            for (const rule of set.rules) record(out, rule, { prefix: DETAILS_PREFIX, keepFrom: true });
+        }
     }
     for (const owner of tablesOf(model)) {
-        for (const set of ruleSets(owner.derive)) {
-            if (!set.destination || set.destination.kind !== 'details' || !refersTo(set.destination.table, table)) continue;
-            for (const rule of set.rules) record(out, rule);
+        if (owner === table) continue;
+        for (const set of detailsSets(owner)) {
+            if (!refersTo(set.table, table)) continue;
+            for (const rule of set.rules) record(out, rule, { keepFrom: false });
         }
     }
     return out;

@@ -62,7 +62,7 @@ const idOf = (t: TableDef): string => String(t.id ?? t.key ?? '');
 async function describeTable(t: TableDef, target: LookupTarget): Promise<string> {
     // Only what the step's role may read: a field column rights hide is not named either.
     const usable = core.usableColumns(target);
-    const cached = target.profile ? await target.profile('cached').catch(() => ({ profile: null })) : { profile: null };
+    const cached = target.profile ? await target.profile('cached', target).catch(() => ({ profile: null })) : { profile: null };
     return core.renderTableLine({
         id: idOf(t),
         name: target.table.name,

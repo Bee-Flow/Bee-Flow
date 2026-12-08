@@ -38,6 +38,8 @@ export type ProfileColumn = {
 export type TableProfile = { rows: number; computedAt: string; columns: Record<string, ProfileColumn> };
 /** What a target's profile source answers: the profile (or null), and whether it is older than the data. */
 export type ProfileAnswer = { profile: TableProfile | null; stale?: boolean; note?: string };
+/** What a profile source reads a target through: the reader's access filter and columns at call time. */
+export type ProfileView = Pick<LookupTarget, 'tableMeta' | 'accessFilter' | 'dialect' | 'query' | 'columns' | 'details'>;
 export type LookupTarget = {
     table: { id: string; name: string };
     tableMeta: LookupTableMeta;
@@ -49,8 +51,12 @@ export type LookupTarget = {
     related?: Record<string, LinkedTable>;
     details?: DetailsTable | null;
     derived?: Record<string, DerivedInfo>;
-    /** The column profile: 'cached' never reads the table, 'describe' may compute one. */
-    profile?: (mode: 'cached' | 'describe') => Promise<ProfileAnswer>;
+    /**
+     * The column profile: 'cached' never reads the table, 'describe' may compute one. `view` is
+     * the target as the call reads it (its access filter and columns at call time): a caller that
+     * narrowed a copy of the target (a grant's own-rows scope) hands in that copy.
+     */
+    profile?: (mode: 'cached' | 'describe', view: ProfileView) => Promise<ProfileAnswer>;
     /** The schema pg_trgm lives in, or null when the database has none. */
     trigram?: () => Promise<string | null>;
 };
