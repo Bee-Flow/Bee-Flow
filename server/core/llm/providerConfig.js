@@ -20,6 +20,7 @@ const { SCALEWAY_BASE_URL } = require('../providers/scalewayModels');
 const { IONOS_BASE_URL } = require('../providers/ionosModels');
 const { ensureIonosProvider } = require('./ionosProvider');
 const { loadAiForWrite } = require('./aiRecord');
+const { vendorKey } = require('../../stores/aiConfigSecrets.mts');
 const { EUGPT_BASE_URL, EUGPT_LEGACY_BASE_URL } = require('../providers/eugptModels');
 
 // Self-hosted runtimes are presets too — same shape, derived from the single
@@ -230,16 +231,6 @@ async function saveAIConfig(aiConfig) {
 // ============ Provider Management ============
 
 /**
- * The key of a provider row that IS a vendor secret: the row references that
- * sealed secret instead of holding a copy of it. configStore resolves
- * `apiKeyRef` when the `ai` record is read (stores/aiConfigSecrets.mts), so a
- * reader still finds `apiKey`.
- * @param {string} secretName
- * @param {string} value
- */
-const vendorKey = (secretName, value) => ({ apiKey: value, apiKeyRef: secretName });
-
-/**
  * Auto-create a default Mistral provider if API key exists but no providers are configured.
  * This bridges the gap between the legacy single-key config and the provider-based model listing.
  */
@@ -276,7 +267,6 @@ async function ensureMistralProvider() {
 
     const existing = ai.providers.find(p => p.id === 'mistral-default');
     if (existing) {
-        // Update key if changed
         Object.assign(existing, vendorKey('mistral_api_key', mistralApiKey));
     } else {
         // Create new Mistral provider
@@ -306,7 +296,6 @@ async function ensureOpenAIProvider() {
 
     const existing = ai.providers.find(p => p.id === 'openai-default');
     if (existing) {
-        // Update key if changed
         Object.assign(existing, vendorKey('openai_api_key', openaiApiKey));
     } else {
         // Create new OpenAI provider

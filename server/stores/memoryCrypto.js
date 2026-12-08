@@ -64,11 +64,9 @@
  * off does not stop the canonical dedupe from finding older rows.
  */
 
-const crypto = require('crypto');
 const { encryptField, decryptField, isEnvelope, FieldDecryptError } = require('./lib/fieldEnvelope');
 const log = require('../telemetry/log');
-
-const HKDF_SALT = Buffer.from('beeflow:memory:hkdf-salt:v1');
+const { memoryKeys, memoryAad, canonicalKey, canonicalParts, keyHashForWrite, keyHashCandidates } = require('./memoryKeys');
 
 /** Text columns that are sealed. */
 const SEALED_FIELDS = Object.freeze(['content', 'summary', 'value', 'evidence_quote', 'subject', 'attribute']);
@@ -76,11 +74,7 @@ const SEALED_FIELDS = Object.freeze(['content', 'summary', 'value', 'evidence_qu
 /** A SQL LIKE pattern that matches a sealed TEXT value (see fieldEnvelope's wire format). */
 const ENVELOPE_LIKE = '{"_bfenc"%';
 
-/**
- * @typedef MemoryKeys
- * @property {Buffer} enc    AES-256-GCM key for the sealed columns
- * @property {Buffer} index  HMAC key for key_hash
- */
+/** @typedef {import('./memoryKeys').MemoryKeys} MemoryKeys */
 
 /**
  * @typedef MemoryWriteContext
@@ -90,68 +84,6 @@ const ENVELOPE_LIKE = '{"_bfenc"%';
 
 /** @type {Readonly<MemoryWriteContext>} */
 const PLAINTEXT_WRITE = Object.freeze({ encrypt: false, keys: null });
-
-/** @param {Buffer} dek @returns {MemoryKeys} */
-function memoryKeys(dek) {
-    /**
-     * @param {string} info
-     */
-    const child = (info) => Buffer.from(crypto.hkdfSync('sha256', dek, HKDF_SALT, info, 32));
-    return { enc: child('beeflow:memory:v1:enc'), index: child('beeflow:memory:v1:keyhash') };
-}
-
-/** @param {string} memoryId @param {string} field */
-function memoryAad(memoryId, field) {
-    return `bfmem:v1:${memoryId}:${field}`;
-}
-
-/**
- * @param {string} s
- */
-const normPart = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-
-/**
- * The canonical string a key_hash is computed over.
- * @param {string} type
- * @param {string} subject
- * @param {string} attribute
- */
-function canonicalKey(type, subject, attribute) {
-    return `${normPart(type)}|${normPart(subject)}|${normPart(attribute)}`;
-}
-
-/**
- * The three normalised parts of a canonical key, for SQL fallbacks.
- * @param {string} type
- * @param {string} subject
- * @param {string} attribute
- */
-function canonicalParts(type, subject, attribute) {
-    return [normPart(type), normPart(subject), normPart(attribute)];
-}
-
-/**
- * The key_hash to STORE.
- * @param {{type: string, subject: string, attribute: string}} parts
- * @param {MemoryWriteContext} ctx
- */
-function keyHashForWrite(parts, ctx) {
-    const canon = canonicalKey(parts.type, parts.subject, parts.attribute);
-    if (ctx.encrypt && ctx.keys) return crypto.createHmac('sha256', ctx.keys.index).update(canon).digest('hex');
-    return crypto.createHash('sha256').update(canon).digest('hex');
-}
-
-/**
- * Every key_hash an equal key may have been stored under: the plain digest
- * (rows written before encryption was on) and, when a key is at hand, the HMAC.
- * @returns {string[]}
- */
-function keyHashCandidates(parts, ctx) {
-    const canon = canonicalKey(parts.type, parts.subject, parts.attribute);
-    const out = [crypto.createHash('sha256').update(canon).digest('hex')];
-    if (ctx.keys) out.push(crypto.createHmac('sha256', ctx.keys.index).update(canon).digest('hex'));
-    return out;
-}
 
 /**
  * Resolve how to WRITE for this owner. Plaintext when the policy says so; a
@@ -384,15 +316,7 @@ async function hydrateRows(rows, { keepUnreadable = false } = {}) {
             if (!(err instanceof FieldDecryptError)) throw err;
             unreadable += 1;
             log.error(`[MemoryCrypto] memory ${row.id} could not be opened: ${/** @type {Error} */ (err).message}`);
-            if (keepUnreadable) {
-                /** @type {Record<string, any>} */
-                const stub = { ...row, unreadable: true };
-                for (const f of SEALED_FIELDS) stub[f] = isEnvelope(row[f]) ? '' : row[f];
-                delete stub.embedding_enc;
-                delete stub.key_hash;
-                stub.embedding = null;
-                out.push(stub);
-            }
+            if (keepUnreadable) out.push(_unreadableStub(row));
         }
     }
     if (unreadable > 0) {
@@ -402,8 +326,25 @@ async function hydrateRows(rows, { keepUnreadable = false } = {}) {
 }
 
 /**
- * @param {Array<Record<string, any>>} arr
+ * A row that could not be opened, its sealed text blanked.
+ * @param {Record<string, any>} row
+ * @returns {Record<string, any>}
+ */
+function _unreadableStub(row) {
+    /** @type {Record<string, any>} */
+    const stub = { ...row, unreadable: true };
+    for (const f of SEALED_FIELDS) stub[f] = isEnvelope(row[f]) ? '' : row[f];
+    delete stub.embedding_enc;
+    delete stub.key_hash;
+    stub.embedding = null;
+    return stub;
+}
+
+/**
+ * @template T
+ * @param {T[]} arr
  * @param {number} n
+ * @returns {T[]}
  */
 function withUnreadable(arr, n) {
     Object.defineProperty(arr, 'unreadable', { value: n, enumerable: false, configurable: true });
@@ -416,7 +357,7 @@ function withUnreadable(arr, n) {
  * @returns {number}
  */
 function unreadableCount(rows) {
-    const n = rows && typeof rows === 'object' ? /** @type {any} */ (rows).unreadable : 0;
+    const n = rows && typeof rows === 'object' ? /** @type {{ unreadable?: unknown }} */ (rows).unreadable : 0;
     return typeof n === 'number' ? n : 0;
 }
 

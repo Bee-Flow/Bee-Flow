@@ -44,8 +44,7 @@
  *   pii_vault_entries.value_enc / .norm_key      vault keys derived from ctx.backgroundKey
  *       (piiVaultStore.vaultKeysFromDek). Not a policy surface: sealed on every
  *       tier whenever the org has encryption on. norm_key is re-derived as the
- *       keyed search key (piiVaultStore.searchKey), otherwise the runtime would
- *       never find the old entry.
+ *       search key (piiVaultStore.searchKey) the runtime looks entries up by.
  *   user_memories.*                              memoryCrypto.memoryKeys(ctx.backgroundKey).enc;
  *       a project-pool row follows the PROJECT key, a personal row the owner's.
  *   drive_connections.label / .target_path / .target_key   the owner's document key (stores/driveConnectionCrypto.mts);

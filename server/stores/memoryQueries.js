@@ -26,13 +26,7 @@ const SCOPES = Object.freeze(['personal', 'agent', 'project', 'all']);
 
 /** Longest page, and the most rows a JS-side (sealed) search will scan. */
 const MAX_LIMIT = 200;
-
-/**
- * How many rows a hydrateRows call could not open (stores/memoryCrypto), for
- * the list results: an unreadable row is left out of the page but counted.
- * @param {unknown} rows
- */
-const unreadableOf = (rows) => require('./memoryCrypto').unreadableCount(rows);
+const unreadableOf = (/** @type {unknown} */ rows) => require('./memoryCrypto').unreadableCount(rows); // rows left out of a page, counted
 const DEFAULT_SCAN_LIMIT = 1000;
 const EXPORT_CAP = 10000;
 

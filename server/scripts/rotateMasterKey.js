@@ -60,7 +60,7 @@
  *   Keyed on the master but not rotated here: pii_vault_entries.norm_key, the
  *   PII vault's search key (HMAC-SHA384 under a per-user key from the master).
  *   The values themselves are sealed under the user's DEK and keep opening;
- *   after a rotation an existing entry is no longer found by its value, so a
+ *   after a rotation a lookup by value misses an existing entry, so a
  *   new sighting gets a new token (the conversation maps, which restore stored
  *   messages, are not affected). Clearing pii_vault_entries after promoting NEW
  *   makes that explicit; the counters stay.
@@ -102,7 +102,6 @@
 const { bestEffort } = require('../utils/bestEffort');
 
 const {
-    inferOrgIdFromKey,
     deriveKey,
     ORG_VAULT_TAG,
     DEFAULT_ORG_SENTINEL,
@@ -117,6 +116,7 @@ const {
     isMissingSchemaError,
     createPassRunner,
 } = require('./lib/masterKeyEnvelopes');
+const { rotateConfigTable } = require('./lib/rotateConfigTable');
 
 // 32-bit advisory-lock key — `crc32('beeflow:master-key-rotation')`. Any
 // constant will do; what matters is that every node uses the same one so
@@ -151,61 +151,7 @@ async function main() {
     }
     console.log('[rotate] acquired advisory lock');
 
-    const { rows } = await client.query('SELECT key, value FROM config');
-    let rotated = 0;
-    let alreadyNew = 0;
-    let plaintext = 0;
-    let unreadable = 0;
-    for (const row of rows) {
-        if (!row.value) continue;
-        let envelope;
-        try { envelope = JSON.parse(row.value); } catch (_) { envelope = null; }
-
-        // Pick the right HKDF context for both decrypt and the re-seal.
-        // envelope.keyContext is authoritative when present (set by post-M3
-        // writes); fall back to inferring from the key name for legacy rows
-        // that pre-date the field.
-        const envCtx = envelope && typeof envelope.keyContext === 'string' ? envelope.keyContext : null;
-        const inferredCtx = inferOrgIdFromKey(row.key);
-        const targetCtx = envCtx || inferredCtx || null;
-
-        const oldKeyDerived = deriveKey(oldMaster, targetCtx);
-        const newKeyDerived = deriveKey(newMaster, targetCtx);
-
-        if (envelope && envelope._encrypted === 'config-v1') {
-            const oldPt = tryDecrypt(envelope, oldKeyDerived);
-            if (oldPt !== null) {
-                const reSealed = encrypt(oldPt, newKeyDerived, targetCtx);
-                await client.query('UPDATE config SET value = $1, updated_at = NOW() WHERE key = $2', [reSealed, row.key]);
-                rotated++;
-                continue;
-            }
-            // OLD key didn't work — maybe already rotated to NEW.
-            const newPt = tryDecrypt(envelope, newKeyDerived);
-            if (newPt !== null) {
-                alreadyNew++;
-                continue;
-            }
-            // Last resort: try the legacy single-tenant key (older rows that
-            // weren't yet migrated under the per-org context).
-            const oldKeyLegacy = deriveKey(oldMaster, null);
-            const legacyPt = tryDecrypt(envelope, oldKeyLegacy);
-            if (legacyPt !== null) {
-                const reSealed = encrypt(legacyPt, newKeyDerived, targetCtx);
-                await client.query('UPDATE config SET value = $1, updated_at = NOW() WHERE key = $2', [reSealed, row.key]);
-                rotated++;
-                continue;
-            }
-            console.error(`[rotate] UNREADABLE key="${row.key}" — neither OLD nor NEW master can decrypt it.`);
-            unreadable++;
-        } else {
-            // Plaintext (legacy) row. Seal with NEW key + the right context.
-            const reSealed = encrypt(String(row.value), newKeyDerived, targetCtx);
-            await client.query('UPDATE config SET value = $1, updated_at = NOW() WHERE key = $2', [reSealed, row.key]);
-            plaintext++;
-        }
-    }
-    console.log(`[rotate] config done — rotated=${rotated} already_new=${alreadyNew} plaintext_sealed=${plaintext} unreadable=${unreadable}`);
+    const { unreadable } = await rotateConfigTable(client, oldMaster, newMaster);
 
     // ── Sibling tables sealed with the DEFAULT-context configStore envelope ──
     // These use configStore.encryptValue/decryptValue (no org context), so the

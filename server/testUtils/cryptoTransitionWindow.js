@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * The crypto transition window (security/cryptoTransition.mts) for a store
  * test: started in memory, open or already closed, with its counters readable

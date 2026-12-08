@@ -170,12 +170,8 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
         },
     });
 
-    // 2) Credentials. Use the same loadSession the polling pass uses —
-    // tries the vault first, then falls back to user_sessions (where
-    // the chat-side OAuth flow puts tokens for users who connected
-    // before the vault existed). Reporting the source helps the user
-    // understand whether they're on a stable long-lived vault entry or
-    // depending on their browser session staying alive.
+    // 2) Credentials. Use the same loadSession the polling pass uses: the
+    // OAuth tokens come from the automation vault only.
     let session = null;
     try {
         const triggerBus = require('../../automation/triggerBus');
@@ -188,16 +184,14 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
         checks.push({
             name: 'credentials',
             status: 'error',
-            message: 'No Gmail OAuth tokens found in either the automation vault or the active browser session. Sign in to Bee Flow and re-connect Gmail in Integrations.',
+            message: 'No Gmail OAuth tokens found in the automation vault. Re-connect Gmail in Integrations.',
         });
         return finish(false);
     }
     checks.push({
         name: 'credentials',
-        status: session._source === 'vault' ? 'ok' : 'warn',
-        message: session._source === 'vault'
-            ? `Gmail tokens loaded from the automation vault (long-lived, auto-refresh).`
-            : `Gmail tokens loaded from your browser session. The trigger will keep firing while you stay signed in; re-connect Gmail in Integrations to upgrade to a long-lived vault entry.`,
+        status: 'ok',
+        message: 'Gmail tokens loaded from the automation vault (long-lived, auto-refresh).',
         detail: { source: session._source, hasAccessToken: true, hasRefreshToken: !!session.refreshToken, oauthProvider: session.oauthProvider || null },
     });
 

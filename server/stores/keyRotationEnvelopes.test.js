@@ -181,7 +181,7 @@ test('every orgVault-sealed column in the tree is named in the rotation script',
         ['server/stores/voiceprintStore.js', "table: 'voiceprints'"],
         ['server/stores/integrationConnectionStore.js', "table: 'integration_connections'"],
         ['server/stores/automationCredentialStore.js', "table: 'automation_credentials'"],
-        ['server/stores/supportInboxStore.js', "table: 'support_inboxes'"],
+        ['server/stores/supportInboxTokens.js', "table: 'support_inboxes'"],
         // A cache: the rotation empties it instead (its keys are master-derived as well).
         ['server/stores/integrationCacheStore.js', "DELETE FROM integration_response_cache"],
     ]);

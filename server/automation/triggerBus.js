@@ -207,6 +207,13 @@ async function runDeclaredSource(sub, passCtx) {
 }
 
 /**
+ * @typedef {{ accessToken?: string, refreshToken?: string | null, oauthProvider?: string | null,
+ *   automationProviders: Record<string, unknown>, _source: 'vault' | 'connector',
+ *   connectorOrgId?: string | null, connectorNcUid?: string | null,
+ *   user?: { id: string, provider: string, organizationId: string | null, ncUid: string | null } }} TriggerSession
+ */
+
+/**
  * Resolve the session-shaped credentials a polling handler needs.
  *
  * Source order:
@@ -217,10 +224,10 @@ async function runDeclaredSource(sub, passCtx) {
  *   app on the Integrations page. A signed-in browser session is never taken
  *   over; its row holds that tab's tokens and key material.
  *
- * The result has the shape `{ accessToken, refreshToken, oauthProvider,
- *   automationProviders, _source }`. The `_source` tag ("vault" /
- * "connector") tells a diagnosis where the credentials came from.
+ * The `_source` tag ("vault" / "connector") tells a diagnosis where the
+ * credentials came from; only the vault carries OAuth tokens.
  * @param {string} userId
+ * @returns {Promise<TriggerSession | null>}
  */
 async function loadSession(userId) {
     // Connector-bound users authenticate to NC via the ExApp reverse proxy

@@ -18,9 +18,9 @@
  */
 
 /**
- * @param {{ store?: Pick<typeof import('../stores/piiVaultStore'), 'convertLegacyEntries'> }} [deps]
+ * @param {{ store?: Pick<typeof import('../stores/piiVaultConversion'), 'convertLegacyEntries'> }} [deps]
  */
-async function up({ store = require('../stores/piiVaultStore') } = {}) {
+async function up({ store = require('../stores/piiVaultConversion') } = {}) {
     return store.convertLegacyEntries();
 }
 

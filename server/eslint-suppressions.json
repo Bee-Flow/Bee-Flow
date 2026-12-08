@@ -9131,11 +9131,6 @@
       "count": 3
     }
   },
-  "stores/piiVaultStore.js": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "stores/project/conversations.js": {
     "max-lines-per-function": {
       "count": 1

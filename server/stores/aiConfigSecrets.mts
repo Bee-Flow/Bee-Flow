@@ -27,6 +27,13 @@ type Holder = { obj: Obj; fields: readonly string[]; providerId: string | null }
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const refFieldOf = (field: string): string => `${field}Ref`;
 
+/**
+ * The key of a provider row that IS a vendor secret: the row references that
+ * sealed secret instead of holding a copy of it. Reading the `ai` record
+ * resolves `apiKeyRef`, so a reader still finds `apiKey`.
+ */
+export const vendorKey = (secretName: string, value: string): { apiKey: string; apiKeyRef: string } => ({ apiKey: value, apiKeyRef: secretName });
+
 /** The name of the sealed row a field of its own is kept in. */
 export function ownRef(providerId: string | null, field: string): string {
     return providerId === null ? `${OWN_REF_PREFIX}${field}` : `${OWN_REF_PREFIX}provider:${providerId}:${field}`;
@@ -100,7 +107,7 @@ export function resolveRefs(stored: unknown, secrets: ReadonlyMap<string, string
     return out;
 }
 
-/** The rows of its own a record no longer references, after a write that replaced `previous`. */
+/** The rows of its own that `previous` referenced and the stored record does not, after a write that replaced it. */
 export function orphanedRefs(previous: unknown, stored: unknown): string[] {
     const kept = new Set(refsIn(stored));
     return refsIn(previous).filter((r) => r.startsWith(OWN_REF_PREFIX) && !kept.has(r));

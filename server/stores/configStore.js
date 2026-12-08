@@ -148,69 +148,13 @@ async function _initDB() {
     `);
 }
 
-// ── The `ai` record's secrets (stores/aiConfigSecrets.mts) ─────────────
-// The record keeps a reference per secret; the values live in sealed rows of
-// their own. Resolved on read, moved out on write, in one transaction with
-// the record.
-const aiSecrets = () => require('./aiConfigSecrets.mts');
-
-/**
- * A stored secret row's value, the way getSecret reads it.
- * @param {string | null | undefined} raw
- */
-function _decodeSecret(raw) {
-    if (!raw) return null;
-    try {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && parsed._encrypted === 'config-v1') return decryptValue(parsed);
-        if (typeof parsed === 'string') return parsed;
-        return raw;
-    } catch (_) {
-        return raw;
-    }
-}
-
-/**
- * @param {Array<{ key: string, value: string }>} rows
- * @returns {Map<string, string | null>}
- */
-const _secretMap = (rows) => new Map(rows.map(({ key, value }) => [key, _decodeSecret(value)]));
-
-/**
- * The `ai` record with its references filled in, straight from the rows.
- * @param {unknown} stored
- */
-async function _resolveAi(stored) {
-    const refs = aiSecrets().refsIn(stored);
-    if (refs.length === 0) return stored;
-    const rows = await getAll('SELECT key, value FROM config WHERE key = ANY($1::text[])', [refs]);
-    return aiSecrets().resolveRefs(stored, _secretMap(rows));
-}
-
-/**
- * Inside a transaction: write the sealed rows `next` needs, remove the rows of
- * its own `previous` had and `next` no longer has, and answer the record to store.
- * @param {{ query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> }} client
- * @param {unknown} next
- * @param {unknown} previous
- * @returns {Promise<{ stored: unknown, touched: string[] }>}
- */
-async function _sealAiWithin(client, next, previous) {
-    const s = aiSecrets();
-    const { rows } = await client.query(
-        `SELECT key, value FROM config WHERE key LIKE '${s.OWN_REF_PREFIX}%' OR key = ANY($1::text[])`, [s.refsIn(next)]);
-    const current = _secretMap(rows);
-    const { stored, writes } = s.planSeal(next, (ref) => current.get(ref) ?? null);
-    for (const [ref, value] of writes) {
-        await client.query(
-            `INSERT INTO config (key, value, updated_at) VALUES ($1, $2, NOW())
-             ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-            [ref, encryptValue(value, _inferOrgIdFromKey(ref))]);
-    }
-    const orphans = s.orphanedRefs(previous, stored);
-    if (orphans.length > 0) await client.query('DELETE FROM config WHERE key = ANY($1::text[])', [orphans]);
-    return { stored, touched: [...writes.keys(), ...orphans] };
-}
+// The `ai` record keeps a reference per secret, the values in sealed rows (stores/configAiRecord.js).
+const aiRecord = require('./configAiRecord').createAiRecord({
+    getAll, getOne, withTransaction, decryptValue, initDB: () => initDB(),
+    seal: (ref, value) => encryptValue(value, _inferOrgIdFromKey(ref)),
+    afterWrite: (keys) => _afterWrite(keys),
+});
+const sealInlineAiSecrets = () => aiRecord.sealInline();
 
 /**
  * Drop the caches of keys a transaction wrote, here and on every replica.
@@ -222,51 +166,6 @@ function _afterWrite(keys) {
         _cacheInvalidate(`__secret__${k}`);
         _notifyInvalidate(k);
     }
-}
-
-/**
- * Parse a config row's value the way getConfig does.
- * @param {string | null | undefined} raw
- */
-function _parseValue(raw) {
-    try { return JSON.parse(String(raw)); } catch (_) { return raw; }
-}
-
-/**
- * setConfig for the `ai` record: its secrets go to their sealed rows, in one
- * transaction with the record, serialised with every other writer of it.
- * @param {unknown} value
- */
-async function _setAi(value) {
-    const name = aiSecrets().AI_CONFIG_KEY;
-    const touched = await withTransaction(async (client) => {
-        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [name]);
-        const row = await client.query('SELECT value FROM config WHERE key = $1', [name]);
-        const previous = row.rows.length ? _parseValue(row.rows[0].value) : null;
-        const { stored, touched: secrets } = await _sealAiWithin(client, value, previous);
-        await client.query(
-            `INSERT INTO config (key, value, updated_at) VALUES ($1, $2, NOW())
-             ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-            [name, JSON.stringify(stored)]);
-        return secrets;
-    });
-    _afterWrite([name, ...touched]);
-    return true;
-}
-
-/**
- * Move secrets the stored `ai` record still holds inline into their sealed
- * rows (the boot migration ai-provider-keys-sealed-2026-12).
- * @returns {Promise<{ sealed: boolean }>}
- */
-async function sealInlineAiSecrets() {
-    await initDB();
-    const name = aiSecrets().AI_CONFIG_KEY;
-    const row = await getOne('SELECT value FROM config WHERE key = $1', [name]);
-    const raw = row ? _parseValue(row.value) : null;
-    if (!aiSecrets().hasInlineSecrets(raw)) return { sealed: false };
-    await _setAi(raw);
-    return { sealed: true };
 }
 
 async function getConfig(key) {
@@ -286,7 +185,7 @@ async function getConfig(key) {
     } catch (e) {
         result = row.value;
     }
-    if (key === aiSecrets().AI_CONFIG_KEY) result = await _resolveAi(result);
+    if (aiRecord.isAi(key)) result = await aiRecord.resolve(result);
     _cacheSet(key, result);
     return result;
 }
@@ -321,14 +220,14 @@ async function getConfigFresh(key) {
     } catch (e) {
         result = row.value;
     }
-    if (key === aiSecrets().AI_CONFIG_KEY) result = await _resolveAi(result);
+    if (aiRecord.isAi(key)) result = await aiRecord.resolve(result);
     _cacheSet(key, structuredClone(result));
     return result;
 }
 
 async function setConfig(key, value) {
     await initDB();
-    if (key === aiSecrets().AI_CONFIG_KEY && value && typeof value === 'object') return _setAi(value);
+    if (aiRecord.isAi(key) && value && typeof value === 'object') return aiRecord.set(value);
     const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
     await run(`
         INSERT INTO config (key, value, updated_at) VALUES ($1, $2, NOW())
@@ -367,8 +266,8 @@ async function mutateConfig(key, mutatorFn) {
         }
         const updated = mutatorFn(current);
         // The `ai` record keeps references only: its secrets go to their rows.
-        const sealed = key === aiSecrets().AI_CONFIG_KEY && updated && typeof updated === 'object'
-            ? await _sealAiWithin(client, updated, current)
+        const sealed = aiRecord.isAi(key) && updated && typeof updated === 'object'
+            ? await aiRecord.sealWithin(client, updated, current)
             : { stored: updated, touched: [] };
         const stringValue = typeof sealed.stored === 'object' ? JSON.stringify(sealed.stored) : String(sealed.stored);
         await client.query(
@@ -699,46 +598,7 @@ migrateConfigJson().catch(err => log.error('[ConfigStore] Migration error:', err
 // identifies plaintext rows whose keys match secret-like patterns, and
 // rewrites them through encryptValue. Idempotent: rows already in the
 // `config-v1` envelope are skipped.
-const SECRET_KEY_PATTERNS = [
-    /api[_-]?key$/i,
-    /^.*api[_-]?key_/i,
-    /secret$/i,
-    /_secret_/i,
-    /password$/i,
-    /_password_/i,
-    /token$/i,
-    /^.*token_/i,
-    /^webhook_signing_/i,
-    /^stripe_webhook_secret/i,
-    /^connector_tenant_key_/i,
-    /^org_webhook_signing_key_/i,
-    /^opaque_/i,
-    /credentials?$/i,
-    /^smtp_pass/i,
-];
-
-// Keys that incidentally match a SECRET_KEY_PATTERN (e.g. they contain the
-// substring "_password_") but are NOT secrets — they're policy flags/toggles
-// read via the PLAIN getConfig path (no decryption). Encrypting them would make
-// the reader see a truthy `config-v1` envelope object instead of the real value
-// (e.g. boolean false), silently inverting the setting. Keep them plaintext.
-const SECRET_KEY_EXCEPTIONS = new Set([
-    'require_mfa_for_password_accounts',
-]);
-
-function _looksLikeSecretKey(key) {
-    if (!key || typeof key !== 'string') return false;
-    if (SECRET_KEY_EXCEPTIONS.has(key)) return false;
-    return SECRET_KEY_PATTERNS.some(re => re.test(key));
-}
-
-function _isAlreadyEncrypted(raw) {
-    if (!raw || typeof raw !== 'string') return false;
-    try {
-        const parsed = JSON.parse(raw);
-        return !!(parsed && typeof parsed === 'object' && parsed._encrypted === 'config-v1');
-    } catch (_) { return false; }
-}
+const { looksLikeSecretKey: _looksLikeSecretKey, isAlreadyEncrypted: _isAlreadyEncrypted } = require('./configSecretKeys');
 
 async function reencryptLegacyPlaintextSecrets() {
     try {

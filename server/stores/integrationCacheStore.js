@@ -90,20 +90,12 @@ const REFUSAL_LOG_INTERVAL_MS = 3_600_000;
 const _usage = new Map();          // orgId → { at, rowCount, bytes }
 const _refusalLoggedAt = new Map();// orgId → epoch ms of the last ops line
 
-// The payload is sealed with the org vault (stores/orgVault.js: a key derived
-// from MASTER_ENCRYPTION_KEY per organisation) and the cache key is an HMAC
-// under a key derived from the same master, so nothing here hangs on
-// SESSION_SECRET any more. Resolved lazily and never defaulted: this cache
-// holds third-party integration responses (mail, calendar, CRM rows), and a
-// baked-in fallback would key them under a constant published with the source.
-// index.js refuses to boot without the master; this only fires for a module
-// loaded outside the server.
-//
-// Rows written before were keyed and sealed under SESSION_SECRET. Their keys
-// are not found by the new HMAC, so they are misses that age out within their
-// TTL (pruneExpired); nothing reads them with the old key, because a miss only
-// makes the call for real. A master-key rotation empties the table
-// (scripts/rotateMasterKey.js) for the same reason.
+// Payloads are sealed with the org vault (stores/orgVault.js, a per-organisation
+// key from MASTER_ENCRYPTION_KEY) and the cache key is an HMAC under a key from
+// the same master. Never defaulted: a baked-in fallback would key third-party
+// responses (mail, calendar, CRM rows) under a constant published with the source.
+// Rows sealed under an earlier key are misses that age out within their TTL; a
+// master-key rotation empties the table (scripts/rotateMasterKey.js).
 function masterSecret() {
     const s = process.env.MASTER_ENCRYPTION_KEY;
     if (!s || s.length < 32) {
@@ -111,7 +103,6 @@ function masterSecret() {
     }
     return s;
 }
-
 
 let _keySecret = null;
 function keySecret() {
