@@ -52,6 +52,9 @@ thing up with `app_set_mailbox_import`, and show what would come in first with
 owner's mail. A connector the builder creates reads your own mailbox or a shared one you have
 access to, in the folder it names, keeps no mail bodies and keeps the mail for 30 days.
 
+The settings are numbered steps: which files, look at the newest file, where the rows go, and
+what happens when a file comes again.
+
 | Setting | What it does |
 |---------|--------------|
 | Rows go into | The table the rows are written to. Not the table the mail itself goes into. |
@@ -59,23 +62,32 @@ access to, in the folder it names, keeps no mail bodies and keeps the mail for 3
 | Only files whose name contains | A piece of the file name, any case. |
 | Worksheet | A name, or a position from 1. Empty: the first worksheet. A CSV, TSV or JSON file has one. |
 | Header row | The row with the column names, from 1. Rows above it are ignored, empty rows skipped. |
-| Columns | A field takes the column with the same name (case, spaces and punctuation ignored). Name another column for a field where the file calls it something else. A column no field takes is ignored and listed in the preview. A field no column fills stays empty. |
+| Columns | A field takes the column with the same name (case, spaces and punctuation ignored). Name another column for a field where the file calls it something else: after **Show the newest file** you pick it from the columns of that file, with its first value next to it. A column no field takes is ignored and listed in the preview. A field no column fills stays empty. |
 | Write the file name into | A text field that gets the name of the file each row came from. |
-| Rows are matched on | Optional. The field (or fields) that identify a row, such as an article number, or article number and supplier. A row whose value is already in the table is updated (only the fields the file fills, and only when something changed); a new value is added; nothing is added twice. A value that is twice in the file keeps its last row; a row without a value is skipped and counted. Values are compared exactly as written: `00000010` is not `10`, and capitals count. Without it, every row of every file is added. |
-| The file is the whole list | Optional. Rows that an earlier file of this import added and that the new file no longer has are removed. Rows people added themselves are never removed, and nothing is removed when the new file could not be read completely. Without a match it replaces the rows of the previous file. |
+| When a file comes again | One of three: **Add every row** (every row of every file is added), **Update the rows that are already there**, or **The file is the whole list**. |
+| Rows are matched on | With the second and third choice. The field (or fields) that identify a row, such as an article number, or article number and supplier. A row whose value is already in the table is updated (only the fields the file fills, and only when something changed); a new value is added; nothing is added twice. A value that is twice in the file keeps its last row; a row without a value is skipped and counted. Values are compared exactly as written: `00000010` is not `10`, and capitals count. Until a field is ticked, every row is added. |
+| The file is the whole list | Like updating, and rows that an earlier file of this import added and that the new file no longer has are removed. Rows people added themselves are never removed, and nothing is removed when the new file could not be read completely. With no field ticked each file replaces the rows of the file before it. |
 
 **Preview the import** (after saving) reads the mailbox now and shows, per file, the first rows
 as they would land in the table, which column fills which field, and which columns are ignored.
 With a match or "the file is the whole list" it also counts what the import would do: how many
 rows are new, updated, unchanged and removed. Nothing is written. When the newest matching file
-was handled by an earlier sync already, the preview says so and points to **Import again**.
+came with mail an earlier sync already took in, the preview says so and points to **Import the
+newest file now**.
 
-**Recent files** (after saving) lists the newest files the import handled, scheduled syncs
+**Imported files** (after saving, at the top of the import) lists the newest files the import handled, scheduled syncs
 included: a file that came in with its counts ("310,204 rows: 1,512 new, 3,870 updated, 304,822
 unchanged"), a large file on its way in ("Importing: 120,000 of 310,000 rows"), or a file that was
 skipped with the reason and the numbers of the limit it hit ("it has 312,400 rows and the import
 takes at most 100,000"). A skipped file has **Import again**: it is fetched from the mailbox once
 more and imported with the settings and limits that hold now (owner only).
+
+A sync imports a file only when it finds its mail for the first time. When the file import is
+switched on after the mail was already synced, **Import the newest file now** brings the newest
+matching file in the mailbox in anyway (owner only). A file the list already shows as imported is not imported a
+second time, and a file whose mail the next sync has not picked up yet is left to that sync.
+**Show the newest file** says whether the file it shows was imported already.
+
 So a list that never arrived does not go unnoticed. The AI builder sees the same list in the
 answer of `app_preview_mailbox_import`. Per connector the newest 200 are kept
 (`STUDIO_MAIL_IMPORT_LOG_KEEP`); the list goes with the connector and with the app.
@@ -84,7 +96,9 @@ answer of `app_preview_mailbox_import`. Per connector the newest 200 are kept
 
 **Show the newest file** reads the newest attached file that matches the settings (file
 types, name filter) and shows the mail it came with, its worksheets (pick one), the header
-row it found (a title line above the table is skipped) and the first rows. It works before
+row it found (a title line above the table is skipped) and the first rows. The import itself
+reads the column names from row 1 unless **Header row** says otherwise: when the file has them
+further down, **Use row N** takes the row that was found. It works before
 the import has a table, and nothing is written.
 
 **Create a table from this file** proposes a table: a name from the file or sheet, and one
@@ -124,7 +138,7 @@ How it behaves:
   does not fit its field (text in a number field) is left empty; numbers like `1.234,56` and
   day-first dates like `03-04-2026` are read the way they are written in Europe.
 - **No row twice, also after an interruption.** When the server stops in the middle of a file,
-  Recent files says how far it got ("stopped after 120,000 of 310,000 rows"). Importing it again
+  Imported files says how far it got ("stopped after 120,000 of 310,000 rows"). Importing it again
   (with **Import again**, or the next sync finding the mail again) first removes the rows that
   unfinished attempt added, then imports the whole file. With a match nothing needs removing: the
   rows are matched and the rest is added.
@@ -136,7 +150,7 @@ How it behaves:
   not the type its name says, over the size or row cap, a malware hit, no header row, a worksheet
   that is not there, no column that matches a field, or the table refusing the rows (a required
   field left empty, a full table). The other files of the same sync still go in; **Import again**
-  under Recent files tries the file once more.
+  under Imported files tries the file once more.
 - **A passing mail-provider failure** (busy, unreachable) ends the sync before anything is written,
   so the next sync finds the same mail new and tries again. After three failed syncs in a row the
   file is skipped like the ones above, so one stuck attachment cannot hold the mailbox back.

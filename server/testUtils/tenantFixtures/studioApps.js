@@ -181,6 +181,7 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/ai/chat', 'POST /api/studio-apps/:id/check',
             'POST /api/studio-apps/:id/data/attachments', 'POST /api/studio-apps/:id/data/attachments/materialize',
             'POST /api/studio-apps/:id/data/batch', 'POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview',
+            'POST /api/studio-apps/:id/data/connectors/:connectorId/import-now',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/file-sample',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/inspect',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/mail-sample',

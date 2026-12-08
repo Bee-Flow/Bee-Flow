@@ -147,6 +147,22 @@ test('the files of some messages that the log has as imported are found by messa
     assert.deepEqual([...await store.importedKeys('app-1', 'conn-1', [])], []);
 });
 
+test('a file is importing right now only while its importing entry is live, for its own connector, message, name and size', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const file = { messageId: 'm-1', file: 'list.csv', size: 1234 };
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), false, 'nothing logged');
+    const id = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), true);
+    assert.equal(await store.importingNow('app-1', 'conn-2', file), false, 'another connector');
+    assert.equal(await store.importingNow('app-1', 'conn-1', { ...file, size: 99 }), false, 'another size is another file');
+    assert.equal(await store.importingNow('app-1', 'conn-1', { ...file, file: 'other.csv' }), false);
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - make_interval(secs => $2) WHERE id = $1`, [id, LIVE_ATTEMPT_SECONDS + 15]);
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), false, 'an attempt silent past the liveness window is not running');
+    const done = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    await store.finish(done, { file: 'list.csv', outcome: 'imported', rows: 10 });
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), false, 'a finished attempt is not running');
+});
+
 test('an entry of a file that was handled again later is no longer offered for "Import again", nor claimed', async () => {
     const store = makeMailFileImportStore(db, { keep: () => 0 });
     const failed = { file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF };

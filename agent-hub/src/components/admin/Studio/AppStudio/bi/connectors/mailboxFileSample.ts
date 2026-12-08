@@ -50,6 +50,8 @@ export interface FileSample {
     fit?: FitColumn[];
     /** A column that is filled and different on every sampled row: a proposal for matching rows. */
     proposedKey?: { field: string; column: string };
+    /** Whether the import log has this file as imported for this connector. */
+    alreadyImported?: boolean;
 }
 
 /**
