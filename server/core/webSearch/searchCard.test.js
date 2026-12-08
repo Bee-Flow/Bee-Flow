@@ -250,3 +250,34 @@ test('the search service: the knowledge panel\'s stored picture is a photo too',
     });
     assert.equal(elsewhere.photos, undefined);
 });
+
+test('the search service: a source address loses its tracking parameters and fragment, other parameters stay', () => {
+    const card = cardFromService({
+        query: 'q', modeUsed: 'web', now: NOW, data: {},
+        results: [{ title: 'Eerste', url: 'https://www.a.nl/x/?utm_source=feed&id=3#reviews', markdown: 'x' }],
+    });
+    assert.equal(card.sources[0].url, 'https://www.a.nl/x/?id=3');
+});
+
+test('one card lists a page once: the first spelling stays and takes the picture, date and snippet the other had', () => {
+    const card = cardFromService({
+        query: 'q', modeUsed: 'web', now: NOW, data: {},
+        images: new Map([['2', kept('late')]]),
+        results: [
+            { title: 'Plek', url: 'https://www.reviews.example/place/1', markdown: '' },
+            { title: 'Andere', url: 'https://other.example/a', markdown: 'ander' },
+            { title: 'Plek weer', url: 'http://reviews.example/place/1/?utm_medium=x#top', markdown: 'De beste plek.', metadata: { published: '2026-12-01' } },
+        ],
+    });
+    assert.deepEqual(card.sources.map((s) => s.title), ['Plek', 'Andere']);
+    assert.equal(card.sources[0].url, 'https://www.reviews.example/place/1');
+    assert.equal(card.sources[0].snippet, 'De beste plek.');
+    assert.equal(card.sources[0].date, '2026-12-01');
+    assert.equal(card.sources[0].image?.url, '/api/storage/file/users/u1/images/late.png');
+});
+
+test('withPictures finds a picture kept under another spelling of the source address', () => {
+    const card = cardFromService({ query: 'q', modeUsed: 'web', now: NOW, data: {}, results: [{ title: 'A', url: 'https://a.nl/p?utm_source=x', markdown: '' }] });
+    const updated = withPictures(card, new Map([['https://a.nl/p?utm_source=x', kept('a')]]));
+    assert.equal(updated.sources[0].image?.url, '/api/storage/file/users/u1/images/a.png');
+});

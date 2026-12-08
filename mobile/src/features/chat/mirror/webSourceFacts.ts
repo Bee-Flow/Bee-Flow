@@ -5,8 +5,13 @@
  *   siteName(source), siteMark(host)     the site as people know it; two letters of its domain as its mark
  *   snippetOf(source)                    the snippet without the date the engine put in front of it
  *   pageAddress(url)                     an address as an answer may write it, to tell the same page
+ *   samePage(url)                        one key per page, the server's rule (server/core/webSearch/pageKey.mts): no
+ *                                        scheme, www, fragment, tracking parameters or closing slash; other query
+ *                                        parameters stay, because they often name the page
  *   citedUrls(sources, answer)           the sources the answer's text links to
  *   citedFirst(sources, cited)           those first, each part in its own order
+ *   rowSources(sources, cited, max)      the tiles of the row under the answer: the cited sources once there are any,
+ *                                        else all; at most ROW_PER_SITE of one site, at most `max`
  *
  * A site's mark is drawn from its name: no icon is fetched from the site or from anyone else, which would tell them
  * who reads what.
@@ -70,6 +75,30 @@ export function pageAddress(url: string): string {
     return key.endsWith('/') ? key.slice(0, -1) : key;
 }
 
+/** Parameters that only say where a click came from (the server's list in server/core/webSearch/pageKey.mts). */
+const TRACKING_PARAMS: readonly string[] = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'mc_cid', 'mc_eid', 'ref', 'srsltid'];
+
+function cutAt(text: string, mark: string): [string, string] {
+    const at = text.indexOf(mark);
+    return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+}
+
+/** One key per page: the same page under its spellings gives the same key. Plain string work, so the phone needs no URL support. */
+export function samePage(url: string): string {
+    let rest = url.trim();
+    const scheme = rest.indexOf('://');
+    if (scheme !== -1) rest = rest.slice(scheme + 3);
+    const [beforeHash] = cutAt(rest, '#');
+    const [address, query] = cutAt(beforeHash, '?');
+    const slash = address.indexOf('/');
+    let host = (slash === -1 ? address : address.slice(0, slash)).toLowerCase();
+    if (host.startsWith('www.')) host = host.slice(4);
+    let path = slash === -1 ? '' : address.slice(slash);
+    if (path.endsWith('/')) path = path.slice(0, -1);
+    const kept = query.split('&').filter((pair) => pair && !TRACKING_PARAMS.includes(cutAt(pair, '=')[0].toLowerCase()));
+    return `${host}${path}${kept.length ? `?${kept.join('&')}` : ''}`;
+}
+
 function isHostChar(c: string): boolean {
     return isLetterOrDigit(c) || c === '.' || c === '-';
 }
@@ -105,4 +134,25 @@ export function citedUrls(sources: readonly WebSearchSource[], answer: string): 
 export function citedFirst<T extends WebSearchSource>(sources: readonly T[], cited: readonly string[]): T[] {
     if (!cited.length) return [...sources];
     return [...sources.filter((s) => cited.includes(s.url)), ...sources.filter((s) => !cited.includes(s.url))];
+}
+
+/** Tiles of one site in the row under the answer, so one site cannot fill it. */
+const ROW_PER_SITE = 3;
+
+/**
+ * The tiles of the row under the answer: once the finished answer cites sources, only those (the full list keeps the
+ * rest); else every source. Each in its own order, at most ROW_PER_SITE of one site and `max` in all.
+ */
+export function rowSources<T extends WebSearchSource>(sources: readonly T[], cited: readonly string[], max: number): T[] {
+    const shown = cited.length ? sources.filter((s) => cited.includes(s.url)) : sources;
+    const perSite = new Map<string, number>();
+    const out: T[] = [];
+    for (const s of shown) {
+        if (out.length >= max) break;
+        const seen = perSite.get(s.host) ?? 0;
+        if (s.host && seen >= ROW_PER_SITE) continue;
+        perSite.set(s.host, seen + 1);
+        out.push(s);
+    }
+    return out;
 }

@@ -2,12 +2,14 @@
  * The web sources of an answer as the chat shows them with it: the cards the server stored with the answer
  * (`webSearches`, one per web search, server/core/webSearch/searchCard.mts), read strictly, merged into one list of
  * sources and one of photos, and filtered and sorted on the device: no request and no model. What one source shows
- * as, and which sources the answer cites, is ./webSourceFacts.ts.
+ * as, which sources the answer cites, and when two addresses are the same page, is ./webSourceFacts.ts.
  *
- * Pure: no React, no DOM, no imports, so the phone runs the same file (scripts/shared-mirror.manifest.json).
+ * Pure: no React, no DOM, only ./webSourceFacts.ts, so the phone runs the same files (scripts/shared-mirror.manifest.json).
  *
  *   readWebSearches(raw)                 the stored or streamed cards; anything else is dropped
- *   mergeSearches(searches)              one row per page, at its first place, with the queries that found it
+ *   mergeSearches(searches)              one row per page (any spelling of it), with the queries that found it, ranked:
+ *                                        found by more of the answer's searches first, then by its best place in a
+ *                                        search, then by first appearance; pages read without a search come last
  *   filterSources(sources, filter, now)  text, sites, queries, with a photo, PDF, period
  *   sortSources(sources, sort)           relevance (search order), newest, oldest, site A-Z
  *   siteCounts(sources)                  the sites with how many sources each, most first
@@ -20,6 +22,8 @@
  * A picture is only ever the member's own stored copy (/api/storage/file/...); every other address is dropped while
  * reading, so nothing here can make the browser load a third party's picture.
  */
+
+import { samePage } from './webSourceFacts';
 
 /** The wire shape of server/core/webSearch/searchCard.mts. A date is yyyy-mm-dd; `dateText` is the engine's own wording. */
 interface WebSearchImage { url: string; width: number | null; height: number | null }
@@ -168,22 +172,41 @@ export function readWebSearches(raw: unknown): WebSearchCard[] {
     return Array.isArray(raw) ? present(raw.map(readCard)) : [];
 }
 
+/** How a merged source ranks: how many searches found it, its best place in one, when it was first seen. */
+interface Rank { searches: number; best: number; first: number }
+
+function byRank(a: Rank, b: Rank): number {
+    const searchedA = a.searches > 0 ? 0 : 1;
+    const searchedB = b.searches > 0 ? 0 : 1;
+    return searchedA - searchedB || b.searches - a.searches || a.best - b.best || a.first - b.first;
+}
+
 export function mergeSearches(searches: readonly WebSearchCard[]): MergedSource[] {
-    const byUrl = new Map<string, MergedSource>();
-    for (const card of searches) {
-        for (const source of card.sources) {
-            const seen = byUrl.get(source.url);
-            if (!seen) {
-                byUrl.set(source.url, { ...source, order: byUrl.size, queries: card.query ? [card.query] : [] });
-                continue;
+    const byPage = new Map<string, { source: MergedSource; rank: Rank; cards: Set<number> }>();
+    searches.forEach((card, c) => {
+        // A card without a query holds the pages the answer read by their address: no search found them.
+        const searched = !!card.query;
+        card.sources.forEach((source, place) => {
+            const key = samePage(source.url);
+            const held = byPage.get(key);
+            if (!held) {
+                const rank: Rank = { searches: searched ? 1 : 0, best: place, first: byPage.size };
+                byPage.set(key, { source: { ...source, order: 0, queries: card.query ? [card.query] : [] }, rank, cards: new Set([c]) });
+                return;
             }
+            const seen = held.source;
+            if (searched && !held.cards.has(c)) {
+                held.cards.add(c);
+                held.rank.searches += 1;
+            }
+            held.rank.best = Math.min(held.rank.best, place);
             if (card.query && !seen.queries.includes(card.query)) seen.queries.push(card.query);
             if (!seen.image && source.image) seen.image = source.image;
             if (!seen.date && source.date) seen.date = source.date;
             if (!seen.snippet && source.snippet) seen.snippet = source.snippet;
-        }
-    }
-    return [...byUrl.values()];
+        });
+    });
+    return [...byPage.values()].sort((a, b) => byRank(a.rank, b.rank)).map((entry, order) => ({ ...entry.source, order }));
 }
 
 function dayOf(source: WebSearchSource): number | null {

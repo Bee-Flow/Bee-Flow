@@ -63,12 +63,24 @@ describe('the web sources under an answer', () => {
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('marks the sources the finished answer links to as cited, and puts them first', () => {
+    it('once the finished answer cites sources, the row shows only those, marked cited; "All sources" still counts every one', () => {
         render(<WebSourcesStrip msg={answer([search(8)], { content: 'See [this](https://www.site6.nl/page-6) and https://site2.nl/page-2.' })} />);
-        expect(tiles().map((a) => a.getAttribute('href'))).toEqual([2, 6, 0, 1, 3].map((i) => `https://site${i}.nl/page-${i}`));
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual([2, 6].map((i) => `https://site${i}.nl/page-${i}`));
         expect(tiles()[0]).toHaveTextContent('Cited');
         expect(tiles()[1]).toHaveTextContent('Cited');
-        expect(tiles()[2]).not.toHaveTextContent('Cited');
+        expect(allButton()).toHaveTextContent('8 sources');
+    });
+
+    it('a finished answer that cites two of six sources shows two tiles', () => {
+        render(<WebSourcesStrip msg={answer([search(6)], { content: 'From https://site1.nl/page-1 and https://site4.nl/page-4.' })} />);
+        expect(tiles()).toHaveLength(2);
+        expect(allButton()).toHaveTextContent('6 sources');
+    });
+
+    it('an answer that cites nothing keeps the row as it was, with at most three tiles of one site', () => {
+        const oneSite = Array.from({ length: 5 }, (_, i) => ({ url: `https://reviews.example/p${i}`, title: `Review ${i}`, host: 'reviews.example' }));
+        render(<WebSourcesStrip msg={answer([{ query: 'q', mode: 'web', searchedAt: '', sources: [...oneSite, source(7)] }])} />);
+        expect(tiles().map((a) => a.getAttribute('href'))).toEqual(['https://reviews.example/p0', 'https://reviews.example/p1', 'https://reviews.example/p2', 'https://site7.nl/page-7']);
     });
 
     it('while the answer is written the row keeps the search order: nothing is called cited yet', () => {

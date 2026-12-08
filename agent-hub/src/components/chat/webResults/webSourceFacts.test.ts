@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeSearches } from './webResultsModel';
 import { firstCard as first, secondCard as second } from './webResults.fixture';
-import { citedFirst, citedUrls, siteMark, siteName, snippetOf } from './webSourceFacts';
+import { citedFirst, citedUrls, rowSources, samePage, siteMark, siteName, snippetOf } from './webSourceFacts';
 
 describe('what a web source shows as, and what the answer cites', () => {
     it('siteName and siteMark: the site as people know it, and two letters of its domain', () => {
@@ -40,7 +40,28 @@ describe('what a web source shows as, and what the answer cites', () => {
 
     it('citedFirst: what the answer used leads, each part in its own order', () => {
         const sources = mergeSearches([first, second]);
-        expect(citedFirst(sources, ['https://c.nl/p', 'https://a.nl/2']).map((s) => s.url)).toEqual(['https://a.nl/2', 'https://c.nl/p', 'https://a.nl/1', 'https://b.nl/rapport.pdf']);
+        expect(citedFirst(sources, ['https://c.nl/p', 'https://a.nl/2']).map((s) => s.url)).toEqual(['https://c.nl/p', 'https://a.nl/2', 'https://a.nl/1', 'https://b.nl/rapport.pdf']);
         expect(citedFirst(sources, [])).toEqual(sources);
+    });
+
+    it('samePage: scheme, www, fragment, tracking parameters and a closing slash are the same page; other parameters are not', () => {
+        expect(samePage('https://www.Reviews.example/place/1/?utm_source=x&fbclid=y#top')).toBe('reviews.example/place/1');
+        expect(samePage('http://reviews.example/place/1')).toBe('reviews.example/place/1');
+        expect(samePage('https://forum.example/t?id=3&utm_medium=m')).toBe('forum.example/t?id=3');
+        expect(samePage('https://forum.example/t?id=4')).not.toBe(samePage('https://forum.example/t?id=3'));
+        expect(samePage('https://a.example/')).toBe(samePage('https://a.example'));
+    });
+
+    const many = (hosts: string[]) => hosts.map((host, i) => ({ url: `https://${host}/p${i}`, title: `T${i}`, host }));
+
+    it('rowSources: at most three tiles of one site, then the next sites, up to the number of tiles', () => {
+        const sources = many(['r.example', 'r.example', 'r.example', 'r.example', 'n.example', 'c.example', 'd.example']);
+        expect(rowSources(sources, [], 5).map((s) => s.url)).toEqual([0, 1, 2, 4, 5].map((i) => sources[i]!.url));
+    });
+
+    it('rowSources: once the answer cites a source, only the cited ones; else all of them', () => {
+        const sources = many(['a.example', 'b.example', 'c.example', 'd.example', 'e.example', 'f.example']);
+        expect(rowSources(sources, [sources[4]!.url, sources[1]!.url], 5).map((s) => s.url)).toEqual([sources[1]!.url, sources[4]!.url]);
+        expect(rowSources(sources, [], 5)).toHaveLength(5);
     });
 });

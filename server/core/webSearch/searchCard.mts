@@ -22,6 +22,8 @@
  *   - A picture is only ever the member's own stored copy (/api/storage/file/...):
  *     a third party's picture address is never copied, so the browser never
  *     loads one.
+ *   - A source address loses its tracking parameters and fragment, and one card
+ *     lists a page once (./pageKey.mts), whichever search route made it.
  *   - Title and snippet are capped; the cards of one answer hold at most
  *     WEB_SEARCH_CARD_MAX_SOURCES sources and photos together (0 = unlimited).
  */
@@ -29,6 +31,7 @@
 import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
 import type { StoredImage } from './webImages.mts';
+import { normalizeResultUrl, onePerPage, samePageKey } from './pageKey.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { bestEffort } = nodeRequire('../../utils/bestEffort') as { bestEffort: (label: string, err: unknown) => void };
@@ -69,6 +72,12 @@ function text(value: unknown, max: number): string {
     if (typeof value !== 'string') return '';
     const flat = value.replace(/\s+/g, ' ').trim();
     return flat.length > max ? flat.slice(0, max) : flat;
+}
+
+/** A source's address: a web address without tracking parameters and fragment, or ''. */
+function sourceUrl(value: unknown): string {
+    const url = webUrl(value);
+    return url ? normalizeResultUrl(url) : '';
 }
 
 function webUrl(value: unknown): string {
@@ -174,7 +183,7 @@ export function plainSnippet(markdown: unknown, max: number = SERVICE_SNIPPET): 
 interface SourceFields { url: unknown; title: unknown; site?: unknown; snippet?: unknown; published?: unknown; dateText?: unknown; kind?: unknown; image?: StoredImage | null }
 
 function source(f: SourceFields, now: Date): WebSearchSource | null {
-    const url = webUrl(f.url);
+    const url = sourceUrl(f.url);
     const title = text(f.title, TITLE_MAX);
     if (!url || !title) return null;
     const out: WebSearchSource = { url, title, host: hostOf(url) };
@@ -233,9 +242,9 @@ export function cardFromPipeline({ query, settings, results, serp, knowledgeImag
     serp: { answer?: Featured; knowledge?: Featured }; knowledgeImage?: StoredImage | null; now?: Date;
 }): WebSearchCard {
     const card = base(query, settings.searchMode === 'web_fast' ? 'web_fast' : 'web', now, settings.recency);
-    card.sources = present(results.map((r) => source({
+    card.sources = onePerPage(present(results.map((r) => source({
         url: r.url, title: r.title, site: r.siteName, snippet: r.snippet, published: r.published, dateText: r.date, kind: r.kind, image: r.keptImage,
-    }, now)));
+    }, now))));
     const answer = answerOf(serp.answer) || answerOf(serp.knowledge);
     if (answer) card.answer = answer;
     const panel = panelPhoto(serp.knowledge, knowledgeImage, card.query);
@@ -251,10 +260,10 @@ export function cardFromService({ query, modeUsed, results, data, images = new M
     images?: Map<string, StoredImage>; now?: Date;
 }): WebSearchCard {
     const card = base(query, modeUsed === 'web_fast' ? 'web_fast' : 'web', now);
-    card.sources = present(results.map((r, i) => source({
+    card.sources = onePerPage(present(results.map((r, i) => source({
         url: r.url, title: r.title, site: r.metadata?.site, snippet: plainSnippet(r.markdown), published: r.metadata?.published,
         kind: r.metadata?.kind, image: images.get(String(i)),
-    }, now)));
+    }, now))));
     const answer = answerOf(data.answer) || answerOf(data.knowledge);
     if (answer) card.answer = answer;
     const panel = panelPhoto(data.knowledge, images.get('knowledge'), card.query);
@@ -290,10 +299,10 @@ function sameSearch(a: WebSearchCard, b: WebSearchCard): boolean {
 
 /** The pictures of `card`'s sources that `held` lacks, set on `held` in place; whether any was. */
 function mergePictures(held: WebSearchCard, card: WebSearchCard): boolean {
-    const byUrl = new Map(card.sources.filter((s) => s.image).map((s) => [s.url, s.image as CardImage]));
+    const byPage = new Map(card.sources.filter((s) => s.image).map((s) => [samePageKey(s.url), s.image as CardImage]));
     let changed = false;
     for (const s of held.sources) {
-        const image = s.image ? undefined : byUrl.get(s.url);
+        const image = s.image ? undefined : byPage.get(samePageKey(s.url));
         if (image) {
             s.image = image;
             changed = true;
@@ -328,11 +337,19 @@ export function addWebSearch(list: WebSearchCard[], card: WebSearchCard | null |
     return added;
 }
 
-/** The card with the kept pictures of its sources that had none, keyed by the source's address; the same card when none. */
+/**
+ * The card with the kept pictures of its sources that had none, keyed by the source's address (any spelling of the
+ * same page); the same card when none.
+ */
 export function withPictures(card: WebSearchCard, images: Map<string, StoredImage>): WebSearchCard {
+    const byPage = new Map<string, StoredImage>();
+    for (const [key, image] of images) {
+        const page = samePageKey(key);
+        if (page && !byPage.has(page)) byPage.set(page, image);
+    }
     let changed = false;
     const sources = card.sources.map((s) => {
-        const image = s.image ? undefined : cardImage(images.get(s.url));
+        const image = s.image ? undefined : cardImage(images.get(s.url) ?? byPage.get(samePageKey(s.url)));
         if (!image) return s;
         changed = true;
         return { ...s, image };
