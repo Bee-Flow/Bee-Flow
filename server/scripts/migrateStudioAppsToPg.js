@@ -111,6 +111,7 @@ async function runMove(opts, deps) {
     const count = (/** @type {string[]} */ ...statuses) => report.apps.filter((a) => statuses.includes(String(a.status))).length;
     const failures = count('failed');
     report.finishedAt = new Date().toISOString();
+    // nosemgrep: ajinabraham.njsscan.traversal.resolve_path_traversal.join_resolve_path_traversal -- the operator's own --report flag on their own server
     const reportPath = path.resolve(opts.report);
     await deps.writeReport(reportPath, JSON.stringify(report, null, 2));
     log(`[migrate] ${count('migrated', 'dry-run-ok')} ok, ${count('skipped')} skipped, ${failures} ${opts.dryRun ? 'would fail' : 'failed'}`);

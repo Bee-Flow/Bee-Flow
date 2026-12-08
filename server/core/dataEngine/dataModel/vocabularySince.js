@@ -195,7 +195,7 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
         deriveDetails: Object.freeze({
             since: 3,
             shape: '[{ id: "ds_<6-12 a-z0-9>", destination: { kind: "details", table: <table id>, link: <field id> }, rules: [<derive rules>] }] (at most 5) | null',
-            description: 'Rule sets that fill a DETAILS TABLE of this table instead of its own fields: one row of that table per row of this one. '
+            description: 'Rule sets that fill a DETAILS TABLE instead of this table\'s own fields. One row of that table per row of this one. '
                 + 'A details table is an app table with a single relation field to this table that is unique and has onDelete "cascade" (that field is `link`); '
                 + 'make it with app_upsert_table first. The rules read the fields of this table (as in derive) and their targets are fields of the details table. '
                 + 'The details row is made on the first derive, kept up to date on every write after it, and deleted with its row. '

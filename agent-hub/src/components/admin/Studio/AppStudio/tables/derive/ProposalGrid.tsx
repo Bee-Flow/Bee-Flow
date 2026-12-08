@@ -46,7 +46,7 @@ function Header({ column, stats, previewFill, samples, onOpen }: { column: Field
             <button type="button" className="flex flex-col items-start text-left hover:underline" onClick={() => onOpen(column.key)}
                 aria-label={t('studio_derive.open_field', 'Edit the field {field}', { field: column.name })}>
                 <span className="text-xs font-medium text-[var(--text-primary)]">{column.name}</span>
-                <span className="text-[10px] text-[var(--text-tertiary)]">{[typeLabel(column.type, t), fill].filter(Boolean).join(' · ')}</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">{[typeLabel(column.type, t), fill].filter(Boolean).join(' · ')}</span>
             </button>
         </th>
     );
