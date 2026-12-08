@@ -84,6 +84,9 @@ async function executeDirectChatToolCall(toolCall, ctx) {
 
     const notebookRefusal = notebookWriteRefusal(toolCall, toolName, toolArgs, ctx);
     if (notebookRefusal) return notebookRefusal;
+    // The browser starts on the second ask of a turn: the first gets a note, as an ordinary result (./browseAskTwice.mts).
+    const heldBrowser = require('./browseAskTwice.mts').holdBrowser(toolCall, toolName, ctx);
+    if (heldBrowser) return heldBrowser;
 
     log.info(`[DirectChat] Executing ${streamed ? 'streamed ' : ''}tool: ${toolName}(${Object.keys(toolArgs || {}).join(', ')})`);
     ctx.send('tool_start', { name: toolName, args: toolArgs });

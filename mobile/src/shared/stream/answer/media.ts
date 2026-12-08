@@ -22,12 +22,21 @@ export const kbSourcesMerged: FrameHandler<Pick<AnswerParts, 'sources'>> = (turn
     turn.sources = mergeKbSources(turn.sources, incoming);
 };
 
-/** A web search finished: its card of sources and kept photos, when it has any (the web's handlers/webResults.ts). */
+/** The same search as the server counts it (server/core/webSearch/searchCard.mts): query in any case, mode and period. */
+function sameSearch(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+    return str(a.mode) === str(b.mode) && str(a.recency) === str(b.recency) && str(a.query).toLowerCase() === str(b.query).toLowerCase();
+}
+
+/**
+ * A web search finished: its card of sources and kept photos, when it has any (the web's handlers/webResults.ts). A
+ * second card of the same search is its update (the pictures that came after the text) and takes the first one's place.
+ */
 export const webResultsAdded: FrameHandler<Pick<AnswerParts, 'webSearches'>> = (turn, d) => {
     const search = recordOf(d.search);
     const photos = search?.photos;
     if (!search || !Array.isArray(search.sources) || !(search.sources.length > 0 || (Array.isArray(photos) && photos.length > 0))) return false;
-    turn.webSearches = [...turn.webSearches, search];
+    const at = turn.webSearches.findIndex((held) => sameSearch(held, search));
+    turn.webSearches = at < 0 ? [...turn.webSearches, search] : turn.webSearches.map((held, i) => (i === at ? search : held));
 };
 
 /** Speech, music or a sound a tool generated. Its album art is the turn's first image. */

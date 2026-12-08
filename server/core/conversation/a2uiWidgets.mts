@@ -1,8 +1,8 @@
 /**
  * a2uiWidgets.mts: the domain widget tools. Instead of drawing a surface component by component with `show_ui`,
  * the model fills in a small, flat form (a forecast, a table, a chart, key figures, a record, a list, a
- * comparison, a timeline, a gallery) and the server compiles it into A2UI v1.0 messages on the Bee Flow catalogue
- * with a fixed template. The look is ours, the model only supplies the content: weak models get it right, strong
+ * comparison, a timeline, a gallery, a calculator) and the server compiles it into A2UI v1.0 messages on the Bee Flow
+ * catalogue with a fixed template. The look is ours, the model only supplies the content: weak models get it right, strong
  * ones need fewer tokens.
  *
  * This module holds the tool definitions, `compileWidget` (input -> messages) and `executeA2uiWidget`, which
@@ -19,14 +19,18 @@ import type { A2uiTurn } from './a2uiTool.mts';
 import { SHOW_UI_NOTE, freeSurfaceId, widgetMessages, readSources, WidgetInputError, type Obj, type Widget } from './a2uiWidgetKit.mts';
 import { tableWidget, chartWidget, statsWidget, timelineWidget } from './a2uiWidgetData.mts';
 import { forecastWidget, recordWidget, listWidget, comparisonWidget, galleryWidget } from './a2uiWidgetCards.mts';
+import { calculatorWidget } from './a2uiWidgetCalculator.mts';
 
 type Schema = Record<string, unknown>;
 
 const S: Schema = { type: 'string' };
 const SN: Schema = { type: ['string', 'null'] };
+const NN: Schema = { type: ['number', 'null'] };
 const strict = (properties: Record<string, Schema>): Schema => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const arrayOf = (items: Schema, maxItems: number, description?: string): Schema => ({ type: 'array', items, maxItems, ...(description ? { description } : {}) });
 const text = (description: string, nullable = false): Schema => ({ ...(nullable ? SN : S), description });
+/** An object that may be null: a type list, no union, so strict function schemas accept it. */
+const nullable = (object: Schema, description: string): Schema => ({ ...object, type: ['object', 'null'], description });
 
 const ACTIONS = arrayOf(strict({
     label: text('button text'), event: text('short snake_case event name sent back to you'), primary: { type: 'boolean' },
@@ -50,10 +54,14 @@ interface WidgetSpec {
 const SPECS: WidgetSpec[] = [
     {
         name: 'show_forecast', surface: 'forecast', build: forecastWidget,
-        description: 'Show a weather forecast as a card: current conditions, the next hours and the coming days. Use whenever the answer is the weather for a place, also for a short or quick question, with one sentence beside it. Use only with forecast data from a tool result or the user\'s message, never from memory. Give values with their unit as text ("7 °C", "12 km/h").',
+        description: 'Show a weather forecast as a card: current conditions, the next hours and the coming days. Use whenever the answer is the weather for a place, also for a short or quick question, with one sentence beside it. Use only with forecast data from a tool result or the user\'s message, never from memory. Give values with their unit as text ("7 °C", "12 km/h"). When the user asks about a day other than today, fill `focus` with that day (current may then be null).',
         properties: {
             place: S, updated: text('when the data is from, or null', true),
-            current: strict({ temperature: text('only the value with its unit, e.g. "8 °C"'), condition: S, icon: ICON, feelsLike: text('e.g. "Feels like 5 °C"', true), wind: text('e.g. "Wind 12 km/h NW"', true), precipitation: text('e.g. "2 mm"', true) }),
+            current: nullable(strict({ temperature: text('only the value with its unit, e.g. "8 °C"'), condition: S, icon: ICON, feelsLike: text('e.g. "Feels like 5 °C"', true), wind: text('e.g. "12 km/h NW"', true), precipitation: text('e.g. "2 mm"', true) }), 'the conditions now; null only when focus is filled'),
+            focus: nullable(strict({
+                day: text('the asked day, the same text as its entry in days, e.g. "Tue 8 Dec"'), high: text('e.g. "9 °C"'), low: text('e.g. "3 °C", or null', true),
+                condition: S, icon: ICON, wind: text('e.g. "Bft 4", or null', true), precipitation: text('e.g. "3 mm", or null', true),
+            }), 'the day the user asked about when it is not today, or null'),
             hours: arrayOf(strict({ time: S, temperature: S, icon: ICON }), 24, 'the next hours, or an empty array'),
             days: arrayOf(strict({
                 day: text('e.g. "Mon 7 Dec"'), low: text('e.g. "6 °C"'), high: text('e.g. "8 °C"'), icon: ICON, summary: text('the weather in two or three words, e.g. "Light rain"'),
@@ -99,10 +107,10 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_list', surface: 'list', build: listWidget,
-        description: 'Show items of the same kind as a list card: news headlines, search results, products, places, files, tasks. Use whenever the answer is three or more such items the user will scan, browse or pick from; give each item the `url` of the page it comes from, so every headline or result keeps its source. Steps, arguments and the points of an explanation stay a markdown list; items weighed on the same criteria are show_comparison.',
+        description: 'Show items of the same kind as a list card: news headlines, search results, products, places, files, tasks. Use whenever the answer is three or more such items the user will scan, browse or pick from; give each item the `url` of the page it comes from, so every headline or result keeps its source; a news or research item gets its key facts in `detail`; `subtitle` stays one short line (source, date). Steps, arguments and the points of an explanation stay a markdown list; items weighed on the same criteria are show_comparison.',
         properties: {
             title: S,
-            items: arrayOf(strict({ title: S, subtitle: SN, meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN, url: text('https URL of the page the item comes from, exactly as given, or null', true) }), 15),
+            items: arrayOf(strict({ title: S, subtitle: SN, detail: text('the key facts (who, what, figures, why it matters) in two to four sentences, from the source, or null', true), meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN, url: text('https URL of the page the item comes from, exactly as given, or null', true) }), 15),
         },
     },
     {
@@ -125,7 +133,27 @@ const SPECS: WidgetSpec[] = [
         description: 'Show pictures as a gallery. Use only for pictures a tool returned in this conversation, e.g. image search results. Give each url exactly as the tool returned it; never invent one.',
         properties: { title: S, images: arrayOf(strict({ url: text('https URL or /api/... path, exactly as given'), caption: SN, sourceUrl: text('https URL of the page it came from, or null', true) }), 12) },
     },
+    {
+        name: 'show_calculator', surface: 'calculator', build: calculatorWidget,
+        description: 'Show a calculator the user can play with: inputs they change and outcomes that follow at once, without asking you again. Use for costs, savings, a loan or lease, a unit or currency conversion with figures from a source, a break-even. The defaults come from a tool result or the user\'s message, like every figure on a card. Each outcome is a formula over the input keys: + - * / ^, parentheses, round(x, d), min, max, pow, sqrt, abs.',
+        properties: {
+            title: S,
+            inputs: arrayOf(strict({
+                key: text('short name used in the formulas, letters, digits and _, e.g. "amount"'), label: S, kind: text('number, slider or choice'),
+                value: { type: 'number', description: 'the default' }, min: NN, max: { ...NN, description: 'required for a slider' }, step: NN, unit: text('e.g. "EUR", "km", or null', true),
+                options: arrayOf(strict({ label: S, value: { type: 'number' } }), 8, 'for a choice, two or more; else an empty array'),
+            }), 8),
+            outputs: arrayOf(strict({
+                label: S, formula: text('e.g. "amount * rate / 100"'), format: text('number, currency or percent (the formula gives a fraction: 0.25 = 25%)'),
+                currency: text('ISO code for currency, else null', true), decimals: { type: ['integer', 'null'] }, unit: text('unit after a number, e.g. "kWh", or null', true),
+            }), 6),
+            note: text('a short note under the outcomes (an assumption, what is left out), or null', true),
+        },
+    },
 ];
+
+/** Said once for every widget: the card is read by the user, so it speaks their language. */
+const WIDGET_LANGUAGE_NOTE = 'Every text on the card is in the user\'s language, headings and labels included.';
 
 const BY_NAME = new Map(SPECS.map((s) => [s.name, s]));
 
@@ -142,7 +170,7 @@ export function widgetToolDefs() {
             name: s.name,
             // What each tool is for and when not to choose it. What holds for all of them (do not repeat the card,
             // where sources go) is said once: in the tool result note and in ./surfaceGuidance.mts.
-            description: s.description,
+            description: `${s.description} ${WIDGET_LANGUAGE_NOTE}`,
             parameters: withCommon(s.properties),
         },
     }));

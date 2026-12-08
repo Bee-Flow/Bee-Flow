@@ -11,6 +11,8 @@
  *                             a slow or failed picture is simply not there
  *   downloadImage(url, { fetchImpl, maxBytes, signal })   one picture's bytes, or why not
  *   storeWebImage(bytes, format, userId, storage)         the member's copy, once per content
+ *   downloadAs(url, sniff, opts)                          the download for another kind of small picture
+ *                                                         (a site's icon, ./siteIcons.mts); its copy: ./ownCopy.mts
  *   webImageFormat(bytes)                                 png | jpeg | gif | webp | avif by signature
  *   imageLine(image)                                      the line the model reads
  *
@@ -32,13 +34,15 @@
  *   - Log lines name hosts, never addresses.
  */
 
-import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { withImageFocus } from '../../shared/a2ui/imageFrame.mjs';
 import { focalPointOf, type FocalPoint } from '../media/focalPoint.mts';
 import { envInt } from '../../utils/envNumber.mts';
 import { rasterFormat } from '../../utils/rasterFormat.mts';
 import { httpsImageUrl, imageHost } from './imageUrl.mts';
+import { imageStorageOf, storeOwnCopy, type ImageStorage } from './ownCopy.mts';
+
+export { imageStorageOf, type ImageStorage };
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../telemetry/log') as { info: (...a: unknown[]) => void; debug: (...a: unknown[]) => void };
@@ -133,9 +137,12 @@ export function webImageFormat(bytes: Uint8Array): WebImageFormat | null {
 
 export type ImageFetch = (url: string, init: Record<string, unknown>) => Promise<Response>;
 export type DownloadFailure = 'private' | 'timeout' | 'network' | 'http' | 'too_large' | 'not_image';
-export type Downloaded =
-    | { ok: true; bytes: Buffer; format: WebImageFormat; mimeType: string }
+/** What a file is by its first bytes, and the type its copy is served as; null: not a kind that is kept. */
+export type Sniff<F extends string> = (bytes: Buffer) => { format: F; mimeType: string } | null;
+export type DownloadedAs<F extends string> =
+    | { ok: true; bytes: Buffer; format: F; mimeType: string }
     | { ok: false; reason: DownloadFailure };
+export type Downloaded = DownloadedAs<WebImageFormat>;
 
 function defaultFetch(): ImageFetch {
     return (nodeRequire('../../utils/ssrfGuard') as { safeFetch: ImageFetch }).safeFetch;
@@ -175,7 +182,7 @@ function failureOf(err: unknown): DownloadFailure {
 }
 
 /** The answer's body as a picture, or why not. */
-async function pictureOf(res: Response, maxBytes: number): Promise<Downloaded> {
+async function pictureOf<F extends string>(res: Response, maxBytes: number, sniff: Sniff<F>): Promise<DownloadedAs<F>> {
     if (!res.ok) {
         await cancelBody(res);
         return { ok: false, reason: 'http' };
@@ -186,59 +193,41 @@ async function pictureOf(res: Response, maxBytes: number): Promise<Downloaded> {
     }
     const bytes = await readUpTo(res, maxBytes);
     if (!bytes) return { ok: false, reason: 'too_large' };
-    const format = webImageFormat(bytes);
-    return format ? { ok: true, bytes, format, mimeType: MIME[format] } : { ok: false, reason: 'not_image' };
+    const kind = sniff(bytes);
+    return kind ? { ok: true, bytes, ...kind } : { ok: false, reason: 'not_image' };
 }
 
-/** One picture's bytes, sniffed; never throws. */
-export async function downloadImage(url: string, opts: { fetchImpl?: ImageFetch; maxBytes?: number; signal?: AbortSignal } = {}): Promise<Downloaded> {
+/**
+ * One file's bytes, kept only when `sniff` knows them by their signature (the announced type decides nothing);
+ * never throws. The request carries a neutral user agent and what is accepted, nothing of the member.
+ */
+export async function downloadAs<F extends string>(url: string, sniff: Sniff<F>, opts: { fetchImpl?: ImageFetch; maxBytes: number; accept: string; signal?: AbortSignal }): Promise<DownloadedAs<F>> {
     try {
         const res = await (opts.fetchImpl || defaultFetch())(url, {
             method: 'GET',
-            headers: { 'User-Agent': NEUTRAL_USER_AGENT, Accept: ACCEPT },
+            headers: { 'User-Agent': NEUTRAL_USER_AGENT, Accept: opts.accept },
             redirect: 'follow',
             ...(opts.signal ? { signal: opts.signal } : {}),
         });
-        return await pictureOf(res, opts.maxBytes || maxImageBytes());
+        return await pictureOf(res, opts.maxBytes, sniff);
     } catch (err) {
         return { ok: false, reason: failureOf(err) };
     }
 }
 
-/** The part of stores/storageStore.js a kept picture needs. */
-export interface ImageStorage {
-    isAvailable(): boolean;
-    buildKey(userId: string, category: string, filename: string): string;
-    headFile(key: string): Promise<unknown>;
-    uploadFile(key: string, bytes: Buffer, contentType: string): Promise<unknown>;
-    buildProxyUrl(key: string): string;
+const sniffPicture: Sniff<WebImageFormat> = (bytes) => {
+    const format = webImageFormat(bytes);
+    return format ? { format, mimeType: MIME[format] } : null;
+};
+
+/** One picture's bytes, sniffed; never throws. */
+export async function downloadImage(url: string, opts: { fetchImpl?: ImageFetch; maxBytes?: number; signal?: AbortSignal } = {}): Promise<Downloaded> {
+    return downloadAs(url, sniffPicture, { fetchImpl: opts.fetchImpl, maxBytes: opts.maxBytes || maxImageBytes(), accept: ACCEPT, signal: opts.signal });
 }
 
-function defaultStorage(): ImageStorage {
-    return nodeRequire('../../stores/storageStore') as ImageStorage;
-}
-
-/** The writes in flight, by storage key. */
-const storing = new Map<string, Promise<void>>();
-
-/**
- * The member's copy, named by its content: the same picture twice is one file.
- * Returns the own-origin address (/api/storage/file/...).
- */
-export async function storeWebImage(bytes: Buffer, format: WebImageFormat, userId: string, storage: ImageStorage = defaultStorage()): Promise<string> {
-    const hash = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 40);
-    const key = storage.buildKey(userId, 'images', `web-${hash}.${EXT[format]}`);
-    // Two hits of one search with the same picture arrive together: one write.
-    let pending = storing.get(key);
-    if (!pending) {
-        pending = (async () => {
-            const exists = await storage.headFile(key).then(() => true, () => false);
-            if (!exists) await storage.uploadFile(key, bytes, MIME[format]);
-        })().finally(() => storing.delete(key));
-        storing.set(key, pending);
-    }
-    await pending;
-    return storage.buildProxyUrl(key);
+/** The member's copy of a picture of a search. */
+export async function storeWebImage(bytes: Buffer, format: WebImageFormat, userId: string, storage?: ImageStorage): Promise<string> {
+    return storeOwnCopy(bytes, { stem: 'web', ext: EXT[format], mimeType: MIME[format] }, userId, storage);
 }
 
 export type Measure = (bytes: Buffer) => Promise<{ width: number; height: number; focus?: FocalPoint | null } | null>;
@@ -297,7 +286,7 @@ export function createImageCollector({ owner, max, deadline, deps = {} }: {
     owner: ImageOwner | null | undefined; max: number; deadline: number; deps?: CollectorDeps;
 }): ImageCollector {
     if (!canKeepImages(owner) || max <= 0) return NONE;
-    const storage = deps.storage || defaultStorage();
+    const storage = imageStorageOf(deps);
     if (!storage.isAvailable()) return NONE;
     const userId = owner.userId;
     const now = deps.now || Date.now;

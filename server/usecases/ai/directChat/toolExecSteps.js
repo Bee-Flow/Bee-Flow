@@ -20,6 +20,7 @@ const { isDbTool, executeDbTool } = require('../../../integrations/webpageDbTool
 const { executeProposeWebpagePlan } = require('../../../integrations/webpagePlanTool');
 const { isWorkTool, executeWorkTool } = require('../../../projects/workTools.mts');
 const { untokeniseToolArgs } = require('../../../core/dlp/applyTokenMapToOutbound');
+const { withoutPublicNames } = require('../../../core/dlp/allowTerms');
 const { isNotebookWriteTool } = require('./notebookWriteGate');
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const log = require('../../../telemetry/log');
@@ -112,8 +113,10 @@ async function piiSearchRefusal(toolCall, toolName, guardText, ctx, streamed) {
     try {
         const { detectPii } = require('../../../core/privacy/piiDetection');
         const piiResult = await detectPii(guardText, ctx.webSearchGuardPiiCategories);
-        if (piiResult?.hasPii) {
-            const cats = [...new Set(piiResult.entities.map((/** @type {{ label: string }} */ e) => e.label))].join(', ');
+        // A well-known public company is not what the guard is for (core/dlp/allowTerms.js).
+        const found = /** @type {Array<{ label: string }>} */ (piiResult?.hasPii ? withoutPublicNames(piiResult.entities, ctx.orgShield, 'DirectChat WebSearchGuard') : []);
+        if (found.length > 0) {
+            const cats = [...new Set(found.map((e) => e.label))].join(', ');
             guardrailEventStore.logGuardrailEvent(
                 searchGuardEvent(ctx, 'pii', cats, ctx.webSearchGuardEnabled ? 'search_blocked' : 'pii_detected'),
             ).catch((/** @type {unknown} */ e) => bestEffort('usecases/ai/directChat/toolExec:executeDirectChatToolCall#4', e));

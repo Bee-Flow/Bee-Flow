@@ -50,6 +50,29 @@ describe('<ResizableSidePanel>', () => {
     });
 });
 
+describe('a panel with a default width of its own (a list beside the chat)', () => {
+    it('starts at that width, keeps the width the person sets, and goes back to its default', async () => {
+        const user = userEvent.setup();
+        scopedStorage.setCurrentUser('ann');
+        const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1400, height: 700, top: 0, left: 0, right: 1400, bottom: 700, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+        try {
+            render(<div><ResizableSidePanel className="x" storageKey="webSourcesWidth" layer defaultWidth={440}><p>sources</p></ResizableSidePanel></div>);
+            const column = screen.getByTestId('side-panel-column');
+            expect(column.style.width).toBe('440px');
+            screen.getByTestId('side-panel-resize').focus();
+            await user.keyboard('{ArrowLeft}');
+            expect(column.style.width).toBe('472px');
+            expect(scopedStorage.getItem('webSourcesWidth')).toBe('472');
+            await user.keyboard('{Home}');
+            expect(column.style.width).toBe('440px');
+            expect(scopedStorage.getItem('webSourcesWidth')).toBeNull();
+        } finally {
+            rect.mockRestore();
+            scopedStorage.setCurrentUser(null);
+        }
+    });
+});
+
 describe('fitPanel (a panel that may lie over the chat)', () => {
     it('lies over the chat when beside it the chat would be narrower than 480 px', () => {
         // 820 wide with the sidebar open leaves a row of 560: beside, the chat got 200 px.

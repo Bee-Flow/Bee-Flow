@@ -14,6 +14,7 @@
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { checkRegexPatterns } = require('../../privacy/guardrails');
 const { isCustomTypeId } = require('../../privacy/customTypes/ids');
+const { withoutPublicNames } = require('../../dlp/allowTerms');
 const testChatMod = require('../testChat');
 const log = require('../../../telemetry/log');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
@@ -181,7 +182,9 @@ async function checkArgumentPii(rc, deps, { toolCall, toolName, toolArgs, policy
         const _hitsAny = (/** @type {PiiHit} */ e, /** @type {Set<string>} */ cats) => cats.has(e.category)
             || (Array.isArray(e.alsoCategories) && e.alsoCategories.some(c => cats.has(c)));
         const _logLabel = (/** @type {PiiHit} */ e) => (isCustomTypeId(e.category) ? e.category : e.label);
-        const _blockedHits = _argPii.entities.filter((/** @type {PiiHit} */ e) => _hitsAny(e, _blockCats));
+        // A well-known public company is not what the lists are for (core/dlp/allowTerms.js).
+        const _found = withoutPublicNames(/** @type {PiiHit[]} */ (_argPii.entities), dlpShield);
+        const _blockedHits = _found.filter((/** @type {PiiHit} */ e) => _hitsAny(e, _blockCats));
         if (_blockedHits.length > 0) {
             const _labels = [...new Set(_blockedHits.map((/** @type {PiiHit} */ e) => e.label))].join(', ');
             guardrailEventStore.logGuardrailEvent({
@@ -207,7 +210,7 @@ async function checkArgumentPii(rc, deps, { toolCall, toolName, toolArgs, policy
         }
         // Monitor-only (search guard configured but disabled): log, allow.
         if (_monitorCats) {
-            const _monHits = _argPii.entities.filter((/** @type {PiiHit} */ e) => _hitsAny(e, new Set(_monitorCats)));
+            const _monHits = _found.filter((/** @type {PiiHit} */ e) => _hitsAny(e, new Set(_monitorCats)));
             if (_monHits.length > 0) {
                 const _monLabels = [...new Set(_monHits.map((/** @type {PiiHit} */ e) => e.label))].join(', ');
                 guardrailEventStore.logGuardrailEvent({

@@ -25,6 +25,7 @@
 
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
+const { searchQueryText } = require('../../../core/webSearch/searchCall.mts');
 
 const WEB_RESEARCH_TOOL_NAMES = new Set(['agent_search', 'read_url']);
 // A search answer or a page can be ~60k characters; the builder prompt already
@@ -100,9 +101,9 @@ function isWebResearchTool(name) {
     return WEB_RESEARCH_TOOL_NAMES.has(name);
 }
 
-// What leaves Bee Flow: the query, or the URL plus the passage to find.
+// What leaves Bee Flow: every query of the call, or the URL plus the passage to find.
 function outboundText(name, args) {
-    if (name === 'agent_search') return typeof args?.query === 'string' ? args.query : '';
+    if (name === 'agent_search') return searchQueryText(args);
     return [args?.url, args?.find].filter(v => typeof v === 'string' && v).join(' ');
 }
 

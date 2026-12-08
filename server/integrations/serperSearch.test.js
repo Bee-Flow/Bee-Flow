@@ -19,7 +19,7 @@ test('normalizeResultUrl: tracking parameters and the fragment go', () => {
     assert.strictEqual(normalizeResultUrl(null), '');
 });
 
-test('hits: the same page once, at most three per site, top stories after the organic hits', () => {
+test('hits: the same page once, at most two per site (WEB_SEARCH_MAX_PER_HOST), top stories after the organic hits', () => {
     const organic = [
         { title: 'A', link: 'https://www.site.nl/a?utm_medium=x', snippet: 'a', date: '2 days ago' },
         { title: 'A again', link: 'https://site.nl/a/' },
@@ -29,18 +29,53 @@ test('hits: the same page once, at most three per site, top stories after the or
         { title: 'E', link: 'https://other.org/e', snippet: 'e' },
     ];
     const hits = _internals.hitsOf({ organic, topStories: [{ title: 'News', link: 'https://news.test/n', source: 'NOS', date: '1 hour ago' }] }, 10);
-    assert.deepStrictEqual(hits.map((h) => h.title), ['A', 'B', 'C', 'E', 'News']);
+    assert.deepStrictEqual(hits.map((h) => h.title), ['A', 'B', 'E', 'News']);
     assert.strictEqual(hits[0].url, 'https://www.site.nl/a');
     assert.strictEqual(hits[0].date, '2 days ago');
     assert.strictEqual(hits[0].host, 'site.nl');
-    assert.deepStrictEqual(hits.map((h) => h.position), [1, 2, 3, 4, 5]);
-    assert.strictEqual(hits[4].snippet, 'NOS (news)');
+    assert.deepStrictEqual(hits.map((h) => h.position), [1, 2, 3, 4]);
+    assert.strictEqual(hits[3].snippet, 'NOS (news)');
     assert.strictEqual(_internals.hitsOf({ organic }, 2).length, 2);
+    process.env.WEB_SEARCH_MAX_PER_HOST = '3';
+    try {
+        assert.deepStrictEqual(_internals.hitsOf({ organic }, 10).map((h) => h.title), ['A', 'B', 'C', 'E']);
+    } finally {
+        delete process.env.WEB_SEARCH_MAX_PER_HOST;
+    }
+});
+
+test('hits: three hits of one site become two; a search inside one site keeps them all', () => {
+    const organic = ['a', 'b', 'c'].map((p) => ({ title: p, link: `https://reviews.example/place/${p}` }));
+    assert.deepStrictEqual(_internals.hitsOf({ organic }, 10).map((h) => h.title), ['a', 'b']);
+    assert.deepStrictEqual(_internals.hitsOf({ organic }, 10, { oneSite: true }).map((h) => h.title), ['a', 'b', 'c']);
+});
+
+test('hits: a social post found first ends below a news site, nothing is dropped, positions follow the new order', () => {
+    const organic = [
+        { title: 'Post', link: 'https://www.instagram.com/p/abc/' },
+        { title: 'Short', link: 'https://www.youtube.com/shorts/xyz' },
+        { title: 'News', link: 'https://news.example/story' },
+        { title: 'City', link: 'https://city.example/info' },
+    ];
+    const hits = _internals.hitsOf({ organic }, 10);
+    assert.deepStrictEqual(hits.map((h) => h.title), ['News', 'City', 'Post', 'Short']);
+    assert.deepStrictEqual(hits.map((h) => h.position), [1, 2, 3, 4]);
+});
+
+test('hits: a demoted hit does not take the place of a good one when fewer hits are asked', () => {
+    const organic = [
+        { title: 'Post', link: 'https://www.facebook.com/page' },
+        { title: 'News', link: 'https://news.example/story' },
+        { title: 'City', link: 'https://city.example/info' },
+    ];
+    assert.deepStrictEqual(_internals.hitsOf({ organic }, 2).map((h) => h.title), ['News', 'City']);
 });
 
 test('the answer box and the knowledge panel', () => {
-    assert.deepStrictEqual(_internals.answerBoxOf({ title: 'Weer', answer: '12°C', link: 'https://weer.nl/' }), { title: 'Weer', text: '12°C', url: 'https://weer.nl/' });
+    assert.deepStrictEqual(_internals.answerBoxOf({ title: 'Weer', answer: '12°C', link: 'https://weer.nl/' }), { title: 'Weer', text: '12°C', url: 'https://weer.nl/', direct: true });
     assert.strictEqual(_internals.answerBoxOf({ snippetHighlighted: ['1 mei', '2026'] }).text, '1 mei 2026');
+    // A passage quoted from a page is no direct answer: its search still reads the pages.
+    assert.strictEqual(_internals.answerBoxOf({ snippet: 'Uit een artikel.', link: 'https://a.nl/' }).direct, undefined);
     assert.strictEqual(_internals.answerBoxOf({}), null);
     const kg = _internals.knowledgeOf({ title: 'Rijksmuseum', type: 'Museum', description: 'Nationaal museum.', attributes: { Opgericht: '1800', Leeg: '' }, website: 'https://www.rijksmuseum.nl/' });
     assert.strictEqual(kg.text, 'Museum\nNationaal museum.\nOpgericht: 1800');

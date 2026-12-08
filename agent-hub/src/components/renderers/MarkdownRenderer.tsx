@@ -8,6 +8,9 @@ import 'highlight.js/styles/github-dark.min.css';
 import { PreContext, StreamingContext, MarkdownSourceContext, CodeRenderer } from './CodeRenderer';
 import WebpageLinkCard from '../webpages/WebpageLinkCard';
 import DocumentLinkCard from '../documents/DocumentLinkCard';
+import { AnswerLink } from '../chat/webResults/SourceChip';
+import { AnswerSourcesContext } from '../chat/webResults/answerSources';
+import { citationBrackets } from '../chat/webResults/citationBrackets';
 import { guardedImage } from './remoteImages';
 import { normalizeMath } from './normalizeMath';
 import { DOCUMENT_CARD, WEBPAGE_CARD, WRAPPING_FENCE_CLOSE, WRAPPING_FENCE_OPEN, anchorKey, headingSlug, stripDirectiveBlocks } from './markdownRules';
@@ -158,6 +161,7 @@ function scrollToAnchor(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
 
 // Links — anchor links scroll within message, external open in new tab
 function MarkdownLink({ node, children, href, ...props }: React.ComponentPropsWithoutRef<'a'> & { node?: unknown }) {
+    const markdown = React.useContext(MarkdownSourceContext);
     // Webpage links render as a clickable card instead of a plain anchor
     if (href && WEBPAGE_CARD.test(href)) {
         return <WebpageLinkCard href={href} label={linkLabel(children, href)} />;
@@ -174,11 +178,8 @@ function MarkdownLink({ node, children, href, ...props }: React.ComponentPropsWi
             </a>
         );
     }
-    return (
-        <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
-            {children}
-        </a>
-    );
+    // Everything else opens in a new tab; inside a chat answer a citation of one of its web sources is a source chip.
+    return <AnswerLink href={href} node={node} markdown={markdown} {...props}>{children}</AnswerLink>;
 }
 
 function headingText(child: React.ReactNode): string {
@@ -269,12 +270,18 @@ function MarkdownRendererReactMarkdown({ inline, isLoading, allowRemoteImages, p
         // Allow overriding/extending components
         ...(overrides || {}),
     }), [allowRemoteImages, overrides]);
+    // In a chat answer with web sources, the brackets around a group of source chips are not drawn (citationBrackets).
+    const sources = React.useContext(AnswerSourcesContext);
+    const rehypePlugins = useMemo(() => {
+        const base = inline ? INLINE_REHYPE : BLOCK_REHYPE;
+        return sources.length ? [...base, citationBrackets(sources)] : base;
+    }, [inline, sources]);
     return (
         <StreamingContext.Provider value={isLoading}>
             <MarkdownSourceContext.Provider value={cleanContent}>
                 <ReactMarkdown
                     remarkPlugins={inline ? INLINE_REMARK : BLOCK_REMARK}
-                    rehypePlugins={inline ? INLINE_REHYPE : BLOCK_REHYPE}
+                    rehypePlugins={rehypePlugins}
                     {...(inline ? INLINE_OPTIONS : {})}
                     components={components}
                 >

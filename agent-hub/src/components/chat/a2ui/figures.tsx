@@ -22,6 +22,9 @@ const MAX_PAIRS = 100;
 
 const TREND_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze({ up: TrendingUp, down: TrendingDown, flat: Minus });
 
+/** A figure that has no value (a calculator outcome that gives no number) reads as a dash, without its unit. */
+const NO_FIGURE = '—';
+
 // A unit of one or two signs (°, %, €) sits against its number; a word (km, users) keeps a space.
 const TIGHT_UNIT = /^[^\p{L}\p{N}\s]{1,2}$/u;
 
@@ -54,8 +57,8 @@ export function A2uiStat({ c, at, shell }: NodeProps) {
                 <span className="min-w-0 break-words">{label}</span>
             </div>
             <div className={cx('flex min-w-0 flex-wrap items-baseline', TIGHT_UNIT.test(unit) ? 'gap-0' : 'gap-1')}>
-                <span className="a2ui-figure min-w-0 break-words text-[1.75rem] font-semibold leading-[1.15] tracking-[-0.02em]">{value}</span>
-                {unit && <span className={cx(TEXT_MD, 'text-[var(--ui-text-muted)]')}>{unit}</span>}
+                <span className="a2ui-figure min-w-0 break-words text-[1.75rem] font-semibold leading-[1.15] tracking-[-0.02em]">{value || NO_FIGURE}</span>
+                {unit && value && <span className={cx(TEXT_MD, 'text-[var(--ui-text-muted)]')}>{unit}</span>}
             </div>
             {(delta || TrendIcon) && (
                 <div className={cx(TEXT_SM, 'flex min-w-0 items-center gap-1 text-[var(--ui-text-muted)]')}>

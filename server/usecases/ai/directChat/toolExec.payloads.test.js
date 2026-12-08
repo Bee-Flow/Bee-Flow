@@ -107,6 +107,12 @@ test('guardrail rows: regex, PII block, PII monitor; read_url guard text', async
     const row = { ...base, violation_type: 'regex', violation_categories: 'r1, r2', action_taken: 'search_blocked' };
     assert.deepStrictEqual(h.guard, [row, row]);
     h.guard = [];
+    // The further queries of a call leave Bee Flow the same way as the first: the guard reads them all.
+    await executeDirectChatToolCall(call('agent_search', { query: 'fine', queries: ['also fine', 'BLOCKME'] }), ctx);
+    await executeDirectChatToolCall(call('agent_search', { queries: ['BLOCKME'] }), ctx);
+    assert.deepStrictEqual(h.guard, [row, row]);
+    assert.equal(h.dispatch.length, 0, 'a refused search is never dispatched');
+    h.guard = [];
     const pii = mkCtx({ webSearchGuardPiiCategories: ['Email'], webSearchGuardEnabled: true });
     await executeDirectChatToolCall(call('agent_search', { query: 'q' }), pii.ctx);
     const mon = mkCtx({ webSearchGuardPiiCategories: ['Email'] });
@@ -115,4 +121,20 @@ test('guardrail rows: regex, PII block, PII monitor; read_url guard text', async
         { ...base, violation_type: 'pii', violation_categories: 'Email', action_taken: 'search_blocked' },
         { ...base, violation_type: 'pii', violation_categories: 'Email', action_taken: 'pii_detected' },
     ]);
+});
+
+test('the first browse_web call of a turn is not dispatched and leaves no step; the ask of a later round runs', async () => {
+    const { newBrowseAsk, roundEnded, BROWSER_NOT_STARTED_NOTE } = require('./browseAskTwice.mts');
+    const browseAsk = newBrowseAsk();
+    const { ctx, events } = mkCtx({ browseAsk, userMessage: () => 'What does it cost?' });
+    const held = await executeDirectChatToolCall(call('browse_web', { task: 'find the price' }), ctx);
+    assert.deepStrictEqual(JSON.parse(held.content), { started: false, note: BROWSER_NOT_STARTED_NOTE });
+    assert.equal(h.dispatch.length, 0);
+    assert.deepStrictEqual(events, [['tool_pending_clear', { name: 'browse_web' }]]);
+    assert.deepStrictEqual(ctx.collectedToolHistory, []);
+    assert.deepStrictEqual(h.usage, []);
+
+    roundEnded(browseAsk, [held]);
+    await executeDirectChatToolCall(call('browse_web', { task: 'find the price' }), ctx);
+    assert.deepStrictEqual(h.dispatch.map((d) => d.name), ['browse_web']);
 });

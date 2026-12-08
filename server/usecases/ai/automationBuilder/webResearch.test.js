@@ -109,6 +109,15 @@ test('the Web Search Guard blocks a query with personal data when blocking is on
     assert.equal(d.calls.rows[0].source, 'automation_builder');
 });
 
+test('the Web Search Guard reads every query of a call, not only the first', async () => {
+    const d = deps();
+    const research = { offered: true, guard: { piiCategories: ['email'], block: false } };
+    await runWebResearchTool('agent_search', { query: 'Inserve API', queries: ['jan@example.test'] }, { research, gate: null, ids }, d);
+    assert.equal(d.calls.pii[0].text, 'Inserve API\njan@example.test');
+    const only = await runWebResearchTool('agent_search', { queries: ['Inserve tickets'] }, { research, gate: null, ids }, d);
+    assert.equal(only.result.error, undefined, 'a call with only further queries is a search');
+});
+
 test('monitoring only: the search still runs and the detection is logged', async () => {
     const d = deps({ detectPii: async () => ({ hasPii: true, entities: [{ label: 'email' }] }) });
     const research = { offered: true, guard: { piiCategories: ['email'], block: false } };

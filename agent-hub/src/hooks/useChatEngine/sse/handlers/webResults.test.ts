@@ -23,6 +23,17 @@ describe('the web_results event', () => {
         expect(twice[0].webSearches).toBeUndefined();
     });
 
+    it('puts the update of the same search (its late pictures) in place of its card', () => {
+        const start: ChatMessage[] = [{ id: 'a1', role: 'assistant', content: '', isStreaming: true }];
+        const two = run(run(start, { search: search('One') }), { search: search('two') });
+        const image = { url: '/api/storage/file/users/u/images/web-a.png', width: 1, height: 1 };
+        const update = { ...search('one'), sources: [{ ...search('one').sources[0], image }] };
+        const after = run(two, { search: update });
+        expect(after[0].webSearches).toEqual([update, search('two')]);
+        const otherMode = run(after, { search: { ...search('one'), mode: 'web_fast' } });
+        expect(otherMode[0].webSearches).toHaveLength(3);
+    });
+
     it('ignores a malformed payload', () => {
         const start: ChatMessage[] = [{ id: 'a1', role: 'assistant', content: '' }];
         expect(run(start, {})).toBe(start);

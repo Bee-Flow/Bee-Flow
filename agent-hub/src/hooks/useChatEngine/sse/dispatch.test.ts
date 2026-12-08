@@ -74,3 +74,34 @@ describe('SSE handler table', () => {
         expect(setMessages).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('live browser preview', () => {
+    /** Runs events through the handlers against one assistant message and returns its preview. */
+    function previewAfter(events: Array<[string, Record<string, unknown>]>) {
+        let messages: Array<Record<string, unknown>> = [{ id: 'a', role: 'assistant', content: '' }];
+        const setMessages = (update: (prev: typeof messages) => typeof messages) => { messages = update(messages); };
+        const ctx = { setMessages } as unknown as SseDispatchContext;
+        for (const [event, data] of events) dispatchSSEEvent(ctx, event, data as SseEventData, ids);
+        return messages[0].browserPreview as Record<string, unknown>;
+    }
+
+    it('keeps the address of the page in the latest frame', () => {
+        const preview = previewAfter([
+            ['browser_session_start', { sessionId: 's', url: 'https://start.example/', task: 'Find the opening hours' }],
+            ['browser_frame', { sessionId: 's', b64: 'AAA', url: 'https://start.example/hours' }],
+            ['browser_frame', { sessionId: 's', b64: 'BBB', url: 'https://other.example/contact' }],
+        ]);
+        expect(preview.url).toBe('https://other.example/contact');
+        expect(preview.frame).toBe('BBB');
+    });
+
+    it('keeps the last address when a frame carries none or a blank page', () => {
+        const preview = previewAfter([
+            ['browser_session_start', { sessionId: 's', url: 'https://start.example/', task: 't' }],
+            ['browser_frame', { sessionId: 's', b64: 'AAA' }],
+            ['browser_frame', { sessionId: 's', b64: 'BBB', url: 'about:blank' }],
+        ]);
+        expect(preview.url).toBe('https://start.example/');
+    });
+});
+

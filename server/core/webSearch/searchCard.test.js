@@ -12,6 +12,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
     cardFromPipeline, cardFromService, cardFromImages, serpDateToIso, addWebSearch, plainSnippet, maxCardEntries,
+    withPictures, webResultsReceiver, webSearchesSettled,
 } = require('./searchCard.mts');
 
 const NOW = new Date('2026-12-07T10:00:00Z');
@@ -172,6 +173,58 @@ test('addWebSearch keeps a search asked again in the same turn once, so it does 
     assert.equal(list.length, 3);
 });
 
+test('a search the list holds takes the pictures its sources lacked: the held card is updated in place and returned', () => {
+    const source = (url, image) => ({ url, title: url, host: 'a.nl', ...(image ? { image } : {}) });
+    const pic = (name) => ({ url: `/api/storage/file/users/u1/images/${name}.png`, width: 10, height: 10 });
+    const list = [];
+    const first = { query: 'Nieuws', mode: 'web', searchedAt: NOW.toISOString(), sources: [source('https://a.nl/1', pic('a')), source('https://a.nl/2')] };
+    const held = addWebSearch(list, first);
+    const update = { ...first, query: 'nieuws', sources: [source('https://a.nl/1', pic('other')), source('https://a.nl/2', pic('b')), source('https://a.nl/3', pic('c'))] };
+    assert.equal(addWebSearch(list, update), held);
+    assert.equal(list.length, 1);
+    assert.deepEqual(held.sources.map((s) => s.image?.url), ['/api/storage/file/users/u1/images/a.png', '/api/storage/file/users/u1/images/b.png'],
+        'a picture it had stays; a source it did not hold is not added');
+    assert.equal(addWebSearch(list, update), null, 'nothing new: nothing to send');
+});
+
+test('withPictures: a kept picture for the sources without one, only the member\'s own files, the same card when none', () => {
+    const card = cardFromPipeline({
+        query: 'q', settings, now: NOW, serp: serp(), knowledgeImage: null,
+        results: [{ title: 'A', url: 'https://a.nl/', host: 'a.nl', keptImage: kept('a') }, { title: 'B', url: 'https://b.nl/', host: 'b.nl' }, { title: 'C', url: 'https://c.nl/', host: 'c.nl' }],
+    });
+    const images = new Map([['https://a.nl/', kept('x')], ['https://b.nl/', kept('b')], ['https://c.nl/', kept('c', { url: 'https://cdn.example/c.png' })]]);
+    const updated = withPictures(card, images);
+    assert.notEqual(updated, card);
+    assert.deepEqual(updated.sources.map((s) => s.image?.url), ['/api/storage/file/users/u1/images/a.png', '/api/storage/file/users/u1/images/b.png', undefined]);
+    assert.equal(card.sources[1].image, undefined, 'the first card is left as it was sent');
+    assert.equal(withPictures(card, new Map()), card);
+});
+
+test('webResultsReceiver shows the card and then its update; webSearchesSettled waits for the update before the answer is stored', async () => {
+    const list = [];
+    const sent = [];
+    const receive = webResultsReceiver(list, (card) => sent.push(structuredClone(card)));
+    const card = { query: 'nieuws', mode: 'web', searchedAt: NOW.toISOString(), sources: [{ url: 'https://a.nl/', title: 'A', host: 'a.nl' }] };
+    let resolve;
+    const later = new Promise((r) => { resolve = r; });
+    receive(card, later);
+    assert.equal(sent.length, 1);
+    let settled = false;
+    const waiting = webSearchesSettled(list).then(() => { settled = true; });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(settled, false, 'the store waits for the late pictures');
+    resolve({ ...card, sources: [{ ...card.sources[0], image: { url: '/api/storage/file/users/u1/images/a.png', width: 1, height: 1 } }] });
+    await waiting;
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].sources[0].image.url, '/api/storage/file/users/u1/images/a.png');
+    assert.equal(list[0].sources[0].image.url, '/api/storage/file/users/u1/images/a.png', 'the stored list has the picture');
+    receive({ ...card, query: 'ander' }, Promise.resolve(null));
+    receive({ ...card, query: 'kapot' }, Promise.reject(new Error('late failed')));
+    await webSearchesSettled(list);
+    assert.equal(sent.length, 4, 'no update for none, and a failed one is only logged');
+    await webSearchesSettled(null);
+});
+
 test('a result address longer than 2048 characters is dropped like an invalid one', () => {
     const long = `https://a.nl/${'x'.repeat(2100)}`;
     const card = cardFromPipeline({
@@ -196,4 +249,44 @@ test('the search service: the knowledge panel\'s stored picture is a photo too',
         data: { knowledge: { title: 'K', text: 'k' } }, images: new Map([['knowledge', kept('k', { url: 'https://cdn.example/k.png' })]]),
     });
     assert.equal(elsewhere.photos, undefined);
+});
+
+test('the search service: a source address loses its tracking parameters and fragment, other parameters stay', () => {
+    const card = cardFromService({
+        query: 'q', modeUsed: 'web', now: NOW, data: {},
+        results: [{ title: 'Eerste', url: 'https://www.a.nl/x/?utm_source=feed&id=3#reviews', markdown: 'x' }],
+    });
+    assert.equal(card.sources[0].url, 'https://www.a.nl/x/?id=3');
+});
+
+test('one card lists a page once: the first spelling stays and takes the picture, date and snippet the other had', () => {
+    const card = cardFromService({
+        query: 'q', modeUsed: 'web', now: NOW, data: {},
+        images: new Map([['2', kept('late')]]),
+        results: [
+            { title: 'Plek', url: 'https://www.reviews.example/place/1', markdown: '' },
+            { title: 'Andere', url: 'https://other.example/a', markdown: 'ander' },
+            { title: 'Plek weer', url: 'http://reviews.example/place/1/?utm_medium=x#top', markdown: 'De beste plek.', metadata: { published: '2026-12-01' } },
+        ],
+    });
+    assert.deepEqual(card.sources.map((s) => s.title), ['Plek', 'Andere']);
+    assert.equal(card.sources[0].url, 'https://www.reviews.example/place/1');
+    assert.equal(card.sources[0].snippet, 'De beste plek.');
+    assert.equal(card.sources[0].date, '2026-12-01');
+    assert.equal(card.sources[0].image?.url, '/api/storage/file/users/u1/images/late.png');
+});
+
+test('withPictures finds a picture kept under another spelling of the source address', () => {
+    const card = cardFromService({ query: 'q', modeUsed: 'web', now: NOW, data: {}, results: [{ title: 'A', url: 'https://a.nl/p?utm_source=x', markdown: '' }] });
+    const updated = withPictures(card, new Map([['https://a.nl/p?utm_source=x', kept('a')]]));
+    assert.equal(updated.sources[0].image?.url, '/api/storage/file/users/u1/images/a.png');
+});
+
+test('a kept picture whose address carries its focal point is on the card under its plain stored address', () => {
+    const results = ['a', 'b'].map((name) => ({ title: name, url: `https://${name}.nl/p`, markdown: '' }));
+    const card = cardFromService({ query: 'q', modeUsed: 'web', now: NOW, data: {}, results });
+    const offCentre = kept('a', { url: `${kept('a').url}#focus=20,80` });
+    const elsewhere = kept('b', { url: 'https://cdn.example/b.png#focus=20,80' });
+    const updated = withPictures(card, new Map([['https://a.nl/p', offCentre], ['https://b.nl/p', elsewhere]]));
+    assert.deepEqual(updated.sources.map((s) => s.image?.url), [kept('a').url, undefined]);
 });

@@ -44,12 +44,12 @@ const BROWSE_WEB_TOOLS = [
 Use browse_web whenever:
 • The user gives you a specific URL AND it needs a real browser (JS-rendered, login, cookie wall, clicks). For a plain page with a URL, read_url is lighter and returns the full text (with its find parameter for one article or paragraph); use browse_web when read_url comes back empty or blocked. Do NOT use agent_search for a URL you already have.
 • A task needs live/current page content, a JS-rendered page (SPA/dashboard), clicking through a cookie wall, expanding sections, following links, or reading across several pages.
-• The URL is a PDF document — browse_web reads its text securely.
+• The URL is a PDF that read_url could not read — browse_web reads its text securely.
 • The user wants a screenshot of a page that first needs clicks, a search or a form (the agent can take up to 3 pictures and they are shown in the chat). For a plain screenshot of a URL, web_screenshot is faster.
 
-Cookie banners are handled automatically. Use agent_search (not this) only to DISCOVER pages when you have no URL. Once agent_search gives you a promising URL, you may open it with browse_web.
+Cookie banners are handled automatically. Use agent_search (not this) only to DISCOVER pages when you have no URL. Once agent_search gives you a promising URL, read it with read_url; open it with browse_web only when the page needs a real browser.
 
-This drives a shared, capacity-limited browser and takes several seconds (it navigates and reads step by step) — call it once with a clear task, not repeatedly.`,
+This drives a shared, capacity-limited browser and takes 30 to 120 seconds (it navigates and reads step by step) — call it once with a clear task, not repeatedly. It is for pages that need clicking, signing in or filling in, or when the user asks you to open a browser; never use it to read an article or to look something up: agent_search and read_url do that.`,
             parameters: {
                 type: 'object',
                 properties: {
@@ -186,7 +186,7 @@ async function executeBrowseWebTool(toolName, args, context = {}) {
             startUrl: url,
             userId,
             orgId,
-            onFrame: send ? (/** @type {string} */ b64) => send('browser_frame', { sessionId, b64 }) : null,
+            onFrame: send ? (/** @type {string} */ b64, /** @type {string} */ pageUrl) => send('browser_frame', { sessionId, b64, url: pageUrl }) : null,
             onAction: send ? (/** @type {Record<string, unknown>} */ a) => send('browser_action', { sessionId, ...a }) : null,
             isCancelled,
             allowedHosts,

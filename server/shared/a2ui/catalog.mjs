@@ -221,6 +221,10 @@ export const BASIC_FUNCTIONS = Object.freeze({
         many: { kind: 'string', description: 'many form' },
         other: { kind: 'string', required: true, description: 'general plural' },
     }),
+    calculate: fn('the number a formula gives over named values (+ - * / ^, parentheses, round, min, max, pow, sqrt, abs); none when it has no number', 'number', {
+        formula: { kind: 'string', required: true, description: "arithmetic over the names of values, such as 'price * qty'" },
+        values: { kind: 'value', required: true, description: 'the named inputs: {"price": {"@path": "/in/price"}}' },
+    }),
     openUrl: fn('opens an http(s) or mailto URL; only as a Button action.functionCall', 'void', {
         url: { kind: 'url', required: true, description: 'the URL' },
     }, { requiresUserActivation: true }),

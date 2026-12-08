@@ -54,9 +54,29 @@ export function A2uiRow({ c, at, shell }: NodeProps) {
     );
 }
 
+/**
+ * Whether a Column is a list of rows of which at least one starts with an avatar picture (show_list with pictures).
+ * Such a column keeps the picture's room free in the rows without one (a2ui.css, [data-picture-column]), so every
+ * title starts at the same place; a row whose picture did not load keeps that room too.
+ */
+function pictureColumn(env: ReturnType<typeof useA2uiEnv>, children: unknown): boolean {
+    if (!Array.isArray(children) || children.length < 2) return false;
+    const { components } = env.surface;
+    const get = (id: unknown) => (typeof id === 'string' && Object.hasOwn(components, id) ? components[id] : undefined);
+    const rows = children.map(get);
+    if (!rows.every((row) => row?.component === 'Row')) return false;
+    return rows.some((row) => {
+        const first = Array.isArray(row?.children) ? get(row.children[0]) : undefined;
+        return first?.component === 'Image' && first.variant === 'avatar';
+    });
+}
+
 export function A2uiColumn({ c, at, shell }: NodeProps) {
+    const env = useA2uiEnv();
+    const pictures = pictureColumn(env, c.children);
     return (
-        <div {...shell.aria} data-a2ui="Column" className={cx('flex min-w-0 flex-col gap-3', flexClasses(c), shell.className)}>
+        <div {...shell.aria} data-a2ui="Column" data-picture-column={pictures ? '' : undefined}
+            className={cx('flex min-w-0 flex-col gap-3', flexClasses(c), shell.className)}>
             <ChildList value={c.children} at={at} />
         </div>
     );

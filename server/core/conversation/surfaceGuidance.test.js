@@ -19,7 +19,7 @@ const toolNamed = (/** @type {string} */ name) => ({ type: 'function', function:
 const ALL = [ASK_FORM_TOOL_NAME, SHOW_UI_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed);
 
 test('the full block is short and leaves the choice to the model: a card, unasked, whenever it helps the reader', () => {
-    assert.ok(SURFACE_GUIDANCE.length <= 2050, `the block is ${SURFACE_GUIDANCE.length} characters`);
+    assert.ok(SURFACE_GUIDANCE.length <= 2950, `the block is ${SURFACE_GUIDANCE.length} characters`);
     assert.ok(SURFACE_GUIDANCE.startsWith('\n\n## Cards, charts and forms\n'));
     assert.match(SURFACE_GUIDANCE, /Use your own judgement, unasked: show a card instead of text whenever it makes the answer easier to scan, compare, act on or look at, however short the question/);
     assert.match(SURFACE_GUIDANCE, /In doubt between a card and a text list of headlines, results or products: the card/);
@@ -40,6 +40,7 @@ test('the block says what fits which card: headlines and results with their sour
         show_comparison: /options to choose from \(show_comparison\)/,
         show_timeline: /a schedule or dated events \(show_timeline\)/,
         show_gallery: /pictures \(show_gallery\)/,
+        show_calculator: /costs, a loan or a conversion to try with other figures \(show_calculator\)/,
         show_ui: /anything else with structure \(show_ui\)/,
     };
     for (const name of [SHOW_UI_TOOL_NAME, ...WIDGET_TOOL_NAMES]) assert.ok(name in fits, `${name} has an example`);
@@ -50,6 +51,12 @@ test('text keeps what is prose: an explanation, steps, arguments, advice, the su
     assert.match(SURFACE_GUIDANCE, /Text is for prose: explanations, steps, arguments, advice, the summary of a text, drafts, letters, code, one fact \(a date, a yes or no, one number\), what the user will copy/);
     assert.doesNotMatch(SURFACE_GUIDANCE, /, summaries,/, 'a round-up of headlines is not "a summary" that has to be text');
     assert.doesNotMatch(SURFACE_GUIDANCE, /anything of a few lines/, 'a short answer is not text by its length alone');
+});
+
+test('around a card the text is a real overview, and news and research give the key facts per item, only from the sources', () => {
+    assert.doesNotMatch(SURFACE_GUIDANCE, /Add a sentence or two with the conclusion/, 'a one-line wrap-up made news answers too thin');
+    assert.match(SURFACE_GUIDANCE, /Around a card, the text is a real overview in your own words \(what stands out, how it connects, what it means for the user\), not a one-line conclusion, and does not repeat what the card shows\./);
+    assert.match(SURFACE_GUIDANCE, /News and research give substance: per item its key facts \(who, what, figures, why it matters\) in two to four sentences, in the item's detail or the text, only from the sources\./);
 });
 
 test('every tool the block names exists', () => {
@@ -65,8 +72,18 @@ test('a card shows only data that was given, and the sources that do not fit sta
     assert.match(SURFACE_GUIDANCE, /Never write the JSON or Express of an interface in your answer/);
 });
 
-test('one chart route per chart type', () => {
+test('one chart route per chart type, and a series of figures from the sources is a chart, unasked', () => {
     assert.match(SURFACE_GUIDANCE, /show_chart for bar, line, area, pie and donut; a vega-lite block only for other chart types; mermaid for structure and flow, not for numbers/);
+    assert.match(SURFACE_GUIDANCE, /Charts: a series of figures from the sources \(prices over time, a ranking with values\) is a show_chart, unasked\./);
+});
+
+test('figures on a card are copied from the source, and a difference between sources is said', () => {
+    assert.match(SURFACE_GUIDANCE, /Copy figures, prices and dates exactly from the source, never rounded or recomputed; when sources differ, show the one you cite and say so in the text\./);
+});
+
+test('places are a list card with picture, what they are known for, where and the source, at least five when there are', () => {
+    assert.match(SURFACE_GUIDANCE, /Places \(restaurants, hotels, shops, sights\): show_list, per place its picture if a tool gave one, what it is known for, address or area, and the source link; at least five when the sources have them\./);
+    assert.doesNotMatch(surfaceGuidanceFor(['show_forecast', 'show_chart'].map(toolNamed)), /Places/, 'no places rule without show_list');
 });
 
 test('the agent\'s own presentation instructions win', () => {
@@ -95,7 +112,7 @@ test('surface tools without ask_user: the rules for cards, and no ask_user in th
 test('the block names only the tools that are offered', () => {
     const small = surfaceGuidanceFor([ASK_FORM_TOOL_NAME, ...WIDGET_TOOL_NAMES].map(toolNamed));
     assert.doesNotMatch(small, /show_ui/, 'a small model gets the widgets without show_ui');
-    assert.match(small, /pictures \(show_gallery\)\. Add a sentence or two with the conclusion/);
+    assert.match(small, /to try with other figures \(show_calculator\)\. Around a card, the text is a real overview/);
     assert.match(small, /show_chart for bar/);
 
     const two = surfaceGuidanceFor(['show_list', 'show_forecast'].map(toolNamed));
@@ -106,4 +123,18 @@ test('the block names only the tools that are offered', () => {
 test('the same tools give the same bytes, whatever their order', () => {
     assert.equal(surfaceGuidanceFor(ALL), surfaceGuidanceFor([...ALL].reverse()));
     assert.equal(surfaceGuidanceFor(ALL), surfaceGuidanceFor(ALL));
+});
+
+test('where a card ends the turn, the block says so after the card rule; without the option it is the same block as before', () => {
+    const ends = surfaceGuidanceFor(ALL, { cardEndsTurn: true });
+    const rule = 'A card ends your turn: finish every other step first (searches, pages, files), write the whole text of the answer, then call the card tool or tools in the same message. They are shown under the text and nothing can follow them.';
+    assert.equal(surfaceGuidanceFor(ALL), SURFACE_GUIDANCE);
+    assert.equal(surfaceGuidanceFor(ALL, { cardEndsTurn: false }), SURFACE_GUIDANCE);
+    assert.doesNotMatch(SURFACE_GUIDANCE, /ends your turn/);
+    assert.equal(ends.split(rule).length, 2, 'once');
+    assert.equal(ends.replace(`${rule}\n`, ''), SURFACE_GUIDANCE, 'one line more, nothing else changed');
+    assert.ok(ends.indexOf('Around a card') < ends.indexOf(rule) && ends.indexOf(rule) < ends.indexOf('Text is for prose'));
+    assert.ok(ends.length <= 3200, `the block is ${ends.length} characters`);
+    // A client that draws forms but no cards has no card to end on.
+    assert.equal(surfaceGuidanceFor([toolNamed(ASK_FORM_TOOL_NAME)], { cardEndsTurn: true }), ASK_ONLY_GUIDANCE);
 });

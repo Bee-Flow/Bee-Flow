@@ -22,7 +22,6 @@ describe('normalizeMath', () => {
             'Zie [de pagina](https://x.nl/a_{b}) en [1] of [organization_33].',
             'Een zin (met een toelichting erbij) en [ook dit].',
             'Waarbij (de rente per maand \\times is bekend) blijft tekst.',
-            'Bedrag € 12.500 en $5 and $10',
             'Pad C:\\temp\\file',
         ];
         for (const text of same) expect(normalizeMath(text)).toBe(text);
@@ -52,5 +51,39 @@ describe('normalizeMath', () => {
     it('leaves plain text without backslashes untouched', () => {
         expect(normalizeMath('Gewoon (tekst) en [tekst]')).toBe('Gewoon (tekst) en [tekst]');
         expect(normalizeMath('')).toBe('');
+    });
+
+    it('escapes a dollar that is money, so it is not paired into a formula', () => {
+        expect(normalizeMath('Bedrag € 12.500 en $5 and $10')).toBe('Bedrag € 12.500 en \\$5 and \\$10');
+        expect(normalizeMath('$0,25 … $1,50')).toBe('\\$0,25 … \\$1,50');
+        expect(normalizeMath('between $1.200 and $1.500 per month')).toBe('between \\$1.200 and \\$1.500 per month');
+        expect(normalizeMath('US$ 5')).toBe('US\\$ 5');
+        expect(normalizeMath('| Basic | $5 | $10 |')).toBe('| Basic | \\$5 | \\$10 |');
+        expect(normalizeMath('Costs $5, and $x^2$ grows')).toBe('Costs \\$5, and $x^2$ grows');
+    });
+
+    it('keeps real math, display math, escaped dollars and code with a dollar as written', () => {
+        const same = ['Take $x^2$ and $a + b$.', 'Block $$a + b$$ here', 'Already \\$5 escaped', 'Run `echo $HOME $PATH` now', '```sh\necho $5 $10\n```'];
+        for (const text of same) expect(normalizeMath(text)).toBe(text);
+    });
+
+    it('leaves an indented code block alone, and keeps escaping in the indented paragraph of a list item', () => {
+        const block = 'Run this:\n\n    echo $5 $10\n    echo $HOME\n\nIt costs $5 or $10.';
+        expect(normalizeMath(block)).toBe('Run this:\n\n    echo $5 $10\n    echo $HOME\n\nIt costs \\$5 or \\$10.');
+        expect(normalizeMath('- Basic\n\n    from $5 to $10')).toBe('- Basic\n\n    from \\$5 to \\$10');
+        expect(normalizeMath('A long line that wraps\n    with $5 and $10 next')).toBe('A long line that wraps\n    with \\$5 and \\$10 next');
+    });
+
+    it('stays fast on a long text with a dollar sign on every line', () => {
+        const rows = Array.from({ length: 20000 }, (_, i) => 'item' + i + ',$' + i).join('\n');
+        const started = performance.now();
+        const out = normalizeMath(rows);
+        expect(performance.now() - started).toBeLessThan(1500);
+        expect(out.startsWith('item0,\\$0\nitem1,\\$1\n')).toBe(true);
+    });
+
+    it('does not look for a close beyond the longest inline formula', () => {
+        const long = '$' + 'a'.repeat(450) + '$';
+        expect(normalizeMath(long).startsWith('\\$a')).toBe(true);
     });
 });

@@ -64,3 +64,36 @@ describe('where an answer shows its steps', () => {
         expect(above()).toBeInTheDocument();
     });
 });
+
+describe('where an answer shows its live browser preview', () => {
+    const browserPreview = { sessionId: 's1', url: 'https://example.org/hours', frame: 'AAAA', ended: true };
+    const preview = () => screen.queryByRole('img', { name: 'Live browser preview' });
+
+    it('while it is written: in the answer, with the address of the page it shows', () => {
+        render(<MessageItem idx={0} msg={answer({ isStreaming: true, browserPreview: { ...browserPreview, ended: false } })} />);
+        expect(preview()).toBeInTheDocument();
+        expect(screen.getByText('https://example.org/hours')).toBeInTheDocument();
+    });
+
+    it('the address bar never shows the task sentence', () => {
+        render(<MessageItem idx={0} msg={answer({ isStreaming: true, browserPreview: { sessionId: 's1', task: 'Find the opening hours', frame: 'AAAA' } })} />);
+        expect(preview()).toBeInTheDocument();
+        expect(screen.queryByText('Find the opening hours')).toBeNull();
+        expect(screen.getByText('Browsing…')).toBeInTheDocument();
+    });
+
+    it('once finished, with the steps in "How I got this answer": no longer in the answer', () => {
+        render(<MessageItem idx={0} msg={answer({ browserPreview })} />);
+        expect(screen.getByTestId('answer-trace')).toBeInTheDocument();
+        expect(preview()).toBeNull();
+    });
+
+    it('a failed or stopped answer keeps it, beside the steps', () => {
+        const { unmount } = render(<MessageItem idx={0} msg={answer({ isError: true, content: 'Something went wrong', browserPreview })} />);
+        expect(preview()).toBeInTheDocument();
+        unmount();
+        render(<MessageItem idx={0} msg={answer({ stopped: true, browserPreview })} />);
+        expect(preview()).toBeInTheDocument();
+    });
+});
+

@@ -25,6 +25,7 @@ const {
     settleStreamedContent, emitRawResponse, restoreForDisplay, applyOutputRegexGuard, withPersonWords, guardEmptyResponse,
 } = require('../../../usecases/ai/directChat/finalizeContent');
 const { persistenceBase, turnAnchorId, buildUserRow, resolveTokenisationInfo, buildAssistantRow, buildUpdateMeta } = require('../../../usecases/ai/directChat/finalizeRows');
+const { webSearchesSettled } = require('../../../core/webSearch/searchCard.mts');
 const { placeTurnRows, markOf } = require('../../../core/conversation/historyMerge');
 const { scheduleTitle, extractTurnMemories } = require('./finalizeAftercare');
 const { bestEffort } = require('../../../utils/bestEffort');
@@ -68,6 +69,8 @@ async function ensureConversationWithKbs({ convId, userId, modelTier, usableKbId
  */
 async function persistTurn(t, conv) {
     const { req, send, userId, convId, modelTier, history, _sharedThread, clearInterruptedTurnHook, turnMark } = t;
+    // The late pictures of this turn's web searches, so the stored answer has them (each search has its own deadline).
+    await webSearchesSettled(t.webSearches);
     const userSave = buildUserRow(t);
     const tokenisationInfo = resolveTokenisationInfo(t);
     // `lengthLimited`: the answer stopped at the output cap, and the notice under it survives a reload.

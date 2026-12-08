@@ -16,7 +16,7 @@
 const assert = require('assert');
 const { test } = require('node:test');
 
-const { buildAllowMatcher, filterAllowedEntities, normaliseAllowValue } = require('./allowTerms');
+const { buildAllowMatcher, filterAllowedEntities, normaliseAllowValue, withoutPublicNames } = require('./allowTerms');
 
 test('well-known public companies are not treated as personal data', () => {
     const m = buildAllowMatcher({});
@@ -100,4 +100,120 @@ test('normalisation strips case, punctuation and whitespace only', () => {
     assert.strictEqual(normaliseAllowValue('Coca-Cola'), 'cocacola');
     assert.strictEqual(normaliseAllowValue('  A.B.N. AMRO '), 'abnamro');
     assert.strictEqual(normaliseAllowValue('---'), '');
+});
+
+// ── What stays hidden ───────────────────────────────────────────────
+// Each of these is a shape the detector really hands over for a text that
+// names a listed company. None of them may be let through by the list: the
+// part that is not the listed name can be what makes it somebody else.
+
+test('a listed name the detector read as a person stays hidden: it can be a colleague', () => {
+    const m = buildAllowMatcher({});
+    // "Dirk", "Claude" and "Israel" are on the list as a shop, a product and a
+    // country; in "I spoke to Dirk" the same word is a first name.
+    for (const name of ['Dirk', 'Claude', 'Israel', 'Ford', 'Mistral']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), true, `${name} as an organisation`);
+        assert.strictEqual(m.isAllowed(name, 'Person'), false, `${name} as a person`);
+    }
+    assert.strictEqual(m.isAllowed('Claude Dupont', 'Person'), false);
+    assert.strictEqual(m.isAllowed('Dirk Bosch', 'Person'), false, 'two listed words can be one person');
+});
+
+test('a listed name with a letter or a word added is another name and stays hidden', () => {
+    const m = buildAllowMatcher({});
+    // A written genitive ("Googles antwoord") gives a span of the name plus an
+    // s. So does a different organisation: Stripes, Canvas and Dirks are not
+    // Stripe, Canva and Dirk.
+    for (const name of ['Stripes', 'Canvas', 'Dirks', 'Googles', 'Microsofts']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), false, name);
+    }
+    for (const name of ['Google Advies BV', 'Microsoft Partners Utrecht', 'Apple Tree Consultancy', 'Google-topman', 'Dirk Bosch']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), false, name);
+    }
+});
+
+test('a vendor named with its well-known product or legal form is on the list as that whole name', () => {
+    const m = buildAllowMatcher({});
+    for (const name of ['Google Gemini', 'Microsoft Copilot', 'Microsoft Teams', 'Apple Inc', 'Microsoft Corporation', 'OpenAI ChatGPT']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), true, name);
+        assert.strictEqual(m.isAllowed(name, 'Person'), false, `${name} as a person`);
+    }
+    assert.strictEqual(buildAllowMatcher({ piiAllowPublicOrgs: false }).isAllowed('Google Gemini', 'Organization'), false);
+});
+
+test('the well-known products and plans of a listed vendor are on the list as whole names', () => {
+    const m = buildAllowMatcher({});
+    const names = [
+        'ChatGPT Team', 'ChatGPT Business', 'ChatGPT Enterprise', 'ChatGPT Plus', 'ChatGPT Pro', 'ChatGPT Edu',
+        'Microsoft 365', 'Microsoft 365 Copilot', 'Copilot', 'Copilot Pro', 'Microsoft 365 Business Premium', 'Microsoft PowerPoint',
+        'Google Workspace', 'Gemini', 'Gemini Advanced', 'Google Meet', 'Google Workspace Business Standard',
+        'Claude Pro', 'Claude Enterprise', 'Mistral AI', 'GitHub Copilot Business', 'Adobe Acrobat', 'Apple Intelligence', 'Amazon Bedrock',
+    ];
+    for (const name of names) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), true, name);
+        assert.strictEqual(m.isAllowed(name, 'Person'), false, `${name} as a person`);
+    }
+    // A product name with more words is another name.
+    for (const name of ['ChatGPT Team Utrecht', 'Copilot Advies BV', 'Gemini Consultancy', 'Microsoft 365 Partners Utrecht', 'Claude Pro Services']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), false, name);
+    }
+});
+
+test('a listed name inside an address or a longer personal string stays hidden', () => {
+    const m = buildAllowMatcher({});
+    assert.strictEqual(m.isAllowed('jan@google.com', 'Email'), false);
+    assert.strictEqual(m.isAllowed('jan@google.com', 'Organization'), false);
+    assert.strictEqual(m.isAllowed('google.com', 'Organization'), false);
+    assert.strictEqual(m.isAllowed('https://www.microsoft.com/nl-nl/account/jan', 'URL'), false);
+    assert.strictEqual(m.isAllowed('Google', 'Email'), false);
+    assert.strictEqual(m.isAllowed('Jan de Vries, Microsoft', 'Organization'), false);
+});
+
+// ── The scan of what a tool is about to be given ────────────────────
+
+/** @param {string} text @param {string} category @param {Record<string, unknown>} [more] */
+const found = (text, category, more = {}) => ({ text, category, label: category, ...more });
+
+test('a tool call that names a public company is not held for it', () => {
+    const scan = [found('Google', 'Organization'), found('OpenAI', 'Organization')];
+    assert.deepStrictEqual(withoutPublicNames(scan, { piiAllowPublicOrgs: true }), []);
+    // A shield stored before the setting existed has it on.
+    assert.deepStrictEqual(withoutPublicNames(scan, {}), []);
+});
+
+test('everything else a tool call carries is still judged', () => {
+    const scan = [
+        found('Google', 'Organization'),
+        found('Dirk', 'Person'),
+        found('jan@google.com', 'Email'),
+        found('Shell Advies BV', 'Organization'),
+        found('Googles', 'Organization'),
+        found('Google', 'cdt_0123456789'),
+    ];
+    const before = JSON.stringify(scan);
+    const kept = withoutPublicNames(scan, {});
+    assert.deepStrictEqual(kept.map(e => `${e.category}:${e.text}`), [
+        'Person:Dirk', 'Email:jan@google.com', 'Organization:Shell Advies BV', 'Organization:Googles',
+        'cdt_0123456789:Google',
+    ]);
+    assert.strictEqual(JSON.stringify(scan), before, 'input was mutated');
+});
+
+test('with the public list switched off a tool call is judged as before', () => {
+    const scan = [found('Google', 'Organization')];
+    assert.deepStrictEqual(withoutPublicNames(scan, { piiAllowPublicOrgs: false }), scan);
+});
+
+test('without the shield settings in hand nothing is let through', () => {
+    const scan = [found('Google', 'Organization')];
+    assert.deepStrictEqual(withoutPublicNames(scan, null), scan);
+    assert.deepStrictEqual(withoutPublicNames(scan, undefined), scan);
+    assert.deepStrictEqual(withoutPublicNames(null, {}), []);
+});
+
+test('the organisation\'s own never-redact terms do not open a tool call', () => {
+    // They say what the AI model may read. What a tool may be given is the
+    // block list's question, and only the public list answers it.
+    const scan = [found('Dekker Techniek', 'Organization'), found('Bee Flow', 'Person')];
+    assert.deepStrictEqual(withoutPublicNames(scan, { piiAllowTerms: ['Dekker Techniek', 'Bee Flow'] }), scan);
 });

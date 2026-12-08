@@ -415,6 +415,75 @@ test('the legacy web search guard: enabled blocks external tools, disabled only 
     assert.ok(r.trace.indexOf('guardrail:pii_detected') < r.trace.indexOf('dispatch:web_search'));
 });
 
+// ── The public list in the argument check ────────────────────────────
+// The detector stand-in answers with what the guard hands over for a search
+// query that names companies: the bare name, as an organisation.
+const spansIn = (spans) => (text, cats) => {
+    const entities = spans
+        .filter(([value, category]) => text.includes(value) && cats.includes(category))
+        .map(([value, category]) => ({ text: value, category, label: category, offset: text.indexOf(value), length: value.length }));
+    return { hasPii: entities.length > 0, entities };
+};
+const NOTHING_PERSONAL_OUTSIDE = (extra = {}) => SHIELD({
+    piiAllowPublicOrgs: true, toolPiiPolicy: { external: { blockCategories: ['Organization', 'Person', 'Email'] } }, ...extra,
+});
+const search = (query) => [call('c-1', 'agent_search', { query })];
+
+test('a web search that names well-known public companies runs, with no audit row', async () => {
+    reset({ argPii: spansIn([['Google', 'Organization'], ['OpenAI', 'Organization']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    const { trace } = await round(search('Google and OpenAI latest models'), { dlpShield: NOTHING_PERSONAL_OUTSIDE() });
+    assert.ok(trace.includes('detect:args:Organization+Person+Email'), 'the arguments are still scanned');
+    assert.ok(trace.includes('dispatch:agent_search'));
+    assert.deepStrictEqual(S.dispatchCtx[0].args, { query: 'Google and OpenAI latest models' });
+    assert.deepStrictEqual(S.guardrail, []);
+});
+
+test('what is not on the public list still refuses the search, next to a name that is', async () => {
+    const cases = [
+        ['Dekker Techniek', 'Organization'], ['Dirk', 'Person'], ['jan@google.com', 'Email'],
+        ['Google Advies BV', 'Organization'], ['Googles', 'Organization'],
+    ];
+    for (const [value, category] of cases) {
+        reset({ argPii: spansIn([['Google', 'Organization'], [value, category]]), classOf: { agent_search: 'external' }, tokenMap: {} });
+        const { trace, ctx } = await round(search(`Google and ${value} news`), { dlpShield: NOTHING_PERSONAL_OUTSIDE() });
+        assert.ok(!trace.includes('dispatch:agent_search'), `${category}: ${value}`);
+        assert.strictEqual(ctx.messages[0].content,
+            `[Tool 'agent_search' was not called: its arguments contained ${category}, which org policy forbids sending to external tools. Continue without that information or ask the user how to proceed.]`);
+        assert.deepStrictEqual(S.guardrail.map(g => g.action_taken), ['tool_blocked']);
+    }
+});
+
+test('with the public list switched off, or without the shield settings, a public company refuses the search as before', async () => {
+    const google = spansIn([['Google', 'Organization']]);
+    reset({ argPii: google, classOf: { agent_search: 'external' }, tokenMap: {} });
+    let r = await round(search('Google news'), { dlpShield: NOTHING_PERSONAL_OUTSIDE({ piiAllowPublicOrgs: false }) });
+    assert.ok(!r.trace.includes('dispatch:agent_search'));
+
+    // The legacy guard on an agent whose turn resolved no shield.
+    reset({ argPii: google, classOf: { agent_search: 'external' }, tokenMap: {} });
+    r = await round(search('Google news'), { dlpShield: null, webSearchGuardEnabled: true, webSearchGuardPiiCategories: ['Organization'] });
+    assert.ok(!r.trace.includes('dispatch:agent_search'));
+});
+
+test('the organisation\'s own never-redact terms do not open an outside tool', async () => {
+    reset({ argPii: spansIn([['Dekker Techniek', 'Organization']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    const { trace } = await round(search('Dekker Techniek reviews'), { dlpShield: NOTHING_PERSONAL_OUTSIDE({ piiAllowTerms: ['Dekker Techniek'] }) });
+    assert.ok(!trace.includes('dispatch:agent_search'));
+});
+
+test('a monitored search writes no audit row for a public company, and still one for a person', async () => {
+    const monitored = { dlpShield: SHIELD({ piiAllowPublicOrgs: true }), webSearchGuardEnabled: false, webSearchGuardPiiCategories: ['Organization', 'Person'] };
+    reset({ argPii: spansIn([['Google', 'Organization']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    let r = await round(search('Google news'), monitored);
+    assert.ok(r.trace.includes('dispatch:agent_search'));
+    assert.deepStrictEqual(S.guardrail, []);
+
+    reset({ argPii: spansIn([['Google', 'Organization'], ['Dirk', 'Person']]), classOf: { agent_search: 'external' }, tokenMap: {} });
+    r = await round(search('Google and Dirk'), monitored);
+    assert.ok(r.trace.includes('dispatch:agent_search'));
+    assert.deepStrictEqual(S.guardrail.map(g => [g.action_taken, g.violation_categories]), [['pii_detected', 'Person']]);
+});
+
 // ── Gate 2 ───────────────────────────────────────────────────────────
 test('gate 2 holds a confirm call last: after the PII policy, with no lending, dispatch or egress', async () => {
     reset({ verdicts: { gmail_compose: { action: 'confirm', reason: null, effect: 'sends' } } });
@@ -633,4 +702,45 @@ test('a Cowork run notes every settled call by name and outcome, a refusal with 
     const guarded = createRunActivity({ appOf: () => null });
     await round([call('c-1', 'web_lookup', {})], { regexConfig: REGEX, messageMetadata: { coworkRun: guarded } });
     assert.deepStrictEqual(summariseActivity(guarded, new Map()).tools[0].reasons, ['guardrail']);
+});
+
+test('from the third round of a turn that searches the web, the model reads under each search that it is time to answer', async () => {
+    const { ANSWER_NOW_NOTE } = require('../webSearch/searchBrake.mts');
+    reset({ results: { agent_search: '# Search Results for: "q"', web_lookup: 'a page' } });
+    // One object for the whole turn: the rounds count on it.
+    const messageMetadata = {};
+    const first = await round([call('s-1', 'agent_search', { query: 'a' }), call('s-2', 'agent_search', { query: 'b' })], { messageMetadata });
+    assert.deepStrictEqual(first.ctx.messages.map((m) => m.content), ['# Search Results for: "q"', '# Search Results for: "q"']);
+    await round([call('w-1', 'web_lookup', {})], { messageMetadata });
+    const second = await round([call('s-3', 'agent_search', { query: 'c' })], { messageMetadata });
+    assert.strictEqual(second.ctx.messages[0].content, '# Search Results for: "q"', 'a round without a search did not count');
+
+    const third = await round([call('s-4', 'agent_search', { query: 'd' }), call('w-2', 'web_lookup', {})], { messageMetadata });
+    assert.deepStrictEqual(third.ctx.messages.map((m) => m.content), [`# Search Results for: "q"\n\n${ANSWER_NOW_NOTE}`, 'a page']);
+    assert.strictEqual(third.ctx.durableMessages[0], third.ctx.messages[0]);
+    const shown = third.events.filter(([type]) => type === 'tool_end').map(([, data]) => data.result);
+    assert.deepStrictEqual(shown, ['# Search Results for: "q"', 'a page'], 'the screen and the stored step keep the result without the note');
+    assert.strictEqual(third.ctx.toolCalls[0].result, '# Search Results for: "q"');
+
+    // A search that failed is left as it is; another turn starts counting again.
+    reset({ results: { agent_search: { error: 'Search failed: down' } } });
+    const failed = await round([call('s-5', 'agent_search', { query: 'e' })], { messageMetadata });
+    assert.strictEqual(failed.ctx.messages[0].content, JSON.stringify({ error: 'Search failed: down' }));
+    reset({ results: { agent_search: '# Search Results for: "q"' } });
+    const next = await round([call('s-6', 'agent_search', { query: 'f' })], { messageMetadata: {} });
+    assert.strictEqual(next.ctx.messages[0].content, '# Search Results for: "q"');
+
+    // A round that reads a page counts like a round that searches; a page that could not be read does not.
+    const page = '{"url":"https://example.org/a","text":"page"}';
+    const unread = '{"error":"The page did not respond within 12 seconds."}';
+    const reading = {};
+    reset({ results: { read_url: unread } });
+    await round([call('r-0', 'read_url', { url: 'https://example.org/slow' })], { messageMetadata: reading });
+    reset({ results: { read_url: page } });
+    for (const id of ['r-1', 'r-2']) await round([call(id, 'read_url', { url: 'https://example.org/a' })], { messageMetadata: reading });
+    const thirdRead = await round([call('r-3', 'read_url', { url: 'https://example.org/a' })], { messageMetadata: reading });
+    assert.strictEqual(thirdRead.ctx.messages[0].content, `${page}\n\n${ANSWER_NOW_NOTE}`);
+    reset({ results: { read_url: unread } });
+    const fourth = await round([call('r-4', 'read_url', { url: 'https://example.org/slow' })], { messageMetadata: reading });
+    assert.strictEqual(fourth.ctx.messages[0].content, unread, 'a page that could not be read carries no note');
 });

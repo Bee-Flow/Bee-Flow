@@ -219,6 +219,14 @@ test('a search runs through the configured search, with a trimmed query, and mak
     assert.deepStrictEqual(calls.docs, []);
 });
 
+test('the further queries of a search are trimmed and cut like the first', async () => {
+    const { tools, calls } = kit({ search: true });
+    await tools.forAnswer(ask).execute('agent_search', { query: 'tulpen', queries: [`  ${'r'.repeat(400)}  `, 'anjers', 7] });
+    assert.deepStrictEqual(calls.searches[0][1].queries.map((/** @type {string} */ q) => q.length), [300, 6]);
+    await tools.forAnswer(ask).execute('agent_search', { query: 'tulpen' });
+    assert.deepStrictEqual(calls.searches[1][1].queries, []);
+});
+
 test('a search needs a query, has a budget per answer, and re-checks the role', async () => {
     const { tools, calls } = kit({ search: true });
     const run = tools.forAnswer(ask);

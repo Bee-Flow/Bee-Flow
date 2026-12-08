@@ -1664,6 +1664,19 @@ pre.hljs {
     border-bottom: 1px solid var(--ui-border);
     text-align: left;
     vertical-align: top;
+    /* Cells break only between words: the prose rule's legacy word-break would let a
+       narrow column split words letter by letter. break-word does not lower the
+       column's minimum width, so a table that does not fit grows and the
+       .table-wrapper scrolls sideways; only a word longer than the cell (a URL) breaks. */
+    word-break: normal;
+    overflow-wrap: break-word;
+    min-width: 4rem;
+}
+
+/* An inline code chip in a cell keeps whole words too (its own rule breaks anywhere). */
+.markdown-content :is(th, td) .inline-code {
+    word-break: normal;
+    overflow-wrap: break-word;
 }
 
 .markdown-content th {

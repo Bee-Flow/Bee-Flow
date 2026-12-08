@@ -49,6 +49,31 @@ const PUBLIC_ORGANISATIONS = [
     'Exact', 'AFAS', 'Twinfield', 'Visma', 'Unit4', 'TOPdesk', 'Zendesk', 'vPlan', 'Firebird', 'Syntess', 'Frappe', '2BA',
     'HubSpot', 'Mailchimp', 'Trello', 'Asana', 'Monday.com', 'ServiceNow',
 
+    // A vendor named together with its product or its legal form, which the detector reads as ONE organisation.
+    // Matching is exact, so each combination is listed; only combinations everyone knows.
+    'Microsoft Teams', 'Microsoft Copilot', 'Microsoft Azure', 'Microsoft Office', 'Microsoft Word', 'Microsoft Excel',
+    'Microsoft Outlook', 'Microsoft Windows', 'Microsoft Corporation', 'Windows',
+    'Google Gemini', 'Google Maps', 'Google Chrome', 'Google Drive', 'Google Docs', 'Google Search', 'Google LLC', 'Alphabet',
+    'OpenAI ChatGPT', 'GitHub Copilot', 'Apple Inc', 'Apple iPhone', 'iPhone', 'Amazon Alexa', 'Meta AI', 'Meta Platforms',
+
+    // The products and plans of those vendors as they are named in a comparison or a price question, each as the
+    // whole name (exact match: a name with more words is another name).
+    'ChatGPT Team', 'ChatGPT Teams', 'ChatGPT Business', 'ChatGPT Enterprise', 'ChatGPT Plus', 'ChatGPT Pro', 'ChatGPT Edu', 'ChatGPT Go',
+    'OpenAI API', 'OpenAI Codex',
+    'Copilot', 'Copilot Pro', 'Copilot Chat', 'Copilot Studio', 'Microsoft 365 Copilot', 'Microsoft 365 Copilot Chat', 'Microsoft Copilot Pro',
+    'Microsoft Copilot Studio', 'Microsoft 365 Business Basic', 'Microsoft 365 Business Standard', 'Microsoft 365 Business Premium',
+    'Microsoft 365 E3', 'Microsoft 365 E5', 'Microsoft 365 Personal', 'Microsoft 365 Family', 'Microsoft PowerPoint', 'Microsoft OneDrive',
+    'Microsoft SharePoint', 'Microsoft Power BI', 'Microsoft Power Automate', 'Microsoft Dynamics 365', 'Microsoft Edge', 'Microsoft Entra',
+    'Microsoft Entra ID', 'Microsoft Intune', 'Microsoft Defender', 'Microsoft Bing', 'Bing', 'PowerPoint',
+    'Gemini', 'Gemini Pro', 'Gemini Advanced', 'Gemini Business', 'Gemini Enterprise', 'Google Gemini Advanced', 'Google AI Pro', 'Google AI Ultra',
+    'Google Workspace Business Starter', 'Google Workspace Business Standard', 'Google Workspace Business Plus', 'Google Workspace Enterprise',
+    'Google One', 'Google Meet', 'Google Calendar', 'Google Sheets', 'Google Slides', 'Google Analytics', 'Google Ads', 'Google Play',
+    'Google Pixel', 'Google Cloud Platform', 'NotebookLM',
+    'Anthropic Claude', 'Claude Pro', 'Claude Enterprise', 'Claude Code', 'Mistral AI', 'Mistral Le Chat',
+    'GitHub Copilot Business', 'GitHub Copilot Enterprise', 'GitHub Enterprise', 'GitHub Actions', 'Notion AI',
+    'Apple Intelligence', 'Apple Watch', 'Apple Music', 'Apple Pay', 'iPad', 'MacBook', 'Amazon Prime', 'Amazon Bedrock',
+    'Adobe Acrobat', 'Adobe Photoshop', 'Adobe Creative Cloud', 'Adobe Firefly', 'Photoshop',
+
     // IT services / consulting (public, and named as vendors not as clients)
     'Capgemini', 'Accenture', 'Deloitte', 'KPMG', 'PwC', 'EY', 'McKinsey',
     'Infosys', 'Cognizant', 'Atos', 'Sopra Steria', 'Ordina', 'Centric',

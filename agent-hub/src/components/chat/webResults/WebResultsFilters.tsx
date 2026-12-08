@@ -1,112 +1,156 @@
 /**
- * The controls of the expanded web results card: a text filter, the sites and searches as chips, "With photo" and
- * "PDF", a period and the sort order. Everything works on the list already on screen: nothing is asked again.
- * A control only shows when it can change something (a period needs dated sources, query chips a second search).
+ * The controls of the full sources view. The searches of the answer are a short list of their own (one of them, or
+ * all); under it one row: a text filter, the sites as one menu with their counts, a period, the order, and "With
+ * photo" and "PDF" as toggles. Everything works on the list already on screen: nothing is asked again.
+ *
+ * A control is only drawn when it can change the list (webResultsModel.ts controlsOf): no period for sources without
+ * dates, no sites menu when every site has one source, no text filter for a list read at a glance.
  */
-import { useId } from 'react';
+import type { KeyboardEventHandler } from 'react';
+import { Check } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { FilterChip } from '@/ui/FilterChip';
-import { SearchField, Select } from '@/ui/fields';
-import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
-import { isFiltered, type WebResultsFilter, type WebResultsPeriod, type WebResultsSort } from './webResultsModel';
-
-interface WebResultsOptions {
-    sites: Array<{ host: string; count: number }>;
-    queries: string[];
-    hasDates: boolean;
-    hasPdf: boolean;
-    hasSourcePhotos: boolean;
-}
+import { Button } from '@/ui/Button';
+import { SearchField } from '@/ui/fields';
+import { Menu, type MenuItem } from '@/ui/Menu';
+import { onRovingKeyDown } from '@/ui/rovingFocus';
+import { cx, FOCUS_RING_INSET, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import type { WebResultsControls, WebResultsFilter, WebResultsPeriod, WebResultsSort } from './webResultsModel';
 
 interface FiltersProps {
     filter: WebResultsFilter;
     onFilter: (next: WebResultsFilter) => void;
     sort: WebResultsSort;
     onSort: (next: WebResultsSort) => void;
-    options: WebResultsOptions;
-    onClear: () => void;
+    controls: WebResultsControls;
+    /** The text filter's id, for the focus to go to after "Clear filters". */
+    fieldId: string;
 }
 
-const MAX_SITE_CHIPS = 8;
+const MENU_BUTTON = { variant: 'secondary', size: 'sm' } as const;
 
-function toggled(list: readonly string[], value: string): string[] {
-    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+function periodLabel(t: TranslateFn, period: WebResultsPeriod): string {
+    if (period === 'week') return t('chat_web_results.period_week', 'Past week');
+    if (period === 'month') return t('chat_web_results.period_month', 'Past month');
+    if (period === 'year') return t('chat_web_results.period_year', 'Past year');
+    return t('chat_web_results.period_all', 'Any time');
 }
 
-function SortAndPeriod({ filter, onFilter, sort, onSort, options, t }: Omit<FiltersProps, 'onClear'> & { t: TranslateFn }) {
+function sortLabel(t: TranslateFn, sort: WebResultsSort): string {
+    if (sort === 'newest') return t('chat_web_results.sort_newest', 'Newest first');
+    if (sort === 'oldest') return t('chat_web_results.sort_oldest', 'Oldest first');
+    if (sort === 'site') return t('chat_web_results.sort_site', 'Site A–Z');
+    return t('chat_web_results.sort_relevance', 'Relevance');
+}
+
+interface SearchRow { id: string; label: string; count: number }
+
+function SearchChoice({ row, checked, onChoose, onKeys }: { row: SearchRow; checked: boolean; onChoose: () => void; onKeys: KeyboardEventHandler<HTMLButtonElement> }) {
     return (
-        <div className="flex flex-wrap gap-2">
-            {options.hasDates && (
-                <Select aria-label={t('chat_web_results.period_label', 'Period')} value={filter.period}
-                    onChange={(e) => onFilter({ ...filter, period: e.target.value as WebResultsPeriod })}>
-                    <option value="all">{t('chat_web_results.period_all', 'Any time')}</option>
-                    <option value="week">{t('chat_web_results.period_week', 'Past week')}</option>
-                    <option value="month">{t('chat_web_results.period_month', 'Past month')}</option>
-                    <option value="year">{t('chat_web_results.period_year', 'Past year')}</option>
-                </Select>
-            )}
-            <Select aria-label={t('chat_web_results.sort_label', 'Sort')} value={sort} onChange={(e) => onSort(e.target.value as WebResultsSort)}>
-                <option value="relevance">{t('chat_web_results.sort_relevance', 'Relevance')}</option>
-                {options.hasDates && <option value="newest">{t('chat_web_results.sort_newest', 'Newest first')}</option>}
-                {options.hasDates && <option value="oldest">{t('chat_web_results.sort_oldest', 'Oldest first')}</option>}
-                <option value="site">{t('chat_web_results.sort_site', 'Site A–Z')}</option>
-            </Select>
+        <button type="button" role="radio" aria-checked={checked} data-roving="" tabIndex={checked ? 0 : -1} onClick={onChoose} onKeyDown={onKeys} title={row.label}
+            className={cx(
+                'flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-md)] px-2 text-left pointer-coarse:min-h-10',
+                checked ? 'bg-[var(--ui-bg-subtle)] font-medium text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]',
+                TEXT_SM, FOCUS_RING_INSET,
+            )}>
+            <Check aria-hidden="true" className={cx('size-3.5 shrink-0', !checked && 'invisible')} />
+            <span className="min-w-0 flex-1 truncate">{row.label}</span>
+            <span className={cx('shrink-0 tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)}>{row.count}</span>
+        </button>
+    );
+}
+
+/** One of the searches, or all of them: a short list, each with how many sources it found. */
+export function SearchList({ queries, total, filter, onFilter }: { queries: WebResultsControls['queries']; total: number; filter: WebResultsFilter; onFilter: (next: WebResultsFilter) => void }) {
+    const { t } = useTranslation();
+    if (!queries.length) return null;
+    const chosen = filter.queries[0] ?? '';
+    const rows: SearchRow[] = [
+        { id: '', label: t('chat_web_results.all_searches', 'All searches'), count: total },
+        ...queries.map((q) => ({ id: q.query, label: `“${q.query}”`, count: q.count })),
+    ];
+    const ids = rows.map((r) => r.id);
+    const choose = (id: string) => onFilter({ ...filter, queries: id ? [id] : [] });
+    return (
+        <div>
+            <p className={cx('m-0 mb-1 px-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS)} aria-hidden="true">{t('chat_web_results.queries_label', 'Searches')}</p>
+            <div role="radiogroup" aria-label={t('chat_web_results.queries_label', 'Searches')} className="flex flex-col">
+                {rows.map((row) => (
+                    <SearchChoice key={row.id} row={row} checked={row.id === chosen} onChoose={() => choose(row.id)} onKeys={(e) => onRovingKeyDown(e, ids, chosen, choose)} />
+                ))}
+            </div>
         </div>
     );
 }
 
-function Chips({ filter, onFilter, options, t }: Pick<FiltersProps, 'filter' | 'onFilter' | 'options'> & { t: TranslateFn }) {
-    const sites = options.sites.length > 1 ? options.sites.slice(0, MAX_SITE_CHIPS) : [];
-    const queries = options.queries.length > 1 ? options.queries : [];
+function siteItems(t: TranslateFn, { filter, onFilter, controls }: FiltersProps): MenuItem[] {
+    const group = t('chat_web_results.sites_label', 'Sites');
+    const chosen = filter.hosts[0] ?? '';
+    return [
+        { id: '', label: t('chat_web_results.all_sites', 'All sites'), group, checked: !chosen, onSelect: () => onFilter({ ...filter, hosts: [] }) },
+        ...controls.sites.map(({ host, count }) => ({ id: host, label: host, hint: String(count), group, checked: host === chosen, onSelect: () => onFilter({ ...filter, hosts: [host] }) })),
+    ];
+}
+
+function Menus(props: FiltersProps & { t: TranslateFn }) {
+    const { filter, onFilter, sort, onSort, controls, t } = props;
     return (
-        <div className="flex flex-wrap gap-2">
-            {sites.length > 0 && (
-                <div role="group" aria-label={t('chat_web_results.sites_label', 'Sites')} className="contents">
-                    {sites.map(({ host, count }) => (
-                        <FilterChip key={host} label={host} count={count} selected={filter.hosts.includes(host)}
-                            onChange={() => onFilter({ ...filter, hosts: toggled(filter.hosts, host) })} />
-                    ))}
-                </div>
+        <>
+            {controls.sites.length > 0 && (
+                <Menu button={MENU_BUTTON} align="left" label={filter.hosts[0] ?? t('chat_web_results.all_sites', 'All sites')} items={siteItems(t, props)} />
             )}
-            {queries.length > 0 && (
-                <div role="group" aria-label={t('chat_web_results.queries_label', 'Searches')} className="contents">
-                    {queries.map((q) => (
-                        <FilterChip key={q} label={`“${q}”`} selected={filter.queries.includes(q)}
-                            onChange={() => onFilter({ ...filter, queries: toggled(filter.queries, q) })} />
-                    ))}
-                </div>
+            {controls.periods.length > 0 && (
+                <Menu button={MENU_BUTTON} align="left" label={periodLabel(t, filter.period)} items={controls.periods.map((period) => ({
+                    id: period, label: periodLabel(t, period), group: t('chat_web_results.period_label', 'Period'), checked: period === filter.period,
+                    onSelect: () => onFilter({ ...filter, period }),
+                }))} />
             )}
-            {options.hasSourcePhotos && (
-                <FilterChip label={t('chat_web_results.with_photo', 'With photo')} selected={filter.withPhoto} onChange={(on) => onFilter({ ...filter, withPhoto: on })} />
+            {controls.sorts.length > 0 && (
+                <Menu button={MENU_BUTTON} align="left" label={sortLabel(t, sort)} items={controls.sorts.map((order) => ({
+                    id: order, label: sortLabel(t, order), group: t('chat_web_results.sort_label', 'Sort'), checked: order === sort,
+                    onSelect: () => onSort(order),
+                }))} />
             )}
-            {options.hasPdf && (
-                <FilterChip label={t('chat_web_results.pdf', 'PDF')} selected={filter.pdfOnly} onChange={(on) => onFilter({ ...filter, pdfOnly: on })} />
-            )}
-        </div>
+        </>
     );
+}
+
+/** An on/off filter beside the menus, the same size as their buttons: pressed, it carries a tick. */
+function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+    return (
+        <Button {...MENU_BUTTON} aria-pressed={on} icon={on ? Check : undefined} onClick={() => onChange(!on)} className="aria-pressed:bg-[var(--ui-bg-selected)]">
+            {label}
+        </Button>
+    );
+}
+
+/** Whether the row of menus and toggles has anything in it. */
+function hasChoices(controls: WebResultsControls): boolean {
+    return controls.sites.length > 0 || controls.periods.length > 0 || controls.sorts.length > 0 || controls.withPhoto || controls.pdf;
 }
 
 export function WebResultsFilters(props: FiltersProps) {
     const { t } = useTranslation();
-    const { filter, onFilter, onClear } = props;
-    const fieldId = useId();
-    // "Clear filters" goes away once pressed: the keyboard lands on the filter field, not at the top of the page.
-    const clear = () => {
-        onClear();
-        document.getElementById(fieldId)?.focus();
-    };
+    const { filter, onFilter, controls, fieldId } = props;
+    if (!controls.text && !hasChoices(controls)) return null;
+    // Pinned to the top of the list that scrolls under it, on the surface's own colour: the controls stay whole and
+    // usable below the panel's header (the panel and the drawer both pad their scrolling area by 1rem).
     return (
-        <div className="mb-2 flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-                <SearchField id={fieldId} value={filter.text} onChange={(text) => onFilter({ ...filter, text })} label={t('chat_web_results.filter_label', 'Filter sources')} wrapperClassName="min-w-[12rem] flex-1" />
-                <SortAndPeriod {...props} t={t} />
-            </div>
-            <Chips filter={filter} onFilter={onFilter} options={props.options} t={t} />
-            {isFiltered(filter) && (
-                <button type="button" onClick={clear} className={cx('self-start text-[var(--ui-text-muted)] underline hover:text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}>
-                    {t('chat_web_results.clear', 'Clear filters')}
-                </button>
+        <div role="group" aria-label={t('chat_web_results.filter_label', 'Filter sources')} data-sticky-filters=""
+            className="sticky -top-3 z-10 -mx-4 -my-2 flex flex-col gap-2 bg-[var(--ui-bg-surface)] px-4 py-2">
+            {controls.text && (
+                <SearchField id={fieldId} value={filter.text} onChange={(text) => onFilter({ ...filter, text })} label={t('chat_web_results.filter_label', 'Filter sources')} />
+            )}
+            {hasChoices(controls) && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <Menus {...props} t={t} />
+                    {controls.withPhoto && (
+                        <Toggle label={t('chat_web_results.with_photo', 'With photo')} on={filter.withPhoto} onChange={(on) => onFilter({ ...filter, withPhoto: on })} />
+                    )}
+                    {controls.pdf && (
+                        <Toggle label={t('chat_web_results.pdf', 'PDF')} on={filter.pdfOnly} onChange={(on) => onFilter({ ...filter, pdfOnly: on })} />
+                    )}
+                </div>
             )}
         </div>
     );

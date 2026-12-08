@@ -77,6 +77,8 @@ async function processToolResults(rc, deps, toolResults) {
         if (dlpShield?.enabled && _preScan && !_preScan.failed) {
             _toolContent = redactToolResultContent(rc, deps, result, _preScan, _toolContent);
         }
+        // A line for the model alone (the brake on searching on: core/webSearch/searchBrake.mts).
+        if (result.modelNote && typeof _toolContent === 'string') _toolContent += result.modelNote;
         // Real history: later turns read pruned tool results back out
         // of the transcript, and the UI filters them out on render.
         const toolMsg = {

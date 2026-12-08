@@ -3,7 +3,7 @@
  * scale in ./display.tsx), each drawn from a surface the way the chat draws it, plus the compositions the widget
  * tools build from them.
  */
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { API_BASE } from '@/utils/helpers';
@@ -373,6 +373,31 @@ describe('the widget compositions', () => {
         expect(within(surface).getByRole('img', { name: 'One' })).toHaveAttribute('src', `${API_BASE}/api/storage/file/1`);
     });
 
+    it('a list whose rows only partly have a picture keeps the picture\'s room in the others; without pictures there is none', () => {
+        /** A list row: an avatar picture (when given), the title in a growing column, as show_list builds it. */
+        const item = (id: string, picture: boolean) => [
+            { id, component: 'Row', align: 'center', children: picture ? [`${id}p`, `${id}t`] : [`${id}t`] },
+            ...(picture ? [{ id: `${id}p`, component: 'Image', url: `/api/storage/file/${id}`, variant: 'avatar', nested: true }] : []),
+            { id: `${id}t`, component: 'Column', weight: 1, children: [`${id}h`], nested: true },
+            { id: `${id}h`, component: 'Text', text: `Place ${id}`, variant: 'h3', nested: true },
+        ];
+        const listColumn = (surface: HTMLElement) => surface.querySelector('[data-a2ui="Card"] > [data-a2ui="Column"]');
+        const mixed = showSurface([...item('a', true), ...item('b', false), ...item('c', false)]);
+        expect(listColumn(mixed)).toHaveAttribute('data-picture-column');
+        cleanup();
+        const bare = showSurface([...item('d', false), ...item('e', false)]);
+        expect(listColumn(bare)).not.toHaveAttribute('data-picture-column');
+    });
+
+    it('a table column with an empty label keeps an empty header; a column without a label shows its key', () => {
+        const surface = showSurface([
+            { id: 'cmp', component: 'Table', columns: [{ key: 'criterion', label: '' }, { key: 'a', label: 'Option A' }, { key: 'b' }], rows: [{ criterion: 'Price', a: 'Low', b: 'High' }] },
+        ]);
+        const headers = within(surface).getAllByRole('columnheader');
+        expect(headers.map((h) => h.textContent)).toEqual(['', 'Option A', 'b']);
+        expect(surface).not.toHaveTextContent('criterion');
+    });
+
     it('forecast day rows: weighted cells line up, the icon cell needs no text-sized minimum, low and high sit on a baseline', () => {
         const surface = showSurface([
             { id: 'days', component: 'List', children: { componentId: 'day', path: '/days' } },
@@ -406,6 +431,34 @@ describe('the widget compositions', () => {
         await userEvent.click(link);
         expect(open).toHaveBeenCalledWith('https://weather.example/today', '_blank', 'noopener,noreferrer');
         open.mockRestore();
+    });
+
+    it('a calculator: changing an input changes the outcome at once; no outcome is a dash, never NaN', async () => {
+        const user = userEvent.setup();
+        const values = { amount: { '@path': '/in/amount' }, factor: { '@path': '/in/factor' } };
+        const outcome = (formula: string) => ({ '@call': 'formatNumber', args: { value: { '@call': 'calculate', args: { formula, values } }, decimals: 0 } });
+        const surface = showSurface([
+            { id: 'amount', component: 'TextField', label: 'Amount', variant: 'number', value: { '@path': '/in/amount' } },
+            {
+                id: 'factor', component: 'ChoicePicker', label: 'Factor', variant: 'mutuallyExclusive', value: { '@path': '/in/factor' },
+                options: [{ label: 'Double', value: '2' }, { label: 'Triple', value: '3' }],
+            },
+            { id: 'total', component: 'Stat', label: 'Total', value: outcome('amount * factor') },
+            { id: 'share', component: 'Stat', label: 'Share', value: outcome('100 / (amount - 250)'), unit: '%' },
+        ], { in: { amount: 100, factor: ['2'] } });
+        const stat = (label: string) => within(surface).getByText(label).closest('[data-a2ui="Stat"]') as HTMLElement;
+        expect(stat('Total')).toHaveTextContent('Total200');
+        const field = within(surface).getByLabelText('Amount');
+        await user.clear(field);
+        await user.type(field, '250');
+        expect(stat('Total')).toHaveTextContent('Total500');
+        expect(stat('Share')).toHaveTextContent('Share—');
+        expect(stat('Share')).not.toHaveTextContent('%');
+        await user.click(within(surface).getByRole('radio', { name: 'Triple' }));
+        expect(stat('Total')).toHaveTextContent('Total750');
+        await user.clear(field);
+        expect(stat('Total')).toHaveTextContent('Total—');
+        expect(surface).not.toHaveTextContent(/NaN|Infinity/);
     });
 
     it('an image that fails to load collapses instead of leaving an empty box', () => {

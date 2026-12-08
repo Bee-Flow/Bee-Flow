@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileSelection } from '../components/chat/sideFile/fileSelection';
-import { OPEN_FILE_SIDE_EVENT, type OpenFileDetail } from '../components/chat/sideFile/sideFileEvents';
+import { OPEN_FILE_SIDE_EVENT, type OpenFileDetail, type WebSourcesTarget } from '../components/chat/sideFile/sideFileEvents';
 
 /** The file beside the chat: its name, and the version on screen (null: the latest, following new ones). */
 export interface SideFileTarget {
@@ -14,6 +14,8 @@ export interface SideFileTarget {
     fresh?: { documentId: string };
     /** A picture of the chat: where it is read from. */
     picture?: string;
+    /** The web sources of an answer in place of a file (and behind a photo opened from them). */
+    webSources?: WebSourcesTarget;
 }
 
 /** The file panel's state as the hub passes it around: one object, so it travels as one prop. */
@@ -76,6 +78,7 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
                 ...(detail.local ? { local: detail.local } : {}),
                 ...(detail.fresh ? { fresh: detail.fresh } : {}),
                 ...(detail.picture ? { picture: detail.picture } : {}),
+                ...(detail.webSources ? { webSources: detail.webSources } : {}),
             };
         });
         closeOthers();

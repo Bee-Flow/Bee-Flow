@@ -21,6 +21,7 @@ export default function BubbleText({ p, isUser, reasoningVisible, onReport }: { 
                 fileNames={isUser ? undefined : cardFileNames(allMessages)}
                 reasoningVisible={reasoningVisible}
                 sessionSkills={sessionSkills}
+                webSources={!isUser && (p.showSources ?? true)}
                 {...errorCardActions(!isUser, p.idx, p.onRetry, onReport, p.modelTiers)}
             />
             {!isUser && <AnswerAskForm msg={msg} allMessages={allMessages} onAnswer={p.onAnswerForm} busy={p.chatBusy} />}

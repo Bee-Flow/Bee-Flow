@@ -752,6 +752,17 @@ test('a search is offered with its own prompt lines, and its restored query reac
     assert.ok(told);
 });
 
+test('the Web Search Guard reads every query of a search call, restored, not only the first', async () => {
+    const { w } = toolsWorld({
+        definitions: SEARCH_DEFINITIONS,
+        world: { tokenise: true },
+        script: async (executeTool) => { await executeTool('agent_search', { query: 'kvk register', queries: ['who owns [phone_1]'] }); return { content: 'Found it.', usage: {} }; },
+    });
+    const reply = await ask(w, '@ai look up 0612345678');
+    await reply.done;
+    assert.deepStrictEqual(w.log.searchChecks, ['kvk register\nwho owns 0612345678']);
+});
+
 test('the Web Search Guard can stop a search: it never runs, and the model hears why', async () => {
     let told = null;
     const { w, calls } = toolsWorld({

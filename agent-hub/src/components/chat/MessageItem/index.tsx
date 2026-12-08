@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import ImageLightbox from './ImageLightbox';
-import { AnswerFooter, AssistantAttachments, AssistantPreamble, ErrorPrivacyInfo, GeneratedMediaBlock } from './MessageBody';
+import { AnswerFooter, AnswerWebSources, AssistantAttachments, AssistantPreamble, ErrorPrivacyInfo, GeneratedMediaBlock } from './MessageBody';
 import type { PreambleProps } from './MessageBody';
 import MessageActionsRow from './MessageActionsRow';
 import type { RetryModelTiers } from './MessageActionsRow';
@@ -258,11 +258,11 @@ function preambleProps(p: MessageItemProps, reasoningVisible: boolean, stepsInTr
     const {
         msg, allMessages = [], chatSource = 'agent', sessionSkills = [],
         liveActivatedSkillIds = [], liveCompletedSkillIds = null, liveCompletions = null,
-        onToolDecision = null, toolDecisions = {}, showSources = true,
+        onToolDecision = null, toolDecisions = {},
     } = p;
     return {
         msg, allMessages, chatSource, sessionSkills, liveActivatedSkillIds, liveCompletedSkillIds, liveCompletions,
-        reasoningVisible, stepsInTrace, onToolDecision, toolDecisions, showSources, t,
+        reasoningVisible, stepsInTrace, onToolDecision, toolDecisions, t,
     };
 }
 
@@ -303,6 +303,10 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 )}
                 {!isUser && <GeneratedMediaBlock msg={msg} allMessages={allMessages} setLightboxImage={setLightboxImage} />}
             </div>
+
+            {/* The web sources of the answer, one compact row right under its text: there while the answer is written,
+                with what it cites marked once it is finished. Not where sources may not be shown (a public embed). */}
+            <AnswerWebSources msg={msg} isAssistant={isAssistant} showSources={showSources} />
 
             <ErrorPrivacyInfo msg={msg} idx={idx} allMessages={allMessages} isAssistant={isAssistant} simpleMode={simpleMode} hasPrivacyInfo={hasPrivacyInfoOf(msg)} t={t} />
             {/* The rest of the footer is for an answer: there is none to explain under an error. */}

@@ -24,7 +24,7 @@ type Defaults = SearchSectionProps['agentSearchDefaults'];
 
 const DEFAULTS: Defaults = {
     mode: 'web', include_citations: true,
-    web: { max_results: 5, fetch_top_n: 3, max_tokens_markdown: 2000 },
+    web: { max_results: 8, fetch_top_n: 4, max_tokens_markdown: 3000 },
     web_fast: { max_results: 10, max_tokens_markdown: 1500 },
 };
 

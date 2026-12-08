@@ -47,6 +47,7 @@ const { compactConversation } = require('../../../usecases/ai/directChat/compact
 const { buildChatOptions } = require('../../../usecases/ai/directChat/chatOptions');
 const { prepareToolLoop } = require('./toolLoopSetup');
 const { runToolLoop } = require('./toolLoopRounds');
+const { logTurnTiming } = require('../../../usecases/ai/directChat/turnTiming.mts');
 const { toFriendlyTurnError } = require('../../../usecases/ai/directChat/turnErrors');
 const { finalizeDirectChatTurn } = require('./finalizeTurn');
 const { endWithCalmLine } = require('../../../usecases/ai/directChat/interruptedTurn');
@@ -232,6 +233,7 @@ async function releaseTurn(turn) {
 const directChatLimiter = spendLimiter({ env: 'DIRECT_CHAT_RPM', fallback: 60, name: 'direct-chat' });
 
 router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ body: DirectTurnBody }), async (req, res) => {
+    const requestStartedAt = Date.now();
     // Incognito: refused combinations are a 400 before anything runs; memory
     // is switched off on the request itself (core/conversation/incognito.mts).
     incognitoRules.assertIncognitoRequest(req.body, 'direct');
@@ -283,7 +285,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         a2uiUi: a2uiUi === true, a2uiAction,
     };
     // The schema leaves the lists' items open; createTurnState reads them as it always has.
-    const turn = createTurnState(/** @type {Parameters<typeof createTurnState>[0]} */ ({ req, res, send, clientAbort, userId, ...body }));
+    const turn = createTurnState(/** @type {Parameters<typeof createTurnState>[0]} */ ({ req, res, send, clientAbort, userId, requestStartedAt, ...body }));
     Object.assign(turn, turnSetup);
     res.on('close', () => {
         if (res.writableEnded) return;
@@ -340,6 +342,8 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         // A turn that ended without an answer (blocked by a gate, interrupted): idempotent after a finished turn.
         finishTurnLogs(turn.queryLogs, { outcome: 'error', errorCode: 'not_answered', model: turn.modelId });
         await releaseTurn(turn);
+        // Where the time of the turn went, in numbers and tool names only.
+        logTurnTiming(turn.timing);
     }
 });
 

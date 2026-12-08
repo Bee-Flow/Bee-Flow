@@ -4,6 +4,7 @@
  *
  *   fetchTopPages(results, topN, fetchPage, { deadline })   reads the top pages onto the hits
  *     → { ok, failed, late }   counts for the search's timing line
+ *   pagesAsked(topN)          how many of the first hits have their page requested
  *
  * The rules:
  *   - One page more than asked is requested (a hedge): the search goes on as
@@ -55,20 +56,27 @@ export interface PageHit {
     published?: string;
     siteName?: string;
     pageImage?: string;
+    /** The icon the page declares for its site (core/webSearch/pageIcon.mts). */
+    pageIcon?: string;
 }
-interface PageDoc { ok: boolean; text?: string; kind?: string; published?: string; siteName?: string; image?: string }
+interface PageDoc { ok: boolean; text?: string; kind?: string; published?: string; siteName?: string; image?: string; icon?: string }
 export interface SearchFetchOptions {
     scope: 'main'; timeoutMs: number; userAgent: string; signal: AbortSignal; byteCap: number; pdfByteCap: number;
 }
 export type FetchPage = (url: string, opts: SearchFetchOptions) => Promise<PageDoc | null>;
 export interface PageCounts { ok: number; failed: number; late: number }
 
+/** How many of the first hits have their page requested for `topN` pages. */
+export function pagesAsked(topN: number): number {
+    return topN > 0 ? topN + HEDGE_PAGES : 0;
+}
+
 /**
  * Read the top pages onto the hits: the first `topN` that arrive by `deadline`
  * (ms since the epoch; 0 = none).
  */
 export async function fetchTopPages(results: PageHit[], topN: number, fetchPage: FetchPage, { deadline = 0, now = Date.now }: { deadline?: number; now?: () => number } = {}): Promise<PageCounts> {
-    const toFetch = results.slice(0, topN + HEDGE_PAGES);
+    const toFetch = results.slice(0, pagesAsked(topN));
     if (!toFetch.length) return { ok: 0, failed: 0, late: 0 };
     const controller = new AbortController();
     const left = deadline > 0 ? Math.max(0, deadline - now()) : Infinity;
@@ -111,6 +119,7 @@ export async function fetchTopPages(results: PageHit[], topN: number, fetchPage:
         if (doc.published) r.published = doc.published;
         if (doc.siteName) r.siteName = doc.siteName;
         if (doc.image) r.pageImage = doc.image;
+        if (doc.icon) r.pageIcon = doc.icon;
     });
     return { ok: arrived, failed, late };
 }

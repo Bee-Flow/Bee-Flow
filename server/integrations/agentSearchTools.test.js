@@ -21,6 +21,7 @@ configStore.getSecret = async () => null;
 after(() => { configStore.getConfig = realConfig.getConfig; configStore.getSecret = realConfig.getSecret; });
 
 const { executeAgentSearchTool, searchTimeoutMs } = require('./agentSearchTools');
+const { createIconMemo } = require('../core/webSearch/siteIcons.mts');
 const { isToolErrorResult } = require('../core/automationRunner/shared');
 
 const realFetch = globalThis.fetch;
@@ -206,20 +207,125 @@ test('the service path: a hit\'s picture (image or metadata.image) is downloaded
     assert.ok(!anonymous.includes('Image:') && !anonymous.includes('img.a.example'));
 });
 
-test('the citation rules leave room for a card: its links replace the Sources section in the text', () => {
+test('the citation rules: the link after its claim with the site name, no list of sources at the end, a card carries its own links', () => {
     const { AGENT_SEARCH_TOOLS } = require('./agentSearchTools');
     const description = AGENT_SEARCH_TOOLS[0].function.description;
     assert.match(description, /NEVER invent URLs/);
-    assert.match(description, /unless you show the results as a card: then the links go in the card and the text needs no Sources section/);
+    assert.match(description, /Put the link of the source directly after the claim it supports, as a markdown link whose text is the site name/);
+    assert.match(description, /Do not end the answer with a list of sources: the sources are shown under the answer/);
+    assert.match(description, /When you show the results as a card, the links go in the card/);
+    assert.doesNotMatch(description, /End with a "\*\*Sources\*\*" section/);
 });
 
 test('the citation example is a fact from an article, not the weather answered as one sentence', () => {
     const { AGENT_SEARCH_TOOLS } = require('./agentSearchTools');
     const description = AGENT_SEARCH_TOOLS[0].function.description;
-    const example = description.split('\n').find((/** @type {string} */ line) => line.includes('Use inline citations naturally'));
+    const example = description.split('\n').find((/** @type {string} */ line) => line.includes('directly after the claim it supports'));
     assert.ok(example);
     assert.doesNotMatch(example, /°C|weer|weather/i);
-    assert.match(example, /\]\(https:\/\//);
+    assert.match(example, /\(\[Rijksoverheid\]\(https:\/\//);
+});
+
+test('the tool the model sees: a query, further queries, web or images and a period; nothing about the depth of a search', () => {
+    const { AGENT_SEARCH_TOOLS } = require('./agentSearchTools');
+    const { description, parameters } = AGENT_SEARCH_TOOLS[0].function;
+    assert.deepStrictEqual(Object.keys(parameters.properties), ['query', 'queries', 'mode', 'recency']);
+    assert.deepStrictEqual(/** @type {any} */ (parameters.properties).queries.type, 'array');
+    assert.deepStrictEqual(/** @type {any} */ (parameters.properties).queries.items, { type: 'string' });
+    assert.deepStrictEqual(/** @type {any} */ (parameters.properties).mode.enum, ['web', 'images']);
+    // Automations check a stored search step against this list, and a tool without a required argument is offered
+    // as something to watch: the query stays required.
+    assert.deepStrictEqual(parameters.required, ['query']);
+    assert.doesNotMatch(JSON.stringify(AGENT_SEARCH_TOOLS[0]), /web_fast|detail_level|fetch_top_n|max_results|DETAIL LEVEL|MODE SELECTION/);
+    assert.match(description, /ONE CALL PER QUESTION/);
+    assert.match(description, /up to 3 more/);
+});
+
+/** A search service that answers every query with one hit named after it, and records the requests. */
+function serviceFetch(/** @type {{ fail?: string, empty?: string, delay?: number }} */ { fail, empty, delay = 0 } = {}) {
+    /** @type {Array<{ body: any, headers: Record<string, string>, at: number }>} */
+    const requests = [];
+    globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ _url, /** @type {any} */ init) => {
+        const body = JSON.parse(init.body);
+        requests.push({ body, headers: init.headers, at: Date.now() });
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        if (body.query === fail) return new Response('upstream down', { status: 502 });
+        const results = body.query === empty ? [] : [{ title: `Over ${body.query}`, url: `https://${body.query}.example/`, markdown: `Tekst over ${body.query}.` }];
+        return { ok: true, status: 200, text: async () => '', json: async () => ({ mode_used: body.mode, results, related_questions: [`Vraag over ${body.query}?`] }) };
+    });
+    return requests;
+}
+
+test('the service path searches as deep as the server says: 8 results, 4 pages, 3000 characters; old arguments are ignored', async () => {
+    const requests = serviceFetch();
+    await executeAgentSearchTool('agent_search', { query: 'tulpen', mode: 'web_fast', max_results: '3', fetch_top_n: '1', detail_level: 'basic' });
+    assert.deepStrictEqual(requests[0].body, {
+        query: 'tulpen', mode: 'web', web: { max_results: 8, fetch_top_n: 4 },
+        response: { include_citations: true, max_tokens_markdown: 3000, detail_level: 'detailed' },
+    });
+    process.env.WEB_SEARCH_DEFAULT_RESULTS = '6';
+    process.env.WEB_SEARCH_DEFAULT_PAGES = '2';
+    process.env.WEB_SEARCH_DEFAULT_PAGE_CHARS = '1200';
+    try {
+        await executeAgentSearchTool('agent_search', { query: 'rozen' });
+        assert.deepStrictEqual([requests[1].body.web, requests[1].body.response.max_tokens_markdown], [{ max_results: 6, fetch_top_n: 2 }, 1200]);
+    } finally {
+        for (const name of ['WEB_SEARCH_DEFAULT_RESULTS', 'WEB_SEARCH_DEFAULT_PAGES', 'WEB_SEARCH_DEFAULT_PAGE_CHARS']) delete process.env[name];
+    }
+});
+
+test('the service path: the administrator\'s stored defaults apply, the quick mode included; a depth in the call only deepens', async () => {
+    const requests = serviceFetch();
+    const stored = configStore.getConfig;
+    /** @type {any} */
+    let defaults = { mode: 'web', web: { max_results: 5, fetch_top_n: 2, max_tokens_markdown: 1500, detail_level: 'basic' } };
+    configStore.getConfig = async (/** @type {string} */ key) => (key === 'agent_search_defaults' ? defaults : stored(key));
+    try {
+        await executeAgentSearchTool('agent_search', { query: 'tulpen', mode: 'web', max_results: 3, fetch_top_n: 1 });
+        assert.deepStrictEqual(requests[0].body.web, { max_results: 5, fetch_top_n: 2 });
+        assert.deepStrictEqual(requests[0].body.response, { include_citations: true, max_tokens_markdown: 1500, detail_level: 'basic' });
+        // A depth pinned on an agent or a saved step is a minimum.
+        await executeAgentSearchTool('agent_search', { query: 'narcissen', max_results: 10, fetch_top_n: '4', detail_level: 'highly_detailed' });
+        assert.deepStrictEqual([requests[1].body.web, requests[1].body.response.detail_level], [{ max_results: 10, fetch_top_n: 4 }, 'highly_detailed']);
+        defaults = { mode: 'web_fast', web_fast: { max_results: 12 } };
+        await executeAgentSearchTool('agent_search', { query: 'rozen', mode: 'web', fetch_top_n: 5 });
+        assert.deepStrictEqual([requests[2].body.mode, requests[2].body.web, requests[2].body.response.max_tokens_markdown], ['web_fast', { max_results: 12, fetch_top_n: 1 }, 1500]);
+    } finally {
+        configStore.getConfig = stored;
+    }
+});
+
+test('the service path: several queries are asked at the same time and answered as one result, numbered on, with one list of sources', async () => {
+    const requests = serviceFetch({ delay: 40 });
+    /** @type {any[]} */
+    const cards = [];
+    const started = Date.now();
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'tulpen', queries: ['rozen', 'anjers'], recency: 'week' }, { onResults: (/** @type {any} */ c) => cards.push(c) }));
+    assert.ok(Date.now() - started < 400, 'not one after the other');
+    assert.deepStrictEqual(requests.map((r) => r.body.query), ['tulpen', 'rozen', 'anjers']);
+    assert.ok(requests.every((r) => r.headers['X-Search-Recency'] === 'week'));
+    assert.strictEqual(/** @type {RegExpMatchArray} */ (out.match(/^# Search Results for:/gm)).length, 1);
+    assert.match(out, /^# Search Results for: "tulpen", "rozen", "anjers"\n\*\*Mode:\*\* web \| \*\*Results:\*\* 3\n/);
+    assert.match(out, /## Search 2: "rozen"\n\n### \[2\. Over rozen\]\(https:\/\/rozen\.example\/\)/);
+    assert.match(out, /## Sources\n\[1\] \[Over tulpen\]\(https:\/\/tulpen\.example\/\)\n\[2\] \[Over rozen\]\(https:\/\/rozen\.example\/\)\n\[3\] \[Over anjers\]/);
+    assert.strictEqual(/** @type {RegExpMatchArray} */ (out.match(/^## Sources$/gm)).length, 1);
+    assert.match(out, /People also ask:\*\* Vraag over tulpen\? · Vraag over rozen\? · Vraag over anjers\?/);
+    assert.strictEqual(/** @type {RegExpMatchArray} */ (out.match(/Only cite URLs listed above/g)).length, 1);
+    assert.deepStrictEqual(cards.map((c) => c.query), ['tulpen', 'rozen', 'anjers'], 'one card per query');
+    // The sources of the whole call are what the chat's steps line lists.
+    const { stepFacts } = require('../core/tools/stepFacts.mts');
+    assert.strictEqual(stepFacts('agent_search', {}, out).sources.length, 3);
+});
+
+test('the service path: a query that fails or finds nothing does not cost the others their answer; all failing is a failed search', async () => {
+    serviceFetch({ fail: 'kapot', empty: 'niks' });
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'tulpen', queries: ['kapot', 'niks'] }));
+    assert.match(out, /### \[1\. Over tulpen\]/);
+    assert.match(out, /## Search 2: "kapot"\n\nThis search failed: Agent Search API error \(502\)/);
+    assert.match(out, /## Search 3: "niks"\n\nNo results for this query\./);
+    const failed = await executeAgentSearchTool('agent_search', { query: 'kapot', queries: ['niks'] });
+    assert.ok(isToolErrorResult(failed));
+    assert.match(/** @type {any} */ (failed).error, /^Search failed: Agent Search API error \(502\)/);
 });
 
 test('the service path hands the web results card to onResults, after its pictures were kept; none for no hits or a failure', async () => {
@@ -243,4 +349,57 @@ test('the service path hands the web results card to onResults, after its pictur
     globalThis.fetch = /** @type {any} */ (async () => { throw new Error('down'); });
     await executeAgentSearchTool('agent_search', { query: 'tulp' }, ctx);
     assert.strictEqual(cards.length, 1);
+});
+
+test('the service path: a hit without a picture gets its page head\'s og:image in the card\'s update, never in the text', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 8, 9]);
+    const results = [
+        { title: 'A', url: 'https://a.example/', markdown: 'a', image: 'https://img.a.example/a.png' },
+        { title: 'B', url: 'https://b.example', markdown: 'b' },
+    ];
+    globalThis.fetch = /** @type {any} */ (async () => ({ ok: true, status: 200, text: async () => '', json: async () => ({ mode_used: 'web', results }) }));
+    const { fetchImpl } = pictureFetch(PNG);
+    /** @type {string[]} */
+    const heads = [];
+    const headFetch = async (/** @type {string} */ url) => {
+        heads.push(url);
+        let sent = false;
+        const bytes = Buffer.from('<head><meta property="og:image" content="https://cdn.b.example/lead.png"></head>');
+        return /** @type {any} */ ({
+            ok: true, status: 200, url, headers: { get: () => 'text/html' },
+            body: { getReader: () => ({ read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }), cancel: async () => {} },
+        });
+    };
+    /** @type {any[]} */
+    const later = [];
+    const ctx = {
+        imageOwner: { userId: 'u7' }, imageDeps: { fetchImpl, headFetch, storage: memoryStorage(), measure: async () => null },
+        onResults: (/** @type {any} */ _c, /** @type {any} */ l) => later.push(l),
+    };
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }, ctx));
+    assert.ok(!out.includes('cdn.b.example'));
+    assert.strictEqual(out.split('\n').filter((l) => l.startsWith('Image: ')).length, 1);
+    assert.deepStrictEqual(heads, ['https://b.example/'], 'only the hit without a picture');
+    const updated = await later[0];
+    assert.match(updated.sources[1].image.url, /^\/api\/storage\/file\/users\/u7\/images\/web-/);
+    assert.ok(!JSON.stringify(updated).includes('cdn.b.example'));
+});
+
+test('the service path: the icons of the sources\' sites come with the card\'s update as stored copies; none without a member', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4, 4, 4]);
+    const results = [{ title: 'A', url: 'https://a.example/', markdown: 'a' }, { title: 'B', url: 'https://www.b.example/x', markdown: 'b' }];
+    globalThis.fetch = /** @type {any} */ (async () => ({ ok: true, status: 200, text: async () => '', json: async () => ({ mode_used: 'web', results }) }));
+    const { fetchImpl, asked } = pictureFetch(PNG);
+    /** @type {any[]} */
+    const later = [];
+    const imageDeps = { fetchImpl, headFetch: async () => { throw new Error('none'); }, storage: memoryStorage(), measure: async () => null, memo: createIconMemo() };
+    const onResults = (/** @type {any} */ _c, /** @type {any} */ l) => later.push(l);
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }, { imageOwner: { userId: 'u7' }, imageDeps, onResults }));
+    assert.ok(!/favicon|web-icon/.test(out), 'the model reads nothing about icons');
+    const updated = await later[0];
+    for (const s of updated.sources) assert.match(s.icon, /^\/api\/storage\/file\/users\/u7\/images\/web-icon-[0-9a-f]{40}\.png$/);
+    assert.deepStrictEqual(asked.sort(), ['https://a.example/favicon.ico', 'https://www.b.example/favicon.ico']);
+    await executeAgentSearchTool('agent_search', { query: 'tulp' }, { imageOwner: null, imageDeps, onResults });
+    assert.strictEqual(later[1], undefined);
+    assert.strictEqual(asked.length, 2);
 });

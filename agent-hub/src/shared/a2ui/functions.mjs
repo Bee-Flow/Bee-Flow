@@ -9,6 +9,7 @@
  * and give '' for a value they cannot read. Nothing here throws on bad input.
  */
 
+import { calculateFormula } from './calculate.mjs';
 import { REGEX_VALUE_CODE_POINTS } from './limits.mjs';
 import { compileA2uiRegex } from './regex.mjs';
 import { codePointLength, own } from './util.mjs';
@@ -275,6 +276,7 @@ const RUNNERS = {
     formatCurrency: (a, loc) => formatCurrency(a.value, a.currency, a.decimals, a.grouping, loc),
     formatDate: (a, loc) => formatDate(a.value, a.format, loc),
     pluralize: (a, loc) => pluralize(a, loc),
+    calculate: (a) => calculateFormula(a.formula, a.values),
     and: (a) => Array.isArray(a.values) && a.values.every((v) => v === true),
     or: (a) => Array.isArray(a.values) && a.values.some((v) => v === true),
     not: (a) => a.value !== true,

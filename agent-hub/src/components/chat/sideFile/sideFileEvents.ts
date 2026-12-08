@@ -4,15 +4,25 @@
 //   beeflow:open-file-side  { name, version?, local? }  a card's or an attachment chip's Open (a file still in
 //                                                the composer brings its own bytes, `local`); the chat shell
 //                                                claims it (preventDefault) and opens the panel
+//                                                `webSources`: the web sources of an answer instead of a file
+//   the side panel's host                        whether a chat on screen has a place beside it to open things in
 //   beeflow:composer-focus  { typed }            "Ask about this", or typing while something is
 //                                                selected: the composer takes the cursor (and the key)
 //   the shown file                               which file the panel shows, so its card in the chat
 //                                                can shrink to "Open on the right"
 import { useSyncExternalStore } from 'react';
 import { OPEN_FILE_SIDE_EVENT } from '@/hooks/useChatEngine/sse/showFile';
+import type { WebSearchCard } from '../webResults/webResultsModel';
 
 export { OPEN_FILE_SIDE_EVENT };
 export const COMPOSER_FOCUS_EVENT = 'beeflow:composer-focus';
+
+/**
+ * The web sources of an answer, shown beside the chat in place of a file. The panel follows the answer in the chat
+ * that holds these searches (`key`, webResultsModel.ts searchesKey); `searches` and `answer` are what it shows until
+ * it finds that answer. `title` is the panel's heading, in the reader's language.
+ */
+export interface WebSourcesTarget { key: string; title: string; searches: WebSearchCard[]; answer: string }
 
 export interface OpenFileDetail {
     name: string;
@@ -28,7 +38,20 @@ export interface OpenFileDetail {
     fresh?: { documentId: string };
     /** A picture of the chat: where it is read from; the panel shows it fitted, with zoom. */
     picture?: string;
+    /** The web sources of an answer. With `picture`: a photo opened from them, with the way back to them. */
+    webSources?: WebSourcesTarget;
 }
+
+let panelHosts = 0;
+
+/** A chat with a place beside it is on screen (ChatSidePanels) until the returned function runs. */
+export function hostSidePanel(): () => void {
+    panelHosts += 1;
+    return () => { panelHosts -= 1; };
+}
+
+/** Whether what is opened beside the chat will be shown there (not in an incognito chat or an embedded one). */
+export const sidePanelHosted = (): boolean => panelHosts > 0;
 
 /** Ask the chat shell to show a file beside the chat. True when something took it. */
 export function openFileBeside(detail: OpenFileDetail): boolean {

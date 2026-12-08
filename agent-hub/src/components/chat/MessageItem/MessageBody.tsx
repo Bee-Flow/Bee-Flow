@@ -35,7 +35,8 @@ import { SequentialThinking } from './ThinkingSteps';
 import MapEmbedRenderer from '../../renderers/MapEmbedRenderer';
 import MemoryUsedDisclosure, { memoryUsedOf } from '../memory/MemoryUsedDisclosure';
 import RememberedChip from '../memory/RememberedChip';
-import WebResultsCard from '../webResults/WebResultsCard';
+import { readWebSearches } from '../webResults/webResultsModel';
+import WebSourcesStrip from '../webResults/WebSourcesStrip';
 
 type Translate = TranslateFn;
 
@@ -52,8 +53,6 @@ export interface PreambleProps {
     stepsInTrace: boolean;
     onToolDecision: ToolDecisionHandler | null;
     toolDecisions: Record<string, string>;
-    /** Where sources may be shown (not on a public embed): the web results card hangs on it too. */
-    showSources: boolean;
     t: Translate;
 }
 
@@ -100,10 +99,6 @@ export function AssistantPreamble(p: PreambleProps) {
                 keeps them here. */}
             <StepsAbove msg={msg} sessionSkills={sessionSkills} inTrace={p.stepsInTrace} t={t} />
 
-            {/* What the web searches of this turn found: their sources and kept photos, drawn by the chat (not the
-                model), filterable on the spot. Above the answer, so it stays put while the text streams below. */}
-            <WebResultsCard searches={msg.webSearches} allowed={p.showSources} />
-
             {/* What the agent WANTED to do and has not done, with the decision
                 buttons. Above the answer: the model talks about it below, and
                 the card must not come after that explanation as if it were a
@@ -114,8 +109,9 @@ export function AssistantPreamble(p: PreambleProps) {
 
             {/* Live browser preview (browse_web) — mounted independently of
                 msg.toolCall (last-write-wins across parallel tools), so a
-                co-running agent_search can't hide it. */}
-            {msg.browserPreview && <BrowserLivePreview preview={msg.browserPreview} />}
+                co-running agent_search can't hide it. It follows the steps:
+                once they move into "How I got this answer" it leaves the answer. */}
+            <BrowserPreviewAbove msg={msg} inTrace={p.stepsInTrace} />
         </>
     );
 }
@@ -123,6 +119,11 @@ export function AssistantPreamble(p: PreambleProps) {
 /** The steps of the answer above it, unless they are shown inside "How I got this answer" (stepsPlacement.ts). */
 function StepsAbove({ msg, sessionSkills, inTrace, t }: { msg: ChatMessage; sessionSkills: SkillSummary[]; inTrace: boolean; t: Translate }) {
     return inTrace ? null : <ChatActivity msg={msg} sessionSkills={sessionSkills} t={t} />;
+}
+
+/** The live browser preview, while the steps are shown above the answer (the same rule as StepsAbove). */
+function BrowserPreviewAbove({ msg, inTrace }: { msg: ChatMessage; inTrace: boolean }) {
+    return msg.browserPreview && !inTrace ? <BrowserLivePreview preview={msg.browserPreview} /> : null;
 }
 
 /** The draft cards (with their per-draft statuses) and map embeds. */
@@ -231,6 +232,14 @@ function hasProcessOf(p: AnswerFooterProps): boolean {
         || (p.showSources && (msg.kbSources?.length || 0) > 0) || p.hasPrivacyInfo);
 }
 
+/** The web sources of an answer, right under its text (webResults/WebSourcesStrip.tsx); gated like every other source of it. */
+export function AnswerWebSources({ msg, isAssistant, showSources }: { msg: ChatMessage; isAssistant: boolean; showSources: boolean }): ReactNode {
+    return isAssistant ? <WebSourcesStrip msg={msg} allowed={showSources} /> : null;
+}
+
+/** Whether the answer's web searches stored their cards: its web sources then stand in the strip under its text. */
+const hasWebCards = (msg: ChatMessage): boolean => readWebSearches(msg.webSearches).length > 0;
+
 export function AnswerFooter(p: AnswerFooterProps): ReactNode {
     const { msg, t } = p;
     const hasProcess = hasProcessOf(p);
@@ -246,8 +255,9 @@ export function AnswerFooter(p: AnswerFooterProps): ReactNode {
                 showProcess={p.showAnswerChips}
                 t={t}
             />
-            {/* The web pages behind the answer (gated like every other source of it). */}
-            {p.showSources && <WebSourceChips msg={msg} t={t} />}
+            {/* The web pages behind an answer whose searches stored no card (an older answer, a page read by its
+                address alone); with a card, the sources strip right under the text shows them all (index.tsx). */}
+            {p.showSources && !hasWebCards(msg) && <WebSourceChips msg={msg} t={t} />}
             {/* What memory did for this answer: what it read, and what it saved. */}
             <MemoryUsedDisclosure items={memoryUsedOf(msg)} />
             {msg.memoryWatch && (

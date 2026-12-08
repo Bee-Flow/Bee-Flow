@@ -36,16 +36,24 @@ Microsoft retired the Bing Search APIs on 11 August 2025, so Bing is no longer a
 
 ## Search modes
 
-The `agent_search` tool accepts a `mode` argument that controls how much work the pipeline does:
+How much work one search does is set by the administrator, not by the model. The mode is chosen under **Admin → AI configuration → Search & retrieval → Agent Search Default Options**:
 
-| Mode | Behavior | Latency | Tokens returned |
+| Mode | Behavior | Latency | Characters returned |
 |---|---|---|---|
-| `web` (default) | Full pipeline: SERP → read top-N pages → best passages → rerank → cleanup → return | ~2-4 s | ~2000 per result |
+| `web` (default) | Full pipeline: SERP → read the best pages → best passages → rerank → cleanup → return | ~2-4 s | ~3000 per read page |
 | `web_fast` | Snippet-only — no page fetch, no rerank, no cleanup | ~1 s | ~1500 |
-| `kb` | Search the knowledge base only (no web call) | &lt;500 ms | varies |
-| `auto` | KB first, fall back to web if no high-confidence match | varies | varies |
 
-`web_fast` is intended for trivial single-fact lookups. The agent picks the mode automatically based on the query — admin defaults live under **Admin → AI configuration → Search & retrieval → Agent Search Default Options**.
+The search service's own API (`POST /api/search/tools/search`) also knows `kb` (the knowledge base only) and `auto` (knowledge base first, then the web); the `agent_search` tool always searches the web, and agents search a knowledge base with their knowledge-base tool.
+
+While no defaults are stored, a `web` search returns 8 results per query, reads the 4 best pages and gives the model 3000 characters of matching passages per read page (`WEB_SEARCH_DEFAULT_RESULTS`, `WEB_SEARCH_DEFAULT_PAGES`, `WEB_SEARCH_DEFAULT_PAGE_CHARS`). Stored defaults win.
+
+What the model chooses per call:
+
+- **The queries.** One call carries every search a question needs: `query` plus up to three more in `queries` (`WEB_SEARCH_MAX_QUERIES`). They run at the same time and come back as one result with one list of sources; a page found by two queries is listed and read once. Each query is its own Google search (one Serper credit).
+- **The period** (`recency`: `day`, `week`, `month`, `year`).
+- **`mode: "images"`** for pictures instead of pages.
+
+A query that Google answers itself (its answer box) reads no pages, so a quick fact stays quick. From the third model round of one chat turn that looks something up on the web (a search, or a page read with `read_url`), each search and page result ends with a line telling the model to answer from what it has (`WEB_SEARCH_ROUNDS_BEFORE_NUDGE`).
 
 ## How "Cloud-only" works under the hood
 

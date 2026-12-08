@@ -1,29 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-    EMPTY_FILTER, filterSources, isFiltered, mergeSearches, photoSite, photosOf, readWebSearches, siteCounts, sortSources, summaryOf,
+    controlsOf, EMPTY_FILTER, filterSources, isFiltered, mergeSearches, photoSite, photosOf, readWebSearches, searchesKey, siteCounts, sortSources, summaryOf,
     type WebSearchCard,
 } from './webResultsModel';
+import { firstCard as first, own, secondCard as second } from './webResults.fixture';
 
 const NOW = Date.parse('2026-12-07T10:00:00Z');
-const own = (name: string) => `/api/storage/file/users/u1/images/${name}.png`;
-
-const first: WebSearchCard = {
-    query: 'e-bike test', mode: 'web', searchedAt: '2026-12-07T09:00:00.000Z',
-    sources: [
-        { url: 'https://a.nl/1', title: 'Beste e-bikes 2026', host: 'a.nl', site: 'A Magazine', snippet: 'De top tien van dit jaar', date: '2026-12-05', image: { url: own('a'), width: 640, height: 480 } },
-        { url: 'https://b.nl/rapport.pdf', title: 'Rapport accu', host: 'b.nl', snippet: 'Accu levensduur', date: '2026-10-01', kind: 'pdf' },
-        { url: 'https://a.nl/2', title: 'Fietsen vergeleken', host: 'a.nl', dateText: 'gisteren' },
-    ],
-    answer: { title: 'E-bike', text: 'Een fiets met hulpmotor', url: 'https://wiki.nl/e' },
-};
-const second: WebSearchCard = {
-    query: 'e-bike prijs', mode: 'web_fast', searchedAt: '2026-12-07T09:01:00.000Z',
-    sources: [
-        { url: 'https://a.nl/1', title: 'Beste e-bikes 2026', host: 'a.nl' },
-        { url: 'https://c.nl/p', title: 'Prijzen', host: 'c.nl', date: '2025-06-01' },
-    ],
-};
 const pictures: WebSearchCard = {
     query: 'e-bike foto', mode: 'images', searchedAt: '2026-12-07T09:02:00.000Z', sources: [],
     photos: [{ url: own('p1'), title: 'Gazelle', pageUrl: 'https://shop.nl/g', host: 'shop.nl', width: 800, height: 600 }],
@@ -54,6 +37,21 @@ describe('readWebSearches', () => {
         expect(JSON.stringify(card)).not.toMatch(/cdn\.example|evil\.example|score|extra/);
     });
 
+    it('keeps the icon of a source\'s site only as an own stored file', () => {
+        const [card] = readWebSearches([{
+            query: 'q', mode: 'web', searchedAt: 'x',
+            sources: [
+                { url: 'https://a.nl/', title: 'A', host: 'a.nl', icon: own('web-icon-a') },
+                { url: 'https://b.nl/', title: 'B', host: 'b.nl', icon: 'https://b.nl/favicon.ico' },
+                { url: 'https://c.nl/', title: 'C', host: 'c.nl', icon: '/api/storage/file/../c.ico' },
+                { url: 'https://d.nl/', title: 'D', host: 'd.nl', icon: { url: own('d') } },
+                { url: 'https://e.nl/', title: 'E', host: 'e.nl', icon: `//e.nl${own('e')}` },
+            ],
+        }]);
+        expect(card.sources.map((s) => s.icon)).toEqual([own('web-icon-a'), undefined, undefined, undefined, undefined]);
+        expect(JSON.stringify(card)).not.toContain('favicon');
+    });
+
     it('reads anything else as no cards', () => {
         expect(readWebSearches(undefined)).toEqual([]);
         expect(readWebSearches({})).toEqual([]);
@@ -61,13 +59,57 @@ describe('readWebSearches', () => {
     });
 });
 
+describe('the icon of a site in the merged list', () => {
+    const site = (query: string, pages: string[], icon?: string): WebSearchCard => ({
+        query, mode: 'web', searchedAt: '2026-12-07T09:00:00.000Z',
+        sources: pages.map((page) => ({ url: `https://a.nl/${page}`, title: page, host: 'a.nl', ...(icon ? { icon } : {}) })).concat({ url: `https://b.nl/${query}`, title: 'B', host: 'b.nl' }),
+    });
+
+    it('every source of a site shows the icon one search kept of it; a site without one has none', () => {
+        const merged = mergeSearches([site('one', ['1', '2']), site('two', ['2', '3'], own('web-icon-a'))]);
+        expect(merged.filter((s) => s.host === 'a.nl').map((s) => s.icon)).toEqual([own('web-icon-a'), own('web-icon-a'), own('web-icon-a')]);
+        for (const s of merged.filter((x) => x.host === 'b.nl')) expect(s).not.toHaveProperty('icon');
+    });
+});
+
 describe('mergeSearches', () => {
-    it('lists a page once across searches, at its first place, with every query that found it', () => {
+    it('lists a page once across searches, with every query that found it, ranked by searches, then place, then first seen', () => {
         const merged = mergeSearches([first, second]);
-        expect(merged.map((s) => s.url)).toEqual(['https://a.nl/1', 'https://b.nl/rapport.pdf', 'https://a.nl/2', 'https://c.nl/p']);
+        expect(merged.map((s) => s.url)).toEqual(['https://a.nl/1', 'https://b.nl/rapport.pdf', 'https://c.nl/p', 'https://a.nl/2']);
+        expect(merged.map((s) => s.order)).toEqual([0, 1, 2, 3]);
         expect(merged[0].queries).toEqual(['e-bike test', 'e-bike prijs']);
         expect(merged[0].image?.url).toBe(own('a'));
-        expect(merged[3].queries).toEqual(['e-bike prijs']);
+        expect(merged[2].queries).toEqual(['e-bike prijs']);
+    });
+
+    const card = (query: string, urls: string[]): WebSearchCard => ({
+        query, mode: 'web', searchedAt: '2026-12-07T09:00:00.000Z',
+        sources: urls.map((url, i) => ({ url, title: `${query} ${i}`, host: new URL(url).hostname.replace(/^www\./, '') })),
+    });
+
+    it('the same page under two spellings in two searches is one source, at the first spelling, with both queries', () => {
+        const merged = mergeSearches([
+            card('one', ['https://www.reviews.example/place/1/?utm_source=x', 'https://news.example/a']),
+            card('two', ['http://reviews.example/place/1#top', 'https://forum.example/t?id=3', 'https://forum.example/t?id=4']),
+        ]);
+        expect(merged.map((s) => s.url)).toEqual([
+            'https://www.reviews.example/place/1/?utm_source=x', 'https://news.example/a', 'https://forum.example/t?id=3', 'https://forum.example/t?id=4',
+        ]);
+        expect(merged[0]!.queries).toEqual(['one', 'two']);
+    });
+
+    it('a source found by two searches leads, even when the first search to finish put another page first', () => {
+        const merged = mergeSearches([
+            card('first', ['https://only-here.example/a', 'https://shared.example/b']),
+            card('second', ['https://other.example/c', 'https://shared.example/b']),
+        ]);
+        expect(merged.map((s) => s.url)).toEqual(['https://shared.example/b', 'https://only-here.example/a', 'https://other.example/c']);
+    });
+
+    it('pages read without a search (a card without a query) come after every searched page', () => {
+        const read: WebSearchCard = { ...card('', ['https://docs.example/guide']), query: '' };
+        const merged = mergeSearches([card('q', ['https://a.example/1', 'https://b.example/2']), read]);
+        expect(merged.map((s) => s.url)).toEqual(['https://a.example/1', 'https://b.example/2', 'https://docs.example/guide']);
     });
 });
 
@@ -86,7 +128,7 @@ describe('filters', () => {
     });
 
     it('by site, by query, with a photo, PDF only', () => {
-        expect(titles(filterSources(merged, { ...EMPTY_FILTER, hosts: ['a.nl', 'c.nl'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Fietsen vergeleken', 'Prijzen']);
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, hosts: ['a.nl', 'c.nl'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Prijzen', 'Fietsen vergeleken']);
         expect(titles(filterSources(merged, { ...EMPTY_FILTER, queries: ['e-bike prijs'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Prijzen']);
         expect(titles(filterSources(merged, { ...EMPTY_FILTER, withPhoto: true }, NOW))).toEqual(['Beste e-bikes 2026']);
         expect(titles(filterSources(merged, { ...EMPTY_FILTER, pdfOnly: true }, NOW))).toEqual(['Rapport accu']);
@@ -107,7 +149,7 @@ describe('sortSources', () => {
     const urls = (list: { url: string }[]) => list.map((s) => s.url.replace('https://', ''));
 
     it('relevance keeps the search order', () => {
-        expect(urls(sortSources(merged, 'relevance'))).toEqual(['a.nl/1', 'b.nl/rapport.pdf', 'a.nl/2', 'c.nl/p']);
+        expect(urls(sortSources(merged, 'relevance'))).toEqual(['a.nl/1', 'b.nl/rapport.pdf', 'c.nl/p', 'a.nl/2']);
     });
 
     it('newest and oldest put undated sources last', () => {
@@ -142,5 +184,34 @@ describe('photos and the summary', () => {
         expect(photoSite({ ...photo, pageUrl: 'https://www.shop.nl/x' })).toBe('shop.nl');
         expect(photoSite({ ...photo, pageUrl: 'not a url' })).toBe('');
         expect(photoSite(photo)).toBe('');
+    });
+
+    it('controlsOf: only the controls that can change the list', () => {
+        const all = controlsOf(mergeSearches([first, second]), NOW);
+        expect(all.queries).toEqual([{ query: 'e-bike test', count: 3 }, { query: 'e-bike prijs', count: 2 }]);
+        expect(all.sites).toEqual([{ host: 'a.nl', count: 2 }, { host: 'b.nl', count: 1 }, { host: 'c.nl', count: 1 }]);
+        expect(all.periods).toEqual(['all', 'week', 'year']);
+        expect(all.sorts).toEqual(['relevance', 'newest', 'oldest', 'site']);
+        expect(all).toMatchObject({ text: false, withPhoto: true, pdf: true });
+
+        // One search, every site once, one dated source: nothing to choose.
+        const plain = controlsOf(mergeSearches([{ ...second, sources: [second.sources[1]!, { url: 'https://d.nl/x', title: 'D', host: 'd.nl' }] }]), NOW);
+        expect(plain).toEqual({ text: false, queries: [], sites: [], periods: [], sorts: [], withPhoto: false, pdf: false });
+
+        // Dated sources on the same day: no order by date; a period that keeps all of them is no choice either.
+        const sameDay = controlsOf(mergeSearches([{ ...second, sources: [
+            { url: 'https://d.nl/1', title: 'D1', host: 'd.nl', date: '2026-12-06' }, { url: 'https://e.nl/1', title: 'E1', host: 'e.nl', date: '2026-12-06' },
+        ] }]), NOW);
+        expect(sameDay.periods).toEqual([]);
+        expect(sameDay.sorts).toEqual([]);
+
+        const many = controlsOf(mergeSearches([{ ...second, sources: Array.from({ length: 7 }, (_, i) => ({ url: `https://s${i}.nl/`, title: `S${i}`, host: `s${i}.nl` })) }]), NOW);
+        expect(many.text).toBe(true);
+    });
+
+    it('searchesKey: the same for the same searches, another for another answer', () => {
+        expect(searchesKey([first, second])).toBe(searchesKey([first]));
+        expect(searchesKey([second])).not.toBe(searchesKey([first]));
+        expect(searchesKey([])).toBe('');
     });
 });

@@ -13,7 +13,7 @@ const configStore = require('../../../stores/configStore');
 const { makeTierToolParamsGetter } = require('../../../usecases/ai/directChat/toolExec');
 const { handleSessionSkillCompleteResult } = require('../../../usecases/ai/directChat/stepMachine');
 const { keepPageRows } = require('../../../core/documents/pagePictures/trustRow.mts');
-const { addWebSearch } = require('../../../core/webSearch/searchCard.mts');
+const { webResultsReceiver } = require('../../../core/webSearch/searchCard.mts');
 
 /** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
 function createToolContextFactory(turn) {
@@ -41,6 +41,8 @@ function createToolContextFactory(turn) {
         projectId: typeof turn.validProjectId === 'string' && turn.validProjectId ? turn.validProjectId : null,
         regexConfig: turn.regexConfig, webSearchGuardPiiCategories: turn.webSearchGuardPiiCategories,
         webSearchGuardEnabled: turn.webSearchGuardEnabled,
+        // The first browse_web call of a turn starts no browser (usecases/ai/directChat/browseAskTwice.mts).
+        browseAsk: turn.browseAsk, userMessage: () => turn.message,
         // The resolved shield, for its tool block lists (core/privacy/toolPiiGate.js).
         orgShield: turn.orgShield,
         nanoBananaSettings: turn.nanoBananaSettings,
@@ -78,11 +80,8 @@ function createToolContextFactory(turn) {
         setRoundsInCurrentStep: /** @param {number} n */ (n) => { turn.roundsInCurrentStep = n; },
         markWebpagePlanProposed: () => { turn.webpagePlanProposedThisTurn = true; },
         onImageGenerated: /** @param {{ data: string, mimeType: string | null, url?: string, filename?: string }} data */ (data) => turn.generatedImages.push(data),
-        // A web search's results card (core/webSearch/searchCard.mts): kept with the answer and shown live.
-        onWebResults: /** @param {import('../../../core/webSearch/searchCard.mts').WebSearchCard} card */ (card) => {
-            const added = addWebSearch(turn.webSearches, card);
-            if (added) turn.send('web_results', { search: added });
-        },
+        // A web search's results card (core/webSearch/searchCard.mts), and its update with late pictures: kept with the answer and shown live.
+        onWebResults: webResultsReceiver(turn.webSearches, (search) => turn.send('web_results', { search })),
         // Page pictures' trust rows (view_file_pages) are also kept with the stored answer.
         send: /** @type {typeof turn.send} */ ((event, data) => { keepPageRows(turn, event, data); return turn.send(event, data); }),
         applyLoadTools: turn.applyLoadTools,

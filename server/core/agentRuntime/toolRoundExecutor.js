@@ -81,6 +81,7 @@ const {
 } = require('./toolRound/piiPolicy');
 const { dispatchToolCall } = require('./toolRound/dispatch');
 const { processToolResults } = require('./toolRound/results');
+const { brakeSearchRound, lookupAnswered } = require('../webSearch/searchBrake.mts');
 // Egress rows now flow through core/integrationLogging.js (lazy-required at
 // the call sites) — the store is no longer used directly here.
 const usageStore = require('../../stores/usageStore');
@@ -283,6 +284,9 @@ async function executeToolRound({
         }
     }
 
+    // Looking things up on round after round: under each search and page read that answered, the model reads that it is time to answer.
+    brakeSearchRound(messageMetadata || {}, toolResults, (r) => r.toolName, (r, note) => { r.modelNote = note; },
+        (r) => typeof r.finalToolResult === 'string' && r.blocked !== true && !r.finalToolResult.startsWith('[Tool ') && lookupAnswered(r.finalToolResult));
     await processToolResults(rc, deps, toolResults);
 
     // Save conversation after tool execution (so tool calls are persisted)
@@ -320,7 +324,7 @@ module.exports = {
 /**
  * What one tool call ends as: its result (or a refusal sentinel) and how it got there.
  * `finalToolResult` is whatever the tool returned — a string or any JSON value.
- * @typedef {{ toolCall: RoundToolCall, toolName: string, toolArgs: Record<string, unknown>, finalToolResult: unknown, blocked: boolean, policyRefused?: boolean, policyReason?: string, confirmPending?: boolean, confirmDeclined?: boolean, outboundProbe?: Awaited<ReturnType<typeof import('../http/outboundProbe').runWithProbe>>['probe'], dispatchMs?: number, toolClass?: string, blockCats?: string[] }} ToolCallOutcome
+ * @typedef {{ toolCall: RoundToolCall, toolName: string, toolArgs: Record<string, unknown>, finalToolResult: unknown, blocked: boolean, modelNote?: string, policyRefused?: boolean, policyReason?: string, confirmPending?: boolean, confirmDeclined?: boolean, outboundProbe?: Awaited<ReturnType<typeof import('../http/outboundProbe').runWithProbe>>['probe'], dispatchMs?: number, toolClass?: string, blockCats?: string[] }} ToolCallOutcome
  */
 
 /**

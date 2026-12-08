@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 
 import HowIGotThisAnswer from './HowIGotThisAnswer';
@@ -198,24 +198,43 @@ describe('BIJT — de chiprij is dezelfde poort onderworpen', () => {
     });
 });
 
-describe('the web results card of an answer', () => {
+describe('the web sources of an answer', () => {
     const webSearches = [{
         query: 'e-bike', mode: 'web', searchedAt: '2026-12-07T10:00:00.000Z',
         sources: [{ url: 'https://a.nl/e-bike', title: 'Beste e-bikes', host: 'a.nl', snippet: 'De top tien' }],
     }];
     const answer = { id: 'a1', role: 'assistant', content: 'Hier zijn ze.', webSearches };
+    const message = (over: Record<string, unknown> = {}) => partial<ComponentProps<typeof MessageItem>['msg']>({ ...answer, ...over });
 
-    it('shows after a reload, in direct chat and in agent chat', () => {
+    it('show after a reload, in direct chat and in agent chat', () => {
         for (const chatSource of ['direct', 'agent']) {
-            const { unmount } = render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(answer)} chatSource={chatSource} />);
-            expect(screen.getByRole('region', { name: 'Web results' })).toBeInTheDocument();
-            expect(screen.getByRole('link', { name: 'Beste e-bikes' })).toHaveAttribute('href', 'https://a.nl/e-bike');
+            const { unmount } = render(<MessageItem idx={0} msg={message()} chatSource={chatSource} />);
+            const strip = screen.getByRole('region', { name: 'Sources' });
+            expect(within(strip).getByRole('link', { name: /Beste e-bikes/ })).toHaveAttribute('href', 'https://a.nl/e-bike');
             unmount();
         }
     });
 
-    it('stays away where sources may not be shown (a public embed)', () => {
-        render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(answer)} showSources={false} />);
-        expect(screen.queryByRole('region', { name: 'Web results' })).toBeNull();
+    it('stand under the answer\'s text, never above it, also while the answer is written', () => {
+        for (const isStreaming of [false, true]) {
+            const { unmount } = render(<MessageItem idx={0} msg={message({ isStreaming })} />);
+            const text = screen.getByText('Hier zijn ze.');
+            const strip = screen.getByRole('region', { name: 'Sources' });
+            expect(text.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            unmount();
+        }
+    });
+
+    it('are the one row of web sources: the chips of the steps do not repeat them', () => {
+        const toolHistory = [{ name: 'agent_search', args: { query: 'e-bike' }, status: 'done', sources: [{ title: 'Beste e-bikes', url: 'https://a.nl/e-bike' }] }];
+        render(<MessageItem idx={0} msg={message({ toolHistory })} />);
+        expect(screen.getByRole('region', { name: 'Sources' })).toBeInTheDocument();
+        expect(screen.queryByTestId('web-source-chips')).toBeNull();
+        expect(screen.getAllByRole('link', { name: /Beste e-bikes/ })).toHaveLength(1);
+    });
+
+    it('stay away where sources may not be shown (a public embed)', () => {
+        render(<MessageItem idx={0} msg={message()} showSources={false} />);
+        expect(screen.queryByRole('region', { name: 'Sources' })).toBeNull();
     });
 });

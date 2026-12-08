@@ -78,6 +78,29 @@ test('mode images runs the image search on any provider, with the member it keep
     assert.deepStrictEqual(seen, ['images', owner]);
 });
 
+test('mode images: every query of the call gets its own pictures, in one answer; all failing gives the first failure', async () => {
+    /** @type {unknown[]} */
+    const asked = [];
+    const deps = {
+        status: async () => { throw new Error('not consulted'); },
+        imageSearch: async (/** @type {any} */ args) => {
+            asked.push(args);
+            return args.query === 'kapot' ? { error: 'Search failed: down' } : `pictures of ${args.query}`;
+        },
+    };
+    const out = await executeWebSearch('agent_search', { query: 'tulpen', queries: ['kapot', 'rozen'], mode: 'images', max_results: 3 }, {}, deps);
+    assert.equal(out, 'pictures of tulpen\n\npictures of rozen');
+    assert.deepStrictEqual(asked, [
+        { query: 'tulpen', mode: 'images', max_results: 3 }, { query: 'kapot', mode: 'images', max_results: 3 },
+        { query: 'rozen', mode: 'images', max_results: 3 },
+    ], 'each query on its own, with the number of pictures the call asked for');
+    asked.length = 0;
+    await executeWebSearch('agent_search', { query: 'tulpen', mode: 'images' }, {}, deps);
+    assert.deepStrictEqual(asked, [{ query: 'tulpen', mode: 'images' }], 'no number asked: none passed on');
+
+    assert.deepStrictEqual(await executeWebSearch('agent_search', { queries: ['kapot'], mode: 'images' }, {}, deps), { error: 'Search failed: down' });
+});
+
 test('the member reaches the in-process search and the service path', async () => {
     const owner = { userId: 'u2' };
     /** @type {unknown[]} */

@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useEffectEvent, useRef, type Dispatch, type SetStateAction } from 'react';
 import { lazy } from '../utils/lazyWithReload';
 import { logger } from '../utils/logger';
 import type { HubUser } from './useAgentHubData';
@@ -12,10 +12,14 @@ const SideWebpagePanel = lazy(() => import('../components/webpages/SideWebpagePa
 const SideDocumentPanel = lazy(() => import('../components/documents/SideDocumentPanel'));
 const SideFilePanel = lazy(() => import('../components/chat/sideFile/SideFilePanel'));
 import { leaveToDocuments } from '../components/chat/documentsReturn';
+import { hostSidePanel } from '../components/chat/sideFile/sideFileEvents';
 import ResizableSidePanel from './ResizableSidePanel';
 import type { SideFileState } from './useSideFileState';
 
 interface IdRef { id?: string | null }
+
+/** The sources list's width beside the chat until the person sets one. */
+const SOURCES_WIDTH = 440;
 
 interface ChatSidePanelsProps {
     mode: 'agent' | 'direct';
@@ -52,12 +56,31 @@ interface ChatSidePanelsProps {
     onNavigate: (page: string) => void;
     sidePanelDocumentId: string | null;
     closeDocumentPanel: () => void;
-    /** A person's PDF or Office file beside the chat (direct chat only); full screen on a phone. */
+    /**
+     * A person's PDF or Office file beside the chat (direct chat only); full screen on a phone. The web sources of an
+     * answer (and a photo opened from them) show in the same place in an agent's chat too: they need nothing of the
+     * chat's files.
+     */
     sideFile?: SideFileState | null;
     /** The chat's messages: the file panel reads a file's versions from them, and a restore adds one. */
     messages?: readonly unknown[];
     /** Adds one message to the chat on screen, leaving a turn still streaming in it alone. */
     appendMessage?: (message: Record<string, unknown>) => void;
+}
+
+/**
+ * The web sources beside a chat (and a photo opened from them) belong to that chat: another chat, or leaving the
+ * chat's page, closes them. A chat that only now gets its id (its first message) is the same chat and keeps them.
+ */
+function useSourcesOfThisChat(chatId: string | null, sideFile: SideFileState | null): void {
+    const close = useEffectEvent(() => { if (sideFile?.file?.webSources) sideFile.close(); });
+    const last = useRef(chatId);
+    useEffect(() => {
+        const before = last.current;
+        last.current = chatId;
+        if (before && before !== chatId) close();
+    }, [chatId]);
+    useEffect(() => () => close(), []);
 }
 
 // Right-hand split column shared by the agent-chat and direct-chat layouts.
@@ -86,6 +109,13 @@ const ChatSidePanels = ({
         // A file opened by "Edit" in Documents: closing it, with nothing said in the chat yet, goes back to Documents.
         const closeDocument = () => { closeDocumentPanel(); leaveToDocuments(messages); };
         const fileState = sideFile && { ...sideFile, close: () => { sideFile.close(); leaveToDocuments(messages); } };
+        const shownFile = fileState?.file ?? null;
+        // The sources as a list: a narrower column of their own, with its own remembered width.
+        const sourcesList = !!shownFile?.webSources && !shownFile.picture;
+        const fileHere = !!shownFile && (mode === 'direct' || !!shownFile.webSources);
+        // While this is on screen, a card's "open beside the chat" has somewhere to go.
+        useEffect(() => hostSidePanel(), []);
+        useSourcesOfThisChat(conversationId ?? null, sideFile);
         return (
             <>
                 {/* Notebook Pane — sibling split column at all viewport sizes
@@ -154,12 +184,13 @@ const ChatSidePanels = ({
                         />
                     </ResizableSidePanel>
                 )}
-                {mode === 'direct' && fileState?.file && !showNotebook && !showGammaPreview && !sidePanelWebpageId && !sidePanelDocumentId && (
+                {fileState && fileHere && !showNotebook && !showGammaPreview && !sidePanelWebpageId && !sidePanelDocumentId && (
                     isMobile ? (
                         <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null} fullScreen
                             onRestored={(m) => appendMessage?.(m)} />
                     ) : (
-                        <ResizableSidePanel className={documentWrapperClass} storageKey="fileViewerWidth" layer>
+                        <ResizableSidePanel key={sourcesList ? 'sources' : 'file'} className={documentWrapperClass} layer
+                            storageKey={sourcesList ? 'webSourcesWidth' : 'fileViewerWidth'} defaultWidth={sourcesList ? SOURCES_WIDTH : undefined}>
                             <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null}
                                 onRestored={(m) => appendMessage?.(m)} />
                         </ResizableSidePanel>

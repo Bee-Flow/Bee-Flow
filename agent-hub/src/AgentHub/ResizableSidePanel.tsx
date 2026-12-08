@@ -90,6 +90,8 @@ interface ResizableSidePanelProps {
     storageKey?: string;
     /** Lie over the chat when beside it would leave the chat narrower than MIN_CHAT_BESIDE. */
     layer?: boolean;
+    /** The width before the person sets one (a list needs less than a document); absent: all but the chat's default. */
+    defaultWidth?: number;
 }
 
 const LAYERED = { layer: true };
@@ -97,10 +99,10 @@ const COVERING = { layer: true, coversComposer: true };
 const BESIDE = { layer: false };
 const LAYER_CLASS = 'absolute inset-x-0 top-0 z-30 flex min-w-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-[var(--ui-shadow-float)]';
 
-export default function ResizableSidePanel({ className, children, storageKey, layer: mayLayer = false }: ResizableSidePanelProps) {
+export default function ResizableSidePanel({ className, children, storageKey, layer: mayLayer = false, defaultWidth }: ResizableSidePanelProps) {
     const { t } = useTranslation();
     const boxRef = useRef<HTMLDivElement>(null);
-    const wish = useRef<number | null>(stored(storageKey));
+    const wish = useRef<number | null>(stored(storageKey) ?? defaultWidth ?? null);
     const [layer, setLayer] = useState(false);
     const [covers, setCovers] = useState(false);
     const minChat = mayLayer ? MIN_CHAT_BESIDE : MIN_CHAT;
@@ -134,6 +136,9 @@ export default function ResizableSidePanel({ className, children, storageKey, la
     // What is kept is the width the panel got, not the wish beyond its limits.
     const setWish = (width: number | null) => { wish.current = width == null ? null : clampPanelWidth(width, room(), minChat); fit(); remember(wish.current, storageKey); };
 
+    /** Back to the default width: nothing is kept, so the next time starts from the default again. */
+    const reset = () => { wish.current = defaultWidth ?? null; fit(); remember(null, storageKey); };
+
     const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();
         const right = boxRef.current?.parentElement?.getBoundingClientRect().right ?? 0;
@@ -154,7 +159,7 @@ export default function ResizableSidePanel({ className, children, storageKey, la
         const now = clampPanelWidth(wish.current, room(), minChat);
         if (e.key === 'ArrowLeft') { e.preventDefault(); setWish(now + STEP); }
         if (e.key === 'ArrowRight') { e.preventDefault(); setWish(now - STEP); }
-        if (e.key === 'Home') { e.preventDefault(); setWish(null); }
+        if (e.key === 'Home') { e.preventDefault(); reset(); }
     };
 
     return (
@@ -167,7 +172,7 @@ export default function ResizableSidePanel({ className, children, storageKey, la
                 data-testid="side-panel-resize"
                 onPointerDown={onPointerDown}
                 onKeyDown={onKeyDown}
-                onDoubleClick={() => setWish(null)}
+                onDoubleClick={reset}
                 className="absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-[var(--ui-focus)] focus-visible:after:bg-[var(--ui-focus)]"
             />}
             <PanelLayoutContext.Provider value={layer ? (covers ? COVERING : LAYERED) : BESIDE}>{children}</PanelLayoutContext.Provider>
