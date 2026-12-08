@@ -1381,11 +1381,13 @@ declare namespace DbRow {
     }
     /** Row of `cowork_receipts`. */
     interface CoworkReceipts {
+        alg: string | null;
         created_at: Date;
         hash: string;
         key_id: string | null;
         payload_hash: string;
         payload_json: string;
+        pq_signature: string | null;
         prev_hash: string;
         run_id: string;
         schedule_id: string;

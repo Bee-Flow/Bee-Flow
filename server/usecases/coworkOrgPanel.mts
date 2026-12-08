@@ -53,12 +53,12 @@ const overviewDefaults = (): OrgOverviewDeps => ({
 
 const auditDefaults = (): AuditDeps => {
     const store = () => (nodeRequire('../stores/coworkReceipts.mts') as typeof import('../stores/coworkReceipts.mts')).coworkReceipts();
-    const { receiptKey } = nodeRequire('../core/cowork/receipts/receiptKey.mts') as typeof import('../core/cowork/receipts/receiptKey.mts');
+    const { receiptKeyring } = nodeRequire('../core/cowork/receipts/receiptKey.mts') as typeof import('../core/cowork/receipts/receiptKey.mts');
     return {
         listReceipts: (id) => store().listReceipts(id),
         receiptOfRun: (id, runId) => store().receiptOfRun(id, runId),
         countMissing: (id, before) => store().countMissing(id, before),
-        signingKey: () => receiptKey(),
+        keyring: () => receiptKeyring(),
         itemIdsOfOrg: (orgId, limit) => store().itemIdsOfOrg(orgId, limit),
     };
 };

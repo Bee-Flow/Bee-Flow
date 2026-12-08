@@ -2,8 +2,10 @@
 /**
  * Run receipts of a cowork (usecases/coworkReceipts.mts), under /api/cowork:
  *
- *   GET /receipts/key            → the installation's public key (Ed25519), to check a receipt outside Bee Flow
- *   GET /:id/receipts            → the item's chain, newest first, and whether it holds (the owner only)
+ *   GET /receipts/key            → the installation's public keys (the signing key and the verify-only ones, with alg,
+ *                                  keyId and status), to check a receipt outside Bee Flow
+ *   GET /:id/receipts            → the item's chain, newest first, and whether it holds (the owner only); also the export,
+ *                                  with each receipt's hashes, signatures and key id, the keys and a verification guide
  *   GET /:id/runs/:runId/receipt → one run's receipt (the owner only)
  *
  * A receipt holds names and counts, never what a run read or wrote. Mounted by ./coworkSideRoutes.js, before the item
@@ -21,13 +23,13 @@ const userIdOf = (req) => /** @type {NonNullable<Express.Session['user']>} */ (r
 
 /**
  * @param {import('express').Router} router
- * @param {{ loadItem?: typeof loadOwnedItem, receipts?: () => Pick<typeof import('../usecases/coworkReceipts.mts'), 'receiptsOf' | 'receiptOfRun' | 'publicReceiptKey'> }} [overrides]
+ * @param {{ loadItem?: typeof loadOwnedItem, receipts?: () => Pick<typeof import('../usecases/coworkReceipts.mts'), 'receiptsOf' | 'receiptOfRun' | 'receiptKeys'> }} [overrides]
  */
 function mountReceiptRoutes(router, overrides = {}) {
     const loadItem = overrides.loadItem ?? loadOwnedItem;
     const useCase = overrides.receipts ?? (() => require('../usecases/coworkReceipts.mts'));
     router.get('/receipts/key', async (_req, res) => {
-        res.json({ key: await useCase().publicReceiptKey() });
+        res.json(await useCase().receiptKeys());
     });
     router.get('/:id/receipts', async (req, res) => {
         res.json(await useCase().receiptsOf(await loadItem(req.params.id, userIdOf(req))));

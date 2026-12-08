@@ -31,7 +31,7 @@ const auditDeps = (/** @type {string[]} */ ids) => ({
     listReceipts: async () => [],
     receiptOfRun: async () => null,
     countMissing: async (/** @type {string} */ id) => (id === 'late' ? 2 : 0),
-    signingKey: async () => null,
+    keyring: async () => ({ signing: null, keys: [] }),
 });
 
 test('an organisation without receipts passes; a run still without a receipt makes the audit fail, naming counts only', async () => {

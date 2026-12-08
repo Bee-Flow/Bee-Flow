@@ -1,7 +1,8 @@
 /**
  * Issuing Cowork run receipts (./receiptFacts.mts says what one holds, stores/coworkReceipts.mts keeps them): every
  * closed run of an item gets one, in the order the runs finished, each linked to the one before by hash and signed
- * with the installation's key (./receiptKey.mts).
+ * with the installation's signing key (./receiptKey.mts). The first receipt a new key signs in a chain names the key it
+ * takes over from (`prevKeyId` in its payload), so the chain itself says where its key changed.
  *
  * Issued apart from closing the run, so a receipt can never stop a run from closing: right after a run ends
  * (core/cowork/runEnded.mts), and by a sweep every few minutes that catches the runs no signal announced (one closed by
@@ -14,7 +15,7 @@
 import { createRequire } from 'node:module';
 import { hashPayload, linkHash } from './receiptHash.mts';
 import { receiptFacts, type ReceiptPayload } from './receiptFacts.mts';
-import { receiptKey, signHash, type ReceiptKey } from './receiptKey.mts';
+import { receiptKeyring, signReceiptHash, type SigningKey } from './receiptKey.mts';
 import { onRunEnded } from '../runEnded.mts';
 import type { ToolLookups } from '../plan/planTypes.mts';
 import type { ChainTx, ReceiptPlan } from '../../../stores/coworkReceipts.mts';
@@ -31,7 +32,7 @@ export interface IssueDeps {
     planOf: (planId: string) => Promise<ReceiptPlan | null>;
     stepsOf: (automationRunId: string) => Promise<Array<{ stepId: string; stepType: string; succeeded: number }>>;
     itemsWithPending: (limit: number) => Promise<string[]>;
-    signingKey: () => Promise<ReceiptKey | null>;
+    signingKey: () => Promise<SigningKey | null>;
     lookups: ToolLookups;
 }
 
@@ -43,16 +44,24 @@ const defaults = (): IssueDeps => {
         planOf: (id) => store.planOf(id),
         stepsOf: (id) => store.stepsOf(id),
         itemsWithPending: (limit) => store.itemsWithPending(limit),
-        signingKey: () => receiptKey(),
+        signingKey: async () => (await receiptKeyring()).signing,
         lookups: toolLookups(),
     };
 };
 
-/** The hashes and signature of the next receipt in a chain. */
-export function sealReceipt(payload: ReceiptPayload, prevHash: string, key: ReceiptKey | null) {
+/**
+ * The next receipt in a chain: its payload, hashes and signatures. `prevKeyId` is the key of the chain's last signed
+ * receipt; when this key is another one, the payload names it, inside what the hash and both signatures cover.
+ */
+export function sealReceipt(facts: ReceiptPayload, prevHash: string, key: SigningKey | null, prevKeyId: string | null = null) {
+    const payload: ReceiptPayload = key && prevKeyId && prevKeyId !== key.keyId ? { ...facts, prevKeyId } : facts;
     const payloadHash = hashPayload(payload);
     const hash = linkHash(prevHash, payloadHash);
-    return { payloadHash, prevHash, hash, signature: key ? signHash(hash, key) : null, keyId: key?.keyId ?? null };
+    const sig = key ? signReceiptHash(hash, key) : null;
+    return {
+        payload, payloadHash, prevHash, hash,
+        signature: sig?.signature ?? null, pqSignature: sig?.pqSignature ?? null, keyId: sig?.keyId ?? null, alg: sig?.alg ?? null,
+    };
 }
 
 /** Issue the receipts an item's closed runs do not have yet. Answers how many were issued. */
@@ -65,11 +74,11 @@ export async function issueReceipts(scheduleId: string, deps: IssueDeps = defaul
         for (const run of runs) {
             const plan = run.planId ? await deps.planOf(run.planId) : null;
             const steps = run.automationRunId ? await deps.stepsOf(run.automationRunId) : [];
-            const payload = receiptFacts({ run, plan, steps, lookups: deps.lookups });
-            const sealed = sealReceipt(payload, head?.hash ?? '', key);
+            const facts = receiptFacts({ run, plan, steps, lookups: deps.lookups });
+            const { payload, ...sealed } = sealReceipt(facts, head?.hash ?? '', key, head?.keyId ?? null);
             const seq = (head?.seq ?? 0) + 1;
             await tx.append(seq, { runId: run.id, payload: payload as unknown as Record<string, unknown>, ...sealed });
-            head = { seq, hash: sealed.hash };
+            head = { seq, hash: sealed.hash, keyId: sealed.keyId ?? head?.keyId ?? null };
         }
         return runs.length;
     });

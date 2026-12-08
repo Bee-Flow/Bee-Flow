@@ -185,7 +185,7 @@ const { generateKeyPairSync, sign, createPrivateKey } = require('node:crypto');
 const { canonicalJson } = require('../core/cowork/receipts/receiptHash.mts');
 const { keyIdOf } = require('../core/cowork/receipts/receiptKey.mts');
 
-/** An installation key, as receiptKey hands it out. */
+/** An installation key, as ed25519Key hands it out. */
 function installationKey() {
     const pair = generateKeyPairSync('ed25519');
     const publicKeyPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();

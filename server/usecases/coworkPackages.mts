@@ -23,7 +23,7 @@
 
 import { createRequire } from 'node:module';
 import { canonicalJson } from '../core/cowork/receipts/receiptHash.mts';
-import { keyIdOf, receiptKey, type ReceiptKey } from '../core/cowork/receipts/receiptKey.mts';
+import { ed25519Key, keyIdOf, type Ed25519Key } from '../core/cowork/receipts/receiptKey.mts';
 import { createHash, createPublicKey, sign, verify, createPrivateKey } from 'node:crypto';
 import { defaultDeps, startFrom, templatePlanOf, type TemplateDeps, type TemplatePlan, type UsedTemplate } from './coworkTemplates.mts';
 import type { CoworkTemplate } from '../stores/coworkTemplates.mts';
@@ -56,11 +56,11 @@ export interface CoworkPackage extends PackageContent {
 }
 
 export interface PackageDeps extends TemplateDeps {
-    signingKey: () => Promise<ReceiptKey | null>;
+    signingKey: () => Promise<Ed25519Key | null>;
 }
 
 const refuse = (status: number, message: string) => new HttpError(status, 'cowork_package_refused', message);
-const packageDeps = (): PackageDeps => ({ ...defaultDeps(), signingKey: () => receiptKey() });
+const packageDeps = (): PackageDeps => ({ ...defaultDeps(), signingKey: () => ed25519Key() });
 
 /**
  * The organisation a package came from, as the signed content names it: a hash of its id under the signing key's id,
