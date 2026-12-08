@@ -216,6 +216,21 @@ const dynamicSkill = (id, apps = []) => ({ ...staticSkill(id, apps), dynamicActi
         console.log('✓ agent-only skills are ignored as session skills without an agent');
     }
 
+    // ── A loaded skill lives in that message's tool result only ─────
+    {
+        // The chats replay no tool results, so the body is gone on the next message: the texts say to load it again.
+        mockSkills = [dynamicSkill('d1')];
+        const dyn = await buildSkillInjection({ sessionSkillIds: ['d1'], attachedSkillIds: [], orgId: 'o1', userId: 'u1' });
+        const description = dyn.tools[0].function.description;
+        const loaded = await executeActivateSkill({ args: { skill_ids: ['d1'] }, orgId: 'o1', userId: 'u1' });
+        for (const [label, text] of [['manifest', dyn.systemPromptAddendum], ['description', description], ['result', loaded]]) {
+            assert.ok(!/stay in context|rest of the conversation|do NOT need to call activate_skill again/.test(text), `${label}: no promise that the skill stays loaded`);
+            assert.ok(/not kept (for later messages|between messages)/.test(text), `${label}: says the loaded text is not kept`);
+            assert.ok(/(later message|In a later message)[^.]*call (`activate_skill`|activate_skill|this tool) (for it )?again/.test(text), `${label}: says to load it again in a later message`);
+        }
+        console.log('✓ the skill texts say a loaded skill is not kept between messages');
+    }
+
     console.log('\nALL SKILL INJECTION TESTS PASSED');
     process.exit(0);
 })().catch(e => { console.error('TEST FAILED:', e); process.exit(1); });

@@ -4,8 +4,8 @@
  *
  * Privacy rule: the AI reads a person's documents ONLY when the person pointed
  * at them. A document is in scope when
- *   (a) it is the one open next to the chat (`sidePanelDocument`, the Documents
- *       button above the chat),
+ *   (a) it is the one open next to the chat (`sidePanelDocument`, opened with
+ *       the composer's "+" menu or an "@" mention),
  *   (b) the chat itself created it: a result of one of CREATE_TOOLS
  *       (`create_document`, `create_presentation`, `template_fill_start`, and
  *       the Word document or workbook whose copy is kept in Documents)
@@ -28,9 +28,25 @@
  *       scope then) or when the file is opened from Documents (the document
  *       was read as this person, usecases/files/libraryFileChat.mts). It is
  *       shared, not made by the chat: a page among them still gets
- *       suggestions.
+ *       suggestions,
+ *   (e) Bee Flow imported a file the person attached to this conversation as
+ *       it: a spreadsheet upload becomes a spreadsheet document
+ *       (routes/ai/directChat/spreadsheetImportIntake.js), opened beside the
+ *       chat (`documentId` on the upload's sidecar in a USER message) or kept
+ *       as the analysis copy of a workbook the file panel shows
+ *       (`analysisCopy.documentId`). The turn of the upload marks it live; the
+ *       sidecar keeps it for the later turns, whose model was told its id in
+ *       the file's text. Made for the chat, like (b), but not listed among the
+ *       documents the chat made. The server writes these fields when it reads
+ *       an upload; they come back from the stored conversation, or from the
+ *       person's own browser like an id they type (c) (an upload sent back
+ *       after a reload, `shareAttachedDocuments`). The model never writes a
+ *       sidecar, so a prompt injection cannot add one; ids in the file's TEXT
+ *       grant nothing.
  * Anything else is refused by the tools, with an answer that does not say
- * whether the document exists.
+ * whether the document exists. When the chat holds files, that answer names
+ * them and the tools that read them (`notSharedAnswer`): the model mistook one
+ * for a document, and the person already gave it.
  *
  * Pure: no store, no I/O. The request body is untrusted, so every input is
  * shape-checked and a malformed value simply contributes nothing.
@@ -50,7 +66,30 @@ const CREATE_TOOLS = new Set(Object.keys(CREATE_TOOL_KINDS));
 const CREATED_RE = /"documentId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
 const UUID_ONLY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const NOT_SHARED = 'This document has not been shared with this chat. Ask the user to open it beside this chat (the button above the chat), or to paste its link. A change made to it earlier in this chat that its tool result confirmed still stands: do not call it into question.';
+const NOT_SHARED_HEAD = 'This document has not been shared with this chat.';
+const STILL_STANDS = 'A change made to it earlier in this chat that its tool result confirmed still stands: do not call it into question.';
+// Where a person opens a document beside the chat; the words name no English page, the model copies them into its answer.
+const OPEN_IT = 'open it beside this chat (with the + in the message box, or by typing @ and its name), or to paste its link';
+const NOT_SHARED = `${NOT_SHARED_HEAD} Ask the user to ${OPEN_IT}. ${STILL_STANDS}`;
+/** Names the refusal lists, at most. */
+const MAX_FILES_NAMED = 12;
+
+/**
+ * The refusal for a document outside the scope. Without files in the chat it is NOT_SHARED. With files it names
+ * them and the tools that read them: the files a person attached are reached by name, never by a document id, and
+ * the person must not be asked for what they already gave. It depends on the chat's files only, never on the
+ * document asked for, so it still does not say whether that one exists.
+ * @param {ReadonlyArray<unknown> | null | undefined} fileNames  the names of the files of this chat, oldest first
+ * @returns {string}
+ */
+function notSharedAnswer(fileNames) {
+    const names = [...new Set((Array.isArray(fileNames) ? fileNames : []).map(oneLine).filter(Boolean))].slice(-MAX_FILES_NAMED);
+    if (names.length === 0) return NOT_SHARED;
+    return `${NOT_SHARED_HEAD} If you meant a file attached to this chat (${names.map((n) => `"${n}"`).join(', ')}), it needs no sharing: `
+        + 'read it by its name with read_file, or with office_inspect for a Word, Excel, PowerPoint or PDF file (the cells of a workbook: view "cells"), '
+        + 'and never ask the user to attach them again or to open them beside the chat. '
+        + `Only for another document, ask the user to ${OPEN_IT}. ${STILL_STANDS}`;
+}
 
 /**
  * @param {string} id
@@ -183,7 +222,7 @@ function madeByHistoryEntry(entry) {
 
 /**
  * @param {{ sidePanelDocument?: unknown,
- *   history?: Array<{ role?: string, content?: unknown, toolHistory?: unknown[] }>,
+ *   history?: Array<{ role?: string, content?: unknown, toolHistory?: unknown[], attachments?: unknown }>,
  *   message?: string }} [input] `sidePanelDocument`: the untrusted request field; `history`: the
  *   conversation's messages so far; `message`: the user's message of this turn
  * @returns {{ has(id: unknown): boolean, add(id: unknown): void, markCreated(id: unknown, made?: MadeDocument | null): void,
@@ -220,6 +259,7 @@ function createDocumentScope({ sidePanelDocument, history, message } = {}) {
         if (!msg || typeof msg !== 'object') continue;
         if (msg.role === 'user') {
             userTexts.push(textOf(msg.content));
+            for (const id of importedDocumentIds(msg.attachments)) markCreated(id);
         } else if (msg.role === 'assistant') {
             for (const t of Array.isArray(msg.toolHistory) ? msg.toolHistory : []) {
                 const made = madeByHistoryEntry(t);
@@ -274,4 +314,53 @@ function shareSourceDocuments(scope, files) {
     }
 }
 
-module.exports = { createDocumentScope, createdDocumentOf, recordMadeDocument, normaliseSidePanelDocument, shareSourceDocuments, NOT_SHARED };
+/**
+ * Rule (e): what an upload's sidecar says about the document it was imported as, shape-checked: `documentId` (the
+ * import opened beside the chat; the chip links it) and `analysisCopy.documentId` (the analysis copy of a workbook).
+ * Only a document id; anything else is left out. Also what an upload sent back after a reload keeps
+ * (usecases/ai/directChat/attachmentReading.js).
+ * @param {unknown} att  one sidecar
+ * @returns {{ documentId?: string, analysisCopy?: { documentId: string } }}
+ */
+function importedDocumentFields(att) {
+    const a = asRecord(att);
+    const isId = (/** @type {unknown} */ v) => typeof v === 'string' && UUID_ONLY_RE.test(v);
+    const copy = asRecord(a.analysisCopy).documentId;
+    return {
+        ...(isId(a.documentId) ? { documentId: /** @type {string} */ (a.documentId) } : {}),
+        ...(isId(copy) ? { analysisCopy: { documentId: /** @type {string} */ (copy) } } : {}),
+    };
+}
+
+/**
+ * The documents the uploads of one user message were imported as (rule (e)).
+ * @param {unknown} attachments  the sidecars of the message
+ * @returns {string[]}
+ */
+function importedDocumentIds(attachments) {
+    /** @type {string[]} */
+    const ids = [];
+    for (const att of Array.isArray(attachments) ? attachments : []) {
+        const fields = importedDocumentFields(att);
+        if (fields.documentId) ids.push(norm(fields.documentId));
+        if (fields.analysisCopy) ids.push(norm(fields.analysisCopy.documentId));
+    }
+    return ids;
+}
+
+/**
+ * Rule (e) for the uploads of THIS turn that were not imported again: a file sent back after a reload keeps the
+ * document it was imported as, and its text names that document to the model once more. Made for the chat, as in
+ * the turn of the upload.
+ * @param {{ markCreated?(id: unknown): void } | null | undefined} scope
+ * @param {unknown} attachments  the sidecars
+ */
+function shareAttachedDocuments(scope, attachments) {
+    if (!scope || typeof scope.markCreated !== 'function') return;
+    for (const id of importedDocumentIds(attachments)) scope.markCreated(id);
+}
+
+module.exports = {
+    createDocumentScope, createdDocumentOf, recordMadeDocument, normaliseSidePanelDocument, shareSourceDocuments,
+    shareAttachedDocuments, importedDocumentFields, notSharedAnswer, NOT_SHARED,
+};

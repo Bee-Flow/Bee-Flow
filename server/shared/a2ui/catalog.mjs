@@ -19,7 +19,7 @@
  *   literalNumber literalInteger literalBoolean   a plain JSON literal, never bound
  *   action tabs options icon                  the catalogue's structured properties
  *   fraction keyValueItems tableColumns tableRows chartLabels chartSeries timelineItems html literalString jsonObject
- *                                             the Bee Flow catalogue's own (validateBeeflow.mjs)
+ *   imageFocus                                the Bee Flow catalogue's own (validateBeeflow.mjs)
  */
 
 import { BASIC_CATALOG_ID } from './limits.mjs';
@@ -28,7 +28,7 @@ import { BASIC_CATALOG_ID } from './limits.mjs';
  * @typedef {'string' | 'number' | 'boolean' | 'stringList' | 'value' | 'mediaUrl' | 'dateTime' | 'componentId' | 'childList'
  *   | 'enum' | 'literalNumber' | 'literalInteger' | 'literalBoolean' | 'action' | 'tabs' | 'options' | 'icon'
  *   | 'fraction' | 'keyValueItems' | 'tableColumns' | 'tableRows' | 'chartLabels' | 'chartSeries' | 'timelineItems' | 'html'
- *   | 'literalString' | 'jsonObject'} A2uiPropKind
+ *   | 'literalString' | 'jsonObject' | 'imageFocus'} A2uiPropKind
  */
 /** @typedef {{ kind: A2uiPropKind, required?: boolean, values?: readonly string[], min?: number, description: string }} A2uiPropSpec */
 /** @typedef {{ id: string, components: Readonly<Record<string, A2uiComponentSpec>>, names: readonly string[], icons: readonly string[] }} A2uiCatalog */

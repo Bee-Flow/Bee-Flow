@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { useStoredFileUrl } from '../storedFileScope';
 import ImageGalleryViewer from './ImageGalleryViewer';
 import { drawableImages, galleryLayout, imageDownloadName, type GeneratedImage } from './imageGallery';
 
@@ -43,7 +44,8 @@ function SingleImage({ img, src, index, setLightboxImage }: { img: GeneratedImag
 export default function ImageGallery({ images, setLightboxImage }: ImageGalleryProps) {
     const { t } = useTranslation();
     const [at, setAt] = useState<number | null>(null);
-    const items = drawableImages(images);
+    const scoped = useStoredFileUrl();
+    const items = drawableImages(images).map((item) => ({ ...item, src: scoped(item.src) }));
     if (items.length === 0) return null;
     const layout = galleryLayout(items.length);
     if (layout.mode === 'single') return <SingleImage {...items[0]} setLightboxImage={setLightboxImage} />;

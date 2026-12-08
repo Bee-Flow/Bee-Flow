@@ -728,7 +728,18 @@ test('declined invitees and rooms are no attendees: not shared with, not speaker
         { emailAddress: { address: 'bob@x.nl', name: 'Bob' }, status: { response: 'declined' }, type: 'required' },
         { emailAddress: { address: 'room1@x.nl', name: 'Room 1.01' }, status: { response: 'accepted' }, type: 'resource' },
     ];
-    await auto.processDue();
+    // The online meeting's participant list still names everyone invited, a decliner and the room included: it
+    // carries no response, so it cannot bring them back.
+    fx.graphParticipants = { participants: { attendees: [
+        { upn: 'bob@x.nl', identity: { user: { id: 'OID-BOB', displayName: 'Bob' } } },
+        { upn: 'bob.alias@x.nl', identity: { user: { id: 'OID-BOB', displayName: 'Bob' } } },
+        { upn: 'room1@x.nl', identity: { user: { id: 'OID-ROOM', displayName: 'Room 1.01' } } },
+    ] } };
+    try {
+        await auto.processDue();
+    } finally {
+        fx.graphParticipants = null;
+    }
     assert.deepStrictEqual(fx.ingestCalls[0].attendees.map((a) => a.email), ['an@x.nl']);
     assert.deepStrictEqual(fx.graphPaths, ['/me/events/ev1?$select=attendees', '/me/onlineMeetings/MSo1?$select=participants'], 'a delegated session reads /me');
 });

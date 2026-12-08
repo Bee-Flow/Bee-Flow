@@ -12,7 +12,8 @@ import {
     type Candidate, type FileImportConfig, type ImportTable,
 } from './mailboxFileImport.mts';
 import { dryRunCounts, tooManyRows, type FileTarget } from './mailboxFileImportWrite.mts';
-import { fetchChecked, importCaps, problemError, readerFor, refOf, resolveIdentity, unseen, type ImportDeps } from './mailboxFileImportRun.mts';
+import { fetchChecked, importCaps, refOf, resolveIdentity, unseen, type ImportDeps } from './mailboxFileImportRun.mts';
+import { problemError, readerFor } from './mailboxFileImportRead.mts';
 import type { ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
 
 const nodeRequire = createRequire(import.meta.url);

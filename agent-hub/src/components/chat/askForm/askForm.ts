@@ -241,12 +241,13 @@ export function buildReply(form: AskForm, values: FormValues, locale: string, t:
         return { id: f.id, label: f.label, type: f.type, display, ...(display ? {} : { skipped: true }) };
     });
     const formAnswers: FormAnswers = { formId: form.id, ...(form.title ? { title: form.title } : {}), answers };
-    // One question: the answer alone is the message, as if the person had typed it.
+    const notAnswered = t('chat_ask_form.model_not_answered', '(not answered)');
+    // One question: the answer alone is the message, as if the person had typed it. An optional one left empty
+    // says so: an empty message would never be sent.
     if (form.fields.length === 1) {
         const f = form.fields[0];
-        return { text: answers[0].display ? modelValueOf(f, values[f.id], answers[0].display) : '', formAnswers };
+        return { text: answers[0].display ? modelValueOf(f, values[f.id], answers[0].display) : `${f.label}: ${notAnswered}`, formAnswers };
     }
-    const notAnswered = t('chat_ask_form.model_not_answered', '(not answered)');
     const lines = form.fields.map((f, i) => {
         const a = answers[i];
         return `- ${f.label}: ${a.display ? modelValueOf(f, values[f.id], a.display) : notAnswered}`;

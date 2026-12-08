@@ -258,7 +258,8 @@ async function download(g, file,{ maxBytes = null } = {}) {
         throw new SpreadsheetSourceError(413, 'spreadsheet_too_large', `"${p.name}" is ${Math.round(p.size / 1048576)} MB; the limit is ${Math.round(maxBytes / 1048576)} MB.`, { ref: g.refOf(file) });
     }
     if (!p.downloadUrl) {
-        throw new SpreadsheetSourceError(503, 'spreadsheet_unavailable', 'OneDrive gave no download link for this file.', { ref: g.refOf(file) });
+        // OneDrive answered, without the link: a 502 (an answer not understood), not an outage.
+        throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive gave no download link for this file.', { ref: g.refOf(file) });
     }
     const buffer = await readContent(g.refOf(file), p.downloadUrl, { maxBytes, name: p.name });
     return { buffer, marker: p.marker };

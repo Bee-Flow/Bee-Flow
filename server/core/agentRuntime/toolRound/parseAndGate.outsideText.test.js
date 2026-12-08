@@ -28,7 +28,8 @@ test('in a Cowork run, a send after a web read is refused before it runs, with t
     const held = gateOfferedName(rc, { decideToolCall }, call('outlook_compose')).refusal;
     assert.ok(held);
     assert.strictEqual(held.policyReason, 'outside_text');
-    assert.match(String(held.finalToolResult), /no longer sends anything to other people/);
+    assert.match(String(held.finalToolResult), /sends nothing at all, also not to the owner/);
+    assert.match(String(held.finalToolResult), /cowork_request_review/, 'an agent run is pointed at its review tool');
     assert.deepStrictEqual(events.at(-1), ['tool_start', { name: 'outlook_compose', args: {} }]);
     assert.strictEqual(gateOfferedName(rc, { decideToolCall }, call('outlook_create_draft')).refusal, null, 'a draft stays possible');
 

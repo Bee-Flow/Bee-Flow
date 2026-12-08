@@ -3,7 +3,8 @@
  * office_inspect and office_edit on Excel files at the tool level (integrations/officeFileTools.mts):
  * the Excel guidance in the tool definitions and their size for a chat with only a workbook, the
  * compact cells view, a picture from the chat put into a sheet, and the answer the model reads
- * (refs per operation, after lines, warnings as objects with a ref) with the changed refs on the card.
+ * (refs per operation, after lines, warnings as objects with a ref) with the changed refs on the card, and a
+ * chart added to a workbook the chat built or the person attached as its next version.
  *
  * Run: cd server && node --test integrations/officeFileTools.excel.test.js
  */
@@ -11,17 +12,19 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const { officeKit } = require('../testUtils/officeToolKit');
+const F = require('../testUtils/ooxmlFixtures');
 const X = require('../testUtils/ooxmlXlsxFixtures');
 const { partText } = require('../testUtils/ooxmlPackageDiff');
 const { officeToolDefinitions } = require('./officeFileToolDefs.mts');
 const { prepareOfficeImage } = require('./officeFileImages.mts');
+const { registerBuiltFile } = require('./builtFileGuard.mts');
 const { officeFormatLimits } = require('../core/documents/ooxml/limits.mts');
 
 test('a chat with only a workbook reads the Excel operations and recipe, in about 5 KB', (t) => {
     const defs = JSON.stringify(officeToolDefinitions(['Budget.xlsx']));
     t.diagnostic(`office tool definitions for an .xlsx-only chat: ${defs.length} chars`);
-    assert.ok(defs.length < 5600, `${defs.length} chars`);
-    for (const words of ['add_conditional_format {range, kind: dataBar|colorScale|cellIs', 'insert_rows {sheet, before: row | after: row', 'delete_rows {sheet, from, count?}', 'A row above/below X: insert_rows', 'Also freeze_panes', 'insert_picture {sheet, anchor: \\"E2\\"', 'Never retype data the file holds', 'One number format per column', 'with a selection, skip it']) {
+    assert.ok(defs.length < 5850, `${defs.length} chars`);
+    for (const words of ['add_conditional_format {range, kind: dataBar|colorScale|cellIs', 'insert_rows {sheet, before: row | after: row', 'delete_rows {sheet, from, count?}', 'A row above/below X: insert_rows', 'Also freeze_panes', 'insert_picture {sheet, anchor: \\"E2\\"', 'add_chart {sheet, type: column|bar|line|pie|area|scatter, dataRange', 'is changed here as its next version, a chart in it too (add_chart)', 'never rebuilt', 'a dashboard of several files is a new workbook: create_spreadsheet', 'Never retype data the file holds', 'One number format per column', 'with a selection, skip it']) {
         assert.ok(defs.includes(words), words);
     }
     assert.ok(!defs.includes('format_text') && !defs.includes('set_paragraph_text'));
@@ -64,4 +67,42 @@ test('a picture from the chat goes into a sheet; the model reads refs, after lin
     assert.equal(out.file.officeOf.lastChange, 'insert_picture Sales!F6; set_cells Sales!C3; freeze_panes Sales');
     const v2 = kit.bytesOf(out.file);
     assert.ok(partText(v2, 'xl/drawings/drawing1.xml').includes('descr="logo.png"'));
+});
+
+test('a chart in a workbook the chat built is the next version of the same file, with the edits made since kept', async () => {
+    const kit = officeKit();
+    const turn = kit.turn([{ role: 'user', content: 'make me an hours sheet' }]);
+    const key = 'users/u1/documents/1_Hours.xlsx';
+    kit.files.set(key, await F.spreadsheetToolXlsx());
+    registerBuiltFile({ success: true, file: { kind: 'spreadsheet', name: 'Hours.xlsx', url: `/api/storage/file/${key}`, source: 'create_spreadsheet' } }, 'create_spreadsheet', turn);
+    const own = /** @type {any} */ (await kit.edit(turn, { file: { name: 'Hours.xlsx' }, operations: [{ op: 'set_cells', sheet: 'Hours', cells: { B3: 9, A5: 'Dee' } }] }));
+    assert.equal(own.error, undefined, own.error);
+    assert.equal(own.version, 2);
+    const next = kit.nextTurn(turn);
+    const out = /** @type {any} */ (await kit.edit(next, { file: { name: 'Hours.xlsx' }, operations: [{ op: 'add_chart', sheet: 'Hours', type: 'column', dataRange: 'A1:B4', title: 'Hours per person' }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(out.version, 3, 'the next version, not a new file');
+    assert.equal(out.file.name, 'Hours.xlsx');
+    assert.deepEqual(out.applied.map((/** @type {any} */ a) => [a.op, a.refs]), [['add_chart', ['Hours!F1']]]);
+    const v3 = kit.bytesOf(out.file);
+    const cells = /** @type {any} */ (await kit.inspect(kit.nextTurn(next), { file: { name: 'Hours.xlsx' }, view: 'cells', range: 'Hours!A3:B5' }));
+    assert.equal(cells.text, 'Hours!A3:B5\nA3:B3 | "Bob" | 9\nA4:B4 | "Cas" | 20\nA5 | "Dee"', 'the cells changed since the build are still there');
+    const chart = partText(v3, 'xl/charts/chart2.xml');
+    assert.ok(chart.includes('<a:t>Hours per person</a:t>') && chart.includes('<c:pt idx="1"><c:v>9</c:v></c:pt>'), 'the chart reads the changed cell');
+    assert.ok(partText(v3, 'xl/charts/chart1.xml').includes('Total per person'), 'the chart the build made stays');
+});
+
+test('a chart in an uploaded workbook: a bad sheet or range is refused in a sentence and stores nothing', async () => {
+    const kit = officeKit();
+    const upload = kit.upload('sales.xlsx', await X.exceljsWorkbookXlsx());
+    const turn = kit.turn([{ role: 'user', content: 'chart the sales', attachments: [upload] }]);
+    const sheet = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'add_chart', sheet: 'Revenue', type: 'bar', dataRange: 'A1:C4' }] }));
+    assert.match(sheet.error, /There is no sheet called "Revenue"\. The sheets are: Sales, Calc, Locked, Secret\./);
+    assert.equal(sheet.stored, false);
+    const range = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'add_chart', sheet: 'Sales', type: 'bar', dataRange: 'A1:B4' }] }));
+    assert.match(range.error, /"Sales!A1:B4" holds no numbers to chart/);
+    const ok = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'add_chart', sheet: 'Sales', type: 'bar', dataRange: 'Sales!A1:C4' }] }));
+    assert.equal(ok.error, undefined, ok.error);
+    assert.equal(ok.version, 2);
+    assert.ok(partText(kit.bytesOf(ok.file), 'xl/charts/chart1.xml').includes('<c:barDir val="bar"/>'));
 });

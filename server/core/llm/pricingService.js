@@ -92,7 +92,7 @@ const STRICT_PROVIDERS = new Set(['scaleway', 'ionos']);
 //
 // Consulted only AFTER the community database, so a price cut upstream still
 // wins over our snapshot.
-const { listPricedModels, normalizeOpenAIModelId } = require('../providers/openaiModels');
+const { listPricedModels, normalizeOpenAIModelId, getOpenAILongContextPrice } = require('../providers/openaiModels');
 // Anthropic was missing here entirely, so a Claude model the community database
 // had not picked up yet — a freshly released flagship, exactly when it gets
 // used — had no price at all and was only estimated.
@@ -231,7 +231,9 @@ function getModelPricingDetail(modelId, providerType) {
     const hit = _cachedPricing ? _findEntry(modelId, providerType) : null;
     if (hit) return { ..._extract(hit.entry), source: 'community', key: hit.key, ..._extras(hit.entry) };
     const fallback = _staticFallback(modelId);
-    return fallback ? { ...fallback, source: 'repo', key: null, tiers: {}, longCtx: null } : null;
+    // A snapshot may carry a long-context tier (claudeModels: Haiku 5.5 above 100K prompt tokens);
+    // the OpenAI cards carry theirs above 272K input.
+    return fallback ? { ...fallback, source: 'repo', key: null, tiers: {}, longCtx: fallback.longCtx || getOpenAILongContextPrice(modelId) || null } : null;
 }
 
 /**

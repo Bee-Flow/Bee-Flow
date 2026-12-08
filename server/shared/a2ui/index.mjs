@@ -21,11 +21,13 @@
  *            evaluateAs             a property's value read as its catalogue kind (boolean coerced, text, number)
  *            runActionFunction      a Button's action.functionCall (openUrl) as a user gesture
  *            isAllowedA2uiMediaUrl  whether an Image/Video/AudioPlayer URL may load (https:// or /api/ paths)
+ *            countA2uiNodes         how many components a surface draws (a stored surface over the limit is not drawn)
+ *            imageFrame             an Image's crop: object-position (its focus, else the address's #focus) and aspect
  *
  * Files: limits (constants), catalog (the basic catalogue as data and the AI's reference), validate +
  * validateComponents + validateProps + validateValues (the checks), upgrade (v0.9 -> v1.0), state (reducer),
  * pointer, evaluate + functions + expression (formatString's `${...}`) + regex + regexParse (the regex dialect and
- * its safety check), action, mcp, util.
+ * its safety check), action, mcp, imageFrame, util.
  *
  * Not supported, by design: callRendererFunction / callAgentFunction (the AI is the agent; a validation error
  * says so), inline catalogues, other catalogues than the basic one, the MCP catalogue (a surface never calls a
@@ -50,7 +52,8 @@ export { checkA2uiRegex } from './regex.mjs';
 export { sanitizeA2uiAction, a2uiActionModelText } from './action.mjs';
 export { a2uiFromMcpResult } from './mcp.mjs';
 export { isAllowedA2uiMediaUrl, isA2uiIdentifier, isSurfaceId } from './util.mjs';
-export { referencesOf as a2uiComponentReferences } from './validateComponents.mjs';
+export { IMAGE_ASPECTS, IMAGE_FOCUS_WORDS, parseImageFocus, focusOfImageUrl, withImageFocus, imageFrame } from './imageFrame.mjs';
+export { referencesOf as a2uiComponentReferences, countA2uiNodes } from './validateComponents.mjs';
 
 /**
  * One envelope the agent sends (agent_to_renderer.json): `version` and exactly one of the four surface messages.

@@ -10,6 +10,7 @@
  */
 const { usageLogFields } = require('../../providers/usageNormalizer');
 const testChatMod = require('../testChat');
+const { usageTierFields } = require('../../llm/tierStickiness.mts');
 const { sanitizeMessages } = require('../../../utils/messageUtils');
 const { retryStreamCall } = require('../streamRetry');
 const log = require('../../../telemetry/log');
@@ -45,9 +46,10 @@ function buildRawRequestBody({ agentId, modelToUse, conversation, tools, _forceF
     const isRestrictedTemp = /^o\d|nano|^gpt-5/i.test(modelToUse);
     // Outbound-prompt guard — same invariant as the native-adapter
     // branch. See applyTokenMapToOutbound.
-    // This path is OpenAI-compatible and has no prompt cache to
-    // protect, so the two halves are joined back into one system
-    // message.
+    // This path serves untyped OpenAI-compatible endpoints only (every
+    // typed host takes the adapter branch, see roundRequest.js), whose
+    // template rules are unknown, so the two halves are joined back into
+    // one leading system message: the one shape every server accepts.
     const _guardedRaw = d.applyTokenMapToOutbound({
         conversationId: conversation?.id,
         systemPrompt: effectiveSystemPrompt + effectiveVolatilePrompt,
@@ -171,9 +173,9 @@ function mergeToolCallDeltas(currentToolCalls, toolCallDeltas) {
  * the output guard tripped (the caller stops reading this batch of lines).
  * @param {SseFrame} parsed
  * @param {RawRoundState} rs
- * @param {{ splitter: { push: (text: string) => void }, onEvent: OnEvent }} ctx
+ * @param {{ splitter: { push: (text: string) => void }, onEvent: OnEvent, reportToolArgs?: (name: unknown, partial: unknown) => void }} ctx
  */
-function applySseFrame(parsed, rs, { splitter, onEvent }) {
+function applySseFrame(parsed, rs, { splitter, onEvent, reportToolArgs }) {
     // Buffer the latest usage frame — log once after stream completes.
     if (parsed.usage) {
         rs.usage = parsed.usage;
@@ -200,7 +202,14 @@ function applySseFrame(parsed, rs, { splitter, onEvent }) {
     }
 
     // Handle tool calls in streaming
-    if (delta?.tool_calls) mergeToolCallDeltas(rs.currentToolCalls, delta.tool_calls);
+    if (delta?.tool_calls) {
+        mergeToolCallDeltas(rs.currentToolCalls, delta.tool_calls);
+        // The live "tool is being written" row: name and count, never the text.
+        for (const tc of delta.tool_calls) {
+            const call = rs.currentToolCalls[tc.index];
+            if (call?.function.name) reportToolArgs?.(call.function.name, call.function.arguments);
+        }
+    }
     return undefined;
 }
 
@@ -229,6 +238,8 @@ async function logRawUsage({ agent, agentId, userId, modelToUse, messageMetadata
             duration_ms: Date.now() - _streamCallStart,
             organization_id: agent.organization_id || null,
             conversation_id: conversation?.id || null,
+            // The tier of this turn (set in ./turnSetup): the next `auto` turn starts from it.
+            ...usageTierFields(messageMetadata.turnTier),
         });
     } catch (e) { bestEffort('core/agentRuntime/chatStream/rawSseParts:logRawUsage', e); /* ignore usage errors */ }
 }

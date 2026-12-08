@@ -341,13 +341,13 @@ async function buildSkillInjection({ sessionSkillIds = [], attachedSkillIds = []
                 return `- ${s.id} · ${s.name}${flowTag} — ${s.description || '(no description)'}`;
             })
             .join('\n');
-        addendum += `\n\n[AVAILABLE SKILLS — ON DEMAND]\nThese skills are available but not yet loaded. Their full instructions cost tokens, so only load what you need.\nWhen a user request matches one or more of these skills, call the \`${ACTIVATE_SKILL_TOOL_NAME}\` tool with the matching skill id(s) BEFORE replying. Do NOT call it speculatively. Once loaded within a conversation, the full instructions stay in context — don't call the tool again for the same skill.\n${manifest}`;
+        addendum += `\n\n[AVAILABLE SKILLS — ON DEMAND]\nThese skills are available but not yet loaded. Their full instructions cost tokens, so only load what you need.\nWhen a user request matches one or more of these skills, call the \`${ACTIVATE_SKILL_TOOL_NAME}\` tool with the matching skill id(s) BEFORE replying. Do NOT call it speculatively. A loaded skill's instructions are part of the message you load them in: they are not kept for later messages, and you cannot see tool results from earlier messages. When a later message still needs a skill, call \`${ACTIVATE_SKILL_TOOL_NAME}\` for it again before replying, and never work from memory of its rules. Within one message, do not load the same skill twice.\n${manifest}`;
 
         tools.push({
             type: 'function',
             function: {
                 name: ACTIVATE_SKILL_TOOL_NAME,
-                description: 'Load the full instructions, workflow, rules, and examples for one or more skills listed under [AVAILABLE SKILLS — ON DEMAND]. Only call this when the user\'s request matches one of the listed skills. After this returns, follow the loaded skill\'s guidance for the rest of the conversation.',
+                description: 'Load the full instructions, workflow, rules, and examples for one or more skills listed under [AVAILABLE SKILLS — ON DEMAND]. Only call this when the user\'s request matches one of the listed skills. After this returns, follow the loaded skill\'s guidance for this answer. In a later message that still needs the skill, call this tool again: the loaded text is not kept between messages.',
                 parameters: {
                     type: 'object',
                     properties: {
@@ -398,8 +398,9 @@ async function loadSkillsForIds({ attachedSkillIds = [], sessionSkillIds = [], a
 
 /**
  * Handler invoked when the model calls `activate_skill`. Returns a string
- * that the dispatcher feeds back as the tool result; the model then has the
- * full skill bodies available in conversation context for subsequent turns.
+ * that the dispatcher feeds back as the tool result. The bodies live in that
+ * result only: the chats replay no tool results on a later turn, so the texts
+ * tell the model to load a skill again when a later message needs it.
  */
 async function executeActivateSkill({ args, orgId, userId, onSkillsActivated, agentId = null, conversationId = null, callerAgentId = null, runScope = null, runAutomations = true }) {
     const ids = Array.isArray(args?.skill_ids) ? args.skill_ids.filter(Boolean) : [];
@@ -526,7 +527,7 @@ async function executeActivateSkill({ args, orgId, userId, onSkillsActivated, ag
         ? `\n\n(Note: ${missing.length} id(s) not found or not accessible: ${missing.join(', ')})`
         : '';
 
-    return `Loaded ${skills.length} skill(s). Follow their guidance from this point on — you do NOT need to call activate_skill again for these in this conversation.\n\n${joined}${missingNote}${appNote}`;
+    return `Loaded ${skills.length} skill(s). Follow their guidance for the rest of this answer; do not load them again in this message. In a later message that still needs one of these skills, call activate_skill again: this text is not kept between messages.\n\n${joined}${missingNote}${appNote}`;
 }
 
 module.exports = {

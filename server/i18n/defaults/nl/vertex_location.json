@@ -1,0 +1,8 @@
+{
+  "translations": {
+    "vertex_location.hint": "GCP-locatie: eu (gegevens blijven in de EU), us, of global (geen garantie over waar gegevens blijven)"
+  },
+  "sameAsEnglish": [
+    "vertex_location.placeholder"
+  ]
+}

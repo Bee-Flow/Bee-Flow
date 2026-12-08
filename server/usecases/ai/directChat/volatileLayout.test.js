@@ -144,13 +144,21 @@ test('for a provider that folds or extracts system messages the block moves behi
     }
 });
 
-test('for a strict-template provider the block is hoisted back to index 1', () => {
-    const turn = makeTurn({ providerType: 'scaleway' });
+test('for a provider whose template rules are unknown the block is hoisted back to index 1', () => {
+    const turn = makeTurn({ providerType: 'custom-thing' });
     layoutVolatile(turn);
     assert.strictEqual(
         turn.messages.indexOf(turn.volatileMessage), 1,
-        'Scaleway serves the models\' own chat templates and does not fold a late system message',
+        'an untyped endpoint may render a strict template and nothing folds a late system message for it',
     );
+});
+
+test('Scaleway and IONOS get the late block: their adapter folds it into the last user turn', () => {
+    for (const providerType of ['scaleway', 'ionos']) {
+        const turn = makeTurn({ providerType });
+        layoutVolatile(turn);
+        assert.strictEqual(turn.messages.indexOf(turn.volatileMessage), turn.messages.length - 2, providerType);
+    }
 });
 
 test('a self-hosted runtime gets the late block even though its stored type is not in the safe set', () => {
@@ -176,7 +184,7 @@ test('the layout is idempotent and survives a mid-turn adapter swap', () => {
     assert.strictEqual(turn.messages.filter(m => m === turn.volatileMessage).length, 1, 'exactly one copy of the block');
 
     // swapModelForActiveStage reassigns config/adapter between rounds.
-    turn.config = { providerType: 'scaleway' };
+    turn.config = { providerType: 'custom-thing' };
     layoutVolatile(turn);
     assert.strictEqual(turn.messages.indexOf(turn.volatileMessage), 1, 'the swap must move the block back');
 });
@@ -210,14 +218,24 @@ test('the pre-check is skipped for a self-hosted runtime, by stored type and by 
     );
 });
 
-test('the pre-check still runs for a provider that parses no tool calls in its stream', () => {
-    assert.strictEqual(skipToolPrecheck(makeTurn({ providerType: 'scaleway' })), false);
+test('the pre-check is skipped for the OpenAI-compatible and inherited adapters too', () => {
+    // Scaleway and IONOS extend BaseProvider, whose SSE parser accumulates
+    // tool calls; Vertex extends GoogleProvider; Azure extends OpenAIProvider.
+    // Running the pre-check for them generated every answer twice.
+    for (const providerType of ['scaleway', 'ionos', 'google-vertex', 'azure', 'eugpt']) {
+        assert.strictEqual(skipToolPrecheck(makeTurn({ providerType })), true, providerType);
+    }
 });
 
-test('a Responses-API model skips the pre-check whatever its provider type says', () => {
+test('the pre-check runs only for an adapter that declares its stream parses no tool calls', () => {
+    const adapter = { streamParsesToolCalls: false };
+    assert.strictEqual(skipToolPrecheck(makeTurn({ providerType: 'scaleway', adapter })), false);
+});
+
+test('a Responses-API model skips the pre-check whatever its adapter declares', () => {
     const turn = makeTurn({
-        providerType: 'scaleway',
-        adapter: { shouldUseResponsesApi: (modelId) => modelId === 'gpt-5' },
+        providerType: 'custom',
+        adapter: { streamParsesToolCalls: false, shouldUseResponsesApi: (modelId) => modelId === 'gpt-5' },
     });
     assert.strictEqual(skipToolPrecheck(turn), false, 'm1 is not a Responses-API model');
     turn.modelId = 'gpt-5';
@@ -225,8 +243,9 @@ test('a Responses-API model skips the pre-check whatever its provider type says'
 });
 
 test('the decision is taken per round, so a mid-turn swap changes it', () => {
-    const turn = makeTurn({ providerType: 'scaleway' });
+    const turn = makeTurn({ providerType: 'custom', adapter: { streamParsesToolCalls: false } });
     assert.strictEqual(skipToolPrecheck(turn), false);
+    turn.adapter = {};
     turn.config = { providerType: 'claude' };
     assert.strictEqual(skipToolPrecheck(turn), true, 'swapModelForActiveStage can change the answer between rounds');
 });

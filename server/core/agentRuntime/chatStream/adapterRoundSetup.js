@@ -10,6 +10,7 @@
  */
 const { usageLogFields } = require('../../providers/usageNormalizer');
 const testChatMod = require('../testChat');
+const { usageTierFields } = require('../../llm/tierStickiness.mts');
 const { placeVolatileBlock } = require('../../llm/promptLayout');
 const { sanitizeMessages } = require('../../../utils/messageUtils');
 const { toolSetFingerprint, systemPrefixFingerprint } = require('../../llm/promptCacheStability');
@@ -28,7 +29,7 @@ const { bestEffort } = require('../../../utils/bestEffort');
  * @typedef {import('../../providers/usageNormalizer').RawUsage} RawUsage
  * @typedef {{ applyTokenMapToMessages: typeof import('../../dlp/applyTokenMapToOutbound').applyTokenMapToMessages, usageStore: typeof import('../../../stores/usageStore'), tierDefaults: () => typeof import('../../llm/modelResolver').TIER_DEFAULTS }} SetupDeps
  * @typedef {{ type?: string, name?: string, function?: { name?: string }, [key: string]: unknown }} AdapterTool
- * @typedef {{ maxTokens: number, temperature: number, budgetTokens?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, promptCacheKey?: string, signal?: AbortSignal, timeoutMs?: number, tools?: AdapterTool[], toolChoice?: unknown, userId?: string }} AdapterOptions
+ * @typedef {{ maxTokens: number, temperature: number, budgetTokens?: number, reasoningEffort?: string, reasoningSummary?: boolean, verbosity?: string, promptCacheKey?: string, signal?: AbortSignal, timeoutMs?: number, tools?: AdapterTool[], toolChoice?: unknown, userId?: string, orgId?: string }} AdapterOptions
  * @typedef {{ partId?: string, text?: string, redacted?: boolean, signature?: string, redactedData?: string }} ThinkingEventData
  * @typedef {{ onEvent: OnEvent, _thinkingParts?: ThinkingPart[], _getThinkingPart: (partId: string) => ThinkingPart }} ThinkingCtx
  */
@@ -82,16 +83,24 @@ function generationOptions({ agent, modelToUse, messageMetadata, tierSettings },
     const tierName = (agent.model && agent.model.startsWith('tier:')) ? agent.model.substring(5) : 'fast';
     const tierDefaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
     const defaultMaxTokens = isThinkingModel ? 40960 : tierDefaults.maxTokens;
+    const { resolveMaxOutputTokens, outputBudget } = require('../../llm/outputBudget.mts');
 
-    // Auto-bump: attachments routinely require long-form output that
-    // fast/standard ceilings clip mid-response. Lift to the writer-tier
-    // budget for this turn — tier defaults still apply to non-attachment turns,
-    // and higher tiers (deep_thinking @ 40K) keep their ceiling via Math.max.
+    // The tier's cap, held to the ceiling of the model this round really uses
+    // (an agent can run on a model other than its tier's). 0 is the model's
+    // maximum. A round that re-runs after a cut-off tool call carries a raised
+    // cap of its own (`_maxTokensOverride`, see ./turnLoop).
+    const _stored = tierSettings.maxTokens ?? defaultMaxTokens;
+    const _override = messageMetadata?._maxTokensOverride;
+    const _resolvedMaxTokens = resolveMaxOutputTokens(modelToUse, _override || _stored, { fromDefault: !_override && tierSettings.maxTokens === undefined });
+
+    // Attachments routinely ask for long-form output (a summary, a rewrite)
+    // that a small tier cap clips mid-response: such a turn gets at least
+    // ATTACHMENT_MIN_MAX_TOKENS, within the model's own ceiling. Higher
+    // tier caps keep their value.
     const _turnHasAttachments = Array.isArray(messageMetadata?.attachments) && messageMetadata.attachments.length > 0;
-    const ATTACHMENT_MIN_MAX_TOKENS = 16384;
-    const _resolvedMaxTokens = tierSettings.maxTokens || defaultMaxTokens;
+    const ATTACHMENT_MIN_MAX_TOKENS = 32768;
     const _effectiveMaxTokens = _turnHasAttachments
-        ? Math.max(_resolvedMaxTokens, ATTACHMENT_MIN_MAX_TOKENS)
+        ? outputBudget(modelToUse, _resolvedMaxTokens, { floor: ATTACHMENT_MIN_MAX_TOKENS })
         : _resolvedMaxTokens;
 
     return {
@@ -134,6 +143,10 @@ function buildAdapterOptions({ agent, userId, messageMetadata, modelToUse, conve
         // cut while a wedged one is.
         adapterOptions.signal = signal || undefined;
         adapterOptions.timeoutMs = 120000;
+        // Scopes a shared self-hosted prefix cache to the organisation
+        // (providers/localCacheSalt.mts).
+        const orgId = messageMetadata?.userOrgId || agent?.organization_id;
+        if (orgId) adapterOptions.orgId = String(orgId);
     }
 
     // `_forceFinalAnswer` withholds the whole tool list for the
@@ -247,6 +260,8 @@ async function logAdapterUsage({ agent, agentId, userId, modelToUse, messageMeta
             duration_ms: Date.now() - _streamCallStart,
             organization_id: agent.organization_id || null,
             conversation_id: conversation?.id || null,
+            // The tier of this turn (set in ./turnSetup): the next `auto` turn starts from it.
+            ...usageTierFields(messageMetadata.turnTier),
         });
     } catch (e) { bestEffort('core/agentRuntime/chatStream/adapterRoundSetup:logAdapterUsage', e); /* ignore usage errors */ }
 }

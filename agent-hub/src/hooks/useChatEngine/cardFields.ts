@@ -8,6 +8,8 @@ export interface CardFields {
     formAnswers?: Record<string, unknown>;
     /** The A2UI messages of this answer, in order (SSE `a2ui`, persisted on the answer; components/chat/a2ui). */
     a2ui?: unknown[];
+    /** The web results of this answer's web searches, one card each (SSE `web_results`, persisted on the answer; components/chat/webResults). */
+    webSearches?: unknown[];
     /** The A2UI action this user message carries; the chat draws it in place of the text. */
     a2uiAction?: Record<string, unknown>;
 }

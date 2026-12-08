@@ -14,6 +14,7 @@ const { WEB_SCREENSHOT_TOOLS } = require('./webScreenshotTools');
 const { RECENCY_VALUES } = require('./serperSearch');
 const { webSearchProviderStatus } = require('./webSearchAvailability');
 const { keepServiceImages, serviceMarkdown } = require('./searchServiceAnswer.mts');
+const { cardFromService, handCard } = require('../core/webSearch/searchCard.mts');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
@@ -55,9 +56,9 @@ IMAGES:
 
 CITATION RULES:
 • ALWAYS cite sources from the search results — NEVER invent URLs
-• Use inline citations naturally: "It's 15°C in Amsterdam ([Weeronline](https://weeronline.nl/...))."
+• Use inline citations naturally: "The law takes effect on 1 July ([Rijksoverheid](https://www.rijksoverheid.nl/...))."
 • Use the link of the result a fact came from as its citation; mention the date when it matters (results show the publication date where known)
-• End with a "**Sources**" section listing all used sources as numbered markdown links`,
+• End with a "**Sources**" section listing all used sources as numbered markdown links, unless you show the results as a card: then the links go in the card and the text needs no Sources section`,
             parameters: {
                 type: 'object',
                 properties: {
@@ -264,7 +265,10 @@ async function executeAgentSearchTool(toolName, args, ctx = {}) {
         }
 
         const images = searchMode === 'web' ? await keepServiceImages(results, data, ctx) : new Map();
-        return serviceMarkdown({ query: String(query), modeUsed: data.mode_used || searchMode, results, maxTokens, data, images });
+        const modeUsed = data.mode_used || searchMode;
+        const markdown = serviceMarkdown({ query: String(query), modeUsed, results, maxTokens, data, images });
+        if (ctx.onResults) handCard(ctx.onResults, cardFromService({ query: String(query), modeUsed, results, data, images }));
+        return markdown;
 
     } catch (err) {
         log.error(`[AgentSearch] ERROR: ${/** @type {Error} */ (err).message}`);
@@ -293,10 +297,12 @@ function isAgentSearchTool(toolName) {
  *
  * `ctx.imageOwner` is the member the pictures of the results are kept for
  * (core/webSearch/webImages.mts); without one, or incognito, no pictures.
+ * `ctx.onResults` gets the web results card of each search that found
+ * something (core/webSearch/searchCard.mts), on every route.
  * @param {string} toolName
  * @param {WebSearchArgs} args
  * @param {SearchContext} [ctx]
- * @param {{ status?: typeof webSearchProviderStatus, inProcessSearch?: (toolName: string, args: WebSearchArgs, deps: { imageOwner?: ImageOwner | null }) => Promise<unknown>,
+ * @param {{ status?: typeof webSearchProviderStatus, inProcessSearch?: (toolName: string, args: WebSearchArgs, deps: { imageOwner?: ImageOwner | null, onResults?: SearchContext['onResults'] }) => Promise<unknown>,
  *   serviceSearch?: typeof executeAgentSearchTool, imageSearch?: (args: WebSearchArgs, ctx: SearchContext) => Promise<unknown> }} [deps]  test seams
  */
 async function executeWebSearch(toolName, args, ctx = {}, deps = {}) {
@@ -309,7 +315,7 @@ async function executeWebSearch(toolName, args, ctx = {}, deps = {}) {
     } catch (cfgErr) {
         log.warn(`[AgentSearch] provider routing failed, using service path: ${/** @type {Error} */ (cfgErr).message}`);
     }
-    if (inProcess) return await (deps.inProcessSearch || require('./nodeSearchTools').executeNodeSearchTool)(toolName, args, { imageOwner: ctx.imageOwner || null });
+    if (inProcess) return await (deps.inProcessSearch || require('./nodeSearchTools').executeNodeSearchTool)(toolName, args, { imageOwner: ctx.imageOwner || null, onResults: ctx.onResults || null });
     return await (deps.serviceSearch || executeAgentSearchTool)(toolName, args, ctx);
 }
 

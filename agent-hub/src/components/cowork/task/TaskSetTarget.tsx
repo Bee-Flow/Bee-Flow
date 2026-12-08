@@ -1,8 +1,9 @@
 /**
  * "Target to track", under What in a task's Settings (./TaskSetWhat.tsx): what the task should achieve in one
  * sentence, and the check that counts it after every run (server usecases/coworkGoals.mts). Saving the target has
- * Cowork draft the check; it counts nothing until its owner approves it, and it only ever reads. Public holidays count
- * as working days.
+ * Cowork draft the check; it counts nothing until its owner approves it, and it only ever reads. While it waits for a
+ * yes, what Bee said about it when it drafted it is one line beside it (what it counts, and what of the target it
+ * cannot count), as ./CoworkPlannerWords.tsx is for steps. Public holidays count as working days.
  */
 import { useState } from 'react';
 import { goalCountText } from '../coworkGoalModel';
@@ -25,13 +26,29 @@ function checkLine(goal: CoworkGoal, t: TranslateFn): string {
     return t('cowork_task.goal.check_waits', 'The check is ready. It only reads, it never changes anything. Approve it to start counting.');
 }
 
+/**
+ * What Bee said about the check when it drafted it (kept by the server only as plain sentences): what it counts, and
+ * what of the target it cannot count. Said while the check waits for a yes; null without a check, words or once the
+ * check is the approved one.
+ */
+function checkWordsOf(goal: CoworkGoal | null | undefined): string | null {
+    if (!goal?.check || (goal.approved && goal.upToDate)) return null;
+    return goal.checkSummary?.trim() || null;
+}
+
 function TargetState({ goal, busy, onApprove, t }: { goal: CoworkGoal; busy: boolean; onApprove: (fingerprint: string) => void; t: TranslateFn }) {
     const check = goal.check;
     const canApprove = !!check && check.readsOnly && !(goal.approved && goal.upToDate);
+    const words = checkWordsOf(goal);
     return (
         <div className={CARD_SOFT} data-testid="cowork-task-target-state">
             <strong className="font-semibold">{goal.sentence}: {goalCountText(goal.count, t)}</strong>
             <span className={META}>{checkLine(goal, t)}</span>
+            {words && (
+                <span className={`break-words ${META}`} data-testid="cowork-goal-check-words">
+                    <span className="font-medium">{t('cowork_task.goal.check_words', 'What Bee said about this check')}:</span> {words}
+                </span>
+            )}
             {canApprove && check && (
                 <div><button type="button" className={BTN_QUIET} disabled={busy} onClick={() => onApprove(check.fingerprint)}>{t('cowork_task.goal.approve', 'Approve the check')}</button></div>
             )}

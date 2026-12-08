@@ -7,7 +7,7 @@
  *   createImageCollector({ owner, max, deadline, deps })
  *     .add(key, candidates)   start one picture: the first candidate address that
  *                             downloads as a picture wins (an original, then a thumbnail)
- *     .settle()               → Map<key, StoredImage>: what was kept by the deadline;
+ *     .settle(by?)            → Map<key, StoredImage>: what was kept by the deadline (or by `by`);
  *                             a slow or failed picture is simply not there
  *   downloadImage(url, { fetchImpl, maxBytes, signal })   one picture's bytes, or why not
  *   storeWebImage(bytes, format, userId, storage)         the member's copy, once per content
@@ -15,8 +15,9 @@
  *   imageLine(image)                                      the line the model reads
  *
  * The rules:
- *   - Only for a known member and a turn that may store (not incognito):
- *     otherwise no pictures at all, never the third-party address instead.
+ *   - Only for a known member (not a guest of a public agent) and a turn that
+ *     may store (not incognito): otherwise no pictures at all, never the
+ *     third-party address instead.
  *   - Downloaded through safeFetch (private and internal addresses refused at
  *     every connect and redirect hop), no cookies, no referrer, a neutral user
  *     agent, at most WEB_SEARCH_IMAGE_MAX_BYTES, and kept only when the bytes
@@ -25,11 +26,16 @@
  *     users/<id>/images/), so /api/storage/file/... serves it to its owner
  *     only. The name is the content hash: the same picture found twice is one
  *     file. Without object storage nothing is kept.
+ *   - Its focal point (where the subject is, ../media/focalPoint.mts) is
+ *     computed once from the bytes in hand and carried in the address the
+ *     model reads (`#focus=x,y`), so a card that crops it keeps the subject.
  *   - Log lines name hosts, never addresses.
  */
 
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import { withImageFocus } from '../../shared/a2ui/imageFrame.mjs';
+import { focalPointOf, type FocalPoint } from '../media/focalPoint.mts';
 import { envInt } from '../../utils/envNumber.mts';
 import { rasterFormat } from '../../utils/rasterFormat.mts';
 import { httpsImageUrl, imageHost } from './imageUrl.mts';
@@ -40,6 +46,7 @@ const { bestEffort, fallback } = nodeRequire('../../utils/bestEffort') as {
     bestEffort: (label: string, err: unknown) => void;
     fallback: <T>(label: string, err: unknown, value: T) => T;
 };
+const { isAnonymousUserId } = nodeRequire('../../utils/anonymousUser') as { isAnonymousUserId: (id: unknown) => boolean };
 
 export type WebImageFormat = 'png' | 'jpeg' | 'gif' | 'webp' | 'avif';
 
@@ -79,15 +86,27 @@ export function imageBudgetMs(): number {
     return envInt('WEB_SEARCH_FETCH_TIMEOUT_MS', 8000, { min: 1000 });
 }
 
+/**
+ * WEB_SEARCH_IMAGE_BUDGET_MS, the pictures of a web search (default 2.5 s from
+ * Google's answer): the text of the answer never waits for a slow picture
+ * host. 0 = the page budget above, as before.
+ */
+export function webSearchImageBudgetMs(): number {
+    return envInt('WEB_SEARCH_IMAGE_BUDGET_MS', 2500, { min: 0 }) || imageBudgetMs();
+}
+
 /** Who the pictures are kept for: the member who reads the answer. */
 export interface ImageOwner {
     userId?: string | null;
     incognito?: boolean;
 }
 
-/** Pictures can be kept: a known member, in a turn that may store. */
+/**
+ * Pictures can be kept: a known member, in a turn that may store. Not a guest of a public agent (`guest_…`): the
+ * storage route serves a picture to its signed-in owner only, and nobody could open or delete a guest's files.
+ */
 export function canKeepImages(owner: ImageOwner | null | undefined): owner is ImageOwner & { userId: string } {
-    return !!owner && typeof owner.userId === 'string' && owner.userId.length > 0 && owner.incognito !== true;
+    return !!owner && typeof owner.userId === 'string' && owner.userId.length > 0 && !isAnonymousUserId(owner.userId) && owner.incognito !== true;
 }
 
 function ascii(bytes: Uint8Array, from: number, to: number): string {
@@ -222,21 +241,27 @@ export async function storeWebImage(bytes: Buffer, format: WebImageFormat, userI
     return storage.buildProxyUrl(key);
 }
 
-export type Measure = (bytes: Buffer) => Promise<{ width: number; height: number } | null>;
+export type Measure = (bytes: Buffer) => Promise<{ width: number; height: number; focus?: FocalPoint | null } | null>;
 
-/** Width and height from the picture's header (sharp reads no pixels for this); null when unknown. */
-async function measureImage(bytes: Buffer): Promise<{ width: number; height: number } | null> {
+/**
+ * Width and height from the picture's header (sharp reads no pixels for this), and where its subject is
+ * (../media/focalPoint.mts); null when unknown.
+ */
+async function measureImage(bytes: Buffer): Promise<{ width: number; height: number; focus: FocalPoint | null } | null> {
     try {
         const sharp = nodeRequire('sharp') as (b: Buffer) => { metadata: () => Promise<{ width?: number; height?: number }> };
         const meta = await sharp(bytes).metadata();
-        return meta.width && meta.height ? { width: meta.width, height: meta.height } : null;
+        return meta.width && meta.height ? { width: meta.width, height: meta.height, focus: await focalPointOf(bytes) } : null;
     } catch (err) {
         return fallback('core/webSearch/webImages:measure', err, null);
     }
 }
 
 export interface StoredImage {
-    /** The own-origin address of the member's copy. */
+    /**
+     * The own-origin address of the member's copy, with its focal point in the fragment (`#focus=x,y`) when the
+     * subject is off-centre: a card that crops it keeps the subject in view.
+     */
     url: string;
     /** Where it was found, for the caption. */
     host: string;
@@ -244,6 +269,8 @@ export interface StoredImage {
     mimeType: string;
     width: number | null;
     height: number | null;
+    /** Where the subject is, in percent; null when unknown. */
+    focus: FocalPoint | null;
 }
 
 export interface CollectorDeps {
@@ -256,7 +283,8 @@ export interface CollectorDeps {
 
 export interface ImageCollector {
     add(key: string, candidates: unknown[]): void;
-    settle(): Promise<Map<string, StoredImage>>;
+    /** `by` (ms since the epoch): stop waiting then when it is before the deadline. */
+    settle(by?: number): Promise<Map<string, StoredImage>>;
 }
 
 const NONE: ImageCollector = Object.freeze({ add: () => {}, settle: async () => new Map<string, StoredImage>() });
@@ -291,9 +319,10 @@ export function createImageCollector({ owner, max, deadline, deps = {} }: {
             }
             const stored = await storeWebImage(got.bytes, got.format, userId, storage);
             const size = await measure(got.bytes);
+            const focus = size?.focus ?? null;
             kept.set(key, {
-                url: stored, host: imageHost(url), bytes: got.bytes.length, mimeType: got.mimeType,
-                width: size?.width ?? null, height: size?.height ?? null,
+                url: withImageFocus(stored, focus), host: imageHost(url), bytes: got.bytes.length, mimeType: got.mimeType,
+                width: size?.width ?? null, height: size?.height ?? null, focus,
             });
             return;
         }
@@ -310,9 +339,9 @@ export function createImageCollector({ owner, max, deadline, deps = {} }: {
                 failures.push(`${imageHost(urls[0])}:${(err as Error | null)?.name || 'error'}`);
             }));
         },
-        async settle() {
+        async settle(by) {
             if (!tasks.length) return new Map(kept);
-            const left = Math.max(0, deadline - now());
+            const left = Math.max(0, Math.min(deadline, by ?? deadline) - now());
             let timer: ReturnType<typeof setTimeout> | undefined;
             // Not unref'd: a waiting search is work, and the timer is cleared as soon as the pictures are in.
             const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, left); });

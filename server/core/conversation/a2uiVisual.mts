@@ -51,7 +51,7 @@ const DESCRIPTION = [
     'Draw a custom visual for the user with HTML and CSS: a designed overview, a diagram, a styled comparison, a small',
     'infographic, an SVG chart, a timeline or a layout that the components of show_ui cannot express. It is drawn in a',
     'sandboxed frame in the chat. Prefer show_ui (or a show_* widget) when one fits: use show_visual only when the',
-    'layout itself carries the meaning.',
+    'layout itself carries the meaning. Not for a chart show_chart can draw or a table show_table can show.',
     'Rules: HTML and CSS only (a <style> element and style attributes); JavaScript, event handlers, iframes, forms that',
     'post somewhere, fonts and anything from another host are removed. Images: only data: images or the user\'s own',
     'Bee Flow images (/api/storage/file/... exactly as a tool gave them, or asset:img_... ids); they are embedded for',
@@ -122,7 +122,7 @@ export function addVisualTool(tools: Array<{ function?: { name?: unknown } }>, o
  * rich visuals are offered on top. What was offered goes on the message metadata for the tool round.
  */
 export async function offerSurfaceTools(tools: Array<{ function?: { name?: unknown } }>, input: VisualOfferInput) {
-    const a2uiOffered = (nodeRequire('./a2uiTool.mts') as typeof import('./a2uiTool.mts')).addA2uiTool(tools, input.a2uiUi === true && input.unattended !== true);
+    const a2uiOffered = (nodeRequire('./a2uiTool.mts') as typeof import('./a2uiTool.mts')).addA2uiTool(tools, input.a2uiUi === true && input.unattended !== true, { tier: input.tier });
     const richVisualsOffered = addVisualTool(tools, await visualToolOffered({ ...input, a2uiUi: a2uiOffered }));
     return { _a2uiOffered: a2uiOffered, _richVisualsOffered: richVisualsOffered };
 }
@@ -139,7 +139,8 @@ function freshSurfaceId(prefix: string, state: A2uiState): string {
 
 /**
  * A new surface whose root is `component` (an HtmlFrame or an McpApp), validated with `allowHtml` against the turn's
- * surfaces and, when good, added to them. `{ errors }` when the core refuses it.
+ * surfaces and, when good, added to them (at the surface cap the oldest surface is retired to make room).
+ * `{ errors }` when the core refuses it.
  */
 export function showHtmlSurface(component: Record<string, unknown>, turn: A2uiTurn, prefix: string): { shown: A2uiShown } | { errors: Array<{ path: string; message: string }> } {
     const state = turn.getState();
@@ -148,10 +149,11 @@ export function showHtmlSurface(component: Record<string, unknown>, turn: A2uiTu
         { version: '1.0', createSurface: { surfaceId, catalogId: BEEFLOW_CATALOG_ID } },
         { version: '1.0', updateComponents: { surfaceId, components: [{ id: 'root', ...component }] } },
     ];
-    const checked = validateA2uiMessages(raw, { state, allowHtml: true });
+    const checked = validateA2uiMessages(raw, { state, allowHtml: true, retireOldest: true });
     if (!checked.ok) return { errors: checked.errors };
     turn.setState(applyA2uiMessages(state, checked.messages));
-    return { shown: { messages: checked.messages as A2uiMessage[], surfaceIds: [surfaceId] } };
+    const retired = checked.retired.length ? { retired: checked.retired } : {};
+    return { shown: { messages: checked.messages as A2uiMessage[], surfaceIds: [surfaceId], ...retired } };
 }
 
 // ── The executor ────────────────────────────────────────────────────────────
@@ -204,6 +206,7 @@ export async function executeShowVisual(_toolName: string, args: unknown, contex
     if ('errors' in out) return { error: 'The visual was not shown: it did not pass validation.', errors: out.errors };
     return {
         _action: 'a2ui', _messages: out.shown.messages, shown: true, surfaceIds: out.shown.surfaceIds, note: SHOW_VISUAL_NOTE,
+        ...(out.shown.retired ? { retired: out.shown.retired } : {}),
         ...(removed ? { result: removed } : {}),
     };
 }

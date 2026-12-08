@@ -162,9 +162,15 @@ async function retryWithoutThinking({ adapter, apiKey, apiUrl, modelId, convId, 
 }
 
 /**
- * The line in place of an empty answer, in the person's language: the version of a file the turn made, else a plain
- * line (./emptyAnswer.mts).
- * @param {Pick<Turn, 'req' | 'userId' | 'generatedFiles' | 'notebookWriteCommitted'>} t
+ * The turn showed a card (show_ui, a show_* widget, show_visual, an MCP App): that is the answer.
+ * @param {Pick<Turn, 'a2uiShown'>} t
+ */
+const cardShown = (t) => Array.isArray(t.a2uiShown) && t.a2uiShown.length > 0;
+
+/**
+ * The line in place of an empty answer, in the person's language: the version of a file the turn made, else the
+ * card the turn showed, else a plain line (./emptyAnswer.mts).
+ * @param {Pick<Turn, 'req' | 'userId' | 'generatedFiles' | 'notebookWriteCommitted' | 'a2uiShown'>} t
  * @returns {Promise<string>}
  */
 async function emptyAnswerLine(t) {
@@ -172,9 +178,10 @@ async function emptyAnswerLine(t) {
     const { personLocale } = /** @type {typeof import('../../../i18n/personLocale.mts')} */ (require('../../../i18n/personLocale.mts'));
     try {
         const locale = await personLocale(t.req, t.userId);
-        return await emptyAnswerText({ files: t.generatedFiles, notebook: !!t.notebookWriteCommitted, locale });
+        return await emptyAnswerText({ files: t.generatedFiles, notebook: !!t.notebookWriteCommitted, card: cardShown(t), locale });
     } catch (err) {
         fallback('usecases/ai/directChat/finalizeContent:emptyAnswerLine', err);
+        if (cardShown(t)) return 'The answer is in the card below.';
         return t.notebookWriteCommitted ? 'I wrote the answer in your Notebook: open the Notebook panel to read it.' : 'No answer came back this time. Ask again, in other words if you like.';
     }
 }
@@ -201,8 +208,9 @@ async function guardEmptyResponse(t) {
             return { fullContent: line, displayContent: line };
         }
     }
+    // A card the AI showed is the answer: no retry call, which could only add a text copy of it.
     const isClaude = /claude/i.test(modelId) || config.providerType === 'claude';
-    if (isClaude && thinkingContent && thinkingContent.trim()) {
+    if (isClaude && thinkingContent && thinkingContent.trim() && !cardShown(t)) {
         const recovered = await retryWithoutThinking(t);
         if (recovered) return { fullContent: recovered, displayContent: recovered };
     }

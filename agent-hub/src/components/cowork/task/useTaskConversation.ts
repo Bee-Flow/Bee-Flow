@@ -50,6 +50,12 @@ function instructionOf(plan: PlanState | undefined, selected: readonly string[],
     return [about, instruction].filter(Boolean).join('\n');
 }
 
+/** A removal before the first approval, as the line approved steps get in their instructions too: by title, never by id. */
+function removalOf(plan: PlanState | undefined, stepIds: readonly string[], t: TranslateFn): string {
+    const titles = plan?.draft?.view.steps.filter(s => stepIds.includes(s.id)).map(s => s.title) ?? [];
+    return t('cowork_flow.brief.without_steps', 'Leave these steps out: {steps}', { steps: titles.join(', ') });
+}
+
 /** What Bee says while a change waits for Save: what pressing it does, and that it sends nothing. */
 const pendingReply = (plan: PlanState | undefined, t: TranslateFn) => (plan?.draft
     ? t('cowork_task.edit.pending_test_yes', 'Got it. Press Save and test, or say “yes”: I make the steps again with this change and test them once. That takes a minute or two, and nothing is sent.')
@@ -174,7 +180,7 @@ function useChanges(options: Options, say: (line: string, told?: string) => void
         if (proposal) return say(t('cowork_task.talk.change_first', 'A change is ready and waits for your yes. Approve or discard it first.'));
         if (remove && remove.fingerprint !== plan?.draft?.fingerprint) return say(t('cowork_task.orb.steps_changed', 'The steps changed. Select them again.'));
         if (plan?.upToDate) return work.request(remove ? {remove} : { instruction, scope: steps.scope });
-        pending.hold(instructionOf(plan, steps.selected, instruction, t));
+        pending.hold(remove ? removalOf(plan, remove.stepIds, t) : instructionOf(plan, steps.selected, instruction, t));
     };
     const deciding = edit.approve.isPending ? 'applying' as const : edit.dismiss.isPending ? 'discarding' as const : null;
     return { work, proposal, update, clock, steps, busy, pending, change, deciding };

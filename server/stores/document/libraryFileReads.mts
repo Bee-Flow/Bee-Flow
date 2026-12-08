@@ -69,7 +69,8 @@ export function mayEditFile(doc: DocView, userId: string): boolean {
 }
 
 /**
- * The person's own library file (not archived) one of whose versions has exactly these bytes, newest first, or null.
+ * The person's own library file (listed, not archived) one of whose versions has exactly these bytes, newest first, or
+ * null. A file kept out of the list (a connected folder's working copy) never counts: nothing would stand for the upload.
  * Candidates by the version's format and size, which are kept in clear; the bytes are compared by the version's content
  * key, the keyed HMAC under the file's own key, so nothing new about the bytes is stored.
  */
@@ -80,7 +81,7 @@ async function sameFileIn(
 ): Promise<string | null> {
     await deps.initDB();
     const candidates = await deps.rawGetAll(`SELECT d.id FROM studio_documents d
-        WHERE d.user_id = $1 AND d.doc_type = 'file' AND d.archived IS NOT TRUE
+        WHERE d.user_id = $1 AND d.doc_type = 'file' AND d.archived IS NOT TRUE AND d.hidden_from_list = false
           AND EXISTS (SELECT 1 FROM studio_document_file_versions v WHERE v.document_id = d.id AND v.format = $2 AND v.size = $3)
         ORDER BY d.updated_at DESC LIMIT ${SAME_FILE_CANDIDATES}`, [userId, format, bytes.length]);
     for (const candidate of candidates) {

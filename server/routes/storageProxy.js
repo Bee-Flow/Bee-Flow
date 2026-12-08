@@ -4,7 +4,10 @@
  *
  * GET /api/storage/file/{key...}
  * - Requires authenticated session
- * - Validates user owns the file (key starts with users/{userId}/ or shared/)
+ * - Validates user owns the file (key starts with users/{userId}/ or shared/),
+ *   or the request names a project-shared chat the user may read in which a
+ *   row the file's owner wrote names the file (?conv=<id>&type=agent|direct, see
+ *   core/conversation/sharedThreadFiles.mts)
  * - Streams file directly from S3 with correct Content-Type
  *
  * GET /api/storage/tmp/:token
@@ -24,9 +27,13 @@
  *     `expires` — is covered by the HMAC, so every malformed or altered value
  *     already fails CLOSED (400 missing / 403 / 410) in verifyTempSignature,
  *     including a repeated `?key=` (an array is a traversal, so forbidden).
- *   - /file/* reads nothing but its path. The client puts cache-busters
- *     (`?v=`, `?t=`) on URLs like these elsewhere; refusing one here would
- *     break an <img>, not protect a file.
+ *   - /file/* reads its path, plus `conv` and `type` when the key is not the
+ *     caller's own (and `name`, the download name). The client puts
+ *     cache-busters (`?v=`, `?t=`) on URLs like these elsewhere; refusing one
+ *     here would break an <img>, not protect a file. `conv` and `type` can
+ *     only open MORE than the owner rule when each is exactly one string that
+ *     sharedThreadFiles accepts; any other shape (missing, repeated, an
+ *     unknown type) leaves the 403.
  */
 
 const express = require('express');
@@ -37,6 +44,25 @@ const router = express.Router();
 const storageStore = require('../stores/storageStore');
 const { hasTraversal, verifyTempSignature } = require('../utils/tempDownloadUrl');
 const { chosenDownloadName } = require('../core/http/downloadName.mts');
+
+/** How long a browser keeps a colleague's file it saw through a shared thread. */
+const THREAD_FILE_CACHE = 'private, max-age=600';
+
+/**
+ * A colleague's chat file, asked for with the project-shared thread that shows
+ * it (`?conv=<id>&type=agent|direct`). False without a thread named, without
+ * a lookup; otherwise core/conversation/sharedThreadFiles.mts decides.
+ * @param {import('express').Request} req
+ * @param {string} userId
+ * @param {string} key
+ * @returns {Promise<boolean>}
+ */
+async function shownInSharedThread(req, userId, key) {
+    const { conv, type } = req.query;
+    if (conv === undefined) return false;
+    const { mayReadThreadFile } = require('../core/conversation/sharedThreadFiles.mts');
+    return mayReadThreadFile({ key, viewerId: userId, conversationId: conv, type, encryptionKey: req.session?.encryptionKey || null });
+}
 
 // GET /api/storage/tmp/:token — unauthenticated, HMAC-verified temp download
 router.get('/tmp/:token', async (/** @type {import('express').Request<{ token: string }, any, any, { key?: string, expires?: string }>} */ req, res) => {
@@ -126,7 +152,8 @@ router.get('/file/{*fileKey}', async (req, res) => {
         // A library file's bytes may be encrypted and are the document's, not the owner's alone: the one door is the
         // document's own route (routes/studioDocuments/libraryFiles.mts), behind the document's read rule.
         if (require('../stores/document/libraryFileKeys.mts').inLibraryPrefix(key)) return res.status(404).json({ error: 'File not found' });
-        if (!isOwnFile && !isSharedFile) {
+        const viaThread = !isOwnFile && !isSharedFile && await shownInSharedThread(req, userId, key);
+        if (!isOwnFile && !isSharedFile && !viaThread) {
             log.warn(`[StorageProxy] Access denied: sessionUserId="${userId}" key="${key}"`);
             return res.status(403).json({ error: 'Access denied' });
         }
@@ -156,8 +183,10 @@ router.get('/file/{*fileKey}', async (req, res) => {
             ? 'inline'
             : `attachment; filename="${asciiName || 'download'}"; filename*=UTF-8''${encodeURIComponent(base)}`);
         if (contentLength) res.setHeader('Content-Length', contentLength);
-        // Cache for 1 day — files are immutable (unique filenames)
-        res.setHeader('Cache-Control', 'private, max-age=86400');
+        // Cache for 1 day — files are immutable (unique filenames). A colleague's
+        // file seen through a shared thread for 10 minutes: leaving the project
+        // or an unshared thread stops it showing soon after.
+        res.setHeader('Cache-Control', viaThread ? THREAD_FILE_CACHE : 'private, max-age=86400');
 
         sendStream(stream, res);
     } catch (err) {

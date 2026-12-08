@@ -11,6 +11,11 @@ describe('visibleToolHistory', () => {
         const msg = { toolHistory: [entry('agent_search'), entry('sequentialthinking'), null, 'x', entry('file_read')] };
         expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search', 'file_read']);
     });
+    it('leaves the tools that draw a card (A2UI widgets, a visual) to that card', () => {
+        const widgets = ['show_ui', 'show_forecast', 'show_table', 'show_chart', 'show_stats', 'show_record', 'show_list', 'show_comparison', 'show_timeline', 'show_gallery', 'show_visual'];
+        const msg = { toolHistory: [entry('agent_search'), ...widgets.map((w) => entry(w))] };
+        expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search']);
+    });
     it('leaves the template-fill tools to the form under the answer', () => {
         const msg = { toolHistory: [entry('template_fill_start'), entry('agent_search'), entry('template_fill_set_values'), entry('template_fill_status')] };
         expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search']);
@@ -253,6 +258,8 @@ describe('looking into and changing a file the person gave the chat', () => {
         expect(describeChatTool(entry('office_edit', { args: book(['add_conditional_format']) })).title).toBe('Highlighted values in Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['freeze_panes', 'autofit_columns', 'format_range']) })).title).toBe('Restyled Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['insert_picture']) })).title).toBe('Put a picture in Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { args: book(['add_chart', 'add_chart']) })).title).toBe('Added a chart to Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { status: 'running', args: book(['add_chart']) }), { streaming: true }).title).toBe('Adding a chart to Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['set_cells', 'format_range']) })).title).toBe('Changed Budget.xlsx');
     });
     it('names a change of the pages of a PDF', () => {

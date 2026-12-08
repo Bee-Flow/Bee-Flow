@@ -258,3 +258,11 @@ test('an empty reply is never an answer, also without a schema', async () => {
         },
     );
 });
+
+test('an answer cut off at the output limit fails the step saying so, not only as a format error', async () => {
+    h.chat = async () => ({ content: '{"digest":"a long text that stops in the mid', stop_reason: 'max_tokens', usage: {} });
+    await assert.rejects(
+        () => execAiStep(step(), CTX, runStateWith(), 'live'),
+        (/** @type {Error} */ e) => /cut off at the output limit \(4096 tokens\)/.test(e.message),
+    );
+});

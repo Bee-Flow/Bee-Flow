@@ -297,6 +297,59 @@ test('a PRIVATE conversation keeps the replace path unchanged', async () => {
     assert.strictEqual(write.count, 4);
 });
 
+// ═══ 4. Who wrote a row (author_user_id) ═════════════════════════════
+
+/** @param {string} id @param {Record<string, unknown>} [extra] */
+const row = (id, extra = {}) => ({ id, role: 'user', content: id, ...extra });
+const authorsOf = (id) => fx.stored[id].map((m) => [m.id, m.authorUserId ?? null]);
+
+test('the rows an editor\'s turn adds to a shared thread carry the editor as their author', async () => {
+    resetFx();
+    const id = sharedConv();
+    fx.roles['bob|p1'] = 'editor';
+    fx.stored[id] = [row('a1'), row('a2')];
+
+    await store.updateDirectConversation(id, [row('a1'), row('a2'), row('b1'), { role: 'assistant', content: 'answer' }], 'bob');
+
+    assert.deepStrictEqual(fx.stored[id].map((m) => m.authorUserId ?? null), [null, null, 'bob', 'bob']);
+});
+
+test('the rows the owner\'s turn adds to a shared thread carry no author (NULL is the owner)', async () => {
+    resetFx();
+    const id = sharedConv();
+    fx.stored[id] = [row('a1')];
+
+    await store.updateDirectConversation(id, [row('a1'), row('a2'), row('a3', { role: 'assistant' })], 'alice');
+
+    assert.deepStrictEqual(authorsOf(id), [['a1', null], ['a2', null], ['a3', null]]);
+});
+
+test('an author in the caller\'s copy of a new row is never taken: the row is the caller\'s', async () => {
+    resetFx();
+    const id = sharedConv();
+    fx.roles['bob|p1'] = 'editor';
+    fx.stored[id] = [row('a1')];
+
+    await store.updateDirectConversation(id, [row('a1'), row('b1', { authorUserId: 'alice' }), row('b2', { author_user_id: 'carol' })], 'bob');
+    assert.deepStrictEqual(authorsOf(id), [['a1', null], ['b1', 'bob'], ['b2', 'bob']]);
+
+    await store.updateDirectConversation(id, [...fx.stored[id], row('a2', { authorUserId: 'bob' })], 'alice');
+    assert.deepStrictEqual(authorsOf(id).at(-1), ['a2', null], 'the owner cannot put a row on a member either');
+});
+
+test('a rewrite of a shared thread keeps each stored row\'s author and gives the rows it adds to the caller', async () => {
+    resetFx();
+    const id = sharedConv();
+    fx.roles['bob|p1'] = 'editor';
+    fx.stored[id] = [row('a1'), row('c1', { authorUserId: 'carol' }), row('a2'), row('a3')];
+
+    // An edit: shorter than what is stored, rebuilt from a client copy that names other authors.
+    await store.updateDirectConversation(id, [row('a1', { authorUserId: 'bob' }), row('c1'), { role: 'user', content: 'edited' }], 'bob');
+
+    assert.strictEqual(fx.calls.find(c => c.op).op, 'replace');
+    assert.deepStrictEqual(fx.stored[id].map((m) => m.authorUserId ?? null), [null, 'carol', 'bob']);
+});
+
 // ═══ Reading a shared thread ═════════════════════════════════════════
 
 test('a member can READ a shared thread they do not own', async () => {

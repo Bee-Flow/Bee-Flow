@@ -33,6 +33,14 @@ test('only active members of the note\'s organisation can be written, never the 
     assert.deepEqual(out, { ids: ['ann'], refused: ['stranger'] });
 });
 
+test('someone already on the list who left keeps the grant until the owner removes them; nobody new is added that way', async () => {
+    // The owner's list still shows them (describeAudience), and the dialog sends the whole list on every change.
+    const kept = await cleanSharedWith({ orgId: 'org1', ownerId: 'owner', requested: ['ann', 'left', 'bob'], current: ['ann', 'left'] }, deps);
+    assert.deepEqual(kept, { ids: ['ann', 'left', 'bob'], refused: [] });
+    const fresh = await cleanSharedWith({ orgId: 'org1', ownerId: 'owner', requested: ['ann', 'left'], current: ['ann'] }, deps);
+    assert.deepEqual(fresh, { ids: ['ann'], refused: ['left'] });
+});
+
 test('each new person gets one bell, the owner none, and a failure does not stop the rest', async () => {
     /** @type {any[]} */
     const sent = [];

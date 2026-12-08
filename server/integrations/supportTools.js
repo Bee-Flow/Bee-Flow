@@ -1,8 +1,8 @@
 // @typecheck strict
 /**
- * Support Tools — read-only lookups the Bee Flow Support AI agent may call
- * while drafting a customer reply. Exposed only to the system support agent
- * (gated in agentTools/the responder), never to tenant agents.
+ * Support Tools — read-only lookups the support AI may call while drafting a
+ * customer reply. Exposed to the support responder of every inbox that grants
+ * builtin:read (the responder hands them over as extra tools).
  *
  * Security model: the thread under discussion is fixed by the responder via
  * `context.supportThreadId`. Tools IGNORE any threadId the model might pass in
@@ -33,7 +33,7 @@ function makeActionPolicy({ actionLevel = 'none', budget = 5 } = {}) {
 /** A support_threads row. @typedef {Record<string, any>} SupportThread */
 /**
  * @typedef {{ userId?: string, session?: unknown, supportThreadId?: string,
- *   userAuth?: { supportThreadId?: string, supportActionPolicy?: ActionPolicy, queryLogCarrier?: object },
+ *   userAuth?: { supportThreadId?: string, supportActionPolicy?: ActionPolicy, queryLogCarrier?: object, supportKbIds?: string[] },
  *   supportActionPolicy?: ActionPolicy | null }} SupportContext
  */
 /**
@@ -308,11 +308,13 @@ async function searchKnowledgeBase(args, { thread, context }) {
     if (!query) return { error: 'query required' };
     const topK = Math.min(Math.max(parseInt(/** @type {string} */ (args.topK), 10) || 4, 1), 8);
     try {
+        // Only the bases this inbox granted AND that passed the public-answer
+        // filter: the responder computes that list once (`_grantedKbIds`) and
+        // passes it in, so a draft or group-restricted base is never quoted.
+        const granted = context.userAuth?.supportKbIds;
+        const kbIds = Array.isArray(granted) ? granted : [];
+        if (!kbIds.length) return [];
         const { quickKBSearch } = require('../core/agentRuntime/knowledgeSearch');
-        const agentStore = require('../stores/agentStore');
-        const agent = await agentStore.getAgent('system-bee-flow-support');
-        const kbList = /** @type {{ knowledge_base_ids?: string[] } | undefined} */ (agent?.config)?.knowledge_base_ids;
-        const kbIds = Array.isArray(kbList) ? kbList : [];
         const aiUserId = `support-ai:${thread.id}`;
         // KB query log: the person asking is the requester; the responder finishes the handle with its reply.
         const hits = await quickKBSearch(aiUserId, kbIds, query, {

@@ -36,8 +36,15 @@ export async function getLibraryFile(id: string, signal?: AbortSignal): Promise<
     return readFileView(await api.get<unknown>(filePath(id), { signal }));
 }
 
+/** The longest name the server keeps (UploadBody's `name`). */
+const MAX_NAME = 400;
+
 export async function uploadLibraryFile(file: UploadFile, onProgress?: (p: UploadProgress) => void): Promise<StudioDocument | null> {
-    const answer = await uploadFile<unknown>({ path: `${BASE}/files`, field: 'file', maxBytes: NO_CLIENT_CAP }, file, { onProgress });
+    // The name as its own field, as on the web: the file part's name arrives
+    // percent-encoded ("Offerte%20%C3%A9%C3%A9n.docx"), and the server titles
+    // the file with it only when no name was sent.
+    const extra = { name: file.name.slice(0, MAX_NAME) };
+    const answer = await uploadFile<unknown>({ path: `${BASE}/files`, field: 'file', maxBytes: NO_CLIENT_CAP, extra }, file, { onProgress });
     return readDocument(answer);
 }
 

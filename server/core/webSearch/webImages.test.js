@@ -14,6 +14,7 @@ const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const {
     webImageFormat, downloadImage, storeWebImage, createImageCollector, imageLine, canKeepImages,
+    webSearchImageBudgetMs, imageBudgetMs,
 } = require('./webImages.mts');
 
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -118,8 +119,9 @@ test('storeWebImage: named by content, so the same picture twice is one file of 
     assert.equal(await storeWebImage(JPEG_HEAD, 'jpeg', 'u1', storage).then((u) => u.endsWith('.jpg')), true);
 });
 
-test('no member, an incognito turn or no object storage: nothing is fetched or kept', async () => {
-    for (const owner of [null, { userId: null }, { userId: '' }, { userId: 'u1', incognito: true }]) {
+test('no member, a guest of a public agent, an incognito turn or no object storage: nothing is fetched or kept', async () => {
+    // A guest's pictures would sit under users/guest_…/ where nobody can open or delete them.
+    for (const owner of [null, { userId: null }, { userId: '' }, { userId: 'u1', incognito: true }, { userId: 'guest_ab12cd34' }]) {
         const { fetchImpl, asked } = respond(PNG_HEAD);
         const c = createImageCollector({ owner, max: 6, deadline: Date.now() + 5000, deps: { fetchImpl, storage: fakeStorage(), measure } });
         c.add('a', ['https://img.test/a.png']);
@@ -127,6 +129,7 @@ test('no member, an incognito turn or no object storage: nothing is fetched or k
         assert.equal(asked.length, 0);
     }
     assert.equal(canKeepImages({ userId: 'u1' }), true);
+    assert.equal(canKeepImages({ userId: 'guest_ab12cd34' }), false);
     const { fetchImpl, asked } = respond(PNG_HEAD);
     const c = createImageCollector({ owner: { userId: 'u1' }, max: 6, deadline: Date.now() + 5000, deps: { fetchImpl, storage: fakeStorage({ available: false }), measure } });
     c.add('a', ['https://img.test/a.png']);
@@ -178,6 +181,47 @@ test('the collector: a slow picture is left out at the deadline; the fast one is
     const kept = await c.settle();
     assert.deepEqual([...kept.keys()], ['fast']);
     assert.ok(Date.now() - started < 2000, 'settles by the deadline');
+});
+
+test('the collector: settle(by) stops waiting before the deadline, for a search whose text is ready', async () => {
+    const fetchImpl = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))));
+    const started = Date.now();
+    const c = createImageCollector({ owner: { userId: 'u1' }, max: 6, deadline: Date.now() + 60_000, deps: { fetchImpl, storage: fakeStorage(), measure } });
+    c.add('slow', ['https://slow.test/a.png']);
+    const kept = await c.settle(Date.now() + 50);
+    assert.equal(kept.size, 0);
+    assert.ok(Date.now() - started < 1000, 'does not wait for the deadline');
+});
+
+test('the collector: the focal point travels in the address the model reads, so a card crops around the subject', async () => {
+    const focusAt = async () => ({ width: 640, height: 480, focus: { x: 81.4, y: 19.6 } });
+    const c = createImageCollector({ owner: { userId: 'u1' }, max: 2, deadline: Date.now() + 5000, deps: { fetchImpl: respond(PNG_HEAD).fetchImpl, storage: fakeStorage(), measure: focusAt } });
+    c.add('hit', ['https://img.test/a.png']);
+    const one = (await c.settle()).get('hit');
+    assert.match(one.url, /^\/api\/storage\/file\/users\/u1\/images\/web-[0-9a-f]+\.png#focus=81,20$/);
+    assert.deepEqual(one.focus, { x: 81.4, y: 19.6 });
+    assert.ok(imageLine(one).startsWith(`Image: ${one.url} (`));
+});
+
+test('the real measure finds the subject of a picture whose subject is off-centre', async () => {
+    const subject = await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 255, g: 40, b: 0 } } }).png().toBuffer();
+    const jpeg = await sharp({ create: { width: 600, height: 300, channels: 3, background: { r: 120, g: 120, b: 120 } } })
+        .composite([{ input: subject, left: 500, top: 20 }]).jpeg().toBuffer();
+    const c = createImageCollector({ owner: { userId: 'u1' }, max: 1, deadline: Date.now() + 5000, deps: { fetchImpl: respond(jpeg).fetchImpl, storage: fakeStorage() } });
+    c.add('a', ['https://img.test/a.jpg']);
+    const kept = (await c.settle()).get('a');
+    assert.ok(kept.focus && kept.focus.x > 80 && kept.focus.y < 30, JSON.stringify(kept.focus));
+    assert.match(kept.url, /#focus=\d+,\d+$/);
+});
+
+test('WEB_SEARCH_IMAGE_BUDGET_MS: the pictures of a web search get their own short budget', () => {
+    assert.equal(webSearchImageBudgetMs(), 2500);
+    process.env.WEB_SEARCH_IMAGE_BUDGET_MS = '0';
+    try {
+        assert.equal(webSearchImageBudgetMs(), imageBudgetMs(), '0 = the page budget, as before');
+    } finally {
+        delete process.env.WEB_SEARCH_IMAGE_BUDGET_MS;
+    }
 });
 
 test('the real measure reads the size from the header', async () => {

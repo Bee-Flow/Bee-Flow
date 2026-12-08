@@ -12,6 +12,8 @@
  * checks are the same ones the chat applies to a live result (agent-hub chatToolCallDisplay.ts errorOf).
  */
 
+import { stepFacts, type StepFacts } from './stepFacts.mts';
+
 const NOTHING_FOUND = 'search returned 0 results';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -63,10 +65,18 @@ export function failedMark(result: unknown): { failed: true } | { steered: Steer
 /** How many characters of a result a history row keeps. */
 export const RESULT_PREVIEW_CHARS = 200;
 
-/** What a chat's history row keeps of a tool's result: the start of its text and the verdict. */
-export interface StoredOutcome { resultPreview: string; failed?: true; steered?: SteerKind }
+/**
+ * What a chat's history row keeps of a tool's result: the start of its text, the verdict, and (when the step is named)
+ * the facts the step list is built from (./stepFacts.mts: effect, web sources, the names of what it listed).
+ */
+export interface StoredOutcome extends StepFacts { resultPreview: string; failed?: true; steered?: SteerKind }
 
-export function storedOutcome(result: unknown): StoredOutcome {
+export function storedOutcome(result: unknown, step?: { name?: unknown; args?: unknown }): StoredOutcome {
     const text = typeof result === 'string' ? result : JSON.stringify(result || '');
-    return { resultPreview: text.slice(0, RESULT_PREVIEW_CHARS), ...failedMark(result) };
+    return { resultPreview: text.slice(0, RESULT_PREVIEW_CHARS), ...failedMark(result), ...(step ? stepFactsOf(step.name, step.args, result) : {}) };
+}
+
+/** The facts of a finished step, as `tool_end` sends them and the row stores them. A refusal or an error has none to list. */
+export function stepFactsOf(name: unknown, args: unknown, result: unknown): StepFacts {
+    return stepFacts(name, args, result, toolFailed(result) || steerOf(result) !== null);
 }

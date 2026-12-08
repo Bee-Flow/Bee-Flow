@@ -165,7 +165,7 @@ const NEXTCLOUD_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    fileId: { type: 'integer', description: 'Numeric file id of the source file (from list_files, search_files, or a file trigger).' },
+                    fileId: { type: 'integer', description: 'Numeric file id of the source file (from nextcloud_list_files, nextcloud_search_files, or a file trigger).' },
                     targetMimeType: { type: 'string', description: 'MIME type to convert to, e.g. "application/pdf". Defaults to application/pdf.' },
                     destination: { type: 'string', description: 'Optional destination path for the converted file (e.g. "/Invoices/invoice.pdf"). Defaults to alongside the source file.' }
                 },

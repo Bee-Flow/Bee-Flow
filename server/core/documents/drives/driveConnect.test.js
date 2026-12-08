@@ -128,6 +128,19 @@ test('OneDrive: an own folder by id with the person\'s token; a file is refused;
     assert.ok(w.calls.filter((x) => x.provider === 'onedrive' || x.verb === 'resolve').every((x) => x.as === 'ann'));
 });
 
+test('OneDrive: an own folder inside a shared location becomes that location, with its access', async () => {
+    w.allow('onedrive', {
+        allowOwnFolders: true, ownAccess: 'read_write',
+        locations: [{ id: 'loc_team', label: 'Team', access: 'read', audience: everyone, target: { driveId: 'd-team', itemId: 'shared-root' } }],
+    });
+    const sub = await c.connect(w.deps, ANN, { provider: 'onedrive', driveId: 'd-team', itemId: 'shared-sub', access: 'read_write' });
+    assert.deepEqual({ kind: sub.connection.kind, locationId: sub.connection.locationId, access: sub.connection.access }, { kind: 'location', locationId: 'loc_team', access: 'read' });
+    const root = await c.connect(w.deps, ANN, { provider: 'onedrive', driveId: 'd-team', itemId: 'shared-root', access: 'read_write' });
+    assert.deepEqual({ kind: root.connection.kind, label: root.connection.label, access: root.connection.access }, { kind: 'location', label: 'Team', access: 'read' });
+    const own = await c.connect(w.deps, ANN, { provider: 'onedrive', itemId: 'plans', access: 'read_write' });
+    assert.deepEqual({ kind: own.connection.kind, access: own.connection.access }, { kind: 'own', access: 'read_write' }, 'a folder outside every location stays own');
+});
+
 test('a person only reaches folders their own drive account returns', async () => {
     w.allow('onedrive', { allowOwnFolders: true });
     await assert.rejects(() => c.connect(w.deps, BEN, { provider: 'onedrive', driveId: 'd-ann', itemId: 'plans' }), (e) => e.status === 404 && e.code === 'drive_no_access');

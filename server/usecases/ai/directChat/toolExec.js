@@ -31,7 +31,8 @@ const { restoreDlpTokens, notebookWriteRefusal, searchGuardRefusal, runTool, log
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
 
 const { compactToolResultForLLM, modelCopyOf } = require('./toolModelCopy.mts');
-const { storedOutcome } = require('../../../core/tools/toolOutcome.mts');
+const { storedOutcome, stepFactsOf } = require('../../../core/tools/toolOutcome.mts');
+const { createPendingAnnouncer } = require('../../../core/tools/toolPending.mts');
 
 /**
  * Per-request memo of the `direct_chat_tier_tool_params` config read.
@@ -136,14 +137,14 @@ async function executeDirectChatToolCall(toolCall, ctx) {
         ctx.handleSessionSkillCompleteResult(toolArgs, toolResult);
     }
 
-    ctx.send('tool_end', { name: toolName, result: toolResult });
+    ctx.send('tool_end', { name: toolName, result: toolResult, ...stepFactsOf(toolName, toolArgs, toolResult) });
 
     // Track tool call for conversation persistence; a document it made joins this chat's scope (this turn and the next).
     const madeDocument = require('../../../core/documents/aiDocumentScope').recordMadeDocument(ctx.documentScope, toolName, toolResult, toolArgs);
     ctx.collectedToolHistory.push({
         name: toolName, args: toolArgs, status: 'done',
         ...((toolName === 'crop_image' || toolName === 'generate_image' || toolName === 'view_image') && typeof toolResult?.filename === 'string' ? { filename: toolResult.filename } : {}),
-        ...storedOutcome(toolResult),
+        ...storedOutcome(toolResult, { name: toolName, args: toolArgs }),
         ...madeDocument,
     });
 
@@ -215,6 +216,9 @@ function _shieldEventLogger(ctx) {
  *                          (pass null to keep that behavior)
  *   onUsage              — primary stream captures adapter usage on 'done';
  *                          the follow-up stream does not (pass null)
+ *   setReasoningSource   — both streams hand every 'done' payload over, so the
+ *                          assistant tool-call message of that round can carry
+ *                          OpenAI's encrypted reasoning (reasoningReplay.mts)
  *   responseIdLog        — per-caller 'done' log label
  * Mutable handler state is bridged live: isMuted/appendContent/appendThinking/
  * setLastResponseId are closures over the handler's `let`s, and
@@ -236,14 +240,24 @@ function makeStreamCallback(opts) {
         acceptToolCallEvents = false,
         onImage = null,
         onUsage = null,
+        setReasoningSource = null,
         setLastResponseId,
         responseIdLog,
+        isOfferedTool = null,
     } = opts;
+    // The step row of a call the model is still writing: its name only, and only for a tool offered this turn.
+    const pending = createPendingAnnouncer(send, (name) => !!isOfferedTool && isOfferedTool(name));
     return (type, data) => {
         if (type === 'tool_args_delta') {
             maybeStreamNotebook(data?.name, data?.partial);
+            pending.onArgsDelta(data?.name, data?.partial);
             return;
         }
+        if (type === 'tool_use_invalid') {
+            pending.callInvalid(data?.name);
+            return;
+        }
+        if (type === 'tool_use' || type === 'tool_call') pending.callEnded();
         if (type === 'text') {
             // Pipeline mute: drop text deltas while a step-machine round is
             // still walking the pipeline. Tool calls always pass. This is
@@ -319,6 +333,7 @@ function makeStreamCallback(opts) {
         } else if (type === 'done') {
             // Capture usage data from adapter (primary stream only)
             if (onUsage) onUsage(data);
+            if (setReasoningSource) setReasoningSource(data || null);
             // Capture OpenAI response ID for chaining
             if (data?.responseId) {
                 setLastResponseId(data.responseId);
@@ -361,7 +376,8 @@ module.exports = {
  *   maybeStreamNotebook: (name: string, partial: string) => void, streamUntok: { restore(text: string): string },
  *   isMuted: () => boolean, appendContent: (text: string) => void, appendThinking: (text: string) => void,
  *   getThinkingParts: () => import('../../../core/agentRuntime/assistantMessageExtras').ThinkingPart[],
- *   pushToolCall: (toolCall: Record<string, unknown>) => void, acceptToolCallEvents?: boolean,
+ *   pushToolCall: (toolCall: Record<string, unknown>) => void, acceptToolCallEvents?: boolean, isOfferedTool?: ((name: string) => boolean) | null,
  *   onImage?: ((data: StreamEventData) => void) | null, onUsage?: ((data: StreamEventData) => void) | null,
+ *   setReasoningSource?: ((data: StreamEventData | null) => void) | null,
  *   setLastResponseId: (id: string) => void, responseIdLog: string }} StreamCallbackOpts
  */

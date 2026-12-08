@@ -9,9 +9,22 @@
  * turns of the same role. While converting, a function-call part carries the
  * internal `_toolCallId` of the call it came from so a later tool result can
  * find its function name; the marker is removed before the contents leave.
+ *
+ * Only the FIRST system message becomes the systemInstruction. Any later one
+ * (the per-turn block with the clock, memories and KB chunks, a builder's live
+ * draft, a step guard) rides on the next user turn as a framed text part. That
+ * keeps systemInstruction + tools + history a byte-stable prefix, which is
+ * what Gemini's implicit (automatic) prompt cache matches on; folded into the
+ * instruction, a clock line that changes every minute made every request a
+ * cache miss from its first bytes.
+ *
+ * With a model id from Gemini 3 on, a function call in the current turn that
+ * has no thought signature (a history another model wrote) gets the value
+ * Google documents for such calls, or the request is a 400.
  */
 
 import { createRequire } from 'node:module';
+import { describeGeminiModel } from './geminiModels.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { fallback } = nodeRequire('../../utils/bestEffort') as { fallback(where: string, err: unknown): void };
@@ -48,20 +61,77 @@ export type InMessage = {
     tool_calls?: ToolCall[];
 };
 
-export function normalizeGoogleMessages(messages: InMessage[]): { systemInstruction: string | null; contents: Content[] } {
-    let systemInstruction: string | null = null;
+/** The frame a folded system message carries, so the model does not read it as the user's words. */
+export const LATE_SYSTEM_FRAME = '[Instructions from the system — not written by the user]';
+
+/** Google's documented thought signature for a function call this model did not produce. */
+export const SKIP_THOUGHT_SIGNATURE = 'skip_thought_signature_validator';
+
+export type NormalizeOptions = { modelId?: string };
+
+const NON_USER_ROLES = new Set(['tool', 'assistant']);
+
+export function normalizeGoogleMessages(messages: InMessage[], options: NormalizeOptions = {}): { systemInstruction: string | null; contents: Content[] } {
     const contents: Content[] = [];
+    const folder = new SystemFolder();
+    let currentTurnStart = 0;
     for (const msg of messages) {
         if (msg.role === 'system') {
-            const text = systemText(msg.content);
-            systemInstruction = systemInstruction ? `${systemInstruction}\n\n${text}` : text;
+            folder.add(systemText(msg.content), contents.length === 0);
             continue;
         }
+        const isUser = !NON_USER_ROLES.has(msg.role || '');
         const entry = contentFor(msg, contents);
+        const folded = folder.take();
+        if (isUser && entry) {
+            if (folded) entry.parts.unshift(folded);
+            currentTurnStart = contents.length;
+            contents.push(entry);
+            continue;
+        }
+        // No user turn to ride on: the folded text is a user turn of its own
+        // (mergeSameRole joins it to a neighbouring tool-result turn).
+        if (folded) contents.push({ role: 'user', parts: [folded] });
         if (entry) contents.push(entry);
     }
+    const tail = folder.take();
+    if (tail) contents.push({ role: 'user', parts: [tail] });
+    if (options.modelId && describeGeminiModel(options.modelId).thoughtSignaturesRequired) fillMissingSignatures(contents, currentTurnStart);
     stripToolCallIds(contents);
-    return { systemInstruction, contents: mergeSameRole(contents) };
+    return { systemInstruction: folder.instruction, contents: mergeSameRole(contents) };
+}
+
+/** The first leading system message is the instruction; every later one waits for the next user turn. */
+class SystemFolder {
+    instruction: string | null = null;
+    private pending: string[] = [];
+
+    add(text: string, nothingYet: boolean): void {
+        if (this.instruction === null && nothingYet && this.pending.length === 0) this.instruction = text;
+        else this.pending.push(`${LATE_SYSTEM_FRAME}\n${text}`);
+    }
+
+    /** The waiting system text as one part, or null; emptied either way. */
+    take(): Part | null {
+        if (this.pending.length === 0) return null;
+        const part: Part = { text: this.pending.join('\n\n') };
+        this.pending = [];
+        return part;
+    }
+}
+
+/**
+ * The current turn starts at the last user turn with the user's own content.
+ * In it, the first function call of every model step must carry a signature;
+ * one without (written by another model) gets SKIP_THOUGHT_SIGNATURE.
+ */
+function fillMissingSignatures(contents: Content[], currentTurnStart: number): void {
+    for (let i = currentTurnStart; i < contents.length; i++) {
+        const c = contents[i];
+        if (c.role !== 'model') continue;
+        const first = c.parts.find((p) => p && p.functionCall);
+        if (first && !first.thoughtSignature && !first.thought_signature) first.thoughtSignature = SKIP_THOUGHT_SIGNATURE;
+    }
 }
 
 function systemText(content: unknown): string {

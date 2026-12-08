@@ -124,3 +124,54 @@ test('Mistral: an admin-chosen effort is kept, and a model without the switch is
     // Large 3 is not a reasoning model: no summary switched on for it.
     assert.notStrictEqual((await getTierConfig('standard')).reasoningSummary, true);
 });
+
+// ─── Open-weight models (self-hosted, Scaleway, IONOS) ───────────────────────
+// Qwen3, GLM, DeepSeek-V3.x, Gemma 4 and Nemotron only switch thinking on or
+// off, so the generic 'medium' is full thinking there. The fast tier asks for
+// the cheapest level the family has: off for on/off families, 'low' for a
+// family that grades its effort (gpt-oss).
+
+test('open weights: the fast tier switches thinking off on an on/off family', async () => {
+    for (const modelId of ['qwen3:30b-a3b', 'Qwen/Qwen3-30B-A3B', 'glm-4.6', 'gemma4:27b', 'deepseek-v3.1', 'nvidia/NVIDIA-Nemotron-Nano-9B-v2']) {
+        config.rows['chat_model_tiers'] = { fast: { modelId } };
+        assert.strictEqual((await getTierConfig('fast')).reasoningEffort, 'none', modelId);
+    }
+});
+
+test('open weights: the fast tier asks a graded family for low, not medium', async () => {
+    config.rows['chat_model_tiers'] = { fast: { modelId: 'gpt-oss:20b' }, swarm: { modelId: 'openai/gpt-oss-120b' } };
+    assert.strictEqual((await getTierConfig('fast')).reasoningEffort, 'low');
+    assert.strictEqual((await getTierConfig('swarm')).reasoningEffort, 'low');
+});
+
+test('open weights: only the fast tiers move; a family that always thinks keeps the default', async () => {
+    config.rows['chat_model_tiers'] = { fast: { modelId: 'deepseek-r1:32b' }, standard: { modelId: 'qwen3:30b' } };
+    assert.strictEqual((await getTierConfig('fast')).reasoningEffort, 'medium', 'R1 has no off switch');
+    assert.strictEqual((await getTierConfig('standard')).reasoningEffort, 'low', 'the standard tier keeps its own default');
+});
+
+test('Scaleway and IONOS: the fast tier answers from the catalog vocabulary', async () => {
+    const scw = require('../providers/scalewayModels');
+    const ionos = require('../providers/ionosModels');
+    for (const id of ['glm-5.2', 'qwen3.6-35b-a3b', 'gpt-oss-120b', 'deepseek-v4-flash-0731']) scw.registerScalewayModel(id);
+    try {
+        const expect = { 'glm-5.2': 'none', 'qwen3.6-35b-a3b': 'none', 'gpt-oss-120b': 'low', 'deepseek-v4-flash-0731': 'none' };
+        for (const [modelId, effort] of Object.entries(expect)) {
+            config.rows['chat_model_tiers'] = { fast: { modelId } };
+            const got = (await getTierConfig('fast')).reasoningEffort;
+            assert.strictEqual(got, effort, modelId);
+            assert.strictEqual(scw.normalizeReasoningEffort(modelId, got), effort, `${modelId}: Scaleway accepts it`);
+        }
+    } finally {
+        scw._resetScalewayModelRegistry();
+    }
+    ionos.registerIonosModel('openai/gpt-oss-120b');
+    try {
+        config.rows['chat_model_tiers'] = { fast: { modelId: 'openai/gpt-oss-120b' } };
+        const got = (await getTierConfig('fast')).reasoningEffort;
+        assert.strictEqual(got, 'low');
+        assert.strictEqual(ionos.normalizeReasoningEffort('openai/gpt-oss-120b', got), 'low');
+    } finally {
+        ionos._resetIonosModelRegistry();
+    }
+});

@@ -30,6 +30,14 @@ export interface ToolActivity {
     result?: unknown;
     /** The file a saved crop, image or view call made or looked at (server toolExec). */
     filename?: string;
+    /** The model is still writing this call (`tool_pending`): it shows as the step going on, and has no arguments yet. */
+    preparing?: boolean;
+    /** What the step did, for a tool the server's side-effect map lists (server core/tools/stepFacts.mts). */
+    effect?: 'reads' | 'writes' | 'sends';
+    /** The web pages a search listed or a page read opened. */
+    sources?: { title: string; url: string }[];
+    /** The names of what the step listed (the first few) and how many there were. */
+    summary?: { items: string[]; total: number };
 }
 
 /**
@@ -288,6 +296,12 @@ export interface UserPrivacy {
 }
 
 /**
+ * One web search's results card as the stream delivers it (`web_results`): kept as sent here, read strictly where it
+ * is drawn (features/chat/mirror/webResultsModel.ts, the web's reader).
+ */
+export type WebSearchFrame = Record<string, unknown>;
+
+/**
  * Everything an assistant turn can carry besides its text, shared by direct
  * chat and agents so the transcript draws one anatomy from either.
  */
@@ -301,6 +315,8 @@ export interface AnswerParts {
     phaseTrail: PhaseTrailEntry[];
     tools: ToolActivity[];
     sources: KbSource[];
+    /** The results card of each web search of the turn, in order. */
+    webSearches: WebSearchFrame[];
     images: TurnImage[];
     audio: AudioFile[];
     video: VideoFile[];
@@ -333,6 +349,7 @@ export function emptyAnswerParts(): AnswerParts {
         phaseTrail: [],
         tools: [],
         sources: [],
+        webSearches: [],
         images: [],
         audio: [],
         video: [],

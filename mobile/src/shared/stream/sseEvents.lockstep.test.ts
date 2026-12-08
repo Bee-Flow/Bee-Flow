@@ -54,6 +54,7 @@ const IGNORED: Record<string, string> = {
     sheet_update: 'Sheet builder: no editor on the phone.',
     sheet_source_added: 'Sheet builder: no editor on the phone.',
     proposal_blocks_update: 'Proposal builder: no editor on the phone.',
+    length_limit: 'An answer that stopped at the output length limit: the web says so under it with a Continue button; the phone shows none yet.',
     memory_used: 'Which memories shaped a reply: a disclosure under the message in the web chat; the phone shows none yet.',
     attachments_read: 'Which of the files sent with a message were read: the web marks its file chips; the phone shows none yet.',
     chat_sources: 'The state of the chat’s earlier files for an answer (“Based on”): the phone shows none yet.',

@@ -90,7 +90,6 @@ function realClaudeStreamAdapter(text = 'hello', usage = CLAUDE_RAW_USAGE) {
 function realGeminiAdapter(script = [{ text: 'ok' }], { vertex = false } = {}) {
     const p = vertex ? new GoogleVertexProvider() : new GoogleProvider();
     let i = 0;
-    p._supportsExplicitCache = () => false;
     p.createClient = /** @type {typeof p.createClient} */ (/** @type {unknown} */ (() => ({
         models: {
             generateContent: async (params) => {

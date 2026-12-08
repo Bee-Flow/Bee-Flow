@@ -8,7 +8,10 @@
  *                                              it (a selected slide holds its shapes, a selected header
  *                                              cell its column, a selected shape the new pictures and
  *                                              shapes added to its slide, and its whole slide when the
- *                                              message says "deze dia"); one that reaches outside is refused
+ *                                              message says "deze dia"; selected cells hold the rows they
+ *                                              cover and the rows inserted right above or below them, a
+ *                                              selected slide or a shape on it a copy of that slide put
+ *                                              right before or after it); one that reaches outside is refused
  *                                              before anything is stored, naming what falls outside,
  *                                              unless the call says outsideSelection: true AND the
  *                                              person's message asks for more (./selectionReach.mts;
@@ -31,6 +34,7 @@ import type { ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { rangesOverlap } from '../core/documents/ooxml/xlsx/cellRef.mts';
 import { parseSheetRef, quoteSheet } from '../core/documents/ooxml/xlsx/sheetRef.mts';
 import { formatFamily, type OfficeFormat } from './officeFileToolDefs.mts';
+import { besideSelection, isDigits, placeOfSlide, sameName, slideCopyOf, slideCopyPlace } from './selectionBeside.mts';
 import { asksBeyondSelection, saysThisSlide } from './selectionReach.mts';
 
 /** The person's selection of this turn, as the stored user message keeps it (usecases/ai/directChat/fileSelection.mts). */
@@ -50,17 +54,13 @@ const UNKNOWN_REACH: ReadonlySet<string> = new Set(['replace_text']);
 /** Excel operations that take a `sheet`. */
 const SHEET_OPS: ReadonlySet<string> = new Set([
     'set_cells', 'format_range', 'set_column_width', 'set_row_height', 'autofit_columns', 'freeze_panes',
-    'add_conditional_format', 'insert_picture', 'append_rows', 'append_column', 'insert_rows', 'delete_rows',
+    'add_conditional_format', 'insert_picture', 'add_chart', 'append_rows', 'append_column', 'insert_rows', 'delete_rows',
 ]);
 /** Selection items that are text quotes or dragged areas: no place an edit can be checked against. */
 const UNCHECKED_ROLES: ReadonlySet<string> = new Set(['quote', 'area']);
 const CHIPS_SHOWN = 6;
-/** Deck operations that add a new object to a slide: next to a selected shape they change nothing already there. */
-const ADDS_TO_SLIDE: ReadonlySet<string> = new Set(['add_picture', 'add_shape']);
 
-const isDigits = (text: string): boolean => text.length > 0 && [...text].every((c) => c >= '0' && c <= '9');
 const strings = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.length > 0) : []);
-const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 function selectionFor(file: ResolvedOfficeFile, selection: TurnSelection | null | undefined): TurnSelection | null {
     return selection && sameName(selection.name, file.name) ? selection : null;
@@ -76,7 +76,7 @@ function selectedSheet(selection: TurnSelection): string | null {
 }
 
 const namesSheet = (op: Operation): boolean => op.sheet !== undefined
-    || [op.range, ...strings(op.refs)].some((r) => typeof r === 'string' && r.includes('!'));
+    || [op.range, op.dataRange, ...strings(op.refs)].some((r) => typeof r === 'string' && r.includes('!'));
 
 /** Excel operations without a sheet get the sheet of the selection in this workbook. */
 export function withSelectionSheet(ops: Operation[], file: ResolvedOfficeFile, selection: TurnSelection | null | undefined): Operation[] {
@@ -90,6 +90,8 @@ function excelOpRefs(op: Operation): string[] {
     const sheet = typeof op.sheet === 'string' && op.sheet ? quoteSheet(op.sheet) : null;
     const local = (ref: string) => (ref.includes('!') || !sheet ? ref : `${sheet}!${ref}`);
     const out = typeof op.range === 'string' ? [local(op.range)] : [];
+    // a new chart changes no cells: it reaches the cells it shows
+    if (op.op === 'add_chart' && typeof op.dataRange === 'string') out.push(local(op.dataRange));
     if (op.cells && typeof op.cells === 'object' && !Array.isArray(op.cells)) out.push(...Object.keys(op.cells).map(local));
     if (!out.length && !strings(op.refs).length && sheet) out.push(sheet);
     return out;
@@ -102,6 +104,8 @@ function opRefs(op: Operation, family: OfficeFormat | null): string[] | null {
     const out = strings(op.refs);
     if (family === 'docx') out.push(...wordOpRefs(op));
     if (family === 'pptx' && op.slide !== undefined && op.shape !== undefined && isDigits(String(op.shape))) out.push(`s${String(op.slide)}/${String(op.shape)}`);
+    const copy = family === 'pptx' ? slideCopyOf(op) : null;
+    if (copy) out.push(slideCopyPlace(copy));
     if (family === 'xlsx') out.push(...excelOpRefs(op));
     return out;
 }
@@ -161,22 +165,6 @@ function withOwnSlides(items: string[], family: OfficeFormat | null, message: un
     return [...new Set([...items, ...slides])];
 }
 
-/** "s4" names a whole slide. */
-const placeOfSlide = (ref: string): boolean => ref.length > 1 && ref[0] === 's' && isDigits(ref.slice(1));
-
-/** The slide of a deck ref ("s4", "s4/7", "s4/bg" → "s4"), or null. */
-function slideRef(ref: string): string | null {
-    const slide = ref.split('/')[0] ?? '';
-    return placeOfSlide(slide) ? slide : null;
-}
-
-/** Whether an operation that adds a new object lands on the slide of a selected item ("put a picture next to this"). */
-function addsBeside(op: Operation, selected: string, touched: string, family: OfficeFormat | null): boolean {
-    if (family !== 'pptx' || !ADDS_TO_SLIDE.has(op.op)) return false;
-    const slide = slideRef(selected);
-    return slide !== null && slide === slideRef(touched);
-}
-
 /** The selected items an edit can be checked against, with the column under each selected header cell. */
 function checkableItems(selection: TurnSelection): string[] {
     const items = selection.items.filter((item) => !UNCHECKED_ROLES.has(selection.roles?.[item] ?? '') && !item.startsWith('page:'));
@@ -233,14 +221,17 @@ function reachOf(op: Operation, applied: Applied | undefined, family: OfficeForm
     return engine.length ? engine : [WHOLE_FILE];
 }
 
-/** Per operation the places it reaches outside the scope ("#2 format_text s3/2, s4/2"). */
-function outsideOf(input: { file: ResolvedOfficeFile; ops: readonly Operation[]; outcome: Pick<EditDone, 'applied'> }, scope: readonly string[], own: boolean): string[] {
+/**
+ * Per operation the places it reaches outside the scope ("#2 format_text s3/2, s4/2"); what it adds right next to the
+ * selection stays inside (./selectionBeside.mts). `clicked`: the items the person selected themselves.
+ */
+function outsideOf(input: { file: ResolvedOfficeFile; ops: readonly Operation[]; outcome: Pick<EditDone, 'applied'> }, scope: readonly string[], own: boolean, clicked: ReadonlySet<string>): string[] {
     const family = formatFamily(input.file.format || input.file.name);
     const byIndex = new Map(input.outcome.applied.map((a) => [a.i, a]));
     const out: string[] = [];
     input.ops.forEach((op, k) => {
         const reach = own ? reachOf(op, byIndex.get(k + 1), family) : [WHOLE_FILE];
-        const outside = (reach ?? []).filter((ref) => ref === WHOLE_FILE || !scope.some((item) => inside(item, ref, family) || addsBeside(op, item, ref, family)));
+        const outside = (reach ?? []).filter((ref) => ref === WHOLE_FILE || !scope.some((item) => inside(item, ref, family) || besideSelection(op, item, ref, family, clicked)));
         if (outside.length) out.push(`#${k + 1} ${op.op} ${own ? chips(outside) : `on ${input.file.name}`}`);
     });
     return out;
@@ -249,7 +240,8 @@ function outsideOf(input: { file: ResolvedOfficeFile; ops: readonly Operation[];
 /**
  * The selection rule: in a turn with a selection every operation stays inside it (a selected slide holds its
  * shapes, a selected header cell its column, a selected shape the pictures and shapes added to its slide, and its
- * whole slide when the message says "deze dia"). An edit that reaches outside is refused (nothing is stored) and
+ * whole slide when the message says "deze dia"; selected cells the rows they cover and rows inserted right next to
+ * them, a selected slide or a shape on it a copy of that slide right next to it). An edit that reaches outside is refused (nothing is stored) and
  * the refusal names what falls outside, unless the call says outsideSelection: true and the person's own
  * message asks for more than the selection (`message`, ./selectionReach.mts); the result then says so first.
  */
@@ -262,7 +254,7 @@ export function checkSelection(
     const items = withOwnSlides(checkableItems(selection), family, input.message);
     if (!items.length) return { ok: true };
     const own = sameName(selection.name, input.file.name);
-    const outside = [...outsideOf(input, items, own), ...(own && family === 'pptx' ? paragraphsOutside(input.outcome.applied, selection.paragraphs ?? {}) : [])];
+    const outside = [...outsideOf(input, items, own, new Set(selection.items)), ...(own && family === 'pptx' ? paragraphsOutside(input.outcome.applied, selection.paragraphs ?? {}) : [])];
     if (!outside.length) return { ok: true };
     const where = `${selectionChips(selection)} in ${selection.name}`;
     const beyond = asksBeyondSelection(input.message, selection, family);

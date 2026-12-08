@@ -180,6 +180,25 @@ describe('Documents: a file of a connected folder opens on the right', () => {
         await openOffer();
         await waitFor(() => expect(screen.getByTestId('file-viewer-toolbar')).toHaveTextContent('OneDrive · Offertes 2026 · Changes are saved to OneDrive'));
     });
+
+    it('restoring an older version of the copy shows the new version at once', async () => {
+        const version = (n: number, by: string) => ({ version: n, format: 'docx', size: 10, by, storageKey: `library/doc_9/${n}`, url: `/api/studio-documents/doc_9/file/download?version=${n}` });
+        let restored = false;
+        const calls = offerFolder({
+            [COPY]: () => jsonResponse({ workingCopy: { documentId: 'doc_9', version: restored ? 3 : 2, access: 'read_write', inSync: true } }),
+            'GET /api/studio-documents/doc_9/file': () => jsonResponse({
+                document: { id: 'doc_9', name: 'Offerte.docx' }, canEdit: true,
+                versions: [version(1, 'import'), version(2, 'edit'), ...(restored ? [{ ...version(3, 'restore'), from: 1 }] : [])],
+            }),
+            'POST /api/studio-documents/doc_9/file/restore': () => { restored = true; return jsonResponse({ document: { id: 'doc_9' }, version: 3 }); },
+        });
+        const { u, panel } = await openOffer();
+        await u.click(await within(panel).findByRole('button', { name: /^Version 2 of 2: show all versions/ }));
+        await u.click(await screen.findByRole('button', { name: /^Open version 1 of Offerte.docx/ }));
+        await u.click(await within(panel).findByRole('button', { name: 'Restore this version' }));
+        await waitFor(() => expect(calls.some((c) => c.path === '/api/studio-documents/doc_9/file/restore')).toBe(true));
+        expect(await within(panel).findByRole('button', { name: /^Version 3 of 3: show all versions/ })).toBeInTheDocument();
+    });
 });
 
 describe('Documents: list, grid or small grid', () => {

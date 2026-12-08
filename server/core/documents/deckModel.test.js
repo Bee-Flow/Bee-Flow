@@ -202,6 +202,8 @@ test('classifyImageRef: data:, proxy URL, bare key, and everything else', () => 
     assert.strictEqual(classifyImageRef('/api/storage/file/users/u/images/a.png').storageKey, 'users/u/images/a.png');
     assert.strictEqual(classifyImageRef('https://bf.example/api/storage/file/users/u/images/a.png').storageKey, 'users/u/images/a.png');
     assert.strictEqual(classifyImageRef('users/u/images/a.png').storageKey, 'users/u/images/a.png');
+    assert.strictEqual(classifyImageRef('/api/storage/file/users/u/images/web-1.jpg#focus=80,20').storageKey, 'users/u/images/web-1.jpg', 'the focal point is not part of the key');
+    assert.strictEqual(classifyImageRef('/api/storage/file/users/u/images/a.png?conv=c1&type=direct').storageKey, 'users/u/images/a.png');
     assert.strictEqual(classifyImageRef('users/u/../v/images/a.png').rejected, 'users/u/../v/images/a.png');
     assert.strictEqual(classifyImageRef('https://example.com/a.png').rejected, 'https://example.com/a.png');
     assert.strictEqual(classifyImageRef(''), null);

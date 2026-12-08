@@ -67,6 +67,20 @@ test('the import runs before the mail is written, and its summary is on the sync
     assert.equal(h.log.finish.status, 'ok');
 });
 
+test('the import gets the claim\'s token and the store\'s heartbeat, so its beats keep the claim', async () => {
+    const h = harness();
+    const touched = [];
+    h._deps.claimSync = async () => ({ watermark: null, lastRunAt: '2026-11-01T10:00:00.000Z', consecutiveErrors: 0, claimToken: 'claim-1' });
+    h._deps.touchSync = async (...a) => { touched.push(a); return true; };
+    h._deps.runFileImport = async (ctx) => {
+        await ctx.deps.touchSync(ctx.app.id, ctx.connector.id, ctx.claim.claimToken);
+        return { files: 0, imported: 0, rows: 0, problems: [] };
+    };
+    await connectorSync.syncConnector(app, MODEL, connector, { _deps: h._deps });
+    assert.deepEqual(touched, [[app.id, connector.id, 'claim-1']]);
+    assert.equal(typeof connectorSync._defaultDeps().touchSync, 'function', 'wired by default');
+});
+
 test('a provider failure inside the import fails the run with nothing written', async () => {
     const h = harness();
     h._deps.runFileImport = async () => { throw Object.assign(new Error('The mail provider is busy'), { status: 429 }); };

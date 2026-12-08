@@ -365,14 +365,61 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `AUTOMATION_AI_REPAIR_MAX_ERRORS` | `25` | The most failing places quoted back to the model in the single repair round. `0` = unlimited. |
 | `AUTOMATION_AI_IMAGES_MAX` | `10` | The most images one AI step or data extraction step shows the model in one run (see [Images to AI](../features/automations.md#images-to-ai)). The images over the limit go as the text read from them. `0` = unlimited. |
 | `AUTOMATION_AI_IMAGES_MAX_MB` | `20` | The most megabytes of images one AI step or data extraction step shows the model in one run, all images together. An image that does not fit goes as the text read from it. `0` = unlimited. |
-| `COWORK_REVIEW_MAX_FOLLOWUPS` | `5` | How many times one piece of Cowork work may be continued after its owner answered a review the agent asked for ("To review" in Cowork). Each answer starts a follow-up run in the same conversation with the same tools; past this number the owner can still close the review, but not answer it with another follow-up. `0` = unlimited. |
+| `COWORK_REVIEW_MAX_FOLLOWUPS` | `5` | How many times one piece of Cowork work may be continued after its owner answered a review the agent asked for ("Needs you" in Cowork). Each answer starts a follow-up run in the same conversation with the same tools; past this number the owner can still close the review, but not answer it with another follow-up. `0` = unlimited. |
 | `COWORK_RUN_MAX_MINUTES` | `20` | How long one Cowork run may take, in minutes (1 to 240). When the limit passes, the model call in flight is cancelled, no further step starts, and the run closes as failed with that reason; a repeating item still moves on to its next moment. The clean-up that closes runs a stopped server left behind waits ten minutes longer than this limit, and never less than thirty minutes. |
 | `COWORK_EVENT_MAX_PER_HOUR` | `30` | How many runs one Cowork item may start on events (after another cowork, a webhook call, a change in a table, a new file) in an hour. Past it, an event starts nothing and the skip is logged; 0 means no limit. |
 | `COWORK_SANDBOX_MAX_CHILDREN` | `4` | How many scripts of Cowork plans may run at once on one server process. Each script runs in a child process of its own (with its own memory of up to 128 MB); the next one waits for a free place, and one that waits longer than 20 seconds fails its step with a message that the server is busy. At least 1. |
 | `AGENT_WIZARD_SKILL_DRAFTS` | `5` | When an agent is made or refined with AI, the most new skills of one plan that get a structured draft (steps, rules, when to use it), each one extra model call. The new skills over the limit are created as plain skills with only their instructions (the server log says so). `0` = unlimited. |
+| `A2UI_WIDGETS_ONLY_TIERS` | empty | Model tiers (names separated by commas, e.g. `fast,swarm`; `*` for every tier) whose chat turns get the card tools (table, chart, key figures, list and the like) without the free-form interface tool. That tool carries a long layout grammar on every request, and a small or self-hosted model fills in a card's fixed form more reliably than it writes a layout. Empty = every tier gets both. An interface an earlier turn drew with the free-form tool stays shown, but a turn on a listed tier cannot change it. |
 | `CHAT_FILE_HISTORY_CHARS` | `160000` | Only for a model that cannot call tools: how many characters of earlier attached files a chat turn carries in full, newest file first. A file beyond it is replayed as its start and end. A model that can call tools gets no earlier file content at all: the turn lists the files and the AI reads what it needs with its read-file tool. `0` = unlimited. |
 | `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
+| `LLM_UNKNOWN_MODEL_MAX_OUTPUT` | `64000` | The longest answer, in tokens, asked of a model whose own output limit Bee Flow does not know (no provider catalog lists it, such as most self-hosted models), when a tier is set to "model maximum" or uses its built-in default. A number an admin typed into a tier is sent as is. Known models are always held to their own limit. At least 1024. |
+| `CHAT_LENGTH_CONTINUATIONS` | `3` | How many times one chat answer that stopped at the model's output length limit is continued: the AI gets its partial answer back and writes the rest, and the pieces become one answer. When the continuations are used up, the answer says it stopped at the length limit and offers Continue. An answer cut off inside a tool call (a whole document in one call) is first tried once more with the model's maximum length. `0` = no continuation (0 to 20). |
 | `CHAT_MADE_DOCUMENTS_LISTED` | `20` | How many of the documents a chat made itself (a page, a deck, the Documents copy of a Word file or workbook it built) each later turn of that chat names to the AI, newest first, so a follow-up changes the same document. `0` = all. |
+| `CHAT_STEP_SOURCES_MAX` | `10` | How many web pages (title and address) one search or page-read step of a chat keeps with the answer, for the Sources row under it. `0` = all the step listed. |
+| `CHAT_STEP_SUMMARY_ITEMS` | `5` | How many names of what a step listed (files, messages, rows) are kept with the answer, so an opened step reads the same after a reload. The count of all of them is always kept. `0` = all names. |
+
+## Automatic model choice (Auto)
+
+With **Auto**, Bee Flow picks the tier of a chat or agent turn itself. Inside a conversation it keeps the tier of the previous turn: every AI provider keeps its prompt cache per model, so a change of model sends the whole conversation again at the cache-write price, and the answer starts later. Auto moves to a heavier tier when a message clearly asks for it, and to a lighter one only when the cache is cold anyway. A short "yes, do it" after a heavier turn stays on that tier. Admins see what model switches still cost under Monitoring (`GET /api/usage/prompt-cache`, `auto_tier_switches`).
+
+On a self-hosted runtime (Ollama, vLLM, llama.cpp, ...) Auto never moves a conversation to a lighter tier, because another model there can mean an unload and a load. If the tiers Auto may pick use different local models, all of them have to fit in memory at once, or a move up waits for a model to load.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `AUTO_TIER_STICKY` | `1` | `1`: an Auto conversation keeps its tier as described above. `0`: every turn picks its tier from its own message, as before. |
+| `AUTO_TIER_DOWNGRADE_IDLE_MS` | `300000` | How long, in milliseconds, a conversation must have been quiet before Auto may move it to a lighter tier (the prompt cache lives about five minutes). A conversation whose prompt is below the model's cache minimum may move down at once. `0` = never move down because of a pause. |
+| `AUTO_TIER_ESCALATE_MIN` | `0.6` | The score (0 to 1) the topic classifier service must give a heavier or different tier before Auto changes a conversation's tier on its word. The AI classifier and the fixed rules are not scored and always count. |
+| `AUTO_TIER_STAGE_SWAP_MIN_PREFIX` | `4000` | Flow: when a stage asks for a lighter tier than the model that is loaded and the conversation's prompt is above this many tokens, the stage stays on the loaded model. A stage that asks for a heavier tier always gets it. `0` = always swap. |
+
+## Claude (Anthropic) requests
+
+How the server shapes requests to Claude models. The defaults suit most installations.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CLAUDE_THINKING_MIN_MAX_TOKENS` | `32768` | The least room a streamed Claude answer with thinking on gets, in tokens (thinking and answer together). A smaller tier or model setting is raised to this, because the thinking counts toward the same limit and a small one cuts the answer short. The room costs nothing by itself: only the tokens the model writes are billed. Never above the model's own output limit. `0` = no raise beyond 16384, the room a call that is not streamed always gets. |
+| `CLAUDE_THINKING_DISPLAY` | `summarized` | `summarized` shows the model's reasoning in the reasoning panel; `omitted` leaves it out (the model still thinks and is billed the same, the first words of the answer come a little sooner). |
+| `CLAUDE_KEEP_THINKING_TURNS` | `all` | How many earlier turns of reasoning the model keeps reading: `all`, a number, or `off` to leave it to the model's default. |
+| `CLAUDE_CONTEXT_EDITING_DISABLED` | unset | `1` turns off Anthropic's context editing (clearing old tool results and reasoning from long conversations on Anthropic's side). |
+| `CLAUDE_CLEAR_TOOL_USES_TRIGGER` | `120000` | From how many input tokens on Anthropic clears old tool results from a request (the five most recent stay, and so do the results of knowledge search and file, document and web page reads, which answers quote from). Each clear makes the next request rebuild its cache from that point, so a later, larger step is cheaper. `0` = never clear tool results. |
+| `CLAUDE_CLEAR_TOOL_USES_AT_LEAST` | `20000` | The least number of tokens one clear must remove; a smaller clear is skipped. `0` = no minimum. |
+
+## OpenAI and Azure OpenAI
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OPENAI_REASONING_HEADROOM_TOKENS` | `8192` | Extra output room for a reasoning model on OpenAI and Azure OpenAI, at medium effort (low gets half, high twice, xhigh three times, max four times). The output limit of a request counts the model's reasoning as well as its answer, so a short task (a one-word classification, a one-line summary) would otherwise spend its whole limit thinking and come back empty. The answer length a feature asks for is kept; this room is added on top, never past the model's own output ceiling. You pay only for the tokens the model really uses. `0` = no extra room. |
+| `OPENAI_RESPONSES_STORE` | off | Set to `1` to let OpenAI store each request and answer (`store: true` on the Responses API), which OpenAI keeps as application state for at least 30 days. Off by default: Bee Flow keeps the conversation itself and sends the history with every request (prompt caching works the same), and the model's encrypted reasoning travels back with the next tool round. On, direct chat chains its turns through OpenAI (`previous_response_id`) and uploads less per turn. Azure OpenAI never stores, whatever this says. |
+
+## Self-hosted model runtimes
+
+How Bee Flow talks to a connected Ollama or vLLM server (see [Local models](../admin/local-models.md)).
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OLLAMA_KEEP_ALIVE_DEFAULT` | `30m` | How long Ollama keeps a model loaded after a request from Bee Flow, sent as `keep_alive` on every request: a duration (`30m`, `2h`) or seconds (`-1` keeps it loaded, `0` unloads it at once). Empty: nothing is sent and the Ollama server's own default (5 minutes, or its `OLLAMA_KEEP_ALIVE`) applies. |
+| `LOCAL_VLLM_CACHE_SALT` | on | A vLLM server gets a `cache_salt` per organisation, so organisations sharing it never reuse each other's cached prompts. `0` switches it off, for an old vLLM build (the V0 engine) that refuses the field. |
 
 ## Per-user spend budgets
 
@@ -505,11 +552,18 @@ a member, or without object storage.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `AGENT_SEARCH_TIMEOUT_MS` | `30000` | How long one request to the search service (`SEARCH_SERVICE_URL`) may take. `0` = no limit. |
-| `WEB_SEARCH_FETCH_TIMEOUT_MS` | `8000` | How long the CPU web search waits for the pages of one search together; a slower page is answered from its search snippet. |
+| `WEB_SEARCH_FETCH_TIMEOUT_MS` | `8000` | The longest one page of a CPU web search may take; a slower page is answered from its search snippet. Also the time budget of an image search. |
+| `WEB_SEARCH_DEADLINE_MS` | `3500` | How long after Google's answer the CPU web search waits for its pages together. It asks one page more than it needs and goes on as soon as enough are in; a page not in by the deadline is answered from its snippet. `0` = no overall deadline (only the per-page time-out). |
+| `WEB_SEARCH_PAGE_BYTE_CAP` | `524288` | HTML read per page of a web search (512 KB; the main content is nearly always early). `read_url` keeps its own 1.5 MB. At most 1.5 MB. |
+| `WEB_SEARCH_EMBED_TIMEOUT_MS` | `2500` | One embedding request of a web search (the query, and every read page's passages with every hit, in one call). A search does not retry a failed or slow request and does not wait for a busy CPU embedder: it then picks passages by keyword match and keeps Google's order. At least 250. |
+| `WEB_SEARCH_CLEANUP_TIMEOUT_MS` | `4000` | Only with a cleanup model set for web search: how long it may take per page; a later page keeps its picked passages. At least 500. |
+| `WEB_SEARCH_PDF_BYTE_CAP` | `5242880` | The largest PDF a web search reads (5 MB); a larger one keeps its snippet. `read_url` keeps its own 20 MB. |
 | `WEB_SEARCH_CACHE_TTL_MS` | `600000` | How long the CPU web search keeps the answer to a query, so the same search again costs no Serper credit. `0` = no cache. |
-| `WEB_SEARCH_IMAGES_PER_SEARCH` | `6` | Pictures downloaded with the hits of one web search ("web" mode), within the same time budget as the pages, and kept as the member's own files (object storage). `0` = none; at most 20. |
+| `WEB_SEARCH_IMAGES_PER_SEARCH` | `6` | Pictures downloaded with the hits of one web search ("web" mode), within `WEB_SEARCH_IMAGE_BUDGET_MS`, and kept as the member's own files (object storage). `0` = none; at most 20. |
+| `WEB_SEARCH_IMAGE_BUDGET_MS` | `2500` | How long the pictures of one web search may take, from Google's answer. Once the text of the answer is ready it waits at most 300 ms more for pictures; a late picture is left out. `0` = the page budget (`WEB_SEARCH_FETCH_TIMEOUT_MS`), as before. |
 | `WEB_SEARCH_IMAGE_SEARCH_MAX` | `10` | Pictures of one image search (`agent_search` mode "images", Serper's image endpoint, one credit). 1 to 20. |
 | `WEB_SEARCH_IMAGE_MAX_BYTES` | `4194304` | Largest picture a search keeps (4 MB); a larger one is left out. At most 25 MB. |
+| `WEB_SEARCH_CARD_MAX_SOURCES` | `60` | Sources and photos kept on the "Web results" card of one chat answer (all its web searches together); a search past the cap is cut. The card is stored with the answer, about 0.5 KB per source. `0` = unlimited. |
 | `BROWSER_SCREENSHOT_MAX_CONCURRENT` | `3` | Screenshots taken at the same time per server process; more wait in line for up to 30 seconds. |
 | `BROWSER_FETCH_MAX_CONCURRENT` | `4` | `browse_web` sessions at the same time per server process; more wait in line. |
 | `BROWSER_FETCH_MAX_QUEUE_WAIT_MS` | `45000` | How long a `browse_web` call waits for a place before it gives up. |

@@ -92,7 +92,16 @@ export function recordWidget(input: Obj): Widget {
     return w;
 }
 
-/** show_list: {title, items [{title, subtitle, meta, imageUrl, badge}]} */
+/** A quiet link that reads as the site it opens: where a picture or a list item comes from. */
+function siteLink(w: Widget, url: string, field: string): string {
+    return w.add('Button', {
+        child: w.text(new URL(linkUrl(url, field)).hostname.replace(/^www\./, '')),
+        variant: 'borderless',
+        action: { functionCall: { '@call': 'openUrl', args: { url } } },
+    }, 'link');
+}
+
+/** show_list: {title, items [{title, subtitle, meta, imageUrl, badge, url}]} */
 export function listWidget(input: Obj): Widget {
     const w = new Widget();
     const title = required(str(input.title), 'title');
@@ -101,7 +110,8 @@ export function listWidget(input: Obj): Widget {
     const rows = items.map((it, i) => {
         const image = mediaUrl(it.imageUrl, `items[${i}].imageUrl`);
         const lines = [w.text(required(str(it.title, 160), `items[${i}].title`), 'h3'), str(it.subtitle, 200) && w.caption(str(it.subtitle, 200)), str(it.meta, 120) && w.caption(str(it.meta, 120))];
-        const badge = str(it.badge, 40);
+        const badge = str(it.badge, 40), url = str(it.url, 2000);
+        if (url) lines.push(siteLink(w, url, `items[${i}].url`));
         return w.row([
             image && w.add('Image', { url: image, variant: 'avatar', fit: 'cover', description: str(it.title, 160) }),
             w.column(lines.filter((l): l is string => !!l), { weight: 1 }),
@@ -154,11 +164,7 @@ export function galleryWidget(input: Obj): Widget {
         return w.column([
             w.add('Image', { url: required(mediaUrl(im.url, `images[${i}].url`), `images[${i}].url`), variant: 'mediumFeature', fit: 'cover', description: caption || title }),
             caption && w.caption(caption),
-            source && w.add('Button', {
-                child: w.text(new URL(linkUrl(source, `images[${i}].sourceUrl`)).hostname.replace(/^www\./, '')),
-                variant: 'borderless',
-                action: { functionCall: { '@call': 'openUrl', args: { url: source } } },
-            }, 'link'),
+            source && siteLink(w, source, `images[${i}].sourceUrl`),
         ].filter((c): c is string => !!c));
     });
     w.finish([w.title(title), w.add('List', { children: cells, direction: 'horizontal' }), w.buttons(readActions(input.actions), { widget: 'gallery', title })]);

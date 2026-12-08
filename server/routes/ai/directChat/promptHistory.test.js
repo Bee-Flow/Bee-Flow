@@ -37,6 +37,16 @@ test('the stored history of the conversation is marked persisted', async () => {
     assert.strictEqual(isPersistedSidecar(att), true);
 });
 
+test('the turn\'s one conversation read is used instead of a read of its own', async () => {
+    const stored = [{ role: 'user', content: 'from the turn\'s copy' }];
+    let reads = 0;
+    const loadConversation = (/** @type {string | null | undefined} */ id) => (id === 'c1' ? (reads++, Promise.resolve({ messages: stored })) : null);
+    storedMessages = [{ role: 'user', content: 'from a second read' }];
+    const { resolvedHistory } = await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [], loadConversation });
+    assert.strictEqual(reads, 1);
+    assert.strictEqual(resolvedHistory, stored);
+});
+
 test('a sidecar sent by the client with no stored counterpart is not marked', async () => {
     storedMessages = [];
     const att = { name: 'b.png', storageKey: 'users/u2/b.png' };

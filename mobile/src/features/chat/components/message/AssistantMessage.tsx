@@ -1,6 +1,6 @@
 /**
  * The assistant's answer, in the web's order (MessageItem): the reasoning,
- * what it did (tools), anything it wanted to do and was held from, the drafts
+ * what it did (tools), what its web searches found, anything it wanted to do and was held from, the drafts
  * and maps it prepared, the answer itself, what it made (images, audio,
  * video, files), where the answer came from, how it got there, and the
  * actions under it.
@@ -18,6 +18,7 @@ import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { AnswerCards } from '@/features/chat/components/cards/AnswerCards';
 import { ToolConfirmCard } from '@/features/chat/components/cards/ToolConfirmCard';
 import { useTranscriptActions } from '@/features/chat/hooks/transcriptActions';
+import { stepsInTrace } from '@/features/chat/mirror/stepsPlacement';
 import { answerText } from '@/features/chat/model/answer';
 import type { ChatMessage } from '@/features/chat/model/types';
 import { useToast } from '@/shared/ui';
@@ -29,6 +30,7 @@ import { AnswerTrace } from './AnswerTrace';
 import { MessageActions } from './MessageActions';
 import { StoppedNote } from './StoppedNote';
 import { ThinkingPanel } from './ThinkingPanel';
+import { WebResultsCard } from './WebResultsCard';
 
 const makeStyles = (theme: Theme) => ({
     answer: { paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.sm },
@@ -40,6 +42,15 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
     const { toast } = useToast();
     const { onRetry, onToolDecision, toolDecisions } = useTranscriptActions();
 
+    // Where the steps stand (the web's rule, mirror/stepsPlacement.ts): live above while the answer is written, then
+    // only inside "How I got this answer"; a failed or cut-off answer keeps them above.
+    const stepsBelow = stepsInTrace({
+        streaming: Boolean(message.streaming),
+        failed: Boolean(message.error),
+        cutOff: Boolean(message.interrupted),
+        traceShown: Boolean(message.content),
+    });
+
     const copy = () => {
         void Clipboard.setStringAsync(answerText(message));
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -49,7 +60,8 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
     return (
         <View style={styles.answer}>
             <ThinkingPanel message={message} />
-            <ActivityCard message={message} />
+            {stepsBelow ? null : <ActivityCard message={message} />}
+            <WebResultsCard message={message} />
             {message.pendingToolCalls?.length ? (
                 <ToolConfirmCard calls={message.pendingToolCalls} onDecide={onToolDecision} decided={toolDecisions} />
             ) : null}
@@ -57,7 +69,7 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
             <AnswerCards message={message} />
             <StoppedNote message={message} />
             <AnswerChips message={message} />
-            <AnswerTrace message={message} />
+            <AnswerTrace message={message} withSteps={stepsBelow} />
             {message.streaming ? null : <MessageActions message={message} />}
         </View>
     );

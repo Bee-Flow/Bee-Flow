@@ -1,11 +1,9 @@
-/** A run of the same image step as one line ("Cropped 9 images") that opens to its steps. */
+/** The steps about one thing as one line ("Read Budget.xlsx · 6 times", "Cropped 9 images") that opens to them. */
 
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { runTitle } from '@/features/chat/model/activityGroups';
 import type { ToolRow } from '@/features/chat/model/toolDisplay';
 import { Icon, Text } from '@/shared/ui';
 
@@ -18,21 +16,19 @@ const makeStyles = (theme: Theme) => ({
 });
 
 export function ActivityRun({
-    name,
+    title,
     indices,
     rows,
     onOpen,
 }: {
-    name: string;
+    title: string;
     indices: readonly number[];
     rows: readonly ToolRow[];
     onOpen: (index: number) => void;
 }) {
-    const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
     const [open, setOpen] = useState(false);
-    const title = runTitle(name, indices.length, t);
     return (
         <View>
             <Pressable

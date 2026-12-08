@@ -88,11 +88,16 @@ test('the tool hint stays in the cached half', async () => {
     assert.ok(stable.includes('[TOOLS]'), 'tool hints are stable per conversation and should be cached');
 });
 
+/** @param {string} name */
+const toolNamed = (name) => ({ type: 'function', function: { name, description: name, parameters: {} } });
+const NOTEBOOK_TOOLS = ['notebook_read', 'notebook_write', 'notebook_replace', 'notebook_insert'].map(toolNamed);
+
 test('per-turn notebook selection stays out of the cached half', async () => {
     const meta = { timezone: 'UTC', notebookspaceContent: '' };
-    const base = await build({ messageMetadata: meta });
+    const base = await build({ messageMetadata: meta, tools: NOTEBOOK_TOOLS });
     const withSel = await build({
         messageMetadata: { ...meta, notebookspaceSelection: 'the third paragraph' },
+        tools: NOTEBOOK_TOOLS,
     });
 
     assert.strictEqual(base.stable, withSel.stable, 'a selection change must not move the cached prefix');
@@ -100,15 +105,80 @@ test('per-turn notebook selection stays out of the cached half', async () => {
     assert.ok(base.stable.includes('[NOTEBOOK OPEN]'), 'the static notebook rules stay cached');
 });
 
+test('no notebook blocks for an agent without the notebook tools, whatever the panel flags say', async () => {
+    // The client sets the flags from the user's gates; a curated agent without
+    // the workspace app, or one with external tools off, has no notebook_* tool.
+    const meta = { timezone: 'UTC', notebookspaceAvailable: true, notebookspaceContent: '', notebookspaceSelection: 'the third paragraph' };
+    const { stable, volatile } = await build({ messageMetadata: meta, tools: [toolNamed('kb_search')] });
+    assert.ok(!stable.includes('[NOTEBOOK CAPABILITY]'));
+    assert.ok(!stable.includes('[NOTEBOOK OPEN]'));
+    assert.ok(!volatile.includes('[SELECTED TEXT IN NOTEBOOK]'));
+
+    const offered = await build({ messageMetadata: meta, tools: NOTEBOOK_TOOLS });
+    assert.ok(offered.stable.includes('[NOTEBOOK CAPABILITY]'));
+});
+
 test('strict-knowledge mode still prepends its constraint to the cached half', async () => {
     const { stable } = await build({ isStrictKnowledge: true });
     assert.match(stable, /^⚠️ CRITICAL OPERATIONAL CONSTRAINT/);
+});
+
+test('strict-knowledge mode with kb_search: search first, never refuse because the auto-injected section is missing', async () => {
+    // With kb_search in the stack the "KNOWLEDGE BASE RESULTS" section is never
+    // built (contextEnrichment skips the auto-search), so the rule may not hang on it.
+    const kbSearch = { type: 'function', function: { name: 'kb_search', description: 'search', parameters: {} } };
+    const { stable } = await build({ isStrictKnowledge: true, tools: [kbSearch] });
+    const preamble = stable.slice(0, stable.indexOf('You are Bee Flow'));
+    assert.match(preamble, /kb_search/);
+    assert.match(preamble, /Never refuse before you have searched/);
+    assert.ok(!/If no "KNOWLEDGE BASE RESULTS" section exists/.test(preamble), 'no refusal on a section this agent never gets');
+
+    const { stable: withoutTool } = await build({ isStrictKnowledge: true });
+    assert.ok(!withoutTool.slice(0, withoutTool.indexOf('You are Bee Flow')).includes('kb_search'), 'no tool named that the agent lacks');
+});
+
+test('a hand-off promised in the stored prompt gets a note when this run does not offer the action', async () => {
+    const agent = { system_prompt: 'You are Bee Flow.\n\nWhen you cannot answer a question yourself, hand it over with the "automation_auto_1" action instead of guessing. Tell the user you are handing it over.' };
+    const handoff = { type: 'function', function: { name: 'automation_auto_1', description: 'hand over', parameters: {} } };
+
+    const withheld = await build({ agent, tools: [] });
+    assert.match(withheld.stable, /the "automation_auto_1" hand-off action is not available/);
+    assert.match(withheld.stable, /Do not say that you have handed the question over/);
+
+    const offered = await build({ agent, tools: [handoff] });
+    assert.ok(!offered.stable.includes('hand-off action is not available'), 'no note when the action is there');
+
+    const plain = await build();
+    assert.ok(!plain.stable.includes('hand-off action is not available'), 'no note for an agent without a hand-off');
 });
 
 test('agent chat carries the reply-language rule in the cached half, whatever the agent prompt says (BFSF-387)', async () => {
     const { stable } = await build({ memoryContext: '[MEMORY]\n- language: Dutch' });
     assert.match(stable, /## Reply language/);
     assert.match(stable, /Active Memory never overrides the language of the user's latest message/);
+});
+
+test('an agent with its own prompt gets the card and form rules in the cached half when the tools are offered', async () => {
+    const { SURFACE_GUIDANCE, ASK_ONLY_GUIDANCE } = require('../conversation/surfaceGuidance.mts');
+    const { WIDGET_TOOL_NAMES } = require('../conversation/a2uiWidgets.mts');
+    const tools = ['web_search', 'ask_user', 'show_ui', ...WIDGET_TOOL_NAMES].map(toolNamed);
+    const turn1 = await build({ tools, memoryContext: '[MEMORY]\nUser prefers Dutch.' });
+    const turn2 = await build({ tools, memoryContext: '[MEMORY]\nUser is based in Utrecht.' });
+    assert.ok(turn1.stable.includes(SURFACE_GUIDANCE), 'the block is in the stable half');
+    assert.ok(turn1.stable.indexOf('## Reply language') < turn1.stable.indexOf('## Cards, charts and forms'), 'after the language rule');
+    assert.ok(!turn1.volatile.includes('## Cards, charts and forms'), 'never in the volatile half');
+    assert.strictEqual(systemPrefixFingerprint(turn1.stable), systemPrefixFingerprint(turn2.stable));
+
+    const askOnly = await build({ tools: ['web_search', 'ask_user'].map(toolNamed) });
+    assert.ok(askOnly.stable.includes(ASK_ONLY_GUIDANCE));
+    assert.ok(!askOnly.stable.includes('## Cards, charts and forms'));
+});
+
+test('a run without the tools (unattended, or a client that draws no cards) gets no card or form rules', async () => {
+    for (const tools of [[], ['web_search', 'kb_search'].map(toolNamed)]) {
+        const { stable, volatile } = await build({ tools });
+        assert.doesNotMatch(stable + volatile, /## Cards, charts and forms|## Asking the user|ask_user|show_ui/);
+    }
 });
 
 test('an open side-panel document is injected read-only, as plain text, in the volatile half', async () => {

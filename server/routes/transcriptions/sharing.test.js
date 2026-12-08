@@ -66,6 +66,23 @@ test('removing a person takes the access away at once', async () => {
     assert.deepEqual(/** @type {any} */ (row.rows[0]).shared_with, ['bob']);
 });
 
+test('a person who left stays on the list until the owner removes them, and does not block other changes', async () => {
+    await insertRow(pg, 'transcriptions', { id: 'n2', user_id: 'owner', title: 'Retro', organization_id: 'orgA', shared_with: ['ann', 'left'] });
+    const patch2 = (/** @type {unknown} */ body) => api.call('PATCH', '/api/transcriptions/n2/shared-with', { user: as('owner'), body });
+    await pg.query(`DELETE FROM notifications`);
+    const added = await patch2({ userIds: ['ann', 'left', 'bob'] });
+    assert.equal(added.status, 200, added.text);
+    assert.deepEqual(added.body.sharedWith, ['ann', 'left', 'bob']);
+    const bells = await pg.query(`SELECT user_id FROM notifications WHERE link = '/app/meetings/n2'`);
+    assert.deepEqual(bells.rows, [{ user_id: 'bob' }], 'only the new colleague is told');
+    const removedOther = await patch2({ userIds: ['left'] });
+    assert.equal(removedOther.status, 200, removedOther.text);
+    const removedLeft = await patch2({ userIds: [] });
+    assert.equal(removedLeft.status, 200, removedLeft.text);
+    // Once removed, they cannot be put back.
+    assert.equal((await patch2({ userIds: ['left'] })).status, 400);
+});
+
 test('a person it is shared with may read it but not change who else can', async () => {
     const res = await patch('bob', { userIds: [] });
     assert.equal(res.status, 403, res.text);

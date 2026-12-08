@@ -249,3 +249,10 @@ test('only "new_mail" is a start the composer accepts', () => {
     assert.strictEqual(spec.repeatInterval, 'daily');
     assert.match(buildComposePrompt({ agents: [], nowLabel: 'now' }), /"startsOn": "new_mail"/);
 });
+
+test('a brief that starts on another event is asked about, not quietly made a one-off', () => {
+    const prompt = buildComposePrompt({ agents: [], nowLabel: 'now' });
+    assert.match(prompt, /No other event can be set here/);
+    assert.match(prompt, /Never turn such an event into a one-off or a clock without asking/);
+    assert.match(prompt, /Do not ask about scheduling \(except a start on an event other than a new mail/);
+});

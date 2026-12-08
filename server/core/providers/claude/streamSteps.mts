@@ -25,6 +25,7 @@ const errors = nodeRequire('./errors') as {
     isContextWindowStop(response: FinalMessage): boolean;
     isThinkingReplayRejection(err: unknown): boolean;
     isForcedToolChoiceRejection(err: unknown): boolean;
+    isBlockBindingRejection(err: unknown): boolean;
     isContextManagementRejection(err: unknown): boolean;
 };
 
@@ -54,7 +55,7 @@ type Delta = { type?: string; text?: string; thinking?: string; signature?: stri
 type ContentBlock = { type?: string; id?: string; name?: string; data?: string };
 export type StreamEvent = { type?: string; delta?: Delta; content_block?: ContentBlock; error?: { message?: string } };
 
-export type FinalMessage = { stop_reason?: string | null; stop_details?: unknown; usage?: unknown };
+export type FinalMessage = { stop_reason?: string | null; stop_details?: unknown; usage?: unknown; input_transformations?: unknown };
 
 export type StreamOutcome = {
     streamUsage: Record<string, unknown> | null;
@@ -62,11 +63,11 @@ export type StreamOutcome = {
     stopDetails: unknown;
 };
 
-type RetryOptions = { _noThinkingReplay?: boolean; _noForcedToolChoice?: boolean };
-type RetryParams = { context_management?: unknown; tool_choice?: { type?: string }; [k: string]: unknown };
+type RetryOptions = { _noThinkingReplay?: boolean; _noForcedToolChoice?: boolean; _noBlockBinding?: boolean };
+type RetryParams = { context_management?: unknown; tool_choice?: { type?: string }; thinking?: { block_binding?: unknown }; [k: string]: unknown };
 
 /** `warning` is the log line's prefix; the error message follows it. */
-export type StreamRetry = { option: '_noContextEditing' | '_noThinkingReplay' | '_noForcedToolChoice'; warning: string };
+export type StreamRetry = { option: '_noContextEditing' | '_noThinkingReplay' | '_noForcedToolChoice' | '_noBlockBinding'; warning: string };
 
 export function newStreamState(): StreamState {
     return { eventCount: 0, textChunks: 0, thinkingChunks: 0, thinkingPartCounter: 0, currentToolUse: null, currentThinking: null };
@@ -178,6 +179,23 @@ function toolInputOf(tool: ToolUse): { input: unknown } | null {
 }
 
 /**
+ * Replayed thinking blocks the API dropped (`input_transformations`, sent
+ * back when the request asked for `drop_block`): how often the history fails
+ * the conversation check, by reason. Paths and reasons only, no content.
+ */
+export function logDroppedThinking(message: unknown): void {
+    const raw = (message as { input_transformations?: unknown } | null | undefined)?.input_transformations;
+    const list = Array.isArray(raw) ? raw as Array<{ type?: string; reason?: string; path?: string }> : [];
+    if (list.length === 0) return;
+    const reasons: Record<string, number> = {};
+    for (const t of list) {
+        const key = `${t?.type || 'unknown'}:${t?.reason || 'unknown'}`;
+        reasons[key] = (reasons[key] || 0) + 1;
+    }
+    log.warn(`[Claude] the API dropped or flagged ${list.length} replayed thinking block(s), first at ${list[0]?.path || '?'}:`, JSON.stringify(reasons));
+}
+
+/**
  * What the final message adds after the last event: words for a turn that
  * streamed no text (a refusal, or a conversation past the context window),
  * the stop reason and details, and the normalised usage.
@@ -185,6 +203,7 @@ function toolInputOf(tool: ToolUse): { input: unknown } | null {
 export function finishFromFinalMessage(finalMessage: FinalMessage, textChunks: number, onEvent: OnEvent): StreamOutcome {
     log.info('[Claude] Final message — stop_reason:', finalMessage.stop_reason,
         'usage:', JSON.stringify(finalMessage.usage));
+    logDroppedThinking(finalMessage);
     if (textChunks === 0 && finalMessage.stop_reason === 'refusal') {
         log.warn('[Claude] stream refused —', JSON.stringify(finalMessage.stop_details || null));
         onEvent('text', { text: errors.refusalMessage(finalMessage) });
@@ -220,20 +239,24 @@ function usageOf(finalMessage: FinalMessage): Record<string, unknown> {
  * first event: a connect-time 400 fires before anything reached the caller,
  * so a restart cannot duplicate output. A context-management rejection would
  * otherwise loop forever in upstream retries (the 400 is permanent for
- * identical params); an unverifiable thinking block and a forced tool_choice
- * the model refuses get the same one rerun as in chat().
+ * identical params); an unverifiable thinking block, a forced tool_choice
+ * the model refuses and a thinking binding the API does not know get one
+ * rerun too. chat() uses the same decision (eventCount 0).
  */
 export function streamRetryFor(err: unknown, params: RetryParams, options: RetryOptions, eventCount: number, model: string): StreamRetry | null {
     if (eventCount !== 0) return null;
+    if (!options._noBlockBinding && params.thinking?.block_binding && errors.isBlockBindingRejection(err)) {
+        return { option: '_noBlockBinding', warning: '[Claude] thinking.block_binding rejected — retrying without it:' };
+    }
     if (params.context_management && errors.isContextManagementRejection(err)) {
-        return { option: '_noContextEditing', warning: '[Claude] context_management rejected — retrying stream without it:' };
+        return { option: '_noContextEditing', warning: '[Claude] context_management rejected — retrying without it:' };
     }
     if (!options._noThinkingReplay && errors.isThinkingReplayRejection(err)) {
-        return { option: '_noThinkingReplay', warning: '[Claude] thinking replay rejected — retrying stream without stored thinking blocks:' };
+        return { option: '_noThinkingReplay', warning: '[Claude] thinking replay rejected — retrying without stored thinking blocks:' };
     }
     if (!options._noForcedToolChoice && errors.isForcedToolChoiceRejection(err)
         && ['tool', 'any'].includes(params.tool_choice?.type as string)) {
-        return { option: '_noForcedToolChoice', warning: `[Claude] forced tool_choice rejected for ${model} — retrying stream with auto:` };
+        return { option: '_noForcedToolChoice', warning: `[Claude] forced tool_choice rejected for ${model} — retrying with auto:` };
     }
     return null;
 }

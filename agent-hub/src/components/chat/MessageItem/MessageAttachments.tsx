@@ -1,5 +1,6 @@
 import { ExternalLink, PanelRight } from 'lucide-react';
 import { resolveUrl } from './messageItemHelpers';
+import { useStoredFileUrl } from '../storedFileScope';
 import { CARD_NAME } from './FileCard';
 import { openLibraryDocument } from './openLibraryDocument';
 import SelectionChips from '../SelectionChips';
@@ -41,12 +42,13 @@ function AttachmentName({ att }: { att: Attachment }) {
     const label = att.name || t('chat.msg.attachment', 'Attachment');
     const status = readLabel(att.read, t);
     const warn = att.read?.state === 'unreadable' || att.read?.state === 'pictures';
+    const scoped = useStoredFileUrl();
     return (
         <div className="px-2 py-1.5 min-w-0">
             {opensBeside(att) ? (
                 <button type="button" onClick={() => openBeside(att)} className={`font-medium hover:underline block max-w-[200px] text-left ${CARD_NAME}`} data-testid="attachment-name-open">{label}</button>
             ) : att.url ? (
-                <a href={resolveUrl(att.url)} target="_blank" rel="noopener noreferrer" className={`font-medium hover:underline block max-w-[200px] ${CARD_NAME}`}>{label}</a>
+                <a href={scoped(resolveUrl(att.url))} target="_blank" rel="noopener noreferrer" className={`font-medium hover:underline block max-w-[200px] ${CARD_NAME}`}>{label}</a>
             ) : (
                 <span className={`font-medium block max-w-[200px] ${CARD_NAME}`}>{label}</span>
             )}
@@ -87,6 +89,7 @@ function SentSelection({ msg, isUser }: { msg: ChatMessage; isUser: boolean }) {
 const MessageAttachments = ({ msg, isUser, setLightboxImage }: { msg: ChatMessage; isUser: boolean; setLightboxImage: (img: string) => void }) => {
     const { t } = useTranslation();
     const attachments = Array.isArray(msg.attachments) ? msg.attachments as Attachment[] : [];
+    const scoped = useStoredFileUrl();
     return (
     <>
     <SentSelection msg={msg} isUser={isUser} />
@@ -94,7 +97,7 @@ const MessageAttachments = ({ msg, isUser, setLightboxImage }: { msg: ChatMessag
     <div className="mt-2 flex flex-wrap gap-2">
         {attachments.map((att: Attachment, i: number) => {
             const isImage = att.type?.startsWith('image/');
-            const previewSrc = isImage ? (resolveUrl(att.url) || att.content) : null;
+            const previewSrc = isImage ? (scoped(resolveUrl(att.url)) || att.content) : null;
             return (
                 <div key={i} className={`rounded-lg overflow-hidden text-xs border flex items-center gap-1.5 ${isUser ? 'bg-white/10 border-white/20' : 'bg-[var(--bg-primary)] border-[var(--border-subtle)]'}`}>
                     {previewSrc ? (

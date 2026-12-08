@@ -40,7 +40,7 @@ const SUPPORT_TOOLS = [
         type: 'function',
         function: {
             name: 'support_search_knowledge_base',
-            description: 'Search the Bee Flow support knowledge base. Use whenever the question is about features, configuration, billing policy, or known limitations. Returns matching article snippets with titles.',
+            description: 'Search the knowledge bases this inbox may answer from (only bases published to the organisation). Use whenever the question is about the product, its features, configuration, billing policy or known limitations. Returns matching article snippets with titles; an empty list means the knowledge base has no answer.',
             parameters: {
                 type: 'object',
                 properties: {

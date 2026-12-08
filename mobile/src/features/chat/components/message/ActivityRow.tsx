@@ -37,6 +37,8 @@ const GLYPH: Record<Exclude<ToolRow['status'], 'running'>, IconName> = {
     interrupted: 'Minus',
     empty: 'Minus',
     steered: 'Minus',
+    retrying: 'Minus',
+    detour: 'Minus',
 };
 
 export function ActivityRow({ n, row, onOpen }: { n: number; row: ToolRow; onOpen: () => void }) {
@@ -62,7 +64,7 @@ export function ActivityRow({ n, row, onOpen }: { n: number; row: ToolRow; onOpe
                     </Text>
                 </View>
                 <View style={styles.words}>
-                    <Text variant="caption" weight="medium" numberOfLines={1}>
+                    <Text variant="caption" weight="medium" tone={row.status === 'detour' ? 'tertiary' : undefined} numberOfLines={1}>
                         {row.title}
                     </Text>
                     {row.detail ? (

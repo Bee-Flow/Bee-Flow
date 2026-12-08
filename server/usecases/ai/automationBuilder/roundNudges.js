@@ -10,6 +10,7 @@
 
 const log = require('../../../telemetry/log');
 const { isTruncatedStop, truncationRetryMessages, emptyReplyRetryMessages, isBlankReply } = require('./chatTurnLoop');
+const { raiseAfterTruncation } = require('../../../core/llm/outputBudget.mts');
 const { isBlankDraft } = require('./workMode');
 const { briefGaps, briefText } = require('./briefGaps.mts');
 
@@ -38,31 +39,43 @@ const INVALID_ARGS_MAX_RETRIES = 2;
  *   iter: number,
  *   response: Awaited<ReturnType<typeof import('./modelStream').streamWithRetry>>,
  *   thinkingForReplay: Parameters<typeof truncationRetryMessages>[1],
- *   recoveredRound: ReturnType<typeof import('../../../core/llm/leakedToolCalls').recoverLeakedToolCalls>|null,
  * }} roundState
+ * @returns {'continue'|'break'}
+ */
+function afterTruncatedRound(turn, loop, { iter, response, thinkingForReplay }) {
+    // No tool calls, cut off at max_tokens before getting to one: on a
+    // thinking model reasoning that never converged (four such rounds in one
+    // evening on the demo box, 8192 tokens of <think> each). It looks like a
+    // final message without the stop reason; with it, first re-run the same
+    // round with the cap doubled (the model may only have needed room), then
+    // retry ONCE — same effort level — with a note telling the model to answer
+    // with the tool call directly, instead of ending the turn in silence, and
+    // tell the user plainly if that fails too.
+    if (raiseAfterTruncation(loop, turn.modelId)) {
+        log.warn(`[AutomationBuilder] round ${iter} hit max_tokens with no tool call (stop=${response.finishReason}); re-running with ${loop.roundMaxTokens} tokens`);
+        return 'continue';
+    }
+    if (loop.truncationRetries < 1) {
+        loop.truncationRetries++;
+        turn.messages.push(...truncationRetryMessages(response.content, thinkingForReplay));
+        log.warn(`[AutomationBuilder] round ${iter} hit max_tokens with no tool call (stop=${response.finishReason}); retrying once with a direct-answer note`);
+        return 'continue';
+    }
+    turn.send('error', { error: 'The model ran out of room while reasoning and never got to building. Switch the builder to a tier with thinking off, or shorten the request.', transient: false });
+    return 'break';
+}
+
+/**
+ * The round after one without a tool call: the truncation ladder, a resend of
+ * unparseable arguments, the empty-reply nudge, or the end of the turn.
+ * @param {import('../../../routes/ai/automationBuilder/turnSetup').BuilderTurn} turn
+ * @param {import('../../../routes/ai/automationBuilder/buildLoop').BuildLoopState} loop
+ * @param {Parameters<typeof afterTruncatedRound>[2] & { recoveredRound: ReturnType<typeof import('../../../core/llm/leakedToolCalls').recoverLeakedToolCalls>|null }} roundState
  * @returns {'continue'|'break'}
  */
 function afterToolLessRound(turn, loop, { iter, response, thinkingForReplay, recoveredRound }) {
     const { send, messages, draftWrap, turnMode, approvedPlan, answerTurn, profile, questionsClosed } = turn;
-    // No tool calls. Either the assistant produced its final message —
-    // or it was cut off at max_tokens before getting to a tool call,
-    // which on a thinking model means reasoning that never converged
-    // (four such rounds in one evening on the demo box, 8192 tokens of
-    // <think> each). The two look identical without the stop reason;
-    // with it, retry ONCE — same effort level, see turnEffort above,
-    // with a note telling the model to answer with the tool call
-    // directly — instead of ending the turn in silence, and tell the
-    // user plainly if that fails too.
-    if (isTruncatedStop(response.finishReason)) {
-        if (loop.truncationRetries < 1) {
-            loop.truncationRetries++;
-            messages.push(...truncationRetryMessages(response.content, thinkingForReplay));
-            log.warn(`[AutomationBuilder] round ${iter} hit max_tokens with no tool call (stop=${response.finishReason}); retrying once with a direct-answer note`);
-            return 'continue';
-        }
-        send('error', { error: 'The model ran out of room while reasoning and never got to building. Switch the builder to a tier with thinking off, or shorten the request.', transient: false });
-        return 'break';
-    }
+    if (isTruncatedStop(response.finishReason)) return afterTruncatedRound(turn, loop, { iter, response, thinkingForReplay });
     // A call the model DID make but wrote with broken JSON arguments.
     // The adapter cannot hand it up (base.js: echoing a half-written
     // call back is a 400 or a spin loop), so the round arrives looking

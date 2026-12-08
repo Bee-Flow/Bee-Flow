@@ -64,10 +64,10 @@ export function mediaUrl(v: unknown, field: string): string {
     return url;
 }
 
-/** A link target: https only. */
+/** A link target: https only, and an address that parses (the caller may read its host). */
 export function linkUrl(v: unknown, field: string): string {
     const url = str(v, 2000);
-    if (!/^https:\/\/[^\s/?#]/i.test(url) || /[\s\\]/.test(url)) throw new WidgetInputError(`${field} must be an https:// URL.`);
+    if (!/^https:\/\/[^\s/?#]/i.test(url) || /[\s\\]/.test(url) || !URL.canParse(url)) throw new WidgetInputError(`${field} must be an https:// URL.`);
     return url;
 }
 

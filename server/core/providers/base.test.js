@@ -387,7 +387,7 @@ test('text and tool calls in the same stream both arrive intact', async () => {
 
 test('buildRequestBody defaults max_tokens when the caller passed no cap', () => {
     const body = new BaseProvider('generic').buildRequestBody('m', [{ role: 'user', content: 'hi' }], {});
-    assert.strictEqual(body.max_tokens, 8192);
+    assert.strictEqual(body.max_tokens, 16384, 'bounded, with room for a structured answer');
 });
 
 test('the snake_case alias is honoured', () => {

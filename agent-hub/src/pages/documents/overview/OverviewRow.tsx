@@ -107,8 +107,13 @@ export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () 
 }
 
 function ownMenuOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }): MenuItem[] {
+    // A file's Open shows it on the right, as a click on its row does: the editor is for Bee Flow documents.
+    const files = ctx.files;
+    if (files && item.row.docType === 'file') {
+        const items = ctx.menuOf ? ctx.menuOf(item) : use.fileMenu(item.row, { ...ctx.acts, open: use.open }, ctx.rights, files);
+        return items.map((i) => (i.id === 'open' ? { ...i, onSelect: () => files.open(item, null) } : i));
+    }
     if (ctx.menuOf) return ctx.menuOf(item);
-    if (ctx.files && item.row.docType === 'file') return use.fileMenu(item.row, { ...ctx.acts, open: use.open }, ctx.rights, ctx.files);
     return use.menu(item.row, { ...ctx.acts, open: use.open }, ctx.rights);
 }
 

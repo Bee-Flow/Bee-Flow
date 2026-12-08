@@ -7,7 +7,9 @@
     "office_excel.step_sheets_done": "Tabbladen van {name} bijgewerkt",
     "office_excel.step_sheets_doing": "Tabbladen van {name} bijwerken",
     "office_excel.step_highlight_done": "Waarden gemarkeerd in {name}",
-    "office_excel.step_highlight_doing": "Waarden markeren in {name}"
+    "office_excel.step_highlight_doing": "Waarden markeren in {name}",
+    "office_excel.step_chart_done": "Grafiek toegevoegd aan {name}",
+    "office_excel.step_chart_doing": "Grafiek toevoegen aan {name}"
   },
   "sameAsEnglish": []
 }

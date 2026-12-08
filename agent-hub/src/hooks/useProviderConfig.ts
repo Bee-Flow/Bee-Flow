@@ -30,7 +30,7 @@ import { apiRequest } from '@/api/typedRequest';
 /** The raw GET /ai/config body: per-provider has-flags and plain settings.
  *  Each card reads its own keys, so the shape stays open. */
 interface ProviderConfig {
-    /** Always a string: the server falls back to 'europe-west4' (routes/ai/config/instanceConfig.js). */
+    /** Always a string: the server falls back to 'eu' (routes/ai/config/instanceConfig.js). */
     googleVertexLocation?: string;
     /** Always a string: the server answers `|| ''` (routes/ai/config/instanceConfig.js). */
     azureModels?: string;

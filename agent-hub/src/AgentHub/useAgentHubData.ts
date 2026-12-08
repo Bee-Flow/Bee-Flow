@@ -231,7 +231,7 @@ const useAgentHubData = ({
 
     // Incognito ends when the chat stops being the active one: see
     // useIncognitoControls for which setter replaces and which one appends.
-    const { replaceMessages, leaveIncognito, setIncognito } = useIncognitoControls({
+    const { replaceMessages, appendMessage, leaveIncognito, setIncognito } = useIncognitoControls({
         endIncognito, setIncognitoSession, setMessages, stopGenerating, detachTurn, setCoworkMode, selectedTier, setSelectedTier,
     });
 
@@ -297,8 +297,9 @@ const useAgentHubData = ({
     });
 
     return {
-        // `setMessages` is the replacing setter: whoever replaces the conversation ends incognito.
-        messages, setMessages: replaceMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate, answerForm,
+        // `setMessages` is the replacing setter: whoever replaces the conversation ends incognito. `appendMessage`
+        // adds one message to the chat on screen and leaves a turn streaming in it alone.
+        messages, setMessages: replaceMessages, appendMessage, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate, answerForm,
         incognito: !!incognitoSession, setIncognito, leaveIncognito,
         turnConversation, chatSignals,
         conversationStarted, handleVoiceTurnComplete,

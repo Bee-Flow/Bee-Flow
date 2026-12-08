@@ -195,6 +195,18 @@ test('prompt cache key: a conversation key is forwarded, a bare user id is not',
     assert.strictEqual(p.buildParams(PLAIN_MODEL, [], {}).promptCacheKey, undefined);
 });
 
+test('prompt cache key: builder sessions and swarm workers keep their opaque keys too', () => {
+    const p = new MistralProvider();
+    for (const key of ['bs_m3k9x2', 'swarm-run1-worker2', 'mcp_6f1c0a7e-2b1d-4c3e-9f00-1a2b3c4d5e6f']) {
+        assert.strictEqual(p.buildParams(PLAIN_MODEL, [], { promptCacheKey: key }).promptCacheKey, key, key);
+    }
+    // Only the opaque shapes the server generates: anything else, or a key
+    // that carries more than an id, stays home.
+    for (const key of ['bs_', 'user@example.com', 'conv-a b', `bs_${'x'.repeat(300)}`, 'swarm-x/../y']) {
+        assert.strictEqual(p.buildParams(PLAIN_MODEL, [], { promptCacheKey: key }).promptCacheKey, undefined, key);
+    }
+});
+
 // ─── Server URL ─────────────────────────────────────────────────────────────
 
 test('server URL: the default host is left to the SDK, a regional host is used, anything else ignored', () => {

@@ -3,6 +3,7 @@ import { completedTools, summarizeWorkItem } from '../../workSummary';
 import { logger } from '@/utils/logger';
 import { noteFailedReference, referenceOf } from '@/api/recentFailures';
 import type { SseHandlerMap } from '../handlerTypes';
+import { withoutPreparing } from './tools';
 
 /**
  * The reply's own stream: keepalive, text tokens, the pre-LLM phase line, the
@@ -79,6 +80,13 @@ export const contentHandlers: SseHandlerMap = {
         }
     },
 
+    // The answer stopped at the output cap and the server had no continuation
+    // left: the bubble says so and offers Continue (MessageItem/StoppedNote).
+    length_limit(ctx, _data, ids) {
+        const { assistantMsgId } = ids;
+        ctx.setMessages(prev => prev.map(m => (m.id === assistantMsgId ? { ...m, lengthLimited: true } : m)));
+    },
+
     model_selected(ctx, data, ids) {
         const { setMessages } = ctx;
         const { activeIdRef } = ids;
@@ -129,7 +137,10 @@ export const contentHandlers: SseHandlerMap = {
         flusher.flushNow();
         setMessages(prev => prev.map(m => {
             if (m.id === activeIdRef.current) {
-                const update = { ...m, isStreaming: false, toolCall: null };
+                const update = { ...m, isStreaming: false, toolCall: null, toolHistory: withoutPreparing(m.toolHistory) };
+                // The work was done and the answer then lost (server: interruptedTurn.endWithCalmLine): marked as the
+                // stored row is, so the steps stay above the calm line now as after a reload.
+                if (data.interrupted === true) update.interrupted = true;
                 if (m.thinkingSteps?.some(s => s.status === 'running')) {
                     update.thinkingSteps = m.thinkingSteps.map(s =>
                         s.status === 'running' ? { ...s, status: 'done' } : s
@@ -155,6 +166,24 @@ export const contentHandlers: SseHandlerMap = {
         if (data.notebookspaceContent !== undefined) {
             onNotebookUpdate?.(data.notebookspaceContent);
         }
+    },
+
+    // A shared project thread answers one question at a time: a colleague's turn holds it. The server ends the stream
+    // without `done`; this closes the answer as "busy" (an error the turn end keeps), not as an interrupted one.
+    turn_busy(ctx, data, ids) {
+        const { setMessages, tRef } = ctx;
+        const { activeIdRef, flusher } = ids;
+        flusher.flushNow();
+        const name = typeof data.holderName === 'string' && data.holderName.trim() ? data.holderName.trim() : null;
+        const content = name ? tRef.current('chat.turn_busy_named', { name }) : tRef.current('chat.turn_busy');
+        setMessages(prev => prev.map(m => (m.id === activeIdRef.current
+            ? { ...m, content, isStreaming: false, isError: true, errorCode: 'turn_busy' }
+            : m)));
+    },
+
+    // An agent chat's title, sent after `done` on the same stream: the list `done` re-read still had the old name.
+    title_generated(ctx, data) {
+        if (typeof data.conversationId === 'string' && data.conversationId) ctx.onConversationCreated?.(data.conversationId);
     },
 
     error(ctx, data, ids) {

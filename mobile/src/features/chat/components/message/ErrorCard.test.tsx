@@ -61,7 +61,7 @@ it('sends a report to the administrator, with the conversation only when added',
 });
 
 it('adds the conversation when the person chooses to', async () => {
-    const messages = [{ id: 'm1', role: 'user', content: 'Hello' }];
+    const messages = [{ id: 'm1', role: 'user', content: 'Hello', createdAt: '2026-12-07T10:00:00Z', modelId: 'm-1' }];
     await renderScreen(
         <TranscriptActionsContext.Provider value={{ feedback: { conversationId: 'c1', source: 'direct' }, conversation: () => messages as never }}>
             <ErrorCard error="boom" />
@@ -73,5 +73,6 @@ it('adds the conversation when the person chooses to', async () => {
     await fireEvent.press(screen.getByText('Send to my administrator'));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     const body = (api.post as jest.Mock).mock.calls[0][1];
-    expect(body.conversation).toEqual([expect.objectContaining({ role: 'user', content: 'Hello' })]);
+    // Exactly the keys the report route accepts: it refuses any other (an id, a model) with a 400.
+    expect(body.conversation).toEqual([{ role: 'user', content: 'Hello', timestamp: '2026-12-07T10:00:00Z' }]);
 });

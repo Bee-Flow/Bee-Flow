@@ -127,12 +127,22 @@ async function takeIn(deps: WorkingCopyDeps, viewer: Viewer, conn: DriveConnecti
     return doc.id;
 }
 
-/** The file at the drive changed since the copy last agreed with it: its bytes as the copy's next version. */
-async function bringIn(deps: WorkingCopyDeps, viewer: Viewer, documentId: string, conn: DriveConnection, opened: Awaited<ReturnType<typeof openFile>>): Promise<void> {
+/**
+ * The drive's marker moved since the copy last agreed with it: when its bytes changed, they are the copy's next version.
+ * A marker can move without the bytes (OneDrive's eTag moves on a rename or a move): then only the marker is kept, for
+ * the next write's If-Match, and the copy's newer versions stay on top.
+ */
+async function bringIn(deps: WorkingCopyDeps, viewer: Viewer, copy: { documentId: string; state: DriveCopyState | null }, conn: DriveConnection, opened: Awaited<ReturnType<typeof openFile>>): Promise<void> {
+    const { documentId, state } = copy;
     const files = deps.files();
     const format = libraryFormatOf(opened.name, opened.contentType);
     const bytes = await collect(opened.chunks);
     if (!format) return;
+    const agreed = state ? await files.readVersion(documentId, viewer.userId, state.syncedVersion) : null;
+    if (state && agreed?.bytes.equals(bytes)) {
+        await files.saveDriveCopy({ ...state, syncedMarker: opened.match });
+        return;
+    }
     const out = await files.addVersion(documentId, viewer.userId, { bytes, format, maxVersions: deps.maxVersions(), meta: { by: 'import', name: opened.name } });
     if (out.status === 'written' || out.status === 'unchanged' || out.status === 'replaced') {
         await files.saveDriveCopy({ documentId, connectionId: conn.id, syncedMarker: opened.match, syncedVersion: out.version });
@@ -155,7 +165,7 @@ export async function workingCopy(deps: WorkingCopyDeps, viewer: Viewer, connect
     }
     const state = await files.driveCopyOf(found);
     if (state && opened.match && state.syncedMarker === opened.match) opened.abort();
-    else await bringIn(deps, viewer, found, conn, opened);
+    else await bringIn(deps, viewer, { documentId: found, state }, conn, opened);
     return viewOf(files, viewer.userId, found, access);
 }
 
@@ -214,9 +224,10 @@ async function targetOf(deps: WorkingCopyDeps, documentId: string, userId: strin
 /**
  * After a version of a library file was written: when the file is the working copy of a file of a connected folder
  * that may be written, its newest version goes back to the drive (see the header). Never throws: the version stays in
- * Bee Flow whatever the drive says.
+ * Bee Flow whatever the drive says. `replaced`: the newest version was stored again under its own number (a later change
+ * in the same turn), so the number the drive agrees on no longer says the bytes are the same.
  */
-export async function pushWorkingCopy(documentId: string, userId: string, deps: WorkingCopyDeps = realWorkingCopyDeps()): Promise<PushState> {
+export async function pushWorkingCopy(documentId: string, userId: string, deps: WorkingCopyDeps = realWorkingCopyDeps(), opts: { replaced?: boolean } = {}): Promise<PushState> {
     try {
         const target = await targetOf(deps, documentId, userId);
         if (typeof target === 'string') return target;
@@ -226,7 +237,11 @@ export async function pushWorkingCopy(documentId: string, userId: string, deps: 
         const files = deps.files();
         const newest = await files.readVersion(documentId, userId);
         if (!newest) return 'failed';
-        if (newest.version === state.syncedVersion) return 'saved';
+        if (newest.version === state.syncedVersion) {
+            if (!opts.replaced) return 'saved';
+            // Until the upload lands, the drive holds the version's earlier bytes: a refused upload leaves it out of sync.
+            await files.saveDriveCopy({ ...state, syncedVersion: newest.version - 1 });
+        }
         const upload = { conn, item: target.item, bytes: newest.bytes, marker: state.syncedMarker };
         const marker = conn.provider === 'nextcloud' ? await uploadToNextcloud(deps.drive, viewer, upload) : await uploadToOneDrive(deps.drive, viewer, upload);
         await files.saveDriveCopy({ ...state, syncedMarker: marker, syncedVersion: newest.version });

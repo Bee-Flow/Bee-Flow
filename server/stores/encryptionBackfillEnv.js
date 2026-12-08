@@ -48,7 +48,8 @@ function newStats() {
  *   metaAad?: typeof import('./agent/agentConversations')._metaAad,
  *   directMetaAad?: typeof import('./agent/directConversations')._directMetaAad,
  *   vault?: typeof import('./piiVaultStore'),
- *   convMessages?: typeof import('./agent/conversationMessages')
+ *   convMessages?: typeof import('./agent/conversationMessages'),
+ *   readRowsIfMirrored?: typeof import('./agent/mirroredRows.mts').readRowsIfMirrored
  * }} BackfillOverrides
  */
 

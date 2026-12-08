@@ -7187,9 +7187,6 @@
   "src/components/chat/MessageItem/HowIGotThisAnswer.tsx": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/components/chat/MessageItem/ImageLightbox.tsx": {
@@ -8105,26 +8102,12 @@
       "count": 1
     }
   },
-  "src/components/renderers/CollapsibleCodeBlock.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/components/renderers/MapEmbedRenderer.tsx": {
     "jsx-a11y/iframe-has-title": {
       "count": 1
     }
   },
   "src/components/renderers/MarkdownRenderer.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

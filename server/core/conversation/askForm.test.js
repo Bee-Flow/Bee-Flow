@@ -13,7 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
     ASK_FORM_TOOL_NAME, normalizeAskForm, executeAskForm, askFormOf, askFormModelCopy, askFormFallbackText,
-    addAskFormTool, sanitizeFormAnswers, ASK_FORM_LIMITS,
+    addAskFormTool, sanitizeFormAnswers, ASK_FORM_LIMITS, askFormToolDef,
 } = require('./askForm.mts');
 
 const fixedId = () => 'f_test';
@@ -103,6 +103,17 @@ test('the tool is offered once, and only when the client draws it', () => {
     addAskFormTool(tools, true);
     assert.equal(tools.length, 1);
     assert.equal(tools[0].function?.name, ASK_FORM_TOOL_NAME);
+});
+
+test('ask_user is for what blocks the answer, not for an optional offer', () => {
+    const { description } = askFormToolDef().function;
+    assert.match(description, /when you cannot go on without their answer/);
+    assert.match(description, /the confirmation of an action that sends, pays, books or deletes/);
+    assert.match(description, /not for an optional offer at the end of an answer/);
+    assert.match(description, /assume it and say so/);
+    assert.doesNotMatch(description, /EVERY|Do not end your answer with a question in plain text/);
+    assert.match(description, /ONE call \(at most 8 fields\)/, 'the rest of the description stays');
+    assert.match(description, /After calling it you stop/);
 });
 
 test('answers are bounded and shaped for the stored message', () => {

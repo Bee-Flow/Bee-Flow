@@ -28,22 +28,22 @@ const { fallback: fallbackSwallowed } = require('../../utils/bestEffort');
 //   - deep_thinking: Complex multi-step tasks. Maximum quality.
 //   - smart:         Legacy alias for thinking tier — same defaults.
 //   - pro:           Legacy alias for writer tier — same defaults.
-// Output ceilings stay below Sonnet 4.6's 64K max so the same numbers are
-// safe on every Claude 4.x model (Opus 4.7 allows 128K; we don't need that
-// much in normal direct-chat scenarios and a high cap mostly hurts latency).
+// maxTokens is a limit, not a target (only generated tokens are billed), shared
+// by thinking, tool arguments and the answer: even `fast` leaves room for a
+// structured answer. At most 64000, what any model was already sent.
 // `verbosity` is a GPT-5-only output-length knob (low/medium/high). It is
 // ignored by non-GPT-5 models (the adapter only forwards it for GPT-5), so it
 // is safe to carry on every tier.
 const TIER_DEFAULTS = {
     fast: {
-        maxTokens: 4096,
+        maxTokens: 16384,
         temperature: 0.2,
         reasoningEffort: undefined, // resolved per-model (GPT-5 → 'minimal'), see applyReasoningDefaults
         reasoningSummary: false,
         verbosity: 'low',
     },
     standard: {
-        maxTokens: 16384,
+        maxTokens: 32768,
         temperature: 0.5,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -53,21 +53,21 @@ const TIER_DEFAULTS = {
         // Swarm tier delegates per-message to a multi-agent runtime; the
         // tier's model is used as the synthesiser default and as the
         // fallback for any worker that doesn't declare its own tier.
-        maxTokens: 16384,
+        maxTokens: 32768,
         temperature: 0.5,
         reasoningEffort: 'low',
         reasoningSummary: false,
         verbosity: 'medium',
     },
     thinking: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'medium',
         reasoningSummary: true,
         verbosity: 'medium',
     },
     writer: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -82,14 +82,14 @@ const TIER_DEFAULTS = {
     },
     // Legacy aliases
     smart: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'medium',
         reasoningSummary: true,
         verbosity: 'medium',
     },
     pro: {
-        maxTokens: 32768,
+        maxTokens: 64000,
         temperature: 0.7,
         reasoningEffort: 'low',
         reasoningSummary: false,
@@ -356,6 +356,8 @@ function isReasoningModel(modelId) {
     if (!modelId || typeof modelId !== 'string') return false;
     // A custom-named Azure deployment (`prod-chat`) answers for its model.
     modelId = require('../providers/azureDeployments').azureModelFor(modelId);
+    const hosted = require('../providers/openWeightEffort.mts').hostedOpenWeight(modelId);
+    if (hosted) return hosted.reasoning; // a hosted open-weight catalog answers for its ids
     // OpenAI answers for itself — `^gpt-5` never matched gpt-6, so gpt-6 models
     // silently lost their reasoning summaries (the "thinking" bubbles).
     if (/^gpt-|^o\d/i.test(modelId)) {
@@ -376,9 +378,7 @@ function isReasoningModel(modelId) {
         const { describeMistralModel } = require('../providers/mistralModels');
         if (describeMistralModel(modelId).reasoning) return true;
     }
-    if (/gemini-(2\.5|3)/i.test(modelId)) {
-        return true;
-    }
+    if (/gemini-/i.test(modelId)) return require('../providers/geminiModels.mts').geminiSupportsThinking(modelId);
     try {
         const { describeLocalModel } = require('../providers/localModels');
         return describeLocalModel(modelId).reasoning;
@@ -388,17 +388,15 @@ function isReasoningModel(modelId) {
 }
 
 /**
- * The cheapest reasoning tier a model offers that still does some reasoning.
- * `none` is skipped: the fast tier wants speed, not reasoning switched off —
- * turning it off entirely is a separate, explicit choice.
- *
- * Returns null for other models, which keep the generic 'medium' default.
- * OpenAI and Mistral answer from their catalogs; for Mistral that answer is
- * `none` (see mistralModels.cheapestMistralEffort).
+ * The cheapest reasoning tier a model offers that still does some reasoning, or `none` where
+ * thinking is only on or off (see openWeightEffort.mts); null keeps the generic 'medium' default.
  * @param {string} modelId
  */
 function _cheapestEffort(modelId) {
     modelId = require('../providers/azureDeployments').azureModelFor(modelId);
+    const openWeight = require('../providers/openWeightEffort.mts');
+    const hosted = openWeight.hostedOpenWeight(modelId); // a catalog host first: its ids overlap the shapes below
+    if (hosted) return hosted.cheapestEffort;
     // Mistral's switch is none/high: no cheap reasoning level exists, so a
     // speed tier gets `none` rather than the generic 'medium' — which would
     // map to `high`, the slowest setting there is.
@@ -406,11 +404,12 @@ function _cheapestEffort(modelId) {
         const { cheapestMistralEffort } = require('../providers/mistralModels');
         return cheapestMistralEffort(modelId);
     }
-    if (!/^gpt-|^o\d/i.test(modelId || '')) return null;
-    const { describeOpenAIModel } = require('../providers/openaiModels');
-    const { efforts } = describeOpenAIModel(modelId);
-    if (!efforts) return null;
-    return efforts.find(e => e !== 'none') || null;
+    if (/gemini-/i.test(modelId || '')) return require('../providers/geminiModels.mts').cheapestGeminiEffort(modelId);
+    if (/^gpt-|^o\d/i.test(modelId || '')) {
+        const { efforts } = require('../providers/openaiModels').describeOpenAIModel(modelId);
+        if (efforts) return efforts.find(e => e !== 'none') || null;
+    }
+    return openWeight.cheapestOpenWeightEffort(modelId); // other open weights, gpt-oss included
 }
 
 /**
@@ -457,7 +456,7 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
         const custom = await getCustomTierById(tierName, { userOrgId, userId });
         if (custom) {
             const merged = {
-                maxTokens: custom.maxTokens,
+                maxTokens: require('./outputBudget.mts').resolveMaxOutputTokens(custom.modelId, custom.maxTokens),
                 temperature: custom.temperature,
                 reasoningEffort: custom.reasoningEffort,
                 reasoningSummary: custom.reasoningSummary,
@@ -472,8 +471,9 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
     tiers = await applyEUOverrides(tiers, { userOrgId, userId });
     const userConfig = tiers[tierName] || tiers['fast'] || {};
     const defaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
-    // Merge: defaults provide baselines, user config overrides
-    const merged = { ...defaults, ...userConfig };
+    // Merge: defaults provide baselines, user config overrides; 0 is the model's maximum, every cap held to its ceiling (./outputBudget.mts).
+    const merged = { ...defaults, ...userConfig, maxTokens: require('./outputBudget.mts').resolveMaxOutputTokens(userConfig.modelId, userConfig.maxTokens ?? defaults.maxTokens, { fromDefault: userConfig.maxTokens == null }) };
+    require('../providers/geminiModels.mts').dropGeminiTierTemperature(merged, userConfig);
     return applyReasoningDefaults(merged, userConfig, tierName);
 }
 

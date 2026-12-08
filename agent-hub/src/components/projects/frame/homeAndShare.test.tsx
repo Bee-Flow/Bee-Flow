@@ -7,7 +7,7 @@ import { ShareDialog } from '@/ui/ShareDialog';
 import { Toaster } from '@/components/shared/Toast';
 import { EDITOR_ID, GROUP_ID, makeFakeApi, makeMembers, makeProject, OWNER_ID } from '../workspace/workspaceTestApi';
 import ItemHomeControl, { type HomeOverlay } from './ItemHomeControl';
-import { MoveToProjectDialog } from './MoveHomeDialogs';
+import { MoveOutDialog, MoveToProjectDialog } from './MoveHomeDialogs';
 import ProjectShareExtras from './ProjectShareExtras';
 import { useProjectShare } from './useProjectShare';
 
@@ -191,6 +191,33 @@ describe('ItemHomeControl', () => {
         await user.click(within(move).getByRole('button', { name: 'Move' }));
         await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ projectId: 'p2' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('a filed meeting lists who it is shared with by name, lets its owner remove them, and moving it out says they keep access', async () => {
+        const user = userEvent.setup();
+        render(withQueryClient(<ItemHomeControl kind="meeting" id="m1" name="Overleg" project={{ id: 'p1', name: 'Launch plan' }} isOwner me={OWNER_ID}
+            meetingPeople={[{ id: 'u-ilse', name: 'Ilse Verbeek' }, { id: EDITOR_ID, name: 'Eddie Editor' }]} />));
+        await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('Launch plan · 3 members'));
+        await user.click(screen.getByTestId('home-chip'));
+        expect(await screen.findByText('3 people and 1 group in Launch plan can open this. Also shared by name with 1 person.')).toBeInTheDocument();
+        expect(screen.getByTestId('share-person-u-ilse')).toHaveTextContent('Ilse Verbeek');
+        // A project member is managed in the project, and nobody new is added by name while it is filed.
+        expect(screen.queryByRole('button', { name: 'Remove Eddie Editor' })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Add people or groups…' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Remove Ilse Verbeek' }));
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/transcriptions/m1/shared-with')[0]?.body).toEqual({ userIds: [EDITOR_ID] }));
+        await waitFor(() => expect(screen.queryByTestId('share-person-u-ilse')).toBeNull());
+        await user.click(screen.getByRole('button', { name: 'Move out of project' }));
+        const confirm = await screen.findByRole('dialog', { name: 'Move "Overleg" out of Launch plan?' });
+        expect(confirm).not.toHaveTextContent('private to you');
+        expect(confirm).toHaveTextContent('It stays shared by name with 1 person.');
+    });
+
+    it('moving a meeting out from the project list does not promise it becomes private', () => {
+        render(withQueryClient(<MoveOutDialog projectId="p1" projectName="Launch plan" kind="meeting" id="m1" name="Overleg" namedReaders="unknown" onClose={() => {}} />));
+        const confirm = screen.getByRole('dialog', { name: 'Move "Overleg" out of Launch plan?' });
+        expect(confirm).not.toHaveTextContent('private');
+        expect(confirm).toHaveTextContent('Anyone it is shared with by name keeps access.');
     });
 
     it('a chat is never moved from here, and a reader changes nothing', async () => {

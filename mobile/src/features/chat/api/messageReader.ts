@@ -16,6 +16,7 @@ import {
     readPrivacyAttachment,
     readTokenMap,
     recordOf,
+    stepFactsOf,
     toKbSources,
     type DraftRecord,
     type Drafts,
@@ -25,6 +26,7 @@ import {
     type UserPrivacy,
 } from '@/shared/stream';
 
+import { readWebSearches } from '../mirror/webResultsModel';
 import type { ChatImage, ChatMessage, KbSource, ToolActivity } from '../model/types';
 
 const readAttachmentFields = shapeOf({
@@ -68,7 +70,7 @@ const readTool = shapeOf({
 function tools(value: unknown): ToolActivity[] | undefined {
     if (!Array.isArray(value)) return undefined;
     return value.map((raw, i) => {
-        const tool = readTool(raw);
+        const tool = { ...readTool(raw), ...stepFactsOf(recordOf(raw) ?? {}) };
         return tool.id ? tool : { ...tool, id: `tool-${i}` };
     });
 }
@@ -206,6 +208,11 @@ const readMessageFields = shapeOf({
     thinkingParts,
     tools,
     sources,
+    // The results card of each web search, read as the web reads it (only own stored pictures survive).
+    webSearches: (raw: unknown) => {
+        const list = readWebSearches(raw);
+        return list.length ? list : undefined;
+    },
     images,
     audio: media('audio/mpeg'),
     video: media('video/mp4'),

@@ -451,6 +451,19 @@ test('a refused tool in discuss mode says nothing changed and points to no plan 
     assert.match(previewRefusal('builder_update_step', 'plan'), /plan/, 'plan mode keeps its pointer to the plan');
 });
 
+test('"Change it right away" says it cannot remove a step and names the modes that can; no mode without a plan tool is told to plan', () => {
+    const refusal = previewRefusal('builder_remove_step', 'build');
+    assert.match(refusal, /Nothing was removed/);
+    assert.match(refusal, /Show me before changing/);
+    assert.match(refusal, /Ask, plan, then build/);
+    assert.doesNotMatch(refusal, /propose a plan instead/);
+    const body = modeInstruction('build');
+    assert.match(body, /You cannot remove a step in this mode/);
+    assert.match(body, /Show me before changing/);
+    assert.doesNotMatch(previewRefusal('builder_finalize', 'approve'), /plan/i, 'approve mode has no plan tool');
+    assert.match(previewRefusal('builder_finalize', 'plan'), /builder_write_plan/);
+});
+
 test('every mode asks to read real output first and to mark paths as checked or assumed', () => {
     for (const mode of MODES) {
         const text = modeInstruction(mode);

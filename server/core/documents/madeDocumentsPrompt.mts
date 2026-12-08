@@ -23,10 +23,12 @@ const MAX_LISTED = envInt('CHAT_MADE_DOCUMENTS_LISTED', 20, { min: 0 });
  */
 const BUILT_FILE_TOOLS: ReadonlySet<string> = new Set(['create_word_document', 'create_spreadsheet', 'create_presentation']);
 const CHANGE_BUILT_FILE = 'its file is a file of this chat: change it with office_edit on its name (a new version of the same file); document_read reads this copy';
+/** A chart in a built workbook is office_edit's add_chart (core/documents/ooxml/xlsx/operations.mts), like a chart in an upload. */
+const NEW_CHART_IN_BUILT_WORKBOOK = '; a chart in it is office_edit operation add_chart, never a rebuild';
 
 /** How to change a document of this kind, in one clause. */
 function howToChange(kind: string, tool?: string): string {
-    if (tool && BUILT_FILE_TOOLS.has(tool)) return CHANGE_BUILT_FILE;
+    if (tool && BUILT_FILE_TOOLS.has(tool)) return CHANGE_BUILT_FILE + (tool === 'create_spreadsheet' ? NEW_CHART_IN_BUILT_WORKBOOK : '');
     if (kind === 'spreadsheet') {
         return 'read it with document_read (mode "outline", or a tab and range), change it with document_write { documentId, tab, cells, charts }; a NEW tab is tab: "<name>" with createTab: true';
     }

@@ -31,7 +31,7 @@ stub('../core/integrations/integrationTools', {
 stub('../services/pwtRunner', { dockerAvailable: async () => env.backend });
 stub('../integrations/browserFetchTools', {
     executeBrowseWebTool: async (name, args, ctx) => {
-        env.browseCalls.push({ args, allowedHosts: ctx.allowedHosts, maxSteps: ctx.maxSteps });
+        env.browseCalls.push({ args, allowedHosts: ctx.allowedHosts, maxSteps: ctx.maxSteps, keepShots: ctx.keepShots });
         // The real tool returns a markdown string with a Pages read: block.
         return `Found it.\n\n---\n**Pages read:**\n- https://example.com/a\n- https://example.com/b`;
     },
@@ -80,6 +80,8 @@ test('happy path: enabled app reaches the browser with the effective allowlist',
     assert.deepStrictEqual(env.browseCalls[0].allowedHosts, ['docs.example.com']);
     assert.strictEqual(env.browseCalls[0].maxSteps, 6);
     assert.strictEqual(env.browseCalls[0].args.task, 'find the price');
+    // An app step has no chat to show a kept screenshot in: none is kept or stored in the owner's library.
+    assert.strictEqual(env.browseCalls[0].keepShots, false);
     // The usage row is attributed to the owner, in the snake_case shape logUsage reads.
     const u = env.usage.at(-1);
     assert.strictEqual(u.user_id, 'owner-1');

@@ -44,7 +44,11 @@ function CopyPanel({ side, copy, name, toolbar, fullScreen }: { side: SideFileSt
         ...(view?.canEdit ? {
             restore: async (version: number) => {
                 const made = await restoreLibraryFile(id, version);
-                await qc.invalidateQueries({ queryKey: ['drive-folders', 'working-copy'] });
+                // The copy's versions too: the panel reads them from the file, which the copy's own answer does not refresh.
+                await Promise.all([
+                    qc.invalidateQueries({ queryKey: ['drive-folders', 'working-copy'] }),
+                    qc.invalidateQueries({ queryKey: ['studio-documents', 'file', id] }),
+                ]);
                 return made;
             },
         } : {}),

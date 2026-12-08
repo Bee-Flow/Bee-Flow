@@ -413,7 +413,13 @@
             "source": "agent-hub/src/components/renderers/markdownRules.ts",
             "target": "mobile/src/shared/markdown/mirror/markdownRules.ts",
             "transform": "none",
-            "why": "The pure rules of the web's MarkdownRenderer (wrapping-fence and :::directive patterns, webpage/document link cards, heading slug and anchor key, code-block language labels): the phone's parse/ and renderers/ tests run the web's own copy beside their ports."
+            "why": "The pure rules of the web's MarkdownRenderer (wrapping-fence and :::directive patterns, webpage/document link cards, heading slug and anchor key, code-block language labels, whether a fence is closed): the phone's parse/ and renderers/ tests run the web's own copy beside their ports."
+        },
+        {
+            "source": "agent-hub/src/components/renderers/codeFold.ts",
+            "target": "mobile/src/shared/markdown/mirror/codeFold.ts",
+            "transform": "none",
+            "why": "When a code block in an answer folds (a line count, never a measured height): the phone's CodeBlock folds at the same length as the web's CollapsibleCodeBlock, with a smaller window."
         },
         {
             "source": "agent-hub/src/components/chat/MessageItem",
@@ -429,7 +435,11 @@
                 "toolFailure.ts",
                 "toolSteps.ts",
                 "toolDetail.ts",
-                "imagesUsedInFiles.ts"
+                "imagesUsedInFiles.ts",
+                "stepRecovery.ts",
+                "activityModel.ts",
+                "integrationSteps.ts",
+                "stepsPlacement.ts"
             ],
             "importRewrite": [
                 [
@@ -437,16 +447,28 @@
                     "@/core/i18n"
                 ],
                 [
+                    "@/utils/integrationMeta",
+                    "./integrationMeta"
+                ],
+                [
                     "./imageGallery",
                     "../model/types"
                 ]
             ],
-            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version) and the rows of the tools that work on a file (office, PDF pages, pictures): the web's step rows and the phone's say the same; model/steeredStep.ts and model/officeSteps.ts re-export them and toolDisplay.lockstep.test.ts runs both.",
+            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version) and the rows of the tools that work on a file (office, PDF pages, pictures): the web's step rows and the phone's say the same; model/steeredStep.ts and model/officeSteps.ts re-export them and toolDisplay.lockstep.test.ts runs both. Also what the steps of an answer add up to (activityModel.ts: the one line, the sentence of what was done, which failure is a detour and which a change not made) and the sentence of a step in a connected app (integrationSteps.ts): the phone's activity card runs the web's own rules. And where the steps of an answer stand (stepsPlacement.ts: live above it while written, then only in \"How I got this answer\"), so the phone moves them at the same moment the web does.",
             "keep": [
                 "fileVersions.ts",
                 "showFile.ts",
-                "previewWait.ts"
+                "previewWait.ts",
+                "integrationMeta.ts",
+                "webResultsModel.ts"
             ]
+        },
+        {
+            "source": "agent-hub/src/utils/integrationMeta.ts",
+            "target": "mobile/src/features/chat/mirror/integrationMeta.ts",
+            "transform": "none",
+            "why": "The name people know an app by and which app a tool belongs to: a chat step in a connected app says the same on the web and on the phone (mirror/integrationSteps.ts reads it)."
         },
         {
             "source": "python-shared/beeflow_service",
@@ -1008,6 +1030,12 @@
                 ]
             ],
             "why": "The versions of a person's file in a chat (upload, each stored copy, the source of a rebuilt file) as its messages carry them: the file panel and the phone's Files list read the same lines; model/fileVersions.ts re-exports it and fileVersions.lockstep.test.ts runs it on the same messages."
+        },
+        {
+            "source": "agent-hub/src/components/chat/webResults/webResultsModel.ts",
+            "target": "mobile/src/features/chat/mirror/webResultsModel.ts",
+            "transform": "none",
+            "why": "The web results card of an answer (the stored webSearches): read strictly, merged, filtered and sorted the same on the web and the phone; only the member's own stored pictures survive the reader."
         },
         {
             "source": "agent-hub/src/hooks/useChatEngine/sse/showFile.ts",

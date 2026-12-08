@@ -136,6 +136,8 @@ async function runSwarmTierTurn({ req, res, userId, message, conversationId, att
                             // already has everything SwarmTimeline needs to
                             // re-render the worker grid + tool calls.
                             swarm: result.snapshot || null,
+                            // The web results cards of the workers' searches (core/webSearch/searchCard.mts).
+                            ...(Array.isArray(result.webSearches) && result.webSearches.length > 0 ? { webSearches: result.webSearches } : {}),
                             timestamp: new Date().toISOString(),
                         });
                     }

@@ -1,6 +1,7 @@
 {
   "translations": {
     "chat_a2ui.action_prefix": "Gekozen:",
+    "chat_a2ui.action_too_large": "Dit is te groot om vanaf de kaart te versturen. Maak het korter, of typ je antwoord in de chat.",
     "chat_a2ui.chart": "Grafiek",
     "chat_a2ui.chart_other": "Overig",
     "chat_a2ui.chart_series": "Reeks",
@@ -18,6 +19,7 @@
     "chat_a2ui.show_version": "Toon deze versie",
     "chat_a2ui.surface": "Kaart van de AI",
     "chat_a2ui.tabs": "Onderdelen",
+    "chat_a2ui.too_large": "Deze kaart is te groot om te tonen.",
     "chat_a2ui.trend_down": "Omlaag",
     "chat_a2ui.trend_flat": "Gelijk",
     "chat_a2ui.trend_up": "Omhoog",

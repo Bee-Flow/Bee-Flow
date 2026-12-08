@@ -176,7 +176,9 @@ function proposeWebpagePlan(toolArgs, ctx) {
  * open editor, which does not reload (nothing was written): ids and a count
  * only. A tool that WROTE tells the open Documents editor to reload, since
  * the user may be looking at this very document; a read does not, or the
- * reader's caret and scroll position would be thrown away for nothing.
+ * reader's caret and scroll position would be thrown away for nothing. A new
+ * tab or charts in the hidden analysis copy of an uploaded workbook open that
+ * copy beside the chat (./analysisCopyBeside.mts).
  * @param {string} toolName
  * @param {ToolArgs} toolArgs
  * @param {ToolCtx} ctx
@@ -194,6 +196,7 @@ async function runDocumentTool(toolName, toolArgs, ctx) {
         ctx.send('document_suggestions', { documentId: toolResult.documentId, batchId: toolResult.batchId, count: toolResult.suggested });
     }
     announceDocumentUpdate(toolName, toolResult, ctx);
+    if (toolResult && typeof toolResult === 'object') await require('./analysisCopyBeside.mts').openWrittenAnalysisCopy(toolName, toolResult, ctx);
     return toolResult;
 }
 
@@ -295,7 +298,7 @@ function runTool(toolName, toolArgs, ctx, tierOverrides, streamed) {
     if (isDocumentTool(toolName)) return runDocumentTool(toolName, toolArgs, ctx).then(ran);
     if (isBuilderTool(toolName)) return runWebpageBuilderTool(toolName, toolArgs, ctx).then(ran);
     if (isDbTool(toolName)) return runWebpageDbTool(toolName, toolArgs, ctx).then(ran);
-    if (isWorkTool(toolName)) return executeWorkTool(toolName, toolArgs, { userId: ctx.userId, req: ctx.req }).then(ran);
+    if (isWorkTool(toolName)) return executeWorkTool(toolName, toolArgs, { userId: ctx.userId, req: ctx.req, projectId: ctx.projectId }).then(ran);
     return dispatchUnderProbe(toolName, toolArgs, ctx, tierOverrides, streamed);
 }
 

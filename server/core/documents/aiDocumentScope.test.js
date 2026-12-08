@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { createDocumentScope, createdDocumentOf, normaliseSidePanelDocument, shareSourceDocuments } = require('./aiDocumentScope');
+const { createDocumentScope, createdDocumentOf, normaliseSidePanelDocument, shareSourceDocuments, shareAttachedDocuments, notSharedAnswer, NOT_SHARED } = require('./aiDocumentScope');
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -235,4 +235,61 @@ test('the document a file of the conversation was built from is in scope, as sha
     assert.deepStrictEqual(s.ids(), [A]);
     assert.doesNotThrow(() => shareSourceDocuments(null, [{ built: { documentId: B } }]));
     assert.doesNotThrow(() => shareSourceDocuments(s, undefined));
+});
+
+// A spreadsheet the person attaches is also imported as a spreadsheet document
+// (routes/ai/directChat/spreadsheetImportIntake.js): opened beside the chat (`documentId` on the upload's stored
+// sidecar) or kept as an analysis copy of a workbook the file panel shows (`analysisCopy.documentId`).
+test('the document an attached spreadsheet was imported as stays in scope on later turns, as made for the chat', () => {
+    const s = createDocumentScope({ history: [
+        { role: 'user', content: 'Maak een dashboard van beide bestanden', attachments: [
+            { name: 'Bankafschriften.xlsx', storageKey: 'users/u1/uploads/a.xlsx', format: 'xlsx', analysisCopy: { documentId: A } },
+            { name: 'Mutaties.csv', documentId: B.toUpperCase() },
+        ] },
+        { role: 'assistant', content: 'Het dashboard is nog niet klaar.' },
+    ], message: 'Ja dat is ook wat ik vroeg' });
+    assert.ok(s.has(A), 'the analysis copy of an attached workbook');
+    assert.ok(s.has(B), 'the import opened beside the chat, also once the panel is closed');
+    assert.ok(s.createdInChat(A) && s.createdInChat(B), 'made for this chat, as in the turn of the upload');
+    assert.deepStrictEqual(s.made(), [], 'not listed among the documents the chat made');
+    assert.ok(!s.has(C), 'an unrelated document is still refused');
+});
+
+test('only an upload of the person names an import, only by a document id, never by the text of a file', () => {
+    const s = createDocumentScope({ history: [
+        { role: 'assistant', content: 'x', attachments: [{ name: 'a.csv', documentId: A }] },
+        { role: 'user', content: 'y', attachments: [
+            { name: 'b.csv', documentId: 'not-a-uuid' }, { name: 'c.xlsx', analysisCopy: { documentId: 7 } }, { name: 'd.xlsx', analysisCopy: B },
+            { name: 'e.xlsx', library: { documentId: C } }, null, 'junk', [D],
+            { name: 'f.csv', extractedText: `[An analysis copy of "f.csv" is kept as document ${E}]` },
+        ] },
+        { role: 'user', content: 'z', attachments: 'not a list' },
+    ] });
+    assert.deepStrictEqual(s.ids(), []);
+});
+
+test('shareAttachedDocuments: an upload sent back in this turn (retry after a reload) brings its import along', () => {
+    const s = createDocumentScope();
+    shareAttachedDocuments(s, [{ name: 'Budget.xlsx', analysisCopy: { documentId: A } }, { name: 'list.csv', documentId: B }, { name: 'x.csv', documentId: 'nope' }, null]);
+    assert.deepStrictEqual(s.ids().sort(), [A, B]);
+    assert.ok(s.createdInChat(A) && s.createdInChat(B));
+    assert.doesNotThrow(() => shareAttachedDocuments(null, [{ documentId: A }]));
+    assert.doesNotThrow(() => shareAttachedDocuments(s, undefined));
+});
+
+test('notSharedAnswer: with files in the chat it points at the file tools instead of asking the user again', () => {
+    assert.strictEqual(notSharedAnswer([]), NOT_SHARED);
+    assert.strictEqual(notSharedAnswer(undefined), NOT_SHARED);
+    const out = notSharedAnswer(['Bankafschriften.xlsx', '2. Alle financiële mutaties.xlsx']);
+    assert.match(out, /has not been shared with this chat/);
+    assert.match(out, /"Bankafschriften\.xlsx", "2\. Alle financiële mutaties\.xlsx"/);
+    assert.match(out, /office_inspect/);
+    assert.match(out, /view "cells"/);
+    assert.match(out, /read_file/);
+    assert.match(out, /never ask the user to attach (them|it) again or to open (them|it) beside the chat/i);
+    assert.match(out, /earlier in this chat[^.]*tool result[^.]*confirmed[^.]*stands/i, 'an earlier confirmed change still stands');
+    assert.doesNotMatch(out, /Documents/, 'names no place of the app in English');
+    const many = notSharedAnswer(Array.from({ length: 40 }, (_, i) => `f${i}.xlsx\nx`));
+    assert.ok(!many.includes('\n'), 'one line per name');
+    assert.ok(many.length < 2000, 'the list is capped');
 });

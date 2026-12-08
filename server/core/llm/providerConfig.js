@@ -382,7 +382,7 @@ async function ensureGoogleVertexProvider() {
 
     if (!ai.providers) ai.providers = [];
 
-    const location = await configStore.getConfig('google_vertex_location') || 'europe-west4';
+    const location = await configStore.getConfig('google_vertex_location') || 'eu'; // EU multi-region: where current Gemini models run with EU data residency
 
     const existing = ai.providers.find(p => p.id === 'google-vertex-default');
     if (existing) {

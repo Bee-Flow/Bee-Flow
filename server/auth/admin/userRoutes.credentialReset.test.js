@@ -30,8 +30,8 @@ const MEMBER = mk('ucr-member', ORG_A);
 const ADMIN_OF_B = mk('ucr-admin-of-b', ORG_A, { groups: ['ucr-b-admins'] });
 // Another member of A who administers B; reset by a caller who administers A and B.
 const ADMIN_BOTH = mk('ucr-admin-both', ORG_A, { groups: ['ucr-b-admins'] });
-// A member made by Microsoft sign-in.
-const WORK = mk('ucr-work', ORG_A, { provider: 'microsoft' });
+// A member made by Microsoft sign-in (auth/oauth/ssoUserProvisioning.js createSsoUser).
+const WORK = mk('ucr-work', ORG_A, { provider: 'microsoft', autoProvisioned: true });
 
 let api;
 let userStore;
@@ -117,4 +117,19 @@ test('a two-factor reset of a work account takes its password along', async () =
     await userStore.updateUser(MEMBER.id, { mfaEnabled: true, mfaSecret: 'secret-m' });
     await api.call('POST', `/users/${MEMBER.id}/mfa/reset`);
     assert.equal((await userStore.getUser(MEMBER.id)).passwordHash, 'x');
+});
+
+test('a two-factor reset that takes a work account\'s password with no factor enrolled is audited too', async () => {
+    await userStore.updateUser(WORK.id, { passwordHash: 'z', mfaEnabled: false, mfaSecret: null });
+    const res = await api.call('POST', `/users/${WORK.id}/mfa/reset`);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.wasEnabled, false);
+    assert.equal((await userStore.getUser(WORK.id)).passwordHash, null);
+    const [row] = await userStore.getAccessAuditLog({ targetId: WORK.id, actions: ['user.mfa_reset'], limit: 1 });
+    assert.ok(row, 'the password removal leaves an audit row');
+    assert.deepEqual([row.old_values.mfa_enabled, row.new_values.password_signin], [false, false]);
+    // Nothing removed, nothing to audit: a member without a factor reset again writes no row.
+    const before = await userStore.countAccessAuditLog({ targetId: MEMBER.id, actions: ['user.mfa_reset'] });
+    await api.call('POST', `/users/${MEMBER.id}/mfa/reset`);
+    assert.equal(await userStore.countAccessAuditLog({ targetId: MEMBER.id, actions: ['user.mfa_reset'] }), before);
 });

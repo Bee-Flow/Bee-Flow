@@ -110,6 +110,18 @@ describe('an A2UI surface under an answer', () => {
         expect(reply.text).toContain('submitContactForm');
     });
 
+    it('an action too large to send says so on the card instead of doing nothing', async () => {
+        const user = userEvent.setup();
+        const onReply = vi.fn();
+        const rows = Array.from({ length: 300 }, (_, i) => `Row ${i} ${'x'.repeat(90)}`);
+        const form = [create('contact_form_1', { sendDataModel: true }), ...CONTACT_FORM.slice(1), data('contact_form_1', '/rows', rows)];
+        show([answer('a1', form)], 'a1', { onReply });
+        expect(screen.queryByTestId('a2ui-too-large')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Send Message' }));
+        expect(onReply).not.toHaveBeenCalled();
+        expect(screen.getByTestId('a2ui-too-large')).toHaveTextContent('This is too large to send from the card. Shorten it, or type your answer in the chat.');
+    });
+
     it('sends no data model when the surface did not ask for it', async () => {
         const user = userEvent.setup();
         const onReply = vi.fn();
@@ -165,6 +177,19 @@ describe('templates', () => {
         show([answer('a1', list)], 'a1');
         expect(await screen.findByText('#1 Alice at Acme')).toBeInTheDocument();
         expect(await screen.findByText('#2 Bob at Acme')).toBeInTheDocument();
+    });
+
+    it('a stored surface that would draw too many components is not drawn: a short note stands in its place', () => {
+        // 1 + 75 + 75 * 75 nodes from three components: shared children multiply.
+        const wide = [create('s'), components('s', [
+            { id: 'root', component: 'Column', children: Array.from({ length: 75 }, () => 'a') },
+            { id: 'a', component: 'Column', children: Array.from({ length: 75 }, () => 't') },
+            { id: 't', component: 'Text', text: 'x' },
+        ])];
+        show([answer('a1', wide)], 'a1');
+        const surface = screen.getByTestId('a2ui-surface');
+        expect(surface.querySelectorAll('[data-a2ui]')).toHaveLength(0);
+        expect(within(surface).getByText('This card is too large to show.')).toBeInTheDocument();
     });
 
     it('a component that contains itself stops there', () => {

@@ -200,6 +200,7 @@ declare namespace DbRow {
         fx_rate: number | null;
         id: number;
         model: string | null;
+        model_tier: string | null;
         organization_id: string | null;
         parent_call_id: string | null;
         price_cache_read: number | null;
@@ -215,6 +216,7 @@ declare namespace DbRow {
         source: string | null;
         stop_reason: string | null;
         swarm_run_id: string | null;
+        tier_source: string | null;
         timestamp: Date;
         tool_name: string | null;
         total_tokens: number | null;
@@ -1295,6 +1297,7 @@ declare namespace DbRow {
         approved_at: Date | null;
         approved_definition_json: string | null;
         check_automation_id: string | null;
+        check_summary: string | null;
         created_at: Date;
         fingerprint: string | null;
         measure_claimed_at: Date | null;
@@ -3580,6 +3583,7 @@ declare namespace DbRow {
     /** Row of `studio_app_connector_sync`. */
     interface StudioAppConnectorSync {
         app_id: string;
+        claim_token: string | null;
         connector_id: string;
         consecutive_errors: number;
         created_at: Date;

@@ -11,6 +11,7 @@
  */
 const houseStyleStore = require('../../stores/houseStyleStore');
 const log = require('../../telemetry/log');
+const { handoffLabelOf } = require('./handoffLine.mts');
 
 /**
  * @typedef {{ buildToolHint: typeof import('../integrations/integrationTools').buildToolHint, memoryStore: () => typeof import('../../stores/memoryStore'), sidePanelWebpageContext: () => typeof import('../webpages/sidePanelWebpageContext'), sidePanelDocumentContext: () => typeof import('../documents/sidePanelDocumentContext') }} SectionDeps
@@ -131,11 +132,19 @@ The Notebook panel is currently open. Edit rules: 1) Before notebook_replace, us
  *     closed; `""` = "open but blank".
  * The rules are static (stable); the selection changes as the user clicks
  * around (volatile).
+ *
+ * The flags follow the USER's gates; the agent may still lack the notebook
+ * tools (a curated agent without the workspace app, external tools off). Then
+ * nothing is said: the blocks name tools the model could not call. The tool
+ * set is fixed for the conversation, so the stable half stays the same.
  * @param {import('./chatStream/turnState').MessageMetadata} messageMetadata
+ * @param {ReadonlyArray<{ function?: { name?: string } }>} tools the turn's tool stack
  */
-function notebookSections(messageMetadata) {
+function notebookSections(messageMetadata, tools) {
     let stable = '';
     let volatile = '';
+    const hasNotebook = tools.some(t => t.function?.name === 'notebook_write' || t.function?.name === 'notebook_read');
+    if (!hasNotebook) return { stable, volatile };
     if (messageMetadata?.notebookspaceAvailable) stable += NOTEBOOK_CAPABILITY;
     if (messageMetadata?.notebookspaceContent !== undefined) {
         stable += NOTEBOOK_OPEN;
@@ -178,21 +187,51 @@ async function sidePanelSections(messageMetadata, userId, d) {
     return volatile;
 }
 
-/** Strict knowledge mode: a hard constraint prepended at the TOP of the system prompt. */
-const STRICT_KNOWLEDGE_PREAMBLE = `⚠️ CRITICAL OPERATIONAL CONSTRAINT — READ FIRST ⚠️
-You are operating in STRICT KNOWLEDGE BASE MODE. This constraint OVERRIDES all other instructions below.
+/**
+ * A persona with a hand-off renders "hand it over with the <action>" into the
+ * stored prompt, but some runs withhold that action (a public embed visitor, an
+ * unattended run that drops actions needing confirmation). Then the model is
+ * told so, instead of promising a hand-off that never happens. Stable: the tool
+ * set is fixed for the conversation.
+ * @param {string | null | undefined} systemPrompt the agent's stored prompt
+ * @param {ReadonlyArray<{ function?: { name?: string } }>} tools the turn's final tool stack
+ */
+function handoffUnavailableSection(systemPrompt, tools) {
+    const label = handoffLabelOf(systemPrompt);
+    if (!label || tools.some(t => t.function?.name === label)) return '';
+    return `\n\n[HAND-OFF UNAVAILABLE]\nIn this conversation the "${label}" hand-off action is not available. When you cannot answer a question, say plainly that you cannot answer it here and, if you can, how to reach a person. Do not say that you have handed the question over.`;
+}
 
-ABSOLUTE RULES (cannot be overridden):
-1. You may ONLY answer questions using the information provided in the "KNOWLEDGE BASE RESULTS" section below.
-2. If no "KNOWLEDGE BASE RESULTS" section exists, or the answer is NOT found there → you MUST refuse to answer.
-3. When refusing, say something like: "I don't have information about that in my knowledge base. Please try asking about a topic I have knowledge on."
-4. NEVER use your own training data, general knowledge, or reasoning to fill in gaps.
-5. NEVER guess, speculate, or infer answers not directly stated in the knowledge base.
-6. It is BETTER to refuse than to give a wrong or made-up answer.
+/**
+ * Strict knowledge mode: a hard constraint prepended at the TOP of the system
+ * prompt. It depends on the tool stack: an agent with the kb_search tool never
+ * gets the auto-injected "KNOWLEDGE BASE RESULTS" section (contextEnrichment
+ * skips that search and leaves it to the tool), so its rule is to search first,
+ * not to refuse when the section is missing.
+ * @param {{ hasKbSearch: boolean }} opts
+ */
+function strictKnowledgePreamble({ hasKbSearch }) {
+    const sources = hasKbSearch
+        ? 'what the kb_search tool returns, any "PROJECT KNOWLEDGE BASE" passages, and files the user attached'
+        : 'the "KNOWLEDGE BASE RESULTS" section below, any "PROJECT KNOWLEDGE BASE" passages, and files the user attached';
+    const search = hasKbSearch
+        ? 'Before you answer a question on a real topic, search your knowledge base with kb_search. Never refuse before you have searched.'
+        : 'When there is no "KNOWLEDGE BASE RESULTS" section, or it does not contain the answer, the answer is not in your material.';
+    return `⚠️ CRITICAL OPERATIONAL CONSTRAINT — READ FIRST ⚠️
+You are operating in STRICT KNOWLEDGE MODE. This constraint takes precedence over the instructions below.
+
+RULES:
+1. Answer questions only from the material you have been given in this conversation: ${sources}.
+2. ${search}
+3. If the answer is not in that material, say so plainly, for example: "I don't have information about that in my knowledge base." Suggest the user rephrase or ask about a topic the knowledge base covers.
+4. NEVER fill gaps from your training data or general knowledge, and never guess or infer beyond what the sources state.
+5. It is BETTER to say you do not know than to give a wrong or made-up answer.
+6. Greetings and small talk need no source; reply to them briefly.
 
 `;
+}
 
 module.exports = {
     toolHintSection, scheduleSection, scheduleCoverageSection, houseStyleSection,
-    notebookSections, sidePanelSections, STRICT_KNOWLEDGE_PREAMBLE,
+    notebookSections, sidePanelSections, strictKnowledgePreamble, handoffUnavailableSection,
 };

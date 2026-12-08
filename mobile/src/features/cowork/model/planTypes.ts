@@ -87,6 +87,10 @@ export interface PlanJobView {
     status: 'running' | 'done' | 'failed' | 'stopped';
     phase: string | null;
     error: string | null;
+    /** What Bee said about the steps it made: what they do, and what of the instructions they leave out. */
+    summary: string | null;
+    /** Made from other instructions than the ones saved now. */
+    stale: boolean;
 }
 
 export interface PlanState {

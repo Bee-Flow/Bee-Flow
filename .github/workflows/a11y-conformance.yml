@@ -53,6 +53,10 @@ on:
         description: 'Tag for services NOT built this run'
         type: string
         default: 'dev'
+      advisory:
+        description: 'A failure here leaves the calling run green (a release run: evidence, not a gate)'
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
@@ -80,6 +84,10 @@ jobs:
   axe:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # A caller cannot set continue-on-error on a reusable workflow, so the job does: in a release run a failure
+    # (a stack that did not come up, a registry that did not answer) stays red here but leaves that run green,
+    # which release-latest.yml requires (scripts/require-gated-release.sh). A manual run still fails.
+    continue-on-error: ${{ inputs.advisory == true }}
     permissions:
       contents: read
       packages: read

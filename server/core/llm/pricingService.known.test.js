@@ -11,7 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { listKnownPricing } = require('./pricingService');
+const { listKnownPricing, getModelPricingDetail } = require('./pricingService');
 
 test('lists the repo snapshots, each tagged with the provider that sells it', () => {
     const list = listKnownPricing();
@@ -26,4 +26,12 @@ test('lists the repo snapshots, each tagged with the provider that sells it', ()
         assert.strictEqual(e.source, 'repo');
     }
     assert.strictEqual(new Set(list.map((e) => e.id)).size, list.length, 'one entry per id');
+});
+
+test('a repo snapshot keeps its long-context tier (Haiku 5.5 above 100K prompt tokens)', () => {
+    const d = getModelPricingDetail('claude-haiku-5-5');
+    assert.ok(d, 'Haiku 5.5 has a repo price');
+    assert.strictEqual(d.source, 'repo');
+    assert.deepStrictEqual(d.longCtx, { threshold: 100_000, input: 0.50, output: 2.50, cacheRead: 0.05 });
+    assert.strictEqual(getModelPricingDetail('claude-opus-5-5')?.longCtx, null, 'no tier on a flat-priced model');
 });

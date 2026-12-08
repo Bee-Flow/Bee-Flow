@@ -364,7 +364,16 @@ test('an approved plan without a removal does not offer builder_remove_step', as
         builderSession: { reviewPlan: planWith(['Rename the step']) },
         rounds: [{ text: 'Ok.' }] });
     assert.ok(!names(run).includes('builder_remove_step'));
-    assert.ok(run.roundMessages(0).some(m => m.content?.includes('Removing a step requires a separate human-approved proposal') && !m.content.includes('except a step this approved plan names')));
+    assert.ok(run.roundMessages(0).some(m => m.content?.includes('You cannot remove a step in this mode') && !m.content.includes('except a step this approved plan names')));
+});
+
+test('a removal in a buffered "Change it right away" build is refused as a removal, not as a pause the user never set', async () => {
+    const run = await h.run({ draft: draft(), body: { automationId: 'a1', workMode: 'build', alwaysPlanLarge: true },
+        rounds: [{ toolCalls: [call('builder_remove_step', { stepId: 's1' })] }, { text: 'Not removed.' }] });
+    const error = run.dataOf('tool_call')[0].result.error;
+    assert.match(error, /Nothing was removed/);
+    assert.doesNotMatch(error, /Pause after each step/);
+    assert.deepEqual(run.storedSessions.at(-1).payload.draft, definition);
 });
 
 test('a plan is saved as a review document; no build happens before approval', async () => {

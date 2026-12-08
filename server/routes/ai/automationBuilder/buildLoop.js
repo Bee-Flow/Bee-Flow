@@ -15,6 +15,7 @@ const { validateDefinition } = require('../../../automation/validate');
 const { getDeliverableEvents } = require('../../../automation/deliverableEvents');
 const { withoutStagedTableIssues } = require('../../../automation/builderTools/pendingDatatables');
 const { isLocalProviderType } = require('../../../core/providers/localModels');
+const { builderRoundBudget } = require('../../../core/llm/outputBudget.mts');
 const { streamWithRetry } = require('../../../usecases/ai/automationBuilder/modelStream');
 const { scanToolDraft, deriveDraftKey, makeDraftThrottle, makeProgressThrottle } = require('../../../usecases/ai/automationBuilder/toolDraft');
 const { accumulateUsage, renderValidationNote, providerErrorExcerpt, recoverLeakedToolCalls } = require('../../../usecases/ai/automationBuilder/chatTurnLoop');
@@ -37,6 +38,9 @@ async function runBuildLoop(turn) {
         // charged an extra iteration, and four of them end the turn.
         wastedRounds: 0,
         truncationRetries: 0,
+        // The cap the rounds send: the builder tier's (at least 8192), raised once after a cut-off round.
+        roundMaxTokens: builderRoundBudget(modelId, tier?.maxTokens, { local: isLocalProviderType(cfg.providerType) }),
+        truncationRaises: 0,
         emptyReplyRetries: 0,   // a round with neither a tool call nor text — one nudge, then a plain message
         // Repair rounds spent on unparseable tool arguments (bounded by
         // roundNudges.INVALID_ARGS_MAX_RETRIES).
@@ -109,11 +113,12 @@ async function runBuildLoop(turn) {
             // batched dump. reasoningEffort enables extended thinking on
             // capable models (Opus/Sonnet); the adapter no-ops it otherwise.
             response = await streamWithRetry(adapter, cfg, modelId, messages, {
-                // 8192 (was 4096): a complex turn can chain several tool
-                // calls whose JSON arguments don't fit in 4k — truncation
-                // there produces invalid tool-call JSON. The extra headroom
-                // makes that rare; the parse guard below catches the rest.
-                maxTokens: 8192,
+                // At least 8192 (was 4096): a complex turn can chain several
+                // tool calls whose JSON arguments don't fit in 4k — truncation
+                // there produces invalid tool-call JSON. The builder tier's cap
+                // when higher; a cut-off round re-runs with it doubled
+                // (./roundNudges), and the parse guard below catches the rest.
+                maxTokens: loop.roundMaxTokens,
                 temperature: typeof profile.temperature === 'number' ? profile.temperature : 0.2,
                 tools,
                 toolChoice: turnToolChoice,
@@ -347,7 +352,7 @@ module.exports = { runBuildLoop };
 /**
  * This loop's own counters (see the comments on each in runBuildLoop).
  * @typedef {{
- *   wastedRounds: number, truncationRetries: number, emptyReplyRetries: number, invalidArgsRetries: number,
+ *   wastedRounds: number, truncationRetries: number, roundMaxTokens: number, truncationRaises: number, emptyReplyRetries: number, invalidArgsRetries: number,
  *   repinToolChoice: boolean, prosePinUsed: boolean, planGuardUsed: boolean, buildGuardUsed: boolean,
  * }} BuildLoopState
  */

@@ -21,6 +21,7 @@ import { isOfficeStep, officeStepTitle, say } from './officeSteps';
 import { plainStepTitle } from './plainSteps';
 import { steeredLine } from './steeredStep';
 import type { ToolActivity } from './types';
+import { appOfTool, integrationStepTitle } from '../mirror/integrationSteps';
 import { pdfDownloadStep } from '../mirror/pdfDownloadStep';
 import { isPlainObject, str } from '../mirror/stepText';
 import { detailOfWith, startCapital } from '../mirror/toolDetail';
@@ -84,7 +85,7 @@ function reasonForMember(error: string, t: TranslateFn | null | undefined): stri
     return (!missing && memberSafeError(error)) || say(t, 'chat_steps.failed_line', 'This step did not work');
 }
 
-export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'empty' | 'steered';
+export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'empty' | 'steered' | 'retrying' | 'detour';
 
 export interface ToolRow {
     title: string;
@@ -126,9 +127,15 @@ export function describeTool(tool: ToolActivity, { streaming = false, t = null }
     const running = tool.status === 'running' && streaming;
     const args = fileStepArgs(tool);
     const step = fileStepOrOffice(tool, args, t, running);
-    const title = startCapital(step?.title ?? plainStepTitle(tool.name, t, running) ?? toolLabel(tool.name));
+    const title = startCapital(step?.title ?? plainStepTitle(tool.name, t, running) ?? appStepTitle(tool, t, running) ?? toolLabel(tool.name));
     const detail = step ? step.detail : (imageStepDetail(tool) ?? detailOf(args));
     return { title, detail, ...endOf(tool, streaming, t), durationMs };
+}
+
+/** The sentence of a step in a connected app that has none of its own ("Looked in Nextcloud Calendar"). */
+function appStepTitle(tool: ToolActivity, t: TranslateFn | null | undefined, running: boolean): string | null {
+    const app = appOfTool(tool.name);
+    return app ? integrationStepTitle(tool.name, app, t ?? null, { running, effect: tool.effect }) : null;
 }
 
 /** The row of a call that has words of its own: a file read again, a file worked on, a PDF made. */

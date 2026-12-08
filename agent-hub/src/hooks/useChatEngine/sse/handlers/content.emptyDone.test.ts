@@ -49,3 +49,22 @@ describe('done with an empty reply', () => {
         expect(h.msg.content).toBe('');
     });
 });
+
+/**
+ * A turn that did its work and then lost its answer ends on a calm line and a `done` that says so
+ * (server: interruptedTurn.endWithCalmLine). The message keeps that mark, as the stored row does, so its steps stay
+ * above it live as after a reload.
+ */
+describe('done of a turn that stopped after its work', () => {
+    it('marks the answer as interrupted', () => {
+        const h = harness({ content: 'The steps above were done; then the answer stopped.' });
+        h.send({ interrupted: true });
+        expect(h.msg).toMatchObject({ isStreaming: false, interrupted: true });
+    });
+
+    it('leaves an ordinary answer unmarked', () => {
+        const h = harness({ content: 'Here is your answer.' });
+        h.send();
+        expect(h.msg).not.toHaveProperty('interrupted');
+    });
+});

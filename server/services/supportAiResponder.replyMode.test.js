@@ -24,6 +24,8 @@ const state = {
     appended: [],
     updates: [],
     events: [],
+    prompts: [],
+    reply: '',
     // listTags is the first step of the fast-tier tagging, before any model is chosen.
     calls: { chatWithAgent: 0, quickKBSearch: 0, listTags: 0 },
 };
@@ -39,6 +41,8 @@ function reset({ config = {}, thread = {} } = {}) {
     state.appended = [];
     state.updates = [];
     state.events = [];
+    state.prompts = [];
+    state.reply = 'Here is how to fix the invoice on your account page, step by step.';
     for (const k of Object.keys(state.calls)) state.calls[k] = 0;
 }
 
@@ -53,7 +57,7 @@ const restore = responder.init({
         setThreadTags: async () => {},
     },
     configStore: { getConfig: async (key) => state.config[key] },
-    chatWithAgent: async () => { state.calls.chatWithAgent += 1; return { message: 'Here is how to fix the invoice on your account page, step by step.', model: 'm' }; },
+    chatWithAgent: async (_agentId, _userId, userMessage) => { state.calls.chatWithAgent += 1; state.prompts.push(userMessage); return { message: state.reply, model: 'm' }; },
     quickKBSearch: async () => { state.calls.quickKBSearch += 1; return [{ title: 'Invoices', content: 'x', score: 0.9 }]; },
 });
 test.after(() => restore());
@@ -144,4 +148,27 @@ test('a tenant inbox with its own config is not touched by the company switch', 
     assert.strictEqual(result.mode, 'draft');
     const ai = state.appended.find((m) => m.authorKind === 'ai');
     assert.strictEqual(ai.internalNote, false, 'a tenant draft stays a mailbox draft');
+});
+
+test('a logged-in requester: the prompt names their organisation and role, never the raw org id', async () => {
+    reset({
+        config: { support_ai_agent_id: 'system-bee-flow-support' },
+        thread: { requester_user_id: 'u1', organization_id: 'org-uuid-1', requester_org_name: 'Acme', requester_org_role: 'org_admin' },
+    });
+
+    await runAiAutoResponder('t1');
+
+    assert.strictEqual(state.prompts.length, 1);
+    assert.match(state.prompts[0], /Logged-in user \(organisation "Acme", role in it: org_admin\)\./);
+    assert.ok(!state.prompts[0].includes('org-uuid-1'), 'the organisation UUID is not given to the model');
+});
+
+test('a sign-off the model adds is dropped: the email and thread view add their own', async () => {
+    reset({ config: { support_ai_agent_id: 'system-bee-flow-support' } });
+    state.reply = 'Open Settings, then Billing, and pick the new plan there.\n\n— Bee Flow Support\n[RESOLVED]';
+
+    await runAiAutoResponder('t1');
+
+    const ai = state.appended.find((m) => m.authorKind === 'ai');
+    assert.strictEqual(ai.body, 'Open Settings, then Billing, and pick the new plan there.');
 });

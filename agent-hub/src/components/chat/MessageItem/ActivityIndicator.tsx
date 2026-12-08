@@ -28,6 +28,7 @@ const STAGE_ICONS: Record<string, LucideIcon> = {
     building_prompt:        Sparkles,
     guardrails:             Shield,
     privacy_scan:           Shield,
+    privacy_scan_file:      Shield,
     privacy_scan_large:     Shield,
     privacy_scan_results:   Shield,
     tool_pre_check:         ListTree,
@@ -88,13 +89,12 @@ function WaitingLabel({ afterSteps }: { afterSteps: boolean }) {
  *   3. The last tool just finished       → "✓ Searched the web"
  *   4. Generic fallback                  → "Thinking…" (translated)
  *
- * ONCE A TOOL HAS RUN, THE CARD ABOVE OWNS THE TOOLS. <ChatActivity/> lists
- * every call as a numbered row — the live one spinning, the finished ones
- * ticked — so branches 1 and 3 would say under the card what the card just
- * said. With a card present this line renders nothing while a tool runs
- * (the spinning row IS the indicator) and falls through to the phase or
- * "Thinking…" between calls, which is the one thing the card cannot show:
- * the model composing its next move.
+ * ONCE A TOOL HAS RUN, THE STEP LINE ABOVE OWNS THE TOOLS. <ChatActivity/>
+ * says which step is going on, so branches 1 and 3 would repeat it. With that
+ * line present this one renders nothing while a tool runs (or its call is
+ * being written) and falls through to the phase or "Thinking…" between calls,
+ * which is the one thing the step line cannot show: the model composing its
+ * next move.
  */
 interface ActivityIndicatorProps {
     msg: {
@@ -114,7 +114,9 @@ export function ActivityIndicator({ msg, sessionSkills = [] }: ActivityIndicator
         ? msg.toolCall
         : null;
 
-    if (cardAbove && runningTool) return null;
+    // A call the model is still writing is on the step line above too.
+    const preparing = visibleToolHistory(msg).some(entry => entry.status === 'preparing');
+    if (cardAbove && (runningTool || preparing)) return null;
 
     const phase = !runningTool && msg.currentPhase?.stage ? msg.currentPhase : null;
 

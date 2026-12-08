@@ -371,7 +371,7 @@ module.exports = { processAttachment };
  *   type?: string,
  *   content?: string,
  *   source?: string }} ChatAttachment
- * @typedef {{ storageKey?: unknown, url?: unknown, extractionKey?: unknown, extractedText?: unknown, read?: unknown, format?: unknown, packageHash?: unknown }} StoredSidecar
+ * @typedef {{ storageKey?: unknown, url?: unknown, extractionKey?: unknown, extractedText?: unknown, read?: unknown, format?: unknown, packageHash?: unknown, documentId?: unknown, analysisCopy?: unknown }} StoredSidecar
  */
 
 /**

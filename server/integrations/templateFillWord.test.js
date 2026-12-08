@@ -78,6 +78,7 @@ test('template_fill_start on a Word template answers its fields and instructions
     assert.equal(out.instructions, 'Formeel');
     assert.deepEqual(out.fields.map((f) => [f.kind, f.key]), [['text', 'klant'], ['list', 'regels'], ['yesno', 'spoed']]);
     assert.match(out.message, /template_fill_finish with templateId and values/);
+    assert.match(out.message, /use every value the conversation already states and ask the user in the chat only for the ones still missing/);
     assert.equal(out.documentId, undefined, 'no document: the chat shows no form for it');
 });
 
@@ -113,4 +114,28 @@ test('values that are no object, or still masked by the Privacy Shield, fill not
     assert.match((await handlers.template_fill_finish({ templateId: 'word:w1', values: { klant: '[person_1]' } }, ctx, 'alice')).error, /Privacy Shield/);
     assert.deepEqual(word.rendered, []);
     assert.deepEqual(word.kept, []);
+});
+
+test('filling the same template twice gives two files of their own: the first is not replaced, nor the second a version of it', async () => {
+    const { createOfficeTurnFiles } = require('../core/documents/officeFileVersions.mts');
+    const { collectChatFiles } = require('../core/documents/chatFiles.mts');
+    const { addGeneratedFile } = require('../core/agentRuntime/generatedFiles.mts');
+    const { handlers, ctx, word } = setup();
+    let stamp = 0;
+    word.keep = async (userId, buffer, fileName) => ({ url: `/api/storage/file/users/${userId}/documents/${++stamp}_${fileName}` });
+    const turn = { ...ctx, officeFiles: createOfficeTurnFiles() };
+    const a = await handlers.template_fill_finish({ templateId: 'word:w1', values: { klant: 'Jansen' } }, turn, 'alice');
+    const b = await handlers.template_fill_finish({ templateId: 'word:w1', values: { klant: 'De Vries' } }, turn, 'alice');
+    assert.deepEqual([a.file.name, b.file.name], ['Opdracht_filled.docx', 'Opdracht_filled (2).docx']);
+    assert.deepEqual([a.file.officeOf.version, b.file.officeOf.version], [1, 1]);
+    assert.match(b.message, /"Opdracht_filled \(2\)\.docx"/);
+    assert.equal(b.filename, 'Opdracht_filled (2).docx');
+    const cards = [];
+    assert.equal(addGeneratedFile(cards, a.file), null);
+    assert.equal(addGeneratedFile(cards, b.file), null, 'the first card stays under the reply');
+    // A later turn: a third fill is a file of its own too, not version 2 of an earlier letter.
+    const later = { ...ctx, chatFiles: collectChatFiles([{ role: 'assistant', content: 'done', files: cards }], 'alice'), officeFiles: createOfficeTurnFiles() };
+    const c = await handlers.template_fill_finish({ templateId: 'word:w1', values: { klant: 'Bakker' } }, later, 'alice');
+    assert.equal(c.file.name, 'Opdracht_filled (3).docx');
+    assert.equal(c.file.officeOf.version, 1);
 });

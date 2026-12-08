@@ -18,11 +18,14 @@ const { executeToolRound, _stableStringify } = require('../toolRoundExecutor');
 const { buildToolPolicy, fallbackToolPolicy, automationConfirmsFor } = require('../toolPolicy');
 const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
+const { attachReasoningReplay } = require('../../providers/reasoningReplay.mts');
 
 /**
- * @param {{ currentToolCalls: import('./turnState').ToolCall[], contentBuffer: string, onEvent: import('./turnState').OnEvent, _snapshotThinkingParts: ReturnType<typeof import('./turnState').createThinkingState>['snapshot'] }} round
+ * `reasoningSource` is the round's `done` usage: OpenAI's encrypted reasoning
+ * on it rides on the message for the rest of the turn (reasoningReplay.mts).
+ * @param {{ currentToolCalls: import('./turnState').ToolCall[], contentBuffer: string, onEvent: import('./turnState').OnEvent, _snapshotThinkingParts: ReturnType<typeof import('./turnState').createThinkingState>['snapshot'], reasoningSource?: import('../../providers/reasoningReplay.mts').ReasoningSource }} round
  */
-function buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent, _snapshotThinkingParts }) {
+function buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent, _snapshotThinkingParts, reasoningSource }) {
     // Clear intermediate planning text from the UI — only the final response
     // (from the last iteration without tool calls) should be visible to the user
     if (contentBuffer) {
@@ -59,6 +62,9 @@ function buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent, 
         // growing as later rounds stream their own reasoning.
         thinking: _snapshotThinkingParts(),
     };
+    // OpenAI/Azure stateless reasoning for the next round of THIS turn only:
+    // non-enumerable, so persisting durableMessages never stores it.
+    attachReasoningReplay(assistantMessage, reasoningSource);
 
     return { currentToolCalls, assistantMessage };
 }

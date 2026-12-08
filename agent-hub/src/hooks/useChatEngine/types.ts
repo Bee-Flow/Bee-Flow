@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { CardFields } from './cardFields';
 import type { ContentFlusher } from './contentFlusher';
 import type { PhaseTrailEntry } from './phaseTrail';
+import type { CutOffFields } from './cutOffFields';
 import type { WorkItem } from './workSummary';
 import type { TranslateFn } from '../useTranslation';
 
@@ -83,14 +84,12 @@ export interface BrowserPreview {
  * cards), and those travel through the index signature untyped — the component
  * that renders one is where its shape belongs.
  */
-export interface ChatMessage extends CardFields {
+export interface ChatMessage extends CardFields, CutOffFields {
     id: string;
     role?: string;
     content?: string;
     parentId?: string | null;
     isStreaming?: boolean;
-    /** The person stopped this answer while it was being written. */
-    stopped?: boolean;
     /** A user message sent with the composer's Image switch on: a regenerate or an edit of it asks for an image again. */
     createImage?: boolean;
     isError?: boolean;
@@ -244,6 +243,8 @@ export interface SseEventData {
     /** ask_form: the card the AI asks with (components/chat/askForm); a2ui: the A2UI messages it showed. */
     form?: unknown;
     messages?: unknown;
+    /** web_results: the card of one finished web search (components/chat/webResults). */
+    search?: unknown;
     questions?: unknown;
     appliedChoice?: unknown;
 
@@ -340,7 +341,6 @@ export interface SseEventData {
     automatic?: boolean;
     autoRedactSeconds?: number;
     autoDeleteSeconds?: number;
-
     // ── attachment scanning ────────────────────────────────────────────
     filename?: string;
     kind?: string;
@@ -351,9 +351,11 @@ export interface SseEventData {
     refinedQuery?: string;
     truncated?: boolean;
     paused?: boolean;
-
     // ── session and model ──────────────────────────────────────────────
     conversationId?: string | null;
+    interrupted?: boolean; // `done` of a turn that did its work, then lost its answer (interruptedTurn.endWithCalmLine)
+    /** `turn_busy`: the colleague whose turn holds a shared project thread (null outside the reader's organisation). */
+    holderName?: string | null;
     modelId?: string;
     tier?: string;
     /** A name on the model events, the provider record on the shield ones. */

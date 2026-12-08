@@ -89,15 +89,18 @@ describe('the sources panel on a public embed', () => {
         expect(screen.queryByText(/source/i)).toBeNull();
     });
 
-    it('still shows the rest of the disclosure — only the sources are held back', () => {
-        // The panel also carries tool timings and the model tier, and those are
-        // not what this gate is about.
+    it('still shows the rest of the line: only the sources are held back', () => {
+        // The line also carries the model and its depth, and those are not what this gate is about. The steps
+        // are only counted here when they are handed over (withSteps), never as a tool count.
         render(<HowIGotThisAnswer
-            msg={partial<ComponentProps<typeof HowIGotThisAnswer>['msg']>(msg({ toolHistory: [{ name: 'kb_search', startTime: 1000, endTime: 1400 }] }))}
+            msg={partial<ComponentProps<typeof HowIGotThisAnswer>['msg']>(msg({ modelId: 'vendor/model-1', toolHistory: [{ name: 'kb_search', startTime: 1000, endTime: 1400 }] }))}
             idx={0} allMessages={[]} showSources={false}
         />);
+        expect(screen.getByTestId('answer-model')).toHaveTextContent('model-1');
+        expect(screen.queryByText(/1 tool/)).toBeNull();
+        // Nothing to open, so the box carries its line without a disclosure: no caret onto nothing.
         expect(screen.getByText(/How I got this answer/)).toBeInTheDocument();
-        expect(screen.getByText(/1 tool/)).toBeInTheDocument();
+        expect(screen.queryByTestId('answer-trace-fold')).toBeNull();
         expectNoLeak();
     });
 });
@@ -192,5 +195,27 @@ describe('BIJT — de chiprij is dezelfde poort onderworpen', () => {
             <MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(msg({ modelId: null, isStreaming: true }))} showAnswerChips />,
         );
         expect(container.querySelector('[data-testid="answer-chips"]')).toBeNull();
+    });
+});
+
+describe('the web results card of an answer', () => {
+    const webSearches = [{
+        query: 'e-bike', mode: 'web', searchedAt: '2026-12-07T10:00:00.000Z',
+        sources: [{ url: 'https://a.nl/e-bike', title: 'Beste e-bikes', host: 'a.nl', snippet: 'De top tien' }],
+    }];
+    const answer = { id: 'a1', role: 'assistant', content: 'Hier zijn ze.', webSearches };
+
+    it('shows after a reload, in direct chat and in agent chat', () => {
+        for (const chatSource of ['direct', 'agent']) {
+            const { unmount } = render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(answer)} chatSource={chatSource} />);
+            expect(screen.getByRole('region', { name: 'Web results' })).toBeInTheDocument();
+            expect(screen.getByRole('link', { name: 'Beste e-bikes' })).toHaveAttribute('href', 'https://a.nl/e-bike');
+            unmount();
+        }
+    });
+
+    it('stays away where sources may not be shown (a public embed)', () => {
+        render(<MessageItem idx={0} msg={partial<ComponentProps<typeof MessageItem>['msg']>(answer)} showSources={false} />);
+        expect(screen.queryByRole('region', { name: 'Web results' })).toBeNull();
     });
 });

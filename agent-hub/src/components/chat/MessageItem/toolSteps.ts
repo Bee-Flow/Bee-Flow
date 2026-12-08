@@ -24,8 +24,14 @@ export interface ToolMessage {
     toolResults?: unknown;
 }
 
-/** The tools something else already shows: the thinking panel narrates one, the ask_user card and an A2UI surface are their own rows. */
-const HIDDEN_TOOLS = new Set<string | undefined>(['sequentialthinking', 'ask_user', 'show_ui']);
+/**
+ * The tools something else already shows: the thinking panel narrates one, the ask_user card is its own row, and every
+ * tool that draws a surface (show_ui, the widget tools, show_visual) is the card it draws.
+ */
+const HIDDEN_TOOLS = new Set<string | undefined>([
+    'sequentialthinking', 'ask_user', 'show_ui', 'show_visual',
+    'show_forecast', 'show_table', 'show_chart', 'show_stats', 'show_record', 'show_list', 'show_comparison', 'show_timeline', 'show_gallery',
+]);
 
 /**
  * The template-fill tools: the form under the answer (TemplateFillCard) shows
@@ -60,6 +66,7 @@ const PLAIN_STEPS: Record<string, [done: string, doneFallback: string, doing: st
     crop_image: ['chat_gallery.step_crop_done', 'Cropped an image', 'chat_gallery.step_crop_doing', 'Cropping an image'],
     memory_search: ['chat_steps.did.memory_search', 'Looked in memory', 'chat_steps.doing.memory_search', 'Looking in memory'],
     memory_remember: ['chat_steps.did.memory_remember', 'Remembered this', 'chat_steps.doing.memory_remember', 'Remembering this'],
+    read_project_meeting: ['chat_steps.did.meeting', 'Read a meeting', 'chat_steps.doing.meeting', 'Reading a meeting'],
 };
 
 /** A plain sentence for a common step, or null for a tool that keeps its own name. `running`: said as going on. */

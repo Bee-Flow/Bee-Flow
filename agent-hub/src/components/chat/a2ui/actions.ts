@@ -12,6 +12,9 @@ export interface A2uiReply {
     a2uiAction: A2uiAction;
 }
 
+/** What a click builds: the action, or `tooLarge` when it is over the size the chat accepts (A2UI_LIMITS.actionBytes). */
+export type A2uiActionResult = { action: A2uiAction } | { tooLarge: true };
+
 /** The action a click on `component` sends, or null when it sends nothing. */
 export function buildA2uiAction(
     surface: A2uiSurface,
@@ -19,10 +22,10 @@ export function buildA2uiAction(
     component: A2uiComponent,
     ctx: A2uiEvalContext,
     now: Date,
-): A2uiAction | null {
+): A2uiActionResult | null {
     const event = resolveActionEvent(component.action, ctx);
     if (!event) return null;
-    return sanitizeA2uiAction({
+    const raw = {
         name: event.name,
         surfaceId: surface.surfaceId,
         sourceComponentId: component.id,
@@ -30,7 +33,11 @@ export function buildA2uiAction(
         ...(event.userMessage ? { userMessage: event.userMessage } : {}),
         context: event.context,
         ...(surface.sendDataModel ? { dataModel: model } : {}),
-    });
+    };
+    const action = sanitizeA2uiAction(raw);
+    if (action) return { action };
+    // Refused: when the same action without its values would pass, it was its size.
+    return sanitizeA2uiAction({ ...raw, context: {}, dataModel: undefined }) ? { tooLarge: true } : null;
 }
 
 export function a2uiReplyOf(action: A2uiAction): A2uiReply {

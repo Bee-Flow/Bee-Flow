@@ -115,18 +115,21 @@ function attachedPictures(files: readonly ChatFile[], attached: unknown): string
     return out.slice(0, ATTACHED_PICTURES_LISTED).reverse();
 }
 
-function attachedPicturesLine(files: readonly ChatFile[], attached: unknown): string {
+/** `listImages`: the turn offers list_images, the tool that gives an attached picture the ref a designed document takes. */
+function attachedPicturesLine(files: readonly ChatFile[], attached: unknown, listImages: boolean): string {
     const list = attachedPictures(files, attached);
-    return list.length ? `\nPictures the person attached (newest last; pass the name as "image" to ${OFFICE_EDIT_TOOL_NAME}: set_background, add_picture; for a designed document take its ref from list_images): ${list.join(', ')}.` : '';
+    const designed = listImages ? '; for a designed document take its ref from list_images' : '';
+    return list.length ? `\nPictures the person attached (newest last; pass the name as "image" to ${OFFICE_EDIT_TOOL_NAME}: set_background, add_picture${designed}): ${list.join(', ')}.` : '';
 }
 
 /**
  * The block that lists the earlier files and says how to read them, or ''
  * when there are none; the pictures the person attached (this message's too) are listed with it.
+ * `listImages`: whether the turn offers list_images (the pictures line names it only then).
  */
-export function filesManifest(files: ChatFile[], { vision = false, images = [], attached = [] }: { vision?: boolean; images?: readonly MadeImage[]; attached?: unknown } = {}): string {
+export function filesManifest(files: ChatFile[], { vision = false, images = [], attached = [], listImages = true }: { vision?: boolean; images?: readonly MadeImage[]; attached?: unknown; listImages?: boolean } = {}): string {
     const latest = latestFiles(files);
-    const pictures = attachedPicturesLine(files, attached);
+    const pictures = attachedPicturesLine(files, attached, listImages);
     if (latest.length === 0) return pictures ? `\n${pictures}` : '';
     const lines = latest.map(f => manifestLine(f, vision));
     const howTo = [`Their content is not repeated in the messages. When a question needs one, call ${READ_FILE_TOOL_NAME} with its name: \`pages\` for a page range such as "3-5", \`query\` for the pages about a subject, or neither for the start.`];

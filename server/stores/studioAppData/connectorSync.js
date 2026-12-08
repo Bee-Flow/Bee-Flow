@@ -4,6 +4,7 @@
  * saved model) and the outbound e-mail ledger.
  */
 
+const crypto = require('crypto');
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
 const { toIso } = require('./rowMappers');
@@ -17,7 +18,12 @@ const { toIso } = require('./rowMappers');
 // The claim is a conditional UPDATE rather than a read-then-write, so two
 // replicas ticking at the same second cannot both start the same sync. A crashed
 // run would otherwise hold `running` forever, so a claim older than
-// SYNC_STALE_MS is reclaimable.
+// SYNC_STALE_MS is reclaimable. `started_at` is the claim's clock: a running sync
+// moves it with touchSync (the heartbeat of a mailbox file import,
+// appStudio/mailboxFileImportAttempt.mts), so a sync that is still running is never
+// claimed a second time, and one that crashed is claimable SYNC_STALE_MS after it
+// was last heard from. Each claim gets its own token (`claim_token`), and only the
+// holder of the current token can move the clock.
 
 const SYNC_STALE_MS = 15 * 60 * 1000;
 
@@ -57,25 +63,49 @@ async function listSyncStates(appId) {
 }
 
 /**
- * Claim a sync for this process. Returns the claimed state, or null when another
- * replica (or an earlier tick in this one) already owns it. Creates the row on
- * first use, so a connector never needs an explicit "register" step.
+ * Claim a sync for this process. Returns the claimed state with the claim's own
+ * `claimToken` (what touchSync needs; the state the API shows never carries it),
+ * or null when another replica (or an earlier tick in this one) already owns it.
+ * Creates the row on first use, so a connector never needs an explicit "register" step.
  */
 async function claimSync(appId, connectorId, ownerUserId, { tableKey = null } = {}) {
     await initDB();
     const staleBefore = new Date(Date.now() - SYNC_STALE_MS).toISOString();
     const r = await getOne(
-        `INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, table_key, status, started_at)
-         VALUES ($1, $2, $3, $4, 'running', NOW())
+        `INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, table_key, status, started_at, claim_token)
+         VALUES ($1, $2, $3, $4, 'running', NOW(), $6)
          ON CONFLICT (app_id, connector_id) DO UPDATE
-            SET status = 'running', started_at = NOW(), table_key = $4, updated_at = NOW()
+            SET status = 'running', started_at = NOW(), table_key = $4, claim_token = $6, updated_at = NOW()
           WHERE studio_app_connector_sync.status <> 'running'
              OR studio_app_connector_sync.started_at IS NULL
              OR studio_app_connector_sync.started_at < $5
          RETURNING *`,
-        [appId, connectorId, ownerUserId, tableKey, staleBefore],
+        [appId, connectorId, ownerUserId, tableKey, staleBefore, crypto.randomUUID()],
     );
-    return mapSyncRow(r);
+    const state = mapSyncRow(r);
+    return state && { ...state, claimToken: r.claim_token || null };
+}
+
+/**
+ * The heartbeat of a running sync: moves its claim's clock (`started_at`) to now,
+ * so the claim lapses only SYNC_STALE_MS after the last beat. Only the claim with
+ * this token, and only while it is running: a worker whose claim was taken over,
+ * or that already finished, moves nothing. Answers whether the claim is still held.
+ * @param {string} appId
+ * @param {string} connectorId
+ * @param {string | null | undefined} claimToken  from claimSync
+ * @returns {Promise<boolean>}
+ */
+async function touchSync(appId, connectorId, claimToken) {
+    if (!claimToken) return false;
+    await initDB();
+    const r = await getOne(
+        `UPDATE studio_app_connector_sync SET started_at = NOW()
+          WHERE app_id = $1 AND connector_id = $2 AND status = 'running' AND claim_token = $3
+          RETURNING connector_id`,
+        [appId, connectorId, claimToken],
+    );
+    return Boolean(r);
 }
 
 /**
@@ -260,6 +290,7 @@ module.exports = {
     getSyncState,
     listSyncStates,
     claimSync,
+    touchSync,
     finishSync,
     listDueSyncs,
     deleteSyncState,

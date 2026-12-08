@@ -1,9 +1,10 @@
 /**
- * The code block's languages, as the web's MarkdownRenderer registers and
- * names them. languages.test.ts holds both tables to the web file.
+ * The code block's languages, as the web's codeHighlight.ts registers and
+ * MarkdownRenderer names them. code.test.ts holds both tables to the web files.
  *
- * GRAMMAR_OF maps every name the web registers with highlight.js to the
- * grammar module it registers under that name (`py` → python, `html` → xml);
+ * GRAMMAR_OF maps every fence name the web highlights to the grammar module
+ * that name resolves to (`py` → python, `html` → xml). Each grammar is
+ * registered once under its own name; the others are aliases;
  * LANGUAGE_LABELS is the header's pretty name, and a language missing from it
  * is shown capitalised, as on the web.
  */
@@ -15,8 +16,10 @@ export const GRAMMAR_OF: Readonly<Record<string, string>> = {
     py: 'python',
     javascript: 'javascript',
     js: 'javascript',
+    jsx: 'javascript',
     typescript: 'typescript',
     ts: 'typescript',
+    tsx: 'typescript',
     html: 'xml',
     xml: 'xml',
     css: 'css',

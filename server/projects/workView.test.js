@@ -13,7 +13,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { listTasks, listMeetings, isMine } = require('./workView.mts');
-const { executeWorkTool, offeredWorkTools, WORK_TOOLS } = require('./workTools.mts');
+const { executeWorkTool, offeredWorkTools, projectMeetingsForChat, WORK_TOOLS } = require('./workTools.mts');
 
 const ME = 'ann';
 const P = {
@@ -126,16 +126,101 @@ test('the chat tool runs as the person who chats, and refuses without one', asyn
     assert.deepEqual(failing, { ok: false, error: 'Your work could not be read just now.' });
 });
 
+const gates = (/** @type {Record<string, boolean>} */ on) => ({
+    moduleActive: async (/** @type {string} */ id) => on[`module:${id}`] !== false,
+    capability: async (/** @type {string} */ id) => on[`cap:${id}`] !== false,
+    projectsSwitchedOn: async () => on.switch !== false,
+});
+
 test('offered only where the projects and meeting notes areas are open to the person', async () => {
-    const gates = (/** @type {Record<string, boolean>} */ on) => ({
-        moduleActive: async (/** @type {string} */ id) => on[`module:${id}`] !== false,
-        capability: async (/** @type {string} */ id) => on[`cap:${id}`] !== false,
-        projectsSwitchedOn: async () => on.switch !== false,
-    });
     const names = async (/** @type {Record<string, boolean>} */ on) => (await offeredWorkTools({ userId: ME }, gates(on))).map((t) => t.function.name);
     assert.deepEqual(await names({}), ['list_my_tasks', 'list_my_meetings']);
     assert.deepEqual(await names({ 'cap:projects': false }), ['list_my_meetings']);
     assert.deepEqual(await names({ switch: false }), ['list_my_meetings']);
     assert.deepEqual(await names({ 'module:meetingNotes': false }), ['list_my_tasks']);
     assert.deepEqual(await offeredWorkTools({ userId: ME }, { ...gates({}), moduleActive: async () => { throw new Error('down'); } }), []);
+});
+
+// ── A chat in a project: the meeting notes linked to that project (read_project_meeting) ──
+
+/** @type {Record<string, Record<string, any>>} */
+const LINKED = {
+    n2: {
+        id: 'n2', title: 'Overleg kantoorverhuizing', projectId: 'p1', status: 'completed', createdAt: '2026-11-27T09:00:00.000Z',
+        summary: 'We verhuizen in maart.', decisions: ['Verhuizer De Vries'], questions: [], transcript: 'Ann: de dozen komen maandag.',
+        actionItems: [{ id: 'ai-1', text: 'Medewerkers informeren', assignee: 'Bob', due: '2026-12-01' }],
+    },
+    n3: { id: 'n3', title: 'Planning verhuisdag', projectId: 'p1', status: 'completed', createdAt: '2026-11-20T09:00:00.000Z', summary: 'Verhuisdag is 14 maart.' },
+    n4: { id: 'n4', title: 'Kick-off', projectId: 'p1', status: 'processing', createdAt: '2026-11-28T09:00:00.000Z' },
+    n1: { id: 'n1', title: 'Weekly', projectId: null, status: 'completed', createdAt: '2026-12-01T09:00:00.000Z', summary: 'My own unfiled note.' },
+    nx: { id: 'nx', title: 'Their meeting', projectId: 'p2', status: 'completed', createdAt: '2026-12-03T09:00:00.000Z', summary: 'Another project.' },
+};
+// The store's read rule in this fixture: my own note, and the notes filed in p1, a project I am a member of.
+const READABLE = new Set(['n1', 'n2', 'n3', 'n4']);
+const linkedDeps = (/** @type {Record<string, any>} */ over = {}) => deps({
+    listProjectMeetings: async (/** @type {string} */ id) => Object.values(LINKED).filter((n) => n.projectId === id)
+        .map((n) => ({ id: n.id, title: n.title, status: n.status, createdAt: n.createdAt })),
+    readNote: async (/** @type {string} */ id) => (READABLE.has(id) ? LINKED[id] : null),
+    ...over,
+}).d;
+const IN_P1 = { userId: ME, projectId: 'p1' };
+
+test('a chat in a project names the meeting notes linked to it and offers the tool that reads them', async () => {
+    const out = await projectMeetingsForChat(IN_P1, gates({}), linkedDeps());
+    assert.deepEqual(out.tools.map((t) => t.function.name), ['read_project_meeting']);
+    assert.match(out.note, /\[PROJECT MEETINGS — "Kantoorverhuizing"\]/);
+    assert.match(out.note, /- "Overleg kantoorverhuizing", 2026-11-27, id n2\n- "Planning verhuisdag", 2026-11-20, id n3/, 'newest first, with title, date and id');
+    assert.match(out.note, /1 more .*still being processed/);
+    assert.match(out.note, /read_project_meeting/);
+    assert.match(out.note, /never make up/);
+    assert.doesNotMatch(out.note, /We verhuizen|Weekly|Their meeting/, 'names only, and only the notes of this project');
+});
+
+test('no list and no tool outside a project, without a role or the organisation, with meeting notes off, or with nothing linked', async () => {
+    const none = { tools: [], note: '' };
+    assert.deepEqual(await projectMeetingsForChat({ userId: ME, projectId: null }, gates({}), linkedDeps()), none);
+    assert.deepEqual(await projectMeetingsForChat({ userId: ME, projectId: 'p3' }, gates({}), linkedDeps()), none, 'no role on the project');
+    assert.deepEqual(await projectMeetingsForChat({ userId: ME, projectId: 'p2' }, gates({}), linkedDeps()), none, 'another organisation');
+    assert.deepEqual(await projectMeetingsForChat(IN_P1, gates({ 'module:meetingNotes': false }), linkedDeps()), none);
+    assert.deepEqual(await projectMeetingsForChat(IN_P1, gates({ 'cap:meeting_notes': false }), linkedDeps()), none);
+    assert.deepEqual(await projectMeetingsForChat(IN_P1, gates({}), linkedDeps({ listProjectMeetings: async () => [] })), none);
+});
+
+test('read_project_meeting reads a linked meeting note: summary, decisions, action items, transcript', async () => {
+    const out = await executeWorkTool('read_project_meeting', { id: 'n2' }, IN_P1, linkedDeps());
+    assert.equal(out.ok, true);
+    assert.equal(out.id, 'n2');
+    assert.equal(out.title, 'Overleg kantoorverhuizing');
+    assert.equal(out.date, '2026-11-27');
+    assert.match(String(out.content), /Summary:\nWe verhuizen in maart\./);
+    assert.match(String(out.content), /Decisions:\n- Verhuizer De Vries/);
+    assert.match(String(out.content), /Action items:\n- Medewerkers informeren \(Bob\) \(due 2026-12-01\)/);
+    assert.match(String(out.content), /Transcript:\nAnn: de dozen komen maandag\./);
+});
+
+test('a meeting note not linked to the chat\'s project is refused, even one the member may open elsewhere', async () => {
+    const d = linkedDeps();
+    for (const id of ['n1', 'nx', 'unknown']) {
+        const out = await executeWorkTool('read_project_meeting', { id }, IN_P1, d);
+        assert.equal(out.ok, false, id);
+        assert.doesNotMatch(JSON.stringify(out), /My own unfiled note|Another project/);
+    }
+    // The project is the chat's, never the model's.
+    const forged = await executeWorkTool('read_project_meeting', { id: 'nx', projectId: 'p2', project_id: 'p2' }, IN_P1, d);
+    assert.equal(forged.ok, false);
+    assert.equal((await executeWorkTool('read_project_meeting', { id: 'n2' }, { userId: ME }, d)).ok, false, 'not in a project chat');
+    assert.equal((await executeWorkTool('read_project_meeting', { id: 'n2' }, IN_P1, linkedDeps({ getProjectRole: async () => null }))).ok, false, 'no longer a member');
+});
+
+test('read_project_meeting by a word from the title; several matches ask for the id; one still processed says so', async () => {
+    const d = linkedDeps();
+    const byTitle = await executeWorkTool('read_project_meeting', { title: 'VERHUISDAG' }, IN_P1, d);
+    assert.equal(byTitle.ok, true);
+    assert.equal(byTitle.id, 'n3');
+    const several = await executeWorkTool('read_project_meeting', { title: 'o' }, IN_P1, d);
+    assert.equal(several.ok, false);
+    assert.deepEqual(/** @type {Array<{ id: string }>} */ (several.matches).map((m) => m.id), ['n4', 'n2']);
+    assert.match(String((await executeWorkTool('read_project_meeting', { title: 'Weekly' }, IN_P1, d)).error), /No meeting note linked to this project/);
+    assert.match(String((await executeWorkTool('read_project_meeting', { id: 'n4' }, IN_P1, d)).error), /still being processed/);
+    assert.equal((await executeWorkTool('read_project_meeting', {}, IN_P1, d)).ok, false);
 });

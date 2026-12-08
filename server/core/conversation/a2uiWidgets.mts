@@ -31,7 +31,7 @@ const text = (description: string, nullable = false): Schema => ({ ...(nullable 
 const ACTIONS = arrayOf(strict({
     label: text('button text'), event: text('short snake_case event name sent back to you'), primary: { type: 'boolean' },
 }), 4, 'Buttons for an obvious next step, or an empty array.');
-const REPLACE = text('surfaceId of an earlier widget of this kind to update instead of drawing a new one, or null', true);
+const REPLACE = text('surfaceId of an earlier widget of this kind to update instead of drawing a new one, or null. Use it only when the user asks to change that same card; a new question gets a new card.', true);
 const ICON = text('icon name: sun, moon, cloud, cloudSun, cloudRain, cloudSnow, cloudLightning, cloudFog, wind');
 
 const SOURCES = arrayOf(strict({ label: text('the site or document name'), url: text('https URL') }), 3, 'Where the content comes from, shown as a small link at the end of the card, or an empty array.');
@@ -50,7 +50,7 @@ interface WidgetSpec {
 const SPECS: WidgetSpec[] = [
     {
         name: 'show_forecast', surface: 'forecast', build: forecastWidget,
-        description: 'Show a weather forecast as a card: the current conditions, the next hours and the coming days. Give values with their unit as text ("7 °C", "12 km/h").',
+        description: 'Show a weather forecast as a card: current conditions, the next hours and the coming days. Use whenever the answer is the weather for a place, also for a short or quick question, with one sentence beside it. Use only with forecast data from a tool result or the user\'s message, never from memory. Give values with their unit as text ("7 °C", "12 km/h").',
         properties: {
             place: S, updated: text('when the data is from, or null', true),
             current: strict({ temperature: text('only the value with its unit, e.g. "8 °C"'), condition: S, icon: ICON, feelsLike: text('e.g. "Feels like 5 °C"', true), wind: text('e.g. "Wind 12 km/h NW"', true), precipitation: text('e.g. "2 mm"', true) }),
@@ -63,7 +63,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_table', surface: 'table', build: tableWidget,
-        description: 'Show tabular data as a table: one array per row, values in the order of the columns.',
+        description: 'Show rows of data as a table card with numbers and dates in the reader\'s locale. Use when rows with the same fields are the answer: amounts, dates, percentages or results the user will scan. Two to four options the user is choosing between read better as show_comparison; a small table inside an explanation stays a markdown table in your text; more than 100 rows is a spreadsheet. One array per row, values in the order of the columns.',
         properties: {
             title: S, caption: text('a note under the table, or null', true),
             columns: arrayOf(strict({ key: text('short unique key'), label: S, align: text('start or end'), format: text('text, number, currency, date or percent (percent values as a fraction: 0.25 = 25%)') }), 12),
@@ -73,7 +73,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_chart', surface: 'chart', build: chartWidget,
-        description: 'Show numbers as a chart (bar, line, area, pie or donut): one label per point and one or more series with one value per label.',
+        description: 'Show numbers as a bar, line, area, pie or donut chart. Use when the point is a trend, a ranking or parts of a whole, with three or more data points. One or two numbers are show_stats or a sentence; when the exact values matter more than the shape, show_table. One label per point, one or more series with one value per label.',
         properties: {
             title: S, kind: text('bar, line, area, pie or donut'), labels: arrayOf(S, 120),
             series: arrayOf(strict({ name: S, values: arrayOf({ type: 'number' }, 120) }), 8),
@@ -82,7 +82,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_stats', surface: 'stats', build: statsWidget,
-        description: 'Show a few key figures at a glance, each with an optional unit and change.',
+        description: 'Show two to eight headline figures at a glance, each with an optional unit and change. Use for a status or summary in numbers. A single number is a sentence; a series over time is show_chart.',
         properties: {
             title: S,
             stats: arrayOf(strict({ label: S, value: S, unit: SN, delta: text('change, e.g. "+4,2%"', true), trend: text('up, down, flat or null', true) }), 8),
@@ -90,7 +90,7 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_record', surface: 'record', build: recordWidget,
-        description: 'Show one thing as a card: a person, company, product, place or contact, with facts, labels and links.',
+        description: 'Show one thing as a card: a person, company, product, place or contact with its facts, labels and links. Use when the answer is about that one thing and you have a few facts about it. Several things are show_list or show_comparison.',
         properties: {
             title: S, subtitle: SN, imageUrl: text('https URL or /api/... path exactly as given, or null', true),
             badges: arrayOf(S, 6, 'short labels'), fields: arrayOf(strict({ label: S, value: S }), 20),
@@ -99,15 +99,15 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_list', surface: 'list', build: listWidget,
-        description: 'Show a list of items (results, options, products, places), each with a title, optional details, picture and badge.',
+        description: 'Show items of the same kind as a list card: news headlines, search results, products, places, files, tasks. Use whenever the answer is three or more such items the user will scan, browse or pick from; give each item the `url` of the page it comes from, so every headline or result keeps its source. Steps, arguments and the points of an explanation stay a markdown list; items weighed on the same criteria are show_comparison.',
         properties: {
             title: S,
-            items: arrayOf(strict({ title: S, subtitle: SN, meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN }), 15),
+            items: arrayOf(strict({ title: S, subtitle: SN, meta: text('e.g. price or distance', true), imageUrl: text('https URL or /api/... path exactly as given, or null', true), badge: SN, url: text('https URL of the page the item comes from, exactly as given, or null', true) }), 15),
         },
     },
     {
         name: 'show_comparison', surface: 'comparison', build: comparisonWidget,
-        description: 'Compare two to four options side by side, with criteria as rows (one value per option, in the order of the options) and an optional recommendation.',
+        description: 'Compare two to four options side by side. Use when the user is choosing or weighing them: criteria as rows (one value per option, in the order of the options) and an optional recommendation. More than four options: show_table. Differences that need explaining rather than listing: text.',
         properties: {
             title: S,
             options: arrayOf(strict({ name: S, imageUrl: text('https URL or /api/... path exactly as given, or null', true), subtitle: SN, highlights: arrayOf(S, 5) }), 4),
@@ -117,19 +117,17 @@ const SPECS: WidgetSpec[] = [
     },
     {
         name: 'show_timeline', surface: 'timeline', build: timelineWidget,
-        description: 'Show events in time order: an itinerary, a schedule, an agenda, a history.',
+        description: 'Show dated or timed events in order: an itinerary, a schedule, an agenda, a history. Use when there are three or more. How-to steps stay a numbered list in your text.',
         properties: { title: S, events: arrayOf(strict({ time: S, title: S, detail: SN, icon: text('an icon name or null', true) }), 30) },
     },
     {
         name: 'show_gallery', surface: 'gallery', build: galleryWidget,
-        description: 'Show pictures, e.g. image search results. Give each url exactly as the search returned it.',
+        description: 'Show pictures as a gallery. Use only for pictures a tool returned in this conversation, e.g. image search results. Give each url exactly as the tool returned it; never invent one.',
         properties: { title: S, images: arrayOf(strict({ url: text('https URL or /api/... path, exactly as given'), caption: SN, sourceUrl: text('https URL of the page it came from, or null', true) }), 12) },
     },
 ];
 
 const BY_NAME = new Map(SPECS.map((s) => [s.name, s]));
-
-const WIDGET_NOTE = 'Prefer a widget tool over show_ui whenever one fits: it needs no layout from you. Put the sources in `sources`, not as a list in your text. Use replaceSurfaceId only when the person asks to change that same widget; a new question gets a new widget.';
 
 export const WIDGET_TOOL_NAMES: readonly string[] = SPECS.map((s) => s.name);
 
@@ -142,7 +140,9 @@ export function widgetToolDefs() {
         type: 'function',
         function: {
             name: s.name,
-            description: `${s.description} The result is drawn as a card in the chat; do not repeat its content in text, and keep your own text to one or two sentences. ${WIDGET_NOTE}`,
+            // What each tool is for and when not to choose it. What holds for all of them (do not repeat the card,
+            // where sources go) is said once: in the tool result note and in ./surfaceGuidance.mts.
+            description: s.description,
             parameters: withCommon(s.properties),
         },
     }));
@@ -174,16 +174,22 @@ export function compileWidget(toolName: string, args: unknown, state: A2uiState)
 /** Alias for loaders that look up tool definitions by name. */
 export const a2uiWidgetToolDefs = widgetToolDefs;
 
-/** The executor of a widget tool: the show_ui result shape on success, `error` (and `errors`) on failure. */
+/**
+ * The executor of a widget tool: the show_ui result shape on success, `error` (and `errors`) on failure. At the
+ * surface cap a new widget retires the oldest surface (`retired`), so a long chat keeps showing widgets.
+ */
 export function executeA2uiWidget(toolName: string, args: unknown, context?: { a2ui?: A2uiTurn | null }) {
     const turn = context?.a2ui;
     const state = turn ? turn.getState() : emptyA2uiState();
     const compiled = compileWidget(toolName, args, state);
     if ('error' in compiled) return { error: compiled.error };
-    const checked = validateA2uiMessages(compiled.messages, { state, allowV09: false });
+    const checked = validateA2uiMessages(compiled.messages, { state, allowV09: false, retireOldest: true });
     if (!checked.ok) {
         return { error: `The interface was not shown: it did not pass validation. Fix the listed paths and call ${toolName} again with the corrected input.`, errors: checked.errors };
     }
     turn?.setState(applyA2uiMessages(state, checked.messages));
-    return { _action: 'a2ui', _messages: checked.messages, shown: true, surfaceIds: [compiled.surfaceId], note: SHOW_UI_NOTE };
+    return {
+        _action: 'a2ui', _messages: checked.messages, shown: true, surfaceIds: [compiled.surfaceId], note: SHOW_UI_NOTE,
+        ...(checked.retired.length ? { retired: checked.retired } : {}),
+    };
 }

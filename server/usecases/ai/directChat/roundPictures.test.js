@@ -70,7 +70,9 @@ test('what the Claude adapter sends: the pictures inside the tool_result of thei
     assert.deepStrictEqual(results.map((r) => [r.tool_use_id, r.content.filter((/** @type {any} */ c) => c.type === 'image').length]), [['call_a', 1], ['call_b', 2]]);
     assert.strictEqual(results[1].content[2].source.type, 'base64');
     const user = sent.find((m) => m.role === 'user' && !(Array.isArray(m.content) && m.content.some((/** @type {any} */ c) => c.type === 'tool_result')));
-    assert.strictEqual(user.content, 'Make the deck nicer');
+    // Only its text (the adapter may put it in one block with a cache breakpoint): no picture on it.
+    const parts = Array.isArray(user.content) ? user.content : [{ type: 'text', text: user.content }];
+    assert.deepStrictEqual(parts.map((/** @type {any} */ c) => [c.type, c.text]), [['text', 'Make the deck nicer']]);
 });
 
 test('any other model: the pictures go on the latest user message, each after its label', () => {

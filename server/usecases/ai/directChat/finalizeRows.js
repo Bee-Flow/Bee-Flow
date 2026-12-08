@@ -11,6 +11,7 @@
 const { persistedMemoryUsed } = require('../../../core/memory/memoryUsed');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
+const { restoreStepFacts } = require('../../../core/tools/stepFacts.mts');
 
 const TOKEN_CATEGORY = /^\[([a-z0-9_]+)_\d+\]$/;
 
@@ -63,7 +64,7 @@ function persistenceBase(history, dbMessages) {
  * (core/conversation/historyMerge.js). Only a turn that read its history from
  * the database has one: client history (edit/retry, a new chat) truncates or
  * creates the conversation itself, and a shared thread appends by tail diff
- * under its turn lock (stores/agent/directConversations._appendNewMessages),
+ * under its turn lock (stores/agent/sharedThreadWrite.mts appendNewMessages),
  * which a row placed mid-conversation would break.
  * @param {Pick<Turn, 'clientHistoryProvided' | 'resolvedHistory' | '_sharedThread'>} t
  * @returns {string | null}
@@ -231,9 +232,8 @@ function restoreToolHistory(collectedToolHistory, convId) {
         const convMap = require('../../../core/dlp/dlpRunner').getConversationTokenMap(convId);
         if (Object.keys(convMap).length === 0) return;
         for (const t of collectedToolHistory) {
-            if (typeof t?.resultPreview === 'string') {
-                t.resultPreview = restoreTokens(t.resultPreview, convMap);
-            }
+            if (typeof t?.resultPreview === 'string') t.resultPreview = restoreTokens(t.resultPreview, convMap);
+            if (t) restoreStepFacts(t, (/** @type {string} */ text) => restoreTokens(text, convMap));
             if (t?.args && typeof t.args === 'object') {
                 for (const k of Object.keys(t.args)) {
                     if (typeof t.args[k] === 'string') t.args[k] = restoreTokens(t.args[k], convMap);
@@ -341,9 +341,9 @@ function buildAssistantRow(t) {
     // Memories injected into this turn (ids and types only, never their
     // text), so the "used memory" chip survives a reload.
     if (Array.isArray(memoryUsed) && memoryUsed.length > 0) assistantSave.memoryUsed = persistedMemoryUsed(memoryUsed);
-    // The source cards, under the name the agent runtime stores them
-    // (core/agentRuntime/finalizeTurn.js) and both clients read back.
+    // The source and web results cards, named as core/agentRuntime/finalizeTurn.js stores them and both clients read back.
     if (Array.isArray(kbSources) && kbSources.length > 0) assistantSave.kbSources = kbSources;
+    if (Array.isArray(t.webSearches) && t.webSearches.length > 0) assistantSave.webSearches = t.webSearches;
     attachChatSources(assistantSave, chatSources, persistedAttachments);
     // The ask_user card this answer showed (core/conversation/askForm.mts).
     if (t.askForm) assistantSave.askForm = t.askForm;

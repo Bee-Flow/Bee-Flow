@@ -73,6 +73,60 @@ test('nine widget tools, each with a strict-friendly schema', () => {
     }
 });
 
+test('every widget says when to choose it, and names the neighbour instead of forbidding itself', () => {
+    const defs = widgetToolDefs();
+    for (const def of defs) {
+        const { name, description } = def.function;
+        assert.match(description, /Use (when|whenever|only|for)/, `${name} says when`);
+        assert.doesNotMatch(description, /Prefer a widget tool over show_ui|do not repeat its content in text|Put the sources in `sources`/, `${name}: the shared sentences live in the tool result note and the prompt block`);
+        assert.doesNotMatch(description, /Not for|four or more/, `${name}: no threshold or ban that keeps a model in text`);
+    }
+    const of = (/** @type {string} */ name) => /** @type {any} */ (defs.find((d) => d.function.name === name)).function.description;
+    assert.match(of('show_table'), /show_comparison/);
+    assert.match(of('show_table'), /a markdown table in your text/);
+    assert.match(of('show_chart'), /three or more data points/);
+    assert.match(of('show_stats'), /A single number is a sentence/);
+    assert.match(of('show_record'), /a few facts/);
+    assert.match(of('show_list'), /news headlines, search results/);
+    assert.match(of('show_list'), /give each item the `url` of the page it comes from/);
+    assert.match(of('show_list'), /a markdown list/);
+    assert.match(of('show_comparison'), /More than four options: show_table/);
+    assert.match(of('show_timeline'), /How-to steps stay a numbered list/);
+    assert.match(of('show_forecast'), /never from memory/);
+    assert.match(of('show_forecast'), /Use whenever the answer is the weather for a place/);
+    assert.match(of('show_gallery'), /never invent one/);
+    const named = defs.flatMap((d) => d.function.description.match(/\bshow_[a-z]+\b/g) || []);
+    for (const name of named) assert.ok(isWidgetTool(name), `${name} is a widget`);
+});
+
+test('a list item with a url opens its source: a headline keeps the page it comes from', () => {
+    const items = [
+        { title: 'Storm closes the bridge', subtitle: 'Regional news, 7 December', meta: null, imageUrl: null, badge: null, url: 'https://www.news.example/storm' },
+        { title: 'Council agrees the budget', subtitle: null, meta: null, imageUrl: null, badge: null, url: null },
+    ];
+    const out = compile('show_list', { items });
+    assert.equal(out.error, undefined);
+    const components = out.messages.flatMap((/** @type {any} */ m) => m.updateComponents?.components || []);
+    const links = components.filter((/** @type {any} */ c) => c.component === 'Button' && c.action?.functionCall?.['@call'] === 'openUrl');
+    assert.deepEqual(links.map((/** @type {any} */ c) => c.action.functionCall.args.url), ['https://www.news.example/storm']);
+    const label = components.find((/** @type {any} */ c) => c.id === links[0].child);
+    assert.equal(label.text, 'news.example', 'the link reads as the site it opens');
+    assert.match(compile('show_list', { items: [{ ...items[0], url: 'javascript:alert(1)' }] }).error, /items\[0\]\.url must be an https/);
+    assert.match(compile('show_list', { items: [{ ...items[0], url: 'https://[bad' }] }).error, /items\[0\]\.url must be an https/, 'an address that does not parse is an input error the model can fix');
+    const schema = /** @type {any} */ (widgetToolDefs().find((d) => d.function.name === 'show_list')).function.parameters.properties.items.items;
+    assert.ok(schema.required.includes('url'));
+});
+
+test('replaceSurfaceId says when to use it, and the definitions stay within their size', () => {
+    const defs = widgetToolDefs();
+    for (const def of defs) {
+        const replace = /** @type {any} */ (def.function.parameters).properties.replaceSurfaceId;
+        assert.match(replace.description, /only when the user asks to change that same card; a new question gets a new card/);
+    }
+    const size = JSON.stringify(defs).length;
+    assert.ok(size < 21500, `the nine definitions are ${size} characters: guidance belongs in the prompt block, not in every tool`);
+});
+
 test('the widget tools are offered together with show_ui, once, and only when the client draws surfaces', () => {
     /** @type {any[]} */
     const tools = [];
@@ -227,6 +281,30 @@ test('replacing a shown widget updates it and keeps the surface count', () => {
     assert.deepEqual(/** @type {any} */ (a2uiModelCopy(second)).updated, [id]);
 });
 
+test('at the surface cap a new widget retires the oldest surface instead of failing', () => {
+    const { A2UI_LIMITS } = require('../../shared/a2ui/index.mjs');
+    const turn = turnOf();
+    const live = () => turn.getState().order.filter((id) => !turn.getState().surfaces[id].deleted);
+    for (let i = 0; i < A2UI_LIMITS.surfacesPerConversation; i++) executeWidgetTool('show_chart', withCommon('show_chart'), { a2ui: turn });
+    const oldest = live()[0];
+    assert.equal(live().length, A2UI_LIMITS.surfacesPerConversation);
+    const out = /** @type {any} */ (executeWidgetTool('show_chart', withCommon('show_chart'), { a2ui: turn }));
+    assert.equal(out.error, undefined, JSON.stringify(out.errors));
+    assert.equal(out.shown, true);
+    assert.deepEqual(out.retired, [oldest]);
+    // The person's chat folds the delete first, so the old answer keeps its card as an earlier version.
+    assert.deepEqual(out._messages[0], { version: '1.0', deleteSurface: { surfaceId: oldest } });
+    assert.equal(out.surfaceIds.length, 1);
+    assert.notEqual(out.surfaceIds[0], oldest);
+    assert.equal(live().length, A2UI_LIMITS.surfacesPerConversation);
+    assert.equal(turn.getState().surfaces[oldest].deleted, true);
+    const copy = /** @type {any} */ (a2uiModelCopy(out));
+    assert.deepEqual(copy.created, out.surfaceIds);
+    assert.deepEqual(copy.retired, [oldest]);
+    assert.equal(copy.deleted, undefined);
+    assert.match(copy.note, /oldest/);
+});
+
 test('a widget the validator rejects shows nothing and hands the errors back', () => {
     const turn = turnOf();
     const out = /** @type {any} */ (executeWidgetTool('show_forecast', withCommon('show_forecast', { current: { ...INPUTS.show_forecast.current, icon: 'notAnIcon' } }), { a2ui: turn }));
@@ -259,7 +337,7 @@ test('the widget tools join the a2ui family, are read-only and show the model wh
     assert.ok(!copy.includes('updateComponents'), 'the model reads no messages');
 });
 
-test('the direct-chat system prompt points the model to the widget tools', () => {
-    const { DEFAULT_SYSTEM_PROMPT } = require('../../usecases/ai/directChat/systemPrompt.js');
-    assert.match(DEFAULT_SYSTEM_PROMPT, /Prefer a widget tool \(show_forecast, show_table[^)]*show_gallery\) when one fits, show_ui for anything else/);
+test('the shared card rules point the model to the widget tools first', () => {
+    const { SURFACE_GUIDANCE } = require('./surfaceGuidance.mts');
+    assert.ok(SURFACE_GUIDANCE.indexOf('(show_list)') < SURFACE_GUIDANCE.indexOf('anything else with structure (show_ui)'), 'show_ui comes last, for what no widget fits');
 });

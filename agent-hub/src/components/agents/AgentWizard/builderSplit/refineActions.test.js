@@ -331,3 +331,30 @@ describe('createHandleRefine — voorgestelde skills', () => {
         expect(chat.some(m => m.role === 'skills')).toBe(false);
     });
 });
+
+describe('createHandleRefine — a schedule the plan carries again', () => {
+    const SCHEDULE = { title: 'Sales summary', prompt: 'Summarise sales', repeatInterval: 'weekly', daysOfWeek: ['mon'], timeOfDay: '09:00', timezone: 'Europe/Amsterdam' };
+    /** @param {unknown[]} agentSchedules */
+    const refineWithSchedule = async (agentSchedules) => {
+        const { deps, calls } = makeDeps({ schedulesAllowed: true, agentSchedules });
+        answerWith([
+            ['/pre-refine', { id: 'v-pre' }],
+            ['/agents/wizard/refine', { plan: { ...PLAN, schedule: SCHEDULE }, preserved: {} }],
+            ['/api/cowork', { id: 'c-new' }],
+        ], calls);
+        await createHandleRefine(deps)();
+        return calls.filter(c => c.startsWith('POST /api/cowork'));
+    };
+
+    it('creates the schedule when the agent has no matching one yet', async () => {
+        const other = { id: 'c0', agentId: 'agent-1', title: 'Daily digest', repeatInterval: 'daily', daysOfWeek: null, timeOfDay: '08:00' };
+        expect(await refineWithSchedule([other])).toHaveLength(1);
+    });
+
+    it('creates no second schedule when the agent already runs the same one', async () => {
+        // A refine replays the first request ("every Monday 9:00 …"), so the plan
+        // can carry the same schedule on every round.
+        const existing = { id: 'c1', agentId: 'agent-1', title: 'Weekly sales', repeatInterval: 'weekly', daysOfWeek: ['mon'], timeOfDay: '09:00' };
+        expect(await refineWithSchedule([existing])).toEqual([]);
+    });
+});

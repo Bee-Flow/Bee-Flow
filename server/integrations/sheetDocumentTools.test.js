@@ -178,6 +178,8 @@ test('`charts` puts charts in the sheet, on the tab written to; cells may be lef
     assert.strictEqual(out.charts, 1, JSON.stringify(out));
     assert.deepStrictEqual(out.chartIds, [updates[0].settings.sheet.charts[0].id], 'the new ids come back, so the chat can update the chart later');
     assert.match(out.message, /1 chart\(s\)/);
+    assert.strictEqual(out.name, 'Budget', 'the chat names the sheet when it opens it beside the chat (usecases/ai/directChat/analysisCopyBeside.mts)');
+    assert.doesNotMatch(out.message, /next to the user|beside the chat/, 'only the chat knows whether the sheet is open beside it');
     assert.deepStrictEqual(updates[0].settings.sheet.charts.map((c) => [c.type, c.tab]), [['bar', 't2']]);
     assert.match((await writeSheetDocument(doc, { charts: [{ type: 'radar', dataRange: 'B2:B5', anchor: 'D2' }] }, { cells, documents })).error, /type must be one of/);
 });

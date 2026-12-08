@@ -1,15 +1,16 @@
 // What the viewer of a connected folder's file shows, read-only, with the pieces of the chat's file panel: the pages
 // (pdf.js, FilePages) for a PDF and for the document converter's PDF of a Word, PowerPoint or .xls file, the grid
-// (SheetPanel) for a workbook, a picture, or the text. Nothing on the pages or in the grid can be selected here.
+// (SheetPanel) for a workbook, a picture, or the text. Nothing on the pages or in the grid can be selected here. "No
+// preview" is said only when this server makes none of the file; a refusal from the drive says why (DriveProblemNote).
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import useTranslation from '@/hooks/useTranslation';
 import FilePages from '@/components/chat/sideFile/FilePages';
 import { Preparing } from '@/components/chat/sideFile/SideFileView';
-import SheetPanel from '@/components/chat/sideFile/grid/SheetPanel';
+import SheetPanel, { type GridFailure } from '@/components/chat/sideFile/grid/SheetPanel';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
-import { driveGridSource, useDriveFile, useDriveOfficePreview, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
+import { driveGridSource, driveProblemOf, useDriveFile, useDriveOfficePreview, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
 import DriveProblemNote from './DriveProblemNote';
 import { providerName, typeLabel } from './driveLook';
 
@@ -73,18 +74,24 @@ export function ConvertedBody({ connection, item, openPdf }: BodyProps) {
     return <Pages blob={answer.blob} item={item} openPdf={openPdf} failed={<p className={MESSAGE}>{t('documents_drives.viewer.pdf_fallback')}</p>} />;
 }
 
-/** A workbook in the chat's grid, a window of rows at a time. */
+/**
+ * A workbook in the chat's grid, a window of rows at a time. It needs no converter: a refusal from the drive says why
+ * (with a retry), a workbook that cannot be read says where it opens instead.
+ */
 export function GridBody({ connection, item }: BodyProps) {
     const { t } = useTranslation();
     const [sheet, setSheet] = useState('');
     const source = useMemo(() => driveGridSource(connection.id, item), [connection.id, item]);
+    const failed = ({ error, at, retry }: GridFailure) => (driveProblemOf(error).code?.startsWith('drive_')
+        ? <DriveProblemNote error={error} provider={connection.provider} at={at} onRetry={retry} />
+        : <p className={MESSAGE}>{t('documents_drives.viewer.cannot_open', { provider: providerName(t, connection.provider) })}</p>);
     return (
         <div className={STAGE}>
             <SheetPanel fileKey="" source={source} sheet={sheet} onSheet={setSheet} selected={NOTHING} flash={NOTHING} selectable={false}
                 onSelect={ignore} onAsk={ignore} floatingAsk={false}
                 loadingView={<Preparing shownKey={item.ref} />}
                 unavailableView={<NoPreview connection={connection} item={item} />}
-                failedView={<p className={MESSAGE}>{t('documents_drives.viewer.cannot_open', { provider: providerName(t, connection.provider) })}</p>} />
+                failedView={failed} />
         </div>
     );
 }

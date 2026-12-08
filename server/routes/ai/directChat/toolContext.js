@@ -13,6 +13,7 @@ const configStore = require('../../../stores/configStore');
 const { makeTierToolParamsGetter } = require('../../../usecases/ai/directChat/toolExec');
 const { handleSessionSkillCompleteResult } = require('../../../usecases/ai/directChat/stepMachine');
 const { keepPageRows } = require('../../../core/documents/pagePictures/trustRow.mts');
+const { addWebSearch } = require('../../../core/webSearch/searchCard.mts');
 
 /** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
 function createToolContextFactory(turn) {
@@ -36,6 +37,8 @@ function createToolContextFactory(turn) {
         streamed, userAuth,
         convId: turn.convId, resolvedTier: turn.resolvedTier, userOrgId: turn.userOrgId, userId: turn.userId,
         n8nOrgId: turn.n8nOrgId, req: turn.req,
+        // The project this turn validated (./promptContext.js): read_project_meeting reads its meeting notes only.
+        projectId: typeof turn.validProjectId === 'string' && turn.validProjectId ? turn.validProjectId : null,
         regexConfig: turn.regexConfig, webSearchGuardPiiCategories: turn.webSearchGuardPiiCategories,
         webSearchGuardEnabled: turn.webSearchGuardEnabled,
         // The resolved shield, for its tool block lists (core/privacy/toolPiiGate.js).
@@ -47,6 +50,13 @@ function createToolContextFactory(turn) {
         // The earlier files of this conversation (read_file / view_image); view_image's
         // picture goes on this turn's own messages, never on a stored row.
         chatFiles: turn.chatFiles,
+        // The conversation as this turn holds it: the history it read (opened with the session key where needed)
+        // and this message with its uploads, which reach the stored row only when the turn ends. list_images gives
+        // the pictures in it a ref (core/tools/imageGenTool.js).
+        conversationRows: () => [
+            ...(Array.isArray(turn.resolvedHistory) ? turn.resolvedHistory : []),
+            { role: 'user', attachments: Array.isArray(turn.persistedAttachments) ? turn.persistedAttachments : [] },
+        ],
         officeFiles, documentRenders, a2ui,
         onViewImage: turn.adapter?.supportsVision?.(turn.modelId) ? /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
             require('../../../core/documents/chatFilesPrompt.mts').addImageToLatestUserMessage(turn.messages, part, name);
@@ -68,6 +78,11 @@ function createToolContextFactory(turn) {
         setRoundsInCurrentStep: /** @param {number} n */ (n) => { turn.roundsInCurrentStep = n; },
         markWebpagePlanProposed: () => { turn.webpagePlanProposedThisTurn = true; },
         onImageGenerated: /** @param {{ data: string, mimeType: string | null, url?: string, filename?: string }} data */ (data) => turn.generatedImages.push(data),
+        // A web search's results card (core/webSearch/searchCard.mts): kept with the answer and shown live.
+        onWebResults: /** @param {import('../../../core/webSearch/searchCard.mts').WebSearchCard} card */ (card) => {
+            const added = addWebSearch(turn.webSearches, card);
+            if (added) turn.send('web_results', { search: added });
+        },
         // Page pictures' trust rows (view_file_pages) are also kept with the stored answer.
         send: /** @type {typeof turn.send} */ ((event, data) => { keepPageRows(turn, event, data); return turn.send(event, data); }),
         applyLoadTools: turn.applyLoadTools,

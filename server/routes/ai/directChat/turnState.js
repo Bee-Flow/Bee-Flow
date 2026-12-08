@@ -163,6 +163,9 @@ function createTurnState({
         // passages (promptContext.js), then every kb_search result
         // (toolResultEvents.js). Stored on the assistant message as `kbSources`.
         kbSources: /** @type {PromptAndHistory['kbSources']} */ ([]),
+        // The web results cards of this turn's web searches (core/webSearch/searchCard.mts), filled by
+        // toolContext.js's onWebResults. Stored on the assistant message as `webSearches`.
+        webSearches: /** @type {import('../../../core/webSearch/searchCard.mts').WebSearchCard[]} */ ([]),
 
         // ── The shared project thread's turn lock ─────────────────────
         // On the state and not in the handler because the `finally` that
@@ -183,6 +186,8 @@ function createTurnState({
         sessionSkillsCompletions: /** @type {SessionSkillSetup['sessionSkillsCompletions']} */ (UNSET),
         bootstrappedSessionSkills: /** @type {SessionSkillSetup['bootstrappedSessionSkills']} */ (UNSET),
         activeStageModelStageId: /** @type {string | null} */ (null),
+        // The tier whose model a Flow stage swap loaded (null: the turn's own tier).
+        activeStageTier: /** @type {string | null} */ (null),
 
         // ── processAttachmentsAndUserMessage ──────────────────────────
         convId: conversationId,
@@ -205,7 +210,7 @@ function createTurnState({
         regexConfig: /** @type {InputGates['regexConfig']} */ (UNSET),
 
         // ── The tool-calling rounds ───────────────────────────────────
-        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string }} */ (UNSET),
+        chatOptions: /** @type {{ signal: AbortSignal, maxTokens: number, temperature?: number, reasoningEffort?: string, reasoningSummary?: string | boolean, budgetTokens?: number, previousResponseId?: string, promptCacheKey?: string, orgId?: string }} */ (UNSET),
         toolCallRounds: 0,
         roundsInCurrentStep: 0,
         // Per-turn webpage builder read-set, shared across every
@@ -216,6 +221,8 @@ function createTurnState({
         webpagePlanProposedThisTurn: false,
         // Set by ask_user: the form the person answers next; the loops stop like after a plan.
         askForm: /** @type {import('../../../core/conversation/askForm.mts').AskForm | null} */ (null),
+        // The answer stopped at the output cap with no continuation left (core/agentRuntime/chatStream/lengthContinuation.mts).
+        lengthLimited: false,
         notebookWriteCommitted: false,
         generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string, ref?: string, filename?: string }>} */ ([]),
         // Uploads of streamed images still running: their storage keys (usecases/ai/directChat/streamedImageUploads.mts).
@@ -234,6 +241,8 @@ function createTurnState({
         thinkingSnapshotFrom: 0,
         streamToolCalls: /** @type {import('../../../core/providers/base').ToolCall[]} */ ([]),
         streamUsage: /** @type {(import('../../../core/providers/usageNormalizer').RawUsage & { stop_reason?: string }) | null} */ (null),
+        // The last stream's `done` payload: OpenAI's encrypted reasoning for the next tool round (reasoningReplay.mts).
+        streamReasoningSource: /** @type {import('../../../core/providers/reasoningReplay.mts').ReasoningSource} */ (null),
         streamStartTime: /** @type {number} */ (UNSET),
         muteAssistantText: false,
         displaySegments: /** @type {ReturnType<typeof import('../../../usecases/ai/directChat/displaySegments').createDisplaySegments>} */ (UNSET),

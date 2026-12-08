@@ -23,7 +23,11 @@ const log = require('../../telemetry/log');
  * falling through to the global default. Callers should treat that as "no tier
  * settings", not as a tier named null.
  *
- * @param {{ userId?: string | null, session?: Express.Session | null } | null} [userContext]
+ * `auto` in a conversation keeps the tier of its previous turn while the
+ * prompt cache is warm (core/llm/tierStickiness.mts); `userContext.conversationId`
+ * names that conversation (none on a first turn or an ephemeral chat).
+ *
+ * @param {{ userId?: string | null, session?: Express.Session | null, conversationId?: string | null } | null} [userContext]
  * @returns {Promise<{modelId: string, tierKey: string|null}>}
  * @param {string | null | undefined} agentModel   none resolves as tier:auto
  * @param {string} userMessage
@@ -91,9 +95,17 @@ async function resolveAgentModelWithTier(agentModel, userMessage, globalConfig, 
 
     try {
         const { classifyWithLLM } = require('../llm/promptClassifier');
+        const { previousTurnTier, stickyTier } = require('../llm/tierStickiness.mts');
+        const previous = await previousTurnTier({ conversationId: userContext?.conversationId, userId: userContext?.userId });
+        const previousTier = previous && classifierTiers[previous.tier]?.modelId ? previous.tier : null;
         // The ids let the classifier see the Privacy Shield: with one on, the
         // raw message does not go to an external classifier model.
-        const result = await classifyWithLLM(userMessage, classifierTiers, { userOrgId: orgId || null, userId: userContext?.userId || null });
+        const result = await classifyWithLLM(userMessage, classifierTiers, { userOrgId: orgId || null, userId: userContext?.userId || null, previousTier });
+        if (previous) {
+            const decision = await stickyTier({ previous, classified: result, tiers: classifierTiers });
+            if (decision.held) log.info(`[AgentRuntime] Auto: kept tier="${decision.tier}" over "${result.tier}" (${decision.reason})`);
+            result.tier = decision.tier;
+        }
         // Which tier actually supplied the model — the classifier's pick only
         // when that tier is configured, otherwise the `fast` safety net. The
         // caller uses this for the generation settings, so it has to name the

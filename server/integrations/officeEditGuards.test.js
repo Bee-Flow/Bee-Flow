@@ -97,6 +97,20 @@ test('Excel: an operation without a sheet takes the selected sheet', async () =>
     assert.ok(JSON.stringify(out.applied).includes('Q2'), JSON.stringify(out.applied));
 });
 
+test('Excel: a chart of the selected cells stays inside the selection and takes its sheet; a chart of other cells does not', async () => {
+    const wb = new ExcelJS.Workbook();
+    for (const name of ['Q1', 'Q2']) wb.addWorksheet(name).addRows([['Item', 'Amount'], ['Pens', 3], ['Ink', 12], ['Tape', 5]]);
+    const kit = officeKit();
+    const upload = kit.upload('Budget.xlsx', Buffer.from(await wb.xlsx.writeBuffer()));
+    const turn = kit.turn([{ role: 'user', attachments: [upload] }]);
+    turn.officeFiles.selection = () => ({ name: 'Budget.xlsx', version: 1, items: ['Q2!A1:B3'], roles: { 'Q2!A1:B3': 'range' } });
+    const outside = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'add_chart', type: 'column', dataRange: 'A1:B4' }] }));
+    assert.match(outside.error, /The person selected Q2!A1:B3 in Budget\.xlsx\. Outside it: #1 add_chart 'Q2'!A1:B4/);
+    const out = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'add_chart', type: 'column', dataRange: 'A1:B3' }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.deepEqual(out.applied.map((/** @type {any} */ a) => a.refs), [["'Q2'!D1"]], 'two columns right of the data, on the selected sheet');
+});
+
 test('Word: the answer names paragraphs by the new version\'s ids; after an insert, the old ids are left out', async () => {
     const kit = officeKit();
     const upload = kit.upload('report.docx', await F.richDocx());

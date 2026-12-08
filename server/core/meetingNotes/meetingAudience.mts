@@ -7,7 +7,8 @@
  *                      else only who shared it, and whether they are one of
  *                      the people (no list of colleagues, no e-mail address)
  *   cleanSharedWith    the ids an owner may write: active members of the
- *                      note's own organisation, never the owner, at most 50
+ *                      note's own organisation (or already on the note),
+ *                      never the owner, at most 50
  *   notifySharedWith   a bell notification for each person newly added,
  *                      in their own language; best-effort
  */
@@ -73,16 +74,21 @@ export async function describeAudience(note: AudienceNote, viewerId: string, dep
  * The ids from `requested` that may hold the note: active members of its own
  * organisation, not the owner, no duplicates, at most MAX_SHARED_WITH. The
  * ones left out are returned too, so a route can refuse instead of quietly
- * dropping a person.
+ * dropping a person. An id already on the note (`current`) is kept whatever
+ * the directory says: someone who left keeps the grant until the owner
+ * removes them (describeAudience lists them), and the rest of the list stays
+ * editable meanwhile. Nobody new gets in that way.
  */
 export async function cleanSharedWith(
-    { orgId, ownerId, requested }: { orgId: string; ownerId: string; requested: readonly unknown[] },
+    { orgId, ownerId, requested, current = [] }: { orgId: string; ownerId: string; requested: readonly unknown[]; current?: readonly unknown[] },
     deps: AudienceDeps,
 ): Promise<{ ids: string[]; refused: string[] }> {
     const wanted = idsOf(requested).filter((id) => id !== String(ownerId));
     if (!wanted.length) return { ids: [], refused: [] };
-    const members = new Set((await deps.namesByIds(orgId, wanted)).map((p) => String(p.id)));
-    const ids = wanted.filter((id) => members.has(id)).slice(0, MAX_SHARED_WITH);
+    const kept = new Set(idsOf(current));
+    const fresh = wanted.filter((id) => !kept.has(id));
+    const members = new Set(fresh.length ? (await deps.namesByIds(orgId, fresh)).map((p) => String(p.id)) : []);
+    const ids = wanted.filter((id) => kept.has(id) || members.has(id)).slice(0, MAX_SHARED_WITH);
     return { ids, refused: wanted.filter((id) => !ids.includes(id)) };
 }
 

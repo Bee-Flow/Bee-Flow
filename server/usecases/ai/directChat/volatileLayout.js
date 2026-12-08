@@ -16,7 +16,8 @@ const { isLocalProviderType, localAdapters } = require('../../../core/providers'
 const { toolSetFingerprint, systemPrefixFingerprint } = require('../../../core/llm/promptCacheStability');
 const { placeVolatileBlock, hoistVolatileBlock, supportsLateSystemBlock } = require('../../../core/llm/promptLayout');
 
-// Providers whose stream path parses tool calls itself.
+// Providers whose stream path parses tool calls through their own SDK. Kept
+// for callers that name them; the pre-check no longer depends on this list.
 const SDK_TYPES = ['google', 'openai', 'claude', 'mistral'];
 
 /**
@@ -37,17 +38,18 @@ function adapterIsLocal(turn) {
  * The pre-check bought a chance to downgrade the step-machine toolChoice
  * before streaming; every stream call now retries once with toolChoice 'auto'
  * on the same bad-shape error, and the streamed loop mirrors the step-machine
- * bookkeeping round for round. On a single-slot llama.cpp server it cost one
- * whole thrown-away generation plus an extra prompt evaluation per turn
- * (measured 2026-09-11: ~29 s on a 4.3k-token prompt), so it is skipped for
- * every provider whose stream path parses tool calls itself.
+ * bookkeeping round for round. Its cost is one whole thrown-away generation
+ * per turn (measured 2026-09-11 on a single-slot llama.cpp server: ~29 s on a
+ * 4.3k-token prompt), and every adapter's stream path parses tool calls:
+ * the SDK adapters through their SDK, BaseProvider (Scaleway, IONOS) in its
+ * SSE parser, Vertex through GoogleProvider, Azure through OpenAIProvider.
+ * So it is skipped by default; an adapter that cannot parse tool calls from
+ * its stream says so with `streamParsesToolCalls = false`.
  */
 function skipToolPrecheck(turn) {
-    const { adapter, config, modelId, chatOptions } = turn;
-    return !!(adapter?.shouldUseResponsesApi?.(modelId, chatOptions)
-        || SDK_TYPES.includes(config?.providerType)
-        || isLocalProviderType(config?.providerType)
-        || Object.values(localAdapters).includes(adapter));
+    const { adapter, modelId, chatOptions } = turn;
+    if (adapter?.shouldUseResponsesApi?.(modelId, chatOptions)) return true;
+    return adapter?.streamParsesToolCalls !== false;
 }
 
 /**

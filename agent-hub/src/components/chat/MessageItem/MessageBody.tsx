@@ -12,6 +12,7 @@ import EmailDraftCard from './EmailDraftCard';
 import { GeneratedImages, GeneratedAudio, GeneratedVideos } from './GeneratedMedia';
 import { GeneratedFiles } from './GeneratedFiles';
 import HowIGotThisAnswer from './HowIGotThisAnswer';
+import WebSourceChips from './WebSourceChips';
 import ImagesUsedRow from './ImagesUsedRow';
 import { splitImagesUsedInFiles } from './imagesUsedInFiles';
 import { withoutImagesInCards } from './imagesInCards';
@@ -34,6 +35,7 @@ import { SequentialThinking } from './ThinkingSteps';
 import MapEmbedRenderer from '../../renderers/MapEmbedRenderer';
 import MemoryUsedDisclosure, { memoryUsedOf } from '../memory/MemoryUsedDisclosure';
 import RememberedChip from '../memory/RememberedChip';
+import WebResultsCard from '../webResults/WebResultsCard';
 
 type Translate = TranslateFn;
 
@@ -46,8 +48,12 @@ export interface PreambleProps {
     liveCompletedSkillIds: unknown;
     liveCompletions: unknown;
     reasoningVisible: boolean;
+    /** The steps of this answer are shown inside "How I got this answer", not here (stepsPlacement.ts). */
+    stepsInTrace: boolean;
     onToolDecision: ToolDecisionHandler | null;
     toolDecisions: Record<string, string>;
+    /** Where sources may be shown (not on a public embed): the web results card hangs on it too. */
+    showSources: boolean;
     t: Translate;
 }
 
@@ -89,11 +95,14 @@ export function AssistantPreamble(p: PreambleProps) {
                 OF it — not a footnote after it. */}
             {!!msg.testChat && <TestChatNotice info={msg.testChat} t={t} />}
 
-            {/* What the assistant did for this answer — the same numbered
-                timeline the automation and app builders show while they build.
-                Live rows spin, finished rows tick, and the card stays after the
-                turn: the tools are the story of the answer. */}
-            <ChatActivity msg={msg} sessionSkills={sessionSkills} t={t} />
+            {/* What the assistant did for this answer, live while it is written. Once the answer is finished the
+                steps move into "How I got this answer" under it (stepsPlacement.ts); a failed or cut-off answer
+                keeps them here. */}
+            <StepsAbove msg={msg} sessionSkills={sessionSkills} inTrace={p.stepsInTrace} t={t} />
+
+            {/* What the web searches of this turn found: their sources and kept photos, drawn by the chat (not the
+                model), filterable on the spot. Above the answer, so it stays put while the text streams below. */}
+            <WebResultsCard searches={msg.webSearches} allowed={p.showSources} />
 
             {/* What the agent WANTED to do and has not done, with the decision
                 buttons. Above the answer: the model talks about it below, and
@@ -109,6 +118,11 @@ export function AssistantPreamble(p: PreambleProps) {
             {msg.browserPreview && <BrowserLivePreview preview={msg.browserPreview} />}
         </>
     );
+}
+
+/** The steps of the answer above it, unless they are shown inside "How I got this answer" (stepsPlacement.ts). */
+function StepsAbove({ msg, sessionSkills, inTrace, t }: { msg: ChatMessage; sessionSkills: SkillSummary[]; inTrace: boolean; t: Translate }) {
+    return inTrace ? null : <ChatActivity msg={msg} sessionSkills={sessionSkills} t={t} />;
 }
 
 /** The draft cards (with their per-draft statuses) and map embeds. */
@@ -184,6 +198,8 @@ export interface AnswerFooterProps {
     onOpenSource?: ((name: string) => void) | null;
     simpleMode: boolean;
     hasPrivacyInfo: boolean;
+    /** The steps of this answer are shown inside "How I got this answer" (stepsPlacement.ts). Off: they stay above. */
+    stepsInTrace?: boolean;
     t: Translate;
 }
 
@@ -230,12 +246,14 @@ export function AnswerFooter(p: AnswerFooterProps): ReactNode {
                 showProcess={p.showAnswerChips}
                 t={t}
             />
+            {/* The web pages behind the answer (gated like every other source of it). */}
+            {p.showSources && <WebSourceChips msg={msg} t={t} />}
             {/* What memory did for this answer: what it read, and what it saved. */}
             <MemoryUsedDisclosure items={memoryUsedOf(msg)} />
             {msg.memoryWatch && (
                 <RememberedChip conversationId={msg.memoryWatch.conversationId} since={msg.memoryWatch.since} until={msg.memoryWatch.until} />
             )}
-            {/* How I got this answer — comprehensive collapsed section */}
+            {/* How I got this answer: the box with the actions the AI took, what was kept from it, the sources. */}
             {!p.simpleMode && msg.content && hasProcess && (
                 <HowIGotThisAnswer
                     msg={msg}
@@ -243,6 +261,8 @@ export function AnswerFooter(p: AnswerFooterProps): ReactNode {
                     allMessages={p.allMessages}
                     hasPrivacyInfo={p.hasPrivacyInfo}
                     showSources={p.showSources}
+                    withSteps={!!p.stepsInTrace}
+                    sessionSkills={p.sessionSkills}
                     t={t}
                 />
             )}

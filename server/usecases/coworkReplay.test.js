@@ -95,6 +95,18 @@ test('a past run whose replay throws is not replayable, and the replay goes on w
     assert.strictEqual(state.status, 'done');
 });
 
+test('a replay whose job is stopped replays no further past run and ends as failed', async () => {
+    const control = new AbortController();
+    const store = memoryStore(PAST);
+    const addEvent = store.addEvent;
+    store.addEvent = async (id, e) => { await addEvent(id, e); control.abort(); };
+    const { deps, settled } = depsWith({ store });
+    const { replayId } = await startReplay({ item: ITEM, signal: control.signal }, deps);
+    await settled();
+    const state = await replayStateOf({ item: ITEM, replayId }, deps);
+    assert.deepStrictEqual([state.status, state.runs.length], ['failed', 1]);
+});
+
 test('refused before anything runs: no plan, a plan with findings, a read-only organisation, an owner the runner refuses, no past runs, a second replay', async () => {
     await assert.rejects(() => startReplay({ item: { ...ITEM, planAutomationId: null } }, depsWith().deps), refusedWith(409, 'cowork_replay_refused'));
     const layered = { ...PLAN, layers: [{ id: 'l1' }] };

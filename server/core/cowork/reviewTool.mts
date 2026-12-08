@@ -6,8 +6,8 @@
  * Offered only in a Cowork run (core/agentRuntime/toolStackAssembly.js adds it when `messageMetadata.coworkRun` is
  * set), and allowed in a run started by an e-mail (core/agentRuntime/toolPolicy/mailRun.mts): it reaches nothing
  * outside Bee Flow. It writes the request onto the run context; core/cowork/agentScheduleRun.js closes the run as
- * `needs_review` with it, and Cowork shows it under "To review", where the item's owner answers it (a follow-up run in
- * the same context) or closes it.
+ * `needs_review` with it, and Cowork shows it to the item's owner as a review card ("Needs you" on the Cowork home and
+ * in the task), where they answer it (a follow-up run in the same context) or close it.
  */
 
 import { isRunActivity, REVIEW_TOOL_NAME } from './runActivity.mts';
@@ -75,6 +75,6 @@ export async function executeReviewTool(_toolName: string, args: unknown, contex
     };
     return {
         ok: true,
-        message: 'The review request is recorded. The owner of this Cowork item will see it under "To review". Finish the run with a short note of what you did and what is waiting; do not repeat the request.',
+        message: 'The review request is recorded. The owner of this Cowork item sees it in Cowork, on this task, and answers it there. Finish the run with a short note of what you did and what is waiting; do not repeat the request.',
     };
 }

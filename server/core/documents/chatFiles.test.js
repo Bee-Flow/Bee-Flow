@@ -14,7 +14,7 @@ const {
     READ_FILE_TOOL_NAME, VIEW_IMAGE_TOOL_NAME,
 } = require('./chatFiles.mts');
 const { executeReadFile } = require('./chatFileRead.mts');
-const { addImageToLatestUserMessage } = require('./chatFilesPrompt.mts');
+const { addImageToLatestUserMessage, filesManifest } = require('./chatFilesPrompt.mts');
 const { markPersistedSidecars } = require('../conversation/historyMerge');
 
 /** A 40-page contract the way the chat stores a PDF: its header, then a [Page N] line per page. */
@@ -148,4 +148,14 @@ test('the tools name no files (stable definitions); view_image only for a model 
     assert.equal(JSON.stringify(chatFileTools(files)), JSON.stringify(chatFileTools(files.slice(0, 1))), 'adding a file does not change the definition');
     assert.deepEqual(chatFileTools(files).map(t => t.function.name), [READ_FILE_TOOL_NAME]);
     assert.deepEqual(chatFileTools(files, { vision: true }).map(t => t.function.name), [READ_FILE_TOOL_NAME, VIEW_IMAGE_TOOL_NAME]);
+});
+
+test('an attached picture is sent to list_images for its ref only when the turn offers list_images', () => {
+    const earlier = [file({ name: 'logo.png', kind: 'image', state: 'readable', storageKey: 'users/me/uploads/logo.png' })];
+    const attached = [{ name: 'photo.jpg', type: 'image/jpeg' }];
+    assert.match(filesManifest(earlier, { attached, listImages: true }), /take its ref from list_images/);
+    for (const manifest of [filesManifest(earlier, { attached, listImages: false }), filesManifest([], { attached, listImages: false })]) {
+        assert.doesNotMatch(manifest, /list_images/);
+        assert.match(manifest, /Pictures the person attached .*photo\.jpg \(this message\)/);
+    }
 });

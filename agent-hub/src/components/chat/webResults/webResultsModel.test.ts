@@ -1,0 +1,146 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import {
+    EMPTY_FILTER, filterSources, isFiltered, mergeSearches, photoSite, photosOf, readWebSearches, siteCounts, sortSources, summaryOf,
+    type WebSearchCard,
+} from './webResultsModel';
+
+const NOW = Date.parse('2026-12-07T10:00:00Z');
+const own = (name: string) => `/api/storage/file/users/u1/images/${name}.png`;
+
+const first: WebSearchCard = {
+    query: 'e-bike test', mode: 'web', searchedAt: '2026-12-07T09:00:00.000Z',
+    sources: [
+        { url: 'https://a.nl/1', title: 'Beste e-bikes 2026', host: 'a.nl', site: 'A Magazine', snippet: 'De top tien van dit jaar', date: '2026-12-05', image: { url: own('a'), width: 640, height: 480 } },
+        { url: 'https://b.nl/rapport.pdf', title: 'Rapport accu', host: 'b.nl', snippet: 'Accu levensduur', date: '2026-10-01', kind: 'pdf' },
+        { url: 'https://a.nl/2', title: 'Fietsen vergeleken', host: 'a.nl', dateText: 'gisteren' },
+    ],
+    answer: { title: 'E-bike', text: 'Een fiets met hulpmotor', url: 'https://wiki.nl/e' },
+};
+const second: WebSearchCard = {
+    query: 'e-bike prijs', mode: 'web_fast', searchedAt: '2026-12-07T09:01:00.000Z',
+    sources: [
+        { url: 'https://a.nl/1', title: 'Beste e-bikes 2026', host: 'a.nl' },
+        { url: 'https://c.nl/p', title: 'Prijzen', host: 'c.nl', date: '2025-06-01' },
+    ],
+};
+const pictures: WebSearchCard = {
+    query: 'e-bike foto', mode: 'images', searchedAt: '2026-12-07T09:02:00.000Z', sources: [],
+    photos: [{ url: own('p1'), title: 'Gazelle', pageUrl: 'https://shop.nl/g', host: 'shop.nl', width: 800, height: 600 }],
+};
+
+describe('readWebSearches', () => {
+    it('keeps the cards as stored', () => {
+        expect(readWebSearches([first, second, pictures])).toEqual([first, second, pictures]);
+    });
+
+    it('drops entries without url or title, unknown fields, and any picture that is not an own stored file', () => {
+        const raw = [{
+            query: 'q', mode: 'web', searchedAt: 'x', extra: 'nope',
+            sources: [
+                { url: 'https://ok.nl/', title: 'Ok', host: 'ok.nl', score: 0.9, image: { url: 'https://cdn.example/x.png', width: 1, height: 1 } },
+                { url: 'javascript:alert(1)', title: 'Bad', host: 'x' },
+                { url: 'https://no-title.nl/', title: '', host: 'no-title.nl' },
+                { url: 'https://dots.nl/', title: 'Dots', host: 'dots.nl', image: { url: '/api/storage/file/../secret', width: 1, height: 1 } },
+                'junk',
+            ],
+            photos: [{ url: 'http://evil.example/p.png', title: 'Evil' }, { url: own('ok'), title: 'Fine' }],
+            answer: { text: '' },
+        }];
+        const [card] = readWebSearches(raw);
+        expect(card.sources).toEqual([{ url: 'https://ok.nl/', title: 'Ok', host: 'ok.nl' }, { url: 'https://dots.nl/', title: 'Dots', host: 'dots.nl' }]);
+        expect(card.photos).toEqual([{ url: own('ok'), title: 'Fine', width: null, height: null }]);
+        expect(card.answer).toBeUndefined();
+        expect(JSON.stringify(card)).not.toMatch(/cdn\.example|evil\.example|score|extra/);
+    });
+
+    it('reads anything else as no cards', () => {
+        expect(readWebSearches(undefined)).toEqual([]);
+        expect(readWebSearches({})).toEqual([]);
+        expect(readWebSearches([null, 3, { sources: 'x' }])).toEqual([]);
+    });
+});
+
+describe('mergeSearches', () => {
+    it('lists a page once across searches, at its first place, with every query that found it', () => {
+        const merged = mergeSearches([first, second]);
+        expect(merged.map((s) => s.url)).toEqual(['https://a.nl/1', 'https://b.nl/rapport.pdf', 'https://a.nl/2', 'https://c.nl/p']);
+        expect(merged[0].queries).toEqual(['e-bike test', 'e-bike prijs']);
+        expect(merged[0].image?.url).toBe(own('a'));
+        expect(merged[3].queries).toEqual(['e-bike prijs']);
+    });
+});
+
+describe('filters', () => {
+    const merged = mergeSearches([first, second]);
+    const titles = (list: { title: string }[]) => list.map((s) => s.title);
+
+    it('nothing set keeps everything', () => {
+        expect(isFiltered(EMPTY_FILTER)).toBe(false);
+        expect(filterSources(merged, EMPTY_FILTER, NOW)).toHaveLength(4);
+    });
+
+    it('text over title, site and snippet, case-insensitive', () => {
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, text: 'LEVENSDUUR' }, NOW))).toEqual(['Rapport accu']);
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, text: 'magazine' }, NOW))).toEqual(['Beste e-bikes 2026']);
+    });
+
+    it('by site, by query, with a photo, PDF only', () => {
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, hosts: ['a.nl', 'c.nl'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Fietsen vergeleken', 'Prijzen']);
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, queries: ['e-bike prijs'] }, NOW))).toEqual(['Beste e-bikes 2026', 'Prijzen']);
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, withPhoto: true }, NOW))).toEqual(['Beste e-bikes 2026']);
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, pdfOnly: true }, NOW))).toEqual(['Rapport accu']);
+    });
+
+    it('a period keeps the dated sources inside it', () => {
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, period: 'week' }, NOW))).toEqual(['Beste e-bikes 2026']);
+        expect(titles(filterSources(merged, { ...EMPTY_FILTER, period: 'year' }, NOW))).toEqual(['Beste e-bikes 2026', 'Rapport accu']);
+    });
+
+    it('site counts, most first', () => {
+        expect(siteCounts(merged)).toEqual([{ host: 'a.nl', count: 2 }, { host: 'b.nl', count: 1 }, { host: 'c.nl', count: 1 }]);
+    });
+});
+
+describe('sortSources', () => {
+    const merged = mergeSearches([first, second]);
+    const urls = (list: { url: string }[]) => list.map((s) => s.url.replace('https://', ''));
+
+    it('relevance keeps the search order', () => {
+        expect(urls(sortSources(merged, 'relevance'))).toEqual(['a.nl/1', 'b.nl/rapport.pdf', 'a.nl/2', 'c.nl/p']);
+    });
+
+    it('newest and oldest put undated sources last', () => {
+        expect(urls(sortSources(merged, 'newest'))).toEqual(['a.nl/1', 'b.nl/rapport.pdf', 'c.nl/p', 'a.nl/2']);
+        expect(urls(sortSources(merged, 'oldest'))).toEqual(['c.nl/p', 'b.nl/rapport.pdf', 'a.nl/1', 'a.nl/2']);
+    });
+
+    it('site A-Z, search order within a site', () => {
+        expect(urls(sortSources(merged, 'site'))).toEqual(['a.nl/1', 'a.nl/2', 'b.nl/rapport.pdf', 'c.nl/p']);
+    });
+});
+
+describe('photos and the summary', () => {
+    it('the photos of the sources and of the image searches, each once', () => {
+        expect(photosOf([first, pictures, { ...pictures }])).toEqual([
+            { url: own('a'), title: 'Beste e-bikes 2026', host: 'a.nl', pageUrl: 'https://a.nl/1', width: 640, height: 480 },
+            { url: own('p1'), title: 'Gazelle', host: 'shop.nl', pageUrl: 'https://shop.nl/g', width: 800, height: 600 },
+        ]);
+    });
+
+    it('counts, the first sites, the queries and what the filters can offer', () => {
+        expect(summaryOf([first, second, pictures])).toEqual({
+            sources: 4, photos: 2, hosts: ['a.nl', 'b.nl', 'c.nl'], queries: ['e-bike test', 'e-bike prijs', 'e-bike foto'],
+            hasDates: true, hasPdf: true, hasSourcePhotos: true, answer: first.answer,
+        });
+        expect(summaryOf([pictures])).toMatchObject({ sources: 0, photos: 1, hasDates: false, hasPdf: false, answer: null });
+    });
+
+    it('photoSite: the photo\'s host, else its page\'s without www, else nothing', () => {
+        const photo = { url: own('p'), title: 'P', width: null, height: null };
+        expect(photoSite({ ...photo, host: 'shop.nl', pageUrl: 'https://other.nl/' })).toBe('shop.nl');
+        expect(photoSite({ ...photo, pageUrl: 'https://www.shop.nl/x' })).toBe('shop.nl');
+        expect(photoSite({ ...photo, pageUrl: 'not a url' })).toBe('');
+        expect(photoSite(photo)).toBe('');
+    });
+});

@@ -23,10 +23,10 @@ const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
 const { withholdIncognitoTools } = require('../../../core/conversation/incognito.mts');
 
-/** What Search the internet off takes out of a turn: the search, reading a page, and the browser. */
-const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'browse_web']);
+/** What Search the internet off takes out of a turn: the search, reading or photographing a page, and the browser. */
+const { withoutInternetTools } = require('../../../core/tools/internetTools.mts');
 
-async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null), askFormUi = false, a2uiUi = false }) {
+async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null), askFormUi = false, a2uiUi = false, loadConversation = /** @type {import('../../../usecases/ai/directChat/conversationLoad.mts').ConversationLoader | null} */ (null) }) {
         // ─── Progressive tool disclosure: prior activations ─────────────
         // Which heavy integration groups has this conversation already
         // expanded? Those keep their full schemas (eager) instead of being
@@ -37,7 +37,9 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         let disclosureLazyByGroup = null;
         if (conversationId) {
             try {
-                const _convGroups = await agentStore.getDirectConversation(conversationId, userId, { restore: false, ...encryptionOpts(req) });
+                // The turn's one read of the conversation (usecases/ai/directChat/conversationLoad.mts), shared with the history and the skill setup.
+                const _convGroups = await (loadConversation?.(conversationId)
+                    ?? agentStore.getDirectConversation(conversationId, userId, { restore: false, ...encryptionOpts(req) }));
                 if (Array.isArray(_convGroups?.activatedToolGroups)) {
                     activatedToolGroups = new Set(_convGroups.activatedToolGroups);
                 }
@@ -101,6 +103,10 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         // effective.integration).
 
         directChatTools.push(require('../../../core/tools/imageCropTool.mts').CROP_IMAGE_TOOL);
+        // list_images too, with or without an image model: it is how a picture the person attached gets the ref a
+        // designed document or a template field takes (core/documents/chatFilesPrompt.mts names it). Read-only, own images.
+        const { LIST_IMAGES_TOOL } = require('../../../core/tools/imageGenTool');
+        if (!directChatTools.some(t => t.function?.name === LIST_IMAGES_TOOL.function.name)) directChatTools.push(LIST_IMAGES_TOOL);
 
         // ─── Built-in: set_reminder tool ────────────────────────────
         directChatTools.push({
@@ -255,7 +261,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
 
         // Search the internet off means no internet: the browser goes with the search tools, whatever Browse says.
         if (webSearchEnabled === false) {
-            directChatTools = directChatTools.filter(t => !INTERNET_TOOLS.has(t.function.name));
+            directChatTools = withoutInternetTools(directChatTools);
             log.info('[DirectChat] Web search disabled by user');
         }
 
@@ -266,7 +272,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
             // Check conversation history for past file uploads
             const hasHistoryAttachments = history && Array.isArray(history) && history.some(m => m.attachments && m.attachments.length > 0);
             if (hasCurrentAttachments || hasHistoryAttachments) {
-                directChatTools = directChatTools.filter(t => !INTERNET_TOOLS.has(t.function.name));
+                directChatTools = withoutInternetTools(directChatTools);
                 log.info(`[DirectChat] Web search disabled — ${hasCurrentAttachments ? 'current files attached' : 'files in conversation history'} (org policy)`);
             }
         }
@@ -278,8 +284,9 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
 
         // ask_user: buttons or a small form for the person (core/conversation/askForm.mts), only where the client draws it.
         require('../../../core/conversation/askForm.mts').addAskFormTool(directChatTools, askFormUi === true);
-        // show_ui: an A2UI interface for the person (core/conversation/a2uiTool.mts), only where the client draws it.
-        require('../../../core/conversation/a2uiTool.mts').addA2uiTool(directChatTools, a2uiUi === true);
+        // show_ui and the widgets: an A2UI interface for the person (core/conversation/a2uiTool.mts), only where the
+        // client draws it; the widgets alone on a tier the server keeps to them (A2UI_WIDGETS_ONLY_TIERS).
+        require('../../../core/conversation/a2uiTool.mts').addA2uiTool(directChatTools, a2uiUi === true, { tier: resolvedTier });
         // show_visual: HTML and CSS in a sandboxed frame (core/conversation/a2uiVisual.mts), only when the organisation
         // switched rich visuals on and the turn is not on the fast tier; the same flag lets an MCP tool show its own View.
         const visual = require('../../../core/conversation/a2uiVisual.mts');

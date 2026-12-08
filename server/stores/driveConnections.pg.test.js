@@ -70,6 +70,28 @@ test('one row per folder: connecting the same folder again answers the existing 
     await store.remove(r.id, 'ann', 'org_a');
 });
 
+test('one row per folder per organisation: the same person connects the same folder in a second organisation', async () => {
+    // A person in two organisations (or moved to another one) connects the folder they had in the first again:
+    // a row of its own there, not a refusal under a cap the second organisation is nowhere near.
+    const first = row({ target: { path: '/Shared/Projects' } });
+    await store.create(first, NO_CAPS);
+    const second = row({ organizationId: 'org_b', target: { path: '/Shared/Projects' } });
+    const { created } = await store.create(second, { maxPerUser: 5, maxPerOrg: 5 });
+    assert.equal(created?.id, second.id);
+    assert.equal((await store.create(row({ organizationId: 'org_b', target: { path: '/Shared/Projects' } }), NO_CAPS)).duplicate.id, second.id,
+        'within one organisation it is still one row per folder');
+    assert.deepEqual((await store.listForUser('ann', 'org_a')).map((c) => c.id), [first.id], 'the first organisation keeps its own row');
+    await store.remove(first.id, 'ann', 'org_a');
+    await store.remove(second.id, 'ann', 'org_b');
+});
+
+test('a database made with the earlier one-row-per-person index loses it when the schema runs again', async () => {
+    await pg.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_drive_connections_target ON drive_connections (user_id, provider, target_key)');
+    for (const sql of DRIVE_CONNECTIONS_DDL) await pg.exec(sql);
+    const { rows } = await pg.query("SELECT indexname FROM pg_indexes WHERE tablename = 'drive_connections' AND indexname LIKE 'uq_%' ORDER BY indexname");
+    assert.deepEqual(rows.map((r) => r.indexname), ['uq_drive_connections_org_target']);
+});
+
 test('the per-person and per-organisation caps hold; 0 means no cap', async () => {
     const caps = { maxPerUser: 2, maxPerOrg: 3 };
     assert.ok((await store.create(row({ userId: 'cas' }), caps)).created);

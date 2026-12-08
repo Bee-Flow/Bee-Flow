@@ -21,9 +21,12 @@ const log = require('../../../telemetry/log');
  *     to the persisted message rows. This eliminates the class of bugs where
  *     the client's in-memory history drifts from the durable record (e.g.
  *     tool messages stripped, page reload).
- * @param {{ req: import('express').Request, userId: string, conversationId?: string | null, history?: HistoryMessage[] }} params
+ * `loadConversation`: the turn's one read of the stored conversation (usecases/ai/directChat/conversationLoad.mts).
+ * @param {{ req: import('express').Request, userId: string, conversationId?: string | null, history?: HistoryMessage[], loadConversation?: import('../../../usecases/ai/directChat/conversationLoad.mts').ConversationLoader | null }} params
  */
-async function resolveHistory({ req, userId, conversationId, history }) {
+async function resolveHistory({ req, userId, conversationId, history, loadConversation = null }) {
+    const readStored = () => /** @type {Promise<any>} */ (loadConversation?.(conversationId)
+        ?? agentStore.getDirectConversation(/** @type {string} */ (conversationId), userId, { restore: false, ...encryptionOpts(req) }));
     let resolvedHistory = Array.isArray(history) ? history : null;
     // Whether the CLIENT supplied history this turn (edit/retry, or a surface
     // that never synced its conversation id), captured before the DB fallback
@@ -42,7 +45,7 @@ async function resolveHistory({ req, userId, conversationId, history }) {
         // content instead of a bare "[File previously attached]" placeholder.
         try {
             const { mergeAttachmentSidecars, rowsLeftOut } = require('../../../core/conversation/historyMerge');
-            const persisted = await agentStore.getDirectConversation(conversationId, userId, { restore: false, ...encryptionOpts(req) });
+            const persisted = await readStored();
             if (persisted && Array.isArray(persisted.messages) && persisted.messages.length > 0) {
                 leftOutRows = rowsLeftOut(resolvedHistory, persisted.messages);
                 resolvedHistory = mergeAttachmentSidecars(resolvedHistory, persisted.messages);
@@ -56,7 +59,7 @@ async function resolveHistory({ req, userId, conversationId, history }) {
             // restore:false keeps [email_N] tokens in the history handed to the
             // model on follow-up turns so PII never re-leaks into its context.
             // UI fetch paths still default to restore:true.
-            const persisted = await agentStore.getDirectConversation(conversationId, userId, { restore: false, ...encryptionOpts(req) });
+            const persisted = await readStored();
             if (persisted && Array.isArray(persisted.messages) && persisted.messages.length > 0) {
                 // Rows read from the conversation itself: their attachment
                 // sidecars may be re-signed by the hydrator.

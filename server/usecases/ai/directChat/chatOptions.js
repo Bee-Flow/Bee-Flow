@@ -29,10 +29,15 @@ function buildChatOptions(turn) {
     const isThinkingModel = turn.modelId.includes('magistral');
     const defaultMaxTokens = isThinkingModel ? 40960 : tierDefaults.maxTokens;
     const wantsWebpageBuilder = /** @type {{ function?: { name?: string } }[]} */ (turn.directChatTools).some(t => t?.function?.name === 'webpage_file_write');
-    const baseMaxTokens = tierSettings.maxTokens || defaultMaxTokens;
-    const effectiveMaxTokens = wantsWebpageBuilder
-        ? Math.max(baseMaxTokens, WEBPAGE_BUILD_MIN_TOKENS)
-        : baseMaxTokens;
+    // The stored tier map carries no defaults, so an unset cap is the tier's
+    // default; 0 is the model's maximum, and every cap is held to the model's
+    // own ceiling (core/llm/outputBudget.mts).
+    const { outputBudget } = require('../../../core/llm/outputBudget.mts');
+    const stored = typeof tierSettings.maxTokens === 'number' && tierSettings.maxTokens >= 0 ? tierSettings.maxTokens : null;
+    const effectiveMaxTokens = outputBudget(turn.modelId, stored ?? defaultMaxTokens, {
+        floor: wantsWebpageBuilder ? WEBPAGE_BUILD_MIN_TOKENS : 0,
+        fromDefault: stored === null,
+    });
 
     // OpenAI Responses chaining must never hide file context: a chained
     // request sends only the last user message, so the hydrated
@@ -66,6 +71,13 @@ function buildChatOptions(turn) {
         budgetTokens: tierSettings.budgetTokens || undefined,
         // OpenAI Responses API chaining — skip re-uploading full history
         previousResponseId: turn.lastResponseId || undefined,
+        // Prompt-cache routing per conversation, the key the agent runtime
+        // uses too: before GPT-5.6, OpenAI and Azure route the cache by it
+        // (Mistral reads the same `conv-` key). An opaque internal id only.
+        promptCacheKey: turn.convId ? `conv-${turn.convId}` : undefined,
+        // Scopes a shared self-hosted prefix cache to the organisation
+        // (providers/localCacheSalt.mts); only the vLLM adapter reads it.
+        orgId: turn.userOrgId || undefined,
     };
 }
 

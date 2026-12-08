@@ -153,6 +153,8 @@ function buildAssistantMessage(turn, fullResponse) {
     if (_pendingToolCalls.length > 0) assistantMsg.pendingToolCalls = _pendingToolCalls;
     // The ask_user card this answer showed (core/conversation/askForm.mts).
     if (messageMetadata._askForm) assistantMsg.askForm = messageMetadata._askForm;
+    // The answer stopped at the output cap with no continuation left (chatStream/lengthContinuation.mts): the client says so after a reload too.
+    if (messageMetadata._lengthLimited) assistantMsg.lengthLimited = true;
     // The A2UI messages this answer showed, in order: later turns rebuild the surfaces from them (core/conversation/a2uiTool.mts).
     if (Array.isArray(messageMetadata._a2uiShown) && messageMetadata._a2uiShown.length > 0) assistantMsg.a2ui = messageMetadata._a2uiShown;
     if (_toolHistory.length > 0) {
@@ -160,6 +162,8 @@ function buildAssistantMessage(turn, fullResponse) {
         assistantMsg.toolHistory = _toolHistory;
     }
     if (_kbSources.length > 0) assistantMsg.kbSources = _kbSources;
+    // The web results cards of this answer's web searches (core/webSearch/searchCard.mts): the card after a reload.
+    if (Array.isArray(messageMetadata._webSearches) && messageMetadata._webSearches.length > 0) assistantMsg.webSearches = messageMetadata._webSearches;
     // Memories injected into this turn (ids and types only, never their
     // text), so the "used memory" chip survives a reload.
     if (Array.isArray(memoryUsed) && memoryUsed.length > 0) assistantMsg.memoryUsed = persistedMemoryUsed(memoryUsed);
@@ -260,4 +264,4 @@ function applyStoredRedaction(userSave, redactedContent, tag) {
     userSave.isRedacted = true;
 }
 
-module.exports = { finalizeStreamTurn, applyStoredRedaction, turnRedactedContent };
+module.exports = { finalizeStreamTurn, applyStoredRedaction, turnRedactedContent, _internals: { buildAssistantMessage } };

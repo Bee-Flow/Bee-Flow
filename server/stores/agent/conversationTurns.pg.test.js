@@ -188,7 +188,9 @@ test('the seq column follows the placement, and every row carries its turn', asy
 
 test('a conversation still on its legacy blob is migrated under the lock, then the turn is placed', async () => {
     const id = await agentConversationWithHistory();
-    await pg.query('UPDATE agent_conversations SET messages_migrated = FALSE WHERE id = $1', [id]);
+    // A conversation from before the table: the flag down and the history in its blob.
+    const blob = JSON.stringify((await agentConversations.getConversationById(id, null, { restore: false }))?.messages);
+    await pg.query('UPDATE agent_conversations SET messages_migrated = FALSE, messages_json = $2 WHERE id = $1', [id, blob]);
     await saveAll(id, turnOf(id, '2', 2), turnOf(id, '1', 1));
     const { rows } = await pg.query('SELECT messages_migrated FROM agent_conversations WHERE id = $1', [id]);
     assert.strictEqual(/** @type {{ messages_migrated: boolean }} */ (rows[0]).messages_migrated, true);
@@ -207,8 +209,11 @@ test('an edit still rewrites the history on purpose (updateConversation), under 
 async function directConversationWithHistory(migrated = true) {
     const conv = await directConversations.createDirectConversation(USER, 'fast');
     const msg = rowsOf(conv.id);
-    await directConversations.updateDirectConversation(conv.id, [msg('h1', 'user', 'first question'), msg('h2', 'assistant', 'first answer')], USER);
-    await pg.query('UPDATE direct_conversations SET messages_migrated = $2 WHERE id = $1', [conv.id, migrated]);
+    const history = [msg('h1', 'user', 'first question'), msg('h2', 'assistant', 'first answer')];
+    await directConversations.updateDirectConversation(conv.id, history, USER);
+    // Not migrated: a conversation from before the table, its history in the blob.
+    await pg.query('UPDATE direct_conversations SET messages_migrated = $2, messages_json = $3 WHERE id = $1',
+        [conv.id, migrated, migrated ? '[]' : JSON.stringify(history)]);
     return conv.id;
 }
 

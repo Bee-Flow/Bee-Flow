@@ -163,9 +163,11 @@ function supportsParallelToolCalls(effort) {
 /**
  * Prompt-cache TTL parameters for a model.
  *
- * gpt-5.6+ take `prompt_cache_options: { ttl: '30m' }` — '30m' is the only
- * accepted value and also the default, so sending it is documentation as much
- * as configuration.
+ * gpt-5.6+ take `prompt_cache_options: { ttl }`: '30m' (the default, a write
+ * costs 1.25x input) or '12h' (a write costs 2.5x, worth it only when the same
+ * prefix comes back more than about twice in 12 hours). We send '30m', so
+ * sending it is documentation as much as configuration; the write premium is
+ * billed from the usage's `cache_write_tokens` (see rateRules).
  *
  * Earlier models take `prompt_cache_retention` instead, and we deliberately do
  * NOT send it: OpenAI's own default for it moved to '24h' in May 2026, so

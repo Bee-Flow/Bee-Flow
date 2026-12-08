@@ -16,9 +16,10 @@
  */
 
 import {
-    createImageCollector, imageBudgetMs, imageLine, imagesPerSearch, IMAGE_USE_NOTE,
+    createImageCollector, webSearchImageBudgetMs, imageLine, imagesPerSearch, IMAGE_USE_NOTE,
     type CollectorDeps, type ImageOwner, type StoredImage,
 } from '../core/webSearch/webImages.mts';
+import type { OnWebResults } from '../core/webSearch/searchCard.mts';
 
 export interface ServiceResult {
     title?: string;
@@ -36,8 +37,11 @@ export interface ServiceResponse {
     knowledge?: ServiceAnswer | null;
     related_questions?: string[];
 }
-/** The member the pictures are kept for (none: no pictures), and the download seams of a test. */
-export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps }
+/**
+ * The member the pictures are kept for (none: no pictures), the download seams of a test, and who gets the
+ * web results card of the search (core/webSearch/searchCard.mts; only the chats ask for one).
+ */
+export interface SearchContext { imageOwner?: ImageOwner | null; imageDeps?: CollectorDeps; onResults?: OnWebResults | null }
 
 function answerBlock(label: string, a: ServiceAnswer | null | undefined, image: StoredImage | null = null): string {
     if (!a || !a.text) return '';
@@ -55,7 +59,7 @@ function serviceImageOf(r: ServiceResult): string {
 }
 
 export async function keepServiceImages(results: ServiceResult[], data: ServiceResponse, ctx: SearchContext): Promise<Map<string, StoredImage>> {
-    const images = createImageCollector({ owner: ctx.imageOwner, max: imagesPerSearch(), deadline: Date.now() + imageBudgetMs(), deps: ctx.imageDeps });
+    const images = createImageCollector({ owner: ctx.imageOwner, max: imagesPerSearch(), deadline: Date.now() + webSearchImageBudgetMs(), deps: ctx.imageDeps });
     if (data.knowledge && typeof data.knowledge.image === 'string') images.add('knowledge', [data.knowledge.image]);
     results.forEach((r, i) => {
         const url = serviceImageOf(r);
@@ -98,5 +102,5 @@ ${featured.length ? `${featured.join('\n\n')}\n\n---\n\n` : ''}${sections.join('
 ## Sources
 ${sourcesList}${related}
 
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url).${imageNote}`;
+> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Cite inline like [Source Title](url), or as the links of a card when you show the results as one.${imageNote}`;
 }

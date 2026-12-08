@@ -25,7 +25,7 @@ const DATA = require(path.join(__dirname, 'data', 'hardcoded-admin-2026-10-nl.js
  * install that already ran this migration. Pinning the data's hash here makes
  * every data change a change to this file; the test fails until it is updated.
  */
-const DATA_SHA256 = '2e6e8feff9441bbd8492194a1975b882734e16c87f25f55f5236374c38b66860';
+const DATA_SHA256 = '3455733cdef199fac1dd47133db0735b4673ed6645c1f2bbeae9eb0e98fcd63e';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

@@ -5237,7 +5237,7 @@
   },
   "core/providers/google.js": {
     "complexity": {
-      "count": 4
+      "count": 3
     },
     "max-depth": {
       "count": 4
@@ -5246,11 +5246,6 @@
       "count": 2
     },
     "max-params": {
-      "count": 1
-    }
-  },
-  "core/providers/googleVertex.js": {
-    "complexity": {
       "count": 1
     }
   },
@@ -9601,9 +9596,6 @@
   },
   "usecases/ai/appStudioBuilder/promptAssembly.js": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

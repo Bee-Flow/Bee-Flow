@@ -117,7 +117,9 @@ function classifyImageRef(src, alt = '') {
     if (proxy) {
         /** @type {string} */
         let key;
-        try { key = proxy[1].split('/').map(decodeURIComponent).join('/'); } catch { return { rejected: raw, alt: String(alt || '') }; }
+        // A query (?conv=) or a fragment (#focus=x,y, the picture's focal point) names no part of the key.
+        const path = proxy[1].split('#')[0].split('?')[0];
+        try { key = path.split('/').map(decodeURIComponent).join('/'); } catch { return { rejected: raw, alt: String(alt || '') }; }
         return key.split('/').includes('..') ? { rejected: raw, alt: String(alt || '') } : { storageKey: key.replace(/^\/+/, ''), alt: String(alt || '') };
     }
     if (/^users\/[^/]+\/[^/]+\/.+/.test(raw) && !raw.includes('..')) {

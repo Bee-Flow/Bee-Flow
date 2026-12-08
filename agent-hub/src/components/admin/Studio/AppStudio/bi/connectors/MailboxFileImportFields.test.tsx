@@ -1,6 +1,6 @@
 // "Attached files to a table" on a mailbox connector. The editor is controlled, so the
 // tests read what it hands to `patch`; the preview goes over the network seam.
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
@@ -18,7 +18,7 @@ const TABLES = [
 ];
 const base = { id: 'conn_1', kind: 'mailbox', provider: 'outlook', sync: { tableId: 'tbl_mail' } } as unknown as Connector;
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('MailboxFileImportFields', () => {
     it('is off until switched on, and switching on starts an empty setting', async () => {
@@ -112,6 +112,31 @@ describe('MailboxFileImportFields', () => {
         expect(calls.find((c) => c.method === 'POST')?.url).toContain('/api/studio-apps/app1/data/connectors/conn_1/import-log/7/import-again');
     });
 
+    it('while "Import again" goes on in the background, the list says so and is read again until the new attempt shows', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const at = new Date().toISOString();
+        const skipped = { id: '7', file: 'list.xlsx', outcome: 'skipped', rows: 0, code: 'too_many_rows', message: 'x', at, limit: 100000, counts: { total: 312400 }, canImportAgain: true };
+        let entries: unknown[] = [skipped];
+        stubRecordingFetch((call) => {
+            if (call.method !== 'POST') return jsonResponse({ ok: true, entries });
+            // The claim is spent at once; the new attempt's entry comes only after the file is counted.
+            entries = [{ ...skipped, canImportAgain: false }];
+            return jsonResponse({ ok: true, done: false }, 202);
+        });
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        await user.click(await screen.findByRole('button', { name: 'Import again' }));
+        expect(await screen.findByText('Importing again. The list shows how far it is.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Import again' })).toBeNull();
+
+        entries = [{ id: '8', file: 'list.xlsx', outcome: 'importing', rows: 1000, code: null, message: null, at, counts: { total: 312400 } }, entries[0]];
+        await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+        const n = (v: number) => v.toLocaleString();
+        expect(await screen.findByText(`Importing: ${n(1000)} of ${n(312400)} rows`)).toBeTruthy();
+        expect(screen.queryByText('Importing again. The list shows how far it is.')).toBeNull();
+    });
+
     it('an imported file shows its counts, and one on its way in how far it is', async () => {
         const entries = [
             { id: '9', file: 'big.csv', outcome: 'importing', rows: 120000, code: null, message: null, at: new Date().toISOString(), counts: { total: 310000 } },
@@ -124,6 +149,15 @@ describe('MailboxFileImportFields', () => {
         const n = (v: number) => v.toLocaleString();
         expect(await screen.findByText(`Importing: ${n(120000)} of ${n(310000)} rows`)).toBeTruthy();
         expect(screen.getByText(`${n(310204)} rows: ${n(1512)} new, ${n(3870)} updated, ${n(304822)} unchanged`)).toBeTruthy();
+    });
+
+    it('pointing the import at another table drops the key fields and columns of the old one', async () => {
+        const patch = vi.fn();
+        const tables = [...TABLES, { id: 'tbl_invoices', key: 'invoices', name: 'Invoices', fields: [{ key: 'number', name: 'Number', type: 'text' }] }];
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders', matchOn: ['article'], columns: { quantity: 'Qty' } } } as Connector;
+        render(<MailboxFileImportFields connector={connector} tables={tables} patch={patch} appId="app1" />);
+        await userEvent.selectOptions(screen.getByLabelText('Rows go into'), 'tbl_invoices');
+        expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_invoices' } });
     });
 
     it('rows are matched on the fields ticked, and the whole-list option is a yes/no', async () => {

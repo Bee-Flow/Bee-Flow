@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     EMPTY_LAYOUT, PINNED, TOP, hasKind, keptPlaceIds, layoutFromPins, layoutOf, renamed, shiftedGroup, shiftedLeaf, subMenus, whereIs, withGroup, withLeaf,
-    withPinnedOrder, withSubMenu, withoutGroup, withoutLeaf, withoutSubMenu, type MenuLayout, type SubMenu,
+    withPinnedOrder, withPinnedShift, withSubMenu, withoutGroup, withoutLeaf, withoutSubMenu, type MenuLayout, type SubMenu,
 } from './menuLayout';
 
 /** A person's own menu as data: what is kept where, and every way it changes. */
@@ -68,6 +68,26 @@ describe('keeping, moving and taking out', () => {
         const layout = withLeaf(EMPTY_LAYOUT, project, TOP);
         const agent = { kind: 'agent' as const, id: 'ag1', label: 'Helper' };
         expect(withPinnedOrder(layout, [project, agent, hours]).pinned).toEqual([agent, hours]);
+    });
+
+    // A phone draws no sections of Studio, and a list that has not answered draws none of its things: those stay kept.
+    const studioAgents = { kind: 'studio' as const, id: 'agents', label: 'Agents' };
+    const agent = { kind: 'agent' as const, id: 'ag1', label: 'Helper' };
+
+    it('keeps what this device does not draw where it was when the order of Pinned is written down', () => {
+        const layout = withLeaf(withLeaf(EMPTY_LAYOUT, studioAgents, PINNED), project, PINNED);
+        expect(withPinnedOrder(layout, [agent, project]).pinned).toEqual([studioAgents, agent, project]);
+        const later = withLeaf(withLeaf(withLeaf(EMPTY_LAYOUT, project, PINNED), hours, PINNED), agent, PINNED);
+        expect(withPinnedOrder(later, [agent, project]).pinned).toEqual([agent, hours, project]);
+    });
+
+    it('moves a row of Pinned among the rows drawn there, and loses nothing it does not draw', () => {
+        const layout = withLeaf(withLeaf(withLeaf(EMPTY_LAYOUT, project, PINNED), studioAgents, PINNED), hours, PINNED);
+        // Drawn on a phone: the project and the app, with the Studio section between them hidden.
+        const moved = withPinnedShift(layout, [project, hours], 'app:a1', -1);
+        expect(moved.pinned.filter((entry) => entry.kind !== 'studio')).toEqual([hours, project]);
+        expect(moved.pinned).toContainEqual(studioAgents);
+        expect(withPinnedShift(layout, [project, hours], 'project:p1', -1)).toBe(layout);
     });
 });
 

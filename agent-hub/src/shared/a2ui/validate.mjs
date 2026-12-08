@@ -35,9 +35,14 @@ import { checkMetadata } from './validateProps.mjs';
 /** @typedef {{ path: string, comps: Map<string, string> }} SurfaceSource */
 /**
  * What one call is checked with: the state so far, where each touched surface was last changed, the surfaces
- * whose createSurface failed in this call (later messages to them are not reported again), and whether HtmlFrame
- * and McpApp are allowed.
- * @typedef {{ state: A2uiState, report: Report, sources: Map<string, SurfaceSource>, failed: Set<string>, allowHtml: boolean }} CallContext
+ * whose createSurface failed in this call (later messages to them are not reported again), whether HtmlFrame
+ * and McpApp are allowed, and, with retireOldest, how room is made at the surface cap.
+ * @typedef {{ state: A2uiState, report: Report, sources: Map<string, SurfaceSource>, failed: Set<string>, allowHtml: boolean, retire: Retire | null }} CallContext
+ */
+/**
+ * retireOldest: the surfaces this call names (never retired), the deleteSurface messages made to free room that
+ * still go before the current message, and every surface retired so far.
+ * @typedef {{ named: Set<string>, pending: A2uiMessage[], retired: string[] }} Retire
  */
 const SURFACE_ID_HINT = `a surfaceId is 1 to ${A2UI_LIMITS.idLength} letters, digits, _, -, . or :, such as "order_summary"`;
 
@@ -45,28 +50,36 @@ const SURFACE_ID_HINT = `a surfaceId is 1 to ${A2UI_LIMITS.idLength} letters, di
  * Surfaces use the basic catalogue or the Bee Flow one (catalogBeeflow.mjs). HtmlFrame and McpApp pass only with
  * `allowHtml: true`, which the server sets for the surfaces it builds itself; without it they are UNSUPPORTED.
  *
+ * At A2UI_LIMITS.surfacesPerConversation a createSurface fails with an error that names the oldest surfaces and the
+ * deleteSurface that frees one. With `retireOldest: true` (the server's tools) the oldest live surfaces the call does
+ * not name are deleted instead: a deleteSurface goes into `messages` right before the createSurface, and `retired`
+ * lists them (the answer that showed one keeps it as an earlier version).
+ *
  * @param {unknown} raw  an array of envelopes, one envelope, or JSON text (array, object or JSONL)
- * @param {{ state?: A2uiState, allowV09?: boolean, allowHtml?: boolean }} [options]
- * @returns {{ ok: boolean, messages: A2uiMessage[], errors: A2uiError[] }}
+ * @param {{ state?: A2uiState, allowV09?: boolean, allowHtml?: boolean, retireOldest?: boolean }} [options]
+ * @returns {{ ok: boolean, messages: A2uiMessage[], errors: A2uiError[], retired: string[] }}
  */
 export function validateA2uiMessages(raw, options = {}) {
     const report = new Report();
     const allowHtml = options.allowHtml === true;
     const list = readInput(raw, report, allowHtml);
-    if (!list) return { ok: false, messages: [], errors: report.errors };
+    if (!list) return { ok: false, messages: [], errors: report.errors, retired: [] };
     const start = options.state && isPlainObject(options.state.surfaces) && Array.isArray(options.state.order) ? options.state : emptyA2uiState();
+    const envelopes = list.map((item) => (options.allowV09 && isV09Envelope(item) ? upgradeV09Message(item) : item));
+    /** @type {Retire | null} */
+    const retire = options.retireOldest === true ? { named: new Set(envelopes.map(surfaceIdOf)), pending: [], retired: [] } : null;
     /** @type {CallContext} */
-    const call = { state: start, report, sources: new Map(), failed: new Set(), allowHtml };
+    const call = { state: start, report, sources: new Map(), failed: new Set(), allowHtml, retire };
     /** @type {A2uiMessage[]} */
     const messages = [];
-    list.forEach((item, i) => {
+    envelopes.forEach((envelope, i) => {
         if (report.full) return;
-        const envelope = options.allowV09 && isV09Envelope(item) ? upgradeV09Message(item) : item;
         if (!envelope) {
-            report.add('UNSUPPORTED', surfaceIdOf(item), `/${i}`, 'This v0.9 message has no A2UI v1.0 form; send createSurface, updateComponents, updateDataModel or deleteSurface.');
+            report.add('UNSUPPORTED', surfaceIdOf(list[i]), `/${i}`, 'This v0.9 message has no A2UI v1.0 form; send createSurface, updateComponents, updateDataModel or deleteSurface.');
             return;
         }
         const message = checkEnvelope(envelope, `/${i}`, call);
+        if (retire) messages.push(...retire.pending.splice(0));
         if (message) {
             call.state = applyA2uiMessages(call.state, [message]);
             messages.push(message);
@@ -74,7 +87,7 @@ export function validateA2uiMessages(raw, options = {}) {
     });
     if (!report.errors.length) checkTouchedSurfaces(call);
     const ok = report.errors.length === 0;
-    return { ok, messages: ok ? messages : [], errors: report.errors };
+    return { ok, messages: ok ? messages : [], errors: report.errors, retired: ok && retire ? retire.retired : [] };
 }
 
 /**
@@ -165,13 +178,45 @@ function checkCreate(body, path, c, call) {
             : `Surface "${id}" already exists; change it with updateComponents or updateDataModel, or create a new surfaceId.`, 'INTEGRITY_ERROR');
     }
     checkCreateFields(body, path, c);
-    const live = call.state.order.filter((s) => !call.state.surfaces[s].deleted).length;
-    if (live >= A2UI_LIMITS.surfacesPerConversation) {
-        c.fail(child(path, 'surfaceId'), `This conversation already shows ${live} surfaces, the most allowed; delete one with deleteSurface or update an existing one.`);
-    }
+    const full = roomForOneMore(call);
+    if (full) c.fail(child(path, 'surfaceId'), full);
     if (hasOwn(body, 'components')) checkComponentList(body.components, child(path, 'components'), c, id, call);
     if (call.report.errors.length > before) call.failed.add(id);
     else touch(call, id, path);
+}
+
+/**
+ * Room for one more surface under A2UI_LIMITS.surfacesPerConversation. With retireOldest the oldest live surfaces this
+ * call does not name are deleted (applied to the state now; validateA2uiMessages places the deleteSurface before the
+ * createSurface). Null when there is room; else the error, naming the oldest surfaces and the message that frees one.
+ * @param {CallContext} call
+ * @returns {string | null}
+ */
+function roomForOneMore(call) {
+    const live = call.state.order.filter((s) => !call.state.surfaces[s].deleted);
+    const over = live.length - A2UI_LIMITS.surfacesPerConversation + 1;
+    if (over <= 0) return null;
+    const retire = call.retire;
+    const spare = retire ? live.filter((s) => !retire.named.has(s)).slice(0, over) : [];
+    if (!retire || spare.length < over) return surfaceCapError(live);
+    for (const surfaceId of spare) {
+        /** @type {A2uiMessage} */
+        const message = { version: '1.0', deleteSurface: { surfaceId } };
+        call.state = applyA2uiMessages(call.state, [message]);
+        retire.pending.push(message);
+        retire.retired.push(surfaceId);
+    }
+    return null;
+}
+
+/**
+ * @param {string[]} live  the live surface ids, oldest first
+ * @returns {string}
+ */
+function surfaceCapError(live) {
+    const first = live[0];
+    const oldest = live.slice(0, 5).map((s) => `"${s}"`).join(', ');
+    return `This conversation already shows ${live.length} surfaces, the most allowed. Free one first: put {"version":"1.0","deleteSurface":{"surfaceId":"${first}"}} before this createSurface (in Express: deleteSurface("${first}")), or update an existing surface instead. The oldest: ${oldest}.`;
 }
 
 /**

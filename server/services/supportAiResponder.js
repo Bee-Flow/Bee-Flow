@@ -62,6 +62,23 @@ function _stripEscalateToken(text) {
     return (text || '').replace(ESCALATE_RE, '').trim();
 }
 
+// The email and the thread view sign every AI reply themselves ("— Bee Flow
+// Support (AI)"), so a sign-off the model adds as its last line would show twice.
+const SIGN_OFFS = new Set(['bee flow support', 'bee flow support (ai)']);
+
+function _stripTrailingSignOff(text) {
+    const lines = (text || '').trimEnd().split('\n');
+    const last = (lines[lines.length - 1] || '').trim();
+    const dashless = last.startsWith('—') || last.startsWith('–') || last.startsWith('-') ? last.slice(1).trim() : null;
+    if (dashless === null || !SIGN_OFFS.has(dashless.toLowerCase())) return text;
+    return lines.slice(0, -1).join('\n').trim();
+}
+
+/** The reply text without the control tokens and without a trailing sign-off. */
+function _cleanReply(text) {
+    return _stripTrailingSignOff(_stripEscalateToken(text).replace(RESOLVED_RE, '').trim());
+}
+
 function _withTimeout(promise, ms, label) {
     let timer;
     const timeout = new Promise((_, reject) => {
@@ -234,8 +251,10 @@ async function _grantedKbIds(cfg) {
 async function _composeAiReply({ thread, messages, lastRequester, cfg, aiUserId }) {
     let kbHits = [];
     const supportLogs = {}; // KB query log: every search of this reply registers here
+    // One visibility-filtered list for the first-pass search AND the
+    // support_search_knowledge_base tool, so the tool cannot reach further.
+    const kbIds = await _grantedKbIds(cfg);
     try {
-        const kbIds = await _grantedKbIds(cfg);
         if (kbIds.length) {
             kbHits = await _withTimeout(
                 quickKBSearch(aiUserId, kbIds, lastRequester.body, { topK: 4, log: supportQueryLog(thread, cfg, supportLogs) }),
@@ -251,8 +270,14 @@ async function _composeAiReply({ thread, messages, lastRequester, cfg, aiUserId 
         ? `\n\n[Reference material — only cite if directly relevant:]\n${kbHits.map((h, i) => `(${i + 1}) ${h.title}\n${h.content}`).join('\n\n')}`
         : '';
 
+    // The organisation's name and the requester's role in it (stored when the
+    // ticket was created), so the reply can fit an org admin; never the raw id.
+    const orgBits = [
+        thread.requester_org_name ? `organisation "${thread.requester_org_name}"` : null,
+        thread.requester_org_role ? `role in it: ${thread.requester_org_role}` : null,
+    ].filter(Boolean);
     const requesterLine = thread.requester_user_id
-        ? `Logged-in user${thread.organization_id ? ` (org id: ${thread.organization_id})` : ''}.`
+        ? `Logged-in user${orgBits.length ? ` (${orgBits.join(', ')})` : ''}.`
         : (thread.source === 'email' ? `Customer reached the team by email.` : `Anonymous requester (came in via marketing form).`);
 
     const transcript = messages.map(m => {
@@ -304,7 +329,7 @@ Reply only to the customer's most recent message. If the knowledge base does not
     // tokenising shield would not put placeholders in the customer's mail; the
     // override is 'allow' because the customer's own data is what the reply is about.)
     // `aiUserId` is synthetic: the KB query log names the requester (null for one without an account), never that id.
-    const chatAuth = { userOrgId: thread.organization_id || null, piiActionOverride: 'allow', queryLogCarrier: supportLogs, queryLogAsker: { userId: thread.requester_user_id || null } };
+    const chatAuth = { userOrgId: thread.organization_id || null, piiActionOverride: 'allow', queryLogCarrier: supportLogs, queryLogAsker: { userId: thread.requester_user_id || null }, supportKbIds: kbIds };
     let actionPolicy = null;
     const extraTools = [...supportToolset, ...integrationTools];
     if (extraTools.length) {
@@ -325,13 +350,13 @@ Reply only to the customer's most recent message. If the knowledge base does not
         chatAuth.integrationOrgId = cfg.operatorOrgId || null;
     }
 
-    const result = await trackTurn(supportLogs, { answerOf: (r) => _stripEscalateToken((r && r.message) || '').replace(RESOLVED_RE, '').trim(), modelOf: (r) => r && r.model }, () => _withTimeout(chatWithAgent(cfg.agentId, aiUserId, userMessage, chatAuth), CHAT_AGENT_TIMEOUT_MS, 'chatWithAgent'));
+    const result = await trackTurn(supportLogs, { answerOf: (r) => _cleanReply((r && r.message) || ''), modelOf: (r) => r && r.model }, () => _withTimeout(chatWithAgent(cfg.agentId, aiUserId, userMessage, chatAuth), CHAT_AGENT_TIMEOUT_MS, 'chatWithAgent'));
     const aiResultRaw = (result && result.message) || '';
     const modelUsed = (result && result.model) || null;
 
     const escalateMatch = aiResultRaw.match(ESCALATE_RE);
     const resolvedMatch = aiResultRaw.match(RESOLVED_RE);
-    const cleanBody = _stripEscalateToken(aiResultRaw).replace(RESOLVED_RE, '').trim();
+    const cleanBody = _cleanReply(aiResultRaw);
     const tooShort = cleanBody.length < 20;
     const escalated = !!escalateMatch || tooShort || (kbHits.length === 0 && cleanBody.length < 60);
     const escalateReason = escalateMatch?.[1]?.trim()

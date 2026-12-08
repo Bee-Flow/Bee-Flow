@@ -1,13 +1,15 @@
 // @typecheck strict
 /**
  * A2UI validation of components: one component against its catalogue entry, and a surface's whole component tree
- * once the call is applied (a `root`, every reference resolving, no loops, not too deep, not too many).
+ * once the call is applied (a `root`, every reference resolving, no loops, not too deep, not too many, and not
+ * drawing too many once shared children and templates are expanded).
  */
 
 import { BASIC_COMPONENTS } from './catalog.mjs';
 import { BEEFLOW_COMPONENTS, HTML_COMPONENT_NAMES } from './catalogBeeflow.mjs';
 import { A2UI_LIMITS, BASIC_CATALOG_ID, BEEFLOW_CATALOG_ID } from './limits.mjs';
 import { hasOwn, isA2uiIdentifier, isPlainObject } from './util.mjs';
+import { getPointer, resolvePath } from './pointer.mjs';
 import { checkDynamic, checkLiteralNumber, child, isBindingPath, onlyKeys, typeName } from './validateValues.mjs';
 import { checkAccessibility, checkAction, checkCheckRules, checkIcon, checkMetadata, checkSpecialString } from './validateProps.mjs';
 import { BEEFLOW_PROP_CHECKS, checkHtmlComponent } from './validateBeeflow.mjs';
@@ -300,5 +302,72 @@ function checkLoopsAndDepth(surface, source, c) {
     const depth = height.get('root') ?? 0;
     if (depth > A2UI_LIMITS.depth) {
         c.fail(source.path, `Surface "${surface.surfaceId}" is ${depth} levels deep; at most ${A2UI_LIMITS.depth} are allowed.`);
+        return;
     }
+    if (countA2uiNodes(surface.components, surface.dataModel, A2UI_LIMITS.renderedNodes) > A2UI_LIMITS.renderedNodes) {
+        c.fail(source.path, `Surface "${surface.surfaceId}" would draw more than ${A2UI_LIMITS.renderedNodes} components: a child listed several times, or a template inside a template, multiplies them. Share fewer children, and give a template inside a template a relative path.`);
+    }
+}
+
+/**
+ * A template's items as the chat draws them: the list it repeats over, from the scope it sits in, and how many items
+ * (at most A2UI_LIMITS.templateItems). Null when the value is not a template.
+ * @param {unknown} value  a childList value
+ * @param {string} scope
+ * @param {unknown} model
+ * @returns {{ id: string, list: string, items: number } | null}
+ */
+function templateItems(value, scope, model) {
+    if (!isPlainObject(value) || typeof value.componentId !== 'string' || typeof value.path !== 'string') return null;
+    const list = resolvePath(value.path, scope);
+    const items = getPointer(model, list);
+    return { id: value.componentId, list, items: Array.isArray(items) ? Math.min(items.length, A2UI_LIMITS.templateItems) : 0 };
+}
+
+/**
+ * Where a component's children are drawn: each listed child (a child, a tab, a list of ids) in the component's own
+ * scope, and each template with its items. Null for a component the catalogue does not have (nothing is drawn).
+ * @param {A2uiComponent} comp
+ * @param {string} scope
+ * @param {unknown} model
+ * @returns {{ listed: string[], templates: Array<{ id: string, list: string, items: number }> } | null}
+ */
+function childrenDrawn(comp, scope, model) {
+    if (!hasOwn(BEEFLOW_COMPONENTS, comp.component)) return null;
+    /** @type {Array<{ id: string, list: string, items: number }>} */
+    const templates = [];
+    for (const [prop, propSpec] of Object.entries(BEEFLOW_COMPONENTS[comp.component].props)) {
+        const template = propSpec.kind === 'childList' && hasOwn(comp, prop) ? templateItems(comp[prop], scope, model) : null;
+        if (template) templates.push(template);
+    }
+    const isTemplate = (/** @type {string} */ suffix) => suffix.endsWith('/componentId');
+    return { listed: referencesOf(comp).filter((r) => !isTemplate(r.suffix)).map((r) => r.id), templates };
+}
+
+/**
+ * How many components a surface draws from `root`, walked the way the chat draws it: every listed child, every
+ * template item (at most A2UI_LIMITS.templateItems per template, in the scope of its item), a node that would
+ * contain itself or lies deeper than A2UI_LIMITS.depth stops there. A component listed twice is counted twice.
+ * Stops counting once past `cap`, so the walk costs at most about `cap` steps whatever the tree.
+ * @param {Record<string, A2uiComponent>} components
+ * @param {unknown} model  the surface's data model
+ * @param {number} cap
+ * @returns {number}  the count, or a number above `cap`
+ */
+export function countA2uiNodes(components, model, cap) {
+    let count = 0;
+    /** @param {string} id @param {string} scope @param {string[]} trail */
+    const walk = (id, scope, trail) => {
+        if (count > cap || trail.includes(id) || trail.length >= A2UI_LIMITS.depth || !hasOwn(components, id)) return;
+        const drawn = childrenDrawn(components[id], scope, model);
+        if (!drawn) return;
+        count += 1;
+        const below = [...trail, id];
+        for (const childId of drawn.listed) walk(childId, scope, below);
+        for (const t of drawn.templates) {
+            for (let i = 0; i < t.items && count <= cap; i++) walk(t.id, `${t.list}/${i}`, below);
+        }
+    };
+    walk('root', '', []);
+    return count;
 }

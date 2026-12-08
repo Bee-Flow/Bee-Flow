@@ -227,7 +227,7 @@ test('the runtime, not the client, says whether a turn was simulated', async () 
     // what it loaded; it is driven here with its six collaborators replaced.
     swap('../aiAgent', { getAIConfig: async () => ({}), getProviderForModel: async () => ({ providerType: 'claude', providerName: 'claude', url: 'u', apiKey: 'k' }) });
     swap('../../stores/agentStore', { getForRuntime: async () => AGENT_FOR_RUNTIME.row });
-    swap('./modelResolver', { resolveAgentModel: async () => 'claude-x' });
+    swap('./modelResolver', { resolveAgentModelWithTier: async () => ({ modelId: 'claude-x', tierKey: null }) });
     swap('./toolStackAssembly', { assembleToolStack: async () => ({ tools: [], disableExternalTools: true }) });
     swap('./sharedThread', { setupSharedThreadTurnLock: async () => ({ _sharedThread: null }) });
     const { setupTurn } = require('./chatStream/turnSetup');
@@ -262,6 +262,29 @@ test('the runtime, not the client, says whether a turn was simulated', async () 
     assert.deepStrictEqual(await run({ groupId: '   ', orgId: 'org1' }), [{
         event: 'test_as', data: { active: false, unreadable: true },
     }], 'a simulation the runtime could not read is a turn with no knowledge, and it says so');
+});
+
+test('agent chat names its setup steps: model selection (auto only) and tool loading', async () => {
+    // Runs on the collaborators the test above replaced. "Selecting best model…"
+    // while an auto tier (or a model that is not a tier) is classified, and
+    // "Loading tools…" while the tool stack is assembled.
+    const { setupTurn } = require('./chatStream/turnSetup');
+    const phasesOf = async (agentModel, modelTier) => {
+        const phases = [];
+        AGENT_FOR_RUNTIME.row = { ...AGENT, model: agentModel };
+        await setupTurn({
+            agentId: 'a1', userId: 'u_asker', userMessage: 'hoi', userAuth: {},
+            onEvent: (event, data) => { if (event === 'phase') phases.push(`${data.stage}:${data.status}`); },
+            messageMetadata: { ephemeral: true, orgId: 'org1', ...(modelTier ? { modelTier } : {}) },
+            _pendingTurnReleases: [], _turnCallId: 't1',
+        });
+        AGENT_FOR_RUNTIME.row = AGENT;
+        return phases;
+    };
+    assert.deepStrictEqual(await phasesOf('tier:auto'), ['tier_classify:start', 'tier_classify:end', 'loading_tools:start', 'loading_tools:end']);
+    assert.deepStrictEqual((await phasesOf('gpt-x')).slice(0, 2), ['tier_classify:start', 'tier_classify:end'], 'a model that is not a tier resolves as auto');
+    assert.deepStrictEqual(await phasesOf('tier:fast'), ['loading_tools:start', 'loading_tools:end']);
+    assert.deepStrictEqual(await phasesOf('tier:auto', 'pro'), ['loading_tools:start', 'loading_tools:end'], 'the client\'s tier wins over the agent\'s');
 });
 
 test('the pre-flight hands the turn\'s simulation to the knowledge phase', async () => {

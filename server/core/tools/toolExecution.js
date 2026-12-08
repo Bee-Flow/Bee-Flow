@@ -192,12 +192,18 @@ async function executeComponentTool(toolName, args, userAuth = {}, fixedParams =
                 a2ui,
                 // A2UI in the result and an MCP Apps View can both come along: one answer shows both, in order.
                 onA2ui: (/** @type {import('../conversation/a2uiTool.mts').A2uiShown} */ s) => {
-                    shown = shown ? { messages: [...shown.messages, ...s.messages], surfaceIds: [...shown.surfaceIds, ...s.surfaceIds] } : s;
+                    shown = shown ? {
+                        messages: [...shown.messages, ...s.messages],
+                        surfaceIds: [...shown.surfaceIds, ...s.surfaceIds],
+                        retired: [...(shown.retired ?? []), ...(s.retired ?? [])],
+                    } : s;
                 },
             });
             const text = typeof result === 'string' ? result : JSON.stringify(result);
             // An interface the MCP server sent along: shown like show_ui's (core/conversation/a2uiTool.mts); its text still reaches the model.
-            return shown ? { result: text, _action: 'a2ui', _messages: shown.messages, surfaceIds: shown.surfaceIds } : { result: text };
+            if (!shown) return { result: text };
+            const { messages, surfaceIds, retired } = /** @type {import('../conversation/a2uiTool.mts').A2uiShown} */ (shown);
+            return { result: text, _action: 'a2ui', _messages: messages, surfaceIds, ...(retired?.length ? { retired } : {}) };
         } catch (err) {
             log.error(`[MCP] Tool call failed for ${toolName}:`, /** @type {Error} */ (err).message);
             return { error: `MCP tool error: ${/** @type {Error} */ (err).message}` };

@@ -7,7 +7,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 export function useVertexForm({ onMessage }: ProviderPaneProps) {
     const { t } = useTranslation();
     const [project, setProject] = useState('');
-    const [location, setLocation] = useState('europe-west4');
+    const [location, setLocation] = useState('eu');
     const [serviceAccountKey, setServiceAccountKey] = useState('');
     const [showKeyInput, setShowKeyInput] = useState(false);
 

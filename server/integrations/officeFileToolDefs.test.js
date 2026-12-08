@@ -13,8 +13,8 @@ const assert = require('node:assert/strict');
 const { officeToolDefinitions } = require('./officeFileToolDefs.mts');
 
 const SETS = { docx: ['docx'], xlsx: ['xlsx'], pptx: ['pptx'], pdf: ['pdf'], all: ['docx', 'xlsx', 'pptx', 'pdf'] };
-/** Characters of both definitions together; measured 2026-12 and given a little room. */
-const BUDGET = { docx: 6200, xlsx: 5600, pptx: 6200, pdf: 3500, all: 11200 };
+/** Characters of both definitions together; measured 2026-12 and given a little room (Excel's add_chart added about 250). */
+const BUDGET = { docx: 6200, xlsx: 5850, pptx: 6200, pdf: 3500, all: 11500 };
 
 const inspectOf = (formats) => officeToolDefinitions(formats).find((d) => d.function.name === 'office_inspect').function.parameters.properties;
 const unique = (list) => list.length === new Set(list).size;

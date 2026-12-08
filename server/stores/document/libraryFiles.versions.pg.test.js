@@ -116,6 +116,18 @@ test('the library list: files on request with their titles, sealed names found, 
     assert.equal((await kit.store.listDocumentsPage('ben', { includeFiles: true, query: 'bakkerij' })).documents.length, 0, 'never somebody else\'s');
 });
 
+test('the analysis copy of an uploaded workbook is a hidden chat copy; a listed or another kind of copy is not', async () => {
+    const make = async (name) => kit.store.createDocument({ userId: 'ann', name, docType: 'page', bodyHtml: '<p>x</p>' });
+    const [analysis, listed, drive] = [await make('Omzet'), await make('Notitie'), await make('Drive copy')];
+    await kit.files.markCopy(analysis.id, 'ann', 'conversation', { hidden: true });
+    await kit.files.markCopy(listed.id, 'ann', 'conversation');
+    await kit.files.markCopy(drive.id, 'ann', 'drive:dc_1', { hidden: true });
+    assert.equal(await kit.files.isHiddenChatCopy(analysis.id, 'ann'), true);
+    assert.equal(await kit.files.isHiddenChatCopy(analysis.id, 'ben'), false, 'only for its owner');
+    assert.equal(await kit.files.isHiddenChatCopy(listed.id, 'ann'), false, 'shown in the list');
+    assert.equal(await kit.files.isHiddenChatCopy(drive.id, 'ann'), false, 'a drive\'s working copy');
+});
+
 test('a name search over sealed files says when it could not open every name (the search window was cut)', async () => {
     kit.setTier('managed');
     const before = process.env.DOCUMENTS_FILE_SEARCH_WINDOW;

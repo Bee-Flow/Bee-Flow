@@ -20,7 +20,7 @@
  * shownMessages(messages, { locale, translate }) is a stored conversation as the person is shown it: no note for the
  * model, and an answer stored before the note was kept apart gets the calm line in its place.
  * endWithCalmLine(turn, line) ends the live turn on it (a `content` and a
- * `done`, no `error`): the work is there, so the person is not told it failed.
+ * `done` marked `interrupted`, no `error`): the work is there, so the person is not told it failed.
  */
 
 const { isSideEffect } = require('../../../automation/sideEffectMap');
@@ -187,7 +187,9 @@ function endWithCalmLine(turn, line) {
     const before = typeof turn.fullContent === 'string' && turn.fullContent.trim() ? '\n\n' : '';
     turn.send('content', { text: before + line });
     const { incognitoDonePayload } = require('../../../core/conversation/incognito.mts');
-    turn.send('done', turn.incognito ? incognitoDonePayload({ conversationId: turn.convId }) : { conversationId: turn.convId });
+    // Marked as the stored row is (`interrupted`), so the client treats the live answer as it will after a reload.
+    const done = { conversationId: turn.convId, interrupted: true };
+    turn.send('done', turn.incognito ? incognitoDonePayload(done) : done);
     return true;
 }
 

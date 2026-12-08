@@ -5,10 +5,10 @@
  * `onReply` (a shared or read-only chat) its event buttons cannot be pressed; a `readOnly` card (an earlier version,
  * ./SurfaceVersions.tsx) takes no input at all.
  */
-import { useCallback, useMemo, type ReactNode } from 'react';
-import type { A2uiComponent, A2uiSurface } from '@shared/a2ui/index.mjs';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { A2UI_LIMITS, countA2uiNodes, type A2uiComponent, type A2uiSurface } from '@shared/a2ui/index.mjs';
 import useTranslation from '@/hooks/useTranslation';
-import { cx, TEXT_MD } from '@/ui/cx';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { a2uiReplyOf, buildA2uiAction, type A2uiReply } from './actions';
 import { renderA2uiNode } from './A2uiNode';
 import { RenderNodeContext } from './children';
@@ -43,6 +43,7 @@ export default function A2uiSurfaceView({ surface, updates, onReply = null, busy
     const edits = readOnly ? NO_EDITS : ownEdits;
     const model = useMemo(() => effectiveModel(surface.dataModel, edits, updates), [surface.dataModel, edits, updates]);
     const seen = updates.length;
+    const [tooLarge, setTooLarge] = useState(false);
     const setValue = useCallback((pointer: string, value: unknown) => {
         if (readOnly) return;
         setEdits(prev => addEdit(prev, { path: pointer, value, seen }));
@@ -52,11 +53,19 @@ export default function A2uiSurfaceView({ surface, updates, onReply = null, busy
         const sendEvent = (component: A2uiComponent, at: NodeAt) => {
             if (!canSend || !onReply) return;
             const ctx = { dataModel: model, scope: at.scope, index: at.index, locale };
-            const action = buildA2uiAction(surface, model, component, ctx, new Date());
-            if (action) onReply(a2uiReplyOf(action));
+            const built = buildA2uiAction(surface, model, component, ctx, new Date());
+            // Too large for the chat to take: say so on the card, never a click that does nothing.
+            setTooLarge(!!built && 'tooLarge' in built);
+            if (built && 'action' in built) onReply(a2uiReplyOf(built.action));
         };
         return { surface, model, locale, setValue, canSend, sendEvent, readOnly };
     }, [surface, model, locale, setValue, onReply, busy, readOnly]);
+    // A surface whose shared children or nested templates would draw more than the limit (one stored before the
+    // server counted them) gets a note instead of freezing the chat every time it opens.
+    const tooManyNodes = useMemo(
+        () => countA2uiNodes(surface.components, model, A2UI_LIMITS.renderedNodes) > A2UI_LIMITS.renderedNodes,
+        [surface.components, model],
+    );
     const root = surface.components.root;
     if (!root) return null;
     return (
@@ -75,11 +84,20 @@ export default function A2uiSurfaceView({ surface, updates, onReply = null, busy
                 TEXT_MD,
             )}
         >
-            <A2uiEnvContext.Provider value={env}>
-                <RenderNodeContext.Provider value={renderA2uiNode}>
-                    {renderA2uiNode('root', ROOT_AT)}
-                </RenderNodeContext.Provider>
-            </A2uiEnvContext.Provider>
+            {tooManyNodes ? (
+                <p className="m-0 text-[var(--ui-text-muted)]">{t('chat_a2ui.too_large', 'This card is too large to show.')}</p>
+            ) : (
+                <A2uiEnvContext.Provider value={env}>
+                    <RenderNodeContext.Provider value={renderA2uiNode}>
+                        {renderA2uiNode('root', ROOT_AT)}
+                    </RenderNodeContext.Provider>
+                </A2uiEnvContext.Provider>
+            )}
+            {tooLarge && !tooManyNodes && (
+                <p role="status" data-testid="a2ui-too-large" className={cx('mt-3 mb-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    {t('chat_a2ui.action_too_large', 'This is too large to send from the card. Shorten it, or type your answer in the chat.')}
+                </p>
+            )}
             {footer}
         </section>
     );

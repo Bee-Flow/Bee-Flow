@@ -287,3 +287,16 @@ test('screenshots: without a chat to show them in, nothing is delivered and the 
     const r = await executeBrowseWebTool('browse_web', { task: 't', url: 'https://shop.example/' });
     assert.ok(!r.includes('Screenshots shown'), r);
 });
+
+test('screenshots: where nothing can show them (an app step), none are stored or sent, and the answer does not claim them', async () => {
+    runImpl = async () => ({ status: 'ok', answer: 'The order page shows three open orders for this week.', visitedUrls: ['https://shop.example/orders'], steps: 2, screenshots: [kept()] });
+    const { send, calls } = makeSendRecorder();
+    let stored = 0;
+    const r = await executeBrowseWebTool('browse_web', { task: 't', url: 'https://shop.example/orders' }, {
+        send, userId: 'owner-1', keepShots: false, onImageGenerated: () => { stored += 1; },
+    });
+    assert.strictEqual(calls.filter(c => c.type === 'image').length, 0, 'no image event');
+    assert.strictEqual(stored, 0);
+    assert.ok(!r.includes('Screenshots shown'), r);
+    assert.ok(r.includes('three open orders'), r);
+});

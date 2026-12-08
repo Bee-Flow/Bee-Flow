@@ -207,7 +207,7 @@ const DirectChatView = ({
     });
     // A file shown beside the chat from the composer is the sent copy once the message goes.
     // The home's box gives way to the conversation's: the focus follows (keepComposerFocus).
-    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); sideFile?.sent(); keepComposerFocus(); };
+    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); sideFile?.sent(attachments.map((a) => a.name)); keepComposerFocus(); };
     const onChip = (chip: StarterChipId) => {
         const composer = composerRef.current;
         if (!composer) return;
@@ -299,7 +299,7 @@ const DirectChatView = ({
 
                         {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow); both know the chat's files */}
                         <ChatFilesContext.Provider value={chatFiles}>
-                        <ChatPlaceProvider conversationId={openChatId} project={currentDirectConversationRow?.project_id}>
+                        <ChatPlaceProvider conversationId={openChatId} project={currentDirectConversationRow?.project_id} sharedScope={currentDirectConversation?.shared_scope}>
                         <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>

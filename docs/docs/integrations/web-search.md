@@ -68,7 +68,7 @@ When a browser backend runs (the `browser` sidecar of the bundled compose files)
 
 ## Verifying which provider ran
 
-Open any agent message that used `agent_search`, expand "How I got this answer", look at the markdown header inside the tool result:
+Open the steps line above any agent message that used `agent_search`, open the "Searched the internet" step and, as someone who builds in Studio, click "Show technical details". Look at the markdown header inside the result (it is there while the answer is on screen; after a reload only its first characters are kept):
 
 - `**Mode:** web (cloud)` — Cloud-only ran.
 - `**Mode:** web` (no `(cloud)` suffix) — a separate Agent Search service ran.

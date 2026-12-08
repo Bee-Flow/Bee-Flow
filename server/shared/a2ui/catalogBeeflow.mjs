@@ -1,8 +1,8 @@
 // @typecheck strict
 /**
  * A2UI: the Bee Flow catalogue (BEEFLOW_CATALOG_ID) as data: the basic catalogue plus components for data the
- * person scans (Stat, KeyValue, Table, Chart, Timeline, Badge, Callout, Progress, Avatar), more Text variants and
- * more icon names. The chat owns the look: the AI says what to show, never how it is drawn.
+ * person scans (Stat, KeyValue, Table, Chart, Timeline, Badge, Callout, Progress, Avatar), more Text variants, a crop
+ * for Image (focus, aspect) and more icon names. The chat owns the look: the AI says what to show, never how it is drawn.
  *
  * HtmlFrame and McpApp (a sandboxed HTML frame, an MCP App view) are in the catalogue too, but only a validation
  * run with `allowHtml: true` accepts them: the server builds those surfaces itself (show_visual, MCP Apps), never
@@ -13,6 +13,7 @@
  */
 
 import { A2UI_ICON_NAMES, BASIC_CATALOG, BASIC_COMPONENTS, component } from './catalog.mjs';
+import { IMAGE_ASPECTS } from './imageFrame.mjs';
 import { BEEFLOW_CATALOG_ID } from './limits.mjs';
 
 /** @typedef {import('./catalog.mjs').A2uiCatalog} A2uiCatalog */
@@ -105,11 +106,22 @@ const TEXT = component('text, simple Markdown', {
     variant: { kind: 'enum', values: ['display', 'h1', 'h2', 'h3', 'body', 'label', 'caption'], description: 'style, default body' },
 });
 
+/** The basic Image's properties without weight: component() adds it last, after the crop. */
+const BASIC_IMAGE_PROPS = Object.fromEntries(Object.entries(BASIC_COMPONENTS.Image.props).filter(([p]) => p !== 'weight'));
+
+/** The basic Image with a crop: where a cover image is cut (./imageFrame.mjs) and the shape of its frame. */
+const IMAGE = component(BASIC_COMPONENTS.Image.description, {
+    ...BASIC_IMAGE_PROPS,
+    focus: { kind: 'imageFocus', description: 'what stays in view when the image is cropped' },
+    aspect: { kind: 'enum', values: IMAGE_ASPECTS, description: 'frame shape, width:height' },
+});
+
 /**
- * Every component of the Bee Flow catalogue: the basic ones (Text with more variants) and the extras.
+ * Every component of the Bee Flow catalogue: the basic ones (Text with more variants, Image with a crop) and the
+ * extras.
  * @type {Readonly<Record<string, A2uiComponentSpec>>}
  */
-export const BEEFLOW_COMPONENTS = Object.freeze({ ...BASIC_COMPONENTS, Text: TEXT, ...EXTRA_COMPONENTS });
+export const BEEFLOW_COMPONENTS = Object.freeze({ ...BASIC_COMPONENTS, Text: TEXT, Image: IMAGE, ...EXTRA_COMPONENTS });
 
 /** The component names, basic first. */
 export const BEEFLOW_COMPONENT_NAMES = Object.freeze(Object.keys(BEEFLOW_COMPONENTS));

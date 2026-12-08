@@ -17,7 +17,7 @@
 
 const { featureModule } = require('./featureModules');
 const { utcOffsetString } = require('./llm/clock');
-const { resolveModelForTier, resolveEffectiveOrgId, TIER_DEFAULTS } = require('./llm/modelResolver');
+const { resolveModelForTier, resolveEffectiveOrgId, getTierConfig, TIER_DEFAULTS } = require('./llm/modelResolver');
 const { getProviderForModel } = require('./aiAgent');
 const { getAdapter } = require('./providers');
 const { pool } = require('../db');
@@ -89,10 +89,10 @@ function describeTaskSchedule(task) {
 }
 
 /**
- * Build a minimal system prompt for task execution.
+ * Build a minimal system prompt for task execution; `hasWebSearch`: the run's tools include agent_search.
  * @param {string} toolHint
  */
-function buildTaskSystemPrompt(task, toolHint) {
+function buildTaskSystemPrompt(task, toolHint, hasWebSearch = false) {
     // Compute "Now:" in the task's timezone with explicit offset. The long
     // weekday format stays (a scheduled task reasons about "next Tuesday");
     // the seconds went, for the same reason as everywhere else (core/llm/
@@ -123,7 +123,9 @@ ${describeTaskSchedule(task)}
 ## Guidelines
 - Be concise and structured. Use bullet points, headings, and numbered lists.
 - Focus on the most important, relevant information.
-- If the task requires web search, use the search tool proactively.
+${hasWebSearch
+        ? '- If the task needs current or outside information, search the web with agent_search (read_url to open a page) before you answer.'
+        : '- This run has no web search. If the task needs current or outside information (news, prices, recent events), do not fill it in from memory: deliver what the available tools give you and say in one line which part needs web search, which this run does not have.'}
 - Do NOT ask follow-up questions — this runs unattended.
 - Include sources/links when available.
 - Use the user's connected integrations when relevant to the task.
@@ -131,8 +133,8 @@ ${describeTaskSchedule(task)}
 - Deliver ONLY the result. The user set this schedule up themselves and sees it
   in Bee Flow, so never add closing notes about how often this runs, never say
   you cannot repeat or reschedule yourself, and never suggest creating a
-  recurring automation or reminder. No meta-commentary about your own
-  capabilities or about this being a single run.
+  recurring automation or reminder. No meta-commentary about scheduling or
+  about this being a single run; a data source this run lacks may be named in one line.
 ${toolHint ? '\n' + toolHint : ''}
 
 Now: ${nowStr}`;
@@ -276,7 +278,7 @@ async function executeTask(task, { manual = false, store = require('../stores/co
         });
 
         // Tool-calling loop (max iterations) — see ./cowork/promptTaskLoop.
-        const tierDefaults = TIER_DEFAULTS[task.modelTier] || TIER_DEFAULTS.thinking;
+        const tierDefaults = await require('./llm/tierOutputBudget.mts').tierOutputBudget({ tierName: task.modelTier, unknownTierAs: 'thinking', modelId: run.modelId, userOrgId: run.userOrgForTier, userId: task.userId, floor: 8192, resolver: { getTierConfig, TIER_DEFAULTS } });
         const loop = await runPromptToolLoop({
             ...prep, modelId: run.modelId, tierDefaults, usageAcc: run.usageAcc, run, signal: deadline.signal, mayGoOn: () => lease.check(),
             dispatchTool: require('./cowork/outcomeTool.mts').withOutcomeTool(run, (toolName, toolArgs) => dispatchTaskTool(task, run, prep.session, toolName, toolArgs)),
@@ -389,9 +391,9 @@ async function prepareTaskRun(task, run) {
     // ── Resolve user session & integrations ─────────────────
     const session = await resolveUserSession(task.userId);
     const { tools, toolHint } = await loadTaskTools(task, session);
-
+    const hasWebSearch = tools.some((/** @type {{ function?: { name?: string } }} */ t) => t.function?.name === 'agent_search');
     const messages = [
-        { role: 'system', content: buildTaskSystemPrompt(task, toolHint) + await require('./cowork/sinceLastTime.mts').sinceLine(task) },
+        { role: 'system', content: buildTaskSystemPrompt(task, toolHint, hasWebSearch) + await require('./cowork/sinceLastTime.mts').sinceLine(task) },
         { role: 'user', content: task.prompt },
     ];
 

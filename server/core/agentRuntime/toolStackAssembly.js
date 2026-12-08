@@ -34,7 +34,7 @@ const { addReviewTool } = require('../cowork/reviewTool.mts');
 const { addOutcomeTool } = require('../cowork/outcomeTool.mts');
 
 /** What the composer's Search the internet switch off takes out of a turn: the search, reading or photographing a page, the browser. */
-const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'web_screenshot', 'browse_web']);
+const { withoutInternetTools } = require('../tools/internetTools.mts');
 
 /**
  * @template {{ function?: { name?: string } }} T
@@ -44,7 +44,7 @@ const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'web_screenshot', 'b
  */
 function withholdInternetTools(tools, messageMetadata) {
     if (messageMetadata?.webSearchEnabled !== false) return tools;
-    return tools.filter(t => !INTERNET_TOOLS.has(String(t?.function?.name)));
+    return withoutInternetTools(tools);
 }
 
 /**

@@ -18,8 +18,6 @@ const { applyPromptCacheBreakpoints } = require("./claude/promptCache");
 const {
     refusalMessage,
     isContextWindowStop,
-    isThinkingReplayRejection,
-    isForcedToolChoiceRejection,
     isContextManagementRejection,
 } = require("./claude/errors");
 const { buildThinking, buildSdkParams, requestOptionsFor } = require("./claude/params");
@@ -28,6 +26,7 @@ const {
     newStreamState,
     handleStreamEvent,
     finishFromFinalMessage,
+    logDroppedThinking,
     streamRetryFor,
     enrichStreamError,
 } = require("./claude/streamSteps.mts");
@@ -231,15 +230,20 @@ class ClaudeProvider extends BaseProvider {
 
     /**
      * @param {Array} messages OpenAI-shape history.
-     * @param {{ keepThinking?: boolean }} [opts] `keepThinking`: Replay stored thinking blocks. Set
+     * @param {{ keepThinking?: boolean, lateSystem?: boolean }} [opts] `keepThinking`: Replay stored thinking blocks. Set
      *   false when this request runs with thinking off (the blocks would be dead weight) or when
-     *   retrying after Anthropic rejected a signature (default true)
+     *   retrying after Anthropic rejected a signature (default true). `lateSystem`: keep system
+     *   messages in place as `{role:'system'}` (claude/lateSystem.mts places them); by default
+     *   they are dropped, for extractSystem.
      */
     normalizeMessages(messages, opts = {}) {
         const keepThinking = opts.keepThinking !== false;
         const normalized = mergeToolResultRuns(messages
-            .filter((m) => m && m.role && m.role !== "system")
+            .filter((m) => m && m.role && (opts.lateSystem || m.role !== "system"))
             .map((m) => {
+                if (m.role === "system") {
+                    return { role: "system", content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) };
+                }
                 if (m.role === "tool") {
                     // Convert OpenAI tool response → Claude tool_result block
                     const toolUseId = m.tool_call_id || m.toolCallId || m.id;
@@ -325,10 +329,10 @@ class ClaudeProvider extends BaseProvider {
         //     context. Gets a 1-hour ephemeral breakpoint so an active user
         //     hitting the same agent for an afternoon reads from cache for
         //     hours at -90%, paying the +100% write only once.
-        //   - Subsequent system messages (the volatile block: timestamp,
-        //     retrieved memory, per-query KB chunks) get NO cache_control so
-        //     they don't churn writes. Anthropic still serves the cached
-        //     prefix from the first breakpoint.
+        //   - Later system messages normally never get here: _buildSdkParams
+        //     puts them after the user turn they precede (claude/lateSystem.mts).
+        //     Only one that cannot be placed there is lifted in, with NO
+        //     cache_control so it does not churn writes.
         //
         // Callers MUST keep block 0 byte-identical across a conversation's
         // turns — see core/agentRuntime/contextBuilder.js for the contract and
@@ -353,9 +357,9 @@ class ClaudeProvider extends BaseProvider {
 
     // ─── Thinking/Reasoning ──────────────────────────────────────
 
-    // Claude models that reject sampling params (temperature/top_p/top_k) and
-    // manual budget_tokens — adaptive thinking only. Opus 4.6 / Sonnet 4.6
-    // still accept temperature + budgets.
+    // Claude models that reject manual budget_tokens — adaptive thinking
+    // only. Opus 4.6 / Sonnet 4.6 still accept budgets. (Sampling params are
+    // never sent to any model: see claude/params.js.)
     //
     // This must not be a regex spelling the Opus generation as `4-[78]`, which
     // no 5-series id can match: claude-opus-5 would be treated as a legacy
@@ -420,13 +424,12 @@ class ClaudeProvider extends BaseProvider {
     // ─── Tool Normalization ──────────────────────────────────────
 
     normalizeTools(tools = []) {
+        // A tool that writes a long body streams its input as it is written (agentRuntime/toolPreparing.mts).
+        const { eagerInputStreamingFor } = require('../agentRuntime/toolPreparing.mts');
         return tools.map((t) => {
             const fn = t.function || t;
-            return {
-                name: fn.name,
-                description: fn.description || "",
-                input_schema: fn.parameters || fn.input_schema || {},
-            };
+            const input_schema = fn.parameters || fn.input_schema || {};
+            return { name: fn.name, description: fn.description || "", input_schema, ...eagerInputStreamingFor(input_schema) };
         });
     }
 
@@ -477,28 +480,20 @@ class ClaudeProvider extends BaseProvider {
         try {
             response = await client.messages.create(params, options.signal ? { ...this._requestOptionsFor(params, oauth), signal: options.signal } : this._requestOptionsFor(params, oauth));
         } catch (err) {
-            // A replayed thinking block the API won't verify (usually a model
-            // switch mid-conversation) — drop the blocks and retry once. They
-            // are context, never the request itself.
-            if (!options._noThinkingReplay && isThinkingReplayRejection(err)) {
-                log.warn('[Claude] thinking replay rejected — retrying without stored thinking blocks:', /** @type {Error} */ (err).message);
-                return this.chat(apiKey, baseUrl, model, messages, { ...options, _noThinkingReplay: true });
-            }
-            // A forced tool_choice on a model the catalog still thinks accepts
-            // one: rerun with `auto` plus the instruction rather than failing.
-            if (!options._noForcedToolChoice && isForcedToolChoiceRejection(err)
-                && ['tool', 'any'].includes(params.tool_choice?.type)) {
-                log.warn(`[Claude] forced tool_choice rejected for ${model} — retrying with auto:`, /** @type {Error} */ (err).message);
-                return this.chat(apiKey, baseUrl, model, messages, { ...options, _noForcedToolChoice: true });
-            }
-            // A rejection of the context-management beta (unexpected model /
-            // beta drift) must not take down chat for the whole model — strip
-            // the param and retry once without it.
-            if (!params.context_management || !this._isContextManagementRejection(err)) throw err;
-            log.warn('[Claude] context_management rejected — retrying without it:', /** @type {Error} */ (err).message);
+            // A rejection with a known way round (no thinking-binding beta, a
+            // replayed thinking block the API won't verify, a forced tool_choice
+            // the model refuses, the context-management beta): rerun once
+            // without it, exactly as stream() does. Anything else is thrown.
+            const retry = streamRetryFor(err, params, options, 0, model);
+            if (!retry) throw err;
+            log.warn(retry.warning, /** @type {Error} */ (err).message);
+            if (retry.option !== '_noContextEditing') return this.chat(apiKey, baseUrl, model, messages, { ...options, [retry.option]: true });
+            // Same client, same params, only the beta param stripped.
             delete params.context_management;
-            response = await client.messages.create(params);
+            response = await client.messages.create(params, this._requestOptionsFor(params, oauth));
         }
+
+        logDroppedThinking(response);
 
         const textContent = response.content
             ?.filter(c => c.type === 'text')
@@ -551,7 +546,7 @@ class ClaudeProvider extends BaseProvider {
         const client = this.createClient(token, oauth);
         // See chat(): stored images are inlined before normalization.
         const withImages = await inlineInternalImages(messages);
-        const params = this._buildSdkParams(model, withImages, options);
+        const params = this._buildSdkParams(model, withImages, { ...options, _stream: true });
         if (oauth) this._injectClaudeCodeIdentity(params);
         await downscaleClaudeMessages(params.messages);
 
@@ -559,7 +554,6 @@ class ClaudeProvider extends BaseProvider {
         log.info('[Claude] Params:', JSON.stringify({
             model: params.model,
             max_tokens: params.max_tokens,
-            temperature: params.temperature,
             thinking: params.thinking || 'disabled',
             output_config: params.output_config || 'n/a',
             tools: params.tools ? `${params.tools.length} tool(s)` : 'none',
@@ -621,6 +615,6 @@ module.exports = ClaudeProvider;
  * @typedef {{ type?: string, text?: string, cache_control?: unknown, [k: string]: unknown }} ClaudeBlock
  * @typedef {{ id?: string, name?: string, arguments?: unknown, input?: unknown, function?: { name?: string, arguments?: unknown, input?: unknown } }} ToolCallIn
  * @typedef {{ role?: string, content?: unknown, tool_call_id?: string, toolCallId?: string, id?: string, tool_calls?: ToolCallIn[], thinking?: unknown }} ClaudeMessage
- * @typedef {{ maxTokens?: number, temperature?: number, tools?: ToolDef[], toolChoice?: unknown, reasoningEffort?: string, budgetTokens?: number, responseFormat?: { type?: string, json_schema?: { schema?: unknown } }, timeoutMs?: number, signal?: AbortSignal | null, _noThinkingReplay?: boolean, _noForcedToolChoice?: boolean, _noContextEditing?: boolean }} ClaudeOptions
+ * @typedef {{ maxTokens?: number, temperature?: number, tools?: ToolDef[], toolChoice?: unknown, reasoningEffort?: string, budgetTokens?: number, responseFormat?: { type?: string, json_schema?: { schema?: unknown } }, timeoutMs?: number, signal?: AbortSignal | null, _noThinkingReplay?: boolean, _noForcedToolChoice?: boolean, _noContextEditing?: boolean, _noBlockBinding?: boolean, _stream?: boolean }} ClaudeOptions
  * @typedef {{ type?: string, name?: string, description?: string, parameters?: unknown, input_schema?: unknown, function?: { name?: string, description?: string, parameters?: unknown, input_schema?: unknown } }} ToolDef
  */

@@ -80,6 +80,8 @@ async function runInputGates({ req, res, send, userId, convId, message, messages
         const dlp = await runDlpGate(g);
         if (dlp.blocked) return undefined;
         if ('piiTokenMap' in dlp) piiTokenMap = dlp.piiTokenMap;
+        // A redaction in the review: what the model got is what is kept and read on (a files-only turn keeps its text).
+        if (typeof dlp.tokenizedMessage === 'string' && typeof message === 'string' && message.length > 0) tokenizedMessage = dlp.tokenizedMessage;
         if (dlp.userPrivacyMeta) _userPrivacyMeta = dlp.userPrivacyMeta;
         if (dlp.assistantInfo) _assistantTokenisationInfo = dlp.assistantInfo;
     }

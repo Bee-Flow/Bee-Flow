@@ -25,6 +25,7 @@ export function readGoal(raw: unknown): CoworkGoal | null {
         sentence,
         targetPercent: field.num(100)(pick(goal, 'targetPercent')),
         check: readCheck(pick(goal, 'check')),
+        checkSummary: field.strOrNull(pick(goal, 'checkSummary')),
         approved: nullable(shapeOf({ fingerprint: field.str('') }))(pick(goal, 'approved')),
         upToDate: pick(goal, 'upToDate') === true,
         count: readCount(pick(goal, 'count')),

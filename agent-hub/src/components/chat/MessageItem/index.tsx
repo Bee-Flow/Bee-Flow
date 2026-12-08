@@ -9,6 +9,7 @@ import {
     AssistantAvatar, hasAgentFace, proseClass, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
 } from './MessageChrome';
 import StoppedNote from './StoppedNote';
+import { hasPrivacyInfoOf, stepsInTraceOf } from './answerFacts';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
@@ -104,23 +105,6 @@ export interface MessageItemProps {
     onAnswerForm?: ((reply: Reply | A2uiReply) => void) | null;
     /** A turn of this chat is running: a card's answers wait until it is done. */
     chatBusy?: boolean;
-}
-
-/**
- * Whether this turn has anything privacy-related worth showing. The raw-
- * payload transparency used to be reachable only via `count > 0`, so a user
- * with "Show raw payload & token mapping" on but nothing detected saw no
- * confirmation that a scan had run at all (BFSF-291). Any of a tokenised
- * prompt, a raw response or a token map is enough on its own.
- */
-function hasPrivacyInfoOf(msg: ChatMessage): boolean {
-    const tok = msg.tokenisationInfo;
-    const hasRawPayload = !!(tok?.tokenizedPrompt || tok?.rawResponse || tok?.tokenMap);
-    return !!(
-        (tok?.count || 0) > 0
-        || hasRawPayload
-        || ((tok?.attachments || []) as Array<{ timeout?: unknown; overflow?: unknown; reason?: unknown } | null>).some(a => a?.timeout || a?.overflow || a?.reason)
-    );
 }
 
 /**
@@ -270,15 +254,15 @@ function bubbleTestId(isUser: boolean, isTool: boolean): string {
 }
 
 /** What the preamble above an answer reads, with MessageItem's defaults. */
-function preambleProps(p: MessageItemProps, reasoningVisible: boolean, t: PreambleProps['t']): PreambleProps {
+function preambleProps(p: MessageItemProps, reasoningVisible: boolean, stepsInTrace: boolean, t: PreambleProps['t']): PreambleProps {
     const {
         msg, allMessages = [], chatSource = 'agent', sessionSkills = [],
         liveActivatedSkillIds = [], liveCompletedSkillIds = null, liveCompletions = null,
-        onToolDecision = null, toolDecisions = {},
+        onToolDecision = null, toolDecisions = {}, showSources = true,
     } = p;
     return {
         msg, allMessages, chatSource, sessionSkills, liveActivatedSkillIds, liveCompletedSkillIds, liveCompletions,
-        reasoningVisible, onToolDecision, toolDecisions, t,
+        reasoningVisible, stepsInTrace, onToolDecision, toolDecisions, showSources, t,
     };
 }
 
@@ -303,9 +287,10 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
     const { msg, idx, allMessages = [], sessionSkills = [], showSources = true, showAnswerChips = false } = p;
     const { contentRef, ...rowActions } = actions;
     const isAssistant = !isUser && !isTool;
+    const stepsInTrace = isAssistant && stepsInTraceOf(msg, simpleMode);
     return (
         <div data-testid={bubbleTestId(isUser, isTool)} onCopy={copyWithoutBackground} className={bubbleClass(msg, isUser, isTool)}>
-            {isAssistant && <AssistantPreamble {...preambleProps(p, reasoningVisible, t)} />}
+            {isAssistant && <AssistantPreamble {...preambleProps(p, reasoningVisible, stepsInTrace, t)} />}
 
             {/* Content */}
             <div
@@ -333,6 +318,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                     onOpenSource={p.onOpenSource ?? null}
                     simpleMode={simpleMode}
                     hasPrivacyInfo={hasPrivacyInfoOf(msg)}
+                    stepsInTrace={stepsInTrace}
                     t={t}
                 />
             )}

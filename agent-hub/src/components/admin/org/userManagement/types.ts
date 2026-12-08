@@ -33,6 +33,8 @@ export interface AdminUser {
     imageLimits?: ImageLimits | null;
     /** 'local' for a password account; the identity provider that made the account otherwise. */
     provider?: string | null;
+    /** The identity provider made this account (false: a local account a provider was linked to). */
+    auto_provisioned?: boolean | null;
     /** A work account may also sign in with a password (always with two-step verification). */
     passwordSignInAllowed?: boolean;
     /** The account has a password (never the hash). */

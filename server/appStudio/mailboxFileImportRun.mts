@@ -1,11 +1,14 @@
 /**
  * A mailbox connector's FILE IMPORT, the parts that touch the mailbox: fetch an attached
- * spreadsheet, check it like any upload, and hand it to the writer (mailboxFileImportWrite.mts
- * reads it in batches and writes the rows; mailboxFileImport.mts holds the rules).
+ * spreadsheet, check it like any upload, and hand it to the writer (mailboxFileImportRead.mts
+ * reads it, mailboxFileImportWrite.mts writes the rows in batches; mailboxFileImport.mts holds
+ * the rules).
  *
  * WHEN. connectorSync runs `runFileImport` inside a claimed sync, after the mail was
  * listed and BEFORE the messages are written. A file is imported once: when its message
- * is not in the messages table yet. Running first is what makes a failure safe:
+ * is not in the messages table yet and the import log has no imported entry for it (a sync
+ * that fails after some of its files went in lists the same mail again; those files stay
+ * out). Running first is what makes a failure safe:
  *   - a passing provider failure (busy, network) ends the sync before anything is
  *     written, so the next sync lists the same mail again and tries once more; after
  *     GIVE_UP_AFTER failed syncs in a row the file is reported and the mail goes on;
@@ -30,12 +33,13 @@
 
 import { createRequire } from 'node:module';
 import { envCap } from '../utils/envNumber.mts';
-import type { FileImportEntry } from '../stores/studioAppData/mailFileImports.mts';
+import { fileImportKey, type FileImportEntry } from '../stores/studioAppData/mailFileImports.mts';
 import {
     attachmentGrainOf, importCandidates,
     type Candidate, type FileImportConfig, type ImportFormat, type ImportTable,
 } from './mailboxFileImport.mts';
-import { importFile, type SheetReader, type WriteDeps, type FileTarget } from './mailboxFileImportWrite.mts';
+import { importFile, type WriteDeps, type FileTarget } from './mailboxFileImportWrite.mts';
+import { problemError, readerFor } from './mailboxFileImportRead.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../telemetry/log') as { info: (m: string) => void; warn: (m: string) => void };
@@ -44,7 +48,6 @@ type Obj = Record<string, unknown>;
 type App = { id: string; userId: string; organizationId?: string | null };
 type Model = { tables?: ImportTable[]; connectors?: Obj[] };
 type Identity = { provider: string; tokens: unknown; onRefresh: unknown; mailbox: { address?: string } };
-type Cell = string | number | boolean | Date | null;
 type ImportError = Error & { status?: number; code?: string; limit?: unknown; used?: unknown; total?: unknown; entryId?: string | null };
 
 export type ImportDeps = WriteDeps & {
@@ -59,6 +62,10 @@ export type ImportDeps = WriteDeps & {
     recordFileImports?: (app: App, connectorId: string, entries: FileImportEntry[]) => Promise<void>;
     /** Sets the outcome of a file that was logged as importing. */
     finishFileImport?: (entryId: string, entry: FileImportEntry) => Promise<void>;
+    /** The files of these messages the import log has as imported (fileImportKey keys). */
+    importedKeys?: (app: App, connectorId: string, messageIds: string[]) => Promise<Set<string>>;
+    /** Refreshes the claim on the connector's sync, for its holder only (stores/studioAppData/connectorSync.js). */
+    touchSync?: (appId: string, connectorId: string, claimToken: string) => Promise<boolean>;
 };
 
 /** `limit` and `total`: the numbers a limit's sentence names (a cap and the file's rows), for the log to show. */
@@ -100,10 +107,6 @@ export function importCaps(env: Record<string, string | undefined> = process.env
         maxRows: envCap('STUDIO_MAIL_IMPORT_MAX_ROWS', 0, env),
         maxInflated: (maxBytes > 0 ? maxBytes : 1024 * MB) * INFLATE_PER_BYTE,
     };
-}
-
-export function problemError(code: string, message: string, numbers: { limit?: number } = {}): ImportError {
-    return Object.assign(new Error(message), { code, status: 422, ...numbers });
 }
 
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -154,63 +157,6 @@ export async function fetchChecked(candidate: Candidate, identity: Identity, max
     return buffer;
 }
 
-// ── Read one file ───────────────────────────────────────────────────────────
-
-/** A JSON file as header + rows: a list of objects, or the first list of objects inside one. */
-export function readJson(buffer: Buffer, maxRows: number): { header: string[]; rows: unknown[][]; sheet: null; truncated: boolean } {
-    let data: unknown;
-    const text = buffer.toString('utf8');
-    try {
-        data = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-    } catch {
-        throw problemError('unreadable', 'The file is not valid JSON.');
-    }
-    const list = Array.isArray(data) ? data : (isObject(data) ? Object.values(data).find(Array.isArray) : null);
-    const objects = Array.isArray(list) ? list.filter(isObject) : [];
-    if (!objects.length) throw problemError('header_missing', 'The file holds no list of records.');
-    const header: string[] = [];
-    for (const o of objects.slice(0, 100)) for (const k of Object.keys(o)) if (!header.includes(k)) header.push(k);
-    const cell = (v: unknown) => (v === null || v === undefined ? null : (typeof v === 'object' ? JSON.stringify(v) : v));
-    const cut = maxRows > 0 ? objects.slice(0, maxRows) : objects;
-    return { header, rows: cut.map((o) => header.map((k) => cell(o[k]))), sheet: null, truncated: maxRows > 0 && objects.length > maxRows };
-}
-
-/** A reader's refusal as the file's problem. */
-function readProblem(e: unknown): ImportError {
-    const err = e as ImportError;
-    if (err.status === 422 && typeof err.code === 'string' && !err.code.startsWith('spreadsheet_')) return err;
-    const code = err.code === 'header_missing' || err.code === 'sheet_missing' || err.code === 'spreadsheet_too_large' ? err.code : 'unreadable';
-    return problemError(code, code === 'unreadable' ? 'The file could not be read as a spreadsheet.' : String(err.message).slice(0, 200));
-}
-
-/** The file as a reader the writer can run twice: in batches, or (with `limit`) its first rows only. */
-export function readerFor(buffer: Buffer, format: ImportFormat, fi: FileImportConfig, caps: { maxInflated: number }, limit = 0): SheetReader {
-    if (format === 'json') {
-        return async (onBatch) => {
-            const sheet = readJson(buffer, limit);
-            for (let i = 0; onBatch && i < sheet.rows.length; i += 1000) await onBatch(sheet.rows.slice(i, i + 1000) as Cell[][], sheet.header);
-            return { header: sheet.header, rows: sheet.rows.length, sheet: null };
-        };
-    }
-    const bulk = nodeRequire('../core/dataEngine/sources/spreadsheetFile/formats/bulkRead.mts') as typeof import('../core/dataEngine/sources/spreadsheetFile/formats/bulkRead.mts');
-    const sheet = typeof fi.sheet === 'number' ? fi.sheet - 1 : (fi.sheet ?? null);
-    return async (onBatch) => {
-        // A failure of the caller's own batch work (a write) is passed on as it is, never read as an unreadable file.
-        let own: { error: unknown } | null = null;
-        const relay = onBatch && (async (rows: Cell[][], header: Cell[]) => {
-            try { await onBatch(rows, header); } catch (e) { own = { error: e }; throw e; }
-        });
-        try {
-            return await bulk.readRowsInBatches(buffer, {
-                format: format === 'tsv' ? 'csv' : format, sheet, headerRow: fi.headerRow || 1, maxRows: limit, maxUncompressedBytes: caps.maxInflated,
-            }, relay);
-        } catch (e) {
-            if (own) throw (own as { error: unknown }).error;
-            throw readProblem(e);
-        }
-    };
-}
-
 // ── The sync ────────────────────────────────────────────────────────────────
 
 const MAILBOX_KEY_FIELD = 'provider_message_id';
@@ -225,13 +171,29 @@ export function messageTableOf(model: Model, connector: Obj): ImportTable | null
     return (model.tables || []).find((t) => t && t.id === tableId) || null;
 }
 
-/** The candidates whose message is not stored yet (`fresh`: never imported), and the ones that are. */
+/** The files of these candidates the import log has as imported. A log that cannot be read leaves the stored messages to decide. */
+async function loggedImported(app: App, connector: Obj, candidates: Candidate[], deps: ImportDeps): Promise<Set<string>> {
+    if (!candidates.length) return new Set();
+    const lookup = deps.importedKeys || ((a: App, c: string, ids: string[]) => nodeRequire('../stores/studioAppData/mailFileImports.mts').mailFileImportStore().importedKeys(a.id, c, ids));
+    try {
+        return await lookup(app, String(connector.id), [...new Set(candidates.map((c) => c.messageId))]);
+    } catch {
+        return new Set();
+    }
+}
+
+/**
+ * The candidates never imported (`fresh`: their message is not stored yet and the log has no
+ * imported entry for the file), and the others (`known`).
+ */
 export async function unseen(app: App, model: Model, connector: Obj, candidates: Candidate[], deps: ImportDeps): Promise<{ fresh: Candidate[]; known: Candidate[] }> {
+    if (!candidates.length) return { fresh: [], known: [] };
     const table = messageTableOf(model, connector);
-    if (!table || !candidates.length) return { fresh: candidates, known: [] };
     const { existingKeyMap } = nodeRequire('./connectorSyncKeys');
-    const stored: Map<string, unknown> = await existingKeyMap(app, table, MAILBOX_KEY_FIELD, candidates.map((c) => c.messageId), deps);
-    return { fresh: candidates.filter((c) => !stored.has(c.messageId)), known: candidates.filter((c) => stored.has(c.messageId)) };
+    const stored: Map<string, unknown> = table ? await existingKeyMap(app, table, MAILBOX_KEY_FIELD, candidates.map((c) => c.messageId), deps) : new Map();
+    const logged = await loggedImported(app, connector, candidates.filter((c) => !stored.has(c.messageId)), deps);
+    const isKnown = (c: Candidate) => stored.has(c.messageId) || logged.has(fileImportKey(c.messageId, c.name, c.size));
+    return { fresh: candidates.filter((c) => !isKnown(c)), known: candidates.filter(isKnown) };
 }
 
 export function resolveIdentity(connector: Obj, app: App, deps: ImportDeps): Promise<Identity> {
@@ -241,7 +203,7 @@ export function resolveIdentity(connector: Obj, app: App, deps: ImportDeps): Pro
 
 export const refOf = (c: Candidate) => ({ messageId: c.messageId, attachmentId: c.attachmentId, threadKey: c.threadKey, size: c.size, format: c.format });
 
-type RunCtx = { app: App; model: Model; connector: Obj; claim?: { consecutiveErrors?: number } | null; deps: ImportDeps };
+type RunCtx = { app: App; model: Model; connector: Obj; claim?: { consecutiveErrors?: number; claimToken?: string | null } | null; deps: ImportDeps };
 export type FileResult = { rows: number; counts: import('../stores/studioAppData/mailFileImports.mts').ImportCounts; entryId: string | null } | FileProblem;
 
 /** A refused table write, worded with the limit it hit when there is one. */
@@ -288,9 +250,25 @@ function stoppedPartWay(candidate: Candidate, err: ImportError): FileProblem | n
     };
 }
 
+/**
+ * The seams of the write, with the claim on the sync the import runs in kept fresh by each file's
+ * heartbeat (mailboxFileImportAttempt.mts). Only inside a claimed sync: "Import again" and a forced
+ * run hold no claim. Best effort: a refresh that fails is tried again at the next beat, and never
+ * fails the import.
+ */
+function withClaimKept(ctx: RunCtx): ImportDeps {
+    const token = ctx.claim?.claimToken;
+    const touch = ctx.deps.touchSync;
+    if (!token || !touch) return ctx.deps;
+    const appId = ctx.app.id;
+    const connectorId = String(ctx.connector.id);
+    return { ...ctx.deps, keepClaim: () => touch(appId, connectorId, token).catch(() => false) };
+}
+
 /** Import one file; answers its counts, or a problem. Throws only a failure the sync should retry. */
 export async function importOne(ctx: RunCtx, candidate: Candidate, table: ImportTable, identity: Identity, giveUp: boolean): Promise<FileResult> {
-    const { app, model, connector, deps } = ctx;
+    const { app, model, connector } = ctx;
+    const deps = withClaimKept(ctx);
     const fi = connector.fileImport as FileImportConfig;
     const caps = importCaps(deps.env);
     let writing = false;
@@ -365,13 +343,21 @@ export async function runFileImport(ctx: RunCtx, grains: Array<{ rows?: unknown[
     }
     const identity = await resolveIdentity(connector, app, ctx.deps);
     const giveUp = (ctx.claim?.consecutiveErrors ?? 0) >= GIVE_UP_AFTER - 1;
-    for (const candidate of now) {
-        const res = await importOne(ctx, candidate, table, identity, giveUp);
-        entries.push(entryOf(candidate, res));
-        if ('rows' in res) {
-            summary.imported += 1;
-            summary.rows += res.rows;
-        } else summary.problems.push({ file: res.file, code: res.code, message: res.message });
+    try {
+        for (const candidate of now) {
+            const res = await importOne(ctx, candidate, table, identity, giveUp);
+            entries.push(entryOf(candidate, res));
+            if ('rows' in res) {
+                summary.imported += 1;
+                summary.rows += res.rows;
+            } else summary.problems.push({ file: res.file, code: res.code, message: res.message });
+        }
+    } catch (e) {
+        // A later file ends the sync. The files already written still get their outcome (so the next
+        // sync, which lists the same mail, leaves them out), and so does every entry shown as importing;
+        // a file only skipped is logged by the sync that gets through, once.
+        await recordLog(ctx, entries.filter((x) => x.entryId || x.outcome === 'imported'));
+        throw e;
     }
     await recordLog(ctx, [...entries.filter((e) => e.outcome === 'imported'), ...entries.filter((e) => e.outcome !== 'imported')]);
     const codes = summary.problems.map((p) => p.code).join(',');

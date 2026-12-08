@@ -23,7 +23,7 @@ const NEXTCLOUD_SUB_PREFIXES = ['nextcloud_calendar_', 'nextcloud_contacts_', 'n
 
 /** @type {ReadonlyArray<FamilyLine>} */
 const FAMILY_LINES = [
-    { prefix: 'gmail_', line: 'Gmail (search, read, compose, send, and reply to emails — the user approves before anything is sent)' },
+    { prefix: 'gmail_', line: 'Gmail (search, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly, use gmail_create_draft for a draft)' },
     { prefix: 'calendar_', line: 'Google Calendar (list, search, create, update, delete events)' },
     { prefix: 'drive_', line: 'Google Drive (search, list, manage files and folders)' },
     { prefix: 'docs_', line: 'Google Docs (create, read, append, replace text in documents)' },
@@ -62,9 +62,9 @@ const FAMILY_LINES = [
             : 'n8n Workflow Inspection (list, get, nodes_find, execution_list, execution_get_detail — read-only). To modify workflows you need the "Modify n8n Workflows" permission.'),
     },
     { name: 'generate_image', line: 'Image generation' },
-    { name: 'create_presentation', line: 'Presentations (create_presentation builds a real .pptx deck and returns a download link you must put in your reply; nextcloud_create_presentation saves it into Nextcloud so it opens in Nextcloud Office; with oneDrivePath it is also saved into OneDrive)' },
-    { name: 'create_word_document', line: 'Word documents (create_word_document builds a real, editable .docx in the organisation\'s Word house style and returns a download link you must put in your reply; with oneDrivePath or nextcloudPath it is saved there instead)' },
-    { name: 'create_spreadsheet', line: 'Spreadsheets (create_spreadsheet builds a real .xlsx workbook with one or more sheets and returns a download link you must put in your reply; also use it to hand back an uploaded spreadsheet with the requested changes; with oneDrivePath or nextcloudPath it is saved there instead)' },
+    { name: 'create_presentation', line: 'Presentations (create_presentation builds a NEW, real .pptx deck; a chat shows it as a card with Open and Download, so write no link there; nextcloud_create_presentation saves it into Nextcloud so it opens in Nextcloud Office; with oneDrivePath it is also saved into OneDrive; a deck the person attached is changed with office_edit, never rebuilt)' },
+    { name: 'create_word_document', line: 'Word documents (create_word_document builds a real, editable .docx in the organisation\'s Word house style; a chat shows it as a card with Open and Download, so write no link there; with oneDrivePath or nextcloudPath it is saved there instead; a Word file the person attached is changed with office_edit, never rebuilt)' },
+    { name: 'create_spreadsheet', line: 'Spreadsheets (create_spreadsheet builds a NEW, real .xlsx workbook with one or more sheets; a chat shows it as a card with Open and Download, so write no link there; with oneDrivePath or nextcloudPath it is saved there instead; a workbook the person attached is changed with office_edit, never rebuilt, and a chart in it is office_edit add_chart; a dashboard that combines attached files, or a new analysis of them, is a NEW workbook from create_spreadsheet)' },
     { name: 'generate_music', line: 'Music generation (instrumental AI music via Lyria)' },
     { name: 'generate_video', line: 'Video generation (short AI video clips via Veo 3.1 — takes 1-3 minutes)' },
     { name: 'agent_search', line: 'Agent Search (AI-powered web search with reranking)' },
@@ -82,7 +82,7 @@ const FAMILY_LINES = [
         // Without outlook_compose the mailbox is read-only.
         prefix: 'outlook_',
         line: (tools) => (tools.some(t => t.function.name === 'outlook_compose')
-            ? 'Outlook Mail (search, list recent, read, compose, send, and reply to emails — the user approves before anything is sent)'
+            ? 'Outlook Mail (search, list recent, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly)'
             : 'Outlook Mail (search, list recent, and read emails only — read-only access, no sending capability)'),
     },
     { prefix: 'ms_calendar_', line: 'Microsoft Calendar (list, search, create, update, delete events — create/update/delete require user approval)' },

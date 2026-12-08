@@ -48,7 +48,7 @@ const ASSEMBLY_MOCKS = {
     },
     '../../../core/integrations/integrationTools': { buildToolHint: async () => '' },
     '../../../core/agentRuntime/phaseEvents': { emitPhase: noop, emitPhaseEnd: noop, withPhase: async (s, p, fn) => fn() },
-    '../../../usecases/ai/directChat/systemPrompt': { DEFAULT_SYSTEM_PROMPT: 'You are a helpful assistant.' },
+    '../../../usecases/ai/directChat/systemPrompt': { DEFAULT_SYSTEM_PROMPT: 'You are a helpful assistant.', defaultSystemPrompt: () => 'You are a helpful assistant.' },
     './shared': { encryptionOpts: () => ({}) },
     '../../../core/llm/promptStyle': { buildWritingStyleAddendum: () => '', buildResponseLanguageRule: () => '' },
     '../../../auth/projectAccess': { resolveRequestedProject: async () => null },

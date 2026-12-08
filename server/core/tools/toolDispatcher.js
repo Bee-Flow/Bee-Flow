@@ -44,6 +44,7 @@ registerBuiltinToolFamilies();
  *   @param {Object}  [context.req]          - Express request (for image gen API access)
  *   @param {Array}   [context.attachments]  - File attachments (for n8n)
  *   @param {Function} [context.onImageGenerated] - Callback when image is generated
+ *   @param {import('../webSearch/searchCard.mts').OnWebResults} [context.onWebResults] - The web results card of each web search; direct and agent chat only
  *   @param {import('../conversation/a2uiTool.mts').A2uiTurn} [context.a2ui] - The chat's A2UI surfaces (show_ui, MCP results with A2UI)
  *   @param {Object}  [context.runScope]     - { runId, rootRunId } inside an automation
  *                                          run; null in a chat. Lets the upload tools

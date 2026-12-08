@@ -118,7 +118,8 @@
               "type": "reasoning",
               "encrypted_content": "enc-1"
             }
-          ]
+          ],
+          "reasoningModel": "gpt-5.6-terra"
         }
       ]
     ],

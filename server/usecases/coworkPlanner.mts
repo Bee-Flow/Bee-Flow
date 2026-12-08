@@ -137,8 +137,11 @@ export interface MakeInput {
 
 export interface MadePlan {
     automationId: string;
-    /** What the model said the plan does, and what it could not do. */
-    summary: string;
+    /**
+     * What the model said the plan does, and what of the brief it leaves out: shown to the owner before they approve,
+     * so only a short plain sentence is kept (no markup, no ids); null when its answer was not one.
+     */
+    summary: string | null;
     /** Why the plan may not run as it is; empty for a plan that can be tried and approved. */
     findings: PlanFinding[];
     rounds: number;
@@ -242,11 +245,16 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
     const tried = deps.tries ? await tryAndRepair({ item, draft, automationId, loop: spec, blockingOf, signal: input.signal, onProgress: input.onProgress, onTryId: input.onTryId }, triesOf(deps, deps.tries, input.jobId ?? null)) : undefined;
     if (tried) log.info(`[CoworkPlanner] ${item.id}: ${tried.status} after ${tried.rounds} try-out(s)`);
     const outcome = await afterTries({ ...item, planAutomationId: automationId }, await blockingOf(draft.def), tried, deps);
-    return { automationId, summary: loop.summary, rounds: loop.rounds, ...outcome };
+    const summary = plainReason(loop.summary);
+    if (loop.summary && !summary) log.info(`[CoworkPlanner] ${item.id}: the model's closing words were not plain sentences to show`);
+    return { automationId, summary, rounds: loop.rounds, ...outcome };
 }
 
-/** The model's reason for making no plan, when it is a short sentence a person can read; raw output (markup, JSON, ids) is not. */
-function plainReason(summary: string | null | undefined): string | null {
+/**
+ * The model's words about a plan or a goal's check (./coworkGoalPlanner.mts), or why there is none, when they are short
+ * sentences a person can read; raw output (markup, JSON, ids) is not.
+ */
+export function plainReason(summary: string | null | undefined): string | null {
     const text = (summary ?? '').trim();
     if (!text || text.length > 300 || /[{}<>`\[\]]|\bdt_|\n\s*\n/.test(text)) return null;
     return text;

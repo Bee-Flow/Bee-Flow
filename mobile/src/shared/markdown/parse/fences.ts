@@ -43,17 +43,8 @@ export function fenceKind(language: string): FenceKind {
 export const JSON_KINDS: ReadonlySet<FenceKind> = new Set(['page', 'research', 'test-report', 'vega-lite', 'map']);
 
 /**
- * Whether a fenced block's source has its closing fence. marked (like
- * CommonMark) runs an unclosed fence to the end of the answer, which is
- * exactly what a streaming answer looks like mid-block. An indented code
- * block has no fence and is always complete.
+ * Whether a fenced block's source has its closing fence: the web's own rule
+ * (marked, like CommonMark, runs an unclosed fence to the end of the answer,
+ * which is what a streaming answer looks like mid-block).
  */
-export function isClosedFence(raw: string): boolean {
-    const open = /^ {0,3}(`{3,}|~{3,})/.exec(raw);
-    if (!open) return true;
-    const fence = open[1] as string;
-    const lines = raw.trimEnd().split('\n');
-    if (lines.length < 2) return false;
-    const last = (lines[lines.length - 1] as string).trim();
-    return last.length >= fence.length && last.split('').every((c) => c === fence[0]);
-}
+export { isClosedFence } from '@/shared/markdown/mirror/markdownRules';

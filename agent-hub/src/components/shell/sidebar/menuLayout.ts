@@ -50,6 +50,7 @@ export const EMPTY_LAYOUT: MenuLayout = { top: [], pinned: [], groups: [] };
 const MAX_GROUPS = 30;
 const MAX_SUBMENUS = 30;
 const MAX_LABEL = 60;
+const MAX_ITEM_LABEL = 200;
 
 export const leafKey = (entry: Pick<MenuEntry, 'kind' | 'id'>): string => `${entry.kind}:${entry.id}`;
 export const isSubMenu = (entry: MenuEntry): entry is SubMenu => entry.kind === SUBMENU;
@@ -251,14 +252,39 @@ export function shiftedGroup(layout: MenuLayout, id: string, delta: -1 | 1): Men
 }
 
 /**
- * Pinned with exactly these entries in this order. Projects and favourite agents are drawn in Pinned without being
+ * Pinned with these entries in this order. Projects and favourite agents are drawn in Pinned without being
  * placed (their pin and their heart are kept elsewhere); moving one among its neighbours writes the order down first.
+ * What Pinned keeps but this device does not draw (a section of Studio on a phone, a thing whose list has not
+ * answered yet) stays where it was: the layout is the person's on every device.
  */
 export function withPinnedOrder(layout: MenuLayout, drawn: readonly MenuEntry[]): MenuLayout {
     const elsewhere = containers(layout).filter(({ where }) => where !== PINNED).flatMap(({ items }) => items).map(leafKey);
     const placedElsewhere = new Set(elsewhere);
     const stored = new Map(layout.pinned.filter(isSubMenu).map((menu) => [menu.id, menu]));
-    return { ...layout, pinned: drawn.filter((entry) => !placedElsewhere.has(leafKey(entry))).map((entry) => (isSubMenu(entry) ? stored.get(entry.id) ?? entry : entry)) };
+    const pinned = drawn.filter((entry) => !placedElsewhere.has(leafKey(entry))).map((entry) => (isSubMenu(entry) ? stored.get(entry.id) ?? entry : entry));
+    const drawnKeys = new Set(drawn.map(leafKey));
+    layout.pinned.forEach((entry, index) => {
+        if (!drawnKeys.has(leafKey(entry))) pinned.splice(Math.min(index, pinned.length), 0, entry);
+    });
+    return { ...layout, pinned };
+}
+
+/** The row of Pinned one up (-1) or one down (1) among the rows drawn there, the order then written down. */
+export function withPinnedShift(layout: MenuLayout, drawn: readonly MenuEntry[], key: string, delta: -1 | 1): MenuLayout {
+    const rows = [...drawn];
+    const order = shiftIn(rows, rows.findIndex((entry) => leafKey(entry) === key), delta);
+    return order === rows ? layout : withPinnedOrder(layout, order);
+}
+
+/**
+ * Every item's name cut to the length the server keeps. The name is only the caption drawn until the thing's own
+ * list answers, but a longer one (an agent or a meeting may have one) would make the server refuse the whole menu.
+ */
+export function withShortItemLabels(layout: MenuLayout): MenuLayout {
+    const clip = (entry: MenuEntry): MenuEntry => (
+        isLeaf(entry) && entry.label && entry.label.length > MAX_ITEM_LABEL ? { ...entry, label: entry.label.slice(0, MAX_ITEM_LABEL) } : entry
+    );
+    return mapItems(layout, (items) => items.map(clip));
 }
 
 /** Something of this kind is kept somewhere in the menu. */

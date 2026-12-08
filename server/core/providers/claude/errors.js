@@ -73,6 +73,17 @@ function isForcedToolChoiceRejection(err) {
     return /tool_choice/i.test(body) && /not supported/i.test(body);
 }
 
+/**
+ * The 400 an API without the thinking-binding-controls beta answers
+ * `thinking.block_binding` with ("Extra inputs are not permitted"). Checked
+ * BEFORE isThinkingReplayRejection, which this body would also match.
+ */
+function isBlockBindingRejection(err) {
+    if (err?.status && err.status !== 400) return false;
+    const body = JSON.stringify(err?.error || '') + (err?.message || '');
+    return body.includes('block_binding');
+}
+
 function isContextManagementRejection(err) {
     const body = JSON.stringify(err?.error || '') + (err?.message || '');
     return /context[_-]?management/i.test(body);
@@ -84,6 +95,7 @@ module.exports = {
     isContextWindowStop,
     isThinkingReplayRejection,
     isForcedToolChoiceRejection,
+    isBlockBindingRejection,
     isContextManagementRejection,
 };
 

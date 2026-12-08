@@ -23,11 +23,77 @@ const { systemPrefixFingerprint, toolSetFingerprint, toolBytesFingerprint } = re
 const { sanitizeHistory, CONFIRMATION_PREFIX } = require('./turnLoop');
 const { composeAppTurnMessages } = require('./turnMessages');
 const { renderDraftStateNote, renderApprovedPlanNote, renderPlanPolicyNote, renderEditorContextNote, renderWorkModeNote } = require('./turnNotes');
-const { ASK_QUESTIONS_TOOL } = require('./workMode.mts');
+const { ASK_QUESTIONS_TOOL, WORK_MODE_PLAN_TOOL_NAMES } = require('./workMode.mts');
 const { isFreshDraft } = require('../../../appStudio/builderTools/templateTools');
 const { renderBlindImageNote, renderUserImageFraming, renderVisionUnsupportedNotice } = require('./inboundImages');
 const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
+
+/**
+ * The owner's automations for the OWNER CONTEXT note, and the keyed list app_set_action checks a run_automation
+ * against (on draftWrap). Best-effort: a failure leaves the empty list.
+ * @param {string} userId
+ * @param {Record<string, any>} draftWrap
+ * @returns {Promise<import('../../../appStudio/builderPrompt').AutomationRow[]>}
+ */
+async function loadOwnerAutomations(userId, draftWrap) {
+    // Owner's automations — rendered into the OWNER CONTEXT machine note of
+    // the folded user message (renderOwnerContextNote; out of the system
+    // prompt since 2026-09-17 so the prefix is one text for every user).
+    // Best-effort.
+    /** @type {import('../../../appStudio/builderPrompt').AutomationRow[]} */
+    let automationRows = [];
+    try {
+        const automationStore = require('../../../stores/automationStore');
+        const rows = /** @type {Array<NonNullable<Awaited<ReturnType<typeof automationStore.getAutomationsForUser>>[number]>>} */ (await automationStore.getAutomationsForUser(userId)); // rows mapped one to one
+        automationRows = (rows || []).slice(0, 100).map((a) => {
+            const trigger = a?.definition?.trigger || {};
+            const kind = trigger.kind || a.triggerType || 'manual';
+            /** @type {import('../../../appStudio/builderPrompt').AutomationRow} */
+            const row = {
+                id: a.id,
+                title: a.title,
+                description: typeof a.description === 'string' ? a.description.slice(0, 140) : '',
+                isActive: !!a.isActive,
+                trigger: kind,
+            };
+            if (kind === 'agent_call') {
+                const props = trigger.parametersSchema?.properties;
+                row.params = props && typeof props === 'object' ? Object.keys(props) : [];
+            }
+            return row;
+        });
+        // The same list, keyed, for the tool-time check in app_set_action:
+        // a run_automation naming an automation the owner does not have is
+        // refused when it is written, not at finalize.
+        draftWrap._ownedAutomations = new Map((rows || []).map((a) => [a.id, { isActive: !!a.isActive }]));
+    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt', err); /* prompt renders the empty-state line */ }
+
+    return automationRows;
+}
+
+/**
+ * The owner's designed documents for the same note, and the keyed list fill_document checks against (on draftWrap).
+ * @param {string} userId
+ * @param {Record<string, any>} draftWrap
+ */
+async function loadOwnerDocuments(userId, draftWrap) {
+    // Owner's designed documents — rendered into the same note, and for the
+    // same reason: the core tool menu has no list tools, so a document a
+    // small model cannot discover is one it invents an id for.
+    /** @type {Awaited<ReturnType<typeof import('../../../automation/builderDocumentCatalog').buildDocumentCatalogForUser>>} */
+    let documentRows = [];
+    draftWrap._documentDiscoveryRequired = true;
+    try {
+        const { buildDocumentCatalogForUser } = require('../../../automation/builderDocumentCatalog');
+        documentRows = await buildDocumentCatalogForUser(userId);
+        // The keyed list for the tool-time check: a fill_document naming a
+        // document the owner does not have is refused when it is written.
+        draftWrap._documents = documentRows;
+    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt#2', err); /* prompt renders the empty-state line; the gate stays permissive */ }
+
+    return documentRows;
+}
 
 /**
  * Everything the build loop reads about "what the model is being asked":
@@ -71,54 +137,13 @@ async function assembleTurnPrompt({
     const profile = getProfileForModel(modelId, profileOverrides);
     log.info(`[AppStudioBuilder] model=${modelId} tier=${resolvedTier} profile=${JSON.stringify(profile)}`);
 
-    // Owner's automations — rendered into the OWNER CONTEXT machine note of
-    // the folded user message (renderOwnerContextNote; out of the system
-    // prompt since 2026-09-17 so the prefix is one text for every user).
-    // Best-effort.
-    /** @type {import('../../../appStudio/builderPrompt').AutomationRow[]} */
-    let automationRows = [];
-    try {
-        const automationStore = require('../../../stores/automationStore');
-        const rows = /** @type {Array<NonNullable<Awaited<ReturnType<typeof automationStore.getAutomationsForUser>>[number]>>} */ (await automationStore.getAutomationsForUser(userId)); // rows mapped one to one
-        automationRows = (rows || []).slice(0, 100).map((a) => {
-            const trigger = a?.definition?.trigger || {};
-            const kind = trigger.kind || a.triggerType || 'manual';
-            /** @type {import('../../../appStudio/builderPrompt').AutomationRow} */
-            const row = {
-                id: a.id,
-                title: a.title,
-                description: typeof a.description === 'string' ? a.description.slice(0, 140) : '',
-                isActive: !!a.isActive,
-                trigger: kind,
-            };
-            if (kind === 'agent_call') {
-                const props = trigger.parametersSchema?.properties;
-                row.params = props && typeof props === 'object' ? Object.keys(props) : [];
-            }
-            return row;
-        });
-        // The same list, keyed, for the tool-time check in app_set_action:
-        // a run_automation naming an automation the owner does not have is
-        // refused when it is written, not at finalize.
-        draftWrap._ownedAutomations = new Map((rows || []).map((a) => [a.id, { isActive: !!a.isActive }]));
-    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt', err); /* prompt renders the empty-state line */ }
+    const automationRows = await loadOwnerAutomations(userId, draftWrap);
+    const documentRows = await loadOwnerDocuments(userId, draftWrap);
 
-    // Owner's designed documents — rendered into the same note, and for the
-    // same reason: the core tool menu has no list tools, so a document a
-    // small model cannot discover is one it invents an id for.
-    /** @type {Awaited<ReturnType<typeof import('../../../automation/builderDocumentCatalog').buildDocumentCatalogForUser>>} */
-    let documentRows = [];
-    draftWrap._documentDiscoveryRequired = true;
-    try {
-        const { buildDocumentCatalogForUser } = require('../../../automation/builderDocumentCatalog');
-        documentRows = await buildDocumentCatalogForUser(userId);
-        // The keyed list for the tool-time check: a fill_document naming a
-        // document the owner does not have is refused when it is written.
-        draftWrap._documents = documentRows;
-    } catch (err) { fallback('usecases/ai/appStudioBuilder/promptAssembly:assembleTurnPrompt#2', err); /* prompt renders the empty-state line; the gate stays permissive */ }
-
+    /** @type {'core'|'full'} */
+    const toolset = profile.toolset === 'core' ? 'core' : 'full';
     const sys = buildSystemPrompt({
-        toolset: profile.toolset === 'core' ? 'core' : 'full',
+        toolset,
         catalogMode: profile.catalogMode === 'filtered' ? 'filtered' : 'full',
         ownerContext: 'note', // the owner's automations/documents ride the per-turn OWNER CONTEXT note below
     });
@@ -129,8 +154,14 @@ async function assembleTurnPrompt({
     // With a work mode the question card's tool joins the menu, in EVERY mode,
     // so switching mode between turns keeps the cached tools array; discuss is
     // enforced by refusing calls (workMode.mts), not by a smaller menu.
+    // The same holds for the plan tools on the small-band menu: the work-mode,
+    // plan-policy and approved-plan notes name app_propose_plan and
+    // app_mark_phase, which that menu leaves out.
     const baseTools = selectToolMenu(profile, TOOL_SCHEMAS);
-    const tools = [...baseTools, ...imageTools, ...(workMode ? [ASK_QUESTIONS_TOOL] : [])];
+    const planTools = workMode && toolset === 'core'
+        ? TOOL_SCHEMAS.filter((/** @type {{ function: { name: string } }} */ t) => WORK_MODE_PLAN_TOOL_NAMES.has(t.function.name))
+        : [];
+    const tools = [...baseTools, ...planTools, ...imageTools, ...(workMode ? [ASK_QUESTIONS_TOOL] : [])];
     const toolNameSet = new Set(tools.map((/** @type {{ function?: { name?: string }, name?: string }} */ t) => (t && t.function && t.function.name) || t.name).filter(Boolean));
 
     // Prior conversation from the persisted snapshot (server-owned — the
@@ -159,13 +190,13 @@ async function assembleTurnPrompt({
     }
 
     const contextNote = renderEditorContextNote(editorContext);
-    const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn) : null;
+    const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn, { toolset }) : null;
     const planPolicyNote = renderPlanPolicyNote(planMode);
     // The work mode's state for this turn. `closed`: this plan already had its
     // question round (the snapshot's questionsMeta, cleared by a proposed plan,
     // an approval or a finalize).
     const workModeState = workMode
-        ? { mode: workMode, approved: !!approvedPlanForTurn, fresh: isFreshDraft(draftWrap), closed: !!priorSnapshot?.questionsMeta }
+        ? { mode: workMode, approved: !!approvedPlanForTurn, fresh: isFreshDraft(draftWrap), closed: !!priorSnapshot?.questionsMeta, toolset }
         : null;
     const workModeNote = renderWorkModeNote(workModeState, { priorQuestions: priorSnapshot?.reviewQuestions, message: effectiveMessage });
 

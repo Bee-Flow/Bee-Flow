@@ -17,13 +17,21 @@ const SWITCH_EVENTS = [
     'ask_form',
     // Since the switch: an A2UI surface the AI showed or changed (handlers/a2ui.ts).
     'a2ui',
+    // Since the switch: a shared project thread busy with a colleague's turn (handlers/content.ts).
+    'turn_busy',
+    // Since the switch: an agent chat's title, after `done` (handlers/content.ts).
+    'title_generated',
+    // Since the switch: the answer stopped at the output length limit (handlers/content.ts).
+    'length_limit',
+    // Since the switch: the card of a finished web search, its sources and kept photos (handlers/webResults.ts).
+    'web_results',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',
     'swarm_worker_started', 'swarm_worker_content', 'swarm_worker_tool',
     'swarm_worker_completed', 'session_skills_bootstrap_started', 'session_skills_bootstrapped',
     'session_skills_updated', 'session_skill_completed', 'tool_confirm', 'test_chat',
-    'tool_start', 'tool_end', 'browser_session_queued', 'browser_session_start',
+    'tool_pending', 'tool_pending_clear', 'tool_start', 'tool_end', 'browser_session_queued', 'browser_session_start',
     'browser_frame', 'browser_action', 'browser_session_end', 'model_selected',
     'document_truncated', 'email_draft', 'linkedin_draft', 'calendar_draft', 'contacts_draft',
     'keep_draft', 'map_embed', 'image', 'audio', 'file', 'video', 'kb_sources', 'memory_used',

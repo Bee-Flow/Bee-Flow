@@ -41,6 +41,7 @@ const { wrapUpAnswer, attributeTestChatTurn, rethrowRoundError, throwLoopExit } 
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { finishTurnLogs, failTurnLogs } = require('../../kb/queryLog/hook.mts');
+const { newCutOffState, afterCutOffRound, joinCutOffText } = require('./lengthContinuation.mts');
 
 // The once-per-turn phases, handed to ./turnPrepare, and one round's phases,
 // handed to ./roundStream: both modules stay out of the server's large import
@@ -152,6 +153,8 @@ async function runTurnLoop(t) {
     let _bailReason = null;
     let _truncationRetried = false;
     let _emptyReplyRetried = false;
+    // Rounds cut off at the output cap: continued or re-run with more room (./lengthContinuation.mts).
+    const _cutOff = newCutOffState();
 
     // The `_forceFinalAnswer` clause lets the tool-free wrap-up round run even
     // when the tool budget is already spent. `_forcedFinalRoundUsed` only caps
@@ -182,7 +185,7 @@ async function runTurnLoop(t) {
             });
             _assistantTokenisationInfo = _round._assistantTokenisationInfo;
             guardrailViolation = _round.guardrailViolation;
-            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason } = _round;
+            const { currentToolCalls, contentBuffer, _invalidToolCalls, _roundStopReason, reasoningSource, _roundMaxTokens } = _round;
 
             // Check if we have tool calls to execute. The wrap-up round is
             // TERMINAL: no tools were offered, so anything the model emits here is
@@ -193,7 +196,7 @@ async function runTurnLoop(t) {
             if (currentToolCalls.length > 0 && currentToolCalls[0]?.function?.name && !_forceFinalAnswer) {
                 // The assistant message, the abort check and the dispatch — see
                 // runToolRound below.
-                const _toolRound = await runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow: _terminationBase });
+                const _toolRound = await runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow: _terminationBase, reasoningSource });
                 if (_toolRound.aborted) {
                     _abortLogged = true;
                     break;
@@ -232,7 +235,12 @@ async function runTurnLoop(t) {
                 continue;
             }
 
-            let fullResponse = contentBuffer;
+            // ── Cut off at the output cap ── (./lengthContinuation.mts): text
+            // continues, a cut-off tool call re-runs once with more room.
+            if (!_forceFinalAnswer && isTruncatedStop(_roundStopReason)) {
+                if (afterCutOffRound(t, _cutOff, { contentBuffer, roundMaxTokens: _roundMaxTokens }) === 'again') continue;
+            }
+            let fullResponse = joinCutOffText(t, _cutOff, contentBuffer);
 
             // ── Empty-round guard ──
             // Reaching this line means the round produced NO tool calls. If it
@@ -303,8 +311,8 @@ async function runTurnLoop(t) {
  * ./toolRoundGate. Resolves to `{ aborted: true }` (the `aborted` row is
  * already written) or `{ bailReason }`.
  */
-async function runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow }) {
-    const _prepared = buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent: t.onEvent, _snapshotThinkingParts: st.thinking.snapshot });
+async function runToolRound(t, st, { currentToolCalls, contentBuffer, signal, terminationBaseRow, reasoningSource }) {
+    const _prepared = buildRoundAssistantMessage({ currentToolCalls, contentBuffer, onEvent: t.onEvent, _snapshotThinkingParts: st.thinking.snapshot, reasoningSource });
     const assistantMessage = _prepared.assistantMessage;
     t.messages.push(assistantMessage);
     t.durableMessages.push(assistantMessage);

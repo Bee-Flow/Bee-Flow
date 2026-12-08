@@ -21,6 +21,8 @@ import type {
     VideoFile,
 } from '@/shared/stream';
 
+import type { WebSearchCard } from '../mirror/webResultsModel';
+
 // The streamed-turn shapes live with the stream stack; re-exported so chat
 // code keeps one place to import its types from.
 export type {
@@ -149,6 +151,8 @@ export interface ChatMessage {
     tools?: ToolActivity[];
     /** Knowledge-base citations attached to this answer. */
     sources?: KbSource[];
+    /** The results card of each web search of this answer (the web's `webSearches`). */
+    webSearches?: WebSearchCard[];
     /** Generated images: inline while streaming, by URL once persisted. */
     images?: ChatImage[];
     audio?: AudioFile[];

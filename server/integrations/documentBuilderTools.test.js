@@ -798,3 +798,44 @@ test('a write with nothing to write says what happened in `error` and keeps the 
     assert.doesNotMatch(out.error, /bodyHtml/);
     assert.match(out.hint, /bodyHtml/);
 });
+
+// A spreadsheet the person attached is imported as a document too (routes/ai/directChat/spreadsheetImportIntake.js),
+// and the model is told its id. On a later turn of the conversation that id must still be readable; any other
+// document stays refused, with an answer that sends the model to the file tools rather than back to the person.
+test('the analysis copy of a workbook attached earlier in the chat can be read on a later turn; an unrelated document cannot', async () => {
+    resetStore();
+    const copy = 'da5d2c16-1111-4222-8333-444444444444';
+    const unrelated = 'eeeeeeee-5555-4666-8777-888888888888';
+    for (const id of [copy, unrelated]) store.docs.set(id, { id, userId: 'u1', name: 'Bankafschriften', docType: 'letter', bodyHtml: '<p>a</p>', css: '', settings: {}, versionId: 'v1' });
+    const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const history = [
+        { role: 'user', content: 'Maak een dashboard op basis van beide bestanden', attachments: [
+            { name: 'Bankafschriften.xlsx', type: XLSX, storageKey: 'users/u1/uploads/1_Bankafschriften.xlsx', format: 'xlsx', extractedText: '[Spreadsheet: Bankafschriften.xlsx]\n---\nDatum;Bedrag\n---', analysisCopy: { documentId: copy } },
+            { name: '2. Alle financiële mutaties.xlsx', type: XLSX, storageKey: 'users/u1/uploads/2_mutaties.xlsx', format: 'xlsx', extractedText: '[Spreadsheet: 2. Alle financiële mutaties.xlsx]\n---\nx\n---' },
+        ] },
+        { role: 'assistant', content: 'Het dashboard is nog niet klaar.' },
+    ];
+    const { collectChatFiles } = require('../core/documents/chatFiles.mts');
+    const ctx = { userId: 'u1', documentScope: createDocumentScope({ history, message: 'Ja dat is ook wat ik vroeg' }), chatFiles: collectChatFiles(history, 'u1') };
+    const read = await executeDocumentTool('document_read', { documentId: copy, mode: 'outline' }, ctx);
+    assert.strictEqual(read.error, undefined, read.error);
+    assert.strictEqual(read.documentId, copy);
+
+    const refused = await executeDocumentTool('document_read', { documentId: unrelated, mode: 'outline' }, ctx);
+    assert.match(refused.error, SCOPE_ERROR, 'an unrelated document of the person is still refused');
+    assert.match(refused.error, /"Bankafschriften\.xlsx", "2\. Alle financiële mutaties\.xlsx"/, 'names the files the chat does hold');
+    assert.match(refused.error, /office_inspect[^.]*view "cells"/, 'and the tool that reads the cells of a workbook');
+    assert.match(refused.error, /never ask the user to attach them again or to open them beside the chat/i);
+    const missing = await executeDocumentTool('document_read', { documentId: 'does-not-exist' }, ctx);
+    assert.deepStrictEqual(refused, missing, 'still no hint whether the document exists');
+    for (const tool of ['sheet_query', 'document_write']) {
+        assert.strictEqual((await executeDocumentTool(tool, { documentId: unrelated, value: 'x', bodyHtml: '<p>x</p>' }, ctx)).error, refused.error, tool);
+    }
+});
+
+test('the files of this very turn count for that answer as well', async () => {
+    const { createOfficeTurnFiles } = require('../core/documents/officeFileVersions.mts');
+    const officeFiles = createOfficeTurnFiles(() => [{ name: 'Uren.xlsx', storageKey: 'users/u1/uploads/u.xlsx', format: 'xlsx', extractedText: '[Spreadsheet: Uren.xlsx]\n---\nx\n---' }]);
+    const out = await executeDocumentTool('document_read', { documentId: 'eeeeeeee-5555-4666-8777-888888888888' }, { userId: 'u1', documentScope: createDocumentScope({}), chatFiles: [], officeFiles });
+    assert.match(out.error, /"Uren\.xlsx"/);
+});

@@ -2,9 +2,9 @@
  * insert_picture { sheet, anchor: "E2", image, width?, height? }: a picture whose top-left
  * corner sits on a cell and that keeps its size when rows and columns change
  * (<xdr:oneCellAnchor>). The sheet's drawing part gets the picture; a sheet without one gets
- * a new xl/drawings/drawingN.xml, a sheet → drawing relationship and a <drawing r:id> in its
- * schema place. The picture is stored once per workbook (by sha256, against the package and
- * the rest of this edit) under xl/media/, with one relationship per drawing that shows it.
+ * a new one (./sheetDrawing.mts). The picture is stored once per workbook (by sha256, against
+ * the package and the rest of this edit) under xl/media/, with one relationship per drawing
+ * that shows it.
  *
  * The image arrives as plain data (../pptx/media.mts ImageData), prepared by the tool layer.
  * Sizes are screen pixels at 100 % (9525 EMU each); without a width the picture keeps its own
@@ -13,20 +13,14 @@
 import { cellName, parseCell } from './cellRef.mts';
 import { XlsxArgError, type OpOutcome, type XlsxEditContext } from './editContext.mts';
 import { imageOf, type ImageData } from '../pptx/media.mts';
-import { freshRelationshipId } from '../rels.mts';
-import { prefixOf } from './sheetFacts.mts';
-import { sheetHead } from './sheetHead.mts';
+import { A_NS, appendAnchor, freePartName, nextObjectId, sheetDrawing, XDR_NS } from './sheetDrawing.mts';
 import { parseSheetRef, sheetRef } from './sheetRef.mts';
-import { REL_TYPE_BASE, relTypeIs, OFFICE_REL_NS } from './workbook.mts';
-import { insertInOrder, WORKSHEET_ORDER } from './xmlOrder.mts';
-import { attributeValue, descendants, escapeAttribute, insertChild } from '../xmlSpans.mts';
+import { REL_TYPE_BASE, OFFICE_REL_NS } from './workbook.mts';
+import { escapeAttribute } from '../xmlSpans.mts';
 
 const EMU_PER_PX = 9525;
 const DEFAULT_MAX_WIDTH = 480;
 const MAX_PX = 8000;
-const DRAWING_TYPE = 'application/vnd.openxmlformats-officedocument.drawing+xml';
-const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
-const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const EXTENSION: Readonly<Record<ImageData['contentType'], string>> = { 'image/png': 'png', 'image/jpeg': 'jpeg' };
 
 function px(value: unknown, what: string): number | undefined {
@@ -46,18 +40,11 @@ function sizeOf(image: ImageData, args: Record<string, unknown>): { w: number; h
     return { w, h: w * ratio };
 }
 
-function freeName(ctx: XlsxEditContext, stem: string, ext: string): string {
-    for (let n = 1; ; n += 1) {
-        const name = `${stem}${n}.${ext}`;
-        if (!ctx.draft.hasPart(name)) return name;
-    }
-}
-
 /** The media part of the image: one already in the package or this edit, else a new one. */
 function mediaPart(ctx: XlsxEditContext, image: ImageData): { part: string; added: boolean } {
     const known = ctx.media.get(image.sha256) ?? ctx.pictures.get(image.sha256);
     if (known && ctx.draft.hasPart(known)) return { part: known, added: false };
-    const part = freeName(ctx, 'xl/media/image', EXTENSION[image.contentType]);
+    const part = freePartName(ctx, 'xl/media/image', EXTENSION[image.contentType]);
     ctx.pictures.set(image.sha256, part);
     return { part, added: true };
 }
@@ -97,28 +84,10 @@ export function insertPicture(ctx: XlsxEditContext, args: Record<string, unknown
     const image = imageOf(args.image);
     if ('error' in image) throw new XlsxArgError(image.error.charAt(0).toUpperCase() + image.error.slice(1));
     const size = sizeOf(image, args);
-    const existing = ctx.draft.relationships(entry.part).find((r) => !r.external && r.partName && relTypeIs(r.type, 'drawing') && ctx.draft.hasPart(r.partName));
-    let drawing: string;
-    let relId: string;
-    let id = 2;
-    if (existing?.partName) {
-        drawing = existing.partName;
-        const doc = ctx.draft.xml(drawing);
-        id = Math.max(1, ...[...descendants(doc.root, 'cNvPr')].map((el) => Number(attributeValue(el, 'id') ?? 0) || 0)) + 1;
-        relId = imageRelId(ctx, drawing, image);
-        const fresh = ctx.draft.xml(drawing);
-        ctx.draft.splice(drawing, [insertChild(fresh.source, fresh.root, anchorXml(id, relId, image, anchor, size), 'end')]);
-    } else {
-        drawing = freeName(ctx, 'xl/drawings/drawing', 'xml');
-        relId = freshRelationshipId([]);
-        const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="${XDR_NS}" xmlns:a="${A_NS}">${anchorXml(id, relId, image, anchor, size)}</xdr:wsDr>`;
-        const sheetRel = ctx.draft.addPart(drawing, xml, { contentType: DRAWING_TYPE, relationship: { source: entry.part, type: `${REL_TYPE_BASE}drawing` } }) as string;
-        const got = imageRelId(ctx, drawing, image);
-        if (got !== relId) throw new Error(`insert_picture: the new drawing's first relationship is ${got}, not ${relId}`);
-        const head = sheetHead(ctx.draft.text(entry.part), entry.part);
-        const scan = head.asScan();
-        ctx.draft.splice(entry.part, head.toFull([insertInOrder(scan.source, scan.root, 'drawing', `<${prefixOf(scan)}drawing xmlns:r="${OFFICE_REL_NS}" r:id="${sheetRel}"/>`, WORKSHEET_ORDER)]));
-    }
+    const drawing = sheetDrawing(ctx, entry);
+    const id = nextObjectId(ctx, drawing);
+    const relId = imageRelId(ctx, drawing, image);
+    appendAnchor(ctx, drawing, anchorXml(id, relId, image, anchor, size));
     const where = cellName(anchor.row, anchor.col);
     const ref = sheetRef(entry.name, { top: anchor.row, left: anchor.col, bottom: anchor.row, right: anchor.col });
     const shown = `${Math.round(size.w)}×${Math.round(size.h)} px`;

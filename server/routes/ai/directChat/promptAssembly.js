@@ -13,26 +13,35 @@ const configStore = require('../../../stores/configStore');
 const { protectMemoryContext } = require('../../../usecases/ai/directChat/memoryProtection');
 const { buildToolHint } = require('../../../core/integrations/integrationTools');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
-const { DEFAULT_SYSTEM_PROMPT } = require('../../../usecases/ai/directChat/systemPrompt');
+const { defaultSystemPrompt } = require('../../../usecases/ai/directChat/systemPrompt');
 const { formatLocalNow } = require('../../../core/llm/clock');
+const { surfaceGuidanceFor } = require('../../../core/conversation/surfaceGuidance.mts');
 const {
-    makeKbPassagesText, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
+    makeKbPassagesText, resolveProjectFor, projectContextFor, attachedKbContext, retrieveMemories, houseStyleContextFor,
     notebookContextFor, sidePanelContext, skillsContextFor, capabilityContextFor,
 } = require('./promptContext');
 const { resolveHistory, appendHistory } = require('./promptHistory');
+const { projectDescriptionContext } = require('../../../projects/projectDescriptionContext');
 
 /**
  * The stable head of the system prompt. the style layer is appended
  * unconditionally (custom admin prompts included). `basePrompt` opens the
  * CACHED system block, so it carries no date: a `Today is …` here, ahead of the tool hint,
  * would rewrite the whole prefix at midnight. The date rides the volatile
- * block next to the `Now:` line.
- * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean }} p
+ * block next to the `Now:` line. The default prompt carries the web page
+ * builder rules only when create_webpage is among this chat's tools. The card
+ * and form rules (core/conversation/surfaceGuidance.mts) close the head for
+ * the same reason the style layer does: an organisation's own prompt replaces
+ * the default, and the tools are offered all the same. They depend on the
+ * tool NAMES only, so the head stays byte-stable on one client.
+ * `getConfig`: seam for tests; the default reads the stored setting.
+ * @param {{ requestSystemPrompt?: string | null, notebooksEnabled?: boolean, tools?: ReadonlyArray<{ function?: { name?: unknown } | null }>, getConfig?: (key: string) => Promise<unknown> }} p
  * @returns {Promise<string>}
  */
-async function basePromptFor({ requestSystemPrompt, notebooksEnabled }) {
-    const customPrompt = await configStore.getConfig('direct_chat_system_prompt');
-    let systemPromptText = customPrompt || DEFAULT_SYSTEM_PROMPT;
+async function basePromptFor({ requestSystemPrompt, notebooksEnabled, tools = [], getConfig = configStore.getConfig }) {
+    const webpageBuilder = tools.some((t) => t.function?.name === 'create_webpage');
+    const customPrompt = /** @type {string | null | undefined} */ (await getConfig('direct_chat_system_prompt'));
+    let systemPromptText = customPrompt || defaultSystemPrompt({ webpageBuilder });
     // Strip notebook instructions from prompt when feature is disabled
     if (!notebooksEnabled) {
         systemPromptText = systemPromptText.replace(/\n*When the user has a notebook open[^\n]*\n*/g, '\n');
@@ -41,7 +50,8 @@ async function basePromptFor({ requestSystemPrompt, notebooksEnabled }) {
     return (requestSystemPrompt ? requestSystemPrompt + '\n\n' : '')
         + systemPromptText
         + buildWritingStyleAddendum()
-        + buildResponseLanguageRule();
+        + buildResponseLanguageRule()
+        + surfaceGuidanceFor(tools);
 }
 
 /**
@@ -116,13 +126,13 @@ function isAdministrator(req) {
  * super admin and let any base through).
  * `filesOnDemand`: earlier files are listed and read with read_file instead
  * of replayed (promptHistory.js, core/documents/chatFiles.mts).
- * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, message: string, conversationId?: string | null, history?: Parameters<typeof resolveHistory>[0]['history'], timezone?: Parameters<typeof formatLocalNow>[0], requestSystemPrompt?: string | null, activeSkillIds?: string[] | null, requestedKbIds?: string[] | null, projectId?: string | null, notebookspaceAvailable?: boolean | null, notebookspaceContent?: string | null, notebookspaceSelection?: string | null, sidePanelWebpage?: Parameters<typeof sidePanelContext>[0]['sidePanelWebpage'], sidePanelDocument?: Parameters<typeof sidePanelContext>[0]['sidePanelDocument'], webpagePlanExecution?: Parameters<typeof planExecutionNote>[0], createImage?: boolean | null, userOrgForTiers?: string | null, orgIdsForTiers?: Parameters<typeof attachedKbContext>[0]['orgIdsForTiers'], notebooksEnabled?: boolean, canUseNotebooks?: boolean, toolCatalogText: string, directChatTools: Parameters<typeof capabilityContextFor>[0], filesOnDemand?: boolean }} p
+ * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, message: string, conversationId?: string | null, history?: Parameters<typeof resolveHistory>[0]['history'], timezone?: Parameters<typeof formatLocalNow>[0], requestSystemPrompt?: string | null, activeSkillIds?: string[] | null, requestedKbIds?: string[] | null, projectId?: string | null, notebookspaceAvailable?: boolean | null, notebookspaceContent?: string | null, notebookspaceSelection?: string | null, sidePanelWebpage?: Parameters<typeof sidePanelContext>[0]['sidePanelWebpage'], sidePanelDocument?: Parameters<typeof sidePanelContext>[0]['sidePanelDocument'], webpagePlanExecution?: Parameters<typeof planExecutionNote>[0], createImage?: boolean | null, userOrgForTiers?: string | null, orgIdsForTiers?: Parameters<typeof attachedKbContext>[0]['orgIdsForTiers'], notebooksEnabled?: boolean, canUseNotebooks?: boolean, toolCatalogText: string, directChatTools: Parameters<typeof capabilityContextFor>[0], filesOnDemand?: boolean, loadConversation?: import('../../../usecases/ai/directChat/conversationLoad.mts').ConversationLoader | null }} p
  */
-async function buildPromptAndHistory({ req, send, userId, message, conversationId, history, timezone, requestSystemPrompt, activeSkillIds, requestedKbIds, projectId, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection, sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage = null, userOrgForTiers, orgIdsForTiers, notebooksEnabled, canUseNotebooks, toolCatalogText, directChatTools, filesOnDemand = false }) {
+async function buildPromptAndHistory({ req, send, userId, message, conversationId, history, timezone, requestSystemPrompt, activeSkillIds, requestedKbIds, projectId, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection, sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage = null, userOrgForTiers, orgIdsForTiers, notebooksEnabled, canUseNotebooks, toolCatalogText, directChatTools, filesOnDemand = false, loadConversation = null }) {
     emitPhase(send, 'building_prompt');
     const _spT = Date.now();
     const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    const basePrompt = await basePromptFor({ requestSystemPrompt, notebooksEnabled });
+    const basePrompt = await basePromptFor({ requestSystemPrompt, notebooksEnabled, tools: directChatTools });
     // Per-turn system context, kept out of the first system block so the 1h
     // cache breakpoint the Claude adapter places there stays valid for the
     // whole conversation (core/agentRuntime/contextBuilder.js has the contract).
@@ -138,23 +148,49 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     // The source cards of the injected passages: sent as `kb_sources` and kept for the assistant row.
     /** @type {any[]} */
     const kbSources = [];
-    const project = await projectContextFor({ req, userId, projectId, message, kbPassagesText, queryLog, queryLogs, send, kbSources });
+    /** @type {any[]} */
+    const projectSources = [];
+    /** @type {any[]} */
+    const attachedSources = [];
+
+    // The project is resolved first (one lookup): memory recall needs the
+    // VALIDATED id. Then every context step runs at once, and the prompt is
+    // joined afterwards in the fixed order below, so the bytes (and the
+    // provider's prompt cache) do not depend on which step finished first.
+    const resolvedProject = await resolveProjectFor(userId, projectId);
+    const validProjectId = resolvedProject?.projectId || null;
+    const descriptionContext = resolvedProject ? projectDescriptionContext(/** @type {{ description?: string }} */ (resolvedProject.project).description) : '';
+    const recallMemory = async () => {
+        const memory = await retrieveMemories({ req, send, userId, message, userOrgForTiers, validProjectId });
+        const t0 = Date.now();
+        // Who the user is (from the account) goes in front, then the memory block
+        // is tokenised or scrubbed (memoryProtection.js). A first message of a new
+        // chat has no conversation id yet: the block carries labels now and is
+        // swapped for reversible tokens once the id exists (applyMemorySwap).
+        try {
+            const prot = await protectMemoryContext({ memoryContext: descriptionContext + memory.memoryContext, userId, conversationId });
+            return { memory, ...prot };
+        } finally {
+            if (memory.memoryPolicy?.read) emitPhaseEnd(send, 'memory_lookup', Date.now() - t0);
+        }
+    };
+    const [project, attached, { memory, memoryContext, memorySwap }, houseStyleContext, sidePanelText, skillsContext, historyResult] = await Promise.all([
+        projectContextFor({ req, userId, projectId, message, kbPassagesText, queryLog, queryLogs, send, kbSources: projectSources, resolved: resolvedProject }),
+        attachedKbContext({ req, userId, message, requestedKbIds, orgIdsForTiers, kbPassagesText, queryLog, queryLogs, send, kbSources: attachedSources }),
+        recallMemory(),
+        houseStyleContextFor(userOrgForTiers),
+        sidePanelContext({ sidePanelWebpage, sidePanelDocument, userId }),
+        skillsContextFor({ activeSkillIds, userOrgForTiers, userId, conversationId, directChatTools }),
+        resolveHistory({ req, userId, conversationId, history, loadConversation }),
+    ]);
+    const { addCitations } = require('../../../core/kb/citation');
+    addCitations(kbSources, projectSources);
+    addCitations(kbSources, attachedSources);
     volatileContext += project.volatile;
-    const attached = await attachedKbContext({ req, userId, message, requestedKbIds, orgIdsForTiers, kbPassagesText, queryLog, queryLogs, send, kbSources });
     volatileContext += attached.volatile;
-
-    const memory = await retrieveMemories({ req, send, userId, message, userOrgForTiers, validProjectId: project.validProjectId });
-    // Who the user is (from the account) goes in front, then the memory block
-    // is tokenised or scrubbed (memoryProtection.js). A first message of a new
-    // chat has no conversation id yet: the block carries labels now and is
-    // swapped for reversible tokens once the id exists (applyMemorySwap).
-    const { memoryContext, memorySwap } = await protectMemoryContext({ memoryContext: project.descriptionContext + memory.memoryContext, userId, conversationId });
-
-    const houseStyleContext = await houseStyleContextFor(userOrgForTiers);
     const notebook = notebookContextFor({ canUseNotebooks, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection });
     volatileContext += notebook.volatile;
-    volatileContext += await sidePanelContext({ sidePanelWebpage, sidePanelDocument, userId });
-    const skillsContext = await skillsContextFor({ activeSkillIds, userOrgForTiers, userId, conversationId, directChatTools });
+    volatileContext += sidePanelText;
 
     // Local time with explicit UTC offset, at MINUTE resolution (see
     // core/llm/clock.js for why seconds were the enemy of every prompt cache
@@ -168,9 +204,12 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
         { role: 'system', content: basePrompt + toolHint + houseStyleContext + notebook.stable + project.stable + skillsContext + capabilityContext },
         volatileMessage,
     ];
-    volatileMessage.content += planExecutionNote(webpagePlanExecution) + imageRequestNote(createImage);
+    // "Image on" asks for an image only where the image tool is offered: a retry or an edit can still carry the
+    // switch after images went away for this person, and the note would promise a tool the model does not have.
+    const imageToolOffered = directChatTools.some(t => t.function?.name === 'generate_image');
+    volatileMessage.content += planExecutionNote(webpagePlanExecution) + imageRequestNote(createImage === true && !imageToolOffered ? null : createImage);
 
-    const { resolvedHistory, clientHistoryProvided, leftOutRows } = await resolveHistory({ req, userId, conversationId, history });
+    const { resolvedHistory, clientHistoryProvided, leftOutRows } = historyResult;
     await appendHistory(messages, resolvedHistory, userId, { filesOnDemand });
     return {
         messages, volatileMessage, resolvedHistory, clientHistoryProvided, leftOutRows, validProjectId: project.validProjectId,
@@ -199,5 +238,5 @@ async function applyMemorySwap(turn, userId) {
     return true;
 }
 
-module.exports = { buildPromptAndHistory, applyMemorySwap };
+module.exports = { buildPromptAndHistory, applyMemorySwap, basePromptFor };
 

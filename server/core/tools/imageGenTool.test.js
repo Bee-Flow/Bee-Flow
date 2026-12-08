@@ -82,6 +82,20 @@ test('the image goes to the client once, is billed to the caller, stored and reg
     assert.strictEqual(registered[0].origin, 'generated');
 });
 
+test('the address the model reads carries the focal point; the stored and shown address stays plain', async (t) => {
+    useAzure(t);
+    const sharp = require('sharp');
+    const subject = await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 255, g: 40, b: 0 } } }).png().toBuffer();
+    const png = await sharp({ create: { width: 400, height: 400, channels: 3, background: { r: 120, g: 120, b: 120 } } })
+        .composite([{ input: subject, left: 20, top: 300 }]).png().toBuffer();
+    seams.azureImages = () => ({ generateAzureImage: async () => ({ imageBase64: png.toString('base64'), mimeType: 'image/png', usage: null }) });
+    const sent = [];
+    const result = await executeImageGenTool({ prompt: 'a bee' }, (type, data) => sent.push({ type, data }), REQ, { userId: 'u1', conversationId: 'c1' });
+    assert.match(result.imageUrl, /--generated-image\.png#focus=\d+,\d+$/);
+    assert.strictEqual(result.images[0].imageUrl, result.imageUrl);
+    assert.ok(!sent[0].data.url.includes('#'), sent[0].data.url);
+});
+
 test('count makes several images in one call', async (t) => {
     requests.length = 0;
     useAzure(t);

@@ -369,13 +369,13 @@ async function writeSheetDocument(doc, args, deps = {}) {
         // The open sheet takes the cells as one undo step; `formats` tells it to read the formats again.
         const edit = sheetEdit && Object.keys(sheetEdit.changes).length ? { ...sheetEdit, ...(formatted ? { formats: true } : {}) } : null;
         return {
-            documentId: doc.id, saved, tab: { id: picked.tab.id, name: picked.tab.name },
+            documentId: doc.id, name: doc.name, saved, tab: { id: picked.tab.id, name: picked.tab.name },
             ...(edit ? { _sheetEdit: edit } : {}),
             ...(formatted ? { numberFormats: formatted.saved } : {}),
             ...(created ? { createdTab: true, tabs: picked.tabs.map((t) => ({ id: t.id, name: t.name })) } : {}),
             ...(charted ? { charts: charted.saved, chartIds: (planned?.charts ?? []).map((c) => c.id), chartsUpdated: charted.updated, chartsRemoved: charted.removed } : {}),
             message: `Saved ${saved} cell(s)${charted ? ` and ${charted.saved} chart(s) (${charted.updated} updated, ${charted.removed} removed)` : ''}${formatted ? `, set ${formatted.saved} number format(s)` : ''} in ${created ? 'the new ' : ''}tab "${picked.tab.name}" of "${doc.name}".`
-                + (charted ? ' The charts show in the sheet next to the user; they follow the cells when values change.' : ''),
+                + (charted ? ' The charts follow the cells when values change.' : ''),
         };
     } catch (e) {
         if (e && Number(e.status) >= 400 && Number(e.status) < 500) return { error: /** @type {Error} */ (e).message };

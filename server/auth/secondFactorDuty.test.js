@@ -47,6 +47,23 @@ test('a work account signs in with a password only when allowed and with a facto
     assert.equal(duty.isSsoAccount({ provider: 'nextcloud_connector' }), true);
 });
 
+test('only an account the identity provider made is a work account, not a local one a provider was linked to', () => {
+    // The connector writes provider onto an existing local account it links
+    // (connector/provisioning.js ensureOrgAdminUser); auto_provisioned stays false.
+    const linkedLocal = { id: 'founder', provider: 'nextcloud_connector', auto_provisioned: false, passwordHash: 'h' };
+    assert.equal(duty.isSsoAccount(linkedLocal), false);
+    assert.equal(duty.ssoPasswordSignInRefusal(linkedLocal), null, 'its own password still signs in');
+    assert.equal(duty.enrolmentRequired(linkedLocal, { isAdmin: false }, OFF), false, 'no duty beyond the flags of a password account');
+    assert.equal(duty.isSsoAccount({ ...linkedLocal, auto_provisioned: 0 }), false);
+    assert.equal(duty.isSsoAccount({ ...linkedLocal, auto_provisioned: null }), false);
+
+    const made = { id: 'nc_org_ann', provider: 'nextcloud_connector', auto_provisioned: true, passwordHash: 'h' };
+    assert.equal(duty.isSsoAccount(made), true);
+    assert.equal(duty.ssoPasswordSignInRefusal(made), 'password_signin_not_allowed');
+    assert.equal(duty.isSsoAccount({ provider: 'microsoft', auto_provisioned: 1 }), true);
+    assert.equal(duty.isSsoAccount({ provider: 'local', auto_provisioned: true }), false);
+});
+
 test('the duty of a new sign-in is read from the stored row and fails closed', async () => {
     const deps = (row, flags = ON) => ({ getUser: async () => row, readFlags: async () => flags });
     assert.equal(await duty.enrolmentDutyForSignIn('u', { isAdmin: false }, deps({ passwordHash: 'h' })), true);

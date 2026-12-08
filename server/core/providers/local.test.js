@@ -201,11 +201,11 @@ test('maps reasoning onto chat_template_kwargs for vLLM/SGLang', () => {
     const vllm = new LocalProvider('vllm');
     assert.deepStrictEqual(
         vllm.buildRequestBody('Qwen/Qwen3-8B', [], { reasoningEffort: 'high' }).chat_template_kwargs,
-        { enable_thinking: true },
+        { enable_thinking: true, thinking: true },
     );
     assert.deepStrictEqual(
         vllm.buildRequestBody('Qwen/Qwen3-8B', [], { reasoningEffort: 'none' }).chat_template_kwargs,
-        { enable_thinking: false },
+        { enable_thinking: false, thinking: false },
     );
     assert.strictEqual(
         vllm.buildRequestBody('Qwen/Qwen3-8B', [], {}).chat_template_kwargs,
@@ -531,9 +531,11 @@ test('sends reasoning_effort to llama.cpp next to enable_thinking, and to nothin
     // threaded in by chat()/stream()) gets the same treatment…
     const generic = new LocalProvider('openai-compatible');
     assert.strictEqual(generic.buildRequestBody('qwen3.6-35b-a3b', [], { reasoningEffort: 'low', _runtime: 'llamacpp' }).reasoning_effort, 'low');
-    // …and one that did not, or vLLM/SGLang by flavor, never sees the field.
+    // …and one that did not, or SGLang by flavor, never sees the field. vLLM
+    // documents it (local.runtimeKnobs.test.js covers its vocabulary).
     assert.strictEqual(generic.buildRequestBody('qwen3.6-35b-a3b', [], { reasoningEffort: 'low', _runtime: 'other' }).reasoning_effort, undefined);
-    assert.strictEqual(new LocalProvider('vllm').buildRequestBody('Qwen/Qwen3-8B', [], { reasoningEffort: 'high' }).reasoning_effort, undefined);
+    assert.strictEqual(new LocalProvider('sglang').buildRequestBody('Qwen/Qwen3-8B', [], { reasoningEffort: 'high' }).reasoning_effort, undefined);
+    assert.strictEqual(new LocalProvider('vllm').buildRequestBody('Qwen/Qwen3-8B', [], { reasoningEffort: 'high' }).reasoning_effort, 'high');
 });
 
 test('detects llama-server behind a generic URL once per root, via /props', async () => {

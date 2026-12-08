@@ -29,7 +29,7 @@
  *     capability flags. `/v1/models` hands back bare ids and nothing else.
  *
  *  2. REQUEST SHAPING FACTS — per-model effort vocabulary, whether the model
- *     accepts `temperature` / `budget_tokens` at all, whether forced
+ *     accepts `budget_tokens` at all, whether forced
  *     `tool_choice` is allowed, and the minimum cacheable prefix. Every one of
  *     these is a 400 (or a silently uncached prompt) when you get it wrong.
  *
@@ -43,34 +43,17 @@
  * accounting and from route handlers, so it must not pull in anything that
  * could cycle.
  *
- * Catalog verified 2026-09-15 against the Anthropic model and pricing docs.
- * Prices are USD per 1M tokens.
+ * The catalog data lives in ./claudeModelCatalog.mts.
  */
 
 'use strict';
 
-// ─── Effort ladders ──────────────────────────────────────────────────────────
-// `xhigh` arrived with Opus 4.7. Opus 4.6 / Sonnet 4.6 stop at `high`/`max`,
-// which is why asking them for `xhigh` has to be mapped rather than passed on.
-const EFFORT_FULL = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
-const EFFORT_NO_XHIGH = Object.freeze(['low', 'medium', 'high', 'max']);
-
-// ─── Thinking modes ──────────────────────────────────────────────────────────
-// How a model wants extended thinking configured. This is the single fact that
-// the old `isAdaptiveOnlyReasoning` regex was trying (and failing) to express.
-//
-//   'adaptive' — `{type:'adaptive'}` only. Rejects `budget_tokens` AND sampling
-//                params (temperature/top_p/top_k) with a 400.
-//   'always'   — thinking cannot be turned off at all (Fable/Mythos). Same
-//                request surface as 'adaptive' otherwise.
-//   'budget'   — legacy 4.x: accepts `{type:'enabled', budget_tokens:N}` and
-//                still accepts `temperature`. Adaptive is preferred but not
-//                required.
-//   'none'     — the product does not drive thinking on this model.
-const THINKING_ADAPTIVE = 'adaptive';
-const THINKING_ALWAYS = 'always';
-const THINKING_BUDGET = 'budget';
-const THINKING_NONE = 'none';
+// The catalog itself (data) and the vocabularies it uses.
+const {
+    EFFORT_FULL, EFFORT_NO_XHIGH,
+    THINKING_ADAPTIVE, THINKING_ALWAYS, THINKING_BUDGET, THINKING_NONE,
+    CLAUDE_MODELS,
+} = require('./claudeModelCatalog.mts');
 
 // ─── Cache-write premiums ────────────────────────────────────────────────────
 // Anthropic charges a premium on cache WRITES, and unlike the read discount it
@@ -84,181 +67,13 @@ const CACHE_WRITE_1H = 2.0;
 // (automation/builderModelProfiles.js). Higher wins.
 const FAMILY_RANK = Object.freeze({ fable: 3, mythos: 3, opus: 2, sonnet: 1, haiku: 0 });
 
-/**
- * The catalog.
- *
- * Field notes:
- *   thinking          — see the THINKING_* constants above.
- *   efforts           — null means the model rejects `output_config.effort`.
- *   temperature       — false when the model rejects temperature/top_p/top_k.
- *   forcedToolChoice  — false when `tool_choice: {type:'any'|'tool'}` returns a
- *                       400. The adapter uses forced tool choice to get
- *                       structured output, so this gates that path.
- *   midConvSystem     — accepts `{role:'system'}` entries inside `messages[]`,
- *                       the cache-preserving way to inject an operator
- *                       instruction mid-conversation. Notably NOT Sonnet 5.
- *   cacheMinTokens    — minimum cacheable prefix. Below this a cache_control
- *                       breakpoint is silently ignored. NOT monotonic across
- *                       generations: 512 on the newest, 4096 on Opus 4.6.
- *   price.cachedInput — explicit per-model cached-read rate. Stored rather than
- *                       derived, because the discount is NOT uniform: it is
- *                       0.1x input across most of the family but 0.025x on
- *                       Fable 5.1 / Mythos 5.1.
- */
-const CLAUDE_MODELS = {
-    // ── Fable / Mythos 5.1 ───────────────────────────────────────────────────
-    // Thinking is always on; explicit `{type:'disabled'}` or a budget is a 400.
-    // Forced tool choice was REMOVED here — the adapter must fall back to
-    // `auto` plus an instruction, or to output_config.format.
-    'claude-fable-5-1': {
-        name: 'Claude Fable 5.1', cat: 'Reasoning', family: 'fable', generation: 5.1,
-        desc: "Anthropic's most capable model — long-horizon agentic work",
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: false, midConvSystem: true, contextEditing: true,
-        refusalStop: true, cacheMinTokens: 512,
-        price: { input: 10.0, cachedInput: 0.25, output: 50.0 },
-        released: '2026-08-31',
-    },
-    'claude-mythos-5-1': {
-        name: 'Claude Mythos 5.1', cat: 'Reasoning', family: 'mythos', generation: 5.1,
-        desc: 'Project Glasswing counterpart to Fable 5.1',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: false, midConvSystem: true, contextEditing: true,
-        refusalStop: true, cacheMinTokens: 512,
-        price: { input: 10.0, cachedInput: 0.25, output: 50.0 },
-    },
-
-    // ── Fable / Mythos 5 ─────────────────────────────────────────────────────
-    // Same tier and per-token price as 5.1, but cache reads are 4x dearer and
-    // forced tool choice still works.
-    'claude-fable-5': {
-        name: 'Claude Fable 5', cat: 'Reasoning', family: 'fable', generation: 5,
-        desc: 'Previous Fable release — still served',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: true, contextEditing: true,
-        refusalStop: true, cacheMinTokens: 512,
-        price: { input: 10.0, cachedInput: 1.0, output: 50.0 },
-    },
-    'claude-mythos-5': {
-        name: 'Claude Mythos 5', cat: 'Reasoning', family: 'mythos', generation: 5,
-        desc: 'Project Glasswing counterpart to Fable 5',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ALWAYS, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: true, contextEditing: true,
-        // Mythos 5 runs no safety classifiers, so `refusal` never occurs.
-        refusalStop: false, cacheMinTokens: 512,
-        price: { input: 10.0, cachedInput: 1.0, output: 50.0 },
-    },
-
-    // ── Opus 5 ───────────────────────────────────────────────────────────────
-    // Thinking is ON by default here (unlike 4.8/4.7, where omitting `thinking`
-    // meant no thinking), and `{type:'disabled'}` is only accepted at effort
-    // `high` or below. Cache minimum halves to 512.
-    'claude-opus-5': {
-        name: 'Claude Opus 5', cat: 'Reasoning', family: 'opus', generation: 5,
-        desc: 'Most capable Opus — agentic coding, 1M context',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'high',
-        thinkingOnByDefault: true, disableThinkingMaxEffort: 'high',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: true, contextEditing: true,
-        refusalStop: true, cacheMinTokens: 512,
-        price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
-        released: '2026-07-24',
-    },
-
-    // ── Opus 4.8 / 4.7 ───────────────────────────────────────────────────────
-    'claude-opus-4-8': {
-        name: 'Claude Opus 4.8', cat: 'Reasoning', family: 'opus', generation: 4.8,
-        desc: 'Adaptive thinking, agentic coding, 1M context',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: true, contextEditing: true,
-        cacheMinTokens: 1024,
-        price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
-    },
-    'claude-opus-4-7': {
-        name: 'Claude Opus 4.7', cat: 'Reasoning', family: 'opus', generation: 4.7,
-        desc: 'Adaptive thinking, agentic coding, 1M context',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'high',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: false, contextEditing: true,
-        cacheMinTokens: 2048,
-        price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
-    },
-
-    // ── Opus 4.6 ─────────────────────────────────────────────────────────────
-    // The last Opus that still accepts `temperature` and `budget_tokens`, and
-    // the last without `xhigh`. Cache minimum is 4096 — eight times Opus 5's.
-    'claude-opus-4-6': {
-        name: 'Claude Opus 4.6', cat: 'Reasoning', family: 'opus', generation: 4.6,
-        desc: 'Powerful reasoning with adaptive thinking',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_BUDGET, efforts: EFFORT_NO_XHIGH, defaultEffort: 'medium',
-        temperature: true, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: false, contextEditing: true,
-        cacheMinTokens: 4096,
-        price: { input: 5.0, cachedInput: 0.50, output: 25.0 },
-    },
-
-    // ── Sonnet 5 / 4.6 ───────────────────────────────────────────────────────
-    // Sonnet 5 is adaptive-only but does NOT take mid-conversation system
-    // messages — the one place where it diverges from the Opus 5 surface.
-    'claude-sonnet-5': {
-        name: 'Claude Sonnet 5', cat: 'Generalist', family: 'sonnet', generation: 5,
-        desc: 'Balanced speed and intelligence, 1M context',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'medium',
-        temperature: false, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: false, contextEditing: true,
-        cacheMinTokens: 1024,
-        price: { input: 2.0, cachedInput: 0.20, output: 10.0 },
-    },
-    'claude-sonnet-4-6': {
-        name: 'Claude Sonnet 4.6', cat: 'Generalist', family: 'sonnet', generation: 4.6,
-        desc: 'Balanced speed and intelligence, 1M context',
-        context: 1_000_000, maxOutput: 128_000,
-        thinking: THINKING_BUDGET, efforts: EFFORT_NO_XHIGH, defaultEffort: 'medium',
-        temperature: true, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: false, contextEditing: true,
-        cacheMinTokens: 1024,
-        price: { input: 3.0, cachedInput: 0.30, output: 15.0 },
-    },
-
-    // ── Haiku 4.5 ────────────────────────────────────────────────────────────
-    // NOTE: Anthropic does support extended thinking on Haiku 4.5 via
-    // `budget_tokens`, but NOT adaptive thinking and NOT `effort`. This product
-    // has always treated it as a non-reasoning model (the adapter's
-    // supportsReasoning returned false for it), and that behaviour is preserved
-    // here deliberately rather than changed as a side effect of the refactor.
-    'claude-haiku-4-5': {
-        name: 'Claude Haiku 4.5', cat: 'Generalist', family: 'haiku', generation: 4.5,
-        desc: 'Fastest Claude with near-frontier intelligence',
-        context: 200_000, maxOutput: 64_000,
-        thinking: THINKING_NONE, efforts: null, defaultEffort: null,
-        temperature: true, vision: true, tools: true,
-        forcedToolChoice: true, midConvSystem: false, contextEditing: true,
-        cacheMinTokens: 4096,
-        price: { input: 1.0, cachedInput: 0.10, output: 5.0 },
-    },
-};
-
 /** Aliases Anthropic publishes alongside the concrete ids. */
 const MODEL_ALIASES = Object.freeze({
-    'claude-fable': 'claude-fable-5-1',
-    'claude-mythos': 'claude-mythos-5-1',
-    'claude-opus': 'claude-opus-5',
-    'claude-sonnet': 'claude-sonnet-5',
-    'claude-haiku': 'claude-haiku-4-5',
+    'claude-fable': 'claude-fable-5-2',
+    'claude-mythos': 'claude-mythos-5-2',
+    'claude-opus': 'claude-opus-5-5',
+    'claude-sonnet': 'claude-sonnet-5-5',
+    'claude-haiku': 'claude-haiku-5-5',
 });
 
 /**
@@ -350,8 +165,9 @@ function _parseClaudeVersion(id) {
  * send `temperature: 1` to a model that 400s on it.
  *
  * The bias is deliberately toward the NEWER surface: a wrongly-omitted
- * `temperature` costs nothing, while a wrongly-sent one is a hard 400.
+ * parameter costs little, while a wrongly-sent one is a hard 400.
  * @param {string} id
+ * @returns {ModelEntry}
  */
 function _guessProfile(id) {
     const v = _parseClaudeVersion(id);
@@ -362,14 +178,14 @@ function _guessProfile(id) {
             name: id, cat: 'Generalist', family: 'other', generation: 0,
             context: 200_000, maxOutput: 8192,
             thinking: THINKING_ADAPTIVE, efforts: EFFORT_FULL, defaultEffort: 'medium',
-            temperature: false, vision: false, tools: true,
+            vision: false, tools: true,
             forcedToolChoice: true, midConvSystem: false, contextEditing: false,
             cacheMinTokens: 4096,
         };
     }
 
     const { family, generation } = v;
-    const modern = generation >= 4.7;   // temperature + budget_tokens removed
+    const modern = generation >= 4.7;   // budget_tokens removed
     const gen5 = generation >= 5;
 
     // Fable/Mythos are an always-thinking family regardless of generation.
@@ -383,6 +199,7 @@ function _guessProfile(id) {
     // behaviour is preserved rather than changed by the catalog.
     const legacy3x = generation < 4;
 
+    /** @type {string} */
     let thinking = THINKING_BUDGET;
     if (fableLike) thinking = THINKING_ALWAYS;
     else if (haiku || legacy3x) thinking = THINKING_NONE;
@@ -392,15 +209,11 @@ function _guessProfile(id) {
         name: id,
         cat: (fableLike || family === 'opus') ? 'Reasoning' : 'Generalist',
         family, generation,
-        context: (fableLike || gen5 || generation >= 4.6) && !haiku ? 1_000_000 : 200_000,
-        maxOutput: haiku ? 64_000 : 128_000,
+        context: (fableLike || gen5 || generation >= 4.6) && !(haiku && generation < 5.5) ? 1_000_000 : 200_000,
+        maxOutput: generation >= 4.6 ? 128_000 : (generation < 4 ? 8192 : (family === 'opus' && generation < 4.5 ? 32_000 : 64_000)), // models overview: 128K from 4.6 on (Haiku 5.x too), 32K Opus 4.0/4.1, else 64K; too high is a 400
         thinking, ...(haiku && gen5 ? { thinkingOnByDefault: true, disableThinkingMaxEffort: 'high' } : {}),
         efforts: (haiku || legacy3x) ? null : (modern || fableLike ? EFFORT_FULL : EFFORT_NO_XHIGH),
         defaultEffort: (haiku || legacy3x) ? null : 'medium',
-        // Only 4.6 and older accept sampling params — and only in the
-        // opus/sonnet line. Haiku still accepts them.
-        // Haiku 5.x rejects them too (`temperature` is deprecated for this model).
-        temperature: legacy3x ? true : (haiku ? !gen5 : !(modern || fableLike)),
         vision: true,
         tools: true,
         // Forced tool choice was removed from Fable 5.1 on, and from Opus 5.5
@@ -409,7 +222,8 @@ function _guessProfile(id) {
         // generations are assumed to keep it removed: a wrongly-unforced call still answers through the adapter's
         // `auto` fallback, a wrongly-forced one is a hard 400.
         forcedToolChoice: !((fableLike && generation >= 5.1) || (!haiku && generation >= 5.5)),
-        midConvSystem: fableLike || (family === 'opus' && generation >= 4.8),
+        midConvSystem: fableLike || (family === 'opus' && generation >= 4.8) || generation >= 5.5,
+        preservedThinking: (fableLike && generation >= 5.1) || generation >= 5.5,
         contextEditing: generation >= 4,
         refusalStop: fableLike || gen5,
         cacheMinTokens: gen5 || fableLike ? 512 : (generation >= 4.8 ? 1024 : 4096),
@@ -432,6 +246,9 @@ function describeClaudeModel(modelId) {
     const base = entry || _guessProfile(id);
 
     const thinking = base.thinking || THINKING_NONE;
+    let thinkingOff = base.thinkingOff || 'omit';
+    if (!base.thinkingOff && thinking === THINKING_ALWAYS) thinkingOff = 'never';
+    else if (!base.thinkingOff && base.thinkingOnByDefault) thinkingOff = 'disabled';
     return {
         id,
         known: !!entry,
@@ -451,9 +268,10 @@ function describeClaudeModel(modelId) {
         adaptiveOnly: thinking === THINKING_ADAPTIVE || thinking === THINKING_ALWAYS,
         thinkingOnByDefault: !!base.thinkingOnByDefault,
         disableThinkingMaxEffort: base.disableThinkingMaxEffort || null,
+        thinkingOff,
+        preservedThinking: !!base.preservedThinking,
         efforts: base.efforts || null,
         defaultEffort: base.defaultEffort || null,
-        temperature: base.temperature !== false,
         vision: !!base.vision,
         // Native PDF document blocks ride the same capability: anything that
         // can see an image can take a document block.
@@ -524,14 +342,17 @@ function getClaudeListPrice(modelId) {
  * upper-bound rates.
  */
 function listPricedModels() {
-    /** @type {Record<string, { input: number; output: number; cacheRead: number; }>} */
+    /** @type {Record<string, { input: number; output: number; cacheRead: number; longCtx?: { threshold: number; input: number; output: number; cacheRead: number } }>} */
     const out = {};
     for (const [id, entry] of Object.entries(CLAUDE_MODELS)) {
         if (!entry.price) continue;
+        const { longCtx } = /** @type {ModelEntry['price'] & {}} */ (entry.price);
         out[id] = {
             input: entry.price.input,
             output: entry.price.output,
             cacheRead: entry.price.cachedInput,
+            // pricingService's long-context shape (what it reads from the community data).
+            ...(longCtx ? { longCtx: { threshold: longCtx.threshold, input: longCtx.input, output: longCtx.output, cacheRead: longCtx.cachedInput } } : {}),
         };
     }
     return out;
@@ -611,16 +432,4 @@ module.exports = {
     getDeprecation,
 };
 
-/**
- * @typedef {{
- *   name: string, cat: string, family: string, generation: number, desc?: string,
- *   context: number, maxOutput: number, thinking: string,
- *   efforts: readonly string[] | null, defaultEffort: string | null,
- *   thinkingOnByDefault?: boolean, disableThinkingMaxEffort?: string,
- *   temperature: boolean, vision: boolean, tools: boolean,
- *   forcedToolChoice: boolean, midConvSystem: boolean, contextEditing: boolean,
- *   refusalStop?: boolean, cacheMinTokens: number,
- *   price?: { input: number, cachedInput: number, output: number },
- *   released?: string, deprecated?: Record<string, string> | null,
- * }} ModelEntry
- */
+/** @typedef {import('./claudeModelCatalog.mts').ModelEntry} ModelEntry */

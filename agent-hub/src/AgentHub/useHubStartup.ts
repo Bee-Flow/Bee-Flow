@@ -269,11 +269,11 @@ export default function useHubStartup({
             pendingConversationId.current = null; // only once
             const convId = await findAgentConversation(agent.id, prefix);
             if (convId) selectConversation(agent.id, convId);
-        } else if (!/^\/app\/(?:documents|projects)(?:\/|$)/.test(window.location.pathname)
+        } else if (!/^\/app\/(?:documents|projects|tasks)(?:\/|$)/.test(window.location.pathname)
             && window.location.pathname !== AGENTS_OVERLAY_PATH
             && !urlNamesAgent(window.location.pathname, agent.id)) {
             // A stored default agent initializes behind the member library, the
-            // projects and the Agents overlay too: keep those addresses intact. An address
+            // projects, Tasks and the Agents overlay too: keep those addresses intact. An address
             // that already names this agent (Back to one of its chats) stays.
             updateAgentUrl(agent.id, null, { replace: true });
         }

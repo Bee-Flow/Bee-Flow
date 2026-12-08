@@ -11,7 +11,7 @@ const CONNECTIONS_HREF = '/app/settings/integrations';
 
 /** Does the problem send the person to Settings, Connections? */
 function wantsConnections(p: DriveProblem): boolean {
-    return p.code === 'drive_not_connected' || p.code === 'drive_integration_off' || p.code === 'drive_scope_denied';
+    return p.code === 'drive_not_connected' || p.code === 'drive_unreachable' || p.code === 'drive_integration_off' || p.code === 'drive_scope_denied';
 }
 
 interface Props {

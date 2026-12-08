@@ -72,6 +72,8 @@ const readJob: (raw: unknown) => PlanJobView | null = nullable(
         status: field.oneOf(['running', 'done', 'failed', 'stopped'] as const, 'done'),
         phase: field.strOrNull,
         error: field.strOrNull,
+        summary: field.strOrNull,
+        stale: field.bool(false),
     }),
 );
 

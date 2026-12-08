@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "output_limit.continue": "Doorgaan",
+    "output_limit.cut_off": "Dit antwoord stopte bij de maximale lengte.",
+    "output_limit.max_hint": "Leeg = modelmaximum. Standaard: {n}.",
+    "output_limit.max_hint_known": "Leeg = modelmaximum ({max} voor dit model). Standaard: {n}.",
+    "output_limit.max_placeholder": "Modelmaximum"
+  },
+  "sameAsEnglish": []
+}

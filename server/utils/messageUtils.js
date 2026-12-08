@@ -149,6 +149,7 @@ function sanitizeMessages(msgs) {
         // Same reasoning as `thinking`: OpenAI's encrypted reasoning blocks have
         // to survive sanitisation to be replayed between tool rounds.
         if (m.reasoningItems) clean.reasoningItems = m.reasoningItems;
+        if (m.reasoningModel) clean.reasoningModel = m.reasoningModel;
         return clean;
     });
 }
@@ -187,7 +188,7 @@ function coerceWireContent(content, role) {
 // rounds in stateless mode (see providers/openai.js). Like `thinking`, it must
 // survive sanitizeMessages so it can be replayed, and must be stripped here so
 // it never reaches an adapter that forwards `messages` verbatim.
-const INTERNAL_MESSAGE_FIELDS = ['thinking', 'attachments', 'kbSources', 'toolHistory', 'tokenisationInfo', 'reasoningItems'];
+const INTERNAL_MESSAGE_FIELDS = ['thinking', 'attachments', 'kbSources', 'toolHistory', 'tokenisationInfo', 'reasoningItems', 'reasoningModel'];
 
 function stripInternalFields(msgs) {
     return msgs.map(m => {
@@ -214,4 +215,4 @@ module.exports = {
     INTERNAL_MESSAGE_FIELDS,
 };
 
-/** @typedef {{ role?: string, content?: unknown, tool_calls?: unknown, tool_call_id?: string, name?: string, thinking?: unknown, reasoningItems?: unknown, [k: string]: unknown }} WireMessage */
+/** @typedef {{ role?: string, content?: unknown, tool_calls?: unknown, tool_call_id?: string, name?: string, thinking?: unknown, reasoningItems?: unknown, reasoningModel?: unknown, [k: string]: unknown }} WireMessage */

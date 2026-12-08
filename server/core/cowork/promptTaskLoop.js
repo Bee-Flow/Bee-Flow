@@ -139,7 +139,7 @@ async function runPromptToolLoop({ adapter, config, modelId, messages, tools, ti
     let finalResponse = '';
     let lastAssistantContent = ''; // tracks any non-empty assistant text seen across iterations
     let hitIterationCap = true;    // flipped to false if the loop exits via `break`
-    // Whether this run has read outside text: from then on it sends nothing to other people (./outsideTextGuard.mts).
+    // Whether this run has read outside text: from then on it sends nothing, to nobody (./outsideTextGuard.mts).
     const outsideText = createOutsideTextMark();
 
     for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter++) {

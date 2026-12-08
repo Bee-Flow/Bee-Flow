@@ -210,6 +210,20 @@ async function storeImage(image, owner) {
 }
 
 /**
+ * The stored image's address as the model reads it: with its focal point in the fragment (`#focus=x,y`), so a card
+ * that crops the image keeps its subject in view. The address shown and stored with the message stays plain.
+ * @param {string | null} imageUrl
+ * @param {string} imageBase64
+ * @returns {Promise<string | null>}
+ */
+async function withFocalPoint(imageUrl, imageBase64) {
+    if (!imageUrl || !imageUrl.startsWith('/api/storage/file/')) return imageUrl;
+    const { focalPointOf } = require('../media/focalPoint.mts');
+    const { withImageFocus } = require('../../shared/a2ui/imageFrame.mjs');
+    return withImageFocus(imageUrl, await focalPointOf(Buffer.from(imageBase64, 'base64')));
+}
+
+/**
  * @param {string} key @param {string | null} mimeType
  * @param {{ userId: string | null, orgId: string | null, conversationId: string | null }} owner
  * @returns {Promise<string | null>}
@@ -269,7 +283,7 @@ async function executeImageGenTool(args, send, req, caller = null) {
         const last = i === result.images.length - 1;
         const filename = imageFilename(result.images.length === 1 ? stem : `${stem.slice(0, 66)}-${i + 1}`, image.mimeType, 'generated-image');
         const saved = await storeImage(image, { ...owner, filename });
-        stored.push({ filename, ...saved });
+        stored.push({ filename, ...saved, imageUrl: await withFocalPoint(saved.imageUrl, image.imageBase64) });
         send('image', {
             data: image.imageBase64, mimeType: image.mimeType, filename,
             ...(saved.imageUrl ? { url: saved.imageUrl } : {}),
@@ -299,8 +313,11 @@ async function executeImageGenTool(args, send, req, caller = null) {
  * Run list_images: the member's images of this conversation (or their most
  * recent ones), each with its reference. The images of this conversation are
  * registered on the way, so every upload of the conversation has a reference.
+ * `conversationRows` is the conversation as the chat turn holds it: the earlier
+ * rows it read (an agent chat's own conversation, rows opened with the session
+ * key) and this turn's message, whose pictures are stored only when the turn ends.
  * @param {{ scope?: unknown }} args
- * @param {{ userId?: string | null, orgId?: string | null, conversationId?: string | null, convId?: string | null, incognito?: boolean }} context
+ * @param {{ userId?: string | null, orgId?: string | null, conversationId?: string | null, convId?: string | null, incognito?: boolean, conversationRows?: (() => unknown) | null }} context
  */
 async function executeListImages(args, context) {
     const userId = context.userId || null;
@@ -309,7 +326,7 @@ async function executeListImages(args, context) {
     const conversationId = context.conversationId || context.convId || null;
     const scope = args.scope === 'recent' ? 'recent' : 'conversation';
     if (scope === 'conversation' && conversationId && !context.incognito) {
-        await registerConversationImages(userId, context.orgId || null, conversationId);
+        await registerConversationImages(userId, context.orgId || null, conversationId, context.conversationRows);
     }
     const assets = scope === 'conversation' && conversationId
         ? await store.listForConversation(userId, conversationId, 20)
@@ -325,14 +342,15 @@ async function executeListImages(args, context) {
 
 /**
  * Register the stored images of one conversation (uploads and generated ones)
- * that have no asset yet. Best effort.
+ * that have no asset yet: from the rows the turn holds, else (a caller without
+ * them) from the stored direct conversation. Best effort.
  * @param {string} userId @param {string | null} orgId @param {string} conversationId
+ * @param {(() => unknown) | null | undefined} turnRows
  */
-async function registerConversationImages(userId, orgId, conversationId) {
+async function registerConversationImages(userId, orgId, conversationId, turnRows) {
     try {
-        const agentStore = require('../../stores/agentStore');
-        const conv = await agentStore.getDirectConversation(conversationId, userId, { restore: false });
-        const messages = Array.isArray(conv?.messages) ? conv.messages : [];
+        const rows = typeof turnRows === 'function' ? turnRows() : (await require('../../stores/agentStore').getDirectConversation(conversationId, userId, { restore: false }))?.messages;
+        const messages = Array.isArray(rows) ? rows : [];
         const { imageKeysOfMessages } = require('../media/imageHistory.mts');
         const store = toolSeams.assets();
         for (const found of imageKeysOfMessages(messages, userId)) {

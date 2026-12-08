@@ -66,11 +66,18 @@ export function recipientsOf(list: readonly string[]): SendsTo {
     return { me, others: others.slice(0, MAX_RECIPIENTS) };
 }
 
-/** "Send the result to: me, sam@example.com." Null when the owner chose nobody, or nothing was chosen. */
+/**
+ * The owner's own part of who the task sends to. "Me" is no address the run knows, and Bee Flow already gives its owner
+ * the result of every run, so the run is not asked to mail it to them.
+ */
+const TO_OWNER = 'The owner gets the result in Bee Flow when the run ends: do not mail it to them.';
+
+/** "Send the result to: sam@example.com. The owner gets the result in Bee Flow …" Null when nothing was chosen. */
 export function recipientsLine(sendsTo: SendsTo | null | undefined): string | null {
     if (!sendsTo) return null;
-    const names = [...(sendsTo.me ? ['me'] : []), ...sendsTo.others];
-    return names.length > 0 ? `Send the result to: ${names.join(', ')}.` : 'Send the result to nobody: only write it.';
+    const others = sendsTo.others.length > 0 ? `Send the result to: ${sendsTo.others.join(', ')}.` : null;
+    if (sendsTo.me) return others ? `${others} ${TO_OWNER}` : TO_OWNER;
+    return others ?? 'Send the result to nobody: only write it.';
 }
 
 /** The brief with who it sends to as its last line; the brief itself when nothing was chosen. */

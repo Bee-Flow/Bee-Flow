@@ -82,6 +82,31 @@ function scanSummaryRow(filename, action, summary) {
 }
 
 /**
+ * The Privacy Shield scan of one attachment as its own step on the chat's
+ * activity line: "Protecting personal data in cv.pdf…", then "cv.pdf (2/5)"
+ * while a long document is scanned page by page (or window by window). Ended
+ * before an ask-pause, so the line never claims a scan while the person decides.
+ * @template T
+ * @param {Send} send
+ * @param {string} filename
+ * @param {(onProgress: (p: { done: number, total: number }) => void) => Promise<T>} run
+ * @returns {Promise<T>}
+ */
+async function scanUnderPhase(send, filename, run) {
+    const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
+    const name = String(filename || '').trim() || 'file';
+    emitPhase(send, 'privacy_scan_file', name);
+    const t0 = Date.now();
+    try {
+        return await run(({ done, total }) => {
+            if (total > 1 && done < total) emitPhase(send, 'privacy_scan_file', `${name} (${done + 1}/${total})`);
+        });
+    } finally {
+        emitPhaseEnd(send, 'privacy_scan_file', Date.now() - t0);
+    }
+}
+
+/**
  * Build the scan function the per-format branches call, so they don't repeat
  * the tokenise/block/pass switch. It returns the text to inline (possibly
  * tokenised) or throws AttachmentPrivacyBlock for the intake to catch. The
@@ -103,7 +128,7 @@ function makeAttachmentScanner({ shield, config, convId, userId, send, summaries
     return async (text, pages, filename) => {
         if (!shield || !text) return text;
         /** @type {Awaited<ReturnType<typeof import('../../../core/dlp/attachmentScanner').scanAttachmentText>> | Awaited<ReturnType<typeof import('../../../core/dlp/attachmentAskFlow').resolveAttachmentAsk>>} */
-        let r = await scanAttachmentText({ text, pages, filename, orgShield: shield, conversationId: convId, allowAsk: true });
+        let r = await scanUnderPhase(send, filename, (onProgress) => scanAttachmentText({ text, pages, filename, orgShield: shield, conversationId: convId, allowAsk: true, onProgress }));
         if (r.action === 'ask') {
             // Pauses the turn until the person answers (one pause per
             // attachment needing one, see attachmentAskFlow.js).
@@ -269,6 +294,7 @@ function surfaceScanSummaries(summaries, { send, shield, contentParts, modelId, 
 module.exports = {
     resolveAttachmentShield,
     makeAttachmentScanner,
+    scanUnderPhase,
     reportAttachmentBlock,
     auditScanSummaries,
     surfaceScanSummaries,

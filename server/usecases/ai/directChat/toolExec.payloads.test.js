@@ -60,7 +60,7 @@ test('dispatcher options: the full surface, timezone default, tier overrides', a
     assert.deepStrictEqual(Object.keys(opts), [
         'userId', 'session', 'userAuth', 'fixedParams', 'agentId', 'conversationId', 'orgId', 'send', 'incognito',
         'nanoBananaSettings', 'req', 'attachments', 'sessionSkills', 'activatedSessionSkillIds', 'completedSessionSkillIds',
-        'roundsInCurrentStep', 'timezone', 'onImageGenerated', 'a2ui', 'onSkillsActivated', 'chatFiles', 'onViewImage', 'orgShield',
+        'roundsInCurrentStep', 'timezone', 'onImageGenerated', 'onWebResults', 'a2ui', 'onSkillsActivated', 'chatFiles', 'conversationRows', 'onViewImage', 'orgShield',
     ]);
     const { send, onImageGenerated, onSkillsActivated, ...plain } = opts;
     assert.deepStrictEqual(plain, {
@@ -68,10 +68,14 @@ test('dispatcher options: the full surface, timezone default, tier overrides', a
         conversationId: 'conv-1', orgId: 'org-n8n', incognito: true, nanoBananaSettings: { nb: 1 }, req: ctx.req,
         attachments: [{ a: 1 }], sessionSkills: [{ id: 's1' }], activatedSessionSkillIds: ['x'], completedSessionSkillIds: ['y'],
         roundsInCurrentStep: 4, timezone: 'Europe/Amsterdam',
+        // A web search's results card has no receiver in this context.
+        onWebResults: undefined,
         // show_ui's surfaces (none in this context: the client did not ask for A2UI).
         a2ui: undefined,
         // read_file / view_image read the conversation's files from here (none in this context).
         chatFiles: [], onViewImage: null,
+        // list_images reads the conversation as the turn holds it (none in this context).
+        conversationRows: undefined,
         // view_file_pages covers what the turn's shield would replace (none resolved in this context).
         orgShield: undefined,
     });

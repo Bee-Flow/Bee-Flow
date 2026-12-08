@@ -1,5 +1,25 @@
 import { extractGammaPreview } from '../gammaPreview';
 import type { SseHandlerMap } from '../handlerTypes';
+import type { SseEventData } from '../../types';
+
+/** The status of a step whose call the model is still writing. */
+const PREPARING = 'preparing';
+
+/** The facts the server sends with a finished step (core/tools/stepFacts.mts), kept on its row as a reload gives them. */
+function stepFactsOf(data: SseEventData): Record<string, unknown> {
+    // On `tool_end` these fields are the step's facts, not the same-named fields other events carry.
+    const sent: Record<string, unknown> = { ...data };
+    const facts: Record<string, unknown> = {};
+    if (typeof sent.effect === 'string') facts.effect = sent.effect;
+    if (Array.isArray(sent.sources)) facts.sources = sent.sources;
+    if (sent.summary && typeof sent.summary === 'object') facts.summary = sent.summary;
+    return facts;
+}
+
+/** The history without the rows of calls that were announced and never ran: nothing of them is left when a turn ends. */
+export function withoutPreparing<T extends { status?: unknown }>(history: T[] | undefined): T[] | undefined {
+    return history?.some(t => t.status === PREPARING) ? history.filter(t => t.status !== PREPARING) : history;
+}
 
 /**
  * Tool calls on the reply: confirmation cards, the test-chat marker, tool
@@ -42,20 +62,42 @@ export const toolHandlers: SseHandlerMap = {
         )));
     },
 
+    // A call the model is still WRITING (server core/tools/toolPending.mts): its name only, so the step shows while
+    // the arguments are generated. One such row per tool at a time; `tool_start` turns it into the running step.
+    tool_pending(ctx, data, ids) {
+        const { setMessages } = ctx;
+        const { assistantMsgId } = ids;
+        if (typeof data.name !== 'string' || !data.name) return;
+        setMessages(prev => prev.map(m => {
+            if (m.id !== assistantMsgId) return m;
+            const history = m.toolHistory || [];
+            if (history.some(t => t.name === data.name && t.status === PREPARING)) return m;
+            return { ...m, toolHistory: [...history, { name: data.name, status: PREPARING, startTime: Date.now() }] };
+        }));
+    },
+
+    tool_pending_clear(ctx, data, ids) {
+        const { setMessages } = ctx;
+        const { assistantMsgId } = ids;
+        setMessages(prev => prev.map(m => (m.id === assistantMsgId && m.toolHistory
+            ? { ...m, toolHistory: m.toolHistory.filter(t => !(t.name === data.name && t.status === PREPARING)) }
+            : m)));
+    },
+
     tool_start(ctx, data, ids) {
         const { setMessages } = ctx;
         const { assistantMsgId } = ids;
         setMessages(prev => prev.map(m => {
             if (m.id === assistantMsgId) {
+                const history = m.toolHistory || [];
+                const started = { name: data.name, args: data.args, status: 'running', startTime: Date.now() };
+                const announcedAt = history.findIndex(t => t.name === data.name && t.status === PREPARING);
                 const update = {
                     ...m,
                     toolCall: { name: data.name, status: 'running' },
-                    toolHistory: [...(m.toolHistory || []), {
-                        name: data.name,
-                        args: data.args,
-                        status: 'running',
-                        startTime: Date.now()
-                    }]
+                    toolHistory: announcedAt >= 0
+                        ? history.map((t, i) => (i === announcedAt ? { ...started, startTime: t.startTime ?? started.startTime } : t))
+                        : [...history, started],
                 };
                 if (data.name === 'sequentialthinking' && data.args?.thought) {
                     const steps = [...(m.thinkingSteps || [])];
@@ -102,7 +144,8 @@ export const toolHandlers: SseHandlerMap = {
                             endTime: Date.now(),
                             resultPreview: typeof data.result === 'string'
                                 ? data.result.slice(0, 120)
-                                : JSON.stringify(data.result || '').slice(0, 120)
+                                : JSON.stringify(data.result || '').slice(0, 120),
+                            ...stepFactsOf(data),
                         }
                         : t
                 );

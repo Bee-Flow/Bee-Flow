@@ -189,7 +189,7 @@ test('GET /providers for an admin keeps the masked full record (the provider car
 test('GET /providers/:id/models still works for a non-admin member', async () => {
     const res = await dispatch({ method: 'GET', url: '/providers/p1/models', session: MEMBER });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body.models, [{ id: 'model-a' }]);
+    assert.deepStrictEqual(res.body.models, [{ id: 'model-a', maxOutput: null }]);
 });
 
 // ═══ Anonymous reads stay 401 (pre-existing requireAuth contract) ════

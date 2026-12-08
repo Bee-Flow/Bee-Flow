@@ -26,6 +26,16 @@ const MESSAGE_MAX = 300;
 const REF_MAX = 1000;
 /** An import that has not written for this long is shown as stopped part-way. */
 export const STALE_IMPORT_MINUTES = 15;
+/**
+ * An importing attempt whose entry has not written for this long is no longer running: the next
+ * attempt at its file removes the rows it added. A running attempt writes its entry at least every
+ * HEARTBEAT_MS (30 s, appStudio/mailboxFileImportAttempt.mts), so this sits well above that and well
+ * below the 15-minute claim of a connector's sync (./connectorSync.js SYNC_STALE_MS). The same beat
+ * keeps that claim fresh (touchSync), so the claim lapses only 15 minutes after the attempt was last
+ * heard from: an attempt a crash cut off is dead by the time the next sync can bring the same file
+ * in again, however long its sync had been running.
+ */
+export const LIVE_ATTEMPT_SECONDS = 120;
 const LEDGER_CHUNK = 1000;
 
 export { MAIL_IMPORT_DDL } from './mailFileImportsSchema.mts';
@@ -60,7 +70,7 @@ export type FileImportLogRow = {
     at: string | null;
     counts: Partial<ImportCounts> | null;
     limit: number | null;
-    /** A skipped file whose attachment can be fetched again, not tried again yet. */
+    /** A skipped file whose attachment can be fetched again, not tried again yet, and not handled again since. */
     canImportAgain: boolean;
 };
 
@@ -96,6 +106,27 @@ function countParams(counts: Partial<ImportCounts> | null | undefined): unknown[
 }
 
 const STALE = `NOW() - INTERVAL '${STALE_IMPORT_MINUTES} minutes'`;
+const LIVE = `NOW() - INTERVAL '${LIVE_ATTEMPT_SECONDS} seconds'`;
+
+/** The key of one attached file in the log: its message, its name as the log keeps it, and its size. */
+export function fileImportKey(messageId: string, file: string, size: unknown): string {
+    return `${messageId}\u0000${String(file).slice(0, NAME_MAX)}\u0000${whole(size)}`;
+}
+
+/**
+ * A newer entry of the same file exists: a sync or "Import again" handled the file after this
+ * entry (imported it, is importing it, or skipped it again with an entry of its own). Importing
+ * from this entry then would add the file's rows a second time.
+ */
+const SUPERSEDED = `EXISTS (SELECT 1 FROM studio_app_mail_file_imports n
+    WHERE n.app_id = studio_app_mail_file_imports.app_id AND n.connector_id = studio_app_mail_file_imports.connector_id
+      AND n.id > studio_app_mail_file_imports.id AND n.message_id = studio_app_mail_file_imports.message_id
+      AND n.file_name = studio_app_mail_file_imports.file_name AND n.file_size IS NOT DISTINCT FROM studio_app_mail_file_imports.file_size)`;
+
+/** An entry "Import again" can take: a skipped file (or one that stopped importing long ago) with its attachment, not tried again, not handled since. */
+const RETRYABLE = `retried_at IS NULL AND message_id IS NOT NULL AND attachment_id IS NOT NULL
+    AND (outcome = 'skipped' OR (outcome = 'importing' AND COALESCE(updated_at, created_at) < ${STALE}))
+    AND NOT ${SUPERSEDED}`;
 
 function rowOf(r: Record<string, unknown>): FileImportLogRow {
     const stale = r.outcome === 'importing' && r.is_stale === true;
@@ -110,16 +141,25 @@ function rowOf(r: Record<string, unknown>): FileImportLogRow {
         at: iso(r.created_at),
         counts: countsOf(r),
         limit: num(r.problem_limit),
-        canImportAgain: outcome === 'skipped' && !r.retried_at && typeof r.message_id === 'string' && typeof r.attachment_id === 'string',
+        canImportAgain: outcome === 'skipped' && !r.retried_at && r.superseded !== true && typeof r.message_id === 'string' && typeof r.attachment_id === 'string',
     };
 }
 
 const SELECT = `SELECT id, file_name, outcome, rows_written, problem_code, problem_message, problem_limit, created_at, message_id, attachment_id,
     thread_key, file_size, file_format, retried_at, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')},
-    (COALESCE(updated_at, created_at) < ${STALE}) AS is_stale
+    (COALESCE(updated_at, created_at) < ${STALE}) AS is_stale, ${SUPERSEDED} AS superseded
     FROM studio_app_mail_file_imports`;
 
-/** The import's row ledger: which rows a connector's import inserted, per table. */
+type RetryTarget = { file: string; ref: AttachmentRef };
+
+function retryTargetOf(r: Record<string, unknown> | undefined): RetryTarget | null {
+    if (!r) return null;
+    return {
+        file: String(r.file_name),
+        ref: { messageId: String(r.message_id), attachmentId: String(r.attachment_id), threadKey: typeof r.thread_key === 'string' ? r.thread_key : null, size: Number(r.file_size) || 0, format: String(r.file_format || '') },
+    };
+}
+
 /**
  * The import's row ledger: which rows a connector's import inserted, per table. A row an import
  * attempt is still writing carries that attempt (its log entry id) and the file it came from
@@ -143,25 +183,35 @@ function makeRowLedger(db: Queryable) {
 
     /**
      * The rows earlier, unfinished attempts of this file inserted: tagged with an attempt other
-     * than `attempt` whose log entry is not one that is importing right now.
+     * than `attempt` whose log entry is not one that is importing right now (importing, and
+     * written within LIVE_ATTEMPT_SECONDS).
      */
     async function earlierAttemptRows(appId: string, connectorId: string, fileRef: string, attempt: string): Promise<string[]> {
         const { rows } = await db.query(
             `SELECT record_id FROM studio_app_mail_import_rows r
               WHERE r.app_id = $1 AND r.connector_id = $2 AND r.file_ref = $3 AND r.attempt IS NOT NULL AND r.attempt <> $4
                 AND NOT EXISTS (SELECT 1 FROM studio_app_mail_file_imports e
-                                 WHERE e.id::text = r.attempt AND e.outcome = 'importing' AND COALESCE(e.updated_at, e.created_at) >= ${STALE})`,
+                                 WHERE e.id::text = r.attempt AND e.outcome = 'importing' AND COALESCE(e.updated_at, e.created_at) >= ${LIVE})`,
             [appId, connectorId, fileRef, attempt],
         );
         return rows.map((r) => String(r.record_id));
     }
 
-    /** The file is done: its attempts' rows stay in the ledger untagged (`keep`) or leave it. */
-    async function settleAttempts(appId: string, connectorId: string, fileRef: string, keep: boolean): Promise<void> {
+    /**
+     * The file is done: the rows of this attempt, and those of earlier attempts that are no longer
+     * running, stay in the ledger untagged (`keep`) or leave it. Rows of another attempt at the
+     * file that is still running keep their tag (an "Import again" beside a sync): were it cut off
+     * later, the next attempt must still find them.
+     */
+    async function settleAttempts(appId: string, connectorId: string, fileRef: string, keep: boolean, attempt: string | null): Promise<void> {
+        const settled = `app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL
+            AND (attempt = $4 OR NOT EXISTS (SELECT 1 FROM studio_app_mail_file_imports e
+                                              WHERE e.id::text = studio_app_mail_import_rows.attempt AND e.outcome = 'importing'
+                                                AND COALESCE(e.updated_at, e.created_at) >= ${LIVE}))`;
         await db.query(keep
-            ? 'UPDATE studio_app_mail_import_rows SET attempt = NULL, file_ref = NULL WHERE app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL'
-            : 'DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL',
-        [appId, connectorId, fileRef]);
+            ? `UPDATE studio_app_mail_import_rows SET attempt = NULL, file_ref = NULL WHERE ${settled}`
+            : `DELETE FROM studio_app_mail_import_rows WHERE ${settled}`,
+        [appId, connectorId, fileRef, attempt ?? null]);
     }
 
     /** Every row id the connector's import inserted into a table. */
@@ -180,6 +230,53 @@ function makeRowLedger(db: Queryable) {
     }
 
     return { addRows, rowIds, dropRows, earlierAttemptRows, settleAttempts };
+}
+
+/** "Import again" (which entries it can take) and the files the log has as imported. */
+function makeRetries(db: Queryable, ready: () => Promise<unknown>) {
+    /** Where the attachment of an entry "Import again" can take was, without claiming it. */
+    async function retryable(appId: string, connectorId: string, id: string): Promise<RetryTarget | null> {
+        await ready();
+        const { rows } = await db.query(
+            `SELECT file_name, message_id, attachment_id, thread_key, file_size, file_format FROM studio_app_mail_file_imports
+              WHERE id = $1 AND app_id = $2 AND connector_id = $3 AND ${RETRYABLE}`,
+            [id, appId, connectorId],
+        );
+        return retryTargetOf(rows[0]);
+    }
+
+    /**
+     * Claim a skipped entry for "Import again": answers where its attachment was, once. A second
+     * claim of the same entry (a double click, two tabs) answers null, and so does an entry whose
+     * file was handled again since (a newer entry of the same file).
+     */
+    async function claimRetry(appId: string, connectorId: string, id: string): Promise<RetryTarget | null> {
+        await ready();
+        const { rows } = await db.query(
+            `UPDATE studio_app_mail_file_imports SET retried_at = NOW()
+              WHERE id = $1 AND app_id = $2 AND connector_id = $3 AND ${RETRYABLE}
+              RETURNING file_name, message_id, attachment_id, thread_key, file_size, file_format`,
+            [id, appId, connectorId],
+        );
+        return retryTargetOf(rows[0]);
+    }
+
+    /**
+     * The files of these messages the log has as imported, as fileImportKey keys: a sync that
+     * failed after a file went in finds that mail again, and must not import the file twice.
+     */
+    async function importedKeys(appId: string, connectorId: string, messageIds: string[]): Promise<Set<string>> {
+        if (!messageIds.length) return new Set();
+        await ready();
+        const { rows } = await db.query(
+            `SELECT message_id, file_name, file_size FROM studio_app_mail_file_imports
+              WHERE app_id = $1 AND connector_id = $2 AND outcome = 'imported' AND message_id = ANY($3::text[])`,
+            [appId, connectorId, messageIds],
+        );
+        return new Set(rows.map((r) => fileImportKey(String(r.message_id), String(r.file_name), r.file_size)));
+    }
+
+    return { retryable, claimRetry, importedKeys };
 }
 
 export function makeMailFileImportStore(db: Queryable, { ready = async () => {}, keep = logKeep }: { ready?: () => Promise<unknown>; keep?: () => number } = {}) {
@@ -246,29 +343,7 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
         return rows.map(rowOf);
     }
 
-    /**
-     * Claim a skipped entry for "Import again": answers where its attachment was, once. A second
-     * claim of the same entry (a double click, two tabs) answers null.
-     */
-    async function claimRetry(appId: string, connectorId: string, id: string): Promise<{ file: string; ref: AttachmentRef } | null> {
-        await ready();
-        const { rows } = await db.query(
-            `UPDATE studio_app_mail_file_imports SET retried_at = NOW()
-              WHERE id = $1 AND app_id = $2 AND connector_id = $3 AND retried_at IS NULL
-                AND message_id IS NOT NULL AND attachment_id IS NOT NULL
-                AND (outcome = 'skipped' OR (outcome = 'importing' AND COALESCE(updated_at, created_at) < ${STALE}))
-              RETURNING file_name, message_id, attachment_id, thread_key, file_size, file_format`,
-            [id, appId, connectorId],
-        );
-        const r = rows[0];
-        if (!r) return null;
-        return {
-            file: String(r.file_name),
-            ref: { messageId: String(r.message_id), attachmentId: String(r.attachment_id), threadKey: typeof r.thread_key === 'string' ? r.thread_key : null, size: Number(r.file_size) || 0, format: String(r.file_format || '') },
-        };
-    }
-
-    return { record, start, progress, finish, list, claimRetry, ...makeRowLedger(db) };
+    return { record, start, progress, finish, list, ...makeRetries(db, ready), ...makeRowLedger(db) };
 }
 
 export type MailFileImportStore = ReturnType<typeof makeMailFileImportStore>;

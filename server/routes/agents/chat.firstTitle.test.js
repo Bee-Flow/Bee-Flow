@@ -47,7 +47,7 @@ test('without a model title a new agent chat is named after its first message', 
     fx.generatedTitle = 'New Chat'; // what the titler answers when its model call failed
     const res = await dispatch({ message: FIRST });
     assert.deepStrictEqual(fx.titleWrites, [['c1', FIRST]]);
-    assert.deepStrictEqual(titleEvents(res), [{ title: FIRST }]);
+    assert.deepStrictEqual(titleEvents(res), [{ title: FIRST, conversationId: 'c1' }]);
     assert.ok(res.events.some((e) => e.event === 'done'), 'the turn still ends with done');
 });
 
@@ -56,7 +56,15 @@ test('a model title is used when there is one', async () => {
     fx.generatedTitle = 'Samenvatting verhuisplanning';
     const res = await dispatch({ message: FIRST });
     assert.deepStrictEqual(fx.titleWrites, [['c1', 'Samenvatting verhuisplanning']]);
-    assert.deepStrictEqual(titleEvents(res), [{ title: 'Samenvatting verhuisplanning' }]);
+    assert.deepStrictEqual(titleEvents(res), [{ title: 'Samenvatting verhuisplanning', conversationId: 'c1' }]);
+});
+
+test('the answer ends with done before the title model is asked, and the title follows on the same stream', async () => {
+    fx.conversation = { id: 'c1', title: 'New Chat', messages: EXCHANGE };
+    fx.generatedTitle = 'Samenvatting verhuisplanning';
+    const res = await dispatch({ message: FIRST });
+    const order = res.events.map((e) => e.event).filter((e) => e === 'done' || e === 'title_generated');
+    assert.deepStrictEqual(order, ['done', 'title_generated'], 'the composer stops looking busy at the last token, not after a model call');
 });
 
 test('a chat that has a title keeps it', async () => {

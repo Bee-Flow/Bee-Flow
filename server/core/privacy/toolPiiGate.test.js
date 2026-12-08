@@ -69,6 +69,16 @@ test('the own-server list does not reach an outside tool, and vice versa', async
     assert.strictEqual((await gate.checkToolArgs({ toolName: 'gmail_send', args: { to: EMAIL }, shield: outside })).verdict, 'block');
 });
 
+test('a web screenshot is an outside tool: its address is checked against the outside list', async () => {
+    const outside = shield({ external: { blockCategories: ['Email'] } });
+    const args = { url: `https://example.test/search?q=${EMAIL}` };
+    for (const toolName of ['read_url', 'web_screenshot']) {
+        const r = await gate.checkToolArgs({ toolName, args, shield: outside });
+        assert.strictEqual(r.toolClass, 'external', toolName);
+        assert.strictEqual(r.verdict, 'block', toolName);
+    }
+});
+
 test('a category that is not on the list is allowed', async () => {
     const r = await gate.checkToolArgs({ toolName: 'notebook_read', args: { note: PHONE }, shield: OWN_SERVER_EMAIL });
     assert.strictEqual(r.verdict, 'allow');

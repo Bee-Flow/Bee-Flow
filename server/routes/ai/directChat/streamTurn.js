@@ -254,16 +254,14 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         return runSwarmTierTurn({ req, res, userId, message, conversationId, attachments });
     }
     const turnSetup = await resolveTurnSetup({ req, res, userId, message, modelTier, conversationId, attachments });
-    if (res.headersSent) return;
+    if (!turnSetup) return;
 
-    // Best-effort side channels (title generation, memory extraction) outlive
-    // the turn; openSse's send is a no-op after end(), because a write after
-    // end() raises on the response and, unhandled, takes the process down.
-    // The keep-alive holds the stream warm through the NC AppAPI proxy during
-    // long, silent tool loops (e.g. webpage builds) so it isn't idle-timed-out
-    // into a 504 that the client misreports as "Error generating response."
-    // (BFSF-221).
-    const { send } = openSse(res, { heartbeat: true });
+    // resolveTurnSetup opened the stream (with its keep-alive, BFSF-221) before
+    // the slow classification and provider lookup. Best-effort side channels
+    // (title generation, memory extraction) outlive the turn; openSse's send is
+    // a no-op after end(), because a write after end() raises on the response
+    // and, unhandled, takes the process down.
+    const { send } = turnSetup.sse || openSse(res, { heartbeat: true });
     // STOP. The composer's stop button aborts the browser's fetch, which closes
     // this response — and until 2026-09-16 nothing here listened, so the turn
     // ran to the end: every tool round, every token. On a single-slot local

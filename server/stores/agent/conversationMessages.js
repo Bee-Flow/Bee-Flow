@@ -38,7 +38,7 @@ const { encryptField, decryptField, isEnvelope } = require('../lib/fieldEnvelope
 const { conversationKey, messageAad, PLAINTEXT_CONTEXT } = require('./messageCrypto');
 const { fallback } = require('../../utils/bestEffort');
 // The one read order, and the per-conversation write lock that keeps seq unique.
-const { READ_ORDER, lockConversation: _lockConversation } = require('./conversationOrder.mts');
+const { READ_ORDER, lockConversation: _lockConversation, readFromRows } = require('./conversationOrder.mts');
 // Which objects in storage the messages point at, recorded with them by the insert.
 const { CONVERSATION_FILES_DDL, fileKeysOfMessage } = require('./conversationFiles.mts');
 const { insertMessageRows } = require('./messageRowsInsert.mts');
@@ -276,8 +276,8 @@ const _bulkInsert = insertMessageRows;
 
 /**
  * Migrate a legacy messages_json blob into the conversation_messages table.
- * Safe to call multiple times — checks messages_migrated flag first.
- * Returns true if migration happened, false if already migrated or nothing to do.
+ * Safe to call multiple times: a conversation that already has rows is left alone.
+ * Returns true if migration happened, false if it already has rows or there is nothing to do.
  * @param {string} conversationId
  * @param {string} type
  * @param {CryptoContext | Readonly<CryptoContext>} [ctx]
@@ -286,33 +286,15 @@ async function migrateConversationIfNeeded(conversationId, type, messagesArray, 
     await initMessagesTable();
     if (!messagesArray || messagesArray.length === 0) return false;
 
-    const parentTable = type === 'direct' ? 'direct_conversations' : 'agent_conversations';
-
     // Check if already migrated
     const existing = await getOne(
         'SELECT id FROM conversation_messages WHERE conversation_id = $1 LIMIT 1',
         [conversationId]
     );
-    if (existing) {
-        // Heal the stuck messages_migrated flag. The Phase-4
-        // dual-write (replaceMessages) populates this table on every message,
-        // so rows existing here doesn't mean the flag was ever set — leaving
-        // recent conversations permanently flagged unmigrated and excluded
-        // from search Strategy A. Only flip the flag when the table provably
-        // mirrors the blob (exact row-count match); on any mismatch do
-        // nothing and retry on a later read — self-converging, never destructive.
-        const countRow = await getOne(
-            'SELECT COUNT(*)::int AS n FROM conversation_messages WHERE conversation_id = $1',
-            [conversationId]
-        );
-        if (countRow && countRow.n === messagesArray.length) {
-            await run(
-                `UPDATE ${parentTable} SET messages_migrated = TRUE WHERE id = $1`,
-                [conversationId]
-            );
-        }
-        return false; // already has rows
-    }
+    // Rows that already exist are left alone: whether they mirror the legacy copy is decided by
+    // ./mirroredRows.mts readRowsIfMirrored (role and text per position, under the conversation lock), which
+    // switches the conversation and empties the copy in one statement. A row count alone proves nothing.
+    if (existing) return false;
 
     const rows = messagesToRows(conversationId, type, messagesArray, ctx);
 
@@ -326,15 +308,10 @@ async function migrateConversationIfNeeded(conversationId, type, messagesArray, 
         );
         if (present.length > 0) return false;
         await _bulkInsert(rows, client, 'ON CONFLICT (id) DO NOTHING');
+        await readFromRows(client, type, conversationId); // the rows are the copy now: readers read them, the copy goes
         return true;
     });
-    if (!inserted) return false;
-    await run(
-        `UPDATE ${parentTable} SET messages_migrated = TRUE WHERE id = $1`,
-        [conversationId]
-    );
-
-    return true;
+    return inserted;
 }
 
 /**
@@ -379,7 +356,7 @@ async function replaceMessages(conversationId, type, messagesArray, ctx = PLAINT
             const rows = messagesToRows(conversationId, type, messagesArray, ctx);
             await _bulkInsert(rows, client);
         }
-
+        await readFromRows(client, type, conversationId); // 3. The rows are the whole conversation now: readers read them.
     });
 }
 
@@ -408,11 +385,11 @@ async function replaceMessages(conversationId, type, messagesArray, ctx = PLAINT
  * @param {string} conversationId
  * @param {'agent'|'direct'} type
  * @param {any[]} messagesArray  messages to APPEND, in order
- * @param {Readonly<import('./messageCrypto').CryptoContext>} ctx  crypto context — for a shared thread this MUST be the
- *                      project context, never the posting user's
+ * @param {Readonly<import('./messageCrypto').CryptoContext>} ctx  for a shared thread the PROJECT's, never the poster's
+ * @param {{ wholeConversation?: boolean }} [opts]  true: the rows are now the whole conversation, readers read them
  * @returns {Promise<{appended: number, firstSeq: number|null, lastSeq: number|null}>}
  */
-async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTEXT_CONTEXT) {
+async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTEXT_CONTEXT, { wholeConversation = false } = {}) {
     await initMessagesTable();
     if (!messagesArray || messagesArray.length === 0) {
         return { appended: 0, firstSeq: null, lastSeq: null };
@@ -437,7 +414,7 @@ async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTE
         const rows = messagesToRows(conversationId, type, messagesArray, ctx, startSeq);
         // A duplicate clientMsgId means "already delivered" — keep the original.
         await _bulkInsert(rows, client, 'ON CONFLICT DO NOTHING');
-
+        if (wholeConversation) await readFromRows(client, type, conversationId);
         return {
             appended: rows.length,
             firstSeq: startSeq,

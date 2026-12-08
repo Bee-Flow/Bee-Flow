@@ -97,6 +97,6 @@ describe('DirectChatView: a selection in a file not sent yet, on the chat home',
         await userEvent.setup().click(screen.getByTestId('send-message-button'));
         expect(sendMessage).toHaveBeenCalledWith('Groter', []);
         expect(state.clearSelection).toHaveBeenCalled();
-        expect(state.sent).toHaveBeenCalled();
+        expect(state.sent).toHaveBeenCalledWith([]);
     });
 });

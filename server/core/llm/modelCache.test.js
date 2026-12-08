@@ -14,7 +14,7 @@ const assert = require('node:assert');
 const { installResolveStub } = require('../../testUtils/stubRequire');
 
 const store = { ai: null };
-const adapter = { calls: [], models: [] };
+const adapter = { calls: [], models: [], delayMs: 0, inFlight: 0, maxInFlight: 0 };
 // A provider carrying this key stands for one whose discovery call fails.
 const FAILING_KEY = 'sk-broken';
 
@@ -33,8 +33,15 @@ const restore = installResolveStub({
         getAdapter: (type, url) => ({
             listModels: async (apiKey, baseUrl, extra) => {
                 adapter.calls.push({ type, url, apiKey, baseUrl, extra });
-                if (apiKey === FAILING_KEY) throw new Error('discovery failed');
-                return adapter.models;
+                adapter.inFlight++;
+                adapter.maxInFlight = Math.max(adapter.maxInFlight, adapter.inFlight);
+                try {
+                    if (adapter.delayMs) await new Promise((r) => setTimeout(r, adapter.delayMs));
+                    if (apiKey === FAILING_KEY) throw new Error('discovery failed');
+                    return adapter.models;
+                } finally {
+                    adapter.inFlight--;
+                }
             },
         }),
     },
@@ -46,6 +53,7 @@ const {
     invalidateModelCache,
     getAllCachedModelIds,
     getProviderForModel,
+    warmModelCache,
 } = require('./modelCache');
 const { isScalewayServedModel, _resetScalewayModelRegistry } = require('../providers/scalewayModels');
 const { isIonosServedModel, _resetIonosModelRegistry } = require('../providers/ionosModels');
@@ -58,6 +66,9 @@ test.beforeEach(() => {
     store.ai = null;
     adapter.calls = [];
     adapter.models = [{ id: 'gpt-4o' }, { id: 'gpt-4o-mini' }];
+    adapter.delayMs = 0;
+    adapter.inFlight = 0;
+    adapter.maxInFlight = 0;
     invalidateModelCache();
     _resetScalewayModelRegistry();
     _resetIonosModelRegistry();
@@ -223,6 +234,28 @@ test('getProviderForModel asks a provider whose cached list holds the model firs
     const rec = await getProviderForModel('only-on-two');
     assert.strictEqual(rec.providerId, 'p2');
     assert.strictEqual(adapter.calls.length, 0, 'no discovery of p1 on the way');
+});
+
+test('getProviderForModel fetches the uncached lists in parallel, and still answers in configured order', async () => {
+    store.ai = { providers: [
+        provider({ id: 'a', name: 'A', apiKey: FAILING_KEY }),
+        provider({ id: 'b', name: 'B' }),
+        provider({ id: 'c', name: 'C' }),
+    ] };
+    adapter.delayMs = 20;
+    const rec = await getProviderForModel('gpt-4o');
+    assert.strictEqual(rec.providerId, 'b', 'the first provider in configured order that serves it');
+    assert.strictEqual(adapter.maxInFlight, 3, 'the cold lists were fetched at the same time, not one after another');
+});
+
+test('warmModelCache fetches every provider\'s list in parallel, and a failing one does not throw', async () => {
+    store.ai = { providers: [provider({ id: 'a', name: 'A' }), provider({ id: 'b', name: 'B', apiKey: FAILING_KEY }), provider({ id: 'c', name: 'C' })] };
+    adapter.delayMs = 10;
+    await warmModelCache();
+    assert.strictEqual(adapter.maxInFlight, 3);
+    adapter.calls = [];
+    await getProviderForModel('gpt-4o');
+    assert.strictEqual(adapter.calls.length, 0, 'the first turn after boot finds a warm cache');
 });
 
 test('getProviderForModel throws when no configured provider serves the model', async () => {

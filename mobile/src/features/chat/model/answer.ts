@@ -8,6 +8,7 @@
 import type { AnswerParts, TurnBlock } from '@/shared/stream';
 
 import type { ChatMessage } from './types';
+import { readWebSearches } from '../mirror/webResultsModel';
 
 /** A turn as far as an answer cares: its words and whichever parts its surface has. */
 export type TurnAnswer = Partial<AnswerParts> & { text: string };
@@ -24,6 +25,7 @@ export function answerFields(turn: TurnAnswer): Partial<ChatMessage> {
         currentPhase: turn.currentPhase ?? undefined,
         tools: some(turn.tools),
         sources: some(turn.sources),
+        webSearches: some(readWebSearches(turn.webSearches)),
         images: some(turn.images),
         audio: some(turn.audio),
         video: some(turn.video),
@@ -91,16 +93,18 @@ export function producedNothing(turn: TurnAnswer & { error?: string | null }): b
 
 /**
  * A direct-chat turn the server never finished: the person pressed Stop, or
- * the socket closed before `done` — with or without words by then. Both are
+ * the socket closed before `done` — with or without words by then; or the
+ * server ended it on its calm line after the work (`done` marked
+ * `interrupted`, as its stored row is, so live and reloaded agree). All are
  * drawn as "stopped early" and kept until the server's copy has the turn. An
  * error is not one: it has its own card. Nor is a refusal (the shield, a
  * guardrail, a locked history): its notice says why, and the refetch takes
  * the question away as it always did — a stopped one would keep it, and offer
  * to send it again.
  */
-export function endedEarly(turn: TurnAnswer & { error: string | null; completed: boolean; blocked?: TurnBlock | null }): boolean {
+export function endedEarly(turn: TurnAnswer & { error: string | null; completed: boolean; interrupted?: boolean; blocked?: TurnBlock | null }): boolean {
     if (turn.error || turn.blocked) return false;
-    return !turn.completed || producedNothing(turn);
+    return !turn.completed || turn.interrupted === true || producedNothing(turn);
 }
 
 const IMAGE_MARKDOWN = /!\[[^\]]*\]\([^)]*\)/g;

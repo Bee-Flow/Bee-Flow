@@ -81,6 +81,15 @@ describe('the ask_user card model', () => {
         expect(buildReply(quick, { ok: true }, 'en', t).text).toBe('Yes, send it');
     });
 
+    it('one optional question left empty still says something: the AI reads that it was not answered', () => {
+        const extra: AskForm = { id: 'f_6', fields: [{ id: 'more', type: 'text', label: 'Anything to add?', required: false }] };
+        expect(hasSendButton(extra)).toBe(true);
+        expect(problemsOf(extra, { more: '' })).toEqual({});
+        const reply = buildReply(extra, { more: '' }, 'en', t);
+        expect(reply.text).toBe('Anything to add?: (not answered)');
+        expect(reply.formAnswers.answers).toEqual([{ id: 'more', label: 'Anything to add?', type: 'text', display: '', skipped: true }]);
+    });
+
     it('one question with suggestions sends at a click, and keeps a Send button for an answer typed by hand', () => {
         const until: AskForm = { id: 'f_3', fields: [{ id: 'until', type: 'time', label: 'Until when?', options: ['21:00', '22:00'] }] };
         expect(pickSends(until)).toBe(true);

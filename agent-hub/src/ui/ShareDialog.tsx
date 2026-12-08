@@ -34,6 +34,10 @@ export interface SharePerson {
     detail?: string;
     /** The signed-in person: shown as "(you)", never removable here. */
     isYou?: boolean;
+    /** False: listed, but managed elsewhere (a project member on a filed meeting's list). */
+    removable?: boolean;
+    /** Shared with by name next to the item's home (a filed meeting's attendees): not counted as one of the project's. */
+    byName?: boolean;
 }
 
 /** Somebody the picker can offer. The id is handed back to onAddPerson as is. */
@@ -68,6 +72,10 @@ export interface ShareDialogProps {
     linkUrl?: string;
     /** The area's own lines under the people list (a project: what a group grants, your colour in its chats). */
     children?: React.ReactNode;
+    /** The area's own words for where the item lives, where the home alone does not say it (a reader: "Shared with you by Olivia"). */
+    homeText?: string;
+    /** The area's own sentence under the title, where the people list is not everyone (a reader does not see who else). */
+    sentence?: string;
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -98,7 +106,10 @@ function shareSentence(t: T, home: ItemHome, people: SharePerson[]): string {
     if (home.kind === 'private' && others.length === 0) return t('project_frame.share.sentence_private', 'Only you can open this.');
     if (people.length === 0) return t('project_frame.share.sentence_unknown', 'Who can open this is shown below.');
     if (home.kind === 'project') {
-        return t('project_frame.share.sentence_project', '{who} in {project} can open this.', { who: whoText(t, people), project: home.projectName });
+        const named = people.filter((p) => p.byName);
+        const inProject = t('project_frame.share.sentence_project', '{who} in {project} can open this.', { who: whoText(t, people.filter((p) => !p.byName)), project: home.projectName });
+        if (named.length === 0) return inProject;
+        return `${inProject} ${t('project_frame.share.sentence_also_named', 'Also shared by name with {who}.', { who: whoText(t, named) })}`;
     }
     return t('project_frame.share.sentence_people', '{who} can open this.', { who: whoText(t, people) });
 }
@@ -248,7 +259,7 @@ function PersonRow({ person, canManage, choices, onChangeRole, onRemove }: {
     onChangeRole?: (r: ShareRole) => void; onRemove?: () => void;
 }) {
     const { t } = useTranslation();
-    const editable = canManage && person.role !== 'owner' && !person.isYou;
+    const editable = canManage && person.role !== 'owner' && !person.isYou && person.removable !== false;
     return (
         <li className="flex min-h-10 items-center gap-3" data-testid={`share-person-${person.id}`}>
             <span className="flex min-w-0 flex-1 flex-col">
@@ -271,7 +282,7 @@ function PersonRow({ person, canManage, choices, onChangeRole, onRemove }: {
 
 export function ShareDialog({
     open, onClose, itemName, home, people, canManage, onAddPerson, onChangeRole, onRemovePerson, onMoveHome, onEditAudience, searchPeople, linkUrl,
-    roleChoices = ['editor', 'viewer'], children,
+    roleChoices = ['editor', 'viewer'], children, homeText, sentence,
 }: ShareDialogProps) {
     const { t } = useTranslation();
     const headingId = useId();
@@ -286,7 +297,7 @@ export function ShareDialog({
     const movingOut = home.kind === 'project';
     return (
         <Dialog open={open} onClose={onClose} title={t('ui_kit.share.title', 'Share {name}', { name: itemName })}
-            description={shareSentence(t, home, people)} cancelLabel={t('project_frame.share.done', 'Done')}>
+            description={sentence || shareSentence(t, home, people)} cancelLabel={t('project_frame.share.done', 'Done')}>
             <div className="flex flex-col gap-4">
                 {canManage && onAddPerson && searchPeople && (
                     <PeoplePicker searchPeople={searchPeople} existing={existing} choices={roleChoices}
@@ -296,7 +307,7 @@ export function ShareDialog({
                     <h3 id={headingId} className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_SM)}>
                         {t('project_frame.share.with_access', 'People with access')}
                     </h3>
-                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="share-home">{homeLabel(home, t)}</p>
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="share-home">{homeText || homeLabel(home, t)}</p>
                     <ul className="m-0 flex list-none flex-col p-0" data-testid="share-people">
                         {people.map((p) => (
                             <PersonRow key={p.id} person={p} canManage={canManage} choices={roleChoices}

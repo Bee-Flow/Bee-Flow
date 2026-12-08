@@ -26,6 +26,13 @@ const ONE_MODEL_TIERS = {
 };
 
 let classifierTier = 'thinking';
+/** @type {Record<string, unknown>[]} */
+let classifierOpts = [];
+/** The conversation's previous turn, as the usage log would give it (core/llm/tierStickiness.mts). */
+/** @type {{ tier: string, model: string, at: number, prefixTokens: number } | null} */
+let previousTurn = null;
+/** @type {Record<string, unknown>[]} */
+let turnReads = [];
 
 const restore = installResolveStub({
     '../aiAgent': { resolveModelId: (/** @type {string} */ m) => m || 'global-default' },
@@ -34,7 +41,13 @@ const restore = installResolveStub({
     },
     '../entitlements/userTiers': { getPermittedTierKeys: async () => new Set(Object.keys(ONE_MODEL_TIERS)) },
     '../llm/promptClassifier': {
-        classifyWithLLM: async () => ({ tier: classifierTier, method: 'stub', reason: 'test' }),
+        classifyWithLLM: async (/** @type {string} */ _m, /** @type {unknown} */ _t, /** @type {Record<string, unknown>} */ opts) => {
+            classifierOpts.push(opts);
+            return { tier: classifierTier, method: 'stub', reason: 'test' };
+        },
+    },
+    '../../stores/usageStore': {
+        getLastTurnTier: async (/** @type {Record<string, unknown>} */ args) => { turnReads.push(args); return previousTurn; },
     },
 });
 after(restore);
@@ -91,4 +104,40 @@ test('resolveAgentModel keeps returning a bare string for its existing callers',
     const out = await resolveAgentModel('tier:thinking', 'hello', GLOBAL);
     assert.strictEqual(out, 'gemma-4-26b-a4b');
     assert.strictEqual(typeof out, 'string');
+});
+
+// ── Sticky `auto` in an agent conversation (core/llm/tierStickiness.mts) ──
+// Agents carry the largest stable prompts (system prompt, tools, skills), so a
+// change of model there writes the most cache again. Unattended runs that
+// continue a conversation (mail triggers, Cowork) are held the same way.
+
+test('auto in an agent conversation keeps its heavier tier while the cache is warm, and tells the classifier', async () => {
+    classifierTier = 'fast';
+    classifierOpts = [];
+    turnReads = [];
+    previousTurn = { tier: 'pro', model: 'gemma-4-26b-a4b', at: Date.now() - 60_000, prefixTokens: 25_000 };
+    const out = await resolveAgentModelWithTier('tier:auto', 'ok', GLOBAL, { userId: 'u1', conversationId: 'conv-a' });
+    assert.strictEqual(out.tierKey, 'pro');
+    assert.deepStrictEqual(turnReads, [{ conversationId: 'conv-a', userId: 'u1' }]);
+    assert.strictEqual(classifierOpts[0].previousTier, 'pro');
+    previousTurn = null;
+    classifierTier = 'thinking';
+});
+
+test('auto in an agent conversation moves down after the cache went cold', async () => {
+    classifierTier = 'fast';
+    previousTurn = { tier: 'pro', model: 'gemma-4-26b-a4b', at: Date.now() - 3_600_000, prefixTokens: 25_000 };
+    const out = await resolveAgentModelWithTier('tier:auto', 'what time is it', GLOBAL, { userId: 'u1', conversationId: 'conv-a' });
+    assert.strictEqual(out.tierKey, 'fast');
+    previousTurn = null;
+    classifierTier = 'thinking';
+});
+
+test('auto without a conversation (a first run) reads nothing', async () => {
+    turnReads = [];
+    previousTurn = { tier: 'pro', model: 'gemma-4-26b-a4b', at: Date.now(), prefixTokens: 25_000 };
+    const out = await resolveAgentModelWithTier('tier:auto', 'analyse this', GLOBAL, { userId: 'u1' });
+    assert.strictEqual(out.tierKey, 'thinking');
+    assert.deepStrictEqual(turnReads, []);
+    previousTurn = null;
 });

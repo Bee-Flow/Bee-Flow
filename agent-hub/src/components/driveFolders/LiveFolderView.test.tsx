@@ -153,6 +153,39 @@ describe('the live folder view', () => {
         expect([asked?.query.get('part'), asked?.query.get('item'), asked?.query.get('rowsFrom'), asked?.query.get('rowsTo')]).toEqual(['grid', '/Prices.xlsx', '1', '100']);
     });
 
+    it('an Excel file the drive does not hand over says why, not that this server has no preview of it', async () => {
+        let answer = refusal(503, 'drive_unavailable');
+        stubDriveApi({ [ITEMS]: level([item('Prices.xlsx')]), [PREVIEW]: () => answer });
+        renderDrive(<LiveFolderView connection={connection()} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Open Prices.xlsx' }));
+        const viewer = await screen.findByRole('dialog', { name: 'Prices.xlsx' });
+        expect(await within(viewer).findByText('OneDrive can\'t be reached right now. Try again in a moment.')).toBeInTheDocument();
+        expect(within(viewer).queryByText(/There is no preview of/)).not.toBeInTheDocument();
+        answer = refusal(502, 'drive_unexpected_answer');
+        await userEvent.click(within(viewer).getByRole('button', { name: 'Try again' }));
+        expect(await within(viewer).findByText('OneDrive answered in a way Bee Flow does not accept, so this could not be opened. Open it in OneDrive instead.')).toBeInTheDocument();
+        answer = jsonResponse(GRID);
+        await userEvent.click(within(viewer).getByRole('button', { name: 'Try again' }));
+        expect(await within(viewer).findByText('Total 2026')).toBeInTheDocument();
+    });
+
+    it('a Word file the drive does not hand over says why, not that this server has no preview of it', async () => {
+        stubDriveApi({ [ITEMS]: level([item('Letter.docx')]), [PREVIEW]: refusal(503, 'drive_unavailable') });
+        renderDrive(<LiveFolderView connection={connection()} openPdf={engine(1)} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Open Letter.docx' }));
+        const viewer = await screen.findByRole('dialog', { name: 'Letter.docx' });
+        expect(await within(viewer).findByText('OneDrive can\'t be reached right now. Try again in a moment.')).toBeInTheDocument();
+        expect(within(viewer).queryByText(/There is no preview of/)).not.toBeInTheDocument();
+    });
+
+    it('a drive that no longer takes the person\'s sign-in says to reconnect, not that it can\'t be reached', async () => {
+        stubDriveApi({ [ITEMS]: refusal(503, 'drive_unreachable') });
+        renderDrive(<LiveFolderView connection={connection()} />);
+        expect(await screen.findByText('Bee Flow could not open OneDrive with your account. It may need to be reconnected under Settings, Connections.')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Go to Connections' })).toBeInTheDocument();
+        expect(screen.queryByText(/can't be reached/)).not.toBeInTheDocument();
+    });
+
     it('moves between rows with the arrow keys, Home and End', async () => {
         stubDriveApi({ [ITEMS]: level([item('A.pdf'), item('B.pdf'), item('C.pdf')]) });
         renderDrive(<LiveFolderView connection={connection()} />);

@@ -108,6 +108,11 @@ describe('reasoning', () => {
         const turn = fold(DIRECT_FRAMES, emptyStreamingTurn(), [['thinking_start'], ['done']]).turn;
         expect(turn).toMatchObject({ thinkingActive: false, done: true });
     });
+
+    it('keeps the mark of a direct turn that did its work and then lost its answer (the calm-line done)', () => {
+        expect(fold(DIRECT_FRAMES, emptyStreamingTurn(), [['done', { interrupted: true }]]).turn).toMatchObject({ completed: true, interrupted: true });
+        expect(fold(DIRECT_FRAMES, emptyStreamingTurn(), [['done']]).turn.interrupted).toBe(false);
+    });
 });
 
 describe('progress', () => {

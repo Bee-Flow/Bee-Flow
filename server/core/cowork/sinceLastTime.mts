@@ -1,6 +1,6 @@
 /**
  * Memory, the first kind: "only what is new since last time". Every run of an item knows when its last good run
- * was, and is told to report only what is new since then.
+ * was; a run whose task is about what is new reports only what came in since then.
  *
  *   - a plan reads it as trigger data: `{{trigger.output.since}}` (an ISO time; empty on the first run), for a search
  *     "newer than" it, and `{{trigger.output.now}}` (core/cowork/planRun.mts);
@@ -51,7 +51,10 @@ export async function sinceTriggerData(task: ItemClock, now: Date = new Date(), 
     return { since: (await lastGoodRunAt(task, deps)) ?? '', now: now.toISOString() };
 }
 
-/** The line a prompt or an agent run is given; empty on a first run. */
+/**
+ * The line a prompt or an agent run is given; empty on a first run. Like the planner's rule, it limits the run to what
+ * is new only when the task is about what is new: an overview of everything open, or a piece of writing, stays whole.
+ */
 export async function sinceLine(task: ItemClock & { timezone?: string | null }, deps?: SinceDeps): Promise<string> {
     const since = await lastGoodRunAt(task, deps);
     if (!since) return '';
@@ -59,5 +62,5 @@ export async function sinceLine(task: ItemClock & { timezone?: string | null }, 
     try {
         when = new Date(since).toLocaleString('en-GB', { timeZone: task.timezone || 'Europe/Amsterdam', dateStyle: 'full', timeStyle: 'short' });
     } catch { /* the ISO time stays */ }
-    return `\n\n## Since last time\nThe last run that went well started ${when}. Report only what is new since then, and say so plainly when nothing is.`;
+    return `\n\n## Since last time\nThe last run that went well started ${when}. When the task is about what is new (new mail, messages, news, changes), report only what is new since then, and say so plainly when nothing is. Otherwise do the whole task as asked: an overview, a status report or a piece of writing covers everything it asks for, not only what changed since then.`;
 }

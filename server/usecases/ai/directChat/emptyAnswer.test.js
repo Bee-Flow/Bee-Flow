@@ -16,6 +16,7 @@ const NL = {
     'chat_turn_answer.versions_ready': 'Er staan nieuwe versies klaar: {list}. Het zijn de kaarten onder dit antwoord.',
     'chat_turn_answer.version_item': 'versie {version} van {name}',
     'chat_turn_answer.no_answer': 'Er kwam deze keer geen antwoord terug. Vraag het nog eens, eventueel met andere woorden.',
+    'chat_turn_answer.card_below': 'Het antwoord staat in de kaart hieronder.',
 };
 const deps = { getStrings: async (code) => (code === 'nl' ? NL : {}) };
 const card = (name, version) => ({ name, officeOf: { name, version, storageKey: `users/u/documents/${version}_${name}` } });
@@ -34,4 +35,11 @@ test('a turn that made a version says which, in the person\'s language; without 
     assert.equal(await emptyAnswerText({ files: [], locale: 'nl' }, deps), NL['chat_turn_answer.no_answer']);
     assert.equal(await emptyAnswerText({ files: [card('Memo.docx', 2)], locale: 'en' }, deps), 'Version 2 of Memo.docx is ready: it is the card below this answer.');
     assert.match(await emptyAnswerText({ files: [], notebook: true, locale: 'en' }, deps), /Notebook/);
+});
+
+test('a turn whose answer is a card the AI showed says so instead of the empty-answer line', async () => {
+    assert.equal(await emptyAnswerText({ files: [], card: true, locale: 'nl' }, deps), 'Het antwoord staat in de kaart hieronder.');
+    assert.equal(await emptyAnswerText({ files: [], card: true, locale: 'en' }, deps), 'The answer is in the card below.');
+    assert.equal(await emptyAnswerText({ files: [card('Memo.docx', 2)], card: true, locale: 'en' }, deps),
+        'Version 2 of Memo.docx is ready: it is the card below this answer.', 'a new version is still named first');
 });

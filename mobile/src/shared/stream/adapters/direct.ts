@@ -53,6 +53,12 @@ export interface StreamingTurn extends AnswerParts {
      * ended without this was cut off, whatever words it had by then.
      */
     completed: boolean;
+    /**
+     * The server's `done` said the turn did its work and then lost its answer
+     * (its text is a calm line about the steps), as its stored row says with
+     * `interrupted`.
+     */
+    interrupted: boolean;
 }
 
 export function emptyStreamingTurn(): StreamingTurn {
@@ -67,6 +73,7 @@ export function emptyStreamingTurn(): StreamingTurn {
         error: null,
         done: false,
         completed: false,
+        interrupted: false,
     };
 }
 
@@ -103,6 +110,7 @@ export const DIRECT_FRAMES: FrameAdapter<StreamingTurn> = {
         turn.conversationId = str(d.conversationId) || turn.conversationId;
         turn.done = true;
         turn.completed = true;
+        turn.interrupted = d.interrupted === true;
         turn.thinkingActive = false;
         turn.currentPhase = null;
     },

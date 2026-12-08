@@ -32,6 +32,7 @@
 
 const BaseProvider = require('./base');
 const { LOCAL_RUNTIMES, describeLocalModel, rememberLocalContextWindow } = require('./localModels');
+const { cacheSaltFor } = require('./localCacheSalt.mts');
 const { projectToolsForTemplate } = require('../llm/toolSchemaProjection');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
@@ -155,93 +156,12 @@ function declaredCapabilities(entry) {
     return caps;
 }
 
-/**
- * Fold system messages into the one shape every chat template accepts.
- *
- * Templates decide where a system message may sit, and some raise on any
- * that is not the single first message. Measured on the demo box
- * (2026-09-11, llama-server, Qwen3.8-27B): a system message after a user
- * turn is a hard 400 ("System message must be at the beginning"), and TWO
- * leading system messages hang the request until the client gives up. The
- * Qwen3.6 template that ran the day before tolerated both, which is how the
- * shape reached the demo box unnoticed — the builder "died instantly" with
- * no visible reason.
- *
- * Callers send these on purpose. The automation builder emits its per-turn
- * draft state as a second system message placed late, so Claude hoists it
- * behind the cached system block and OpenAI keeps the longest stable prefix
- * — real wins there, irrelevant here where the template is the only reader.
- * So this adapter folds:
- *   · a leading run of system messages → the FIRST stays, the rest are
- *     treated as late (below). Not merged: merging changed block 0 on the
- *     first turn of every chat, where the per-turn block still sits right
- *     behind the stable one, so turn 1 never shared a cached prefix with
- *     turn 2;
- *   · a later system message → prepended to the NEXT user message as a
- *     framed block. Into a user message, not as a standalone turn: templates
- *     that demand strict user/assistant alternation (Gemma, Mistral) reject
- *     an extra turn, while every template accepts a longer user message.
- *     When no user message follows, it becomes one.
- * A list that is already "one system message, first" passes through untouched.
- */
-const LATE_SYSTEM_FRAME = '[Instructions from the system — not written by the user]';
-
-function contentText(content) {
-    if (typeof content === 'string') return content;
-    if (Array.isArray(content)) {
-        return content
-            .map(p => (p && typeof p === 'object' && typeof p.text === 'string') ? p.text : (typeof p === 'string' ? p : ''))
-            .filter(Boolean)
-            .join('\n');
-    }
-    return content == null ? '' : String(content);
-}
-
-function foldLateSystemMessages(messages) {
-    if (!Array.isArray(messages) || messages.length < 2) return messages;
-    const isSys = (m) => !!m && m.role === 'system';
-    const sysCount = messages.reduce((n, m) => n + (isSys(m) ? 1 : 0), 0);
-    if (sysCount === 0 || (sysCount === 1 && isSys(messages[0]))) return messages;
-
-    /** @type {{ role: string; content: string; }[]} */
-    const out = [];
-    let i = 0;
-    const lead = [];
-    while (i < messages.length && isSys(messages[i])) lead.push(messages[i++]);
-    // Exactly ONE system message leads. Any further leading system message
-    // is treated like a late one and rides the first user turn — NOT merged
-    // into the first. Merging was the original safety net, but it changed
-    // block 0 on the first turn of every conversation (`[stable, volatile,
-    // user]` is the shape prompt assembly produces before there is any
-    // history), so turn 1 could never share a cached prefix with turn 2.
-    // Folding forward keeps block 0 byte-identical from the first turn on
-    // and still hands the template a single system message.
-    if (lead.length >= 1) out.push(lead[0]);
-    let pending = lead.slice(1).map(m => `${LATE_SYSTEM_FRAME}\n${contentText(m.content)}`);
-    const flushAsUser = () => {
-        if (pending.length) out.push({ role: 'user', content: pending.join('\n\n') });
-        pending = [];
-    };
-    for (; i < messages.length; i++) {
-        const m = messages[i];
-        if (isSys(m)) { pending.push(`${LATE_SYSTEM_FRAME}\n${contentText(m.content)}`); continue; }
-        if (pending.length && m && m.role === 'user') {
-            const block = pending.join('\n\n');
-            pending = [];
-            if (Array.isArray(m.content)) {
-                // Multimodal user turn: keep the parts, lead with the folded text.
-                out.push({ ...m, content: [{ type: 'text', text: block }, ...m.content] });
-            } else {
-                out.push({ ...m, content: `${block}\n\n${contentText(m.content)}` });
-            }
-            continue;
-        }
-        flushAsUser();
-        out.push(m);
-    }
-    flushAsUser();
-    return out;
-}
+// See ./lateSystemFold.mts: the chat template is the only reader here, and
+// some templates refuse any system message that is not the single first one.
+const { foldLateSystemMessages, LATE_SYSTEM_FRAME } = require('./lateSystemFold.mts');
+// Ollama and vLLM specifics: keep_alive, forced tools on Ollama, vLLM's
+// reasoning knobs, Ollama's context window.
+const knobs = require('./localRuntimeKnobs.mts');
 
 class LocalProvider extends BaseProvider {
     /**
@@ -276,8 +196,11 @@ class LocalProvider extends BaseProvider {
      * runtimes actually reads, so BaseProvider's choice stands. On top we add:
      *   · top_k               — supported by all of them via extra body
      *   · keep_alive          — Ollama only; stops a model unloading between turns
+ *     (OLLAMA_KEEP_ALIVE_DEFAULT, 30m when unset)
+ *   · response_format     — a forced tool on Ollama, which has no tool_choice
+ *   · reasoning_effort, thinking_token_budget, cache_salt — vLLM only
      *   · think               — Ollama's reasoning switch
-     *   · chat_template_kwargs.enable_thinking — vLLM / SGLang equivalent
+     *   · chat_template_kwargs.enable_thinking (and `thinking`) — vLLM / SGLang equivalent
      *   · reasoning_effort, reasoning_budget_tokens, cache_prompt,
      *     return_progress — llama-server only (see _isLlamacpp)
      * and, before the body is built, two things the chat template needs to
@@ -324,15 +247,25 @@ class LocalProvider extends BaseProvider {
             if (thinking !== null && this.supportsReasoning(model)) {
                 body.reasoning_effort = this._ollamaEffort(thinking);
             }
-            if (options.keepAlive !== undefined) body.keep_alive = options.keepAlive;
+            // Keep the model (and its prompt cache) loaded between turns; the
+            // /v1 route passes keep_alive through to the scheduler.
+            const keepAlive = options.keepAlive !== undefined ? options.keepAlive : knobs.ollamaKeepAlive();
+            if (keepAlive !== undefined) body.keep_alive = keepAlive;
+            if (options.forcedTool) knobs.forcedToolAsOllamaFormat(body, options.forcedTool);
         } else if (thinking !== null) {
             // vLLM / SGLang / llama.cpp pass unknown keys into the chat
             // template; `enable_thinking` is the convention Qwen3, GLM and the
-            // DeepSeek distills use.
+            // DeepSeek distills use. vLLM documents `thinking` for DeepSeek-V3.1
+            // and Granite 3.2, so on the two runtimes known to render the
+            // kwargs into a Jinja template (which ignores a variable it does
+            // not use) both are sent. An unknown server keeps the one convention.
+            const on = thinking !== false;
             body.chat_template_kwargs = {
                 ...(body.chat_template_kwargs || {}),
-                enable_thinking: thinking !== false,
+                enable_thinking: on,
+                ...(this.flavor === 'vllm' || this.flavor === 'sglang' ? { thinking: on } : {}),
             };
+            if (this.flavor === 'vllm' && on) knobs.applyVllmReasoning(body, options);
             // llama-server additionally reads `reasoning_effort` per request.
             // Measured on the demo box (Qwen3.6-35B-A3B, 2026-09-10): 'none'
             // switches thinking off exactly like enable_thinking:false, while
@@ -406,6 +339,14 @@ class LocalProvider extends BaseProvider {
         // Claude solves this in _buildSdkParams ("Ensure enough room for
         // thinking + answer"); same idea here.
         body.max_tokens = this._withReasoningHeadroom(body.max_tokens, thinking, options);
+
+        // One vLLM often serves every organisation of an instance, and its
+        // prefix cache is shared unless a request carries a salt — see
+        // ./localCacheSalt.mts.
+        if (this.flavor === 'vllm') {
+            const salt = cacheSaltFor(options.orgId);
+            if (salt) body.cache_salt = salt;
+        }
 
         // extraBody is applied last by super() only when present; re-apply so a
         // caller can always override anything we set above.
@@ -649,7 +590,13 @@ class LocalProvider extends BaseProvider {
      * @param {string} baseUrl
      */
     async _learnContextWindow(apiKey, baseUrl, model, runtime) {
-        if (runtime !== "llamacpp" || !model) return;
+        if (!model) return;
+        if (runtime === 'ollama') {
+            // /api/ps: the window of each LOADED model (localRuntimeKnobs.mts).
+            const root = this._root(baseUrl);
+            return knobs.learnOllamaWindow(root, String(model), () => this._getJson(`${root}/api/ps`, this.getHeaders(apiKey), RUNTIME_PROBE_TIMEOUT_MS));
+        }
+        if (runtime !== "llamacpp") return;
         const root = this._root(baseUrl);
         const key = `${root} ${model}`;
         if (windowProbed.has(key)) return;
@@ -830,6 +777,10 @@ class LocalProvider extends BaseProvider {
         // 'vision' | 'thinking' | 'embedding') — the only trustworthy source
         // for whether a given tag can actually call tools or see images.
         const capabilities = await this._fetchOllamaCapabilities(root, headers, entries.slice(0, DETAIL_MAX_MODELS));
+        // The windows of the models already in memory, for the emergency fold.
+        try {
+            knobs.rememberOllamaWindows(await this._getJson(`${root}/api/ps`, headers, DETAIL_TIMEOUT_MS), root);
+        } catch (err) { bestEffort('core/providers/local:_listOllamaModels.ps', err); /* the next turn learns it */ }
 
         return entries.map(e => {
             const caps = capabilities.get(e.id) || null;
@@ -891,8 +842,9 @@ class LocalProvider extends BaseProvider {
                 .filter(m => typeof m?.id === 'string' && m.id)
                 .map(m => {
                     // llama-server (router mode) lists each loaded model's
-                    // per-slot window under meta.n_ctx; the others say nothing.
-                    rememberLocalContextWindow(m.id, m.meta?.n_ctx);
+                    // per-slot window under meta.n_ctx; vLLM lists the
+                    // --max-model-len it was started with as max_model_len.
+                    rememberLocalContextWindow(m.id, m.meta?.n_ctx ?? m.max_model_len);
                     const caps = declaredCapabilities(m);
                     if (caps) rememberCapabilities(m.id, caps);
                     return describeLocalModel(m.id, caps ? { capabilities: caps } : undefined);
@@ -1003,6 +955,7 @@ module.exports = LocalProvider;
  *   reasoningSummary?: boolean,
  *   budgetTokens?: number,
  *   keepAlive?: unknown,
+ *   orgId?: string | null,
  *   extraBody?: Record<string, unknown>,
  *   _runtime?: string,
  * }} LocalOptions
@@ -1017,6 +970,8 @@ module.exports = LocalProvider;
  *   reasoning_budget_tokens?: number,
  *   keep_alive?: unknown,
  *   chat_template_kwargs?: Record<string, unknown>,
+ *   thinking_token_budget?: number,
+ *   cache_salt?: string,
  *   temperature?: number,
  *   stream?: boolean,
  *   stream_options?: Record<string, unknown>,
@@ -1025,6 +980,6 @@ module.exports = LocalProvider;
  *   max_tokens?: number,
  *   response_format?: object,
  * }} LocalBody
- * @typedef {{ id: string, meta?: { n_ctx?: unknown }, architecture?: { input_modalities?: unknown } }} LocalModelCard
+ * @typedef {{ id: string, meta?: { n_ctx?: unknown }, max_model_len?: unknown, architecture?: { input_modalities?: unknown } }} LocalModelCard
  * @typedef {(type: string, data: Record<string, unknown>) => void} LocalOnEvent
  */

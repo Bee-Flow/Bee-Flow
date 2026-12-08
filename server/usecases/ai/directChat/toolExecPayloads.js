@@ -82,15 +82,22 @@ function buildDispatchOptions(ctx, tierOverrides) {
         roundsInCurrentStep: ctx.getRoundsInCurrentStep(),
         timezone: ctx.timezone || 'Europe/Amsterdam',
         onImageGenerated: ctx.onImageGenerated,
+        // The results card of a web search, kept with the answer (core/webSearch/searchCard.mts).
+        onWebResults: ctx.onWebResults,
         // The surfaces of the conversation, for show_ui and MCP results with A2UI (core/conversation/a2uiTool.mts).
         a2ui: ctx.a2ui,
         onSkillsActivated: ctx.onSkillsActivated,
         // The earlier files of this conversation, for read_file / view_image
         // (core/documents/chatFiles.mts). Without them those tools find nothing.
         chatFiles: ctx.chatFiles || [],
+        // The conversation as this turn holds it, this message included (list_images, core/tools/imageGenTool.js).
+        conversationRows: ctx.conversationRows,
         onViewImage: ctx.onViewImage || null,
         // This turn's uploads and stored versions, for office_inspect / office_edit (integrations/officeFileTools.mts).
         ...(ctx.officeFiles ? { officeFiles: ctx.officeFiles } : {}),
+        // The documents this chat may use (core/documents/aiDocumentScope.js) and the person's organisation: the source
+        // of office_edit's PDF page operations and its letterhead (integrations/officePdfSources.mts).
+        ...(ctx.documentScope ? { documentScope: ctx.documentScope, userOrgId: ctx.userOrgId || null } : {}),
         // The turn's resolved Privacy Shield (null: none applies): view_file_pages covers what it would replace (core/documents/pagePictures/).
         orgShield: ctx.orgShield,
     };

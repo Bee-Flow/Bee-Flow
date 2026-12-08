@@ -26,6 +26,8 @@ export interface CoworkGoal {
     sentence: string;
     targetPercent: number;
     check: GoalCheck | null;
+    /** What Bee said about the check when it drafted it: what it counts, and what of the goal it leaves out. */
+    checkSummary?: string | null;
     approved: { fingerprint: string; approvedAt: string | null } | null;
     upToDate: boolean;
     count: GoalCount | null;
@@ -58,8 +60,8 @@ export function useCoworkGoal(coworkId: string) {
         mutationFn: (body) => apiJson<'PUT /api/cowork/{id}/goal'>('PUT /api/cowork/{id}/goal', { params: { id: coworkId }, body }),
         onSuccess: settle,
     });
-    const draft = useMutation<{ summary?: string }, Error, void>({
-        mutationFn: () => apiJson<'POST /api/cowork/{id}/goal/check', { summary?: string }>('POST /api/cowork/{id}/goal/check', { params: { id: coworkId }, body: {} }),
+    const draft = useMutation<{ summary?: string | null }, Error, void>({
+        mutationFn: () => apiJson<'POST /api/cowork/{id}/goal/check', { summary?: string | null }>('POST /api/cowork/{id}/goal/check', { params: { id: coworkId }, body: {} }),
         onSuccess: settle,
     });
     const approve = useMutation<unknown, Error, string>({

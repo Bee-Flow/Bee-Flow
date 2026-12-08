@@ -5,7 +5,7 @@
  * (in the background; the task's status says "Making the steps" until it is done).
  *
  * A task without fixed steps (the AI or an agent works it out every run) shows nothing here. The web's
- * task/CoworkTaskSteps.tsx and task/CoworkTaskTested.tsx.
+ * task/CoworkTaskSteps.tsx, task/CoworkTaskTested.tsx and task/CoworkPlannerWords.tsx.
  */
 
 import React, { useState } from 'react';
@@ -21,7 +21,7 @@ import { Button, Card, Section, Spinner, Text, useToast } from '@/shared/ui';
 import { PlanStepList } from './PlanStepList';
 import { PlanTryProgress } from './PlanTryProgress';
 import { useApprovePlan, useMakePlan, usePlan, usePlanTry, useStartPlanTry } from '../hooks/plan';
-import { canApprove, canTry, planMayDo, triedLines } from '../model/plan';
+import { canApprove, canTry, plannerWordsOf, planMayDo, triedLines } from '../model/plan';
 import type { PlanState } from '../model/planTypes';
 import { approvedWords } from '../model/planWords';
 import type { CoworkSchedule } from '../model/types';
@@ -125,6 +125,18 @@ function WouldReceive({ plan }: { plan: PlanState }) {
     );
 }
 
+/** What Bee said about the steps it made, while they wait for a yes: what they do, and what of the instructions they leave out. */
+function PlannerWords({ plan }: { plan: PlanState }) {
+    const t = useTranslation();
+    const words = plannerWordsOf(plan);
+    if (!words) return null;
+    return (
+        <Text variant="body" tone="secondary" testID="cowork-planner-words">
+            {`${t('cowork_task.planner_words', 'What Bee said about these steps')}: ${words}`}
+        </Text>
+    );
+}
+
 function needsMaking(schedule: CoworkSchedule, plan: PlanState): boolean {
     const wanted = schedule.setup?.steps === 'wanted' || schedule.setup?.steps === 'failed';
     return (!plan.automationId && wanted) || (!!plan.automationId && !plan.draft) || plan.stale || plan.job?.status === 'failed';
@@ -161,6 +173,7 @@ function PlanBody({ schedule, plan, live }: { schedule: CoworkSchedule; plan: Pl
     return (
         <View style={styles.root}>
             {making ? <MakeSteps line={makeLine(schedule, plan, t)} again={!!plan.automationId} actions={actions} /> : null}
+            <PlannerWords plan={plan} />
             <WouldReceive plan={plan} />
             {plan.draft ? <PlanStepList plan={plan} /> : null}
             {followed.tryId ? <PlanTryProgress plan={plan} state={followed.state} /> : <TriedNote plan={plan} />}

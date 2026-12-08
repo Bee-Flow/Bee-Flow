@@ -98,6 +98,10 @@ export async function onDrive<T>(viewer: Viewer, provider: DriveProvider, run: (
         if ((e as { name?: string }).name === 'HttpError') throw err;
         if (e.code === 'spreadsheet_unavailable') {
             if (typeof e.retryAfterMs === 'number') throw throttled(name, noteThrottled(viewer.userId, provider, e.retryAfterMs));
+            // A 502 is an answer the provider layer refuses (a download link outside the drive's content hosts, no
+            // link at all, a redirect too many, a status it does not know): the drive was reached, and trying again
+            // will not change it.
+            if (e.status === 502) throw new HttpError(502, 'drive_unexpected_answer', `${name} answered in a way Bee Flow does not accept, so this could not be opened.`);
             throw new HttpError(503, 'drive_unavailable', `${name} could not be reached. Try again in a moment.`);
         }
         // A refused address first: it can sit below a sign-in refusal (linker_unavailable) whose own words would

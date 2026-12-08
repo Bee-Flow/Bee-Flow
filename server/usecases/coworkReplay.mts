@@ -115,10 +115,12 @@ const eventOf = (v: ReplayVerdict): ReplayEvent => ({
 });
 
 /** Replay every past run in turn; one that fails is not replayable, and the replay goes on with the next. */
-async function replayAll(replayId: string, input: { item: Item; automation: SourceRow; past: PastRunRow[]; outputOnly: ReadonlySet<string> }, deps: ReplayDeps): Promise<void> {
+async function replayAll(replayId: string, input: { item: Item; automation: SourceRow; past: PastRunRow[]; outputOnly: ReadonlySet<string>; signal?: AbortSignal | undefined }, deps: ReplayDeps): Promise<void> {
     const runDeps: ReplayRunDeps = { ...deps.run, lookups: deps.lookups };
     try {
         for (const row of input.past) {
+            // A replay for a job that was stopped replays no further past run (each one may ask the model again).
+            input.signal?.throwIfAborted();
             const past = pastRunOf(row);
             let verdict: ReplayVerdict;
             try {
@@ -141,7 +143,7 @@ async function replayAll(replayId: string, input: { item: Item; automation: Sour
  * of the moment, only on the past runs that followed the plan with fingerprint `onlyPlan`, and compare the steps in
  * `outputOnly` on what they hand on (a step whose type changed on purpose reads differently by construction).
  */
-export interface ReplayOptions { definition?: Definition; onlyPlan?: string; outputOnly?: readonly string[] }
+export interface ReplayOptions { definition?: Definition; onlyPlan?: string; outputOnly?: readonly string[]; signal?: AbortSignal }
 
 /** The newest past runs to replay, only those of one plan when asked. */
 async function pastRunsFor(item: Item, limit: number, onlyPlan: string | undefined, deps: ReplayDeps): Promise<PastRunRow[]> {
@@ -164,7 +166,7 @@ export async function startReplay({ item, limit = DEFAULT_LIMIT, ...options }: {
     if (!begun) throw new HttpError(409, 'cowork_replay_running', 'A replay of this plan is already running. Wait until it is done.');
     // The plan that was read here is the one that is replayed, also when it changes while the replay runs.
     const frozen = { ...automation, definition: JSON.parse(JSON.stringify(automation.definition ?? null)) as unknown };
-    deps.inBackground(() => replayAll(replayId, { item, automation: frozen, past, outputOnly: new Set(options.outputOnly ?? []) }, deps));
+    deps.inBackground(() => replayAll(replayId, { item, automation: frozen, past, outputOnly: new Set(options.outputOnly ?? []), signal: options.signal }, deps));
     return { replayId, fingerprint, total: past.length };
 }
 

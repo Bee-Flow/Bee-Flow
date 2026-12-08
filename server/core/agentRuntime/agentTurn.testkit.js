@@ -192,7 +192,7 @@ function defaultStubs(S, toolRegistry) {
                 return grants ? S.tools.filter(t => policy.isToolAllowed(t, grants)) : S.tools;
             },
         },
-        './modelResolver': { resolveAgentModel: async () => 'claude-x' },
+        './modelResolver': { resolveAgentModel: async () => 'claude-x', resolveAgentModelWithTier: async () => ({ modelId: 'claude-x', tierKey: null }) },
         './contextBuilder': { buildSystemPrompt: async () => ({ systemPrompt: 'SYS', volatileSystemPrompt: '' }) },
         './knowledgeSearch': { performKnowledgeSearch: async () => ({}), quickKBSearch: async () => [] },
         './guardrailsRunner': { runInputGuardrails: async ({ userMessage }) => ({ processedUserMessage: userMessage }) },

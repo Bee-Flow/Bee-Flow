@@ -46,6 +46,7 @@ function historyWithHydratedFile() {
 
 test('chaining sends ONLY the last user message — hydrated history is dropped', async () => {
     const provider = new OpenAIProvider();
+    provider.responsesStore = true; // chaining is the opt-in (OPENAI_RESPONSES_STORE)
     const captured = {};
     provider.createClient = () => fakeClient(captured);
 
@@ -63,6 +64,7 @@ test('chaining sends ONLY the last user message — hydrated history is dropped'
 
 test('chaining sends the per-turn system block that sits before the last user message, not the system prompt', async () => {
     const provider = new OpenAIProvider();
+    provider.responsesStore = true; // chaining is the opt-in (OPENAI_RESPONSES_STORE)
     const captured = {};
     provider.createClient = () => fakeClient(captured);
 
@@ -86,6 +88,7 @@ test('chaining sends the per-turn system block that sits before the last user me
 
 test('chaining with only a system prompt before the user message sends the user message alone', async () => {
     const provider = new OpenAIProvider();
+    provider.responsesStore = true; // chaining is the opt-in (OPENAI_RESPONSES_STORE)
     const captured = {};
     provider.createClient = () => fakeClient(captured);
     await provider.chat('k', null, REASONING_MODEL, [
@@ -181,50 +184,19 @@ test('stateless mode replays the encrypted reasoning it was given', async () => 
     assert.ok(reasoningIdx < callIdx, 'and precedes the tool call it led to');
 });
 
-test('no cache breakpoint is sent unless it is asked for', async () => {
-    // Regression: it used to be on by default AND placed on the input ITEM,
-    // which the API answers with
-    // `400 Unknown parameter: 'input[1].prompt_cache_breakpoint'` — every
-    // message in a chat failed.
+test('no explicit cache breakpoint is ever sent', async () => {
+    // It used to be on by default AND placed on the input ITEM, which the API
+    // answers with `400 Unknown parameter: 'input[1].prompt_cache_breakpoint'`.
+    // Later it was an opt-in nobody called; GPT-5.6+ already look up the end of
+    // the leading developer block on their own, so the option is gone.
     const provider = new OpenAIProvider();
     const captured = {};
     provider.createClient = () => fakeClient(captured);
 
-    await provider.chat('k', null, REASONING_MODEL, historyWithHydratedFile(), {});
-
-    const flat = JSON.stringify(captured.params.input);
-    assert.ok(!flat.includes('prompt_cache_breakpoint'), 'nothing emitted by default');
-});
-
-test('an opt-in breakpoint lands on the content object, not the item', async () => {
-    const provider = new OpenAIProvider();
-    const captured = {};
-    provider.createClient = () => fakeClient(captured);
-
-    await provider.chat('k', null, 'gpt-5.6-terra', historyWithHydratedFile(), { cacheBreakpoint: true });
-
-    const developer = captured.params.input.find(i => i.role === 'developer');
-    assert.ok(developer, 'system message becomes a developer item');
-    assert.strictEqual(developer.prompt_cache_breakpoint, undefined, 'never on the item');
-    const part = developer.content[developer.content.length - 1];
-    assert.deepStrictEqual(part.prompt_cache_breakpoint, { mode: 'explicit' });
-
-    // Exactly one breakpoint — more than one would fragment the prefix.
-    const marked = JSON.stringify(captured.params.input).match(/prompt_cache_breakpoint/g) || [];
-    assert.strictEqual(marked.length, 1);
-});
-
-test('a model whose generation lacks the parameter never receives it', async () => {
-    const provider = new OpenAIProvider();
-    const captured = {};
-    provider.createClient = () => fakeClient(captured);
-
-    // gpt-5.2 predates explicit breakpoints — asking for one must be ignored,
-    // not forwarded into a 400.
-    await provider.chat('k', null, 'gpt-5.2', historyWithHydratedFile(), { cacheBreakpoint: true });
-
-    const flat = JSON.stringify(captured.params.input);
-    assert.ok(!flat.includes('prompt_cache_breakpoint'));
+    for (const model of [REASONING_MODEL, 'gpt-5.6-terra']) {
+        await provider.chat('k', null, model, historyWithHydratedFile(), { cacheBreakpoint: true });
+        assert.ok(!JSON.stringify(captured.params.input).includes('prompt_cache_breakpoint'), model);
+    }
 });
 
 test('an image always carries a detail — it is required on Responses', async () => {

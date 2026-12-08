@@ -6,6 +6,7 @@ import InputArea from '../components/chat/InputArea';
 import MessageItem from '../components/chat/MessageItem';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
+import StoredFileScopeProvider from '../components/chat/StoredFileScopeProvider';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
 import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
@@ -303,6 +304,7 @@ const AgentChatView = ({
                                             </WelcomeScreen>
                                         </EmptyChatState>
                                     ) : (
+                                        <StoredFileScopeProvider conversation={currentConversation} type="agent">
                                         <div className="max-w-full px-6 mx-auto space-y-6 pb-4">
                                             {messages.filter(m => !m.parentId).map((msg, idx) => (
                                                 <MessageItem
@@ -326,6 +328,7 @@ const AgentChatView = ({
                                             ))}
                                             <div ref={messagesEndRef} />
                                         </div>
+                                        </StoredFileScopeProvider>
                                     )}
                                 </div>
 

@@ -20,7 +20,7 @@ const testChatMod = require('../testChat');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { noteToolOutcome } = require('../../cowork/runActivity.mts');
-const { storedOutcome } = require('../../tools/toolOutcome.mts');
+const { storedOutcome, stepFactsOf } = require('../../tools/toolOutcome.mts');
 const { withSlowPrivacyPhase } = require('../phaseEvents');
 
 /**
@@ -57,10 +57,10 @@ async function processToolResults(rc, deps, toolResults) {
             name: toolName,
             args: toolArgs,
             status: 'done',
-            ...storedOutcome(finalToolResult),
+            ...storedOutcome(finalToolResult, { name: toolName, args: toolArgs }),
         });
         // Sanitize tool result before streaming to client to prevent API key exposure
-        onEvent('tool_end', { name: toolName, result: sanitizeToolResult(finalToolResult) });
+        onEvent('tool_end', { name: toolName, result: sanitizeToolResult(finalToolResult), ...stepFactsOf(toolName, toolArgs, finalToolResult) });
 
         emitSideChannels(rc, deps, /** @type {{ toolName: string, finalToolResult: import('./sideChannels').SideChannelResult }} */ ({ toolName, finalToolResult }));
 

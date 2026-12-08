@@ -17,7 +17,7 @@
  */
 import {
     validateA2uiMessages, applyA2uiMessages, emptyA2uiState, foldA2uiHistory,
-    sanitizeA2uiAction, a2uiFromMcpResult, A2UI_MIME_TYPE,
+    sanitizeA2uiAction, a2uiFromMcpResult, A2UI_MIME_TYPE, A2UI_LIMITS,
     type A2uiMessage, type A2uiState, type A2uiAction, type A2uiError,
 } from '../../shared/a2ui/index.mjs';
 import { createRequire } from 'node:module';
@@ -41,35 +41,34 @@ export interface A2uiTurn {
     setState(state: A2uiState): void;
 }
 
-/** What a shown call hands the chat: the messages (for the person's screen and the stored row) and the surface ids. */
+/**
+ * What a shown call hands the chat: the messages (for the person's screen and the stored row) and the surface ids.
+ * `retired`: the oldest surfaces deleted to stay within A2UI_LIMITS.surfacesPerConversation (their deleteSurface is
+ * in `messages`; the answers that showed them keep a read-only version).
+ */
 export interface A2uiShown {
     messages: A2uiMessage[];
     surfaceIds: string[];
+    retired?: string[];
 }
+
+/** What the model reads when a call retired old surfaces to make room. */
+export const RETIRED_NOTE = `To stay within ${A2UI_LIMITS.surfacesPerConversation} surfaces per conversation, the oldest (retired) were removed to make room; their earlier answers keep a read-only copy and their ids cannot be used again.`;
 
 
 const DESCRIPTION = [
-    'Show the user a small interface instead of a wall of text: results as cards, lists or tables-like layouts, a',
-    'compact dashboard, a form whose answer comes back to you, or choices as buttons. The interface is built from a',
-    'fixed catalogue of components (A2UI v1.0) and drawn by the chat.',
-    'Use it on your own initiative, without being asked, when the answer is data the user will scan or act on: a',
-    'weather forecast (a day per row, with an icon), a few options, products, places or offers to compare (with their',
-    'pictures when a search gave them), a person, company or contact card, an itinerary, schedule or agenda, key',
-    'figures or a status at a glance, a step-by-step choice, or several details you need from the user. Add a button',
-    'for an obvious next step ("Tomorrow", "More options", "Book") only when it helps. Do not use it for',
-    'explanations, advice, opinions, code, a document or a one-line answer, and not for every answer: most answers',
-    'stay text. Prefer ask_user for one or two simple questions. When the user asks to change that same result (a',
-    'filter, a correction, another day), update that surface; a new question (another measure, another subject) gets',
-    'a new surface. Keep the text next to a surface to one or two sentences with the key point; the sources go at the',
-    'end of the surface as a small link (Icon link and a borderless Button with openUrl), not as a list in the text.',
+    'Show the user a small interface built from a fixed catalogue of components (A2UI v1.0) and drawn by the chat.',
+    'Use it whenever the answer has structure the user will scan or act on and no show_* widget fits: a compact',
+    'dashboard that mixes figures and a list, a card with its own layout, a result with inputs next to the data.',
+    'Explanations, advice, code and documents stay text, and a plain form goes through ask_user. When the user',
+    'asks to change a surface you showed (a filter, a correction, another day), update that surface; a new question',
+    'gets a new one. Add a button for an obvious next step only when it helps. The sources go at the end of the',
+    'surface as a small link (Icon link and a borderless Button with openUrl), not as a list in the text.',
     'Make it look like a clean, modern app card. The chat draws the card around the surface, so the root is usually',
     'a Column. One title as Text variant h2 ("Hillegom"), the key figure as Text variant display or a Stat ("7 °C"),',
     'small labels as caption Text in sentence case (never in capitals), each fact shown once,',
     'Icons from the catalogue (an emoji only where none fits), few words per Text, at most one Divider, no Card inside',
     'a Card unless it groups something.',
-    'Prefer the widget tools (show_forecast, show_table, show_chart, show_stats, show_record, show_list,',
-    'show_comparison, show_timeline, show_gallery) whenever one fits: they need no layout from you. Use show_ui for',
-    'anything else.',
     'Send `express` (preferred): the compact Express text described below, built from the Bee Flow catalogue. Only',
     'when Express cannot say it, send `messages` instead: an array of A2UI v1.0 envelopes. Exactly one of the two.',
     'Use the user\'s language in every text. A surfaceId must be unique in this conversation (snake_case with a',
@@ -105,9 +104,23 @@ export function showUiToolDef() {
     };
 }
 
-/** Offer `show_ui` and the widget tools once, when the client can draw surfaces. */
-export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean): boolean {
-    if (enabled && !tools.some((t) => t.function?.name === SHOW_UI_TOOL_NAME)) tools.push(showUiToolDef(), ...widgetToolDefs());
+/**
+ * Whether a turn on `tier` gets the widget tools without show_ui (A2UI_WIDGETS_ONLY_TIERS: tier names separated by
+ * commas, or `*` for every tier; empty by default). show_ui carries the Express grammar, about a quarter of the
+ * surface tools' size, and a small or self-hosted model fills in a widget's flat form more reliably than it writes a
+ * layout. A surface an earlier show_ui call drew stays shown on such a turn, but cannot be updated from it.
+ */
+export function widgetsOnlyTier(tier: unknown): boolean {
+    const listed = (process.env.A2UI_WIDGETS_ONLY_TIERS || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (listed.includes('*')) return true;
+    return typeof tier === 'string' && listed.includes(tier.toLowerCase());
+}
+
+/** Offer `show_ui` and the widget tools once, when the client can draw surfaces; the widgets alone on a widgets-only tier. */
+export function addA2uiTool(tools: Array<{ function?: { name?: unknown } }>, enabled: boolean, options: { tier?: unknown } = {}): boolean {
+    if (enabled && !tools.some((t) => isA2uiToolName(t.function?.name))) {
+        tools.push(...(widgetsOnlyTier(options.tier) ? [] : [showUiToolDef()]), ...widgetToolDefs());
+    }
     return enabled;
 }
 
@@ -157,18 +170,26 @@ function surfaceIdsOf(messages: A2uiMessage[]): string[] {
 
 // ── The executor ────────────────────────────────────────────────────────────
 
-/** Validate against the turn's surfaces and, when good, advance them. Null: the errors. */
+/**
+ * Validate against the turn's surfaces and, when good, advance them. At the surface cap the oldest surfaces the call
+ * does not name are retired to make room. Else the errors.
+ */
 function showValidated(raw: unknown, turn: A2uiTurn | null | undefined, allowV09: boolean): { shown: A2uiShown } | { errors: A2uiError[] } {
     const state = turn ? turn.getState() : emptyA2uiState();
-    const checked = validateA2uiMessages(raw, { state, allowV09 });
+    const checked = validateA2uiMessages(raw, { state, allowV09, retireOldest: true });
     if (!checked.ok) return { errors: checked.errors };
     turn?.setState(applyA2uiMessages(state, checked.messages));
-    return { shown: { messages: checked.messages, surfaceIds: surfaceIdsOf(checked.messages) } };
+    const { retired } = checked;
+    const surfaceIds = surfaceIdsOf(checked.messages).filter((id) => !retired.includes(id));
+    return { shown: { messages: checked.messages, surfaceIds, ...(retired.length ? { retired } : {}) } };
 }
 
 /** The result of a good call; `_messages` is for the person's screen and the stored row only, never the model's copy. */
 function shownResult(shown: A2uiShown) {
-    return { _action: 'a2ui', _messages: shown.messages, shown: true, surfaceIds: shown.surfaceIds, note: SHOW_UI_NOTE };
+    return {
+        _action: 'a2ui', _messages: shown.messages, shown: true, surfaceIds: shown.surfaceIds, note: SHOW_UI_NOTE,
+        ...(shown.retired?.length ? { retired: shown.retired } : {}),
+    };
 }
 
 function validationFailed(toolName: string, errors: A2uiError[]) {
@@ -210,18 +231,27 @@ export function a2uiOf(result: unknown): A2uiShown | null {
     return { messages, surfaceIds: Array.isArray(r.surfaceIds) ? r.surfaceIds.filter((x): x is string => typeof x === 'string') : surfaceIdsOf(messages) };
 }
 
+/** The surfaces a result retired to make room (see A2uiShown), or none. */
+function retiredOf(result: unknown): string[] {
+    const retired = (result as { retired?: unknown }).retired;
+    return Array.isArray(retired) ? retired.filter((x): x is string => typeof x === 'string') : [];
+}
+
 /**
- * The model's copy of a result that showed an interface: which surfaces were created, updated or deleted, never
- * the messages (they are in its own tool call already, and may hold values the shield restored).
+ * The model's copy of a result that showed an interface: which surfaces were created, updated, deleted or retired
+ * (removed to make room), never the messages (they are in its own tool call already, and may hold values the
+ * shield restored).
  */
 export function a2uiModelCopy(result: unknown): unknown {
     const shown = a2uiOf(result);
     if (!shown) return result;
+    const retired = retiredOf(result);
     const created: string[] = [], updated: string[] = [], deleted: string[] = [];
     for (const m of shown.messages) {
         if (m.createSurface) created.push(m.createSurface.surfaceId);
-        else if (m.deleteSurface) deleted.push(m.deleteSurface.surfaceId);
-        else if (m.updateComponents) updated.push(m.updateComponents.surfaceId);
+        else if (m.deleteSurface) {
+            if (!retired.includes(m.deleteSurface.surfaceId)) deleted.push(m.deleteSurface.surfaceId);
+        } else if (m.updateComponents) updated.push(m.updateComponents.surfaceId);
         else if (m.updateDataModel) updated.push(m.updateDataModel.surfaceId);
     }
     const text = (result as { result?: unknown }).result;
@@ -230,7 +260,8 @@ export function a2uiModelCopy(result: unknown): unknown {
         ...(created.length ? { created } : {}),
         ...(updated.length ? { updated: [...new Set(updated)].filter((id) => !created.includes(id)) } : {}),
         ...(deleted.length ? { deleted } : {}),
-        note: SHOW_UI_NOTE,
+        ...(retired.length ? { retired } : {}),
+        note: retired.length ? `${SHOW_UI_NOTE} ${RETIRED_NOTE}` : SHOW_UI_NOTE,
         // An MCP tool's own text answer still reaches the model unchanged.
         ...(typeof text === 'string' ? { result: text } : {}),
     };

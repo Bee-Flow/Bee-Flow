@@ -34,10 +34,10 @@ let contributionsResponse = '{}';// generateSpeakerSummaries
 const chatCalls = [];
 
 stub('../llm/llmClient', {
-    chat: async (model, messages) => {
+    chat: async (model, messages, options) => {
         const sys = (messages.find(m => m.role === 'system') || {}).content || '';
         const user = (messages.find(m => m.role === 'user') || {}).content || '';
-        chatCalls.push({ model, sys, user });
+        chatCalls.push({ model, sys, user, maxTokens: options?.maxTokens });
         if (/List the FIRST NAMES/.test(sys)) return { content: extractionResponse };
         if (/Divide the transcript into/.test(sys)) return { content: chaptersResponse };
         if (/structured artifacts/.test(sys)) {
@@ -130,6 +130,14 @@ test('generateChapters carries a per-chapter summary through validation', async 
     assert.strictEqual(chapters[0].title, 'Opening');
     assert.strictEqual(chapters[0].summary, 'Ewald opent de vergadering.');
     assert.strictEqual(chapters[1].summary, 'Tom loopt de agenda door.');
+});
+
+test('generateChapters leaves room for the chapters of a long meeting (a cut-off array loses them)', async () => {
+    chatCalls.length = 0;
+    chaptersResponse = JSON.stringify([{ title: 'Opening', start: '00:00', summary: 'x' }]);
+    await generateChapters('[Ewald] 00:00 - 00:10: Opening.', 'nl', null);
+    const call = chatCalls.find(c => /Divide the transcript into/.test(c.sys));
+    assert.ok(call.maxTokens >= 8192, `chapters cap ${call.maxTokens}`);
 });
 
 test('generateChapters without a summary field still yields valid chapters', async () => {

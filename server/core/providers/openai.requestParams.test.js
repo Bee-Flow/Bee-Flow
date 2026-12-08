@@ -13,26 +13,7 @@ const assert = require('node:assert');
 
 const OpenAIProvider = require('./openai');
 
-function capture(provider) {
-    const captured = {};
-    provider.createClient = () => ({
-        responses: {
-            create: async (params) => {
-                captured.responses = params;
-                return { id: 'r', output: [], output_text: 'ok', usage: {} };
-            },
-        },
-        chat: {
-            completions: {
-                create: async (params) => {
-                    captured.completions = params;
-                    return { choices: [{ message: { content: 'ok' } }], usage: {} };
-                },
-            },
-        },
-    });
-    return captured;
-}
+const { capture } = require('../../testUtils/openaiCapture.mts');
 
 const MSGS = [{ role: 'user', content: 'hi' }];
 
@@ -54,7 +35,8 @@ test('the Responses path caps output with max_output_tokens', async () => {
     const provider = new OpenAIProvider();
     const captured = capture(provider);
 
-    await provider.chat('k', null, 'gpt-5.6-terra', MSGS, { maxTokens: 4096 });
+    // Reasoning headroom is added on top (see openai.outputBudget.test.js).
+    await provider.chat('k', null, 'gpt-5.6-terra', MSGS, { maxTokens: 4096, reasoningEffort: 'none' });
     assert.strictEqual(captured.responses.max_output_tokens, 4096);
     assert.strictEqual(captured.responses.max_completion_tokens, undefined);
 
@@ -186,7 +168,7 @@ test('a custom baseUrl is honoured (EU regional processing, proxies)', async () 
 });
 
 test('Azure inherits everything except prompt_cache_options', async () => {
-    // '30m' is the only TTL and already the default, and Azure's PTU-M
+    // '30m' is already the default (12h is an opt-in at 2.5x), and Azure's PTU-M
     // deployments reject the field — sending it buys nothing and risks a 400.
     // (Azure's own cache rules are pinned in azure.test.js.)
     const AzureProvider = require('./azure');
@@ -228,4 +210,70 @@ test('strict is stated explicitly, never left to the default', async () => {
     // Responses attempts strict mode by default; a schema that cannot satisfy
     // it must say so rather than stay silent.
     assert.strictEqual(captured.responses.tools[0].strict, false);
+});
+
+test('OpenAI keeps no copy of the conversation by default: store is false and nothing chains', async () => {
+    delete process.env.OPENAI_RESPONSES_STORE;
+    const provider = new OpenAIProvider();
+    const captured = capture(provider);
+
+    const res = await provider.chat('k', null, 'gpt-6-astra', MSGS, { previousResponseId: 'resp_prev' });
+    assert.strictEqual(captured.responses.store, false, 'no 30-day application state at OpenAI');
+    assert.strictEqual(captured.responses.previous_response_id, undefined, 'full history instead of chaining');
+    assert.strictEqual(res.responseId, null, 'no id to chain from');
+});
+
+test('OPENAI_RESPONSES_STORE=1 opts back in to server-side storage and chaining', async () => {
+    process.env.OPENAI_RESPONSES_STORE = '1';
+    try {
+        const provider = new OpenAIProvider();
+        const captured = capture(provider);
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { previousResponseId: 'resp_prev' });
+        assert.strictEqual(captured.responses.store, true);
+        assert.strictEqual(captured.responses.previous_response_id, 'resp_prev');
+
+        const AzureProvider = require('./azure');
+        assert.strictEqual(new AzureProvider().responsesStore, false, 'Azure stays stateless whatever the switch says');
+    } finally {
+        delete process.env.OPENAI_RESPONSES_STORE;
+    }
+});
+
+test('the user goes as a keyed hash in safety_identifier, never as the raw id in `user`', async () => {
+    const saved = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = 'test-session-secret-0123456789abcdef0123';
+    try {
+        const provider = new OpenAIProvider();
+        const captured = capture(provider);
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { userId: 'user-42' });
+        const first = captured.responses.safety_identifier;
+        assert.strictEqual(captured.responses.user, undefined, '`user` is deprecated and carried the raw id');
+        assert.match(first, /^[0-9a-f]{64}$/, 'an opaque hex digest within the 128-character limit');
+        assert.ok(!first.includes('user-42'));
+
+        await provider.chat('k', null, 'gpt-4o', MSGS, { userId: 'user-42', useChatCompletions: true });
+        assert.strictEqual(captured.completions.safety_identifier, first, 'stable per user, on both APIs');
+        assert.strictEqual(captured.completions.user, undefined);
+
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { userId: 'user-43' });
+        assert.notStrictEqual(captured.responses.safety_identifier, first, 'another user, another identifier');
+
+        // No secret to key it with: nothing is sent rather than something guessable.
+        delete process.env.SESSION_SECRET;
+        await provider.chat('k', null, 'gpt-6-astra', MSGS, { userId: 'user-42' });
+        assert.strictEqual(captured.responses.safety_identifier, undefined);
+        assert.strictEqual(captured.responses.user, undefined);
+
+        // Azure: neither field (older deployments do not know safety_identifier).
+        process.env.SESSION_SECRET = 'test-session-secret-0123456789abcdef0123';
+        const AzureProvider = require('./azure');
+        const azure = new AzureProvider();
+        azure._loadDeployments = async () => [];
+        const az = capture(azure);
+        await azure.chat('k', 'https://x.openai.azure.com', 'gpt-5.6-terra', MSGS, { userId: 'user-42' });
+        assert.strictEqual(az.responses.safety_identifier, undefined);
+        assert.strictEqual(az.responses.user, undefined);
+    } finally {
+        if (saved === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = saved;
+    }
 });

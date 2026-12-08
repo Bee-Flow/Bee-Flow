@@ -12,7 +12,9 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { usePglitePool } = require('../../testUtils/pglitePool');
-const { makeMailFileImportStore, logKeep, LOG_KEEP_DEFAULT, MAIL_IMPORT_DDL } = require('./mailFileImports.mts');
+const { makeMailFileImportStore, logKeep, LOG_KEEP_DEFAULT, MAIL_IMPORT_DDL, fileImportKey, STALE_IMPORT_MINUTES, LIVE_ATTEMPT_SECONDS } = require('./mailFileImports.mts');
+const { HEARTBEAT_MS } = require('../../appStudio/mailboxFileImportAttempt.mts');
+const { SYNC_STALE_MS } = require('./connectorSync');
 
 const { pg, close } = usePglitePool();
 
@@ -131,6 +133,47 @@ test('an import that stopped writing long ago shows as interrupted and can be im
     assert.ok(await store.claimRetry('app-1', 'conn-1', id));
 });
 
+test('the files of some messages that the log has as imported are found by message, name and size', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await store.record('app-1', 'conn-1', 'owner-1', [
+        { ...imported('list.xlsx'), ref: REF },
+        { file: 'other.csv', outcome: 'skipped', rows: 0, code: 'unreadable', message: 'x', ref: { ...REF, attachmentId: 'att-2' } },
+    ]);
+    await store.record('app-1', 'conn-2', 'owner-1', [{ ...imported('elsewhere.csv'), ref: REF }]);
+    const id = await store.start('app-1', 'conn-1', 'owner-1', { file: 'running.csv', ref: REF, total: 10 });
+    assert.ok(id);
+    const found = await store.importedKeys('app-1', 'conn-1', ['m-1', 'm-9']);
+    assert.deepEqual([...found], [fileImportKey('m-1', 'list.xlsx', 1234)], 'only imported files of this connector; skipped and running ones are not');
+    assert.deepEqual([...await store.importedKeys('app-1', 'conn-1', [])], []);
+});
+
+test('an entry of a file that was handled again later is no longer offered for "Import again", nor claimed', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const failed = { file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF };
+    await store.record('app-1', 'conn-1', 'owner-1', [failed]);
+    const [old] = await store.list('app-1', 'conn-1', 5);
+    assert.equal(old.canImportAgain, true);
+    // The next sync brings the same file in by itself.
+    await store.record('app-1', 'conn-1', 'owner-1', [{ ...imported('list.csv', 3), ref: REF }]);
+    const [, again] = await store.list('app-1', 'conn-1', 5);
+    assert.equal(again.canImportAgain, false, 'the newer entry says what happened to the file');
+    assert.equal(await store.retryable('app-1', 'conn-1', old.id), null);
+    assert.equal(await store.claimRetry('app-1', 'conn-1', old.id), null, 'importing it again would add its rows twice');
+});
+
+test('an entry of a file on its way in again cannot be claimed, and the newest entry of a file is the one offered', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await store.record('app-1', 'conn-1', 'owner-1', [{ file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF }]);
+    const [old] = await store.list('app-1', 'conn-1', 5);
+    const running = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    assert.equal(await store.claimRetry('app-1', 'conn-1', old.id), null, 'a sync is importing the file right now');
+    await store.finish(running, { file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF });
+    const [newest, first] = await store.list('app-1', 'conn-1', 5);
+    assert.deepEqual([newest.canImportAgain, first.canImportAgain], [true, false]);
+    assert.deepEqual(await store.retryable('app-1', 'conn-1', newest.id), { file: 'list.csv', ref: REF }, 'a look that claims nothing');
+    assert.deepEqual(await store.claimRetry('app-1', 'conn-1', newest.id), { file: 'list.csv', ref: REF });
+});
+
 test('rows of an unfinished attempt are found for the next attempt of the same file, never those of one still running', async () => {
     const store = makeMailFileImportStore(db, { keep: () => 0 });
     const stopped = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
@@ -147,6 +190,57 @@ test('rows of an unfinished attempt are found for the next attempt of the same f
     assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'o1', 'r1', 's1', 's2'], 'kept, untagged');
     await store.settleAttempts('app-1', 'conn-1', 'm-2/other.csv', false);
     assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'r1', 's1', 's2'], 'or left');
+});
+
+/** An attempt at m-1/list.csv whose entry last wrote `secondsAgo` ago, with rows tagged with it. */
+async function attemptLastSeen(store, secondsAgo, rows) {
+    const id = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - make_interval(secs => $2) WHERE id = $1`, [id, secondsAgo]);
+    await store.addRows('app-1', 'conn-1', 'tbl-1', rows, { attempt: id, fileRef: 'm-1/list.csv' });
+    return id;
+}
+
+test('an attempt killed by a crash a few minutes ago is seen as dead by the next sync, well inside the 15-minute sync lease', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    // The server stopped 5 minutes after the crashed attempt's last write; the sync lease (15 min,
+    // from the sync's start) let the next sync in, which now imports the same file again.
+    await attemptLastSeen(store, 5 * 60, ['c1', 'c2']);
+    assert.ok(5 * 60 < STALE_IMPORT_MINUTES * 60 && 5 * 60 > LIVE_ATTEMPT_SECONDS);
+    assert.deepEqual((await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new')).sort(), ['c1', 'c2'], 'the crashed rows are removed before the file goes in whole');
+});
+
+test('an attempt counts as running while its heartbeat is inside the liveness window, and as dead past it', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await attemptLastSeen(store, Math.round(HEARTBEAT_MS / 1000), ['live1']);
+    await attemptLastSeen(store, LIVE_ATTEMPT_SECONDS - 15, ['late1']);
+    await attemptLastSeen(store, LIVE_ATTEMPT_SECONDS + 15, ['dead1']);
+    assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new'), ['dead1'], 'a running attempt is never touched');
+});
+
+test('a finished file settles its own rows and those of dead attempts, never those of another attempt still running', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await attemptLastSeen(store, LIVE_ATTEMPT_SECONDS + 60, ['dead1']);
+    const other = await attemptLastSeen(store, 0, ['other1']);
+    const mine = await attemptLastSeen(store, 0, ['mine1']);
+    await store.settleAttempts('app-1', 'conn-1', 'm-1/list.csv', true, mine);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['dead1', 'mine1', 'other1'], 'kept');
+    // The other attempt is cut off after all: its rows are still tagged, so the next attempt removes them.
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [other]);
+    assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new'), ['other1']);
+});
+
+test('a finished file that keeps no ledger lets go of its own and dead attempts\' rows only', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await attemptLastSeen(store, LIVE_ATTEMPT_SECONDS + 60, ['dead1']);
+    await attemptLastSeen(store, 0, ['other1']);
+    const mine = await attemptLastSeen(store, 0, ['mine1']);
+    await store.settleAttempts('app-1', 'conn-1', 'm-1/list.csv', false, mine);
+    assert.deepEqual(await store.rowIds('app-1', 'conn-1', 'tbl-1'), ['other1'], 'the running attempt\'s row stays tagged in the ledger');
+});
+
+test('the liveness window sits well above the heartbeat and well below the sync lease', () => {
+    assert.ok(LIVE_ATTEMPT_SECONDS * 1000 >= 3 * HEARTBEAT_MS, 'a beat or two may be late without the attempt looking dead');
+    assert.ok(LIVE_ATTEMPT_SECONDS * 1000 * 4 <= SYNC_STALE_MS, 'a crashed attempt is dead long before the next sync can claim the connector');
 });
 
 test('the row ledger keeps the ids a connector inserted, per table, and forgets the ones dropped', async () => {

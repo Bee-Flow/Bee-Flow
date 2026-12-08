@@ -3,9 +3,10 @@
 /**
  * A spreadsheet attachment is imported as a document (spreadsheetImportIntake.js).
  * A workbook the file panel shows (its original kept) takes ONE route: the file
- * itself, changed with office_edit; the import is an analysis copy that nothing
- * opens or links. Any other spreadsheet opens as the document: the scope and the
- * SSE event are told, the note names the caveats. A problem or missing access
+ * itself, changed with office_edit (a chart in it with add_chart); the import is
+ * an analysis copy that the upload neither opens nor links (the chat opens it
+ * once the AI builds in it). Any other spreadsheet opens as the document: the
+ * scope and the SSE event are told, the note names the caveats. A problem or missing access
  * leaves the old text-only behaviour.
  *
  * Run: cd server && node --test routes/ai/directChat/spreadsheetImportIntake.test.js
@@ -32,11 +33,13 @@ test('a workbook the file panel shows: the copy opens nothing, links nothing, an
     });
     assert.deepStrictEqual(hidden, [[result.documentId, 'u']], 'the analysis copy is kept out of the Documents list');
     assert.deepStrictEqual(events, [], 'nothing opens beside the chat');
-    assert.deepStrictEqual(out.base, {}, 'the chip keeps opening the file itself');
+    assert.deepStrictEqual(out.base, { analysisCopy: { documentId: result.documentId } }, 'the chip keeps opening the file itself (no documentId); the upload remembers its copy for later turns');
     assert.deepStrictEqual(marked, [result.documentId], 'the copy stays usable for analysis');
-    assert.match(out.note, /An analysis copy of "Budget\.xlsx" is kept as document 11111111-2222-3333-4444-555555555555 \(tabs: Main, Totals\); it is not shown in the chat/);
-    assert.match(out.note, /only for calculations, pivot tables, charts or a dashboard/);
+    assert.match(out.note, /An analysis copy of "Budget\.xlsx" is kept as document 11111111-2222-3333-4444-555555555555 \(tabs: Main, Totals\); it opens beside the chat once you add a tab or charts to it/);
+    assert.doesNotMatch(out.note, /not shown in the chat/);
+    assert.match(out.note, /only for calculations, pivot tables or a dashboard/);
     assert.match(out.note, /Never change the person's data in this copy: when they ask to change their file .* use office_edit on "Budget\.xlsx"/);
+    assert.match(out.note, /a chart in their file is office_edit add_chart/);
     assert.doesNotMatch(out.note, /opened in the side panel/);
 });
 
@@ -46,7 +49,7 @@ test('a copy that could not be kept out of the Documents list is still told to t
         deps: { sheetsAllowedFor: async () => true, importWorkbook: async () => result, markCopy: async () => { throw new Error('store down'); } },
     });
     assert.match(out.note, /An analysis copy of "Budget\.xlsx" is kept as document/);
-    assert.deepStrictEqual(out.base, {});
+    assert.deepStrictEqual(out.base, { analysisCopy: { documentId: result.documentId } });
 });
 
 test('the file panel route is for a kept xlsx or xlsm original only', () => {

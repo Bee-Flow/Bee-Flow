@@ -15,7 +15,7 @@ import { QueryList } from '@/shared/patterns';
 import { ActionMenu, Button, Icon, ListRow, Screen, ScreenHeader } from '@/shared/ui';
 
 import { useChatFileActs, useChatFiles } from '../hooks/useChatFiles';
-import { chatOf, type ChatFileItem } from '../model/chatFiles';
+import { canKeep, chatOf, type ChatFileItem } from '../model/chatFiles';
 import { familyIcon } from '../model/families';
 import { familyLabel } from '../model/rowWords';
 
@@ -77,7 +77,19 @@ export function ChatFilesScreen() {
                     picked
                         ? [
                               { id: 'open', label: t('chat_file_viewer.open', 'Open'), icon: 'Eye', disabled: acts.busy, onPress: () => acts.open(picked) },
-                              { id: 'keep', label: t('mobile.studio_documents.keep', 'Keep in Documents'), icon: 'FolderOpen', disabled: acts.busy, onPress: () => acts.keep(picked) },
+                              ...(canKeep(picked)
+                                  ? [
+                                        {
+                                            id: 'keep',
+                                            label: picked.conversation.projectId
+                                                ? t('documents_overview.save_to_project', 'Save to the project')
+                                                : t('mobile.studio_documents.keep', 'Keep in Documents'),
+                                            icon: 'FolderOpen' as const,
+                                            disabled: acts.busy,
+                                            onPress: () => acts.keep(picked),
+                                        },
+                                    ]
+                                  : []),
                               { id: 'chat', label: t('mobile.studio_documents.go_to_chat', 'Go to the chat'), icon: 'MessageSquare', onPress: () => router.push(chatOf(picked.conversation)) },
                           ]
                         : []

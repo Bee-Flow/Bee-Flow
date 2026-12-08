@@ -12,6 +12,7 @@ import { startsByItself } from '../coworkTaskStatus';
 import type { TaskFocus } from '../CoworkNeedFrame';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
 import { LINK_INLINE } from '../coworkUi';
+import CoworkPlannerWords from './CoworkPlannerWords';
 import CoworkTaskLive from './CoworkTaskLive';
 import CoworkTaskOffer from './CoworkTaskOffer';
 import CoworkTaskResult, { AutoFixNote } from './CoworkTaskResult';
@@ -118,6 +119,7 @@ export function NowOfTask({ item, facts, mayPlan, open, onChange, say, onRuns, l
     return (
         <>
             {shownCards(cards, { tested, live: facts.live }).map((need) => <CoworkNeedCard key={need.key} need={need} solo onOpenTask={onOpenTask} onDone={say} onHold={hold} />)}
+            {!facts.live && <CoworkPlannerWords plan={facts.plan} t={t} />}
             {facts.plan && tested && (
                 <CoworkTaskTested coworkId={item.id} plan={facts.plan} changed={cards.some((card) => card.kind === 'check' && card.changed)} schedule={item} onApproved={say} onChooseTime={() => onOpenTask(item.id, 'when')} onChange={onChange}
                     onTest={facts.startTest} onMakeAgain={() => { void facts.startMaking(); }} t={t} />

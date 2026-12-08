@@ -118,6 +118,13 @@ async function _initDB() {
         `ALTER TABLE ai_usage_log ADD COLUMN IF NOT EXISTS fx_rate DOUBLE PRECISION`,
         `ALTER TABLE ai_usage_log ADD COLUMN IF NOT EXISTS service_tier TEXT`,
         `ALTER TABLE ai_usage_log ADD COLUMN IF NOT EXISTS usage_raw JSONB`,
+        // model_tier / tier_source — the chat tier a turn ran on and whether `auto`
+        // chose it ('auto') or the person did ('explicit'). NULL on every other
+        // call (titles, memory, tools). An `auto` conversation keeps its tier
+        // from the last such row (core/llm/tierStickiness.mts), and the switch
+        // report counts the turns where the model changed.
+        `ALTER TABLE ai_usage_log ADD COLUMN IF NOT EXISTS model_tier TEXT`,
+        `ALTER TABLE ai_usage_log ADD COLUMN IF NOT EXISTS tier_source TEXT`,
         `CREATE INDEX IF NOT EXISTS idx_usage_timestamp ON ai_usage_log(timestamp DESC)`,
         `CREATE INDEX IF NOT EXISTS idx_usage_model ON ai_usage_log(model)`,
         `CREATE INDEX IF NOT EXISTS idx_usage_agent ON ai_usage_log(agent_id)`,

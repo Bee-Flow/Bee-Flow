@@ -9,7 +9,8 @@ import { TestTabPanel } from './BuilderTabPanels';
 import type { TranslateParams } from '@/hooks/useTranslation';
 
 let engine: Record<string, unknown>;
-vi.mock('@/hooks/useChatEngine', () => ({ default: () => engine }));
+let engineOptions: Record<string, unknown> = {};
+vi.mock('@/hooks/useChatEngine', () => ({ default: (options: Record<string, unknown>) => { engineOptions = options; return engine; } }));
 
 const t = (key: string, fallback?: string, _params?: TranslateParams) => (typeof fallback === 'string' ? fallback : key);
 
@@ -34,7 +35,7 @@ function makeTestSet() {
 function setup(over: { ro?: boolean; messages?: unknown[]; agent?: unknown } = {}) {
     engine = {
         messages: over.messages ?? TURN, isLoading: false, sendMessage: vi.fn(), stopGenerating: vi.fn(),
-        toolDecisions: {}, decideTool: vi.fn(),
+        toolDecisions: {}, decideTool: vi.fn(), answerForm: vi.fn(),
     };
     const testSet = makeTestSet();
     render(<TestTabPanel t={t} ro={!!over.ro} rel={null} agent={over.agent ?? { id: 'ag1', name: 'Helper' }} testSet={testSet} />);
@@ -43,6 +44,27 @@ function setup(over: { ro?: boolean; messages?: unknown[]; agent?: unknown } = {
 
 describe('TestTabPanel', () => {
     beforeEach(() => { vi.clearAllMocks(); });
+
+    it('the test chat draws cards and forms like the chat the agent is used in, and sends a form\'s answer', async () => {
+        const ask = { id: 'a2', role: 'assistant', content: '', askForm: { id: 'f_1', fields: [{ id: 'size', type: 'choice', label: 'Which size?', options: ['Small', 'Large'] }] } };
+        setup({ messages: [{ id: 'u1', role: 'user', content: 'Order a box' }, ask] });
+        expect(engineOptions.askForms).toBe(true);
+        expect(engineOptions.a2ui).toBe(true);
+        expect(engineOptions.testChat).toEqual({ enabled: true });
+
+        await userEvent.click(screen.getByRole('radio', { name: 'Large' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+        const answerForm = engine.answerForm as ReturnType<typeof vi.fn>;
+        await waitFor(() => expect(answerForm).toHaveBeenCalledTimes(1));
+        expect((answerForm.mock.calls[0] as Array<{ text: string }>)[0].text).toContain('Large');
+    });
+
+    it('a read-only editor sees the form but cannot answer it', () => {
+        const ask = { id: 'a2', role: 'assistant', content: '', askForm: { id: 'f_1', fields: [{ id: 'size', type: 'choice', label: 'Which size?', options: ['Small', 'Large'] }] } };
+        setup({ ro: true, messages: [{ id: 'u1', role: 'user', content: 'Order a box' }, ask] });
+        expect(screen.getByText('Which size?')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    });
 
     it('turns the last answer into a test: propose, edit, save', async () => {
         const testSet = setup();

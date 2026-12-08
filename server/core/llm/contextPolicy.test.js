@@ -138,6 +138,26 @@ test('context windows: 256k on the current Mistral line-up, 128k on its older ge
     assert.strictEqual(contextWindowFor('magistral-medium-latest'), 128_000);
 });
 
+test('context windows: Scaleway and IONOS answer from their catalogs for the ids they serve', () => {
+    const scw = require('../providers/scalewayModels');
+    const ionos = require('../providers/ionosModels');
+    assert.strictEqual(contextWindowFor('gemma-3-27b-it'), 128_000, 'not served by a catalog host: the default');
+    for (const id of ['qwen3.6-35b-a3b', 'gemma-3-27b-it', 'holo2-30b-a3b', 'mistral-medium-3.5-128b']) scw.registerScalewayModel(id);
+    ionos.registerIonosModel('Qwen/Qwen3.8-27B');
+    ionos.registerIonosModel('meta-llama/Llama-3.3-70B-Instruct');
+    try {
+        assert.strictEqual(contextWindowFor('qwen3.6-35b-a3b'), 256_000, 'a large model no longer folds at 96k');
+        assert.strictEqual(contextWindowFor('gemma-3-27b-it'), 40_000, 'a small one folds before it overflows');
+        assert.strictEqual(contextWindowFor('holo2-30b-a3b'), 22_000);
+        assert.strictEqual(contextWindowFor('mistral-medium-3.5-128b'), 180_000, "Scaleway's window, not La Plateforme's");
+        assert.strictEqual(contextWindowFor('Qwen/Qwen3.8-27B'), 262_144);
+        assert.strictEqual(contextWindowFor('meta-llama/Llama-3.3-70B-Instruct'), 128_000, 'IONOS states no window: the default');
+    } finally {
+        scw._resetScalewayModelRegistry();
+        ionos._resetIonosModelRegistry();
+    }
+});
+
 test('the context budget is a percentage of the model window, not a token count', () => {
     // The point of expressing it as a percentage: one setting, correct on every
     // model, and still correct after the org switches model.

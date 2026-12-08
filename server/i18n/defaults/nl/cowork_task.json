@@ -114,6 +114,7 @@
     "cowork_task.give.nobody": "Er is niemand in je organisatie om haar aan te geven.",
     "cowork_task.goal.approve": "Controle goedkeuren",
     "cowork_task.goal.check_waits": "De controle staat klaar. Ze leest alleen en wijzigt nooit iets. Keur haar goed om te gaan tellen.",
+    "cowork_task.goal.check_words": "Wat Bee zei over deze controle",
     "cowork_task.goal.checked": "De controle draait na elke uitvoering. Ze leest alleen en wijzigt nooit iets.",
     "cowork_task.goal.drafting": "De controle wordt opgesteld…",
     "cowork_task.goal.holidays": "Werkdagen zijn maandag tot en met vrijdag. Feestdagen tellen als werkdag.",
@@ -610,7 +611,8 @@
     "cowork_task.gone_back": "Terug naar Cowork",
     "cowork_task.run.waits_owner": "Wacht op een besluit.",
     "cowork_task.run.by_owner": "De eigenaar heeft de opdracht gestopt.",
-    "cowork_task.result.waits_owner": "Wacht · {when}"
+    "cowork_task.result.waits_owner": "Wacht · {when}",
+    "cowork_task.planner_words": "Wat Bee zei over deze stappen"
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"

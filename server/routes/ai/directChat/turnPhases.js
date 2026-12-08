@@ -18,6 +18,8 @@ const { claimSharedThreadTurn } = require('./sharedThreadLock');
 const { swapModelForActiveStage } = require('../../../usecases/ai/directChat/stageModelSwap');
 const { processAttachmentsAndUserMessage } = require('./attachmentIntake');
 const { withholdIncognitoTools, incognitoPromptNote } = require('../../../core/conversation/incognito.mts');
+const { createConversationLoader } = require('../../../usecases/ai/directChat/conversationLoad.mts');
+const { encryptionOpts } = require('./shared');
 
 /**
  * What the earlier files of this conversation are worth to this answer, for
@@ -111,7 +113,7 @@ function offerChatFiles(turn, userId) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
     const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);
-    const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments });
+    const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments, listImages: offered.has('list_images') });
     if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
 }
 
@@ -124,6 +126,37 @@ function offerChatFiles(turn, userId) {
 function noteMadeDocuments(turn) {
     const { madeDocumentsNote } = require('../../../core/documents/madeDocumentsPrompt.mts');
     const note = madeDocumentsNote(turn.documentScope.made());
+    if (note && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += note;
+}
+
+/**
+ * The session the entitlement gates read, and the organisation it acts in (as ./toolStackAssembly.js reads it).
+ * @param {{ session?: any } | null | undefined} req
+ */
+function askerOf(req) {
+    const session = req?.session ?? null;
+    return { session, req: req ?? null, orgId: session?.user?.organizationId || session?.user?.orgId || null };
+}
+
+/**
+ * A chat in a project: the meeting notes linked to the project, named in the
+ * volatile system block, and read_project_meeting to read one
+ * (projects/workTools.mts). Only for the project this turn validated
+ * (./promptContext.js projectContextFor); the tool call takes that project from
+ * the turn (./toolContext.js), never from the model.
+ * @param {{ validProjectId?: unknown, req?: { session?: any } | null, directChatTools?: Array<{ function?: { name?: string } }>, volatileMessage?: { content?: unknown } | null }} turn
+ * @param {string} userId
+ * @param {typeof import('../../../projects/workTools.mts').projectMeetingsForChat} [forChat]
+ */
+async function offerProjectMeetings(turn, userId, forChat) {
+    const projectId = typeof turn.validProjectId === 'string' ? turn.validProjectId : '';
+    if (!projectId || !Array.isArray(turn.directChatTools)) return;
+    const load = forChat || require('../../../projects/workTools.mts').projectMeetingsForChat;
+    const { tools, note } = await load({ userId, projectId, ...askerOf(turn.req) });
+    const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
+    for (const tool of tools) {
+        if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
+    }
     if (note && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += note;
 }
 
@@ -166,7 +199,10 @@ async function runSetupPhases(turn, body) {
         requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
     } = body;
 
+    // One read of the stored conversation for the whole setup (usecases/ai/directChat/conversationLoad.mts).
+    const loadConversation = createConversationLoader({ conversationId, userId, encryption: encryptionOpts(req) });
     Object.assign(turn, await assembleToolStack({
+        loadConversation,
         req, send, userId, conversationId, resolvedTier: turn.resolvedTier, attachments, history, disabledMedia,
         webSearchEnabled, disableSearchOnUpload: turn.disableSearchOnUpload, message, notebookspaceContent,
         activeSkillIds, userOrgForTiers: turn.userOrgForTiers, incognito: turn.incognito, createImage, browseWebEnabled,
@@ -183,10 +219,12 @@ async function runSetupPhases(turn, body) {
         sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage: createImage === true || (turn.imageSwitchedOff ? false : null), userOrgForTiers: turn.userOrgForTiers,
         orgIdsForTiers: turn.orgIdsForTiers, notebooksEnabled: turn.notebooksEnabled,
         canUseNotebooks: turn.canUseNotebooks, toolCatalogText: turn.toolCatalogText,
-        directChatTools: turn.directChatTools, filesOnDemand: turn.filesOnDemand,
+        directChatTools: turn.directChatTools, filesOnDemand: turn.filesOnDemand, loadConversation,
     }));
     // Incognito: why the tools that keep something are missing (core/conversation/incognito.mts).
     if (turn.volatileMessage) turn.volatileMessage.content += incognitoPromptNote(turn.incognito);
+    // A chat in a project reads the meeting notes linked to it (projects/workTools.mts).
+    await offerProjectMeetings(turn, userId);
 
     // What the document tools may touch this turn: the open document, what
     // this chat made, what the person's own messages point at.
@@ -210,6 +248,7 @@ async function runSetupPhases(turn, body) {
         tier: turn.tier, adapter: turn.adapter, apiKey: turn.apiKey, apiUrl: turn.apiUrl,
         messages: turn.messages, volatileMessage: turn.volatileMessage, autoSelected: modelTier === 'auto',
         // A turn that works on a file goes straight to the file tools: Auto starts no step pipeline for it.
+        loadConversation,
         worksOnFile: require('../../../usecases/ai/directChat/sessionBootstrapRule.mts').turnWorksOnFile({ attachments, fileSelection, hasOfficeFile: hasOfficeFile(turn, userId) }),
     }));
 
@@ -240,4 +279,4 @@ async function runSetupPhases(turn, body) {
     return true;
 }
 
-module.exports = { runSetupPhases, noteFileSelection, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments };
+module.exports = { runSetupPhases, noteFileSelection, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments, offerProjectMeetings };

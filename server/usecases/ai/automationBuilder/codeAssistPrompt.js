@@ -58,9 +58,9 @@ The code runs in a sandbox, a bare JavaScript engine, as one step of an automati
 /**
  * Adds VAT to an amount.
  *
- * @param {{ amount: number, // - The amount without VAT
- *   vatRate?: number, // =21] - VAT percentage
- *   currency?: 'EUR'|'USD' }} inputs  currency: ='EUR'] - Currency of the amount
+ * @param {number} inputs.amount - The amount without VAT
+ * @param {number} [inputs.vatRate=21] - VAT percentage
+ * @param {'EUR'|'USD'} [inputs.currency='EUR'] - Currency of the amount
  * @returns {{ total: number, currency: string }} The amount including VAT
  */
 async function main(inputs, ctx) {
