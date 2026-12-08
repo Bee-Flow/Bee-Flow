@@ -10,6 +10,8 @@ export const LEGACY_KINDS = [
     'legacy_envelope_read',
     'fallback_key_read',
     'legacy_search_key',
+    'redis_tls_unverified',
+    'services_key_on_search',
 ] as const;
 export type LegacyKind = typeof LEGACY_KINDS[number];
 

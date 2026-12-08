@@ -18,7 +18,7 @@
  * Serper only: without a Serper key that URL searches nothing, so it does not
  * count as a provider. With a key, that search runs in this process
  * (`inProcess`): the same pipeline as node-search, without an HTTP round trip
- * to itself and without the SERVICES_API_KEY that route needs.
+ * to itself and without the key that route needs (SEARCH_API_KEY).
  *
  * `bing` (stored before Microsoft retired the Bing Search APIs on 2025-08-11;
  * migrations/bing-search-retired-2026-12.js rewrites it) reads as the default.

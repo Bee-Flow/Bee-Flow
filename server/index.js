@@ -2,9 +2,9 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') }
 // OpenTelemetry MUST load before express/pg/http so auto-instrumentation can
 // patch them. Self-gated: a no-op unless OTEL is enabled (see telemetry/otel).
 const otel = require('./telemetry/otel');
+require('./security/tlsGroups.mts').applyTlsGroups(); // outbound TLS groups (TLS_GROUPS), before db.js connects Redis
 const express = require('express');
 // @typecheck
-// Core modules
 const componentManager = require('./core/cms/componentManager');
 require('./core/executionEngine');
 // Fills core's registries with what the features provide (tools, runner ports).

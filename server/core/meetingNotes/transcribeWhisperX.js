@@ -8,6 +8,7 @@
 const fs = require('fs');
 const { fetch: undiciFetch, Agent, FormData: UndiciFormData } = require('undici');
 const log = require('../../telemetry/log');
+const { resolveWhisperxEndpoint } = require('./whisperxEndpoint.mts');
 
 // /transcribe runs ASR AND diarization on the whole recording in one request;
 // on a CPU WhisperX a long meeting takes far longer than 10 minutes (the
@@ -31,9 +32,9 @@ function whisperxTimeoutMs() {
  * @param {string | Blob} [contextTerms]  none: no context terms are sent
  */
 async function transcribeWithWhisperX(filePath, fileName, language, contextTerms) {
-    // Deployment wiring (compose/k8s) wins; otherwise honour the URL an admin
-    // set in Admin → Integrations → Transcription, which is stored encrypted
-    // and must therefore be read with getSecret, not getConfig.
+    // Deployment wiring (compose/k8s) wins; otherwise the URL an admin set in
+    // Admin → Platform services → Transcription (whisperxEndpoint.mts: https,
+    // or plain http on this server's own network; WhisperX's own token).
     //
     // There is deliberately NO hosted default here. Falling back to
     // a hardcoded https://services.beeflow.nl/whisperx would mean a
@@ -41,14 +42,7 @@ async function transcribeWithWhisperX(filePath, fileName, language, contextTerms
     // WHISPERX_URL empty had their meeting audio uploaded to our servers —
     // contradicting the "no data leaves your server" promise of this provider.
     // (It 404'd there anyway: that host's ingress only serves /api/search.)
-    const configStore = require('../../stores/configStore');
-    const whisperxUrl = process.env.WHISPERX_URL || await configStore.getSecret('whisperx_url');
-    if (!whisperxUrl) {
-        throw new Error(
-            'WhisperX URL not configured. Set WHISPERX_URL, or add your self-hosted '
-            + 'WhisperX URL under Admin → Integrations → Transcription.'
-        );
-    }
+    const { url: whisperxUrl, headers } = await resolveWhisperxEndpoint();
 
     const form = new UndiciFormData();
     form.append('file', await fs.openAsBlob(filePath), fileName);
@@ -58,7 +52,6 @@ async function transcribeWithWhisperX(filePath, fileName, language, contextTerms
 
     log.info(`[Transcriptions] Sending to WhisperX at ${whisperxUrl}/transcribe ...`);
 
-    const apiKey = process.env.SERVICES_API_KEY;
     const timeoutMs = whisperxTimeoutMs();
     // The service answers only when it is done, so the HTTP client's own
     // header/body timeouts (5 minutes by default) must follow the same budget,
@@ -70,7 +63,7 @@ async function transcribeWithWhisperX(filePath, fileName, language, contextTerms
         const resp = await undiciFetch(`${whisperxUrl}/transcribe`, {
             method: 'POST',
             body: form,
-            headers: apiKey ? { 'X-API-Key': apiKey } : {},
+            headers,
             dispatcher,
             ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
         });

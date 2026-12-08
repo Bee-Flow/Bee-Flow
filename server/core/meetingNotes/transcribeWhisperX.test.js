@@ -71,3 +71,41 @@ test('a WhisperX slower than WHISPERX_TIMEOUT_MS is cut off at that budget', asy
     process.env.WHISPERX_TIMEOUT_MS = '100';
     await assert.rejects(() => transcribeWithWhisperX(file, 'rec.mp3', 'en', ''));
 });
+
+test('WhisperX gets its own key, never the shared SERVICES_API_KEY', async (t) => {
+    /** @type {import('http').IncomingHttpHeaders[]} */
+    const seen = [];
+    const server = http.createServer((req, res) => {
+        seen.push(req.headers);
+        req.resume();
+        req.on('end', () => {
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ text: 'hi', segments: [] }));
+        });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const env = { ...process.env };
+    process.env.WHISPERX_URL = `http://127.0.0.1:${server.address().port}`;
+    process.env.SERVICES_API_KEY = 'shared-sidecar-key';
+    process.env.WHISPERX_API_KEY = 'whisperx-own-key';
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wx-'));
+    const file = path.join(dir, 'rec.mp3');
+    fs.writeFileSync(file, 'AUDIO');
+    t.after(() => {
+        server.closeAllConnections();
+        server.close();
+        process.env = env;
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    await transcribeWithWhisperX(file, 'rec.mp3', 'en', '');
+    assert.strictEqual(seen.length, 1);
+    assert.strictEqual(seen[0]['x-api-key'], 'whisperx-own-key');
+    assert.ok(!JSON.stringify(seen[0]).includes('shared-sidecar-key'));
+});
+
+test('plain http to a host outside the own network is refused before any upload', async (t) => {
+    const env = { ...process.env };
+    process.env.WHISPERX_URL = 'http://whisperx.example.org';
+    t.after(() => { process.env = env; });
+    await assert.rejects(() => transcribeWithWhisperX('/nonexistent.mp3', 'rec.mp3', 'en', ''), /must use https/);
+});

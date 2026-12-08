@@ -193,7 +193,8 @@ async function serviceHeaders(recency) {
     // forbids unknown body keys and has no period filter; this server's own
     // search route (routes/search.js) reads the header.
     if (recency && RECENCY_VALUES.includes(recency)) headers['X-Search-Recency'] = recency;
-    const apiKey = process.env.SERVICES_API_KEY;
+    // The search service's own key; the shared sidecar key only while it is not set (routes/search.js).
+    const apiKey = process.env.SEARCH_API_KEY || process.env.SERVICES_API_KEY;
     if (apiKey) headers['X-API-Key'] = apiKey;
     return headers;
 }

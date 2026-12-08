@@ -6,7 +6,7 @@
  */
 
 const { recordSidecarCall } = require('../../telemetry/metrics');
-const { getServiceHeaders } = require('../serviceAuth');
+const { getSidecarHeaders } = require('../serviceAuth');
 const log = require('../../telemetry/log');
 
 // Collaborators that sit in the server's large import cycle are handed in by
@@ -239,7 +239,7 @@ async function rerankCandidates(candidates, query, topK) {
                 try {
                     const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
                         method: 'POST',
-                        headers: getServiceHeaders(),
+                        headers: getSidecarHeaders(),
                         body: JSON.stringify({ query, documents: results.map(r => r.content), top_n: topK }),
                         signal: AbortSignal.timeout(10000),
                     });
@@ -262,7 +262,7 @@ async function rerankCandidates(candidates, query, topK) {
         try {
             const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
                 method: 'POST',
-                headers: getServiceHeaders(),
+                headers: getSidecarHeaders(),
                 body: JSON.stringify({
                     query,
                     documents: results.map(r => r.content),

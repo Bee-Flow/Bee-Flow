@@ -285,6 +285,15 @@ services:
       # Search is self-hosted INSIDE this server at /api/search
       # (routes/search.js); no separate container needed.
       - SEARCH_SERVICE_URL=http://localhost:${SERVER_PORT:-3001}/api/search
+      # The search service's own key: callers send it, /api/search requires it.
+      # SERVICES_API_KEY is accepted there only during the crypto transition
+      # window (CRYPTO_FALLBACK_DAYS). ./selfhost.sh generates it.
+      - SEARCH_API_KEY=${SEARCH_API_KEY:-}
+      # Outbound TLS key exchange groups and the rediss:// certificate check
+      # (empty = the defaults: hybrid post-quantum groups first; verify after
+      # the transition window). See docs/docs/self-hosting/env.md.
+      - TLS_GROUPS=${TLS_GROUPS:-}
+      - REDIS_TLS_STRICT=${REDIS_TLS_STRICT:-}
       # Internal base for the Umami analytics API (profile: analytics).
       # Empty by default — the server then falls back to the public URL from
       # the admin settings, which only works when that URL is reachable from
@@ -304,6 +313,9 @@ services:
       # in .env to an out-of-stack WhisperX (e.g. http://host.docker.internal:8787)
       # or configure the URL in Admin instead.
       - WHISPERX_URL=${WHISPERX_URL:-}
+      # WhisperX's own key (X-API-Key and bearer); SERVICES_API_KEY is never
+      # sent to it. Plain http only to an address on this machine's network.
+      - WHISPERX_API_KEY=${WHISPERX_API_KEY:-}
       - SERVICES_API_KEY=${SERVICES_API_KEY:-}
       # ── OpenObserve telemetry + usage-push (ALL optional; empty = disabled) ──
       # Set these (e.g. in your .env) to stream OTel traces/metrics and per-org /

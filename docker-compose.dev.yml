@@ -129,6 +129,7 @@ services:
       - ENABLE_TASKS=true
       - ENABLE_MONITORING=true
       - SERVICES_API_KEY=${SERVICES_API_KEY:-}
+      - SEARCH_API_KEY=${SEARCH_API_KEY:-}
       - SEARCH_SERVICE_URL=${SEARCH_SERVICE_URL:-}
       - GUARD_SERVICE_URL=${GUARD_SERVICE_URL:-}
       # PII_SERVICE_URL is the variable the server actually reads for the

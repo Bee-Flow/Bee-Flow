@@ -12,6 +12,10 @@
  *   - userVerification 'discouraged'. The password is the first factor; the
  *     key proves possession with a touch, as with any other 2FA key. A key
  *     with a PIN set is not asked for it.
+ *   - SUPPORTED_ALGORITHM_IDS, strongest first: ES384 and ES512 ahead of the
+ *     ES256 most keys offer, then Ed25519 and RS256. A key picks the first one
+ *     it supports. Registration and verification use the same list, or a key
+ *     that answered with ES384 would be refused.
  *
  * A challenge lives in the session, bound to the RP ID and origin it was
  * issued for, for CHALLENGE_TTL_MS, and is used once: `takeChallenge` removes
@@ -26,6 +30,8 @@ const {
 } = require('@simplewebauthn/server');
 
 const RP_NAME = 'Bee Flow';
+/** COSE algorithm ids, in order of preference: ES384, ES512, ES256, EdDSA, RS256. */
+const SUPPORTED_ALGORITHM_IDS = Object.freeze([-35, -36, -7, -8, -257]);
 const CHALLENGE_TTL_MS = 5 * 60_000;
 // How long the browser keeps its "touch your key" prompt open.
 const PROMPT_TIMEOUT_MS = 2 * 60_000;
@@ -53,6 +59,7 @@ async function registrationOptions({ rp, userName, displayName, existingKeys }) 
         excludeCredentials: existingKeys.map((k) => ({ id: k.credentialId, transports: k.transports })),
         authenticatorSelection: { residentKey: 'discouraged', userVerification: 'discouraged' },
         preferredAuthenticatorType: 'securityKey',
+        supportedAlgorithmIDs: [...SUPPORTED_ALGORITHM_IDS],
     });
 }
 
@@ -110,6 +117,7 @@ async function verifyRegistration({ response, record }) {
             expectedOrigin: record.origin,
             expectedRPID: record.rpID,
             requireUserVerification: false,
+            supportedAlgorithmIDs: [...SUPPORTED_ALGORITHM_IDS],
         });
     } catch (err) {
         return { ok: false, reason: err.message };
@@ -169,4 +177,5 @@ module.exports = {
     verifyRegistration,
     verifyAuthentication,
     CHALLENGE_TTL_MS,
+    SUPPORTED_ALGORITHM_IDS,
 };

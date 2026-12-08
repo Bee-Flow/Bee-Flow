@@ -418,6 +418,7 @@ ensure_env() {
     set_env DB_PASSWORD           "$(gen_hex 24)"
     set_env RUSTFS_SECRET_KEY     "$(gen_hex 24)"
     set_env SERVICES_API_KEY      "$(gen_hex 24)"
+    set_env SEARCH_API_KEY        "$(gen_hex 24)"
     # Not in the template (analytics is opt-in), so set_env appends it. Having
     # it ready from day one means turning on the analytics profile later never
     # runs umami on its weaker DATABASE_URL-derived fallback secret.
@@ -489,6 +490,18 @@ ensure_services_api_key() {
     if [ -z "$current" ] || [ "$current" = "CHANGE_ME" ]; then
         set_env SERVICES_API_KEY "$(gen_hex 24)"
         log "Generated SERVICES_API_KEY in $(basename "$ENV_FILE") (the guard and classify sidecars require it)"
+    fi
+}
+
+# The server's own /api/search has its own key (SERVICES_API_KEY is accepted
+# there only during the crypto transition window). The server is both the
+# caller and the route, so a generated key just works; a .env from before it
+# gets one the same way as SERVICES_API_KEY above, never overwriting a value.
+ensure_search_api_key() {
+    local current; current="$(env_get SEARCH_API_KEY)"
+    if [ -z "$current" ] || [ "$current" = "CHANGE_ME" ]; then
+        set_env SEARCH_API_KEY "$(gen_hex 24)"
+        log "Generated SEARCH_API_KEY in $(basename "$ENV_FILE") (the key of the server's own search service)"
     fi
 }
 
@@ -606,6 +619,7 @@ install() {
     ensure_analytics_secret
     ensure_browser_ws_path
     ensure_services_api_key
+    ensure_search_api_key
     wire_guard
     wire_classify
     wire_office
@@ -651,6 +665,7 @@ upgrade() {
     ensure_analytics_secret
     ensure_browser_ws_path
     ensure_services_api_key
+    ensure_search_api_key
     # The same wiring as install: `up -d` below recreates the server with the
     # environment of THIS run, so a sidecar URL that is not exported here is
     # an empty one in the recreated container.

@@ -71,6 +71,23 @@ test('registration answering a different challenge is refused', async () => {
     assert.equal(result.ok, false);
 });
 
+test('registration offers ES384 and ES512 first, then ES256, Ed25519 and RS256', async () => {
+    const options = await ceremony.registrationOptions({ rp: RP, userName: 'ada', existingKeys: [] });
+    assert.deepEqual(options.pubKeyCredParams.map((p) => p.alg), [-35, -36, -7, -8, -257]);
+    assert.deepEqual([...ceremony.SUPPORTED_ALGORITHM_IDS], [-35, -36, -7, -8, -257]);
+});
+
+test('a key that registers with ES384 is accepted and signs in', async () => {
+    const { authenticator, key } = await registered(createSoftAuthenticator({ algorithm: 'ES384' }));
+    const { options, record } = await loginOptions(key);
+    const result = await ceremony.verifyAuthentication({
+        response: authenticator.authenticate(options, { origin: RP.origin }),
+        record,
+        key,
+    });
+    assert.equal(result.ok, true, result.ok ? '' : result.reason);
+});
+
 // ── Authentication ─────────────────────────────────────────────────────────
 
 test('a touch of the registered key verifies and moves the counter', async () => {

@@ -21,6 +21,8 @@ const KIND_WORDS: Record<LegacyKind, string> = {
     legacy_envelope_read: 'values read in an older storage format',
     fallback_key_read: 'values read under an older key',
     legacy_search_key: 'lookups under an older index key',
+    redis_tls_unverified: 'connections to Redis with an unverified certificate',
+    services_key_on_search: 'search requests with the shared services key instead of SEARCH_API_KEY',
 };
 
 function totalsSentence(snapshot: CounterSnapshot): string {

@@ -108,6 +108,35 @@ Sign-in, password and PIN requests are sealed to a key pair of the server before
 | `PQ_SEAL_PREVIOUS_GRACE_HOURS` | `48` | How long the previous key pair still opens requests after a replacement, for an app that fetched the key just before. `0` drops it at once (an app then fetches the new key and sends the request again). |
 | `PQ_SEAL_MAX_SKEW_MS` | `300000` | A sealed request carries the time it was made; the server refuses one that is further from its own clock than this (milliseconds, 5 minutes by default). Raise it when the clocks of your users' devices are known to drift. `0` turns the check off. |
 
+## Transport security
+
+### Outbound TLS key exchange
+
+Every TLS connection the server opens (model providers, Nextcloud, webhooks, a database or Redis over TLS) offers the groups below for the key exchange, in this order. The hybrid post-quantum groups come first, so a recorded connection stays closed even to someone who later breaks the classical key exchange; a peer that does not know them still connects with a classical group. At start the server logs its OpenSSL version and the groups it offers.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `TLS_GROUPS` | `X25519MLKEM768:SecP384r1MLKEM1024:P-384:X25519:P-256` | The key exchange groups of outbound TLS connections, colon separated, most preferred first. A group the server's OpenSSL does not know is left out, with one warning in the log; when none is usable, OpenSSL's own default stays. |
+
+### Redis and Postgres over TLS
+
+With `REDIS_URL=rediss://…` the connection to Redis is encrypted. Whether the server also checks Redis' certificate:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `REDIS_TLS_STRICT` | (unset) | Unset: the certificate is verified once the transition window of `CRYPTO_FALLBACK_DAYS` has closed. During the window a certificate that does not verify is still accepted, with a warning in the log, and counted in the administrators' notices; after it, the server refuses that connection and Redis is treated as unavailable (sessions fall back to Postgres). `1`: always verify. `0`: never verify; the connection stays encrypted but is not authenticated. Use `0` only when the CA cannot be added. |
+
+A managed Redis with its own (internal) CA: give the server that CA with `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` (a PEM file inside the server container), then the certificate verifies and `REDIS_TLS_STRICT` can stay unset.
+
+Postgres takes its TLS settings from the connection string (`CORE_DATABASE_URL`, `DATABASE_URL`, `MONITORING_DATABASE_URL`). Without `sslmode` the connection is not encrypted, which is fine on the Compose network or a private network. For a database across a network you do not control, add `?sslmode=verify-full`, and `&sslrootcert=/path/to/ca.pem` when its CA is not a public one. The server's Postgres client treats `require` and `verify-ca` like `verify-full` (it checks the certificate and the host name); `sslmode=no-verify` encrypts without checking and is the Postgres counterpart of `REDIS_TLS_STRICT=0`.
+
+### Keys of the search service and WhisperX
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SEARCH_API_KEY` | (none) | The key of the search service (`/api/search`, and every call this server makes to `SEARCH_SERVICE_URL`), sent as `X-API-Key`. It is separate from `SERVICES_API_KEY` because the search routes act on the knowledge bases a caller names: a sidecar that holds the shared key should not be able to search them. During the transition window `/api/search` still accepts `SERVICES_API_KEY` (counted, and logged once); afterwards only `SEARCH_API_KEY`. In production a value of `CHANGE_ME` or shorter than 16 characters counts as not set. `./selfhost.sh` and the installer generate it. When the server calls its own `/api/search` (the default) both sides read this variable; a server that uses another server's search service needs that server's `SEARCH_API_KEY`. |
+| `WHISPERX_API_KEY` | (none) | The key of your WhisperX service, sent as `X-API-Key` and as a bearer token. Wins over the token set under Admin → Platform services → Transcription. The shared `SERVICES_API_KEY` is never sent to WhisperX. `WHISPERX_URL` (or the address in the admin settings) must be `https://`; plain `http://` is accepted only for an address on the server's own network: `localhost`, a private or link-local address, a container name such as `whisperx`, or a `.local` / `.internal` name. |
+
 ## Download size limits
 
 Each limit is in bytes, has a generous default, and `0` means no limit. They keep one huge file or page from filling the server's memory; raise or remove them on a large server.

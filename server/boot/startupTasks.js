@@ -24,6 +24,7 @@ const {
     startRetentionAndComplianceJobs, startConfigInvalidationListener, startModuleSchedulers,
     startRunnersAndFeeds, startSupportAndSyncJobs, startCryptoTransition,
 } = require('./startupJobs');
+const { startRedisTlsPolicy } = require('./startupRedisTls');
 const { seedSystemAgentsAtBoot } = require('./startupSystemAgents');
 const { startPruneSchedulers } = require('./startupPrunes');
 
@@ -136,6 +137,8 @@ const STARTUP_PHASES = [
     startConfigInvalidationListener,
     // Second: the fallbacks of the phases below ask whether the crypto transition window is open.
     startCryptoTransition,
+    // Right after: the rediss:// certificate policy follows the window.
+    startRedisTlsPolicy,
     startBootProbes,
     startLicenseAndModuleRuntime,
     runOneShotTasks,

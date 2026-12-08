@@ -189,10 +189,47 @@ The per-path examples below are for the manual/source topology where you serve a
 separately and talk to the server on `localhost:3001` directly.
 :::
 
+### Key exchange and certificates
+
+Two settings on the proxy decide how long recorded traffic stays closed:
+
+- **Hybrid post-quantum key exchange.** Offer `X25519MLKEM768` and `SecP384r1MLKEM1024` first, then
+  the classical groups. A browser or app that knows them uses one; anything older falls back to
+  `X25519` or `P-384`. Bee Flow's own outbound connections offer the same list (`TLS_GROUPS`, see
+  [Environment variables](env.md#outbound-tls-key-exchange)).
+- **A P-384 or RSA-3072 certificate.** P-256 and RSA-2048 are below the level the rest of Bee
+  Flow's encryption is set at. Let's Encrypt issues P-384 certificates from a P-384 chain when you
+  ask for that key type.
+
+The proxy needs a TLS library that knows the hybrid groups: OpenSSL 3.5 or newer for nginx, and
+Go 1.24 or newer for Caddy (2.10+) and Traefik, which offer `X25519MLKEM768` by default. The
+examples below set both. The ISO 27001 check *TLS on public endpoints* (Compliance → Evidence
+connectors) warns about an endpoint without a hybrid group, and about a P-256 certificate in its
+chain.
+
+Check what your proxy negotiates, from any machine with OpenSSL 3.5 or newer:
+
+```bash
+# Offers only the hybrid group, so the handshake fails when the proxy does not support it.
+openssl s_client -connect beeflow.example.com:443 -servername beeflow.example.com \
+    -groups X25519MLKEM768 -brief </dev/null 2>&1 | grep -E 'group|Peer certificate|Verification'
+# Expect "Negotiated TLS1.3 group: X25519MLKEM768". Repeat with -groups SecP384r1MLKEM1024.
+
+# The certificate's key: expect "NIST CURVE: P-384", or "Public-Key: (3072 bit)" or more for RSA.
+openssl s_client -connect beeflow.example.com:443 -servername beeflow.example.com </dev/null 2>/dev/null \
+    | openssl x509 -noout -text | grep -E 'Public Key Algorithm|Public-Key|NIST CURVE'
+```
+
 ### Caddy (simplest)
 
 ```caddyfile
+{
+    # A P-384 certificate from the ACME issuer (Let's Encrypt).
+    key_type p384
+}
+
 beeflow.example.com {
+    # Caddy 2.10+ offers X25519MLKEM768 by default: leave `curves` unset, or the default list is replaced.
     handle /api/* { reverse_proxy 127.0.0.1:3001 }
     handle /auth/* { reverse_proxy 127.0.0.1:3001 }
     handle /webhook/* { reverse_proxy 127.0.0.1:3001 }
@@ -206,6 +243,10 @@ beeflow.example.com {
 server {
     listen 443 ssl http2;
     server_name beeflow.example.com;
+    # A P-384 certificate: certbot certonly --key-type ecdsa --elliptic-curve secp384r1 -d beeflow.example.com
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # Hybrid post-quantum groups first (nginx built against OpenSSL 3.5 or newer).
+    ssl_ecdh_curve X25519MLKEM768:SecP384r1MLKEM1024:X25519:secp384r1;
     ssl_certificate /etc/letsencrypt/live/.../fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/.../privkey.pem;
 
@@ -241,6 +282,11 @@ services:
       - "traefik.http.services.beeflow.loadbalancer.server.port=3001"
       - "traefik.http.services.beeflow.loadbalancer.server.scheme=http"
 ```
+
+In Traefik's static configuration, ask the resolver for a P-384 key:
+`--certificatesresolvers.letsencrypt.acme.keytype=EC384`. Traefik built with Go 1.24 or newer offers
+`X25519MLKEM768` by default; if you set `curvePreferences` in a TLS option, put `X25519MLKEM768`
+first in that list, or the hybrid group is no longer offered.
 
 ## Serving the frontend (manual topology only)
 
