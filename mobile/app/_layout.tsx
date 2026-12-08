@@ -15,6 +15,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
 
+import { registerAccountData } from '@/core/auth/accountData';
 import { AuthProvider, useAuth } from '@/core/auth/AuthProvider';
 import { ErrorBoundary } from '@/core/diagnostics/ErrorBoundary';
 import { installGlobalErrorHandler } from '@/core/diagnostics/report';
@@ -23,7 +24,8 @@ import { useTheme } from '@/core/theme/ThemeProvider';
 import { BrandingSync } from '@/features/appearance';
 import { NotificationBell, NotificationPlumbing, translateWebLink } from '@/features/notifications';
 import { RecoveryKeyOverlay } from '@/features/onboarding';
-import { ShareIntentGate } from '@/features/search';
+import { clearOutbox } from '@/features/recording';
+import { clearRecentSearches, ShareIntentGate } from '@/features/search';
 import { LocaleSync } from '@/features/settings';
 import { MarkdownLinkProvider } from '@/shared/markdown';
 import { ConfirmProvider } from '@/shared/patterns';
@@ -42,6 +44,11 @@ void SplashScreen.preventAutoHideAsync();
 // catching. The network bridges likewise exist before the first request.
 installGlobalErrorHandler();
 installNetworkBridges();
+
+// What features keep on the phone for the signed-in account, cleared at
+// sign-out and on a server change (core/auth/accountData.ts).
+registerAccountData('recordings.outbox', clearOutbox);
+registerAccountData('search.recent', clearRecentSearches);
 
 export default function RootLayout() {
     const fontsLoaded = useAppFonts();

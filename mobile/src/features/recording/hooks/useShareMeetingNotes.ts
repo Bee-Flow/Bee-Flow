@@ -5,10 +5,11 @@
  */
 
 import * as Clipboard from 'expo-clipboard';
-import { Directory, File, Paths } from 'expo-file-system';
+import type { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { describeError } from '@/core/api/errors';
+import { sessionExportFile, shareThenDelete } from '@/core/api/sessionCache';
 import { useTranslation } from '@/core/i18n';
 import { useToast } from '@/shared/ui';
 
@@ -17,11 +18,8 @@ import type { Transcription } from '../model/types';
 
 function writeExport(title: string, markdown: string): File {
     const safeName = (title || 'Meeting').replace(/[^\p{L}\p{N} _-]/gu, '').trim();
-    const dir = new Directory(Paths.cache, 'exports');
-    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    const file = new File(dir, `${safeName || 'Meeting'}.md`);
-    if (file.exists) file.delete();
-    file.create();
+    // In the session's exports folder, deleted once shared (core/api/sessionCache.ts).
+    const file = sessionExportFile(`${safeName || 'Meeting'}.md`);
     file.write(markdown);
     return file;
 }
@@ -36,13 +34,14 @@ export function useShareMeetingNotes() {
                 toast(t('mobile.recording.export_empty', 'Nothing to export yet'), 'error');
                 return;
             }
-            const file = writeExport(meeting.title, markdown);
             if (await Sharing.isAvailableAsync()) {
-                await Sharing.shareAsync(file.uri, {
-                    mimeType: 'text/markdown',
-                    dialogTitle: meeting.title,
-                    UTI: 'net.daringfireball.markdown',
-                });
+                await shareThenDelete(writeExport(meeting.title, markdown), (uri) =>
+                    Sharing.shareAsync(uri, {
+                        mimeType: 'text/markdown',
+                        dialogTitle: meeting.title,
+                        UTI: 'net.daringfireball.markdown',
+                    }),
+                );
             } else {
                 await Clipboard.setStringAsync(markdown);
                 toast(t('mobile.recording.export_copied', 'Copied the notes to the clipboard'), 'success');

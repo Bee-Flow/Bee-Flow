@@ -23,10 +23,11 @@ import React, {
 } from 'react';
 
 import { accessKeys } from '@/core/access/keys';
-import { onServerUrlChange, setServerUrl } from '@/core/api/server';
+import { onServerUrlChange } from '@/core/api/server';
 import { clearSessionCache } from '@/core/api/sessionCache';
 import { wipeSealed } from '@/core/crypto/sealed';
 
+import { clearAccountData, switchServer } from './accountData';
 import { fetchCurrentUser, fetchPermissions, logout as logoutRequest } from './api';
 import { resolveSession, withFreshUser } from './session';
 import { clearSessionToken } from './sessionToken';
@@ -163,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await wipeSealed();
             await clearSessionToken();
             queryClient.clear();
-            clearSessionCache();
+            await clearAccountData();
             setPermissions(null);
             setPendingRecoveryKey(null);
             setBusy(false);
@@ -179,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const chooseServer = useCallback(
         async (url: string) => {
-            await setServerUrl(url);
+            await switchServer(url);
             await resolve();
         },
         [resolve],
@@ -191,7 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await clearSessionToken();
         queryClient.clear();
         setPermissions(null);
-        await setServerUrl(null);
+        await switchServer(null);
         setStage({ kind: 'needs-server' });
     }, [queryClient]);
 
