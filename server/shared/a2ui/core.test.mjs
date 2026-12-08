@@ -169,7 +169,7 @@ test('a2uiFromMcpResult reads embedded A2UI resources and the a2ui:// template u
 
 test('the catalogue is complete and the prompt stays compact', () => {
     assert.deepEqual(Object.keys(BASIC_COMPONENTS), ['Text', 'Image', 'Icon', 'Video', 'AudioPlayer', 'Row', 'Column', 'List', 'Card', 'Tabs', 'Modal', 'Divider', 'Button', 'TextField', 'CheckBox', 'ChoicePicker', 'Slider', 'DateTimeInput']);
-    assert.deepEqual(Object.keys(BASIC_FUNCTIONS), ['required', 'regex', 'length', 'numeric', 'email', 'formatString', 'formatNumber', 'formatCurrency', 'formatDate', 'pluralize', 'openUrl', 'and', 'or', 'not', '@index']);
+    assert.deepEqual(Object.keys(BASIC_FUNCTIONS), ['required', 'regex', 'length', 'numeric', 'email', 'formatString', 'formatNumber', 'formatCurrency', 'formatDate', 'pluralize', 'calculate', 'openUrl', 'and', 'or', 'not', '@index']);
     assert.equal(A2UI_ICON_NAMES.length, 59);
     assert.deepEqual(Object.keys(BASIC_COMPONENTS).filter((n) => BASIC_COMPONENTS[n].input), ['TextField', 'CheckBox', 'ChoicePicker', 'Slider', 'DateTimeInput']);
     assert.equal(BASIC_FUNCTIONS.openUrl.requiresUserActivation, true);

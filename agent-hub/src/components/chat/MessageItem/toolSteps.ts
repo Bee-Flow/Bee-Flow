@@ -30,7 +30,7 @@ export interface ToolMessage {
  */
 const HIDDEN_TOOLS = new Set<string | undefined>([
     'sequentialthinking', 'ask_user', 'show_ui', 'show_visual',
-    'show_forecast', 'show_table', 'show_chart', 'show_stats', 'show_record', 'show_list', 'show_comparison', 'show_timeline', 'show_gallery',
+    'show_forecast', 'show_table', 'show_chart', 'show_stats', 'show_record', 'show_list', 'show_comparison', 'show_timeline', 'show_gallery', 'show_calculator',
 ]);
 
 /**
