@@ -127,6 +127,9 @@ const ERASURE_COVERAGE = Object.freeze({
     summary_templates: { mode: 'deleted', column: 'user_id', detach: 'created_by' },
     user_security_keys: { mode: 'deleted', column: 'user_id' },
     sso_identities: { mode: 'deleted', column: 'user_id' },
+    // The person's key pair and the scope keys wrapped to it: no use to anyone else, gone with the account.
+    user_kem_keys: { mode: 'deleted', column: 'user_id' },
+    scope_key_grants: { mode: 'deleted', column: 'user_id' },
     user_notification_prefs: { mode: 'deleted', column: 'user_id' },
     consent_acceptances: { mode: 'deleted', column: 'user_id' },
     consumer_subscriptions: { mode: 'deleted', column: 'user_id' },

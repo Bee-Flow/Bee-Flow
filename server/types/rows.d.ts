@@ -3270,6 +3270,29 @@ declare namespace DbRow {
         list_id: string;
         name: string;
     }
+    /** Row of `scope_key_grants`. */
+    interface ScopeKeyGrants {
+        created_at: Date;
+        kid: string;
+        status: string;
+        user_id: string;
+        user_kem_kid: string | null;
+        wrap: string | null;
+    }
+    /** Row of `scope_keys`. */
+    interface ScopeKeys {
+        created_at: Date;
+        escrow_enabled_at: Date | null;
+        escrow_enabled_by: string | null;
+        escrow_wrap: string | null;
+        kid: string;
+        org_id: string;
+        retired_at: Date | null;
+        scope_id: string;
+        scope_type: string;
+        status: string;
+        version: number;
+    }
     /** Row of `shares`. */
     interface Shares {
         created_at: Date | null;
@@ -4291,6 +4314,15 @@ declare namespace DbRow {
         subscriber_id: string | null;
         trial_end_date: Date | null;
         trial_started_at: Date;
+    }
+    /** Row of `user_kem_keys`. */
+    interface UserKemKeys {
+        created_at: Date;
+        kid: string;
+        private_wrap: string;
+        public_key: string;
+        status: string;
+        user_id: string;
     }
     /** Row of `user_memories`. */
     interface UserMemories {

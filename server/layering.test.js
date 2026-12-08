@@ -93,7 +93,7 @@ const LAYERS = {
     // platform: infrastructure that knows nothing about a product surface.
     stores: 'platform', auth: 'platform', utils: 'platform', middleware: 'platform',
     telemetry: 'platform', license: 'platform', modules: 'platform', shared: 'platform',
-    i18n: 'platform', config: 'platform', 'core/entitlements': 'platform',
+    i18n: 'platform', config: 'platform', 'core/entitlements': 'platform', security: 'platform',
     templates: 'platform', 'db.js': 'platform', 'storeModules.js': 'platform',
     'version.js': 'platform', 'package.json': 'platform',
     // data: no code.

@@ -91,6 +91,12 @@ Postgres instance.
 | `DEPLOYMENT_MODE` | `cloud` | `cloud` (Bee Flow SaaS — Stripe subscriptions, consumer accounts) or `self-hosted` (customer-run — licence keys, no billing, Community tier by default, organisation domain allow-lists). These are the only two valid values; the retired `private-cloud` is treated as `self-hosted`. |
 | `STUDIO_APP_ENGINE` | `sqlite` | Where App Studio keeps the records of an app. `sqlite`: one SQLite file per app in object storage, written by **one** server process, so it fits a single server container (the compose install). `pg`: a Postgres schema per app in `beeflow_core`, required as soon as more than one server replica runs. Apps made under `sqlite` have to be moved before the switch (`node scripts/migrateStudioAppsToPg.js --all`, with `--dry-run` first); an app is only served by the engine it is marked for. See [Kubernetes](kubernetes.md#server-replicas). |
 
+## Keys of shared content
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SCOPE_KEY_CACHE_MAX` | `2000` | Content that several people read together (a project, an app, an organisation's own data) is sealed under a key that is stored wrapped. A server process keeps a key it has just unwrapped in memory for 60 seconds, so a busy request does not unwrap it again; this is the most keys it keeps at once, per process. When it is full the key used longest ago goes first. `0` sets no limit (keys still go after 60 seconds). |
+
 ## Download size limits
 
 Each limit is in bytes, has a generous default, and `0` means no limit. They keep one huge file or page from filling the server's memory; raise or remove them on a large server.

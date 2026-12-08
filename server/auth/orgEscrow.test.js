@@ -147,6 +147,28 @@ test('the key cache is bounded: one organisation more than it holds pushes the o
     }
 });
 
+test('a caller keeps its root key when the cache lets that organisation go', async () => {
+    reset();
+    seedOrg('org-held');
+    const held = await escrow.getOrgRootKey('org-held');
+    const expected = Buffer.from(held);
+    assert.ok((await escrow.getOrgRootKey('org-held')).equals(expected), 'read once more, now from the cache');
+
+    // Pushed out by the organisations after it: the cache clears its own copy, not the caller's.
+    for (let i = 0; i <= 200; i++) { seedOrg(`org-fill-${i}`); await escrow.getOrgRootKey(`org-fill-${i}`); }
+    assert.ok(held.equals(expected), 'the key a caller holds is not cleared under it');
+
+    // And the other way round: a caller clearing its key when done does not reach the cache.
+    const again = await escrow.getOrgRootKey('org-held');
+    again.fill(0);
+    assert.ok((await escrow.getOrgRootKey('org-held')).equals(expected));
+
+    // Dropping the cache does not reach a caller either.
+    const kept = await escrow.getOrgRootKey('org-held');
+    escrow.invalidateOrgKeyCache();
+    assert.ok(kept.equals(expected));
+});
+
 test('different orgs get different root keys', async () => {
     reset();
     seedOrg('org-a'); seedOrg('org-b');
@@ -483,41 +505,4 @@ test('unknown user yields null rather than throwing', async () => {
     assert.strictEqual(await escrow.getOrCreateUserDek('nobody'), null);
 });
 
-// ── Rotation ────────────────────────────────────────────────────────────────
-
-test('rotation rewraps every member and keeps their DEKs identical', async () => {
-    reset();
-    seedOrg('org-a');
-    users.set('u1', { id: 'u1', organizationId: 'org-a' });
-    users.set('u2', { id: 'u2', organizationId: 'org-a' });
-
-    const d1 = Buffer.from(await escrow.getOrCreateUserDek('u1'));
-    const d2 = Buffer.from(await escrow.getOrCreateUserDek('u2'));
-    const sealedBefore = users.get('u1').orgWrappedDEK;
-
-    const res = await escrow.rotateOrgRootKey('org-a');
-    assert.strictEqual(res.rotated, 2);
-    assert.strictEqual(res.skipped, 0);
-    assert.notStrictEqual(users.get('u1').orgWrappedDEK, sealedBefore, 'envelope should be rewrapped');
-    assert.strictEqual(orgs.get('org-a').org_key_version, 2, 'key version should advance');
-
-    // The DEKs — and therefore all encrypted content — are unchanged.
-    assert.ok(d1.equals(await escrow.getOrCreateUserDek('u1')));
-    assert.ok(d2.equals(await escrow.getOrCreateUserDek('u2')));
-});
-
-test('rotation aborts without swapping the key if any member cannot be rewrapped', async () => {
-    reset();
-    seedOrg('org-a');
-    users.set('u1', { id: 'u1', organizationId: 'org-a' });
-    await escrow.getOrCreateUserDek('u1');
-    const goodEnvelope = users.get('u1').orgWrappedDEK;
-    const versionBefore = orgs.get('org-a').org_key_version;
-
-    users.set('u2', { id: 'u2', organizationId: 'org-a', orgWrappedDEK: '{"iv":"AA","authTag":"AA","data":"AA"}' });
-
-    await assert.rejects(() => escrow.rotateOrgRootKey('org-a'), /Aborting rotation/);
-    assert.strictEqual(users.get('u1').orgWrappedDEK, goodEnvelope, 'healthy member untouched');
-    assert.strictEqual(orgs.get('org-a').org_key_version, versionBefore, 'key version must not advance');
-    assert.ok(await escrow.getOrCreateUserDek('u1'), 'u1 still opens after the aborted rotation');
-});
+// Rotation runs in one database transaction: auth/orgEscrow.rotation.pg.test.js.

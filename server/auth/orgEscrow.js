@@ -74,6 +74,8 @@ const _orkCache = new Map(); // orgId -> { at, key: Buffer }
 const ORK_TTL_MS = 5 * 60_000;
 const ORK_CACHE_MAX = 200;
 
+// The cache owns its buffers (an entry is a copy, a hit hands out a copy): a
+// caller holds its key across awaits, and an expired or evicted entry is zeroed.
 function _cacheGet(orgId) {
     const hit = _orkCache.get(orgId);
     if (!hit) return null;
@@ -82,7 +84,7 @@ function _cacheGet(orgId) {
         secureClear(hit.key);
         return null;
     }
-    return hit.key;
+    return Buffer.from(hit.key);
 }
 
 /** @param {NonSharedBuffer | Buffer<ArrayBuffer>} key */
@@ -95,7 +97,7 @@ function _cacheSet(orgId, key) {
             if (ev) secureClear(ev.key);
         }
     }
-    _orkCache.set(orgId, { at: Date.now(), key });
+    _orkCache.set(orgId, { at: Date.now(), key: Buffer.from(key) });
 }
 
 /**
@@ -123,7 +125,7 @@ function invalidateOrgKeyCache(orgId) {
  * stores/keyRotationEnvelopes.test.js exists precisely to pin that down.
  *
  * @param {string|null} rawOrgId
- * @returns {Promise<Buffer>} 32-byte root key
+ * @returns {Promise<Buffer>} 32-byte root key, the caller's own copy
  */
 async function getOrgRootKey(rawOrgId) {
     const orgId = resolveOrgId(rawOrgId);
@@ -378,93 +380,85 @@ function _seedBuffer(seedDek) {
 }
 
 /**
- * Rotate an org's root key: mint a new ORK and rewrap every member's escrowed
- * DEK under it. The DEKs themselves are unchanged, so no user content is
- * re-encrypted and the operation is safe to re-run.
+ * Rotate an org's root key: mint a new ORK and, in ONE transaction, rewrap
+ * everything it wraps: every member's escrowed DEK, the org's transcript DEK
+ * and every scope key the org holds in escrow (security/scopeEscrow.mts). The
+ * wrapped keys are unchanged, so no content is re-encrypted; anything that
+ * cannot be rewrapped aborts the rotation and nothing is changed.
  *
- * ⚠️ That last sentence stopped being universally true once shared project
- * conversations arrived. Their keys are DERIVED from the ORK rather than
- * wrapped by it (see auth/projectEscrow.js), so a rotation silently changes
- * them and orphans the ciphertext. `assertNoSharedConversations` throws rather
- * than let that happen; the eventual fix is to re-encrypt them here.
+ * Content still sealed under a key DERIVED from the ORK (auth/projectEscrow.js)
+ * would not survive, so `assertNoSharedConversations` refuses first, until
+ * every reader of a project key takes the stored one (security/scopeKeys.mts).
+ * An install whose root key sits in the config store (no organisations row) is
+ * refused, not half rotated.
  *
- * @returns {Promise<{ rotated: number, skipped: number }>}
+ * @returns {Promise<{ rotated: number, skipped: number, scopeKeys: number }>}
  */
 async function rotateOrgRootKey(rawOrgId) {
     const orgId = resolveOrgId(rawOrgId);
-    const { getAll, run } = require('../db');
-    const userStore = require('../stores/userStore');
+    const transcriptEscrow = require('./transcriptEscrow');
+    const projectEscrow = require('./projectEscrow');
+    const scopeKeyStore = require('../stores/scopeKeyStore.mts');
 
-    // Before anything is mutated: a rotation that strands shared conversations
-    // is worse than a rotation that does not happen.
-    await require('./projectEscrow').assertNoSharedConversations(orgId);
-
-    const oldOrk = await getOrgRootKey(orgId);
+    await projectEscrow.assertNoSharedConversations(orgId);
+    await scopeKeyStore.initDB(); // outside the transaction: a missing table inside it would abort it
     const newOrk = crypto.randomBytes(32);
-
-    const members = await getAll(
-        'SELECT id, "orgWrappedDEK" FROM users WHERE "organizationId" = $1 AND "orgWrappedDEK" IS NOT NULL',
-        [orgId]
-    );
-
-    const rewrapped = [];
-    let skipped = 0;
-    for (const m of members) {
-        let envelope;
-        try { envelope = JSON.parse(m.orgWrappedDEK); } catch (_) { skipped++; continue; }
-        const dek = unwrapDEK(envelope, oldOrk, dekAad(orgId, m.id));
-        if (!dek) { skipped++; continue; }
-        rewrapped.push([m.id, JSON.stringify(wrapDEK(dek, newOrk, dekAad(orgId, m.id)))]);
-        secureClear(dek);
-    }
-
-    // The org's transcript DEK is WRAPPED by the ORK, so it rewraps like a
-    // member DEK rather than blocking rotation the way projectEscrow's derived
-    // key does. It throws if it cannot be rewrapped, and it throws BEFORE the
-    // ORK is swapped below — rotating past it would strand every transcription
-    // in the organisation.
-    /** @type {string | null} */
-    let rewrappedTranscriptDek = null;
     try {
-        rewrappedTranscriptDek = await require('./transcriptEscrow').rewrapForRotation(orgId, oldOrk, newOrk);
-    } catch (err) {
+        return await require('../db').withTransaction(async (client) => {
+            /** @param {string} sql @param {unknown[]} [params] */
+            const one = async (sql, params) => (await client.query(sql, params)).rows[0] || null;
+            const row = await one('SELECT "org_root_key" FROM organizations WHERE id = $1 FOR UPDATE', [orgId]);
+            const raw = row?.org_root_key ? orgVault.decrypt(row.org_root_key, orgId) : null;
+            if (!raw) throw new Error(`[OrgEscrow] Aborting rotation for ${orgId}: its root key is not on its organisation row, or does not open.`);
+            const oldOrk = Buffer.from(raw, 'base64');
+
+            const { rows: members } = await client.query(
+                'SELECT id, "orgWrappedDEK" FROM users WHERE "organizationId" = $1 AND "orgWrappedDEK" IS NOT NULL FOR UPDATE', [orgId]);
+            const rewrapped = [];
+            let skipped = 0;
+            for (const m of members) {
+                let envelope;
+                try { envelope = JSON.parse(m.orgWrappedDEK); } catch (_) { skipped++; continue; }
+                const dek = unwrapDEK(envelope, oldOrk, dekAad(orgId, m.id));
+                if (!dek) { skipped++; continue; }
+                rewrapped.push([m.id, JSON.stringify(wrapDEK(dek, newOrk, dekAad(orgId, m.id)))]);
+                secureClear(dek);
+            }
+            if (skipped) {
+                // Swapping the ORK anyway would lock those members out of their own content.
+                throw new Error(
+                    `[OrgEscrow] Aborting rotation for ${orgId}: ${skipped} member DEK(s) could not be rewrapped. ` +
+                    'Rotating anyway would strand their encrypted data.'
+                );
+            }
+            // Throws when the transcript DEK exists and will not open: rotating
+            // past it would strand every transcription in the organisation.
+            const transcriptDek = await transcriptEscrow.rewrapForRotation(orgId, oldOrk, newOrk, { getOne: one });
+
+            await client.query(
+                `UPDATE organizations SET "org_root_key" = $1, "org_key_version" = COALESCE("org_key_version", 1) + 1 WHERE id = $2`,
+                [orgVault.encrypt(newOrk.toString('base64'), orgId), orgId]
+            );
+            for (const [id, sealed] of rewrapped) await client.query('UPDATE users SET "orgWrappedDEK" = $1 WHERE id = $2', [sealed, id]);
+            if (transcriptDek) await client.query(`UPDATE organizations SET "${transcriptEscrow.DEK_COLUMN}" = $1 WHERE id = $2`, [transcriptDek, orgId]);
+            const scopeKeys = await require('../security/scopeEscrow.mts').rewrapEscrowOfOrg(
+                scopeKeyStore.scopeKeyOps((sql, params) => client.query(sql, params)),
+                { orgId, oldRootKey: oldOrk, newRootKey: newOrk }
+            );
+            secureClear(oldOrk);
+            return { rotated: rewrapped.length, skipped: 0, scopeKeys };
+        });
+    } finally {
         secureClear(newOrk);
-        throw err;
+        // Whatever is cached was unwrapped under the old ORK.
+        invalidateOrgKeyCache(orgId);
+        transcriptEscrow.invalidateTranscriptKeyCache(orgId);
+        projectEscrow.invalidateProjectKeyCache(orgId);
     }
-
-    if (skipped) {
-        // Never swap the ORK while some member's DEK could not be rewrapped —
-        // they would be permanently locked out of their own content.
-        secureClear(newOrk);
-        throw new Error(
-            `[OrgEscrow] Aborting rotation for ${orgId}: ${skipped} member DEK(s) could not be rewrapped. ` +
-            'Rotating anyway would strand their encrypted data.'
-        );
-    }
-
-    await run(
-        `UPDATE organizations SET "org_root_key" = $1, "org_key_version" = COALESCE("org_key_version", 1) + 1 WHERE id = $2`,
-        [orgVault.encrypt(newOrk.toString('base64'), orgId), orgId]
-    );
-    for (const [id, sealed] of rewrapped) {
-        await userStore.updateUser(id, { orgWrappedDEK: sealed });
-    }
-    if (rewrappedTranscriptDek) {
-        const { DEK_COLUMN } = require('./transcriptEscrow');
-        await run(`UPDATE organizations SET "${DEK_COLUMN}" = $1 WHERE id = $2`, [rewrappedTranscriptDek, orgId]);
-    }
-
-    invalidateOrgKeyCache(orgId);
-    // The transcript DEK is unchanged in value but re-enveloped, and any cached
-    // copy was unwrapped under the old ORK.
-    require('./transcriptEscrow').invalidateTranscriptKeyCache(orgId);
-    // Project keys are derived from the ORK, so every cached one is now stale.
-    require('./projectEscrow').invalidateProjectKeyCache(orgId);
-    secureClear(newOrk);
-    return { rotated: rewrapped.length, skipped: 0 };
 }
 
 module.exports = {
+    ORG_ROOT_KEY_CONFIG_PREFIX: CONFIG_KEY_PREFIX,
     dekAad,
     getOrgRootKey,
     wrapUserDek,
