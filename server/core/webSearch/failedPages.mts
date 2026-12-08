@@ -24,7 +24,7 @@ import { envInt } from '../../utils/envNumber.mts';
 import { samePageKey } from './pageKey.mts';
 
 /** The failure of a page fetch as core/webSearch/pageFetch.js reports it. */
-export interface PageFailure { ok: false; reason: string; status?: number; contentType?: string; detail?: string }
+export type PageFailure = import('./pageFetch.js').PageFailure;
 
 /** Failures of the fetch itself: the page did not answer, whatever was asked of it. */
 const REMEMBERED: ReadonlySet<string> = new Set(['timeout', 'network', 'read']);

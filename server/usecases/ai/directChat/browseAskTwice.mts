@@ -51,7 +51,7 @@ interface GateCtx {
 }
 
 export interface HeldBrowserMessage {
-    _toolResult: { started: false; note: string };
+    _toolResult: { started: false; note: string; [key: string]: unknown };
     _toolName: string;
     role: 'tool';
     tool_call_id: string | undefined;

@@ -146,7 +146,7 @@ test('a page that just timed out is not fetched again: the second ask is answere
     const failedPages = createFailedPages({ now: () => clock.now });
     let fetches = 0;
     const slow = async () => { fetches += 1; throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }); };
-    const read = async (url, fetchImpl = slow) => JSON.parse(await executeReadUrlTool('read_url', { url, find: 'prijs' }, { fetchImpl, failedPages }));
+    const read = async (/** @type {string} */ url, /** @type {any} */ fetchImpl = slow) => JSON.parse(await executeReadUrlTool('read_url', { url, find: 'prijs' }, { fetchImpl, failedPages }));
 
     const first = await read('https://www.example.org/prijzen');
     assert.strictEqual(first.error, 'The page did not respond within 12 seconds.');
