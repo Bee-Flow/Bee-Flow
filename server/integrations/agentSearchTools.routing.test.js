@@ -91,8 +91,12 @@ test('mode images: every query of the call gets its own pictures, in one answer;
     const out = await executeWebSearch('agent_search', { query: 'tulpen', queries: ['kapot', 'rozen'], mode: 'images', max_results: 3 }, {}, deps);
     assert.equal(out, 'pictures of tulpen\n\npictures of rozen');
     assert.deepStrictEqual(asked, [
-        { query: 'tulpen', mode: 'images' }, { query: 'kapot', mode: 'images' }, { query: 'rozen', mode: 'images' },
-    ], 'each query on its own, without the settings an older call still passes');
+        { query: 'tulpen', mode: 'images', max_results: 3 }, { query: 'kapot', mode: 'images', max_results: 3 },
+        { query: 'rozen', mode: 'images', max_results: 3 },
+    ], 'each query on its own, with the number of pictures the call asked for');
+    asked.length = 0;
+    await executeWebSearch('agent_search', { query: 'tulpen', mode: 'images' }, {}, deps);
+    assert.deepStrictEqual(asked, [{ query: 'tulpen', mode: 'images' }], 'no number asked: none passed on');
 
     assert.deepStrictEqual(await executeWebSearch('agent_search', { queries: ['kapot'], mode: 'images' }, {}, deps), { error: 'Search failed: down' });
 });
