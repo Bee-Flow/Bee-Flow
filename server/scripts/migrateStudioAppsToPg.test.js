@@ -160,6 +160,7 @@ test('(setup) boot pglite + build the SQLite source', async () => {
             name TEXT, engine TEXT NOT NULL DEFAULT 'sqlite',
             db_sha256 TEXT DEFAULT '', db_size BIGINT DEFAULT 0, data_model_version INT DEFAULT 0,
             engine_migration_error TEXT, engine_migrated_at TIMESTAMPTZ,
+            engine_migration_problems JSONB, engine_migration_model_version INT,
             updated_at TIMESTAMPTZ DEFAULT NOW()
         );
         CREATE TABLE studio_app_data_meta (
@@ -226,7 +227,6 @@ test('migrates every row, typed, with a working translated computed column', asy
     assert.strictEqual(res.status, 'migrated');
     assert.deepStrictEqual(res.tables.lines, { sqliteRows: BIG_ROWS, pgRows: BIG_ROWS }, 'batching copies everything exactly once');
     assert.deepStrictEqual(res.tables.notes, { sqliteRows: 1, pgRows: 1 });
-    assert.deepStrictEqual(res.degradedComputed, [], 'the template idiom translates cleanly');
 
     const { rows } = await pg.query(`SELECT pos, name, qty, done, csv_line FROM "app_${APP}"."lines" WHERE id = 'rec_000007'`);
     assert.strictEqual(rows[0].done, true, 'SQLite 1 became a real boolean');
@@ -247,12 +247,12 @@ test('an already-migrated app is skipped, never migrated twice', async (t) => {
     assert.match(res.reason, /already on the pg engine/);
 });
 
-test('an untranslatable computed expression degrades to a plain column that KEEPS its values', async (t) => {
+test('an untranslatable stored computed expression FAILS the move and names the field', async (t) => {
     if (skipNoSqlite(t)) return;
     const APP2 = 'app-bbbb2222-cccc-3333-dddd-444444444444';
     await addApp(APP2, 'Odd expr', { sha: sqliteSha });
 
-    // A function Postgres does not have — the DDL must fail and fall back.
+    // A function Postgres does not have: the app stays on SQLite until its owner fixes the field.
     const oddModel = {
         modelVersion: 1,
         tables: [{
@@ -272,18 +272,17 @@ test('an untranslatable computed expression degrades to a plain column that KEEP
     };
 
     await client.query('BEGIN');
-    const res = await _migrateOne(
+    const err = await _migrateOne(
         deps({ loadModel: async () => oddModel, streamBlob: async () => copyFixture() }),
         { id: APP2, user_id: OWNER, engine: 'sqlite' },
-    );
-    await client.query('COMMIT');
+    ).then(() => null, (e) => e);
+    await client.query('ROLLBACK');
 
-    assert.strictEqual(res.status, 'migrated');
-    assert.strictEqual(res.degradedComputed.length, 1);
-    assert.strictEqual(res.degradedComputed[0].field, 'csv_line');
-    // The values SQLite computed still travel — a frozen column beats a lost one.
-    const { rows } = await pg.query(`SELECT csv_line FROM "app_${APP2}"."lines" WHERE id = 'rec_000007'`);
-    assert.strictEqual(rows[0].csv_line, '7;Item 7;20', 'the materialized SQLite value was copied');
+    assert.ok(err, 'the move is refused, not demoted');
+    assert.strictEqual(err.code, 'move_refused');
+    assert.deepStrictEqual(err.problems.map((p) => `${p.table}.${p.field}`), ['lines.csv_line']);
+    const { rows } = await pg.query(`SELECT engine FROM studio_apps WHERE id = $1`, [APP2]);
+    assert.strictEqual(rows[0].engine, 'sqlite', 'the app stays where it was');
 });
 
 test('REFUSES to migrate when the blob is unreadable but metadata says it has bytes', async (t) => {
@@ -633,7 +632,7 @@ test('--ignore-sha moves the file that is there (an operator\'s decision), and s
 
 // ── One computed field Postgres refuses ─────────────────────────────
 
-test('only the computed field Postgres refuses becomes a plain field, in the table and in the model', async (t) => {
+test('only the computed field Postgres refuses is named, and nothing about the app changes', async (t) => {
     if (skipNoSqlite(t)) return;
     const DEMO = 'app-bbbb8888-cccc-9999-dddd-000000000001';
     const model = {
@@ -658,33 +657,17 @@ test('only the computed field Postgres refuses becomes a plain field, in the tab
 
     await client.query('BEGIN');
     // No loadModel: the model is read from its row, under the lock.
-    const res = await _migrateOne(deps({ loadModel: undefined, streamBlob: async () => file }), { id: DEMO, user_id: OWNER, engine: 'sqlite' });
-    await client.query('COMMIT');
+    const err = await _migrateOne(deps({ loadModel: undefined, streamBlob: async () => file }), { id: DEMO, user_id: OWNER, engine: 'sqlite' })
+        .then(() => null, (e) => e);
+    await client.query('ROLLBACK');
 
-    assert.strictEqual(res.status, 'migrated');
-    assert.deepStrictEqual(res.degradedComputed.map((d) => `${d.table}.${d.field}`), ['items.odd'], 'the field that works stays computed');
-    const schema = schemaOf(DEMO);
-    const cols = await pg.query(`SELECT column_name, data_type, is_generated FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'items' AND column_name IN ('name_lower','odd') ORDER BY column_name`, [schema]);
-    assert.deepStrictEqual(cols.rows, [
-        { column_name: 'name_lower', data_type: 'text', is_generated: 'ALWAYS' },
-        { column_name: 'odd', data_type: 'bigint', is_generated: 'NEVER' },
-    ]);
-    const { rows } = await pg.query(`SELECT name_lower, odd FROM "${schema}"."items"`);
-    assert.strictEqual(rows[0].name_lower, 'alpha', 'computed by Postgres');
-    assert.strictEqual(Number(rows[0].odd), 42, 'the value SQLite computed travelled');
-
+    assert.ok(err, 'the move fails instead of turning the field into a plain one');
+    assert.deepStrictEqual(err.problems.map((p) => `${p.table}.${p.field}`), ['items.odd'], 'the field that works is not named');
     const meta = await pg.query(`SELECT model, model_version FROM studio_app_data_meta WHERE app_id = $1`, [DEMO]);
-    const fieldOf = (name) => meta.rows[0].model.tables[0].fields.find((field) => field['key'] === name);
-    assert.deepStrictEqual(fieldOf('odd'), { id: 'fld_ibad01', key: 'odd', name: 'Odd', type: 'number', subtype: 'integer' },
-        'a plain field of its result type: a new row can be given a value, instead of staying empty for good');
-    assert.strictEqual(fieldOf('name_lower').type, 'computed');
-    assert.strictEqual(meta.rows[0].model_version, 6, 'one version on, so an editor holding the old model cannot save the computed field back');
-    const app = await pg.query(`SELECT data_model_version FROM studio_apps WHERE id = $1`, [DEMO]);
-    assert.strictEqual(app.rows[0].data_model_version, 6);
-    const stamp = await pg.query(`SELECT value FROM "${schema}"."_meta" WHERE key = 'schema_stamp'`);
-    assert.strictEqual(stamp.rows[0].value, '6');
-    // A new row takes a value for the field that is now plain.
-    await pg.query(`INSERT INTO "${schema}"."items" (id, name, pos, odd) VALUES ('i2', 'Beta', 1, 7)`);
+    assert.deepStrictEqual(meta.rows[0].model, model, 'the model is left as the owner made it');
+    assert.strictEqual(meta.rows[0].model_version, 5);
+    const app = await pg.query(`SELECT engine FROM studio_apps WHERE id = $1`, [DEMO]);
+    assert.strictEqual(app.rows[0].engine, 'sqlite');
 });
 
 // ── What was cached about the rows ──────────────────────────────────
@@ -857,7 +840,7 @@ test('a pass moves app after app: one that fails is recorded and does not stop t
     const calls = [];
     /** @param {string} id @param {'migrated' | 'skipped'} [status] @returns {import('../core/dataEngine/studioPgMigration.mts').MigrationResult} */
     const moved = (id, status = 'migrated') => ({
-        id, name: null, status, tables: {}, junctions: {}, degradedComputed: [], coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
+        id, name: null, status, tables: {}, junctions: {}, coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
     });
     const summary = await runMigrationPass({
         listApps: async ({ onlyNew }) => { calls.push(`list onlyNew=${onlyNew}`); return [{ id: 'a1', user_id: 'u' }, { id: 'a2', user_id: 'u' }, { id: 'a3', user_id: 'u' }]; },
@@ -877,6 +860,6 @@ test('a pass moves app after app: one that fails is recorded and does not stop t
         'move a3', 'invalidate a3',
     ]);
     assert.deepStrictEqual({ ...summary, ms: 0 }, {
-        total: 3, migrated: 1, skipped: 1, failed: [{ id: 'a2', error: 'row count mismatch for lines: sqlite 3 vs pg 2' }], converted: 0, valueProblems: 0, ms: 0,
+        total: 3, migrated: 1, skipped: 1, failed: [{ id: 'a2', error: 'row count mismatch for lines: sqlite 3 vs pg 2' }], valueProblems: 0, ms: 0,
     });
 });

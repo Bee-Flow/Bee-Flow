@@ -3,8 +3,8 @@
  * (studioPgMigration.mts is the whole move).
  *
  * The statements come from the planner every model save uses, planMigration(empty model, model),
- * so a moved app has the tables, junction tables, indexes and generated columns a new app with
- * the same model has. Three things differ on the way:
+ * so a moved app has the tables, junction tables, indexes and computed columns a new app with
+ * the same model has. Two things differ on the way:
  *
  *   - A required field's column has no NOT NULL (fieldForDdl): old rows may hold NULL there, as
  *     a column added to a table with rows does. The app enforces requiredness, as it does there.
@@ -14,13 +14,16 @@
  *     that is checked per insert would refuse those. Added afterwards (without a name, so
  *     Postgres gives it the name it gives the inline form), the key checks every row at once.
  *
- *   - A stored computed field whose expression Postgres refuses becomes a plain column of its
- *     result type, that field only. The values SQLite computed travel with the rows, and the
- *     caller turns the model field into a plain field too: a computed field over a column nothing
- *     computes would stay empty on every new row.
+ * A stored computed field whose expression Postgres (or the planner) refuses is never changed on
+ * the way: the move of the app fails, and the error names every such field and why
+ * (studioPgMoveProblems.mts). The owner changes the field and saves, and that save moves the app.
  */
 
 import { createRequire } from 'node:module';
+
+import { MoveRefusedError, problemOf } from './studioPgMoveProblems.mts';
+import type { MoveProblem } from './studioPgMoveProblems.mts';
+import { topoOrder } from './dataModel/computedDeps.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -43,8 +46,6 @@ export type ModelField = {
 export type ModelTable = { id: string; key: string; source?: unknown; fields?: ModelField[]; [k: string]: unknown };
 export type DataModel = { tables?: ModelTable[]; [k: string]: unknown };
 
-export type DemotedField = { table: string; tableId: string; field: string; fieldId: string; reason: string };
-
 export function qi(name: string): string {
     return '"' + String(name).replace(/"/g, '""') + '"';
 }
@@ -58,7 +59,7 @@ export function physicalTables(model: DataModel): ModelTable[] {
         .filter((t) => t && typeof t.id === 'string' && typeof t.key === 'string' && isPhysical(t));
 }
 
-/** A stored computed field as the plain field of its result type. */
+/** A stored computed field as the plain field of its result type (the column it would have without its expression). */
 export function plainFieldOf(field: ModelField): ModelField {
     const { computed, ...rest } = field;
     const resultType = computed && computed.type;
@@ -67,12 +68,12 @@ export function plainFieldOf(field: ModelField): ModelField {
     return { ...rest, type: 'text' };
 }
 
-/** The model with the given fields (by id) turned into plain fields. */
-export function demoteInModel(model: DataModel, demotedIds: ReadonlySet<string>): DataModel {
-    if (demotedIds.size === 0) return model;
+/** The model with the given stored computed fields (by id) as plain fields: only to find which field Postgres refuses. */
+function withPlainFields(model: DataModel, plainIds: ReadonlySet<string>): DataModel {
+    if (plainIds.size === 0) return model;
     const tables = (Array.isArray(model.tables) ? model.tables : []).map((t) => ({
         ...t,
-        fields: (t.fields || []).map((f) => (demotedIds.has(f.id) && isStoredComputed(f) ? plainFieldOf(f) : f)),
+        fields: (t.fields || []).map((f) => (plainIds.has(f.id) && isStoredComputed(f) ? plainFieldOf(f) : f)),
     }));
     return { ...model, tables };
 }
@@ -89,94 +90,102 @@ function fieldForDdl(field: ModelField): ModelField {
     return isSingleRelation(plain) ? { ...plain, relation: { ...plain.relation, fk: false } } : plain;
 }
 
-/** The model the statements are planned from: demotions applied, columns as fieldForDdl plans them. */
-function modelForDdl(model: DataModel, demotedIds: ReadonlySet<string>): DataModel {
-    const demoted = demoteInModel(model, demotedIds);
-    const tables = (demoted.tables || []).map((t) => ({ ...t, fields: (t.fields || []).map(fieldForDdl) }));
-    return { ...demoted, tables };
+/** The model the statements are planned from: columns as fieldForDdl plans them. */
+function modelForDdl(model: DataModel, plainIds: ReadonlySet<string>): DataModel {
+    const shaped = withPlainFields(model, plainIds);
+    const tables = (shaped.tables || []).map((t) => ({ ...t, fields: (t.fields || []).map(fieldForDdl) }));
+    return { ...shaped, tables };
 }
 
-const createPrefix = (table: ModelTable): string => `CREATE TABLE IF NOT EXISTS ${qi(table.key)} (`;
+export type PlanFn = (oldModel: unknown, newModel: unknown, opts: { dialect: string }) => { statements: string[] };
+export type SchemaOpts = {
+    /** The planner (a test hands in one that refuses); the one every model save uses by default. */
+    plan?: PlanFn;
+};
 
-/** The statement that creates one table (the planner joins its indexes to it). */
-function createStatementOf(model: DataModel, table: ModelTable, demotedIds: ReadonlySet<string>): string {
-    const { statements } = planMigration({ tables: [] }, modelForDdl(model, demotedIds), { dialect: 'pg', onlyTableIds: [table.id] });
-    const found = statements.find((s) => s.startsWith(createPrefix(table)));
-    if (!found) throw new Error(`no CREATE TABLE was planned for table "${table.key}"`);
-    return found;
-}
+type StoredAt = { table: ModelTable; field: ModelField };
 
-/** Run one statement so that its failure leaves the transaction usable; with `keep` false nothing of it stays. */
-async function attempt(client: Queryable, sql: string, keep: boolean): Promise<Error | null> {
-    await client.query('SAVEPOINT studio_pg_ddl');
+const asError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
+
+/**
+ * Plan the schema for `model` with the stored computed fields in `plainIds` as plain columns,
+ * and run every statement. Answers the error (of the planner or of a statement), or null. With
+ * `keep` false nothing of it stays; a failure never leaves anything either.
+ */
+async function tryPlan(client: Queryable, model: DataModel, plainIds: ReadonlySet<string>, plan: PlanFn, keep: boolean): Promise<Error | null> {
+    await client.query('SAVEPOINT studio_pg_schema');
     try {
-        await client.query(sql);
-        await client.query(keep ? 'RELEASE SAVEPOINT studio_pg_ddl' : 'ROLLBACK TO SAVEPOINT studio_pg_ddl');
+        const { statements } = plan({ tables: [] }, modelForDdl(model, plainIds), { dialect: 'pg' });
+        for (const sql of statements) await client.query(sql);
+        await client.query(keep ? 'RELEASE SAVEPOINT studio_pg_schema' : 'ROLLBACK TO SAVEPOINT studio_pg_schema');
         return null;
     } catch (e) {
-        await client.query('ROLLBACK TO SAVEPOINT studio_pg_ddl');
-        return e instanceof Error ? e : new Error(String(e));
+        await client.query('ROLLBACK TO SAVEPOINT studio_pg_schema');
+        return asError(e);
     }
 }
 
-type DemoteCtx = { client: Queryable; model: DataModel; table: ModelTable; settled: ReadonlySet<string> };
-
-/** The stored computed fields of the table that Postgres refuses when each is the only one left computed. */
-async function refusedAlone(ctx: DemoteCtx, stored: ModelField[]): Promise<Map<string, string>> {
-    const refused = new Map<string, string>();
-    for (const field of stored) {
-        const others = stored.filter((f) => f.id !== field.id).map((f) => f.id);
-        const err = await attempt(ctx.client, createStatementOf(ctx.model, ctx.table, new Set([...ctx.settled, ...others])), false);
-        if (err) refused.set(field.id, err.message);
-    }
-    return refused;
-}
-
-/**
- * The table could not be created as planned. Find the stored computed fields to demote, as few as
- * it takes, and create the table with them as plain columns. Fields that Postgres refuses on
- * their own go first; when the rest still does not create together (one reads another), the
- * later one of each pair goes, last field first. Throws `first` when no demotion helps: then the
- * computed fields were not the problem.
- */
-async function createWithDemotions(ctx: DemoteCtx, first: Error): Promise<Map<string, string>> {
-    const stored = (ctx.table.fields || []).filter(isStoredComputed);
-    if (stored.length === 0) throw first;
-    const demoted = await refusedAlone(ctx, stored);
-    const waiting = stored.filter((f) => !demoted.has(f.id)).reverse();
-    for (;;) {
-        const sql = createStatementOf(ctx.model, ctx.table, new Set([...ctx.settled, ...demoted.keys()]));
-        const err = await attempt(ctx.client, sql, true);
-        if (!err) return demoted;
-        const next = waiting.shift();
-        if (!next) throw first;
-        demoted.set(next.id, err.message);
-    }
-}
-
-/**
- * Create the app's tables, junction tables and indexes in the schema the search path names.
- * Answers the fields that had to become plain columns (empty when everything was created as
- * the model says).
- */
-export async function createSchemaObjects(client: Queryable, model: DataModel): Promise<DemotedField[]> {
-    const tables = physicalTables(model);
-    const demotedIds = new Set<string>();
-    const report: DemotedField[] = [];
-    const { statements } = planMigration({ tables: [] }, modelForDdl(model, demotedIds), { dialect: 'pg' });
-    for (const sql of statements) {
-        const err = await attempt(client, sql, true);
-        if (!err) continue;
-        const table = tables.find((t) => sql.startsWith(createPrefix(t)));
-        if (!table) throw err;
-        const demoted = await createWithDemotions({ client, model, table, settled: demotedIds }, err);
-        for (const [fieldId, reason] of demoted) {
-            const field = (table.fields || []).find((f) => f.id === fieldId) as ModelField;
-            demotedIds.add(fieldId);
-            report.push({ table: table.key, tableId: table.id, field: field.key, fieldId, reason });
+/** Every stored computed field of the model, per table in the order they read each other (what is read first). */
+function storedFields(model: DataModel): StoredAt[] {
+    const out: StoredAt[] = [];
+    for (const table of physicalTables(model)) {
+        const stored = (table.fields || []).filter(isStoredComputed);
+        const byId = new Map(stored.map((f) => [f.id, f]));
+        for (const id of topoOrder(table, stored.map((f) => f.id))) {
+            const field = byId.get(id);
+            if (field) out.push({ table, field });
         }
     }
-    return report;
+    return out;
+}
+
+const placeOf = (s: StoredAt) => ({ table: s.table.key, tableId: s.table.id, field: s.field.key, fieldId: s.field.id });
+
+/**
+ * The schema could not be created as the model says. Which stored computed fields are to blame?
+ *   - first every field on its own, every other one a plain column: what Postgres refuses there
+ *     is that field's own expression;
+ *   - then the others added one by one, in the order they read each other: a field that breaks
+ *     what worked without it (it reads another stored field in a way Postgres does not take) is
+ *     named too.
+ * Throws `first` when the schema fails even with every stored computed field plain: then no field
+ * is to blame and the database's error is the answer.
+ */
+async function diagnose(client: Queryable, model: DataModel, plan: PlanFn, first: Error): Promise<MoveProblem[]> {
+    const stored = storedFields(model);
+    const all = new Set(stored.map((s) => s.field.id));
+    if (stored.length === 0 || await tryPlan(client, model, all, plan, false)) throw first;
+    const problems: MoveProblem[] = [];
+    const blamed = new Set<string>();
+    for (const s of stored) {
+        const others = new Set(all);
+        others.delete(s.field.id);
+        const err = await tryPlan(client, model, others, plan, false);
+        if (err) { problems.push(problemOf(err, placeOf(s))); blamed.add(s.field.id); }
+    }
+    const plainIds = new Set(all);
+    for (const s of stored) {
+        if (blamed.has(s.field.id)) continue;
+        plainIds.delete(s.field.id);
+        const err = await tryPlan(client, model, plainIds, plan, false);
+        if (err) { problems.push(problemOf(err, placeOf(s))); plainIds.add(s.field.id); }
+    }
+    if (problems.length === 0) throw first;
+    return problems;
+}
+
+/**
+ * Create the app's tables, junction tables and indexes in the schema the search path names,
+ * exactly as the model says, or not at all: when Postgres (or the planner) refuses a stored
+ * computed field, throws a MoveRefusedError that names every such field and why. Nothing of it
+ * is left in the schema then, and the model is not touched.
+ */
+export async function createSchemaObjects(client: Queryable, model: DataModel, opts: SchemaOpts = {}): Promise<void> {
+    const plan = opts.plan || planMigration;
+    const err = await tryPlan(client, model, new Set(), plan, true);
+    if (!err) return;
+    const problems = await diagnose(client, model, plan, err);
+    throw new MoveRefusedError(problems, { cause: err });
 }
 
 /**

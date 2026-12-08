@@ -62,7 +62,7 @@ const app = (id) => ({ id, user_id: 'owner-1', name: `App ${id}` });
 
 /** @param {string} id @returns {import('../core/dataEngine/studioPgMigration.mts').MigrationResult} */
 const moved = (id) => ({
-    id, name: `App ${id}`, status: 'migrated', tables: {}, junctions: {}, degradedComputed: [],
+    id, name: `App ${id}`, status: 'migrated', tables: {}, junctions: {},
     coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
 });
 

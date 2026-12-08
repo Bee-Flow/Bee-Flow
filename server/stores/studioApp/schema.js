@@ -96,6 +96,11 @@ async function _initDB() {
         // next start.
         `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_error TEXT`,
         `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migrated_at TIMESTAMPTZ`,
+        // The same failure per field (core/dataEngine/studioPgMoveProblems.mts: table, field,
+        // reason id and sentence), for the owner's data model screen and attention list, and the
+        // model version it is about: a later look tries the app again once its model changed.
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_problems JSONB`,
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_model_version INT`,
         // Studio Project membership. NULL = standalone, which is every existing
         // app and stays the default; set = the app belongs to a project, and
         // its members are an audience for it alongside shared_groups — a

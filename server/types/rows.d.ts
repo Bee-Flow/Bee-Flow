@@ -3845,6 +3845,8 @@ declare namespace DbRow {
         engine: string;
         engine_migrated_at: Date | null;
         engine_migration_error: string | null;
+        engine_migration_model_version: number | null;
+        engine_migration_problems: Json | null;
         icon: string | null;
         id: string;
         is_published: boolean;

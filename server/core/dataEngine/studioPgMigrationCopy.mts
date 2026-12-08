@@ -78,7 +78,9 @@ function rowRefused(table: string, rowId: unknown, err: { code?: string; column?
     const parts = [err.code ? `SQLSTATE ${err.code}` : 'no SQLSTATE'];
     if (err.column) parts.push(`column "${err.column}"`);
     if (err.constraint) parts.push(`constraint "${err.constraint}"`);
-    return new Error(`row ${String(rowId)} of table "${table}" was refused by Postgres (${parts.join(', ')})`);
+    // The SQLSTATE and the column travel along (never a value), so the failure can name the reason and the field.
+    return Object.assign(new Error(`row ${String(rowId)} of table "${table}" was refused by Postgres (${parts.join(', ')})`),
+        { code: err.code, column: err.column });
 }
 
 type Insert = { table: string; columns: string[]; conflict?: string };
@@ -178,9 +180,9 @@ async function verifyTable(client: Queryable, table: string, sqliteRows: number,
 }
 
 /**
- * Copy the rows of one table. `table` is the table as Postgres now has it (a demoted computed
- * field is a plain field in it, so its stored value travels; a field that is still computed is
- * left to Postgres).
+ * Copy the rows of one table. `table` is the table as the model has it: a plain field's value
+ * travels from SQLite (also one the owner turned from a computed field into a plain one before
+ * the move, so the value SQLite computed stays), and a computed field is left to Postgres.
  */
 export async function copyTable(ctx: CopyCtx, table: ModelTable): Promise<TableCount> {
     const { db, client } = ctx;

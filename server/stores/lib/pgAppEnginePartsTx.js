@@ -80,10 +80,15 @@ function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCa
                 moving.expose = true;
                 throw moving;
             }
-            /** @type {EngineError} */
-            const e = new Error('engine_mismatch');
-            e.code = 'engine_mismatch';
+            // The move has ended and this app is still not on Postgres: its move failed (the
+            // reason, per field, is on its row and in its data model screen). Said as a sentence
+            // that names nothing of the app, so the routes pass it on.
+            /** @type {EngineError & { safe?: boolean, expose?: boolean }} */
+            const e = new Error('The data of this app could not be moved to the new database yet. The owner can open the data model to see why.');
+            e.code = 'engine_not_moved';
             e.status = 503;
+            e.safe = true;
+            e.expose = true;
             throw e;
         }
     }
