@@ -180,3 +180,45 @@ test('decodeGrantUnverified returns null on junk', () => {
     assert.strictEqual(decodeGrantUnverified(''), null);
     assert.strictEqual(decodeGrantUnverified(null), null);
 });
+
+// ── The second signature (bf-pqs-v1) ─────────────────────────────────────
+// The crypto transition window runs on a clock the tests move
+// (license/pqsWindow.testkit.js).
+
+const { signHybrid, pq, pqKeyPair } = require('../license/licenseJwt.testkit');
+const { startWindow } = require('../license/pqsWindow.testkit');
+
+const GRANT_HEADER = { alg: 'RS256', typ: 'JWT', kid: KID };
+const signBoth = (payload, over = {}) => signHybrid(payload, { privateKey, header: GRANT_HEADER, ...over });
+const PQ_OPTS = { ...OPTS, pqKeyResolver: (kid) => (kid === pq().kid ? pq().publicKey : null) };
+
+test('a grant with both signatures is valid inside the window and after it; a wrong second signature never is', async (t) => {
+    const w = await startWindow();
+    t.after(() => w.stop());
+    const wrong = signBoth(grant(), { pqPair: { ...pqKeyPair(), kid: pq().kid } });
+    for (const move of [w.insideTheWindow, w.afterTheWindow]) {
+        move();
+        const r = await verifyModuleGrant(signBoth(grant()), PQ_OPTS);
+        assert.strictEqual(r.valid, true, r.error);
+        assert.deepStrictEqual(await verifyModuleGrant(wrong, PQ_OPTS), { valid: false, error: 'pqs_bad_signature' });
+        assert.deepStrictEqual(await verifyModuleGrant(wrong, { ...PQ_OPTS, pqs: 'stored' }), { valid: false, error: 'pqs_bad_signature' });
+    }
+});
+
+test('a grant without the second signature: counted inside the window, refused after it unless it was accepted before', async (t) => {
+    const w = await startWindow();
+    t.after(() => w.stop());
+    const old = sign(grant());
+
+    const inside = await verifyModuleGrant(old, PQ_OPTS);
+    assert.strictEqual(inside.valid, true, inside.error);
+    assert.strictEqual((await w.counted()).byDetail['grant:security_scan'], 1);
+
+    w.afterTheWindow();
+    assert.deepStrictEqual(await verifyModuleGrant(old, PQ_OPTS), { valid: false, error: 'pqs_required' });
+    // A grant this installation holds from an earlier install (an offline grant) stays.
+    const kept = await verifyModuleGrant(old, { ...PQ_OPTS, pqs: 'stored' });
+    assert.strictEqual(kept.valid, true, kept.error);
+    // The claims are still checked for a kept grant.
+    assert.strictEqual((await verifyModuleGrant(sign(grant({ exp: now - 1 })), { ...PQ_OPTS, pqs: 'stored' })).error, 'expired');
+});

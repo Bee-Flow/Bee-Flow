@@ -288,3 +288,82 @@ test('validateManifest rejects bad ids and versions', async () => {
     const noFe = defaultManifest(); delete noFe.frontend;
     assert.strictEqual(validateManifest(noFe).ok, true);
 });
+
+// ── The signature's algorithm, and the second signature (bf-pqs-v1) ─────────
+// The crypto transition window runs on a clock the tests move
+// (license/pqsWindow.testkit.js): inside it a package without the second
+// signature is still accepted, after it only one this installation already runs.
+
+const { signHybrid, pq, pqKeyPair } = require('../license/licenseJwt.testkit');
+const { startWindow } = require('../license/pqsWindow.testkit');
+
+const HEADER = { alg: 'RS256', typ: 'JWT', kid: KID };
+const payloadOf = (jws) => JSON.parse(Buffer.from(jws.split('.')[1], 'base64url').toString('utf8'));
+/** buildPackage options for a package that carries both signatures. */
+const withBoth = (over = {}) => ({ mutateJws: (jws) => signHybrid(payloadOf(jws), { privateKey, header: HEADER, ...over }) });
+const pqResolver = (kid) => (kid === pq().kid ? pq().publicKey : null);
+const OPTS = { publicKeyResolver: resolver, pqKeyResolver: pqResolver };
+
+test('a signature whose header names another algorithm than RS256 is refused', async () => {
+    for (const alg of ['RS512', 'PS256', 'none', undefined]) {
+        // The RSA signature itself is good: only the header says something else.
+        const buf = await buildPackage({ mutateJws: (jws) => signJws({ ...HEADER, alg }, payloadOf(jws), privateKey) });
+        assert.deepStrictEqual(await verifyPackage(buf, OPTS), { ok: false, error: 'bad_signature' }, String(alg));
+    }
+});
+
+test('the second signature, inside the transition window and after it', async (t) => {
+    const w = await startWindow();
+    t.after(() => w.stop());
+
+    const both = await buildPackage(withBoth());
+    const wrong = await buildPackage(withBoth({ pqPair: { ...pqKeyPair(), kid: pq().kid } }));
+    const none = await buildPackage();
+    const stranger = await buildPackage(withBoth({ pqPair: pqKeyPair() }));
+
+    for (const move of [w.insideTheWindow, w.afterTheWindow]) {
+        move();
+        const ok = await verifyPackage(both, OPTS);
+        assert.strictEqual(ok.ok, true, ok.error);
+        assert.strictEqual(ok.pqs, 'valid');
+        // A second signature that is there and wrong is refused, window or not.
+        assert.deepStrictEqual(await verifyPackage(wrong, OPTS), { ok: false, error: 'bad_pq_signature' });
+    }
+
+    w.insideTheWindow();
+    const before = (await w.counted()).total;
+    const old = await verifyPackage(none, OPTS);
+    assert.strictEqual(old.ok, true, old.error);
+    assert.strictEqual(old.pqs, 'missing');
+    assert.strictEqual((await verifyPackage(stranger, OPTS)).pqs, 'unknown_kid');
+    const counted = await w.counted();
+    assert.strictEqual(counted.total, before + 2);
+    assert.strictEqual(counted.byDetail[`package:example_module@${'1.2.3'}`], 2);
+
+    w.afterTheWindow();
+    assert.deepStrictEqual(await verifyPackage(none, OPTS), { ok: false, error: 'pq_signature_required' });
+    assert.deepStrictEqual(await verifyPackage(stranger, OPTS), { ok: false, error: 'pq_signature_required' });
+});
+
+test('after the window an installed package stays accepted by the sha256 the ledger pinned, and only by that', async (t) => {
+    const w = await startWindow();
+    t.after(() => w.stop());
+    w.afterTheWindow();
+
+    const none = await buildPackage();
+    const pinned = await verifyPackage(none, { ...OPTS, pinnedSha256: sha256hex(none) });
+    assert.strictEqual(pinned.ok, true, pinned.error);
+    assert.strictEqual(pinned.pqs, 'missing');
+    assert.strictEqual((await verifyPackage(none, { ...OPTS, pinnedSha256: sha256hex(none).toUpperCase() })).ok, true);
+
+    // Other bytes than the pinned ones are a new package.
+    const other = await buildPackage({ manifest: { ...defaultManifest(), version: '1.2.4' } });
+    assert.deepStrictEqual(await verifyPackage(other, { ...OPTS, pinnedSha256: sha256hex(none) }), { ok: false, error: 'pq_signature_required' });
+    for (const pin of [null, '', 'abc']) {
+        assert.deepStrictEqual(await verifyPackage(none, { ...OPTS, pinnedSha256: pin }), { ok: false, error: 'pq_signature_required' }, String(pin));
+    }
+
+    // The pin excuses a missing second signature, never a wrong one.
+    const wrong = await buildPackage(withBoth({ pqPair: { ...pqKeyPair(), kid: pq().kid } }));
+    assert.deepStrictEqual(await verifyPackage(wrong, { ...OPTS, pinnedSha256: sha256hex(wrong) }), { ok: false, error: 'bad_pq_signature' });
+});

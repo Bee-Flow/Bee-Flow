@@ -16,6 +16,7 @@ const fsp = require('fs/promises');
 
 const { deps, dataRoot, packageKeyResolver } = require('./packageState');
 const { productVersion } = require('./appVersion');
+const { bestEffort } = require('../utils/bestEffort');
 
 const { hubClient, licenseVerify, packageVerify, hostApiFactory } = deps;
 
@@ -213,17 +214,38 @@ async function verifyAndStage(moduleId, version, { buffer = null, download = fal
 
 // ── Re-verify from disk (boot, reconcile, rollback, reactivate) ──────────
 /**
+ * A package this installation runs (or staged) without the second, post-quantum
+ * signature: it keeps loading because its bytes are pinned, and the
+ * administrators hear once per version that a signed package replaces it.
  * @param {string} moduleId
  * @param {string} version
  */
-async function _reverifyFromDisk(moduleId, version) {
+function _noteWithoutSecondSignature(moduleId, version) {
+    try {
+        require('../security/cryptoTransition.mts').notifyOnce(`module-pqs:${moduleId}@${version}`, {
+            category: 'heads_up',
+            title: `Module ${moduleId} needs an update`,
+            message: `The installed package of module ${moduleId} (version ${version}) carries no post-quantum signature. `
+                + 'It keeps running because its content is pinned. Update the module from the Hub to get a package with both signatures.',
+        }).catch((/** @type {unknown} */ err) => bestEffort('modules/packageStaging:noteWithoutSecondSignature', err));
+    } catch (err) { bestEffort('modules/packageStaging:noteWithoutSecondSignature', err); }
+}
+
+/**
+ * @param {string} moduleId
+ * @param {string} version
+ * @param {{ pinnedSha256?: string | null }} [opts] the sha256 the ledger holds for this version: with
+ *   it, a package without the second signature stays accepted after the transition window
+ */
+async function _reverifyFromDisk(moduleId, version, { pinnedSha256 = null } = {}) {
     /** @type {NonSharedBuffer} */
     let buffer;
     try { buffer = await fsp.readFile(packagePath(moduleId, version)); }
     catch (_) { throw new Error('package_file_missing'); }
-    const result = await packageVerify().verifyPackage(buffer, { publicKeyResolver: packageKeyResolver() });
+    const result = await packageVerify().verifyPackage(buffer, { publicKeyResolver: packageKeyResolver(), pinnedSha256 });
     if (!result.ok) throw new Error(`verify_failed:${result.error}`);
     if (result.manifest.id !== moduleId || result.manifest.version !== version) throw new Error('manifest_mismatch');
+    if (result.pqs !== 'valid') _noteWithoutSecondSignature(moduleId, version);
     _compatCheck(result.manifest, result.signature && result.signature.payload);
     await _extractAtomic(versionDir(moduleId, version), result.files);
     return { manifest: result.manifest, kid: (result.signature && result.signature.kid) || _kidFromSignature(result.files) };

@@ -51,13 +51,14 @@
 # then set OLLAMA_URL=http://ollama:11434 in .env, restart, and download a
 # model from Admin → AI → Providers → Local models.
 #
-# Licence keys: the free community tier needs nothing. To validate a paid
-# licence key, set LICENSE_PUBLIC_KEY (inline PEM) or
-# LICENSE_PUBLIC_KEY_FILE=/app/data/license-public-key.pem in .env — the
-# compose file passes these (plus LICENSE_UPGRADE_URL) through to the
-# server; all three are documented in .env.selfhost.example. A JWKS
-# endpoint (LICENSE_JWKS_URL) is passed through as well — that one is
-# documented in docker-compose.from-registry.yml itself.
+# Licence keys: the free community tier needs nothing, and a paid licence key
+# needs no setting either. The server verifies it against Bee Flow's public
+# keys, which are built into the image. LICENSE_PUBLIC_KEY and
+# LICENSE_PUBLIC_KEY_FILE are for development only: the released image
+# ignores them (one warning in its log). LICENSE_JWKS_URL lets the server
+# follow a key rotation; it takes a key from there only when the keys in the
+# image signed it. See .env.selfhost.example and
+# docker-compose.from-registry.yml.
 #
 # Upgrading? Pin TAG in .env to an immutable tag first — details and backup
 # steps: https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/upgrades.md

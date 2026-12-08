@@ -4,6 +4,8 @@
  *
  * A "module grant" is an RS256-signed JWT issued by license.beeflow.nl that
  * proves an install/license is entitled to run a specific importable module.
+ * Like a licence it carries a second, post-quantum signature in its `pqs`
+ * claim (license/pqs.mts), checked here under license/pqsPolicy.mts.
  * It is a SEPARATE token from the tier license (server/license/verify.js) with
  * its own audience (`beeflow-module`) and token_use (`module_grant`), but it is
  * signed by the SAME key infrastructure — so this verifier deliberately reuses
@@ -48,10 +50,15 @@ function decodeGrantUnverified(token) {
  *
  * @param {string} token  compact JWS module-grant token
  * @param {{ moduleId?: string, subjectIds?: string[], now?: number,
- *   publicKeyResolver?: (kid: string) => PublicKey | Promise<PublicKey> }} [opts]  `moduleId` is the slug the grant must be
+ *   publicKeyResolver?: (kid: string) => PublicKey | Promise<PublicKey>,
+ *   pqs?: import('../license/pqsPolicy.mts').PqsMode,
+ *   pqKeyResolver?: import('../license/pqs.mts').PqKeyResolver }} [opts]  `moduleId` is the slug the grant must be
  *   scoped to; with `subjectIds`, payload.sub must be one of these; `now` is in unix seconds
  *   (the real clock by default); `publicKeyResolver` answers a key or a promise of one for a kid,
- *   and without it verify.js's JWKS/bundled key resolution is used
+ *   and without it verify.js's key resolution is used. `pqs` says how the second, post-quantum
+ *   signature is weighed (license/pqsPolicy.mts): `new` for a grant that just arrived (the
+ *   default), `stored` for one this installation accepted before; `pqKeyResolver` answers the
+ *   ML-DSA-87 key for a kid, verify.js's by default
  * @returns {Promise<{ valid: boolean, payload?: { exp?: number, kind?: string, entitlement_id?: string, [k: string]: unknown }, error?: string }>}
  *   `payload` when valid, `error` when not
  */
@@ -60,6 +67,8 @@ async function verifyModuleGrant(token, {
     subjectIds,
     now = Math.floor(Date.now() / 1000),
     publicKeyResolver,
+    pqs = 'new',
+    pqKeyResolver,
 } = {}) {
     let decoded;
     try {
@@ -87,6 +96,17 @@ async function verifyModuleGrant(token, {
     const signingInput = `${parts[0]}.${parts[1]}`;
     if (!verify.verifyCompactRs256(signingInput, parts[2], publicKey)) {
         return { valid: false, error: 'invalid_signature' };
+    }
+    if (!payload || typeof payload !== 'object') {
+        return { valid: false, error: 'malformed' };
+    }
+
+    // The second signature: wrong is refused, missing depends on the transition window.
+    const second = await verify.verifyPqs({
+        headerSegment: parts[0], payload, what: `grant:${moduleId || '-'}`, mode: pqs, resolveKey: pqKeyResolver || null,
+    });
+    if (!second.ok) {
+        return { valid: false, error: second.error || 'pqs_required' };
     }
 
     if (!verify.isExpectedIssuer(payload.iss)) {

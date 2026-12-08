@@ -192,6 +192,22 @@ COPY --from=geo --chmod=a+rX,go-w /geo /app/geo
 # names an absent folder fails — so they only ever arrive through this COPY.
 COPY --chmod=a+rX,go-w . .
 
+# The licence trust keys are part of the image: a production server verifies
+# licences, module grants and module packages against /app/license/trust/*.pub
+# and against no key given at run time (license/trustKeys.mts). A white-label
+# build that runs its own licence server names another directory of the build
+# context here (its RS256 and ML-DSA-87 public keys as SPKI PEM, `*.pub`); the
+# keys land in the same fixed place, so nothing at run time can point elsewhere.
+ARG LICENSE_TRUST_DIR=license/trust
+RUN if [ "$LICENSE_TRUST_DIR" != "license/trust" ]; then \
+        test -d "/app/$LICENSE_TRUST_DIR" || { echo "LICENSE_TRUST_DIR=$LICENSE_TRUST_DIR is not a directory in the build context" >&2; exit 1; }; \
+        rm -rf /app/license/trust.build \
+        && cp -R "/app/$LICENSE_TRUST_DIR" /app/license/trust.build \
+        && rm -rf /app/license/trust \
+        && mv /app/license/trust.build /app/license/trust \
+        && chmod -R a+rX,go-w /app/license/trust; \
+    fi
+
 # What `node` may write, and nothing else. Every write the server does at run
 # time lands in one of these (checked 2026-09-23 against every mkdir, write,
 # rename, multer destination and cache directory under server/):

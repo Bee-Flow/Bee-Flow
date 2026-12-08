@@ -59,11 +59,13 @@ running install may use is decided at runtime by a signed license key:
 - **License keys are JWTs** minted by Bee Flow's private license server, which
   is not in this repository (the only place that can issue them; Stripe
   webhooks drive purchases). The product server only
-  *verifies*: [`server/license/verify.js`](server/license/verify.js) resolves
-  the verification public key from `LICENSE_PUBLIC_KEY`,
-  `LICENSE_PUBLIC_KEY_FILE`, or the hub's JWKS endpoint (`LICENSE_JWKS_URL`,
-  with caching and a revocation list). Private signing keys never leave the
-  license server.
+  *verifies*: [`server/license/verify.js`](server/license/verify.js) checks
+  both signatures of a key (`RS256` and the post-quantum `ML-DSA-87`) against
+  the public keys in [`server/license/trust/`](server/license/trust), which are
+  built into the image. The license server's key set (`LICENSE_JWKS_URL`, with
+  caching and a revocation list) adds keys only when those built-in keys
+  signed it; `LICENSE_PUBLIC_KEY` and `LICENSE_PUBLIC_KEY_FILE` name a key for
+  development only. Private signing keys never leave the license server.
 
 ### Adding a new gate
 

@@ -308,7 +308,7 @@ async function activateStaged(moduleId, { version = null, actorId = null } = {})
     const target = version ? staged.find(r => r.version === version) : staged[0];
     if (!target) { const e = new Error('no_staged_version'); e.code = 'no_staged_version'; throw e; }
 
-    const { manifest, kid } = await _reverifyFromDisk(moduleId, target.version);
+    const { manifest, kid } = await _reverifyFromDisk(moduleId, target.version, { pinnedSha256: target.packageSha256 });
     let gate = null;
     if (target.source === 'sideload') {
         gate = await _sideloadEntitlementGate(moduleId, manifest, null);
@@ -358,7 +358,7 @@ async function rollbackTo(moduleId, { version = null, force = false, actorId = n
     try {
         try { await installStore().acquire(moduleId, { version: target.version, actor: actorId, replica: REPLICA_ID }); } catch (_) { log.warn('install lock could not be acquired, continuing without it', _); }
         _setProgress(moduleId, 'verifying', 30);
-        const { manifest, kid } = await _reverifyFromDisk(moduleId, target.version);
+        const { manifest, kid } = await _reverifyFromDisk(moduleId, target.version, { pinnedSha256: target.packageSha256 });
 
         // Schema-downgrade guard: module data written by a NEWER schema may be
         // unreadable to older code — refuse unless the operator forces it.

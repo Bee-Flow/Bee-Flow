@@ -65,7 +65,7 @@ async function loadInstalledAtBoot() {
         const staged = await packageStore().listStaged();
         for (const pkg of (staged || [])) {
             try {
-                const { manifest, kid } = await _reverifyFromDisk(pkg.moduleId, pkg.version);
+                const { manifest, kid } = await _reverifyFromDisk(pkg.moduleId, pkg.version, { pinnedSha256: pkg.packageSha256 });
                 await activate(pkg.moduleId, pkg.version, {
                     actorId: pkg.installedBy, manifest, kid, sha256: pkg.packageSha256, persist: true,
                 });
@@ -85,7 +85,7 @@ async function loadInstalledAtBoot() {
     let activated = 0, failed = 0;
     for (const pkg of (active || [])) {
         try {
-            const { manifest, kid } = await _reverifyFromDisk(pkg.moduleId, pkg.version);
+            const { manifest, kid } = await _reverifyFromDisk(pkg.moduleId, pkg.version, { pinnedSha256: pkg.packageSha256 });
             // Wire the runtime WITHOUT rewriting install timestamps or the
             // entitlement (those persist across restarts; entitlementRefresh
             // owns freshness).
@@ -149,7 +149,7 @@ async function reconcileRuntime() {
 
             if (shouldRun && (!entry || entry.version !== pkg.version)) {
                 try {
-                    const { manifest, kid } = await _reverifyFromDisk(pkg.moduleId, pkg.version);
+                    const { manifest, kid } = await _reverifyFromDisk(pkg.moduleId, pkg.version, { pinnedSha256: pkg.packageSha256 });
                     await activate(pkg.moduleId, pkg.version, {
                         actorId: pkg.installedBy, manifest, kid, sha256: pkg.packageSha256, persist: false,
                     });

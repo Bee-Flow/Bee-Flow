@@ -6,12 +6,13 @@
  * Implemented with Node's built-in `crypto` (no external JWT lib) so we
  * don't add a dependency for one signature scheme.
  *
- * Trust model:
- *   - The Beeflow public key is shipped in the binary via env var
- *     `LICENSE_PUBLIC_KEY` (PEM, multi-line) or `LICENSE_PUBLIC_KEY_FILE`
- *     (path to a .pem file). For dev/testing a generated dev key is used
- *     when neither is set, but tier resolution then refuses to upgrade
- *     beyond `community`.
+ * Trust model (trustKeys.mts):
+ *   - In production the trust keys are the files in `license/trust/`, built
+ *     into the image. `LICENSE_PUBLIC_KEY` / `LICENSE_PUBLIC_KEY_FILE` name a
+ *     key for development only and are ignored when NODE_ENV=production.
+ *   - A token also carries a second, post-quantum signature (pqs.mts): one
+ *     that is there and wrong is refused, one that is missing is accepted
+ *     only while the crypto transition window is open (pqsPolicy.mts).
  *
  * Full-tier guard:
  *   The token's `tier` claim MUST be backed by an issuer string we expect.
@@ -21,17 +22,15 @@
  */
 
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const { isValidTier, TIER_HIERARCHY } = require('./tiers');
 const log = require('../telemetry/log');
-const { bestEffort } = require('../utils/bestEffort');
+const trustKeys = require('./trustKeys.mts');
+const { enforcePqs } = require('./pqsPolicy.mts');
 
 const EXPECTED_ISSUER = 'license.beeflow.nl';
 const FULL_TIER_ISSUER = 'license.beeflow.nl/internal';
 const ALG = 'RS256';
 
-const BUNDLED_KEY_PATH = path.join(__dirname, 'bundled-public-key.pem');
 const JWKS_URL = process.env.LICENSE_JWKS_URL || '';
 // The JWKS is how the trust root rotates, so it travels over TLS only: a key set read over plain
 // http is whatever the network put there. Production refuses such a URL; elsewhere it is a warning.
@@ -39,124 +38,14 @@ if (JWKS_URL && !/^https:\/\//i.test(JWKS_URL)) {
     if (process.env.NODE_ENV === 'production') throw new Error('LICENSE_JWKS_URL must be an https:// URL (the key set is the licence trust root)');
     log.warn(`[License Verify] LICENSE_JWKS_URL is not https (${JWKS_URL.split('/')[0]}//…): accepted outside production only`);
 }
-const JWKS_CACHE_MS = parseInt(process.env.LICENSE_JWKS_CACHE_SECONDS || '300', 10) * 1000;
-
-/** @type {string | null} */ let _cachedKey = null;
-/** @type {string | null} */ let _cachedKeySource = null;
-/** @type {{ fetchedAt: number, keysByKid: Map<string | number, crypto.KeyObject>, revokedKids: Array<string | number> }} */
-let _jwksCache = { fetchedAt: 0, keysByKid: new Map(), revokedKids: [] };
-
-// ── Known-kid cache (key-rotation resilience) ──────────────────────────────
-// Every kid successfully resolved via JWKS is persisted (PEM) in configStore,
-// so a package/grant signed by a key the hub has since ROTATED OUT still
-// verifies at boot even when JWKS is unreachable or no longer serves that kid.
-// Purged by the JWKS `revoked_kids` list and by 90 days of disuse; capped LRU.
-// Best-effort everywhere: the cache must never make verification fail.
-const KNOWN_KEYS_CONFIG_KEY = 'beeflow_hub_known_signing_keys';
-const KNOWN_KEYS_MAX = 16;
-const KNOWN_KEYS_STALE_MS = 90 * 24 * 60 * 60 * 1000;
-
-/** @type {typeof import("../stores/configStore")} */
-let _configStore;
-function configStore() { return _configStore || (_configStore = require('../stores/configStore')); }
-
-function _pemOf(/** @type {string | crypto.KeyObject} */ key) {
-    try {
-        if (typeof key === 'string') return key;
-        return key.export({ type: 'spki', format: 'pem' }).toString();
-    } catch (_) { return null; }
-}
-
-/** @typedef {{ pem: string, firstSeenAt?: string, lastUsedAt?: string }} KnownKey */
-/** @returns {Promise<Record<string, KnownKey>>} */
-async function _readKnownKeys() {
-    try {
-        const stored = await configStore().getConfig(KNOWN_KEYS_CONFIG_KEY);
-        return (stored && typeof stored === 'object' && !Array.isArray(stored)) ? stored : {};
-    } catch (_) { return {}; }
-}
-
-const ts = (/** @type {string | null | undefined} */ s) => (s ? Date.parse(s) || 0 : 0); // epoch ms; missing or unparsable = 0, the oldest
-async function _writeKnownKeys(/** @type {Record<string, KnownKey>} */ map) {
-    try {
-        const now = Date.now();
-        const entries = Object.entries(map)
-            .filter(([, v]) => v && v.pem && (now - ts(v.lastUsedAt || v.firstSeenAt)) < KNOWN_KEYS_STALE_MS)
-            .sort((a, b) => ts(b[1].lastUsedAt) - ts(a[1].lastUsedAt))
-            .slice(0, KNOWN_KEYS_MAX);
-        await configStore().setConfig(KNOWN_KEYS_CONFIG_KEY, Object.fromEntries(entries));
-    } catch (err) { bestEffort('license/verify:writeKnownKeys', err); }
-}
-
-/** Persist freshly-seen JWKS keys + apply the hub's revocation list. */
-async function _persistKnownKeys(/** @type {Map<string | number, crypto.KeyObject | string>} */ keysByKid, /** @type {Array<string | number> | null | undefined} */ revokedKids) {
-    try {
-        const map = await _readKnownKeys();
-        const nowIso = new Date().toISOString();
-        for (const [kid, key] of keysByKid) {
-            const pem = _pemOf(key);
-            if (!pem) continue;
-            map[kid] = { pem, firstSeenAt: (map[kid] && map[kid].firstSeenAt) || nowIso, lastUsedAt: nowIso };
-        }
-        for (const kid of (revokedKids || [])) delete map[kid];
-        await _writeKnownKeys(map);
-    } catch (err) { bestEffort('license/verify:persistKnownKeys', err); }
-}
 
 /**
- * Resolve the public key in this precedence:
- *   1. LICENSE_PUBLIC_KEY env var (inline PEM, supports literal \n)
- *   2. LICENSE_PUBLIC_KEY_FILE env var (path to PEM file)
- *   3. ./bundled-public-key.pem shipped alongside this module
- *
- * Step 3 is what makes activation work out-of-the-box for self-hosted
- * installs (Nextcloud-bundled, Docker, bare-metal). Operators only need
- * to override via env var when they want to validate against a custom
- * license server (e.g. white-label deployments).
- *
- * Beeflow replaces bundled-public-key.pem with the production key before
- * cutting a release; the dev key in this repo only validates dev-signed
- * test JWTs.
+ * The key a token without a kid is verified against, as `{ key: <PEM>, source }`. Which keys a
+ * server trusts is trustKeys.mts: in production the keys built into the image, elsewhere a key
+ * given by setting first.
  */
-function loadPublicKey() {
-    if (_cachedKey) return { key: _cachedKey, source: _cachedKeySource };
-
-    const inline = process.env.LICENSE_PUBLIC_KEY;
-    if (inline && inline.includes('BEGIN PUBLIC KEY')) {
-        _cachedKey = inline.replace(/\\n/g, '\n');
-        _cachedKeySource = 'env';
-        return { key: _cachedKey, source: _cachedKeySource };
-    }
-
-    const fromFile = process.env.LICENSE_PUBLIC_KEY_FILE;
-    if (fromFile) {
-        try {
-            _cachedKey = fs.readFileSync(fromFile, 'utf8');
-            _cachedKeySource = 'file';
-            return { key: _cachedKey, source: _cachedKeySource };
-        } catch (e) {
-            log.error('[License Verify] Could not read LICENSE_PUBLIC_KEY_FILE:', /** @type {Error} */ (e).message);
-        }
-    }
-
-    try {
-        if (fs.existsSync(BUNDLED_KEY_PATH)) {
-            // In production, refuse to fall back to the bundled dev key.
-            // Operators must set LICENSE_PUBLIC_KEY or LICENSE_PUBLIC_KEY_FILE
-            // explicitly. Otherwise a deploy that forgot to install the
-            // production key would silently validate dev-signed tokens.
-            if (process.env.NODE_ENV === 'production' && process.env.LICENSE_ALLOW_BUNDLED_KEY !== 'true') {
-                log.error('[License Verify] Refusing bundled dev key in production. Set LICENSE_PUBLIC_KEY or LICENSE_PUBLIC_KEY_FILE.');
-                return { key: null, source: null };
-            }
-            _cachedKey = fs.readFileSync(BUNDLED_KEY_PATH, 'utf8');
-            _cachedKeySource = 'bundled';
-            return { key: _cachedKey, source: _cachedKeySource };
-        }
-    } catch (e) { bestEffort('license/verify:loadBundledKey', e); /* treated as missing */ }
-
-    return { key: null, source: null };
-}
+const loadPublicKey = trustKeys.loadPublicKey;
+const kidForPem = trustKeys.kidForPem;
 
 /**
  * @param {string} str
@@ -180,66 +69,17 @@ function decodeJwtUnverified(token) {
 }
 
 /**
- * Fetch JWKS keys from LICENSE_JWKS_URL with a small in-process cache. Used
- * for safe key rotation — verifiers pick the key whose kid matches the JWT
- * header. Returns a Map<kid, KeyObject>; the bundled key is also indexed
- * by its computed kid so it remains the default when JWKS is unavailable.
- */
-async function getJwksKeys() {
-    const now = Date.now();
-    if (now - _jwksCache.fetchedAt < JWKS_CACHE_MS && _jwksCache.keysByKid.size > 0) {
-        return _jwksCache.keysByKid;
-    }
-    if (!JWKS_URL) return _jwksCache.keysByKid; // empty map → caller falls back
-    const timeoutMs = parseInt(process.env.LICENSE_JWKS_TIMEOUT_MS || '5000', 10);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-        const res = await fetch(JWKS_URL, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = await res.json();
-        const keysByKid = new Map();
-        for (const jwk of (body.keys || [])) {
-            if (!jwk.kid) continue;
-            try {
-                const ko = crypto.createPublicKey({ key: jwk, format: 'jwk' });
-                keysByKid.set(jwk.kid, ko);
-            } catch (e) {
-                log.warn('[License Verify] could not import JWK', jwk.kid, /** @type {Error} */ (e).message);
-            }
-        }
-        const revokedKids = Array.isArray(body.revoked_kids) ? body.revoked_kids : [];
-        _jwksCache = { fetchedAt: now, keysByKid, revokedKids };
-        // Fire-and-forget: remember every good kid for rotation resilience.
-        _persistKnownKeys(keysByKid, revokedKids).catch((e) => bestEffort('license/verify:persistKnownKeys', e));
-    } catch (e) {
-        const reason = /** @type {Error} */ (e).name === 'AbortError' ? `timeout_${timeoutMs}ms` : /** @type {Error} */ (e).message;
-        log.warn(`[License Verify] license.jwks.fetch_failed reason=${reason}`);
-    } finally {
-        clearTimeout(timer);
-    }
-    return _jwksCache.keysByKid;
-}
-
-/**
- * @param {crypto.BinaryLike | null | undefined} pem
- */
-function kidForPem(pem) {
-    if (!pem) return null;
-    return crypto.createHash('sha256').update(pem).digest('hex').slice(0, 16);
-}
-
-/**
  * Verify the JWT signature and required claims.
  * @returns {Promise<OneOf<{ valid: true, payload: Record<string, unknown> & { exp: number } }, { valid: false, error: string }>>}  a valid payload has passed the `typeof payload.exp === 'number'` check
  *
- * Key resolution: if the JWT header carries a `kid`, prefer the matching key
- * from the configured JWKS endpoint, then fall back to the bundled key when
- * its kid matches (or when no kid is present at all).
+ * Key resolution: the key the header's `kid` names (a pinned key, then the
+ * licence server's signed key set), else the first pinned key.
  * @param {string | undefined} token
- * @param {{ now?: number, publicKeyOverride?: string | crypto.KeyObject | null }} [opts]
+ * @param {{ now?: number, publicKeyOverride?: string | crypto.KeyObject | null,
+ *   pqKeyResolver?: import('./pqs.mts').PqKeyResolver | null }} [opts]  `pqKeyResolver` answers the
+ *   ML-DSA-87 key for a kid; without it the pinned keys and the signed key set are asked
  */
-async function verifyToken(token, { now = Math.floor(Date.now() / 1000), publicKeyOverride = null } = {}) {
+async function verifyToken(token, { now = Math.floor(Date.now() / 1000), publicKeyOverride = null, pqKeyResolver = null } = {}) {
     let decoded;
     try {
         decoded = decodeJwtUnverified(token);
@@ -258,20 +98,7 @@ async function verifyToken(token, { now = Math.floor(Date.now() / 1000), publicK
         return { valid: false, error: `unexpected_typ: ${header.typ}` };
     }
 
-    let publicKey = publicKeyOverride;
-    if (!publicKey) {
-        const bundled = loadPublicKey().key;
-        const bundledKid = kidForPem(bundled);
-        if (header.kid) {
-            // Try JWKS first, then bundled if it happens to match the kid.
-            const jwks = await getJwksKeys();
-            if (jwks.has(header.kid)) publicKey = /** @type {crypto.KeyObject} */ (jwks.get(header.kid));
-            else if (bundled && bundledKid === header.kid) publicKey = bundled;
-            else if (bundled) publicKey = bundled; // best effort — verify will fail if the key doesn't match
-        } else {
-            publicKey = bundled;
-        }
-    }
+    const publicKey = publicKeyOverride || await trustKeys.resolveRsaKey(header.kid);
     if (!publicKey) {
         return { valid: false, error: 'no_public_key_configured' };
     }
@@ -290,6 +117,10 @@ async function verifyToken(token, { now = Math.floor(Date.now() / 1000), publicK
         return { valid: false, error: `signature_check_failed: ${/** @type {Error} */ (e).message}` };
     }
     if (!sigOk) return { valid: false, error: 'invalid_signature' };
+
+    // The second signature. A licence is verified when it is activated or renewed, so it is new.
+    const pqs = await verifyPqs({ headerSegment: parts[0], payload, what: 'licence', resolveKey: pqKeyResolver });
+    if (!pqs.ok) return { valid: false, error: pqs.error || 'pqs_required' };
 
     // Required claims
     if (typeof payload.iss !== 'string') return { valid: false, error: 'missing_iss' };
@@ -329,12 +160,19 @@ function isFullTierIssuer(iss) {
 }
 
 /**
- * For tests: replace the cached public key. Pass null to clear.
+ * For tests: the RS256 key to trust instead of a key given by setting. Pass null to clear.
  * @param {string | null} pem
  */
 function _setPublicKeyForTesting(pem) {
-    _cachedKey = pem;
-    _cachedKeySource = pem ? 'test' : null;
+    trustKeys.__setRsaKeyForTests(pem);
+}
+
+/**
+ * For tests: the ML-DSA-87 keys (SPKI PEM) to trust instead of a key given by setting. Pass null to clear.
+ * @param {string[] | null} pems
+ */
+function _setPqPublicKeysForTesting(pems) {
+    trustKeys.__setPqKeysForTests(pems);
 }
 
 // ── Reusable primitives for other RS256-signed token schemes ─────────────
@@ -342,33 +180,35 @@ function _setPublicKeyForTesting(pem) {
 // verifier in ../modules/entitlements.js) don't fork this file's crypto.
 
 /**
- * Resolve a public key by `kid`: the configured JWKS endpoint first, then the
- * persisted known-kid cache (bridges hub key ROTATION — a kid the JWKS no
- * longer serves but that we verified against before), then the bundled/env key
- * as a best-effort fallback (signature verification fails later if it
- * mismatches).
+ * The RS256 public key for a `kid`: a pinned key, then the licence server's
+ * signed key set (the one just fetched, or the last one accepted), else the
+ * first pinned key (signature verification fails later if it mismatches).
  * @returns {Promise<crypto.KeyObject | string | null>}
  * @param {string | number} kid
  */
-async function resolvePublicKeyByKid(kid) {
-    const bundled = loadPublicKey().key;
-    if (kid) {
-        const jwks = await getJwksKeys();
-        if (jwks.has(kid)) return /** @type {crypto.KeyObject} */ (jwks.get(kid));
-        try {
-            if (!(_jwksCache.revokedKids || []).includes(kid)) {
-                const known = await _readKnownKeys();
-                const entry = known[kid];
-                if (entry && entry.pem) {
-                    entry.lastUsedAt = new Date().toISOString();
-                    _writeKnownKeys(known).catch((e) => bestEffort('license/verify:writeKnownKeys', e));
-                    return entry.pem;
-                }
-            }
-        } catch (err) { bestEffort('license/verify:readKnownKeys', err); }
-        return bundled || null; // best effort — verify fails if key doesn't match
-    }
-    return bundled || null;
+function resolvePublicKeyByKid(kid) {
+    return trustKeys.resolveRsaKey(kid);
+}
+
+/**
+ * The ML-DSA-87 public key for a `kid`: a pinned key, then the signed key set. Null when nobody holds it.
+ * @returns {Promise<crypto.KeyObject | null>}
+ * @param {string} kid
+ */
+function resolvePqKeyByKid(kid) {
+    return trustKeys.resolvePqKey(kid);
+}
+
+/**
+ * The second signature of a token whose RS256 signature verified, under the
+ * policy of pqsPolicy.mts. Sibling verifiers (module grants, module packages)
+ * call this so the policy lives in one place.
+ * @param {{ headerSegment: string, payload: unknown, what: string, mode?: import('./pqsPolicy.mts').PqsMode,
+ *   resolveKey?: import('./pqs.mts').PqKeyResolver | null }} input  `resolveKey` defaults to resolvePqKeyByKid
+ * @returns {Promise<import('./pqsPolicy.mts').PqsVerdict>}
+ */
+function verifyPqs({ headerSegment, payload, what, mode = 'new', resolveKey = null }) {
+    return enforcePqs({ headerSegment, payload, what, mode, resolveKey: resolveKey || resolvePqKeyByKid });
 }
 
 /**
@@ -404,10 +244,12 @@ module.exports = {
     EXPECTED_ISSUER,
     FULL_TIER_ISSUER,
     TIER_HIERARCHY,
-    _setPublicKeyForTesting, _writeKnownKeys,
+    _setPublicKeyForTesting, _setPqPublicKeysForTesting, _writeKnownKeys: trustKeys.writeKnownKeys,
     // Additive reuse primitives (see block above):
     base64UrlDecode,
     resolvePublicKeyByKid,
+    resolvePqKeyByKid,
+    verifyPqs,
     kidForPem,
     verifyCompactRs256,
 };

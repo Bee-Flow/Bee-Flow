@@ -163,17 +163,20 @@ services:
       - ALLOW_SIGNUPS=${ALLOW_SIGNUPS:-false}
       - ALLOW_PASSWORD_LOGIN=${ALLOW_PASSWORD_LOGIN:-true}
       # ── Licence validation ──
-      # The server verifies licence-key JWTs against the licence public key
-      # (server/license/verify.js: inline PEM env var, or a file path, or a
-      # JWKS endpoint). The PEM and file variants are documented in
-      # .env.selfhost.example; LICENSE_JWKS_URL is not in the template, so this
-      # block is its reference. Either way a value only reaches the server
-      # process through this pass-through — without it a value in .env is
-      # invisible to the container and every real key fails to verify.
+      # The server verifies licence keys, module grants and module packages
+      # against the licence public keys built into this image
+      # (server/license/trustKeys.mts). In this image, which runs with
+      # NODE_ENV=production, that is the only source:
+      #   - LICENSE_PUBLIC_KEY and LICENSE_PUBLIC_KEY_FILE name a key for
+      #     development. They are passed through so that a value set in .env
+      #     shows up as one warning in the server log ("ignored") instead of
+      #     vanishing without a trace.
+      #   - LICENSE_JWKS_URL (https) is where the server reads the licence
+      #     server's key set, to follow a key rotation. The set counts only
+      #     when the keys in the image signed it; an unsigned or foreign set
+      #     is ignored. It is not in .env.selfhost.example, so this block is
+      #     its reference.
       # Empty defaults keep licence-less community installs unchanged.
-      # The suggested LICENSE_PUBLIC_KEY_FILE path /app/data/license-public-key.pem
-      # sits inside the beeflow-data volume below, so the file survives
-      # container recreates and upgrades.
       - LICENSE_PUBLIC_KEY=${LICENSE_PUBLIC_KEY:-}
       - LICENSE_PUBLIC_KEY_FILE=${LICENSE_PUBLIC_KEY_FILE:-}
       - LICENSE_JWKS_URL=${LICENSE_JWKS_URL:-}

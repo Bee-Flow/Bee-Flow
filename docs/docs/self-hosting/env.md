@@ -108,6 +108,24 @@ Sign-in, password and PIN requests are sealed to a key pair of the server before
 | `PQ_SEAL_PREVIOUS_GRACE_HOURS` | `48` | How long the previous key pair still opens requests after a replacement, for an app that fetched the key just before. `0` drops it at once (an app then fetches the new key and sends the request again). |
 | `PQ_SEAL_MAX_SKEW_MS` | `300000` | A sealed request carries the time it was made; the server refuses one that is further from its own clock than this (milliseconds, 5 minutes by default). Raise it when the clocks of your users' devices are known to drift. `0` turns the check off. |
 
+## Licence trust keys
+
+A licence key, a module grant and a module package are signed by the licence server, twice: with RS256 and with ML-DSA-87, a post-quantum signature. The server checks both against the public keys built into its image (`server/license/trust/`, one `*.pub` file per key). A production server (`NODE_ENV=production`, which is how the released image runs) takes its trust keys from nowhere else, so there is nothing to set for it.
+
+A second signature that is present but wrong is always refused. One that is missing is still accepted during the transition window of `CRYPTO_FALLBACK_DAYS` and counted in the administrators' notices; after the window a new activation, grant or module install without it is refused (`pqs_required`). A licence that is already active keeps working, and so does an installed module (the administrators are told that an update exists).
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `LICENSE_JWKS_URL` | (none) | The address of the licence server's key set (`https://license.beeflow.nl/v1/jwks.json`), `https://` only. With it the server follows a key rotation without a new image: it reads the signed key set next to that address (`jwks.sig`) and takes the keys in it only when both signatures of the set verify against keys built into the image. The last set that verified is kept, so a restart without a network still knows those keys. A key the set lists as revoked is no longer accepted, a built-in one included. |
+| `LICENSE_JWKS_CACHE_SECONDS` | `300` | How long a key set that was read is used before the server asks for it again. |
+| `LICENSE_JWKS_TIMEOUT_MS` | `5000` | The time limit of one request for the key set, in milliseconds. |
+| `LICENSE_PUBLIC_KEY`, `LICENSE_PUBLIC_KEY_FILE` | (none) | **Development only.** An RS256 public key to verify against: inline PEM with literal `\n` between the lines, or the path of a PEM file. A production server ignores both and says so once in its log. |
+| `LICENSE_PQ_PUBLIC_KEY`, `LICENSE_PQ_PUBLIC_KEY_FILE` | (none) | **Development only.** The same for the ML-DSA-87 public key of the second signature. Ignored by a production server, with the same warning. |
+| `LICENSE_PQ_JWKS_URL` | next to `LICENSE_JWKS_URL` | **Development only.** A development server also accepts an unsigned key set, so that it can run against a local licence server; this is where it reads the post-quantum keys of that set (`jwks-pq.json`). A production server never reads an unsigned set. |
+| `LICENSE_ALLOW_BUNDLED_KEY` | (none) | No longer has an effect. A production server never uses a development key file; a value set there is reported in the same warning. |
+
+An image with other trust keys is made at build time, never by a setting: `docker build --build-arg LICENSE_TRUST_DIR=<directory under server/>` puts the `*.pub` files of that directory (RS256 and ML-DSA-87 public keys, SPKI PEM) in place of the built-in ones. That is for a build that runs its own licence server.
+
 ## Transport security
 
 ### Outbound TLS key exchange
@@ -349,7 +367,7 @@ one user. Leave them unset unless the row describes your situation.
 A variable must reach the server process to count, and the Compose files pass through only
 what is in the server's `environment:` list. That list has `NEXTCLOUD_ALLOW_PRIVATE_HOSTS`,
 `COMPONENT_ALLOW_PRIVATE_HOSTS` and `FIREBIRD_ALLOW_PRIVATE_HOSTS`. It does not have
-`KB_ALLOW_PRIVATE_HOSTS`, `N8N_ALLOW_INSECURE_TLS` or `LICENSE_ALLOW_BUNDLED_KEY`: for those,
+`KB_ALLOW_PRIVATE_HOSTS` or `N8N_ALLOW_INSECURE_TLS`: for those,
 add a line such as `- KB_ALLOW_PRIVATE_HOSTS=${KB_ALLOW_PRIVATE_HOSTS:-}` to the server service
 in a Compose override file, next to the value in `.env`.
 
@@ -360,7 +378,6 @@ in a Compose override file, next to the value in `.env`.
 | `KB_ALLOW_PRIVATE_HOSTS` | off | `1` lets knowledge-base web sources fetch private addresses, for an intranet wiki. Only the exact value `1` counts. Cloud-metadata addresses and non-http(s) schemes stay refused. |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`; see [Inbound and integration limits](#inbound-and-integration-limits). |
 | `N8N_ALLOW_INSECURE_TLS` | off | `1` stops certificate verification for `https` calls to n8n, for a self-signed or internal n8n. Only the exact value `1` counts, and it is read once at start-up. The n8n API key travels over that connection. |
-| `LICENSE_ALLOW_BUNDLED_KEY` | off | `true` lets a production server verify licence keys against a development public key file; see [Connecting to the license server](../licensing/server-deploy.md). |
 
 ### Nextcloud on a private address
 

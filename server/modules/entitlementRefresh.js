@@ -107,6 +107,7 @@ async function _reconcileRow(row, byModule, subjectIds, now) {
             moduleId: row.moduleId,
             subjectIds: subjectIds.length ? subjectIds : undefined,
             now,
+            pqs: 'stored', // accepted at install; the hub's own grants below are new each time
         });
         if (!res.valid) {
             if (prev.status === 'invalid') return { changed: false, revoked: true };

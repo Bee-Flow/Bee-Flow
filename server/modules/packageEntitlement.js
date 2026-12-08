@@ -142,9 +142,10 @@ async function _sideloadEntitlementGate(moduleId, manifest, signedPayload) {
     try { stash = await configStore().getConfig(_offlineGrantKey(moduleId)); } catch (_) { log.warn('offline grant stash lookup failed, treating it as absent', _); }
     if (stash && stash.grant_token) {
         const subjectIds = await _subjectIds();
+        // Verified when it was stashed (applyOfflineGrant): a grant this installation holds already.
         const res = await moduleEntitlements().verifyModuleGrant(stash.grant_token, {
             moduleId, subjectIds: subjectIds.length ? subjectIds : undefined,
-            publicKeyResolver: grantKeyResolver(),
+            publicKeyResolver: grantKeyResolver(), pqs: 'stored',
         });
         if (res.valid) {
             return {

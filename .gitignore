@@ -63,6 +63,9 @@ scripts/pubkey_fedora
 # supplied via LICENSE_PUBLIC_KEY / LICENSE_PUBLIC_KEY_FILE / JWKS instead —
 # see server/license/verify.js.)
 !server/license/bundled-public-key.pem
+# The licence trust keys (PUBLIC keys, SPKI PEM) a production image verifies
+# licences, grants and module packages against: server/license/trustKeys.mts.
+!server/license/trust/*.pub
 
 # ── Databases ───────────────────────────────────────────────────
 *.db

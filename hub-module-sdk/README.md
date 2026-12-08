@@ -91,14 +91,28 @@ node scripts/build.mjs ../path/to/my-module
 # 2. compute integrity.json + zip -> <id>-<version>.bfmod
 node scripts/pack.mjs ../path/to/my-module
 
-# 3. sign with your RSA private key (RSA-2048, PKCS8 private / SPKI public,
-#    e.g. openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/private.pem)
-node scripts/sign.mjs ../path/to/my-module/example_module-1.0.0.bfmod ./keys/private.pem
+# 3. sign with your RSA private key (2048 bits or more, PKCS8 private / SPKI public,
+#    e.g. openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out keys/private.pem)
+#    and, with --pq-key, your ML-DSA-87 private key as well (PKCS8 PEM,
+#    e.g. openssl genpkey -algorithm ML-DSA-87 -out keys/pq-private.pem with OpenSSL 3.5)
+node scripts/sign.mjs ../path/to/my-module/example_module-1.0.0.bfmod ./keys/private.pem \
+    --pq-key ./keys/pq-private.pem
 ```
 
-`sign.mjs` prints the `kid` (`sha256(SPKI public PEM).slice(0,16)`) and the
-package sha256. The install verifies the signature against the package trust
-root resolved by that `kid` (bundled key / `MODULES_PUBLIC_KEY` / JWKS).
+`sign.mjs` prints the `kid` (`sha256(SPKI public PEM).slice(0,16)`), the
+`pq kid` (`sha256(SPKI DER of the ML-DSA-87 public key).slice(0,16)`) and the
+package sha256. The install verifies the RS256 signature against the package
+trust root resolved by that `kid` (in production the keys built into the
+server image and the licence server's signed key set; `MODULES_PUBLIC_KEY`
+names another RS256 key), and the second signature against the ML-DSA-87 key
+resolved by the `pq kid`.
+
+`--pq-key` is what makes the signature hybrid (needs Node 24 or newer). A
+package signed without it carries the RS256 signature only: a server accepts
+that as a new install only while its crypto transition window is open
+(`CRYPTO_FALLBACK_DAYS`, 60 days by default), and refuses it afterwards; a
+package that is already installed keeps loading. A second signature that is
+present and wrong is always refused.
 
 ## Contracts (pinned — do not drift)
 
@@ -117,6 +131,19 @@ root resolved by that `kid` (bundled key / `MODULES_PUBLIC_KEY` / JWKS).
 ```
 
 Header `{ alg:"RS256", typ:"JWT", kid }`, signed RSA-SHA256 / PKCS#1 v1.5.
+The verifier refuses any other `alg`.
+
+With `--pq-key` the payload also holds the second signature (`bf-pqs-v1`, the
+same scheme licences and module grants use; `server/license/pqs.mts`):
+
+```json
+"pqs": { "v": 1, "alg": "ML-DSA-87", "kid": "<pq kid>", "sig": "<base64url>" }
+```
+
+`sig` is ML-DSA-87 (FIPS 204, pure mode, empty context) over
+`"bf-pqs-v1." + <header segment> + "." + base64url(canonical JSON of the payload without pqs)`;
+canonical JSON sorts object keys at every depth and has no whitespace. The
+RS256 signature is then taken over the payload that includes `pqs`.
 
 **hostApiVersion** is the hard compatibility gate: the loader refuses a module
 whose `hostApiVersion` it does not implement. Bump it only when the injected

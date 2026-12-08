@@ -80,6 +80,15 @@ function startBootProbes() {
 
 /** The licence refresh scheduler and the downloadable-module runtime. */
 function startLicenseAndModuleRuntime() {
+    // The licence trust keys: say which keys this server trusts and check again
+    // what earlier runs stored (license/trustKeys.mts). Before the modules load.
+    try {
+        require('../license/trustKeys.mts').start()
+            .catch((/** @type {Error} */ err) => log.warn('[License Verify] trust key check failed:', err.message));
+    } catch (e) {
+        log.warn('[License Verify] trust key check failed to start:', e.message);
+    }
+
     // License refresh scheduler — periodic ping to license.beeflow.nl for
     // monthly licenses. Yearly/lifetime licenses are validated by JWT exp
     // and skip this loop. Disable with LICENSE_REFRESH_DISABLED=true.

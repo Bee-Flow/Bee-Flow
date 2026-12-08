@@ -612,3 +612,51 @@ test('5 crashes in the window quarantine the module durably; reactivate restores
         await packageLoader.deactivate('crash_mod', { persist: false });
     }
 });
+
+// ── The second signature (bf-pqs-v1) after the transition window ─────────────
+
+test('after the window: an installed package without the second signature loads by its pinned sha256, with one notice; a new one is refused', async (t) => {
+    const { startWindow } = require('../license/pqsWindow.testkit');
+    const w = await startWindow();
+    t.after(() => w.stop());
+    const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+    // Installed while the window was open.
+    const buf = await buildPackage({ id: 'pinned_mod', version: '1.0.0' });
+    const staged = await packageLoader.verifyAndStage('pinned_mod', '1.0.0', { buffer: buf });
+    const bufLoose = await buildPackage({ id: 'loose_mod', version: '1.0.0' });
+    await packageLoader.verifyAndStage('loose_mod', '1.0.0', { buffer: bufLoose });
+    for (const id of ['pinned_mod', 'loose_mod']) {
+        stateRows.set(id, {
+            moduleId: id, status: 'imported', version: '1.0.0',
+            settings: { remote: true, manifest: { id, capabilities: [] }, entitlement: activeEnt() },
+        });
+    }
+    pkgRows.set(`pinned_mod@${'1.0.0'}`, { moduleId: 'pinned_mod', version: '1.0.0', status: 'active', packageSha256: staged.sha256 });
+    // A ledger row without a pin, and one whose pin is of other bytes, excuse nothing.
+    pkgRows.set(`loose_mod@${'1.0.0'}`, { moduleId: 'loose_mod', version: '1.0.0', status: 'active', packageSha256: null });
+
+    w.afterTheWindow();
+    const res = await packageLoader.loadInstalledAtBoot();
+    assert.strictEqual(res.activated, 1);
+    assert.strictEqual(res.failed, 1);
+    assert.ok(packageLoader._dispatch.has('pinned_mod'), 'the pinned package still loads');
+    assert.ok(!packageLoader._dispatch.has('loose_mod'), 'the unpinned one does not');
+
+    await settled();
+    const notices = w.sent.filter((n) => n.title === 'Module pinned_mod needs an update');
+    assert.strictEqual(notices.length, 1);
+    assert.match(notices[0].message, /version 1\.0\.0\) carries no post-quantum signature/);
+    assert.strictEqual(w.sent.filter((n) => n.title.includes('loose_mod')).length, 0);
+
+    // The next boot says nothing new about the same version.
+    await packageLoader.deactivate('pinned_mod', { persist: false });
+    await packageLoader.loadInstalledAtBoot();
+    await settled();
+    assert.strictEqual(w.sent.filter((n) => n.title === 'Module pinned_mod needs an update').length, 1);
+    await packageLoader.deactivate('pinned_mod', { persist: false });
+
+    // A new install of a package without the second signature is refused.
+    const fresh = await buildPackage({ id: 'fresh_mod', version: '1.0.0' });
+    await assert.rejects(() => packageLoader.verifyAndStage('fresh_mod', '1.0.0', { buffer: fresh }), /package_verify_failed:pq_signature_required/);
+});

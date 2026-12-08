@@ -8,24 +8,22 @@ After purchase, you receive a JWT in your inbox. To apply it:
 
 ## Before you paste a key: the public key {#public-key}
 
-A licence key is a signed JWT, and the server can only accept it when it has
-Bee Flow's licence **public key** to check the signature against. A self-hosted
-server does not ship with that key: set one of these in `.env` and restart.
-The self-host Compose file (`docker-compose.from-registry.yml`, what
-`./selfhost.sh` runs) passes all three through to the server; with another
-Compose file, add them to the server's `environment:` list yourself.
+A licence key is a signed JWT, and the server accepts it only when the
+signature verifies against Bee Flow's licence **public keys**. Those keys are
+built into the server image, so there is nothing to set before you paste a
+key. A key carries two signatures (`RS256` and the post-quantum `ML-DSA-87`),
+and the image holds a public key for each.
+
+One setting is optional:
 
 | Variable | What it is |
 |---|---|
-| `LICENSE_PUBLIC_KEY` | The public key as inline PEM, with literal `\n` between the lines. |
-| `LICENSE_PUBLIC_KEY_FILE` | A path to the PEM file inside the container, for example `/app/data/license-public-key.pem` (that path is in the `beeflow-data` volume, so it survives upgrades). |
-| `LICENSE_JWKS_URL` | Bee Flow's key set (`https://license.beeflow.nl/v1/jwks.json`). It must be an `https://` URL. The server picks the key whose `kid` matches the licence key; a licence key without a `kid` is checked against the PEM above. |
+| `LICENSE_JWKS_URL` | Bee Flow's key set (`https://license.beeflow.nl/v1/jwks.json`). It must be an `https://` URL. With it the server follows a key rotation without a new image: it takes a key from the set only when the keys built into the image signed that set. The self-host Compose file (`docker-compose.from-registry.yml`, what `./selfhost.sh` runs) passes it through to the server; with another Compose file, add it to the server's `environment:` list yourself. |
 
-Without any of them, pasting a key fails with `no_public_key_configured`. A
-development checkout may carry a development key at
-`server/license/bundled-public-key.pem`; a production server refuses that file
-unless `LICENSE_ALLOW_BUNDLED_KEY=true`, so that a forgotten setting cannot
-make it accept development-signed keys.
+`LICENSE_PUBLIC_KEY` and `LICENSE_PUBLIC_KEY_FILE` name a public key for
+development (a server that does not run with `NODE_ENV=production`). The
+released image ignores them and says so once in its log; see
+[Licence trust keys](../self-hosting/env.md#licence-trust-keys).
 
 An admin blob (`beeflow-admin-v1.…`, see below) is not signed and needs no
 public key.
@@ -186,8 +184,10 @@ Activation answers `400` with the reason in `code`:
 
 | Code (starts with) | Cause | Fix |
 |-------|-------|-----|
-| `no_public_key_configured` | The server has no licence public key. | Set `LICENSE_PUBLIC_KEY`, `LICENSE_PUBLIC_KEY_FILE` or `LICENSE_JWKS_URL` ([above](#public-key)) and restart. |
-| `invalid_signature` | The key was altered, or the server verifies against a different public key than the one that signed it. | Paste the key exactly as you received it; check the public key setting. |
+| `no_public_key_configured` | The server's image holds no licence public key ([above](#public-key)). | Update to a current release image. A build of your own needs the key files in `server/license/trust/`. |
+| `invalid_signature` | The key was altered, or it was signed with a key this server does not trust. | Paste the key exactly as you received it. After a key rotation: update the image, or set `LICENSE_JWKS_URL`. |
+| `pqs_required` | The key has no second signature, and the transition window in which such keys were still accepted has closed. | Ask for a newly issued key at [tomkooy@beeflow.nl](mailto:tomkooy@beeflow.nl). |
+| `pqs_bad_signature`, `pqs_malformed`, `pqs_bad_version`, `pqs_bad_alg` | The key's second (post-quantum) signature is wrong or malformed. | Paste the key exactly as you received it. |
 | `token_expired` | `exp` is in the past. | Renew at [https://beeflow.nl/pricing](https://beeflow.nl/pricing) or contact [tomkooy@beeflow.nl](mailto:tomkooy@beeflow.nl). |
 | `unexpected_alg` | The key is not signed with `RS256`. | Use the key Bee Flow issued. |
 | `untrusted_issuer` | The key's `iss` is not Bee Flow's licence server. | Use the key Bee Flow issued. |
@@ -203,6 +203,6 @@ After activation:
 
 The refresh check is opt-in: with `LICENSE_REFRESH_URL` unset, which is the
 default, the server never contacts the licence server and the licence is valid
-offline through `exp`. Give the server the public key as a PEM
-(`LICENSE_PUBLIC_KEY` or `LICENSE_PUBLIC_KEY_FILE`), since a JWKS URL cannot be
-reached. To rotate, ship a new JWT.
+offline through `exp`. The public keys are in the image, so verification needs
+no network either; leave `LICENSE_JWKS_URL` unset, since it cannot be reached.
+To rotate, ship a new JWT.

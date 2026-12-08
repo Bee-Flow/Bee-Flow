@@ -72,7 +72,7 @@ async function reactivateModule(moduleId, { actorId = null } = {}) {
     const rows = await packageStore().listForModule(moduleId);
     const q = (rows || []).find(r => r.status === 'quarantined');
     if (!q) { const e = new Error('not_quarantined'); e.code = 'not_quarantined'; throw e; }
-    const { manifest, kid } = await _reverifyFromDisk(moduleId, q.version);
+    const { manifest, kid } = await _reverifyFromDisk(moduleId, q.version, { pinnedSha256: q.packageSha256 });
     _moduleHealth.delete(moduleId); // fresh counters
     await activate(moduleId, q.version, {
         actorId, manifest, kid, sha256: q.packageSha256, persist: true,

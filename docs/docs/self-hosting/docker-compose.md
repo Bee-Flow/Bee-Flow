@@ -112,9 +112,8 @@ meeting notes, guardrails, and more; see [Tiers](../licensing/tiers.md)).
 To unlock enterprise features for the whole install, sign in as a super-admin → **Admin → Licence & features → Server licence** →
 paste your **server-wide** licence key (a JWT issued by Bee Flow, or an admin-issued blob). Pricing and
 keys are at [beeflow.nl](https://beeflow.nl); see [Applying a licence key](../licensing/apply.md). A
-JWT is only accepted when the server has Bee Flow's licence public key: set `LICENSE_PUBLIC_KEY`,
-`LICENSE_PUBLIC_KEY_FILE` or `LICENSE_JWKS_URL` in `.env` first
-([details](../licensing/apply.md#public-key)).
+JWT is verified against Bee Flow's licence public keys, which are built into the server image: there
+is nothing to set for it ([details](../licensing/apply.md#public-key)).
 
 ## Connect your Nextcloud {#connect-nextcloud}
 
@@ -444,7 +443,6 @@ The download limits are also listed under [Environment variables](./env.md#downl
 - [ ] Nextcloud served over HTTPS, so the embedded sign-in works
 - [ ] `DB_PASSWORD` / `RUSTFS_SECRET_KEY` set; Postgres and object storage not exposed publicly
 - [ ] HTTPS in front of the stack (`COOKIE_SECURE=true` once behind TLS)
-- [ ] `LICENSE_PUBLIC_KEY` set if you activate production licence keys
 - [ ] Daily `pg_dump` running and tested-restored at least once
 - [ ] At least one model provider key set (in-app, Admin → AI configuration → Providers)
 - [ ] Rate limit at the reverse proxy (e.g. Caddy `request_body max_size 10MB`, Nginx `limit_req_zone`)

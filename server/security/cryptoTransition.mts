@@ -227,6 +227,27 @@ export async function sendDueNotices(now: number = clock()): Promise<number> {
     return sent;
 }
 
+/**
+ * One notice to the administrators of every organisation, sent once per installation for `key`
+ * (the same claim the window's own notices use). For a single thing an administrator can act on,
+ * such as a module that still runs on an older form. Never throws.
+ * @returns how many notifications were created
+ */
+export async function notifyOnce(key: string, notice: { category: string; title: string; message: string }): Promise<number> {
+    const notices = d.notices;
+    if (!notices) return 0;
+    let sent = 0;
+    for (const orgId of await organisationIds()) {
+        try {
+            if (!(await d.claims.markNotified(orgId, 'crypto_transition', key, 'once'))) continue;
+            sent += await notices.notify(orgId, { ...notice, link: null });
+        } catch (err) {
+            d.log.warn(`[CryptoTransition] notice ${key} not sent:`, (err as Error)?.message || err);
+        }
+    }
+    return sent;
+}
+
 async function loadStart(): Promise<void> {
     const proposed = new Date(clock()).toISOString();
     // An atomic "set when absent": the first replica to boot writes the date, everyone reads it.
