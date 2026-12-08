@@ -36,25 +36,65 @@ function SampleGrid({ sample }: { sample: FileSample }) {
     );
 }
 
-/** Per column of the file: the field it lands in, or that it is not imported, and the values that will not fit. */
+/**
+ * How the file fits the table, said only where something needs a look: a column no field takes,
+ * and values that will not fit their field. The column list of the import shows the rest.
+ */
 function FitList({ sample }: { sample: FileSample }) {
     const { t } = useTranslation();
+    const fit = sample.fit || [];
+    const loose = fit.filter((f) => !f.field).map((f) => f.column);
+    const misfits = fit.filter((f) => f.field && f.misfits);
+    if (!loose.length && !misfits.length) {
+        return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.fit_all', 'Every column of the file has a field in the table.')}</p>;
+    }
     return (
-        <ul className="flex flex-col gap-0.5 text-xs">
-            {(sample.fit || []).map((f, i) => (
-                <li key={i} className={f.field && !f.misfits ? 'text-[var(--text-secondary)]' : 'text-[var(--warning)]'}>
-                    {f.field
-                        ? t('studio_mail_import.fit_lands', '“{column}” goes into {field}', { column: f.column, field: f.fieldName || f.field })
-                        : t('studio_mail_import.fit_none', '“{column}” matches no field and is not imported', { column: f.column })}
-                    {f.field && f.misfits ? ` — ${t('studio_mail_import.fit_misfits', '{n} values do not fit and stay empty', { n: f.misfits })}` : ''}
+        <ul className="flex flex-col gap-0.5 text-xs text-[var(--warning)]">
+            {loose.length ? <li>{t('studio_mail_import.fit_loose', 'Not imported, no field takes them: {columns}', { columns: loose.join(', ') })}</li> : null}
+            {misfits.map((f) => (
+                <li key={f.column}>
+                    {t('studio_mail_import.fit_misfit', '“{column}” goes into {field}, but {n} values do not fit and stay empty', { column: f.column, field: f.fieldName || f.field || '', n: f.misfits })}
                 </li>
             ))}
         </ul>
     );
 }
 
+/** Whether the file shown is in the table already; said only when the server knows. */
+function ImportedNote({ sample, table }: { sample: FileSample; table: ModelTable | null }) {
+    const { t } = useTranslation();
+    if (!table || typeof sample.alreadyImported !== 'boolean') return null;
+    return (
+        <p className="text-xs text-[var(--text-secondary)]">
+            {sample.alreadyImported
+                ? t('studio_mail_import.sample_imported', 'This file is in the table already.')
+                : t('studio_mail_import.sample_not_imported', 'This file is not in the table yet. “Import the newest file now” brings it in.')}
+        </p>
+    );
+}
+
+/**
+ * The row the column names are on. Looking at the file finds it, the import itself reads row 1
+ * unless the setting says otherwise: a row found further down is offered to the setting.
+ */
+function HeaderRowNote({ sample, onHeaderRow, disabled }: { sample: FileSample; onHeaderRow?: ((row: number) => void) | null; disabled?: boolean }) {
+    const { t } = useTranslation();
+    if (!sample.headerRow) return null;
+    if (!sample.detectedHeaderRow) return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.header_set', 'The column names are on row {n}.', { n: sample.headerRow })}</p>;
+    const row = sample.headerRow;
+    if (row === 1 || !onHeaderRow) return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.header_found', 'The column names are on row {n} (found by looking at the file).', { n: row })}</p>;
+    return (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-[var(--warning)]">
+            {t('studio_mail_import.header_found_other', 'The column names seem to be on row {n}, but the import reads them from row 1.', { n: row })}
+            <button type="button" onClick={() => onHeaderRow(row)} disabled={disabled} className="rounded-md border border-[var(--border-default)] px-2 py-0.5 text-xs text-[var(--text-primary)]">
+                {t('studio_mail_import.header_use', 'Use row {n}', { n: row })}
+            </button>
+        </p>
+    );
+}
+
 /** Where the file came from, which sheet, and which row holds the column names. */
-function SampleHeader({ sample, onSheet, disabled }: { sample: FileSample; onSheet: (sheet: string) => void; disabled?: boolean }) {
+function SampleHeader({ sample, onSheet, onHeaderRow, disabled }: { sample: FileSample; onSheet: (sheet: string) => void; onHeaderRow?: ((row: number) => void) | null; disabled?: boolean }) {
     const { t } = useTranslation();
     const received = sample.message?.receivedAt ? new Date(sample.message.receivedAt).toLocaleDateString() : '';
     return (
@@ -75,13 +115,7 @@ function SampleHeader({ sample, onSheet, disabled }: { sample: FileSample; onShe
                     </select>
                 </label>
             ) : null}
-            {sample.headerRow ? (
-                <p className="text-xs text-[var(--text-secondary)]">
-                    {sample.detectedHeaderRow
-                        ? t('studio_mail_import.header_found', 'The column names are on row {n} (found by looking at the file).', { n: sample.headerRow })
-                        : t('studio_mail_import.header_set', 'The column names are on row {n}.', { n: sample.headerRow })}
-                </p>
-            ) : null}
+            <HeaderRowNote sample={sample} onHeaderRow={onHeaderRow} disabled={disabled} />
         </div>
     );
 }
@@ -101,11 +135,15 @@ interface FileSamplePanelProps {
     onCreateTable?: ((table: ModelTable, columns: Record<string, string>) => void) | null;
     /** Takes the proposed key as the field rows are matched on; null while a match is set. */
     onUseKey?: ((field: string) => void) | null;
+    /** Takes the header row the sample found as the import's header row. */
+    onHeaderRow?: ((row: number) => void) | null;
+    /** The sample held by the caller (useFileSample), when it shows the file elsewhere too; else the panel holds its own. */
+    sample?: FileSampleControl | null;
     disabled?: boolean;
 }
 
 /** The request: the file sample of the saved connector, with the settings being edited. */
-function useFileSample(connector: Connector, table: ModelTable | null, appId: string | null) {
+export function useFileSample(connector: Connector, table: ModelTable | null, appId: string | null) {
     const { t } = useTranslation();
     const [state, setState] = useState<State>(null);
     const fetchSample = async (setting: FileImportSetting) => {
@@ -123,9 +161,11 @@ function useFileSample(connector: Connector, table: ModelTable | null, appId: st
     return { state, fetchSample };
 }
 
+type FileSampleControl = ReturnType<typeof useFileSample>;
+
 type ResultProps = {
     sample: FileSample; table: ModelTable | null; tables: ModelTable[]; onSheet: (sheet: string) => void; onCreateTable?: FileSamplePanelProps['onCreateTable'];
-    keyField?: string | null; onUseKey?: FileSamplePanelProps['onUseKey']; disabled?: boolean;
+    keyField?: string | null; onUseKey?: FileSamplePanelProps['onUseKey']; onHeaderRow?: FileSamplePanelProps['onHeaderRow']; disabled?: boolean;
 };
 
 /** The proposal for the field rows are matched on, with the button that takes it. */
@@ -143,14 +183,15 @@ function KeyProposal({ sample, keyField, onUseKey, disabled }: { sample: FileSam
 }
 
 /** What the sample shows: the file, the grid, the fit, and the way to a table made from it. */
-function SampleResult({ sample, table, tables, onSheet, onCreateTable, keyField, onUseKey, disabled }: ResultProps) {
+function SampleResult({ sample, table, tables, onSheet, onCreateTable, keyField, onUseKey, onHeaderRow, disabled }: ResultProps) {
     const { t } = useTranslation();
     const [making, setMaking] = useState(false);
     if (!sample.file) return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.no_matching_file', 'No attached file in the recent mail matches these settings.')}</p>;
     const canMake = !!sample.header?.length && !table && !!onCreateTable;
     return (
         <>
-            <SampleHeader sample={sample} onSheet={onSheet} disabled={disabled} />
+            <SampleHeader sample={sample} onSheet={onSheet} onHeaderRow={onHeaderRow} disabled={disabled} />
+            <ImportedNote sample={sample} table={table} />
             {sample.problem ? <p className="text-xs text-[var(--warning)]">{sample.problem.message}</p> : null}
             {sample.header?.length ? <SampleGrid sample={sample} /> : null}
             {sample.fit?.length ? <FitList sample={sample} /> : null}
@@ -176,11 +217,13 @@ function SampleResult({ sample, table, tables, onSheet, onCreateTable, keyField,
  * checks as on import, with its mail, worksheets, header row and first rows; how it fits the chosen
  * table, or "Create a table from this file" while there is none. Nothing is written.
  */
-export default function FileSamplePanel({ connector, setting, table, tables, appId, saved = true, onSave, onSheet, onCreateTable, onUseKey, disabled }: FileSamplePanelProps) {
+export default function FileSamplePanel({ connector, setting, table, tables, appId, saved = true, onSave, onSheet, onCreateTable, onUseKey, onHeaderRow, sample = null, disabled }: FileSamplePanelProps) {
     const { t } = useTranslation();
-    const { state, fetchSample } = useFileSample(connector, table, appId);
+    const own = useFileSample(connector, table, appId);
+    const { state, fetchSample } = sample || own;
     const run = () => runWithSave({ dirty: !saved, onSave, action: () => fetchSample(setting) });
     const pickSheet = (sheet: string) => { onSheet(sheet); void fetchSample({ ...setting, sheet }); };
+    const takeHeaderRow = onHeaderRow ? (row: number) => { onHeaderRow(row); void fetchSample({ ...setting, headerRow: row }); } : null;
     const running = state?.status === 'running';
     return (
         <div className="flex flex-col gap-2">
@@ -195,7 +238,7 @@ export default function FileSamplePanel({ connector, setting, table, tables, app
             {state?.status === 'error' ? <MailboxFailureNote message={state.message} technical={state.technical} /> : null}
             {state?.status === 'done' ? (
                 <SampleResult sample={state.sample} table={table} tables={tables} onSheet={pickSheet} onCreateTable={onCreateTable}
-                    keyField={proposedKeyField(state.sample, table, setting.columns)} onUseKey={onUseKey} disabled={disabled} />
+                    keyField={proposedKeyField(state.sample, table, setting.columns)} onUseKey={onUseKey} onHeaderRow={takeHeaderRow} disabled={disabled} />
             ) : null}
         </div>
     );

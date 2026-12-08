@@ -10,16 +10,21 @@
  *   POST /:id/data/connectors/:connectorId/import-log/:entryId/import-again
  *                                                          fetch a skipped file again and import it with
  *                                                          the current settings and limits
+ *   POST /:id/data/connectors/:connectorId/import-now      import the newest matching file in the
+ *                                                          mailbox, also when a sync stored its mail before
  *
  * The preview shows which attached files the next sync would import from the SAVED connector, and
  * their first rows as they would land in the table (appStudio/mailboxFileImportRun.mts). The log
  * lists the files earlier syncs handled, newest first (stores/studioAppData/mailFileImports.mts).
  * The samples read the SAVED connector's mailbox (appStudio/mailboxSamples.mts); the file sample
  * takes the import settings being edited in its body, so a person can look at a file before the
- * import has a table. Nothing is written by any of them, except "import again", which runs the
- * import of one skipped file (appStudio/mailboxFileImportAgain.mts). It answers with the outcome
- * when the file is done within IMPORT_AGAIN_WAIT_MS, else 202 while it goes on in the background
- * (a large file shows its progress in the log).
+ * import has a table, and says whether the import log has that file as imported. Nothing is
+ * written by any of them, except "import again", which runs the import of one skipped file
+ * (appStudio/mailboxFileImportAgain.mts), and "import now", which imports the newest matching file
+ * (appStudio/mailboxFileImportNow.mts; a file already imported, or one an attempt is importing, is
+ * left alone). Both answer with the outcome when the file is done within IMPORT_AGAIN_WAIT_MS, else
+ * 202 while it goes on in the background (a large file shows its progress in the log). They share
+ * one limiter bucket.
  *
  * Owner only, like the connectors router's /verify and /inspect: they read the owner's mailbox and
  * download files with the owner's credentials, and the log names the files of that mailbox. Anyone
@@ -46,11 +51,18 @@ export type MailImportRouteDeps = {
     mailSample?: (app: App, connector: Obj) => Promise<Obj>;
     fileSample?: (app: App, connector: Obj, settings: Obj) => Promise<Obj>;
     importAgain?: (app: App, model: Model, connector: Obj, entryId: string) => Promise<Obj>;
-    /** How long "import again" waits for the outcome before it answers 202. */
+    importNow?: (app: App, model: Model, connector: Obj) => Promise<NowStart>;
+    /** How long "import again" and "import now" wait for the outcome before they answer 202. */
     waitMs?: number;
 };
 
-/** How long "import again" waits for a small file's outcome before it answers that it goes on. */
+/** What "import now" found before its import runs (appStudio/mailboxFileImportNow.mts). */
+type NowStart =
+    | { outcome: 'none'; code: string; file?: string }
+    | { outcome: 'running'; file: string }
+    | { outcome: 'started'; file: string; done: Promise<Obj> };
+
+/** How long "import again" (and "import now") waits for a small file's outcome before it answers that it goes on. */
 export const IMPORT_AGAIN_WAIT_MS = 4000;
 
 const express = nodeRequire('express') as typeof import('express');
@@ -108,6 +120,11 @@ function defaultDeps(): MailImportRouteDeps {
             const { importAgain } = nodeRequire('../appStudio/mailboxFileImportAgain.mts');
             return importAgain(app, model, connector, entryId, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
         },
+        importNow: (app, model, connector) => {
+            const sync = nodeRequire('../appStudio/connectorSync.js')._defaultDeps();
+            const { importNow } = nodeRequire('../appStudio/mailboxFileImportNow.mts');
+            return importNow(app, model, connector, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
+        },
     };
 }
 
@@ -118,25 +135,45 @@ function againAnswer(result: Obj): Obj {
         : { done: true, outcome: 'skipped', code: result.code ?? null, message: result.message ?? null };
 }
 
-/** Run "import again"; answer its outcome when it is quick, else 202 while it goes on. */
-async function startAgain(deps: MailImportRouteDeps, loaded: Loaded, entryId: string, res: Response): Promise<void> {
-    const run = (deps.importAgain as NonNullable<MailImportRouteDeps['importAgain']>)(loaded.app, loaded.model, loaded.connector, entryId);
+/**
+ * Answer an import's outcome when it is quick, else 202 while it goes on. `extra` goes into either
+ * answer ("import now" names its file); `what` names the action in the log line, which has a code only.
+ */
+async function answerWhenQuick(deps: MailImportRouteDeps, loaded: Loaded, run: Promise<Obj>, res: Response, { extra, what }: { extra: Obj; what: string }): Promise<void> {
     // A refusal before the import starts (not retryable, no table) is the answer itself.
     let settled = false;
     const outcome = run.then((r) => { settled = true; return r; });
     const waited = await Promise.race([outcome, new Promise<null>((resolve) => { setTimeout(() => resolve(null), deps.waitMs ?? IMPORT_AGAIN_WAIT_MS).unref(); })]);
-    if (settled && waited) { res.json({ ok: true, ...againAnswer(waited) }); return; }
+    if (settled && waited) { res.json({ ok: true, ...againAnswer(waited), ...extra }); return; }
     outcome.catch((e: unknown) => {
         const log = nodeRequire('../telemetry/log') as { warn: (m: string) => void };
-        log.warn(`[MailFileImport] ${loaded.app.id}/${String(loaded.connector.id)}: import again stopped: ${String((e as { code?: unknown })?.code || 'error')}`);
+        log.warn(`[MailFileImport] ${loaded.app.id}/${String(loaded.connector.id)}: ${what} stopped: ${String((e as { code?: unknown })?.code || 'error')}`);
     });
-    res.status(202).json({ ok: true, done: false });
+    res.status(202).json({ ok: true, done: false, ...extra });
+}
+
+/** Run "import again"; answer its outcome when it is quick, else 202 while it goes on. */
+async function startAgain(deps: MailImportRouteDeps, loaded: Loaded, entryId: string, res: Response): Promise<void> {
+    const run = (deps.importAgain as NonNullable<MailImportRouteDeps['importAgain']>)(loaded.app, loaded.model, loaded.connector, entryId);
+    await answerWhenQuick(deps, loaded, run, res, { extra: {}, what: 'import again' });
+}
+
+/**
+ * Run "import now": nothing to import and an attempt already running are answered at once (the
+ * latter as 202, like an import that goes on); a started import like "import again". Every answer
+ * with a file names it.
+ */
+async function startNow(deps: MailImportRouteDeps, loaded: Loaded, res: Response): Promise<void> {
+    const start = await (deps.importNow as NonNullable<MailImportRouteDeps['importNow']>)(loaded.app, loaded.model, loaded.connector);
+    if (start.outcome === 'none') { res.json({ ok: true, done: true, outcome: 'none', code: start.code, ...(start.file ? { file: start.file } : {}) }); return; }
+    if (start.outcome === 'running') { res.status(202).json({ ok: true, done: false, file: start.file }); return; }
+    await answerWhenQuick(deps, loaded, start.done, res, { extra: { file: start.file }, what: 'import now' });
 }
 
 /**
  * Sign-in, manage_apps, and a limiter: the sync limiter for the preview and the log, the run limiter
  * for the samples (they are "Test it", the same read as running the connector), a bucket of its own
- * for "import again".
+ * for "import again" and "import now" (each hit fetches and writes one file).
  */
 function defaultGates(limiter: 'connectorSyncLimiter' | 'connectorRunLimiter' | 'importAgainLimiter'): Handler[] {
     const { requireAuth } = nodeRequire('../auth/permissions.js') as { requireAuth: Handler };
@@ -204,6 +241,11 @@ export function mailImportRouter({ deps = defaultDeps(), gates, sampleGates }: {
         ownerPost(samples, async (loaded, req, res) => {
             if (!loaded.connector.fileImport) { res.status(400).json({ error: 'This connector does not import files', code: 'no_file_import' }); return; }
             await startAgain(samples, loaded, String(req.params.entryId), res);
+        }));
+    router.post(path('import-now'), ...againGates, small, validate({ params: ConnectorParams, body: bodyOf({}, 'Importing the newest file now') }),
+        ownerPost(samples, async (loaded, _req, res) => {
+            if (!loaded.connector.fileImport) { res.status(400).json({ error: 'This connector does not import files', code: 'no_file_import' }); return; }
+            await startNow(samples, loaded, res);
         }));
     router.get(path('import-log'), ...syncGates, validate({ params: ConnectorParams, query: LogQuery }),
         async (req: Req, res: Response, next: NextFunction) => {

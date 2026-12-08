@@ -99,3 +99,34 @@ export function useImportAgain(appId: string, connectorId: string, onStarted?: (
         onSettled: () => queryClient.invalidateQueries({ queryKey: mailFileImportLogKeys.connector(appId, connectorId) }),
     });
 }
+
+/**
+ * The answer of "Import the newest file now": the outcome when the file was quick (`none` when
+ * there was nothing to import: no matching file, or the newest one is in already), else
+ * `done: false` while it goes on.
+ */
+export interface ImportNowAnswer {
+    done?: boolean;
+    outcome?: 'imported' | 'skipped' | 'none';
+    file?: string;
+    rows?: number;
+    code?: string | null;
+    message?: string | null;
+}
+
+/**
+ * "Import the newest file now": the newest matching file in the mailbox, also when its mail came
+ * in before the import was switched on. The list is read again afterwards; `onStarted` runs when
+ * the import goes on in the background.
+ */
+export function useImportNow(appId: string, connectorId: string, onStarted?: (() => void) | null) {
+    const queryClient = useQueryClient();
+    return useMutation<ImportNowAnswer, Error, void>({
+        mutationFn: () => apiJson<'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-now', ImportNowAnswer>(
+            'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-now',
+            { params: { id: appId, connectorId }, body: {} },
+        ),
+        onSuccess: (data) => { if (data?.done === false) onStarted?.(); },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: mailFileImportLogKeys.connector(appId, connectorId) }),
+    });
+}

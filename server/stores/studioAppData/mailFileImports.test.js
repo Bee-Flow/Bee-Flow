@@ -13,7 +13,7 @@ const assert = require('node:assert/strict');
 
 const { usePglitePool } = require('../../testUtils/pglitePool');
 const { makeMailFileImportStore, logKeep, LOG_KEEP_DEFAULT, MAIL_IMPORT_DDL, fileImportKey, STALE_IMPORT_MINUTES, LIVE_ATTEMPT_SECONDS } = require('./mailFileImports.mts');
-const { HEARTBEAT_MS } = require('../../appStudio/mailboxFileImportAttempt.mts');
+const { HEARTBEAT_MS, startAttempt } = require('../../appStudio/mailboxFileImportAttempt.mts');
 const { SYNC_STALE_MS } = require('./connectorSync');
 
 const { pg, close } = usePglitePool();
@@ -147,6 +147,22 @@ test('the files of some messages that the log has as imported are found by messa
     assert.deepEqual([...await store.importedKeys('app-1', 'conn-1', [])], []);
 });
 
+test('a file is importing right now only while its importing entry is live, for its own connector, message, name and size', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const file = { messageId: 'm-1', file: 'list.csv', size: 1234 };
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), false, 'nothing logged');
+    const id = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), true);
+    assert.equal(await store.importingNow('app-1', 'conn-2', file), false, 'another connector');
+    assert.equal(await store.importingNow('app-1', 'conn-1', { ...file, size: 99 }), false, 'another size is another file');
+    assert.equal(await store.importingNow('app-1', 'conn-1', { ...file, file: 'other.csv' }), false);
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - make_interval(secs => $2) WHERE id = $1`, [id, LIVE_ATTEMPT_SECONDS + 15]);
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), false, 'an attempt silent past the liveness window is not running');
+    const done = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    await store.finish(done, { file: 'list.csv', outcome: 'imported', rows: 10 });
+    assert.equal(await store.importingNow('app-1', 'conn-1', file), false, 'a finished attempt is not running');
+});
+
 test('an entry of a file that was handled again later is no longer offered for "Import again", nor claimed', async () => {
     const store = makeMailFileImportStore(db, { keep: () => 0 });
     const failed = { file: 'list.csv', outcome: 'skipped', rows: 0, code: 'import_failed', message: 'Stopped.', ref: REF };
@@ -190,6 +206,21 @@ test('rows of an unfinished attempt are found for the next attempt of the same f
     assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'o1', 'r1', 's1', 's2'], 'kept, untagged');
     await store.settleAttempts('app-1', 'conn-1', 'm-2/other.csv', false);
     assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'r1', 's1', 's2'], 'or left');
+});
+
+test('the file reference an attempt tags its rows with is text the database stores', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const target = (file, size) => ({ app: { id: 'app-1', userId: 'owner-1' }, connectorId: 'conn-1', file, ref: { ...REF, size } });
+    const seams = { importLog: store, deleteRows: async () => {}, now: () => 0, keepClaim: null };
+    const first = await startAttempt(target('list.xlsx', 1234), 10, seams);
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['f1', 'f2'], { attempt: first.entryId, fileRef: first.fileRef });
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [first.entryId]);
+    const again = await startAttempt(target('list.xlsx', 1234), 10, seams);
+    assert.equal(again.fileRef, first.fileRef, 'the same file, the same reference');
+    assert.deepEqual((await store.earlierAttemptRows('app-1', 'conn-1', again.fileRef, again.entryId)).sort(), ['f1', 'f2']);
+    // The parts cannot run into each other: a name that ends where another's size begins is another file.
+    const refs = [target('list.xlsx', 1234), target('list.xlsx1', 234), target('other.xlsx', 1234)].map((t) => startAttempt(t, 1, { ...seams, importLog: null }));
+    assert.equal(new Set((await Promise.all(refs)).map((a) => a.fileRef)).size, 3);
 });
 
 /** An attempt at m-1/list.csv whose entry last wrote `secondsAgo` ago, with rows tagged with it. */

@@ -4146,3 +4146,18 @@ chat_web_results.show_all
 chat_web_results.show_all_photos
 chat_web_results.show_fewer
 chat_web_results.title
+
+# Mailbox file import (2026-12): the import settings became numbered steps with one choice for a
+# file that comes again, and the log became "Imported files".
+studio_mail_import.hint
+studio_mail_import.log_title
+studio_mail_import.log_empty
+studio_mail_import.import_again_started
+studio_mail_import.match_on_hint
+studio_mail_import.remove_missing
+studio_mail_import.remove_missing_hint
+studio_mail_import.fit_lands
+studio_mail_import.fit_none
+studio_mail_import.fit_misfits
+studio_mail_import.columns_hint
+studio_mail_import.preview_handled

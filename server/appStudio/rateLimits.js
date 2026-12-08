@@ -130,7 +130,8 @@ const browseStepLimiter = perUserRateLimit({ windowMs: 60_000, max: BROWSE_RPM, 
 // Polling a background job's status (GET /:id/actions/jobs[/:jobId]): the browser polls every
 // 1.5-5 s per running job, so this is far above one tab's need and below a scraper's.
 const jobStatusLimiter = spendLimiter({ env: 'STUDIO_APP_JOB_STATUS_RPM', fallback: 120, name: 'studio-job-status', keyFn: actionRunKey });
-// "Import again" on a skipped file of a mailbox import: one file fetched and written per hit, a
+// "Import again" on a skipped file of a mailbox import, and "Import now" of the newest file (they
+// share it): one file fetched and written per hit, a
 // bucket of its own so it never spends the sync budget (STUDIO_APP_IMPORT_AGAIN_RPM, default 6).
 const importAgainLimiter = spendLimiter({ env: 'STUDIO_APP_IMPORT_AGAIN_RPM', fallback: 6, name: 'studio-import-again', keyFn: actionRunKey });
 

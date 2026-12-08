@@ -24,6 +24,7 @@ import {
 import { attachmentGrainOf, formatOfFile, importCandidates, planColumns, type Candidate, type FileImportConfig, type ImportField } from './mailboxFileImport.mts';
 import { fetchChecked, importCaps, type ImportDeps } from './mailboxFileImportRun.mts';
 import { readJson } from './mailboxFileImportRead.mts';
+import { fileImportKey } from '../stores/studioAppData/mailFileImports.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const cells = nodeRequire('../core/dataEngine/sources/spreadsheetFile/cells') as {
@@ -37,7 +38,7 @@ type Identity = { provider: string; tokens: unknown; onRefresh: unknown; mailbox
 type Grain = { rows?: unknown[] };
 type RunResult = { grains?: Grain[]; meta?: Obj };
 
-export type SampleDeps = Pick<ImportDeps, 'getAttachmentBytes' | 'scanBuffer' | 'env'> & {
+export type SampleDeps = Pick<ImportDeps, 'getAttachmentBytes' | 'scanBuffer' | 'env' | 'importedKeys'> & {
     runConnector?: (connector: Obj, ctx: Obj) => Promise<RunResult>;
     resolveMailboxIdentity?: (connector: Obj, opts: { app: App; viewerId: string }) => Promise<Identity>;
     listSheets?: (buffer: Buffer, format: string) => Promise<Array<{ name: string | null; hidden?: boolean }>>;
@@ -190,8 +191,25 @@ export function proposedKeyOf(rows: unknown[][], columns: DetectedColumn[]): { p
 }
 
 /**
+ * Whether the connector's import log has this file as imported (`alreadyImported`), so the screen
+ * can say a file is in already before anyone imports it. A log that cannot be read leaves it out:
+ * the sample never fails on it.
+ */
+async function importedFlag(app: App, connector: Obj, pick: Candidate, deps: SampleDeps): Promise<{ alreadyImported?: boolean }> {
+    const lookup = deps.importedKeys
+        || ((a: App, c: string, ids: string[]) => nodeRequire('../stores/studioAppData/mailFileImports.mts').mailFileImportStore().importedKeys(a.id, c, ids));
+    try {
+        const keys: Set<string> = await lookup(app, String(connector.id), [pick.messageId]);
+        return { alreadyImported: keys.has(fileImportKey(pick.messageId, pick.name, pick.size)) };
+    } catch {
+        return {};
+    }
+}
+
+/**
  * The newest attached file that matches the import settings: its mail, its sheets, the header row,
- * the first rows, the proposed table, and (with `settings.fields`) how it fits an existing table.
+ * the first rows, the proposed table, (with `settings.fields`) how it fits an existing table, and
+ * whether the import log has it as imported.
  */
 export async function fileSample(app: App, connector: Obj, settings: FileSampleSettings, deps: SampleDeps = {}) {
     const caps = sampleCaps(deps.env);
@@ -200,6 +218,7 @@ export async function fileSample(app: App, connector: Obj, settings: FileSampleS
     if (!pick) return { filesFound: 0, file: null };
     const mail = { subject: str(message.subject), from: str(message.from_name) || str(message.from_email), receivedAt: str(message.received_at) || null };
     const file = { name: pick.name, format: pick.format, size: pick.size };
+    const imported = await importedFlag(app, connector, pick, deps);
     const resolve = deps.resolveMailboxIdentity || nodeRequire('./mailboxIdentity').resolveMailboxIdentity;
     const identity = await resolve(flat, { app, viewerId: app.userId });
     let read: ReadFile;
@@ -207,11 +226,11 @@ export async function fileSample(app: App, connector: Obj, settings: FileSampleS
         const buffer = await fetchChecked(pick, identity, importCaps(deps.env).maxBytes, deps as ImportDeps);
         read = await readSampleFile(buffer, pick, settings, caps.sampleRows, deps);
     } catch (e) {
-        return { filesFound: found, file, message: mail, problem: readProblem(e) };
+        return { filesFound: found, file, ...imported, message: mail, problem: readProblem(e) };
     }
     const columns = detectColumns(read.header, read.rows, { dateCols: read.dateCols, numFmts: read.numFmts, sampleRows: caps.sampleRows });
     return {
-        filesFound: found, file, message: mail,
+        filesFound: found, file, ...imported, message: mail,
         sheets: read.sheets, sheet: read.sheet, headerRow: read.headerRow, detectedHeaderRow: read.detectedHeaderRow,
         header: read.header.map(cellText),
         rows: read.rows.slice(0, caps.previewRows).map((r) => read.header.map((_, i) => cellText(r[i]))),

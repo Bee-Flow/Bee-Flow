@@ -11,6 +11,7 @@ import { providerOptions } from './mailboxFileImport';
 import type { MailAccounts } from './mailboxFileImport';
 import { INPUT, LABEL, mailboxProviderFields } from './connectorModel';
 import type { Connector } from './connectorModel';
+import Disclosure from '@/components/shared/Disclosure';
 import useTranslation from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 import MailboxFailureNote from './MailboxFailureNote';
@@ -224,17 +225,24 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
             </div>
             <p className="-mt-1 text-xs text-[var(--text-tertiary)]">
                 {t('studio_mail_import.folder_hint', 'The folder or label by the name you see in your mail, any case. A folder inside another: Inbox/Orders.')}
-                {' '}
-                {t('studio_apps_bi.connectors.mail_matching_hint', 'A search keeps the table to the mail you actually want. label:a label:b takes mail with both labels, label:a OR label:b mail with either, label:"name with spaces" a label with a space (in Outlook a label is a category). Leave it empty to take everything in the folder.')}
             </p>
+            <Disclosure title={t('studio_mail_import.search_help', 'How to search')}>
+                <p className="text-xs text-[var(--text-tertiary)]">
+                    {t('studio_apps_bi.connectors.mail_matching_hint', 'A search keeps the table to the mail you actually want. label:a label:b takes mail with both labels, label:a OR label:b mail with either, label:"name with spaces" a label with a space (in Outlook a label is a category). Leave it empty to take everything in the folder.')}
+                </p>
+            </Disclosure>
 
-            <MailboxHookFields connector={connector} actions={actions} patch={patch} disabled={disabled} />
-
-            <MailboxRetention connector={connector} tables={tables} patch={patch} disabled={disabled} />
+            {saved ? <VerifyAccess connector={connector} disabled={disabled} state={verifyState} /> : null}
 
             <MailboxFileImportFields connector={connector} tables={tables} patch={patch} disabled={disabled} appId={appId} saved={saved} onSave={onSave} onCreateTable={onCreateImportTable} />
 
-            {saved ? <VerifyAccess connector={connector} disabled={disabled} state={verifyState} /> : null}
+            {/* Folded where the connector is there for its attached files; open where the mail itself is the point. */}
+            <Disclosure title={t('studio_mail_import.mail_options', 'Mail options')} hint={t('studio_mail_import.mail_options_hint', 'An action on new mail, and how long mail is kept')} defaultOpen={!connector.fileImport || !!connector.onNewRecord}>
+                <div className="flex flex-col gap-3">
+                    <MailboxHookFields connector={connector} actions={actions} patch={patch} disabled={disabled} />
+                    <MailboxRetention connector={connector} tables={tables} patch={patch} disabled={disabled} />
+                </div>
+            </Disclosure>
         </div>
     );
 }

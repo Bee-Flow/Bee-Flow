@@ -59,7 +59,7 @@ function PreviewOutcome({ state }: { state: PreviewState }) {
     const { answer } = state;
     if (!answer.wouldImport) {
         if (answer.handled) {
-            return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.preview_handled', 'The newest matching file, “{file}”, was already handled by an earlier sync. Under Recent files you can import it again.', { file: answer.handled.file })}</p>;
+            return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.preview_handled_now', 'The next refresh adds nothing: the newest matching file, “{file}”, came with mail that was taken in before. To bring it in anyway, use “Import the newest file now”.', { file: answer.handled.file })}</p>;
         }
         return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.preview_none', 'No attached files to import in the recent mail.')}</p>;
     }
