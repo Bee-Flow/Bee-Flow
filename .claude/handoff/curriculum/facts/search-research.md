@@ -199,10 +199,12 @@ Three columns: **Sources** (left drawer) · document editor · **AI Chat** (righ
 ## 3. Concepts a learner must understand
 
 - **Web search (`agent_search`)** — the assistant writes a short Google-style query (2–6 words), an outside
-  search engine returns hits, and Bee Flow fetches and summarises the top pages. Two modes: **web** (fetches
-  full pages, reranks them, ~2 s, the default) and **web_fast** (snippets only, ~1 s, for a single fact).
-- **Detail level** — how much of each page comes back: **basic** (~300 tokens, 3–5 bullets), **detailed**
-  (default), **highly_detailed** (~2000+ tokens, for deep reading).
+  search engine returns hits, and Bee Flow fetches and summarises the top pages. One call carries all the
+  searches of a question (`query` plus up to three more in `queries`); they run at the same time. How deep a
+  search goes is the administrator's setting, not the assistant's choice: **web** (reads the best pages,
+  reranks them, the default) or **web_fast** (snippets only, ~1 s).
+- **Detail level** — an administrator setting for how much of each page comes back: **basic**, **detailed**
+  (default), **highly_detailed**.
 - **Browse Web (`browse_web`)** — a real headless browser the assistant drives step by step: navigate, click,
   type, scroll, follow links, read PDFs. Use when you already have the URL. Slower, capacity-limited, and it
   shows you a live thumbnail.
@@ -300,11 +302,16 @@ Three columns: **Sources** (left drawer) · document editor · **AI Chat** (righ
 ## 5. Defaults and limits (the numbers)
 
 **Web search (`server/integrations/agentSearchTools.js`)**
-- Mode: `web` by default. Allowed from the model: `web`, `web_fast` only (`kb`/`auto` are coerced to `web`).
-- `max_results`: default **5** in `web` (clamp 1–10); default **10** in `web_fast` (clamp 1–20).
-- `fetch_top_n`: forced to **1** in `web_fast`; in `web` the code default is **3**, clamp 1–5.
-  (The tool schema text shown to the model says "default 2" — the code says 3. The code wins.)
-- `max_tokens_markdown` per result: **2000** (web) / **1500** (web_fast).
+- Mode: `web` by default; the model chooses only `web` or `images`. `web_fast` is an administrator default
+  (a stored `kb`/`auto` becomes `web`).
+- The model chooses the queries (up to **4** per call, `WEB_SEARCH_MAX_QUERIES`) and the period, nothing else.
+- Results per query: default **8** in `web` (clamp 1–10, `WEB_SEARCH_DEFAULT_RESULTS`); **10** in `web_fast`
+  (clamp 1–20). Stored administrator defaults win.
+- Pages read per query: default **4** in `web` (at most 5, `WEB_SEARCH_DEFAULT_PAGES`); none in `web_fast`,
+  and none for a query Google answers itself.
+- Characters per read page: **3000** (web, `WEB_SEARCH_DEFAULT_PAGE_CHARS`) / **1500** (web_fast).
+- From the third model round of a turn that searches, each search result tells the model to answer
+  (`WEB_SEARCH_ROUNDS_BEFORE_NUDGE`, default 2).
 - `include_citations`: **true** unless an admin turns it off.
 - HTTP timeout to the search service: **30 000 ms**.
 - Search-service request caps (`search-service/app/models.py`): `query` 1–2000 chars, `max_results` 1–20,

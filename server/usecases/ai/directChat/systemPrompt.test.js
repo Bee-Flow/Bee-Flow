@@ -142,11 +142,24 @@ test('the model never offers to check a knowledge base: a direct chat has no kb_
     assert.match(DEFAULT_SYSTEM_PROMPT, /search the web yourself instead of offering to/);
 });
 
-test('news searches go out together in one turn, and read_url only where the passages fall short', () => {
-    // Each model round is a full call on a growing prompt; searches in one turn run in parallel.
-    assert.match(DEFAULT_SYSTEM_PROMPT, /issue them together in ONE turn as parallel tool calls/);
+test('the searches of a question go out in one search call, and read_url only where the passages fall short', () => {
+    // Each model round is a full call on a growing prompt; the queries of one call run at the same time.
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Put all the searches of a question in ONE agent_search call: the first in "query", the others in "queries"/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /put two or three with different words \(the subject plus the month and year, in the language of the place it is about\) in that ONE agent_search call through "queries"; a question with two parts gets a query for each part in the same call/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /issue them together in ONE turn as parallel tool calls/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /search again only when something essential is still missing/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Never open the browser tool to look something up or to read an article/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Search in the language of the question for local subjects/);
     assert.match(DEFAULT_SYSTEM_PROMPT, /Web results already contain the matching passages of the top pages: call read_url only for a result whose passage is cut off or too thin, and pass find/);
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /Read the best results with read_url when the search text is too thin/);
+});
+
+test('an answer from web sources uses what the sources give: the answer first, then names, figures and dates as the source states them', () => {
+    assert.match(DEFAULT_SYSTEM_PROMPT, /\*\*Answers from web sources\*\*: Use what the sources give\. Start with the direct answer, then the details: names, figures, dates\./);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /For "best X" or a recommendation give five to eight options, each with what makes it stand out\./);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Show a comparison as a table or a card\./);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Give figures, prices and dates exactly as the source states them; when sources differ, say so and name the source\./);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /- Be concise\./, 'the style rule stays');
 });
 
 test('the news rule asks for the source and date of each fact, not for a form: a card may carry them', () => {

@@ -703,3 +703,30 @@ test('a Cowork run notes every settled call by name and outcome, a refusal with 
     await round([call('c-1', 'web_lookup', {})], { regexConfig: REGEX, messageMetadata: { coworkRun: guarded } });
     assert.deepStrictEqual(summariseActivity(guarded, new Map()).tools[0].reasons, ['guardrail']);
 });
+
+test('from the third round of a turn that searches the web, the model reads under each search that it is time to answer', async () => {
+    const { ANSWER_NOW_NOTE } = require('../webSearch/searchBrake.mts');
+    reset({ results: { agent_search: '# Search Results for: "q"', web_lookup: 'a page' } });
+    // One object for the whole turn: the rounds count on it.
+    const messageMetadata = {};
+    const first = await round([call('s-1', 'agent_search', { query: 'a' }), call('s-2', 'agent_search', { query: 'b' })], { messageMetadata });
+    assert.deepStrictEqual(first.ctx.messages.map((m) => m.content), ['# Search Results for: "q"', '# Search Results for: "q"']);
+    await round([call('w-1', 'web_lookup', {})], { messageMetadata });
+    const second = await round([call('s-3', 'agent_search', { query: 'c' })], { messageMetadata });
+    assert.strictEqual(second.ctx.messages[0].content, '# Search Results for: "q"', 'a round without a search did not count');
+
+    const third = await round([call('s-4', 'agent_search', { query: 'd' }), call('w-2', 'web_lookup', {})], { messageMetadata });
+    assert.deepStrictEqual(third.ctx.messages.map((m) => m.content), [`# Search Results for: "q"\n\n${ANSWER_NOW_NOTE}`, 'a page']);
+    assert.strictEqual(third.ctx.durableMessages[0], third.ctx.messages[0]);
+    const shown = third.events.filter(([type]) => type === 'tool_end').map(([, data]) => data.result);
+    assert.deepStrictEqual(shown, ['# Search Results for: "q"', 'a page'], 'the screen and the stored step keep the result without the note');
+    assert.strictEqual(third.ctx.toolCalls[0].result, '# Search Results for: "q"');
+
+    // A search that failed is left as it is; another turn starts counting again.
+    reset({ results: { agent_search: { error: 'Search failed: down' } } });
+    const failed = await round([call('s-5', 'agent_search', { query: 'e' })], { messageMetadata });
+    assert.strictEqual(failed.ctx.messages[0].content, JSON.stringify({ error: 'Search failed: down' }));
+    reset({ results: { agent_search: '# Search Results for: "q"' } });
+    const next = await round([call('s-6', 'agent_search', { query: 'f' })], { messageMetadata: {} });
+    assert.strictEqual(next.ctx.messages[0].content, '# Search Results for: "q"');
+});

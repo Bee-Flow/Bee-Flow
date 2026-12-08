@@ -6,7 +6,8 @@
  *   keepServiceImages(results, data, ctx)   the pictures, downloaded and kept within the
  *                                           search's time budget (core/webSearch/webImages.mts);
  *                                           keyed by the hit's index, and 'knowledge'
- *   serviceMarkdown({ query, modeUsed, results, maxTokens, data, images })
+ *   serviceMarkdown({ query, modeUsed, results, maxTokens, data, images })   the answer to one query
+ *   serviceMarkdownOf(searches, maxTokens)  one answer for the queries of a call, each asked on its own
  *   servicePicturesLater(results, images, ctx)   for the hits still without a picture, the og:image of their
  *                                           page's head, kept after the text for the card only
  *                                           (core/webSearch/latePictures.mts); keyed by the hit's url, or null
@@ -24,6 +25,7 @@ import {
 } from '../core/webSearch/webImages.mts';
 import { canKeepImages } from '../core/webSearch/webImages.mts';
 import { createLatePictures, type LateDeps } from '../core/webSearch/latePictures.mts';
+import { CITATION_NOTE } from '../core/webSearch/searchCall.mts';
 import type { OnWebResults } from '../core/webSearch/searchCard.mts';
 import { createRequire } from 'node:module';
 
@@ -99,39 +101,69 @@ export function servicePicturesLater(results: ServiceResult[], images: Map<strin
     });
 }
 
-function section(r: ServiceResult, i: number, maxTokens: number, image: StoredImage | undefined): string {
+function section(r: ServiceResult, n: number, maxTokens: number, image: StoredImage | undefined): string {
     const title = r.title || 'Untitled';
     const url = r.url || '';
     const score = typeof r.score === 'number' ? Math.round(r.score * 100) : '';
     const meta = [r.metadata?.site, r.metadata?.published, r.metadata?.kind === 'pdf' ? 'PDF' : ''].filter(Boolean).join(' · ');
     const content = r.markdown ? r.markdown.substring(0, maxTokens) : '';
-    const header = url ? `### [${i + 1}. ${title}](${url})` : `### ${i + 1}. ${title}`;
+    const header = url ? `### [${n}. ${title}](${url})` : `### ${n}. ${title}`;
     return `${header}${score ? ` (relevance: ${score}%)` : ''}${meta ? `\n*${meta}*` : ''}${image ? `\n${imageLine(image)}` : ''}\n\n${content}`;
 }
 
-export function serviceMarkdown({ query, modeUsed, results, maxTokens, data, images = new Map() }: {
-    query: string; modeUsed: string; results: ServiceResult[]; maxTokens: number; data: ServiceResponse; images?: Map<string, StoredImage>;
-}): string {
-    const featured = [answerBlock('Quick answer (Google)', data.answer), answerBlock('About', data.knowledge, images.get('knowledge') || null)].filter(Boolean);
-    const sections = results.map((r, i) => section(r, i, maxTokens, images.get(String(i))));
-    const sourcesList = results.map((r, i) => {
+/** One query of a call as the service answered it: its hits, or (`error`) why it has none. */
+export interface ServiceSearch {
+    query: string; modeUsed: string; results: ServiceResult[]; data: ServiceResponse; images?: Map<string, StoredImage>; error?: string;
+}
+
+/** The part of the answer for one query; its hits are numbered from `first`. */
+function queryBlock(s: ServiceSearch, first: number, maxTokens: number, heading: string): string {
+    if (!s.results.length) return `${heading}${s.error ? `This search failed: ${s.error}` : 'No results for this query.'}`;
+    const images = s.images || new Map<string, StoredImage>();
+    const featured = [answerBlock('Quick answer (Google)', s.data.answer), answerBlock('About', s.data.knowledge, images.get('knowledge') || null)].filter(Boolean);
+    const sections = s.results.map((r, i) => section(r, first + i, maxTokens, images.get(String(i))));
+    return `${heading}${featured.length ? `${featured.join('\n\n')}\n\n---\n\n` : ''}${sections.join('\n\n---\n\n')}`;
+}
+
+/**
+ * One markdown answer for all the queries of a call: the hits numbered on through the queries, and the sources
+ * listed once at the end, where the chat's steps line reads them (core/tools/stepFacts.mts).
+ */
+export function serviceMarkdownOf(searches: ServiceSearch[], maxTokens: number): string {
+    const all = searches.flatMap((s) => s.results);
+    const several = searches.length > 1;
+    let first = 1;
+    const blocks = searches.map((s, i) => {
+        const block = queryBlock(s, first, maxTokens, several ? `## Search ${i + 1}: "${s.query}"\n\n` : '');
+        first += s.results.length;
+        return block;
+    });
+    const sourcesList = all.map((r, i) => {
         const title = r.title || 'Untitled';
         return r.url ? `[${i + 1}] [${title}](${r.url})` : `[${i + 1}] ${title}`;
     }).join('\n');
-    const questions = Array.isArray(data.related_questions) ? data.related_questions.filter((q) => typeof q === 'string' && q) : [];
+    const asked = searches.flatMap((s) => (Array.isArray(s.data.related_questions) ? s.data.related_questions : []));
+    const questions = [...new Set(asked.filter((q) => typeof q === 'string' && q))];
     const related = questions.length ? `\n\n**People also ask:** ${questions.join(' · ')}` : '';
-    const imageNote = images.size ? `\n\n> ${IMAGE_USE_NOTE}` : '';
-    return `# Search Results for: "${query}"
-**Mode:** ${modeUsed} | **Results:** ${results.length}
+    const imageNote = searches.some((s) => s.images?.size) ? `\n\n> ${IMAGE_USE_NOTE}` : '';
+    const modeUsed = (searches.find((s) => s.results.length) || searches[0]).modeUsed;
+    return `# Search Results for: ${searches.map((s) => `"${s.query}"`).join(', ')}
+**Mode:** ${modeUsed} | **Results:** ${all.length}
 
 ---
 
-${featured.length ? `${featured.join('\n\n')}\n\n---\n\n` : ''}${sections.join('\n\n---\n\n')}
+${blocks.join('\n\n---\n\n')}
 
 ---
 
 ## Sources
 ${sourcesList}${related}
 
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Cite inline like [Source Title](url), or as the links of a card when you show the results as one.${imageNote}`;
+> **IMPORTANT:** ${CITATION_NOTE}${imageNote}`;
+}
+
+export function serviceMarkdown({ query, modeUsed, results, maxTokens, data, images = new Map() }: {
+    query: string; modeUsed: string; results: ServiceResult[]; maxTokens: number; data: ServiceResponse; images?: Map<string, StoredImage>;
+}): string {
+    return serviceMarkdownOf([{ query, modeUsed, results, data, images }], maxTokens);
 }

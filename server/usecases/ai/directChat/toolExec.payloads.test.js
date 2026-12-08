@@ -107,6 +107,12 @@ test('guardrail rows: regex, PII block, PII monitor; read_url guard text', async
     const row = { ...base, violation_type: 'regex', violation_categories: 'r1, r2', action_taken: 'search_blocked' };
     assert.deepStrictEqual(h.guard, [row, row]);
     h.guard = [];
+    // The further queries of a call leave Bee Flow the same way as the first: the guard reads them all.
+    await executeDirectChatToolCall(call('agent_search', { query: 'fine', queries: ['also fine', 'BLOCKME'] }), ctx);
+    await executeDirectChatToolCall(call('agent_search', { queries: ['BLOCKME'] }), ctx);
+    assert.deepStrictEqual(h.guard, [row, row]);
+    assert.equal(h.dispatch.length, 0, 'a refused search is never dispatched');
+    h.guard = [];
     const pii = mkCtx({ webSearchGuardPiiCategories: ['Email'], webSearchGuardEnabled: true });
     await executeDirectChatToolCall(call('agent_search', { query: 'q' }), pii.ctx);
     const mon = mkCtx({ webSearchGuardPiiCategories: ['Email'] });

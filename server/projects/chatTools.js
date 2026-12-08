@@ -302,7 +302,8 @@ function makeProjectChatTools(deps = {}) {
             const role = await getProjectRole(userId, project.id);
             if (role !== 'owner' && role !== 'editor') return refuse('The person who asked can no longer use this project.');
             searches += 1;
-            const out = await runSearch(SEARCH_TOOL, { ...args, query });
+            const further = require('../core/webSearch/searchCall.mts').searchQueries({ queries: args.queries }).map((/** @type {string} */ q) => q.slice(0, QUERY_MAX));
+            const out = await runSearch(SEARCH_TOOL, { ...args, query, queries: further });
             const text = typeof out === 'string' ? out : JSON.stringify(out);
             return text.length > SEARCH_RESULT_MAX ? `${text.slice(0, SEARCH_RESULT_MAX)}\n…` : text;
         }

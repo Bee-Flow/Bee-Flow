@@ -3,6 +3,8 @@
 // dispatcher options, guardrail audit rows, usage row and egress-log
 // arguments. No I/O and no SSE; toolExec.js keeps every await and send.
 
+const { searchQueryText } = require('../../../core/webSearch/searchCall.mts');
+
 /** @typedef {ReturnType<ReturnType<typeof import('../../../routes/ai/directChat/toolContext').createToolContextFactory>>} ToolCtx */
 
 /**
@@ -11,7 +13,8 @@
  * @param {{ query?: string, url?: string, find?: string, scroll_to?: string, [key: string]: unknown }} toolArgs
  */
 function searchGuardText(toolName, toolArgs) {
-    return toolName === 'agent_search' ? toolArgs?.query
+    // Every query of a search call leaves Bee Flow, so the guard reads them all.
+    return toolName === 'agent_search' ? searchQueryText(toolArgs)
         // read_url is guarded like a search: the URL (+ find) leaves Bee Flow the same way a query does.
         : toolName === 'read_url' ? [toolArgs?.url, toolArgs?.find].filter(v => typeof v === 'string' && v).join(' ')
             // web_screenshot opens the URL in the browser: its address (+ the text it scrolls to) leaves the same way.

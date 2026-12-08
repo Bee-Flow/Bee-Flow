@@ -8,7 +8,9 @@
  * the admin sets `search_provider = 'node-search'`, and the fallback of a
  * CPU-only install that has a Serper key but no search service.
  *
- * Per query:
+ * One call carries one to four queries (core/webSearch/searchCall.mts). They are searched at the same time and
+ * answered as one result; a page Google lists for two of them belongs to the first, so it is listed once and
+ * read once. Per query:
  *   1. Google's hits through Serper (./serperSearch.js), with the answer box and
  *      knowledge panel Google shows above them and the date it shows per hit;
  *      `recency` narrows the hits to the last day, week, month or year.
@@ -16,7 +18,8 @@
  *      slow site is passed over (./nodeSearchPages.mts, core/webSearch/pageFetch.js):
  *      the main content as text with its headings, lists and tables, in the
  *      page's own charset, its publication date, and a PDF read as text. A page
- *      not in by the deadline keeps its snippet.
+ *      not in by the deadline keeps its snippet. A query Google answers itself
+ *      (the answer box) has no page read: a quick answer stays quick.
  *   3. Per page, the passages that answer the query (core/webSearch/passages.js):
  *      BM25, fused with the semantic score of the admin's rerank method (the
  *      embeddings by default, the CPU cross-encoder for `cpu`). The model reads
@@ -40,13 +43,14 @@
  *      read in parallel from the start. They never reach the text the model
  *      reads: the chat gets them as an update of the search's card, and the
  *      answer is stored with them.
- * An answer is kept for a few minutes per query, so a repeated call costs no
- * Serper credit and no fetches. Next to the markdown each search makes the card
+ * An answer is kept for a few minutes per call, so a repeated call costs no
+ * Serper credit and no fetches. Next to the markdown each query makes the card
  * the chat draws under "Web results" (core/webSearch/searchCard.mts), handed to
- * `deps.onResults`; a cached or shared search hands it over too.
+ * `deps.onResults`; a cached or shared call hands them over too.
  *
- * Result shape mirrors agentSearchTools (markdown with numbered sources), so
- * agents see no difference.
+ * How deep a search goes (results, pages read, characters per page) and the
+ * markdown the model reads: ./nodeSearchFormat.mts. Result shape mirrors
+ * agentSearchTools (markdown with numbered sources), so agents see no difference.
  */
 
 const configStore = require('../stores/configStore');
@@ -59,7 +63,9 @@ const { createTtlCache } = require('../utils/ttlCache');
 const { fetchPageText, PAGE_FETCH_TIMEOUT_MS, PAGE_BYTE_CAP } = require('../core/webSearch/pageFetch');
 const { fetchTopPages, searchDeadlineMs, pagesAsked } = require('./nodeSearchPages.mts');
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
-const { canKeepImages, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
+const { canKeepImages } = require('../core/webSearch/webImages.mts');
+const { searchQueries } = require('../core/webSearch/searchCall.mts');
+const { searchSettings, formatResults, noResults } = require('./nodeSearchFormat.mts');
 const { rankSearch, passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
 const { cardFromPipeline, handCard, withPictures } = require('../core/webSearch/searchCard.mts');
 const { startPictures, picturesAfterText, stageTimer } = require('./nodeSearchPictures.mts');
@@ -68,23 +74,23 @@ const { startPictures, picturesAfterText, stageTimer } = require('./nodeSearchPi
 const IMAGE_GRACE_MS = 300;
 const RESULT_CACHE = createTtlCache({ ttlMs: envInt('WEB_SEARCH_CACHE_TTL_MS', 10 * 60 * 1000, { min: 0 }), max: 200 });
 /**
- * What one search gives: the result the model reads, the card the chat draws (none for a failed search), and the
- * promise of that card's update with the pictures that came after the text (null: none came).
- * @typedef {{ result: unknown, card: import('../core/webSearch/searchCard.mts').WebSearchCard | null,
- *   later?: Promise<import('../core/webSearch/searchCard.mts').WebSearchCard | null> | null }} SearchOutcome
+ * What one call gives: the result the model reads and, per query that found something, the card the chat draws
+ * with the promise of its update with the pictures that came after the text (null: none came).
+ * @typedef {{ card: import('../core/webSearch/searchCard.mts').WebSearchCard,
+ *   later: Promise<import('../core/webSearch/searchCard.mts').WebSearchCard | null> | null }} QueryCard
+ * @typedef {{ result: unknown, cards: QueryCard[] }} SearchOutcome
  * @typedef {Map<string, import('../core/webSearch/webImages.mts').StoredImage>} KeptImages
  */
-/** @type {Map<string, Promise<SearchOutcome>>} searches under way, by the same key as the cache */
+/** @type {Map<string, Promise<SearchOutcome>>} calls under way, by the same key as the cache */
 const IN_FLIGHT = new Map();
-const RECENCY_LABELS = { day: 'past 24 hours', week: 'past week', month: 'past month', year: 'past year' };
 
 /**
  * One search hit, enriched along the way.
  * @typedef {import('./serperSearch').SerpHit & { content?: string, excerpt?: string, markdown?: string, score?: number,
  *   published?: string, siteName?: string, kind?: string, pageImage?: string,
  *   keptImage?: import('../core/webSearch/webImages.mts').StoredImage }} SearchResult
- * @typedef {{ max_results?: string, fetch_top_n?: string, detail_level?: string, max_tokens_markdown?: string }} SearchModeDefaults
- * @typedef {{ mode?: string, web?: SearchModeDefaults, web_fast?: SearchModeDefaults }} AgentSearchDefaults
+ * @typedef {import('./nodeSearchFormat.mts').AgentSearchDefaults} AgentSearchDefaults
+ * @typedef {import('./nodeSearchFormat.mts').SearchSettings} SearchSettings
  * @typedef {import('../core/llm/webSearchInferenceResolver').InferenceEntry} InferenceEntry
  * @typedef {import('../core/webSearch/passages').SemanticScore} SemanticScore
  */
@@ -117,87 +123,7 @@ async function cleanupPage(cleanupTarget, query, page) {
     }
 }
 
-// ─── Settings and output ─────────────────────────────────────────
-
-/**
- * @param {Record<string, any>} args @param {AgentSearchDefaults} defaults
- */
-function searchSettings(args, defaults) {
-    const { mode, max_results, fetch_top_n, detail_level, recency } = args;
-    const searchMode = ['web', 'web_fast', 'kb', 'auto'].includes(mode) ? mode : (defaults.mode || 'web');
-    if (searchMode === 'kb' || searchMode === 'auto') {
-        // KB-only / KB-first paths require the GPU service. Fall back to plain web.
-        log.warn(`[NodeSearch] mode=${searchMode} not supported by node-search; using 'web' instead`);
-    }
-    const isWebFast = searchMode === 'web_fast';
-    const modeDefaults = (isWebFast ? defaults.web_fast : defaults.web) || {};
-    const maxResults = Math.min(Math.max(parseInt(max_results) || parseInt(modeDefaults.max_results) || (isWebFast ? 10 : 5), 1), isWebFast ? 20 : 10);
-    const fetchTopN = isWebFast ? 0 : Math.min(Math.max(parseInt(fetch_top_n) || parseInt(modeDefaults.fetch_top_n) || 2, 1), 5);
-    const detailLevel = ['basic', 'detailed', 'highly_detailed'].includes(detail_level) ? detail_level : (modeDefaults.detail_level || 'detailed');
-    const maxChars = parseInt(modeDefaults.max_tokens_markdown) || (isWebFast ? 1500 : 2000);
-    const budget = detailLevel === 'basic' ? Math.min(700, maxChars) : detailLevel === 'highly_detailed' ? Math.max(maxChars * 2, 4500) : maxChars;
-    return {
-        searchMode, isWebFast, maxResults, fetchTopN, detailLevel, budget,
-        recency: RECENCY_VALUES.includes(recency) ? recency : null,
-    };
-}
-
-/** @param {SearchResult} r */
-function resultLine(r) {
-    const facts = [r.siteName || r.host, r.published ? `published ${r.published}` : r.date, r.kind === 'pdf' ? 'PDF' : ''].filter(Boolean);
-    const score = typeof r.score === 'number' ? ` (relevance: ${Math.round(Math.max(0, Math.min(1, r.score)) * 100)}%)` : '';
-    return `${facts.length ? `*${facts.join(' · ')}*` : ''}${score}`;
-}
-
-/**
- * @param {{ query: string, settings: ReturnType<typeof searchSettings>, results: SearchResult[],
- *   serp: import('./serperSearch').SerpResponse, today: string, knowledgeImage?: import('../core/webSearch/webImages.mts').StoredImage | null }} parts
- */
-function formatResults({ query, settings, results, serp, today, knowledgeImage = null }) {
-    const head = [`**Mode:** ${settings.searchMode} (cloud)`, `**Results:** ${results.length}`, `**Searched:** ${today}`];
-    if (settings.recency) head.push(`**Period:** ${RECENCY_LABELS[settings.recency]}`);
-    const featured = [];
-    if (serp.answer) featured.push(`## Quick answer (Google)\n\n${serp.answer.text}${serp.answer.url ? `\n\nSource: [${serp.answer.title || serp.answer.url}](${serp.answer.url})` : ''}`);
-    if (serp.knowledge) {
-        const image = knowledgeImage ? `\n\n${imageLine(knowledgeImage)}` : '';
-        featured.push(`## ${serp.knowledge.title || 'Knowledge panel'} (Google knowledge panel)\n\n${serp.knowledge.text}${serp.knowledge.url ? `\n\nSource: ${serp.knowledge.url}` : ''}${image}`);
-    }
-    const sections = results.map((r, i) => {
-        const body = (r.markdown || r.excerpt || r.content || r.snippet || '').slice(0, Math.round(settings.budget * 1.5));
-        const line = resultLine(r);
-        const image = r.keptImage ? `${imageLine(r.keptImage)}\n` : '';
-        return `### [${i + 1}. ${r.title}](${r.url})\n${line ? `${line}\n` : ''}${image}\n${body}`;
-    });
-    const sourcesList = results.map((r, i) => `[${i + 1}] [${r.title}](${r.url})`).join('\n');
-    const related = serp.questions.length ? `\n\n**People also ask:** ${serp.questions.join(' · ')}` : '';
-    const images = knowledgeImage || results.some((r) => r.keptImage) ? `\n\n> ${IMAGE_USE_NOTE}` : '';
-    return `# Search Results for: "${query}"
-${head.join(' | ')}
-
-${featured.length ? `${featured.join('\n\n')}\n\n` : ''}---
-
-${sections.join('\n\n---\n\n')}
-
----
-
-## Sources
-${sourcesList}${related}
-
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Cite inline like [Source Title](url), or as the links of a card when you show the results as one. Mind the dates: a result without a recent date may be out of date.${images}`;
-}
-
-function noResults(query, searchMode) {
-    return {
-        error: `Search returned 0 results for "${query}".`,
-        noResults: true,
-        hint: 'Try a shorter or differently-worded query, or report that current information could not be retrieved. Do NOT fabricate sources.',
-        results_count: 0,
-        query,
-        mode_used: searchMode,
-    };
-}
-
-// ─── Public entry point ──────────────────────────────────────────
+// ─── The pipeline ────────────────────────────────────────────────
 
 /** @returns {Promise<AgentSearchDefaults>} */
 async function storedDefaults() {
@@ -211,7 +137,7 @@ async function storedDefaults() {
 
 /**
  * The pipeline after the hits are in: pages, passages, rerank, cleanup.
- * @param {string} query @param {SearchResult[]} hits @param {ReturnType<typeof searchSettings>} settings
+ * @param {string} query @param {SearchResult[]} hits @param {SearchSettings} settings
  * @param {{ rerank: InferenceEntry, cleanup: InferenceEntry }} targets
  * @param {{ fetchPage: typeof fetchPageText, images: import('../core/webSearch/webImages.mts').ImageCollector,
  *   late: import('../core/webSearch/latePictures.mts').LatePictures, imageDeadline: number, pageDeadline: number, timer: import('./nodeSearchPictures.mts').StageTimer }} deps
@@ -277,23 +203,42 @@ async function searchWeb(request, deps = {}) {
 }
 
 /**
- * @param {string} query @param {ReturnType<typeof searchSettings>} settings @param {SearchDeps & { apiKey?: string }} deps
+ * What the queries of one call share: the inference targets and the Serper key.
+ * @param {SearchDeps & { apiKey?: string }} deps
  */
-async function runPipeline(query, settings, deps) {
-    const targets = await resolveInferenceTargetsWithSecrets();
+async function pipelineBase(deps) {
     // No hard failure without an embedding model: the shared dispatcher falls back
     // to a CPU embedder, and without any score the hits keep Google's order.
-    const apiKey = deps.apiKey || await serperKey();
+    return { targets: await resolveInferenceTargetsWithSecrets(), apiKey: deps.apiKey || await serperKey() };
+}
+
+/**
+ * Step 1 for one query: Google's hits, timed.
+ * @param {string} query @param {SearchSettings} settings
+ * @param {Awaited<ReturnType<typeof pipelineBase>>} base @param {SearchDeps} deps
+ */
+async function findHits(query, settings, base, deps) {
     const timer = stageTimer();
-    const serp = await (deps.search || serperSearch)({ query, num: settings.maxResults, recency: settings.recency }, { apiKey });
+    const serp = await (deps.search || serperSearch)({ query, num: settings.maxResults, recency: settings.recency }, { apiKey: base.apiKey });
     timer.lap('serper');
-    if (serp.hits.length === 0) return { results: [], serp, knowledgeImage: null };
-    const hits = serp.hits.map((h) => ({ ...h }));
+    return { query, serp, timer };
+}
+
+/**
+ * The pipeline after Google's hits: `hits` are the ones this query lists (a copy the pipeline may write on).
+ * @param {Awaited<ReturnType<typeof findHits>>} found @param {SearchResult[]} hits @param {SearchSettings} settings
+ * @param {Awaited<ReturnType<typeof pipelineBase>>} base @param {SearchDeps} deps
+ */
+async function readHits(found, hits, settings, base, deps) {
+    const { query, serp, timer } = found;
+    if (hits.length === 0) return { results: [], serp, knowledgeImage: null };
+    // Google's own direct answer needs no page behind it: the lookup stays as quick as Google was.
+    const reading = serp.answer ? { ...settings, fetchTopN: 0 } : settings;
     const deadlineMs = searchDeadlineMs();
     const pageDeadline = deadlineMs > 0 ? Date.now() + deadlineMs : 0;
-    const pictures = startPictures(serp, hits, settings, deps);
+    const pictures = startPictures(serp, hits, reading, deps);
     const { images, late, imageDeadline } = pictures;
-    const results = await enrich(query, hits, settings, targets, { fetchPage: deps.fetchPage || fetchPageText, images, late, imageDeadline, pageDeadline, timer });
+    const results = await enrich(query, hits, reading, base.targets, { fetchPage: deps.fetchPage || fetchPageText, images, late, imageDeadline, pageDeadline, timer });
     const kept = await images.settle(Date.now() + IMAGE_GRACE_MS);
     timer.lap('pictures');
     timer.lap('total');
@@ -307,6 +252,53 @@ async function runPipeline(query, settings, deps) {
 }
 
 /**
+ * @param {string} query @param {SearchSettings} settings @param {SearchDeps & { apiKey?: string }} deps
+ */
+async function runPipeline(query, settings, deps) {
+    const base = await pipelineBase(deps);
+    const found = await findHits(query, settings, base, deps);
+    return readHits(found, found.serp.hits.map((h) => ({ ...h })), settings, base, deps);
+}
+
+/**
+ * The same page under its spellings (www or not, a trailing slash or not), as Serper's own
+ * dedupe within one query reads it.
+ * @param {string} url
+ */
+function pageKey(url) {
+    const u = URL.canParse(url) ? new URL(url) : null;
+    if (!u) return url;
+    const host = u.hostname.startsWith('www.') ? u.hostname.slice(4) : u.hostname;
+    const path = u.pathname.length > 1 && u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
+    return `${host}${path}${u.search}`;
+}
+
+/**
+ * Every query of a call, searched at the same time: first Google's hits for all of them, then the pages. A page
+ * an earlier query lists is left to that query, so it is listed once and read once. A query that fails or finds
+ * nothing does not cost the others their answer.
+ * @param {string[]} queries @param {SearchSettings} settings @param {SearchDeps} deps
+ * @returns {Promise<Array<import('./nodeSearchFormat.mts').QuerySearch & { later?: Promise<KeptImages> | null }>>}
+ */
+async function searchTogether(queries, settings, deps) {
+    /** @param {unknown} err */
+    const failed = (err) => ({ error: /** @type {Error} */ (err).message });
+    const base = await pipelineBase(deps).catch(failed);
+    if ('error' in base) return queries.map((query) => ({ query, results: [], error: base.error }));
+    const found = await Promise.all(queries.map((query) => findHits(query, settings, base, deps).catch(failed)));
+    const seen = new Set();
+    const own = found.map((f) => ('error' in f ? [] : f.serp.hits.filter((h) => {
+        const key = pageKey(h.url);
+        return seen.has(key) ? false : Boolean(seen.add(key));
+    }).map((h) => ({ ...h }))));
+    return Promise.all(found.map(async (f, i) => {
+        if ('error' in f) return { query: queries[i], results: [], error: f.error };
+        const read = await readHits(f, own[i], settings, base, deps).catch(failed);
+        return 'error' in read ? { query: f.query, results: [], error: read.error } : { query: f.query, ...read };
+    }));
+}
+
+/**
  * @param {string} toolName
  * @param {Record<string, any>} args
  * @param {SearchDeps} [deps]
@@ -315,58 +307,70 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
     if (toolName !== 'agent_search') {
         return { error: `Unknown search tool: ${toolName}` };
     }
-    const query = String(args?.query || '').trim();
-    if (!query) return { error: 'query is required' };
+    const queries = searchQueries(args);
+    if (!queries.length) return { error: 'query is required' };
 
     const settings = searchSettings(args || {}, await storedDefaults());
     // The kept pictures are the member's own files: an answer with them is that member's.
     const imageOwner = canKeepImages(deps.imageOwner) ? deps.imageOwner.userId : '-';
-    const cacheKey = JSON.stringify([query.toLowerCase(), settings.searchMode, settings.maxResults, settings.fetchTopN, settings.detailLevel, settings.recency, imageOwner]);
+    const cacheKey = JSON.stringify([queries.map((q) => q.toLowerCase()), settings.searchMode, settings.maxResults, settings.fetchTopN, settings.budget, settings.recency, imageOwner]);
     /** @param {SearchOutcome} outcome */
     const delivered = (outcome) => {
-        handCard(deps.onResults, outcome.card, outcome.later);
+        for (const c of outcome.cards) handCard(deps.onResults, c.card, c.later);
         return outcome.result;
     };
     const cached = /** @type {SearchOutcome | undefined} */ (RESULT_CACHE.get(cacheKey));
     if (cached) return delivered(cached);
-    // The same search already under way (the model asked it twice in one turn): wait for that one.
+    // The same call already under way (the model asked it twice in one turn): wait for that one.
     const pending = IN_FLIGHT.get(cacheKey);
     if (pending) return delivered(await pending);
-    const running = searchOnce(query, settings, cacheKey, deps).finally(() => IN_FLIGHT.delete(cacheKey));
+    const running = searchCall(queries, settings, cacheKey, deps).finally(() => IN_FLIGHT.delete(cacheKey));
     IN_FLIGHT.set(cacheKey, running);
     return delivered(await running);
 }
 
 /**
- * @param {string} query @param {ReturnType<typeof searchSettings>} settings @param {string} cacheKey @param {SearchDeps} deps
- * @returns {Promise<SearchOutcome>}
+ * The card of one query, with the promise of its update once the late pictures are in.
+ * @param {Awaited<ReturnType<typeof searchTogether>>[number]} search @param {SearchSettings} settings @param {Date} now
+ * @returns {QueryCard}
  */
-async function searchOnce(query, settings, cacheKey, deps) {
-    log.info(`[NodeSearch] query ${query.length} chars mode=${settings.searchMode} max=${settings.maxResults} fetch=${settings.fetchTopN} detail=${settings.detailLevel} recency=${settings.recency || '-'}`);
-
-    let found;
-    try {
-        found = await runPipeline(query, settings, deps);
-    } catch (err) {
-        return { result: `Search failed: ${/** @type {Error} */ (err).message}`, card: null };
-    }
-    if (found.results.length === 0) return { result: noResults(query, settings.searchMode), card: null };
-    const now = deps.now ? deps.now() : new Date();
-    const today = now.toISOString().slice(0, 10);
-    const result = formatResults({ query, settings, results: found.results, serp: found.serp, today, knowledgeImage: found.knowledgeImage });
-    const card = cardFromPipeline({ query, settings, results: found.results, serp: found.serp, knowledgeImage: found.knowledgeImage, now });
-    /** @type {SearchOutcome} */
-    const outcome = { result, card, later: null };
-    if (found.later) {
-        // The update is the cached card too, so the same search again shows the pictures at once.
-        outcome.later = found.later.then((images) => {
+function queryCard(search, settings, now) {
+    const card = cardFromPipeline({ query: search.query, settings, results: search.results, serp: search.serp, knowledgeImage: search.knowledgeImage, now });
+    /** @type {QueryCard} */
+    const entry = { card, later: null };
+    if (search.later) {
+        // The update is the cached card too, so the same call again shows the pictures at once.
+        entry.later = search.later.then((images) => {
             const updated = withPictures(card, images);
             if (updated === card) return null;
-            outcome.card = updated;
+            entry.card = updated;
             return updated;
         }, (err) => fallback('integrations/nodeSearchTools:later', err, null));
     }
-    return RESULT_CACHE.set(cacheKey, outcome);
+    return entry;
+}
+
+/**
+ * @param {string[]} queries @param {SearchSettings} settings @param {string} cacheKey @param {SearchDeps} deps
+ * @returns {Promise<SearchOutcome>}
+ */
+async function searchCall(queries, settings, cacheKey, deps) {
+    log.info(`[NodeSearch] ${queries.length} quer${queries.length === 1 ? 'y' : 'ies'} of ${queries.map((q) => q.length).join('+')} chars mode=${settings.searchMode} max=${settings.maxResults} fetch=${settings.fetchTopN} detail=${settings.detailLevel} recency=${settings.recency || '-'}`);
+
+    const searches = await searchTogether(queries, settings, deps);
+    const answered = searches.filter((s) => s.results.length > 0);
+    if (!answered.length) {
+        const error = searches.every((s) => s.error) ? searches[0].error : null;
+        return { result: error ? `Search failed: ${error}` : noResults(queries, settings.searchMode), cards: [] };
+    }
+    const now = deps.now ? deps.now() : new Date();
+    /** @type {SearchOutcome} */
+    const outcome = {
+        result: formatResults({ searches, settings, today: now.toISOString().slice(0, 10) }),
+        cards: answered.map((s) => queryCard(s, settings, now)),
+    };
+    // A call with a query that failed or found nothing is asked again next time, not answered from here.
+    return answered.length === searches.length ? RESULT_CACHE.set(cacheKey, outcome) : outcome;
 }
 
 module.exports = {

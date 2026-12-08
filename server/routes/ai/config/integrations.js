@@ -18,6 +18,7 @@ const { isAdminUser } = require('./shared');
 const { requireAdminUser } = require('../requireAdminUser');
 /** The platform-admin gate of the instance-wide settings here (tagged, see ../requireAdminUser). */
 const requireAdmin = requireAdminUser(isAdminUser);
+const { storableDepth } = require('../../../core/webSearch/searchCall.mts');
 
 // ── What these routes accept ─────────────────────────────────────────
 // Closed bodies. What they close: `include_citations: "false"` switched
@@ -116,21 +117,18 @@ router.get('/n8n/config', requireAuth, async (req, res) => {
 
 router.get('/agent-search/defaults', requireAuth, async (req, res) => {
     const stored = await configStore.getConfig('agent_search_defaults');
+    const depth = storableDepth();
     // Support new per-mode format OR migrate old flat format
     const defaults = stored && stored.web ? stored : {
         mode: stored?.mode || 'web',
         include_citations: stored?.include_citations !== false,
         web: {
-            max_results: stored?.max_results || 5,
-            fetch_top_n: stored?.fetch_top_n || 3,
-            max_tokens_markdown: stored?.max_tokens_markdown || 2000,
+            max_results: stored?.max_results || depth.results,
+            fetch_top_n: stored?.fetch_top_n || depth.pages,
+            max_tokens_markdown: stored?.max_tokens_markdown || depth.pageChars,
             detail_level: 'detailed',
         },
-        web_fast: {
-            max_results: 10,
-            max_tokens_markdown: 1500,
-            detail_level: 'detailed',
-        },
+        web_fast: { max_results: 10, max_tokens_markdown: 1500, detail_level: 'detailed' },
     };
     res.json(defaults);
 });
@@ -139,13 +137,14 @@ router.get('/agent-search/defaults', requireAuth, async (req, res) => {
 // alone would let any signed-in user rewrite them for everyone.
 router.put('/agent-search/defaults', requireAuth, requireAdmin, validate({ body: SearchDefaultsBody }), /** @param {import('express').Request<{}, any, import('zod').infer<typeof SearchDefaultsBody>, import('qs').ParsedQs>} req */ async (req, res) => {
     const { mode, include_citations, web, web_fast } = req.body;
+    const depth = storableDepth();
     await configStore.setConfig('agent_search_defaults', {
         mode: ['web', 'web_fast', 'kb', 'auto'].includes(mode) ? mode : 'web',
         include_citations: include_citations !== false,
         web: {
-            max_results: Math.min(Math.max(parseInt(web?.max_results) || 5, 1), 10),
-            fetch_top_n: Math.min(Math.max(parseInt(web?.fetch_top_n) || 3, 1), 5),
-            max_tokens_markdown: Math.min(Math.max(parseInt(web?.max_tokens_markdown) || 2000, 500), 5000),
+            max_results: Math.min(Math.max(parseInt(web?.max_results) || depth.results, 1), 10),
+            fetch_top_n: Math.min(Math.max(parseInt(web?.fetch_top_n) || depth.pages, 1), 5),
+            max_tokens_markdown: Math.min(Math.max(parseInt(web?.max_tokens_markdown) || depth.pageChars, 500), 5000),
             detail_level: ['basic', 'detailed', 'highly_detailed'].includes(web?.detail_level) ? web.detail_level : 'detailed',
         },
         web_fast: {
