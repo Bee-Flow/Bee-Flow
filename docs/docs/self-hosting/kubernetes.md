@@ -163,7 +163,8 @@ It rolls every app back and names every app and field that would not move (exit 
 the JSON report goes to `/tmp` in that pod, so keep the printed output. Fields that v2026.12.08.1
 turned into plain fields during its move are restored with
 `kubectl exec deploy/beeflow-server -- node scripts/restoreStudioComputedFields.js --all` (a dry
-run; `--apply` restores). See [Upgrades](upgrades.md#app-studio-data-moves-to-postgres).
+run that does the full save and rolls it back, so it holds the same locks: run it at a quiet moment
+too; `--apply` restores). See [Upgrades](upgrades.md#app-studio-data-moves-to-postgres).
 
 :::warning[`STUDIO_APP_ENGINE=sqlite` supports one replica]
 

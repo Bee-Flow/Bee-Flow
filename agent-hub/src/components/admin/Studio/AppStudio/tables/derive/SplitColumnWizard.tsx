@@ -97,6 +97,8 @@ function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) 
     };
     const pickDestination = (kind: DestinationKind) => {
         setDestination(kind);
+        // With a details table only the split column itself can get a list of its values.
+        if (kind === 'details') setLinks((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => k === from)));
         if (kind === 'details' && !detailsName) setDetailsName(t('studio_derive.details_default', '{table} details', { table: table?.name || table?.key || '' }));
     };
     return {

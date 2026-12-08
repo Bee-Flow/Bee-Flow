@@ -152,6 +152,11 @@ describe('a details table', () => {
         expect(res.tables[1].fields?.find((f) => f.key === 'maker')?.options).toEqual(['TORVEL', 'VANTRO']);
     });
 
+    it('refuses a list of values for a field that moved to the details table', () => {
+        const res = applyWizard([draft], 'tbl_parts', [SPEEDS, MAKER], { maker: 'Makers' }, { t, destination: { kind: 'details', name: 'Part details', before: PARTS } });
+        expect(res.error).toBe('Makers reads Maker, which moves to the details table. Keep the fields on this table, or let the rule read another field.');
+    });
+
     it('fields on this table get the options of their keywords rules too', () => {
         const res = applyWizard([draft], 'tbl_parts', [MAKER], {}, { t });
         expect(res.tables[0].fields?.find((f) => f.key === 'maker')?.options).toEqual(['TORVEL', 'VANTRO']);

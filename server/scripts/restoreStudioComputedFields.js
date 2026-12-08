@@ -16,8 +16,9 @@
  *   node scripts/restoreStudioComputedFields.js --all --apply         # restore
  *
  *   Without --apply it is a dry run (--dry-run says so explicitly): each app's save is done and
- *   rolled back, so the output says what Postgres would take and refuse. Only apps on Postgres
- *   are looked at, one at a time, each in its own transaction.
+ *   rolled back, so the output says what Postgres would take and refuse. The dry run computes
+ *   every row and holds the same locks as --apply: run it at a quiet moment too. Only apps on
+ *   Postgres are looked at, one at a time, each in its own transaction.
  *
  * SIDE EFFECTS with --apply: per app one data model save (the version moves on by one) that
  * turns the restored fields into stored computed fields and computes them for every row; the

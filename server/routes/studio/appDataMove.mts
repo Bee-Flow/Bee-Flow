@@ -20,7 +20,7 @@ import { saveAndMove } from '../../core/dataEngine/studioPgSaveAndMove.mts';
 import type { SaveAndMoveIo, SaveAndMoveResult, UnmovableChange } from '../../core/dataEngine/studioPgSaveAndMove.mts';
 import type { MigrationResult } from '../../core/dataEngine/studioPgMigration.mts';
 import type { DataModel, Queryable } from '../../core/dataEngine/studioPgMigrationSchema.mts';
-import { failureOf, problemLine } from '../../core/dataEngine/studioPgMoveProblems.mts';
+import { failureOf, problemLine, refusedMessage } from '../../core/dataEngine/studioPgMoveProblems.mts';
 import type { MoveProblem } from '../../core/dataEngine/studioPgMoveProblems.mts';
 import { isStudioEngineMigrating } from '../../utils/studioEngineMigrationState.mts';
 
@@ -80,23 +80,32 @@ export type EngineFields = {
     engineMigrationProblems: MoveProblem[];
 };
 
+const NOT_MOVED_SENTENCE = 'The data of this app could not be moved to the new database. It is tried again at the next start, or when you save the data model.';
+
 /** The engine fields of one app for its owner. */
 export async function engineFieldsOf(app: App): Promise<EngineFields> {
     const d = current();
     const state = await d.engineState(app.id);
     const engine = state ? state.engine : 'sqlite';
     const notMoved = d.serverEngine() === 'pg' && engine !== 'pg';
+    const problems = notMoved && state ? state.problems : [];
+    // Never the stored message itself: a copy, storage or connection error can name a host, a
+    // path or a row value. The log and the column keep it for operators; the owner gets the
+    // fixed sentences the problems are built from.
+    const failed = notMoved && !!state && state.error !== null;
     return {
         engine,
         engineMoveOnSave: notMoved,
-        engineMigrationError: notMoved && state ? state.error : null,
-        engineMigrationProblems: notMoved && state ? state.problems : [],
+        engineMigrationError: !failed ? null : (problems.length ? refusedMessage(problems) : NOT_MOVED_SENTENCE),
+        engineMigrationProblems: problems,
     };
 }
 
 /** The sentence for a change the move cannot carry, with what to do instead. */
 function unmovableSentence(c: UnmovableChange): string {
     if (c.kind === 'table_key') return `The table "${c.from}" cannot be renamed to "${c.to}" while its data moves to the new database. Save the other changes first, then rename it.`;
+    if (c.kind === 'table_key_reused') return `The new table "${c.table}" takes the key of a table that is removed in this save; the move would give it that table's rows. Save the removal first, then add the new table.`;
+    if (c.kind === 'field_key_reused') return `The new field "${c.table}.${c.field}" takes the key of a field that is removed in this save; the move would give it that field's values. Save the removal first, then add the new field.`;
     if (c.kind === 'field_key') return `The field "${c.table}.${c.from}" cannot be renamed to "${c.to}" while its data moves to the new database. Save the other changes first, then rename it.`;
     return `The field "${c.table}.${c.field}" cannot change from ${c.from} to ${c.to} while its data moves to the new database. Save the other changes first, then change its type.`;
 }

@@ -246,6 +246,13 @@ test('an already-migrated app is skipped, never migrated twice', async (t) => {
     assert.match(res.reason, /already on the pg engine/);
 });
 
+test('an app already on pg is skipped before its SQLite backup is downloaded', async () => {
+    const io = { streamBlob: async () => { throw new Error('downloaded the backup of a moved app'); }, getClient: async () => { throw new Error('opened a client'); }, openSqlite: () => null };
+    const res = await migrateStudioApp(/** @type {any} */ (io), { id: APP, user_id: OWNER, engine: 'pg' });
+    assert.strictEqual(res.status, 'skipped');
+    assert.match(String(res.reason), /already on the pg engine/);
+});
+
 test('a stored computed expression Postgres refuses fails the move, names the field, and nothing of it stays', async (t) => {
     if (skipNoSqlite(t)) return;
     const APP2 = 'app-bbbb2222-cccc-3333-dddd-444444444444';

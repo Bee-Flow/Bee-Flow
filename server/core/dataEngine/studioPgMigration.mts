@@ -330,6 +330,14 @@ export type MigrationIo = {
  * transaction is rolled back and the app is as it was).
  */
 export async function migrateStudioApp(io: MigrationIo, appRow: AppRow, opts: Pick<MigrateOpts, 'dryRun' | 'ignoreSha' | 'afterMove'> = {}): Promise<MigrationResult> {
+    // Not even a download for an app the row read already shows moved (its backup stays in
+    // object storage); migrateOneInTx checks again under the lock for a move made since.
+    if (appRow.engine === 'pg') {
+        return {
+            id: appRow.id, name: appRow.name || null, status: 'skipped', reason: 'already on the pg engine',
+            tables: {}, junctions: {}, coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
+        };
+    }
     const got = await io.streamBlob(appRow.user_id, appRow.id);
     const blob = typeof got === 'string' ? { path: got, sha256: await sha256OfFile(got) } : got;
     let client: (Queryable & { release(): void }) | null = null;

@@ -54,7 +54,7 @@ const log = nodeRequire('../../telemetry/log') as { warn: (m: string) => void };
 
 /** STUDIO_DERIVE_SYNC_SLOT_WAIT_MS: how long a write waits for a sandbox slot for its code rules. */
 export const DEFAULT_SYNC_SLOT_WAIT_MS = 2000;
-/** STUDIO_DERIVE_SYNC_DEPTH: how many levels of writes the rules of one write may cause. */
+/** STUDIO_DERIVE_SYNC_DEPTH: how many levels of writes the rules of one write may cause (0: writes rules make are not derived; a user's write always is). */
 export const DEFAULT_SYNC_DEPTH = 2;
 export const STALE_SYNC = 'sync';
 
@@ -94,6 +94,11 @@ export type WriteDeriveHandle = {
 };
 
 const depth = new AsyncLocalStorage<number>();
+
+/** Run `fn` as a write `level` levels down from a user's write (tests). */
+export function _atDeriveDepthForTests<T>(level: number, fn: () => T): T {
+    return depth.run(level, fn);
+}
 const NOTHING_AFTER = async (): Promise<void> => {};
 
 const IDLE: WriteDeriveHandle = Object.freeze({
@@ -188,7 +193,9 @@ async function runSets(ctx: WriteCtx, sets: OpenedSet[], entries: WriteEntry[], 
 /** The rule sets of `ctx.table` for one write (a request, a step, a batch). Close it when done. */
 export function openWriteDerive(ctx: WriteCtx, deps: SyncDeps = {}): WriteDeriveHandle {
     if (!hasWriteDerive(ctx.table)) return IDLE;
-    const tooDeep = (depth.getStore() ?? 0) >= envInt('STUDIO_DERIVE_SYNC_DEPTH', DEFAULT_SYNC_DEPTH, { min: 0 });
+    // A write by a user or an API call (level 0) is always derived: the limit counts only writes rules make.
+    const level = depth.getStore() ?? 0;
+    const tooDeep = level > 0 && level >= envInt('STUDIO_DERIVE_SYNC_DEPTH', DEFAULT_SYNC_DEPTH, { min: 0 });
     const run = tooDeep ? null : openSets(ctx, deps);
     // Not derived here (too deep, or rules that cannot be opened): the write goes on and the stale pass catches up.
     if (!run) return { ...IDLE, active: true, touches: () => true, run: async (entries) => { await markTableStale(ctx, deps); return IDLE.run(entries); } };

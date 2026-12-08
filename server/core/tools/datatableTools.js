@@ -138,7 +138,7 @@ async function grantedTableFor(args, userId, agentId, deps) {
     const grant = grants[datatableId];
     const asker = await resolveAsker(userId, deps);
     try {
-        return { grant, datatableId, resolved: await resolveGrantedTarget(datatableId, grant, asker, deps) };
+        return { grant, datatableId, resolved: await resolveGrantedTarget(datatableId, grant, asker, deps, grants) };
     } catch (e) {
         // A refusal, an outage and a deleted table are three different
         // sentences, and every one of them beats "no rows found".
@@ -187,9 +187,10 @@ async function executeDatatableTool(toolName, toolArgs, context = {}) {
     const derived = target.derived ? new Set(Object.keys(target.derived)) : undefined;
     const { output, rows } = lookupResult(parsed.plan, run, caps, derived);
     // A failure with nothing found before it is a refusal, never `results: []`.
+    // It carries no stored value either: a note an earlier lookup of the batch made
+    // (the values that come closest) was never scanned, so it stays behind.
     if (output.error && !(Array.isArray(output.results) && output.results.length > 0)) {
-        const { results: _r, returned: _n, ...refusal } = output;
-        return refusal;
+        return Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'results' && k !== 'returned' && !VALUE_PARTS.includes(k)));
     }
     const rowsScope = grant.scope === 'own' ? 'only rows the person asking created' : 'every row the person asking may see';
     const shown = parsed.plan.fields;

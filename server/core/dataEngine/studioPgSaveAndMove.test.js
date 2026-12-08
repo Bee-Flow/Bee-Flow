@@ -209,6 +209,15 @@ test('what a move cannot carry: renamed table and field keys, and a type change 
     ]);
 });
 
+test('a new field or table that takes the key of a removed one is refused: the copy would hand it the removed one\'s values', () => {
+    const before = { tables: [{ id: 'tbl_a', key: 'shops', fields: [{ id: 'f1', key: 'status', type: 'text' }] }, { id: 'tbl_b', key: 'orders', fields: [] }] };
+    const after = { tables: [{ id: 'tbl_a', key: 'shops', fields: [{ id: 'f2', key: 'status', type: 'number' }] }, { id: 'tbl_c', key: 'orders', fields: [] }] };
+    assert.deepEqual(unmovableChanges(before, after), [
+        { kind: 'field_key_reused', table: 'shops', field: 'status', from: 'text', to: 'number' },
+        { kind: 'table_key_reused', table: 'orders', field: null, from: 'tbl_b', to: 'tbl_c' },
+    ]);
+});
+
 test('a relation that turns from single to many, or back, is refused: its links live in a column on one side and in a junction on the other', () => {
     const single = { id: 'fld_brand2', key: 'brand_ref', type: 'relation', relation: { tableId: 'tbl_brands', many: false } };
     const many = { ...single, relation: { ...single.relation, many: true } };

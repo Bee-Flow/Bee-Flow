@@ -35,8 +35,20 @@ export function applyWizard(tables: ModelTable[], tableId: string, rules: Derive
         own = res.stay;
         detailsSet = res.set;
     }
+    // A field that moved to the details table is no longer on this table: a list of its values cannot be made here.
+    const fieldsOf = (list: ModelTable[]) => list.find((tb) => tb.id === tableId)?.fields || [];
+    const stayed = new Set(fieldsOf(next).map((f) => f.key));
     const linkRules: DeriveRule[] = [];
     for (const [from, tableName] of Object.entries(links)) {
+        const movedField = detailsSet && !stayed.has(from) ? fieldsOf(tables).find((f) => f.key === from) : undefined;
+        if (movedField) {
+            return {
+                tables,
+                error: tr(t, 'studio_derive.details_reads_moved', '{field} reads {read}, which moves to the details table. Keep the fields on this table, or let the rule read another field.', {
+                    field: tableName, read: movedField.name || from,
+                }),
+            };
+        }
         const res = buildLinkedTable(next, { tableId, from, tableName }, t);
         if (res.error || !res.rule) return { tables, error: res.error };
         next = res.tables;

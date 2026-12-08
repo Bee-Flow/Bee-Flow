@@ -64,13 +64,12 @@ test('a column says its description, unit, provenance and the table its relation
     assert.ok(line.indexOf('code') < line.indexOf('description'), 'the key comes first');
 });
 
-test('a cached profile lists the few values of a text column like options', () => {
+test('a cached profile never puts stored text values into a description (it reaches the model unscanned)', () => {
     const t = target().target;
     const profile = { rows: 10, computedAt: 'x', columns: { color: { fill: 1, filled: 10, distinct: 2, top: [{ value: 'red', count: 6 }, { value: 'blue', count: 4 }], complete: true } } };
     const [color] = L.describeColumns(t.tableMeta, ['color'], { profile });
-    assert.deepStrictEqual(color.options, ['red', 'blue']);
-    const partial = { ...profile, columns: { color: { ...profile.columns.color, complete: false } } };
-    assert.ok(!L.describeColumns(t.tableMeta, ['color'], { profile: partial })[0].options);
+    assert.ok(!color.options, 'a free text column lists no stored values');
+    assert.doesNotMatch(L.columnText(color), /red|blue/);
 });
 
 test('the default returned columns follow the same order', () => {

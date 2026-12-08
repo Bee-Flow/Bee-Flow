@@ -132,7 +132,7 @@ async function main() {
     await require('../stores/studioAppDataStore').initDB();
     const apps = opts.appId
         ? await getAll(`SELECT id, user_id, name, engine, db_size FROM studio_apps WHERE id = $1`, [opts.appId])
-        : await getAll(`SELECT id, user_id, name, engine, db_size FROM studio_apps ORDER BY created_at ASC`);
+        : await getAll(`SELECT id, user_id, name, engine, db_size FROM studio_apps WHERE engine IS DISTINCT FROM 'pg' ORDER BY created_at ASC`);
     const io = realMigrationIo((line) => console.log(line));
 
     const { exitCode } = await runMove(opts, {

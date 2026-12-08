@@ -98,6 +98,12 @@ test('a rule reads a stored field, or the target of an earlier rule', () => {
     assert.match(errs([regex({ from: 'nope' })])[0], /from "nope" is not a field/);
     assert.match(errs([regex({ from: 'supplier_many' })])[0], /has no stored value a rule can read/);
     assert.match(errs([regex({ from: undefined })])[0], /needs from/);
+    // The database fills a stored computed field after the write, so a rule reading it would see the old value.
+    const stored = { ...table([]), fields: FIELDS.map((f) => (f.key === 'calc' ? { ...f, computed: { ...f.computed, stored: true } } : f)) };
+    const storedErrs = (rules) => deriveRuleErrors({ ...stored, derive: rules }, 't', ctx());
+    assert.match(storedErrs([regex({ from: 'calc' })])[0], /from "calc" is computed by the database after the write; read its inputs instead/);
+    assert.match(storedErrs([regex({ when: { field: 'calc', op: 'isNotNull' } })])[0], /when\.field "calc" is computed/);
+    assert.match(storedErrs([{ id: 'dr_expr0001', kind: 'expr', target: 'speeds', expr: 'calc + 1' }])[0], /expr reads "calc", which is computed by the database after the write/);
     const later = [
         { id: 'dr_first001', kind: 'keywords', target: 'category', from: 'brand', cases: [{ value: 'bike', patterns: ['x'] }] },
         { id: 'dr_second01', kind: 'split', target: 'brand', from: 'description', separator: ' ', position: 0 },

@@ -1,6 +1,7 @@
 // @typecheck
 const log = require('../../telemetry/log');
 const { describeColumns, renderTableLine, lookupToolParameters, usableColumns, profileFor, CHAT_MAX_LOOKUPS, LOOKUP_MAX_LIMIT, LOOKUP_GUIDANCE } = require('../dataEngine/tableLookup.mts');
+const { scopeAppTarget } = require('./appGrantScope.mts');
 
 /** Organisation datatable rows always live in Postgres (stores/datatableDbStore.js). */
 const PG = Object.freeze({ dialect: 'pg' });
@@ -211,18 +212,18 @@ const ANSWERED_REFUSALS = Object.freeze(new Set([
  * @param {string} id
  * @param {DatatableGrant} grant
  * @param {Asker} asker
+ * An app table's related and details tables are kept only when `grants` (all of this
+ * assistant's grants) grant them too (./appGrantScope.mts).
  * @param {ReturnType<typeof _deps>} deps
+ * @param {Record<string, DatatableGrant>} [grants]
  * @returns {Promise<{ table: { id: string, name: string, description: string }, target: import('../dataEngine/tableLookup.mts').LookupTarget, orgId: string | null }>}
  */
-async function resolveGrantedTarget(id, grant, asker, deps) {
+async function resolveGrantedTarget(id, grant, asker, deps, grants = { [id]: grant }) {
     let out;
     if (isAppTableId(id)) {
         const [appId, tableId] = id.split('/');
         const r = await deps.appTableTargetForAsker(appId, tableId, asker);
-        const columns = grant && grant.columns === '*'
-            ? r.target.columns
-            : r.target.columns.filter((/** @type {string} */ k) => Array.isArray(grant && grant.columns) && grant.columns.includes(k));
-        out = { table: r.table, target: { ...r.target, columns }, orgId: r.orgId };
+        out = { table: r.table, target: scopeAppTarget(r.target, appId, grant || {}, grants, asker.userId), orgId: r.orgId };
     } else {
         const { table, tableMeta, grade, scopeKey, orgId } = await resolveForAsker(id, asker, deps);
         const accessFilter = deps.accessFilter.compileAccessFilter(tableMeta, grade, { id: asker.userId }, 'read', PG);
@@ -256,10 +257,10 @@ async function resolveGrantedTarget(id, grant, asker, deps) {
  * resolve is worse), but the caller is told so it can say SOMETHING was
  * unreadable, without naming it.
  */
-async function describeGrantedTable(datatableId, grant, asker, deps) {
+async function describeGrantedTable(datatableId, grant, asker, deps, grants = undefined) {
     let resolved;
     try {
-        resolved = await resolveGrantedTarget(datatableId, grant, asker, deps);
+        resolved = await resolveGrantedTarget(datatableId, grant, asker, deps, grants);
     } catch (e) {
         const answered = e && ANSWERED_REFUSALS.has(e.errorClass);
         if (!answered) {
@@ -349,7 +350,7 @@ async function buildDatatableTools({ userId, agentConfig, deps: injected } = {})
         const tables = [];
         let unavailable = 0;
         for (const id of ids) {
-            const described = await describeGrantedTable(id, grants[id], asker, deps);
+            const described = await describeGrantedTable(id, grants[id], asker, deps, grants);
             if (described && described.table) tables.push(described.table);
             else if (described && described.unavailable) unavailable += 1;
         }

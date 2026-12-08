@@ -21,6 +21,7 @@ const OWNER = 'owner-1';
 const APP = { id: 'app-1', userId: OWNER, name: 'Bikes' };
 const { _setMoveDepsForTests, engineFieldsOf, saveByMoving, ANSWERED } = require('./appDataMove.mts');
 const { handleErr } = require('./appDataContext');
+const { refusedMessage } = require('../../core/dataEngine/studioPgMoveProblems.mts');
 const { createPgAppEngine } = require('../../stores/lib/pgAppEngine');
 
 /** @type {import('../../core/dataEngine/studioPgMoveProblems.mts').MoveProblem[]} */
@@ -64,8 +65,19 @@ async function put(/** @type {Record<string, unknown>} */ body) {
 test('GET /schema tells the owner the data is not on Postgres yet, and per field why', async () => {
     useDeps();
     assert.deepEqual(await engineFieldsOf(/** @type {any} */ (APP)), {
-        engine: 'sqlite', engineMoveOnSave: true, engineMigrationError: 'refused', engineMigrationProblems: PROBLEMS,
+        engine: 'sqlite', engineMoveOnSave: true, engineMigrationError: refusedMessage(PROBLEMS), engineMigrationProblems: PROBLEMS,
     });
+});
+
+test('GET /schema never hands the stored error itself to the client: it can name hosts, paths or a row value', async () => {
+    useDeps();
+    _setMoveDepsForTests({
+        serverEngine: () => 'pg', migrating: () => false, saveAndMove: async () => ({}), invalidate: () => undefined,
+        engineState: async () => ({ engine: 'sqlite', error: 'connect ECONNREFUSED 10.1.2.3:9000 bucket internal-bucket', problems: [], migratedAt: null }),
+    });
+    const body = await engineFieldsOf(/** @type {any} */ (APP));
+    assert.ok(body.engineMigrationError, 'it still says the move failed');
+    assert.doesNotMatch(body.engineMigrationError, /ECONNREFUSED|10\.1\.2\.3|bucket/);
 });
 
 test('GET /schema of an app on Postgres says so and nothing more', async () => {

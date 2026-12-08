@@ -1,6 +1,6 @@
 /**
  * What an AI step and a chat agent are told about a table now: derived columns and where
- * they come from, the table a relation points at, the values of a cached profile, and the
+ * they come from, the table a relation points at, no stored value of a cached profile, and the
  * guidance on find_values, aggregate and derived values. Targets are stand-ins; the
  * description path never reads a table (only the cached profile).
  *
@@ -46,7 +46,8 @@ test('an AI step is told derived provenance, relation targets, cached values and
     const line = out.promptLine;
     assert.match(line, /gears \(number\) — derived: taken out of description by a pattern/);
     assert.match(line, /brand \(relation to Brands, filter with brand\.<its column>\)/);
-    assert.match(line, /color \(text: red\|blue\)/);
+    assert.match(line, /color \(text\)/);
+    assert.doesNotMatch(line, /\bred\b|\bblue\b/, 'stored text values stay out of the unscanned prompt');
     assert.match(line, /call find_values/);
     assert.match(line, /may miss rows/);
     const params = out.tools[0].def.function.parameters.properties;
@@ -59,7 +60,8 @@ test('a chat agent\'s table line uses the cached profile and the tool says how t
     const described = await describeGrantedTable('app-1/tbl_bikes', { columns: '*', scope: 'all' }, { userId: 'u' }, deps);
     assert.deepStrictEqual(modes, ['cached']);
     const def = toolDefinitionFor([described.table]);
-    assert.match(def.function.description, /color \(text: red\|blue\)/);
+    assert.match(def.function.description, /color \(text\)/);
+    assert.doesNotMatch(def.function.description, /\bred\b|\bblue\b/, 'stored text values stay out of the unscanned tool description');
     assert.match(def.function.description, /call find_values/);
     assert.match(def.function.description, /<relation>\.<column> in a filter/);
 });

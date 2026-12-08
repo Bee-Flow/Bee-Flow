@@ -7,9 +7,10 @@
  * rest. Per column what the model cannot guess from a key: the label, the field's
  * own description, its unit, where a derived value comes from (and that an empty
  * one means "not found"), the table a relation points at, the options of a select
- * and, from a cached profile, the complete list of the few values a text column
- * holds. Never a value the reader may not read: the caller passes only the columns
- * the reader may use, and a profile is only cached for a reader who sees every row.
+ * and, from a cached profile, the values of a yes/no column. Never a stored text
+ * value: a description reaches the model without a Privacy Shield scan, so stored
+ * values are only for `describe`, whose answer is scanned. Never a column the
+ * reader may not read: the caller passes only the columns the reader may use.
  */
 
 import {
@@ -113,7 +114,11 @@ function pointsOf(key: string, type: string, info: DescribeInfo): string {
 
 function describeColumn(key: string, field: LookupField, inIndex: boolean, info: DescribeInfo): ColumnDescription {
     const type = typeof field.type === 'string' ? field.type : 'text';
-    const options = (type === 'select' || type === 'multiselect') ? optionValues(field.options) : profileValues(info.profile, key);
+    // Only values the author wrote (select options) or that hold nothing of a row (a
+    // yes/no column). A stored text value never goes into a description: a description
+    // reaches the model unscanned, and `describe` (whose answer is scanned) lists them.
+    const options = (type === 'select' || type === 'multiselect') ? optionValues(field.options)
+        : (type === 'bool' ? profileValues(info.profile, key) : []);
     const parts: Record<string, string> = {
         label: labelOf(key, field),
         description: textOf(field.description, MAX_FIELD_DESCRIPTION),

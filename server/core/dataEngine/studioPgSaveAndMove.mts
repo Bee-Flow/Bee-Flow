@@ -25,7 +25,7 @@ import type { MoveProblem } from './studioPgMoveProblems.mts';
 import { hasOwnColumn } from './dataModel/computedDeps.mts';
 
 export type UnmovableChange = {
-    kind: 'table_key' | 'field_key' | 'field_type';
+    kind: 'table_key' | 'field_key' | 'field_type' | 'field_key_reused' | 'table_key_reused';
     /** The table's key before the change. */
     table: string;
     /** The field's key before the change; null for a table. */
@@ -111,12 +111,19 @@ function tableChanges(before: ModelTable, after: ModelTable): UnmovableChange[] 
             out.push({ kind: 'field_type', table: before.key, field: old.key, from: typeLabel(old), to: typeLabel(now) });
         }
     }
+    // A new field under the key of a removed one would be handed that one's values by the copy.
+    const oldByKey = new Map(fieldsOf(before).filter(hasOwnColumn).map((f) => [f.key, f]));
+    for (const f of fieldsOf(after)) {
+        const prev = hasOwnColumn(f) ? oldByKey.get(f.key) : undefined;
+        if (prev && prev.id !== f.id) out.push({ kind: 'field_key_reused', table: before.key, field: f.key, from: typeLabel(prev), to: typeLabel(f) });
+    }
     return out;
 }
 
 /**
  * What a save from `current` to `next` changes that the move cannot carry: a renamed table or
- * field key (the copy goes by key), a changed type of a field with a column (values that do not
+ * field key (the copy goes by key), a new field or table under the key of a removed one (it
+ * would get the removed one's values), a changed type of a field with a column (values that do not
  * fit would be emptied without asking) and a relation that turns between single and many (the
  * copy would leave its links behind). A stored computed field that becomes the plain field of
  * its result type, or a plain field that becomes computed, carries.
@@ -127,6 +134,12 @@ export function unmovableChanges(current: DataModel, next: DataModel): Unmovable
     for (const before of physicalTables(current)) {
         const now = after.get(before.id);
         if (now) out.push(...tableChanges(before, now));
+    }
+    // A new table under the key of a removed one would be handed all of that one's rows.
+    const oldByKey = new Map(physicalTables(current).map((t) => [t.key, t]));
+    for (const t of physicalTables(next)) {
+        const prev = oldByKey.get(t.key);
+        if (prev && prev.id !== t.id) out.push({ kind: 'table_key_reused', table: t.key, field: null, from: prev.id, to: t.id });
     }
     return out;
 }

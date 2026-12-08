@@ -198,17 +198,22 @@ going back to an older version means restoring the database dumps from before th
 [Rollback](#rollback)), which loses what was written since.
 
 **Check before you upgrade.** The move script of the new version rehearses the move of every app
-and rolls each one back. Pull the new images first (step 2 below without the `up`), then run it in
-a one-off container of the new server image:
+and rolls each one back. Pull the new images first (only the `pull` command of step 2 of
+[Upgrade a Docker Compose install](#upgrade-a-docker-compose-install):
+`docker compose -f docker-compose.from-registry.yml --profile core pull`, with every profile you
+run), then run it in a one-off container of the new server image:
 
 ```bash
+set -o pipefail
 docker compose -f docker-compose.from-registry.yml run --rm server \
     node scripts/migrateStudioAppsToPg.js --all --dry-run | tee studio-precheck.txt
 ```
 
 It changes no app (it does add the tables and columns the new version needs, as a start would),
 and it takes about as long as the move itself. Per app it prints the result, and for an app that
-would not move, per field the reason. The exit code is `1` when an app would not move. The same
+would not move, per field the reason. The command exits with `1` when an app would not move
+(through `| tee` only with `set -o pipefail` on, as above; without it, read the last line,
+`[migrate] … would fail`: anything above `0 would fail` means an app stays on SQLite). The same
 results go to a JSON report in the container's temp directory (`/tmp/studio-pg-migration-report.json`,
 or the path given with `--report`); with `run --rm` that container is removed afterwards, so keep
 the printed output. On a server of the new version that is already running, the same command with
@@ -241,8 +246,10 @@ It names per app and field what it restores, and leaves alone a field that is go
 owner changed since (another type, or computed again). A field whose expression Postgres still
 does not accept stays a plain field and is named with the reason; the app's other fields are
 restored. Its owner can then change the expression and make the field computed again in the data
-model. `--app <app id>` limits it to one app. Each app is saved in one transaction that holds its
-data model for the time it takes to compute the rows, so run it at a quiet moment.
+model. `--app <app id>` limits it to one app. The dry run does the same work as `--apply` and
+only rolls it back: each app is saved in one transaction that holds the app's data model and locks
+the rows of the tables it recomputes for as long as computing them takes. Run both the dry run and
+`--apply` at a quiet moment.
 
 ### Instance-wide settings need a platform admin
 

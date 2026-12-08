@@ -21,7 +21,7 @@
 
 import { createRequire } from 'node:module';
 import { regexProblem } from '../../shared/expr/regex.mjs';
-import { parseExpr } from '../../shared/expr/engine.mjs';
+import { compile as compileExpr, parseExpr } from '../../shared/expr/engine.mjs';
 import { bridgeRefusal } from '../codeStepRules.mts';
 import type { CodeAnalysisLike } from '../codeStepRules.mts';
 import {
@@ -122,6 +122,8 @@ function sourceProblem(key: unknown, ctx: Ctx, what: string): string | null {
     const field = ctx.fields.get(key);
     if (!field) return `${what} "${key}" is not a field of the table`;
     if (!hasStoredColumn(field)) return `${what} "${key}" has no stored value a rule can read`;
+    // Rules run before the write; the database fills a stored computed field after it.
+    if (field.type === 'computed') return `${what} "${key}" is computed by the database after the write; read its inputs instead`;
     return null;
 }
 
@@ -214,10 +216,13 @@ function mapErrors(rule: Obj): string[] {
     return [...out, ...otherwiseErrors(rule)];
 }
 
-function exprErrors(rule: Obj): string[] {
+function exprErrors(rule: Obj, ctx: Ctx): string[] {
     if (typeof rule.expr !== 'string' || !rule.expr.trim()) return ['expr must be a formula'];
     if (rule.expr.length > MAX_DERIVE_EXPR_CHARS) return [`expr is longer than ${MAX_DERIVE_EXPR_CHARS} characters`];
-    try { parseExpr(rule.expr); return []; } catch (e) { return [`expr: ${e instanceof Error ? e.message : String(e)}`]; }
+    let refs: string[];
+    try { parseExpr(rule.expr); refs = compileExpr(rule.expr).refs; } catch (e) { return [`expr: ${e instanceof Error ? e.message : String(e)}`]; }
+    const computed = refs.find((r) => ctx.fields.get(r)?.type === 'computed');
+    return computed ? [`expr reads "${computed}", which is computed by the database after the write; read its inputs instead`] : [];
 }
 
 type Guard = { refusal: string | null; analysis: CodeAnalysisLike };

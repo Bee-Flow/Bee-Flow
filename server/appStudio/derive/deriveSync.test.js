@@ -10,7 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { deriveForCreate, openWriteDerive, hasWriteDerive } = require('./deriveSync.mts');
+const { deriveForCreate, openWriteDerive, hasWriteDerive, _atDeriveDepthForTests } = require('./deriveSync.mts');
 
 const app = { id: 'app-dsu', userId: 'owner-1', organizationId: 'org-1' };
 const TABLE = {
@@ -44,15 +44,16 @@ test('a code rule without a sandbox slot leaves its targets alone and marks the 
     assert.deepEqual(marks, [['app-dsu', 'tbl_dsuprod1', 'sync']]);
 });
 
-test('a write nested deeper than STUDIO_DERIVE_SYNC_DEPTH is not derived and marks its table', async () => {
+test('a write nested deeper than STUDIO_DERIVE_SYNC_DEPTH is not derived and marks its table; a user write always is', async () => {
     const before = process.env.STUDIO_DERIVE_SYNC_DEPTH;
     process.env.STUDIO_DERIVE_SYNC_DEPTH = '0';
     try {
         const marks = [];
-        const out = await deriveForCreate({ app, model: MODEL, table: TABLE }, [{ description: 'VANTRO BIKE 9SPD' }], {
-            markStale: async (appId, tableId) => { marks.push([appId, tableId]); },
-        });
-        assert.equal(out.values[0].speeds, undefined);
+        const deps = { markStale: async (appId, tableId) => { marks.push([appId, tableId]); } };
+        const top = await deriveForCreate({ app, model: MODEL, table: TABLE }, [{ description: 'VANTRO BIKE 9SPD' }], deps);
+        assert.equal(Number(top.values[0].speeds), 9, '0 only stops writes that rules make');
+        const nested = await _atDeriveDepthForTests(1, () => deriveForCreate({ app, model: MODEL, table: TABLE }, [{ description: 'VANTRO BIKE 9SPD' }], deps));
+        assert.equal(nested.values[0].speeds, undefined);
         assert.deepEqual(marks, [['app-dsu', 'tbl_dsuprod1']]);
     } finally {
         if (before === undefined) delete process.env.STUDIO_DERIVE_SYNC_DEPTH;
