@@ -66,7 +66,7 @@ describe('a citation in an answer is drawn as a source chip', () => {
         answer('The law takes effect on 1 July ([Rijksoverheid](https://rijksoverheid.nl/wet/nieuw)).');
         expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
         await user.tab();
-        const preview = screen.getByRole('tooltip');
+        const preview = await screen.findByRole('tooltip');
         expect(preview).toHaveTextContent('New law takes effect on 1 July');
         expect(preview).toHaveTextContent('Rijksoverheid');
         expect(preview).toHaveTextContent('The law applies to every employer from 1 July.');
@@ -81,19 +81,19 @@ describe('a citation in an answer is drawn as a source chip', () => {
         const icon = '/api/storage/file/users/u1/images/web-icon-law.ico';
         answer('Claim ([Rijksoverheid](https://rijksoverheid.nl/wet/nieuw)) and ([nos.nl](https://nos.nl/artikel/1)).', [{ ...law, image: undefined, icon }, news]);
         await user.tab();
-        const pictures = screen.getByRole('tooltip').querySelectorAll('img');
+        const pictures = (await screen.findByRole('tooltip')).querySelectorAll('img');
         expect(pictures).toHaveLength(1);
         expect(pictures[0]).toHaveAttribute('src', expect.stringContaining(icon));
         expect(pictures[0]).toHaveAttribute('alt', '');
         await user.tab();
-        expect(screen.getByRole('tooltip').querySelector('[data-site-mark]')).toHaveTextContent('No');
+        expect((await screen.findByRole('tooltip')).querySelector('[data-site-mark]')).toHaveTextContent('No');
     });
 
     it('closes the preview when the focus leaves the chip', async () => {
         const user = userEvent.setup();
         answer('Claim ([Rijksoverheid](https://rijksoverheid.nl/wet/nieuw)) and [elsewhere](https://example.com).');
         await user.tab();
-        expect(screen.getByRole('tooltip')).toBeInTheDocument();
+        expect(await screen.findByRole('tooltip')).toBeInTheDocument();
         await user.tab();
         expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
