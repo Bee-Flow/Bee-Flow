@@ -20,10 +20,12 @@ const NOW = Date.parse('2026-12-08T12:00:00.000Z');
 function harness({ marks, latest = {}, start }) {
     const cleared = [];
     const started = [];
+    const deferred = [];
     const deps = {
         jobs: {
             listStale: async (limit) => marks.slice(0, limit),
             clearStale: async (appId, tableId, upTo) => { cleared.push([appId, tableId, upTo]); },
+            deferStale: async (appId, tableId, ms) => { deferred.push([tableId, ms]); },
             latest: async (_appId, tableId) => latest[tableId] || null,
         },
         getApp: async (id) => APPS[id] || null,
@@ -31,7 +33,7 @@ function harness({ marks, latest = {}, start }) {
         start: start || (async (ctx) => { started.push(ctx.table.id); return { finished: Promise.resolve() }; }),
         now: () => NOW,
     };
-    return { deps, cleared, started };
+    return { deps, cleared, started, deferred };
 }
 
 const mark = (appId, tableId, markedAt = '2026-12-08T11:00:00.000Z') => ({ appId, tableId, reason: 'sync', markedAt });
@@ -82,4 +84,24 @@ test('at most STUDIO_DERIVE_STALE_TABLES_PER_PASS marks per pass', async () => {
         if (before === undefined) delete process.env.STUDIO_DERIVE_STALE_TABLES_PER_PASS;
         else process.env.STUDIO_DERIVE_STALE_TABLES_PER_PASS = before;
     }
+});
+
+test('a skipped mark waits, so the marks behind it get their turn on the next pass', async () => {
+    const { DEFAULT_RETRY_MS, BUSY_WAIT_MS } = require('./deriveStalePass.mts');
+    const failed = { status: 'failed', startedAt: '2026-12-08T11:40:00.000Z', endedAt: '2026-12-08T11:45:00.000Z' };
+    const recent = harness({ marks: [mark('app-1', 'tbl_sp1')], latest: { tbl_sp1: failed } });
+    await staleDerivePass(recent.deps);
+    assert.deepEqual(recent.deferred, [['tbl_sp1', DEFAULT_RETRY_MS - 15 * 60 * 1000]], 'until an hour after the failure');
+
+    const running = harness({ marks: [mark('app-1', 'tbl_sp1')], latest: { tbl_sp1: { status: 'running', startedAt: '2026-12-08T11:30:00.000Z', endedAt: null } } });
+    await staleDerivePass(running.deps);
+    assert.deepEqual(running.deferred, [['tbl_sp1', BUSY_WAIT_MS]]);
+
+    const broken = harness({ marks: [mark('app-1', 'tbl_sp1')], start: async () => { throw Object.assign(new Error('engine'), { status: 503 }); } });
+    await staleDerivePass(broken.deps);
+    assert.deepEqual(broken.deferred, [['tbl_sp1', DEFAULT_RETRY_MS]], 'a start that failed waits as a failed job does, so it is not logged every pass');
+
+    const fine = harness({ marks: [mark('app-1', 'tbl_sp1'), mark('app-gone', 'tbl_sp1')] });
+    await staleDerivePass(fine.deps);
+    assert.deepEqual(fine.deferred, [], 'a started or dropped mark does not wait');
 });

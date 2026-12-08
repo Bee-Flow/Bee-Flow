@@ -96,10 +96,12 @@ test('a finished job keeps the rules hash it ran with; a running or failed one d
     assert.equal(await store.lastDoneHash('app-1', 'tbl_h', 'derive'), 'hash-a', 'a failed run leaves the last good hash');
 });
 
-test('stale marks: one per table, the first reason kept, cleared only up to a time', async () => {
+test('stale marks: one per table, the first reason kept, cleared only by a job that started after them', async () => {
     await pg.exec('DELETE FROM studio_app_derive_stale');
     const store = makeTableJobStore(db);
     assert.equal(await store.staleOf('app-1', 'tbl_s'), null);
+    const early = await store.start('app-1', 'tbl_s', 'derive', 1);
+    await store.finish(early, 'done', { done: 1, changed: 0, errors: 0 });
     await store.markStale('app-1', 'tbl_s', 'sync');
     await store.markStale('app-1', 'tbl_s', 'other');
     await store.markStale('app-2', 'tbl_s', 'sync');
@@ -108,10 +110,39 @@ test('stale marks: one per table, the first reason kept, cleared only up to a ti
     assert.equal((await store.listStale(10)).length, 2);
     assert.equal((await store.listStale(1)).length, 1);
 
-    await store.clearStale('app-1', 'tbl_s', '2000-01-01T00:00:00.000Z');
+    await store.clearStale('app-1', 'tbl_s', early);
     assert.ok(await store.staleOf('app-1', 'tbl_s'), 'a job that started before the mark does not clear it');
-    await store.clearStale('app-1', 'tbl_s', new Date(Date.now() + 60_000).toISOString());
+    const late = await store.start('app-1', 'tbl_s', 'derive', 1);
+    await store.clearStale('app-1', 'tbl_s', late);
     assert.equal(await store.staleOf('app-1', 'tbl_s'), null);
     await store.clearStale('app-2', 'tbl_s', null);
     assert.deepEqual(await store.listStale(10), []);
+});
+
+test('a mark made while a job runs outlives that job\'s clear; a mark made before it does not', async () => {
+    await pg.exec('DELETE FROM studio_app_derive_stale');
+    const store = makeTableJobStore(db);
+    await store.markStale('app-1', 'tbl_r', 'sync');
+    const job = await store.start('app-1', 'tbl_r', 'derive', 10);
+    await store.markStale('app-1', 'tbl_r', 'sync');            // a write the job may already have paged past
+    await store.finish(job, 'done', { done: 10, changed: 0, errors: 0 });
+    await store.clearStale('app-1', 'tbl_r', job);
+    assert.ok(await store.staleOf('app-1', 'tbl_r'), 'the mark made during the job stays for the next pass');
+    const next = await store.start('app-1', 'tbl_r', 'derive', 10);
+    await store.finish(next, 'done', { done: 10, changed: 0, errors: 0 });
+    await store.clearStale('app-1', 'tbl_r', next);
+    assert.equal(await store.staleOf('app-1', 'tbl_r'), null, 'a job that started after the last mark clears it');
+});
+
+test('a mark that waits is left out of the list until its time, so newer marks get their turn', async () => {
+    await pg.exec('DELETE FROM studio_app_derive_stale');
+    const store = makeTableJobStore(db);
+    await store.markStale('app-1', 'tbl_w1', 'sync');
+    await store.markStale('app-1', 'tbl_w2', 'sync');
+    await store.deferStale('app-1', 'tbl_w1', 60_000);
+    assert.deepEqual((await store.listStale(1)).map((m) => m.tableId), ['tbl_w2'], 'the waiting mark does not hold the newer one back');
+    await store.markStale('app-1', 'tbl_w1', 'sync');
+    assert.deepEqual((await store.listStale(10)).map((m) => m.tableId), ['tbl_w2'], 'a new write does not cut the wait short');
+    await store.deferStale('app-1', 'tbl_w1', 0);
+    assert.deepEqual((await store.listStale(10)).map((m) => m.tableId), ['tbl_w1', 'tbl_w2'], 'its time come, it is listed again, oldest first');
 });

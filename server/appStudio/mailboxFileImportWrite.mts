@@ -30,6 +30,8 @@
  * that fails on a row leaves its target empty and is counted (`deriveErrors`), it never fails the
  * file. Rows a `link` rule adds to another table are tallied apart: a file that fails takes them
  * back after its own rows, and removing rows missing from the file never touches them. Writes pass derive 'details' (recordDerive.mts).
+ * Every delete of the import (a file taken back, rows missing from the file) takes the details rows
+ * of the rows it deletes along, in the same batch (actionExecutor/detailsDeletes.mts).
  *
  * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
  * read and written, and only rows this connector's import inserted earlier (the row ledger in
@@ -55,7 +57,6 @@ type ImportError = Error & { status?: number; code?: string; limit?: number; tot
 
 /** Rows per write batch. */
 export const WRITE_BATCH = 1000;
-const DELETE_CHUNK = 500;
 
 /** The import log and row ledger, as the write needs them (stores/studioAppData/mailFileImports.mts). */
 export type ImportLogStore = {
@@ -72,7 +73,8 @@ export type WriteDeps = {
     writeRecordBatch: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { viewer: Viewer; multiRow?: boolean; derive?: boolean | 'details' }) => Promise<unknown[]>;
     upsertRows?: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; derive?: boolean | 'details'; beforeWrite?: (newRows: number) => Promise<void> }) => Promise<UpsertResult>;
     ensureKeyIndex?: (app: App, table: ImportTable, keyFields: string[] | null) => Promise<unknown>;
-    deleteRows?: (app: App, table: ImportTable, ids: string[]) => Promise<number>;
+    /** `model`: the app's data model, so the details rows of a details table go with the rows. */
+    deleteRows?: (app: App, table: ImportTable, ids: string[], model?: Model) => Promise<number>;
     /** Rows the table holds now and the most it may hold (0 = no limit). */
     tableRoom?: (app: App, table: ImportTable) => Promise<{ rows: number; cap: number }>;
     /** The log and ledger; null turns progress and removal off (a test of the write alone). */
@@ -116,22 +118,9 @@ function upsertMod() {
     return nodeRequire('./actionExecutor/upsertByKey.mts') as typeof import('./actionExecutor/upsertByKey.mts');
 }
 
-/** Delete exactly these rows of the app's own storage, with the bookkeeping a delete does. */
-async function defaultDeleteRows(app: App, table: ImportTable, ids: string[]): Promise<number> {
-    const bulk = nodeRequire('../core/dataEngine/queryCompilerBulk.mts') as { compileDeleteIds: (t: unknown, ids: string[], f: unknown[], a: unknown, o: Obj) => { sql: string; params: unknown[] } };
-    const { OWNER_ACCESS } = nodeRequire('../core/dataEngine/accessFilter') as { OWNER_ACCESS: unknown };
-    const db = nodeRequire('../stores/studioAppDbStore') as { exec: (o: string, a: string, s: string, p: unknown[]) => Promise<{ changes?: number } | null> };
-    const books = nodeRequire('./actionExecutor/bookkeeping.mts') as { bumpVersion: (a: App, k: string) => Promise<void>; bumpCount: (a: App, k: string, d: number) => Promise<void> };
-    let deleted = 0;
-    for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
-        const { sql, params } = bulk.compileDeleteIds(table, ids.slice(i, i + DELETE_CHUNK), [], OWNER_ACCESS, {});
-        deleted += Number((await db.exec(app.userId, app.id, sql, params))?.changes) || 0;
-    }
-    if (deleted) {
-        await books.bumpVersion(app, table.key);
-        await books.bumpCount(app, table.key, -deleted);
-    }
-    return deleted;
+/** Delete exactly these rows as the owner, their details rows along (actionExecutor/detailsDeletes.mts deleteOwnRows). */
+function defaultDeleteRows(app: App, table: ImportTable, ids: string[], model: Model = {}): Promise<number> {
+    return (nodeRequire('./actionExecutor/detailsDeletes.mts') as typeof import('./actionExecutor/detailsDeletes.mts')).deleteOwnRows(app, model, table as never, ids);
 }
 
 async function defaultTableRoom(app: App, table: ImportTable): Promise<{ rows: number; cap: number }> {
@@ -292,7 +281,7 @@ async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: {
 async function rollBack(target: FileTarget, tally: Tally, seams: Seams): Promise<boolean> {
     try {
         if (tally.inserted.length) {
-            await seams.deleteRows(target.app, target.table, tally.inserted);
+            await seams.deleteRows(target.app, target.table, tally.inserted, target.model);
             if (seams.importLog) await seams.importLog.dropRows(target.app.id, target.connectorId, tally.inserted);
         }
         await rollBackLinked(target, tally, seams);
@@ -310,7 +299,7 @@ async function rollBack(target: FileTarget, tally: Tally, seams: Seams): Promise
 async function rollBackLinked(target: FileTarget, tally: Tally, seams: Seams): Promise<void> {
     for (const [tableId, ids] of tally.linked) {
         const linked = (target.model.tables || []).find((t) => t && t.id === tableId);
-        if (linked && ids.length) await seams.deleteRows(target.app, linked, ids);
+        if (linked && ids.length) await seams.deleteRows(target.app, linked, ids, target.model);
     }
 }
 
@@ -327,7 +316,7 @@ async function removeMissing(target: FileTarget, tally: Tally, seams: Seams): Pr
     const keep = tally.touched || new Set<string>();
     for (const id of tally.inserted) keep.add(id);
     const gone = (await log.rowIds(app.id, connectorId, table.id)).filter((id) => !keep.has(id));
-    const removed = gone.length ? await seams.deleteRows(app, table, gone) : 0;
+    const removed = gone.length ? await seams.deleteRows(app, table, gone, target.model) : 0;
     if (gone.length) await log.dropRows(app.id, connectorId, gone);
     return removed;
 }

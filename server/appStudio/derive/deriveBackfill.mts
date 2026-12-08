@@ -209,7 +209,7 @@ function assertRules(table: DeriveTable, rules?: DeriveRule[]): void {
 }
 
 /** The job itself, from its first page to its outcome. Never throws: a failure is the job's outcome. */
-async function runJob(jobId: string, ctx: Ctx, run: RuleSetsRun, opts: { deps: BackfillDeps; seams: Seams; startedAt: string }): Promise<void> {
+async function runJob(jobId: string, ctx: Ctx, run: RuleSetsRun, opts: { deps: BackfillDeps; seams: Seams }): Promise<void> {
     const { deps, seams } = opts;
     const progress: JobProgress = { done: 0, changed: 0, errors: 0 };
     let alive = true;
@@ -233,7 +233,8 @@ async function runJob(jobId: string, ctx: Ctx, run: RuleSetsRun, opts: { deps: B
         });
         if (alive) {
             await seams.jobs.finish(jobId, 'done', progress);
-            await seams.jobs.clearStale?.(ctx.app.id, ctx.table.id, opts.startedAt);
+            // Only the marks made before the job started (by the database's clock): a later write keeps its mark.
+            await seams.jobs.clearStale?.(ctx.app.id, ctx.table.id, jobId);
         }
     } catch (e) {
         log.warn(`[derive] job ${jobId} over ${ctx.app.id}/${ctx.table.id} failed: ${String((e as Error)?.message || e).slice(0, 200)}`);
@@ -252,7 +253,6 @@ export async function startBackfill(ctx: Ctx, deps: BackfillDeps = {}): Promise<
     assertRules(ctx.table);
     const seams = seamsOf(deps);
     const run = openRuleSets(ctx, { deps: deps.session });
-    const startedAt = new Date().toISOString();
     let jobId: string | null = null;
     try {
         jobId = await seams.jobs.start(ctx.app.id, ctx.table.id, JOB_KIND, await countRows(ctx.app, ctx.table, deps), rulesHashOf(ctx.table));
@@ -260,7 +260,7 @@ export async function startBackfill(ctx: Ctx, deps: BackfillDeps = {}): Promise<
         if (jobId === null) run.close();
     }
     if (jobId === null) throw new HttpError(409, 'derive_busy', 'The rules are already running over this table. Wait until that run is done.');
-    return { jobId, status: 'running', finished: runJob(jobId, ctx, run, { deps, seams, startedAt }) };
+    return { jobId, status: 'running', finished: runJob(jobId, ctx, run, { deps, seams }) };
 }
 
 /** The newest job over the table, or null. */

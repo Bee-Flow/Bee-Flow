@@ -29,7 +29,8 @@
  * all by the writer and at the chain depth of the delete itself (triggers/recordCapture.mts).
  *
  * The filter-scoped deletes (bulk delete_record, a transaction child, replace) do not walk:
- * assertNoDeleteRules refuses them on a table such a rule points at.
+ * assertNoDeleteRules refuses them on a table such a rule points at. A filter-mode delete and a
+ * replace follow details links themselves (detailsDeletes.mts); a transaction child does not.
  */
 
 import { createRequire } from 'node:module';

@@ -25,7 +25,7 @@ const REPLACE_RECORDS = './replaceRecords.mts';
  *   upsertKeyOf(writeTo: Record<string, any>, table: unknown, constants: Record<string, any>): unknown,
  *   prepareReplace(app: unknown, table: unknown, replaceWhere: unknown, run: unknown): Promise<Refusal | { filters: unknown[], matched: number }>,
  *   isRefusal(v: unknown): v is Refusal,
- *   replaceBefore(app: unknown, table: unknown, filters: unknown[], run: unknown, source?: unknown): Promise<number>,
+ *   replaceBefore(app: unknown, table: unknown, filters: unknown[], run: unknown, o?: { source?: unknown, model?: unknown }): Promise<number>,
  *   upsertRows(app: unknown, model: unknown, table: unknown, rows: unknown[], o: Record<string, unknown>): Promise<{ written: number, unmatched: string[] }>,
  * }} WriteToRowsApi
  * @typedef {{ replaceRecordBatch(app: unknown, model: unknown, table: unknown, rows: unknown[], o: { viewer?: unknown, filters: unknown[], limit: number, source?: unknown }): Promise<{ ids: string[], deleted: number }> }} ReplaceRecordsApi
@@ -463,7 +463,7 @@ async function writeExtractedRows(app, model, table, rows, { writeTo, constants,
         const ids = await writeRecordBatch(app, model, table, rows, { viewer: writeViewer(ctx), source: ctx.writeSource });
         return { ok: true, written: ids.length, unmatched: [] };
     }
-    const replaced = replace ? await writeToRows.replaceBefore(app, table, replace.filters, run, ctx.writeSource) : undefined;
+    const replaced = replace ? await writeToRows.replaceBefore(app, table, replace.filters, run, { source: ctx.writeSource, model }) : undefined;
     const res = await writeToRows.upsertRows(app, model, table, rows, {
         key, constants, run, writeRecord, writeViewer: writeViewer(ctx), source: ctx.writeSource,
         insertMissing: writeTo.insertMissing !== false,

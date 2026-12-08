@@ -42,4 +42,10 @@ export const TABLE_JOBS_DDL: readonly string[] = Object.freeze([
         marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (app_id, table_id)
     )`,
+    // The newest write that marked the table (marked_at stays the first, for the order): a job
+    // clears the mark only when it started after this one.
+    'ALTER TABLE studio_app_derive_stale ADD COLUMN IF NOT EXISTS last_marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()',
+    // Not before this time: the stale pass leaves a mark that waits (a job that failed not long ago,
+    // a job still running, a start that failed) out of its list, so newer marks get their turn.
+    'ALTER TABLE studio_app_derive_stale ADD COLUMN IF NOT EXISTS next_try_at TIMESTAMPTZ',
 ]);

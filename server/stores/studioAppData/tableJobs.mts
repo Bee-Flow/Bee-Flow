@@ -17,9 +17,11 @@
  * stored rows were derived with the rules as saved now.
  *
  * STALE MARKS (studio_app_derive_stale, one per table). A write that could not derive its rows
- * marks the table (`markStale`, the first reason kept); the stale pass (appStudio/derive/
- * deriveStalePass.mts) lists the oldest (`listStale`), and a finished job clears the marks made
- * before it started (`clearStale`).
+ * marks the table (`markStale`: the first reason and time kept for the order, the time of the
+ * newest mark in last_marked_at); the stale pass (appStudio/derive/deriveStalePass.mts) lists the
+ * oldest that are not waiting (`listStale`; `deferStale` makes one wait), and a finished job
+ * clears the mark when no write marked the table after the job started (`clearStale`, by the
+ * database's clock: the job row's started_at against last_marked_at).
  *
  * Only the newest KEEP jobs of a table are kept. The rows go with their app (the foreign key).
  */
@@ -148,12 +150,25 @@ function markOf(r: Record<string, unknown>): StaleMark {
 
 /** The stale marks of the tables (see STALE MARKS in the header). */
 function makeStaleMarks(db: Queryable, ready: () => Promise<unknown>) {
-    /** The table's derived values may be behind: a mark the stale pass picks up (one per table, the first reason kept). */
+    /**
+     * The table's derived values may be behind: a mark the stale pass picks up (one per table, the
+     * first reason kept). A mark that is waiting keeps waiting: a new write does not cut it short.
+     */
     async function markStale(appId: string, tableId: string, reason: string): Promise<void> {
         await ready();
         await db.query(
-            `INSERT INTO studio_app_derive_stale (app_id, table_id, reason) VALUES ($1, $2, $3) ON CONFLICT (app_id, table_id) DO NOTHING`,
+            `INSERT INTO studio_app_derive_stale (app_id, table_id, reason) VALUES ($1, $2, $3)
+             ON CONFLICT (app_id, table_id) DO UPDATE SET last_marked_at = NOW()`,
             [appId, tableId, String(reason).slice(0, 40)],
+        );
+    }
+
+    /** The stale pass leaves the table's mark out of its list for `ms` from now. */
+    async function deferStale(appId: string, tableId: string, ms: number): Promise<void> {
+        await ready();
+        await db.query(
+            `UPDATE studio_app_derive_stale SET next_try_at = NOW() + ($3 || ' milliseconds')::interval WHERE app_id = $1 AND table_id = $2`,
+            [appId, tableId, String(whole(ms))],
         );
     }
 
@@ -164,23 +179,35 @@ function makeStaleMarks(db: Queryable, ready: () => Promise<unknown>) {
         return rows[0] ? markOf(rows[0]) : null;
     }
 
-    /** The oldest marks, at most `limit`. */
+    /** The oldest marks that are not waiting, at most `limit`. */
     async function listStale(limit: number): Promise<StaleMark[]> {
         await ready();
-        const { rows } = await db.query('SELECT * FROM studio_app_derive_stale ORDER BY marked_at, app_id, table_id LIMIT $1', [Math.max(1, whole(limit))]);
+        const { rows } = await db.query(
+            `SELECT * FROM studio_app_derive_stale WHERE next_try_at IS NULL OR next_try_at <= NOW()
+              ORDER BY marked_at, app_id, table_id LIMIT $1`,
+            [Math.max(1, whole(limit))],
+        );
         return rows.map(markOf);
     }
 
-    /** Drop the table's mark when it is not newer than `upTo` (a job that started then covered it). */
-    async function clearStale(appId: string, tableId: string, upTo: string | null): Promise<void> {
+    /**
+     * Drop the table's mark. With `afterJob` (a job's id) only when no write marked the table after
+     * that job started: the job covered every mark up to then. Null drops it whatever it holds.
+     */
+    async function clearStale(appId: string, tableId: string, afterJob: string | null): Promise<void> {
         await ready();
+        if (afterJob === null) {
+            await db.query('DELETE FROM studio_app_derive_stale WHERE app_id = $1 AND table_id = $2', [appId, tableId]);
+            return;
+        }
         await db.query(
-            'DELETE FROM studio_app_derive_stale WHERE app_id = $1 AND table_id = $2 AND ($3::timestamptz IS NULL OR marked_at <= $3::timestamptz)',
-            [appId, tableId, upTo],
+            `DELETE FROM studio_app_derive_stale s USING studio_app_table_jobs j
+              WHERE s.app_id = $1 AND s.table_id = $2 AND j.id = $3 AND s.last_marked_at < j.started_at`,
+            [appId, tableId, afterJob],
         );
     }
 
-    return { markStale, staleOf, listStale, clearStale };
+    return { markStale, deferStale, staleOf, listStale, clearStale };
 }
 
 export type TableJobStore = ReturnType<typeof makeTableJobStore>;

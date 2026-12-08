@@ -29,6 +29,7 @@ const { validateDataModel } = require('./dataModel');
 const { writeRecordBatch } = require('./actionExecutor/records');
 const { bootLinkedEngines, useEngineAsAppStore } = require('../testUtils/linkedEngines.testkit');
 const { standInOutbox } = require('../testUtils/recordOutboxStandIn.testkit');
+const { memoryLog } = require('../testUtils/mailImportLog.testkit');
 
 const app = { id: 'app-drv', userId: 'owner-1', organizationId: 'org-1' };
 const SUPPLIERS = {
@@ -63,20 +64,6 @@ test('(setup) the model with its rules on both engines', async () => {
     assert.deepEqual(validateDataModel(MODEL).errors, []);
     engines = await bootLinkedEngines(MODEL, closers);
 });
-
-function memoryLog() {
-    const ledger = new Map();
-    return {
-        ledger,
-        start: async () => 'entry-1',
-        progress: async () => {},
-        addRows: async (_a, _c, tableId, ids) => { for (const id of ids) ledger.set(id, tableId); },
-        rowIds: async (_a, _c, tableId) => [...ledger].filter(([, t]) => t === tableId).map(([id]) => id),
-        dropRows: async (_a, _c, ids) => { for (const id of ids) ledger.delete(id); },
-        earlierAttemptRows: async () => [],
-        settleAttempts: async () => {},
-    };
-}
 
 const csv = (lines, header = 'Code;Description;Supplier') => Buffer.from([header, ...lines].join('\n'));
 const lines = (n, supplier = (i) => (i % 2 ? 'North' : 'South')) => Array.from({ length: n }, (_, i) => `${String(i).padStart(6, '0')};BIKE ${(i % 12) + 1}SPD;${supplier(i)}`);

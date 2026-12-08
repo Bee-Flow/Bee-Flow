@@ -3671,6 +3671,7 @@ declare namespace DbRow {
     /** Row of `studio_app_derive_stale`. */
     interface StudioAppDeriveStale {
         app_id: string;
+        last_marked_at: Date;
         marked_at: Date;
         reason: string;
         table_id: string;

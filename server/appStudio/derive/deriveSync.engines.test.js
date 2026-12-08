@@ -20,7 +20,7 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { bootLinkedEngines, useEngineAsAppStore } = require('../../testUtils/linkedEngines.testkit');
+const { bootLinkedEngines, onEachEngine } = require('../../testUtils/linkedEngines.testkit');
 const { validateDataModel } = require('../dataModel');
 const { writeRecord, writeRecordBatch, eraseRecord } = require('../actionExecutor/records');
 const { upsertRowsByKey } = require('../actionExecutor/upsertByKey.mts');
@@ -76,14 +76,7 @@ test('(setup) the model is valid and laid down on both engines', async () => {
     engines = await bootLinkedEngines(MODEL, closers);
 });
 
-async function onBoth(fn) {
-    for (const engine of Object.values(engines)) {
-        await engine.run('DELETE FROM "product_specs"', []);
-        await engine.run('DELETE FROM "products"', []);
-        const restore = useEngineAsAppStore(engine);
-        try { await fn(engine); } finally { restore(); }
-    }
-}
+const onBoth = (fn) => onEachEngine(engines, ['product_specs', 'products'], fn);
 
 const product = async (engine, id) => (await engine.all('SELECT * FROM "products" WHERE id = ?', [id]))[0];
 const specsOf = async (engine, id) => engine.all('SELECT product, frame_cm, material FROM "product_specs" WHERE product = ?', [id]);
@@ -181,16 +174,15 @@ const stat = (value) => ({ kind: 'static', value });
 const stepCtx = { viewerId: OWNER.id, role: 'owner', viewer: OWNER, vars: {}, formValues: {} };
 
 test('replaceWhere derives the rows it inserts', async () => {
-    // A table with a details table follows a delete rule, which a set-based replace refuses: the fields set alone here.
-    const { deriveDetails: _details, ...plain } = PRODUCTS;
-    const model = { modelVersion: 1, tables: [plain] };
+    // The details rows of the deleted rows go with them (actionExecutor/detailsDeletes.mts).
     await onBoth(async (engine) => {
-        await writeRecord(app, model, plain, { code: 'R-1', description: 'TORVEL BIKE 5SPD' }, { viewer: OWNER });
-        const { ids, deleted } = await replaceRecordBatch(app, model, plain, [{ code: 'R-2', brand: 'VANTRO', description: 'VANTRO BIKE 6SPD 44CM' }],
+        await writeRecord(app, MODEL, PRODUCTS, { code: 'R-1', description: 'TORVEL BIKE 5SPD' }, { viewer: OWNER });
+        const { ids, deleted } = await replaceRecordBatch(app, MODEL, PRODUCTS, [{ code: 'R-2', brand: 'VANTRO', description: 'VANTRO BIKE 6SPD 44CM' }],
             { viewer: OWNER, filters: [{ field: 'code', op: 'eq', value: 'R-1' }], limit: 10 });
         assert.equal(deleted, 1);
         const row = await product(engine, ids[0]);
         assert.deepEqual([num(row.speeds), row.label], [6, 'VANTRO bike'], engine.dialect);
+        assert.equal(num((await specsOf(engine, ids[0]))[0].frame_cm), 44);
     });
 });
 
