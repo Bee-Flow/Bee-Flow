@@ -12,12 +12,13 @@ const NL={'documents.workspace.font':'Lettertype','documents.workspace.preview_d
 const fill=(text,vars)=>Object.entries(vars||{}).reduce((out,[k,v])=>out.split(`{${k}}`).join(String(v)),text);
 vi.mock('../../hooks/useTranslation',()=>({default:()=>({locale:state.locale,t:(key,fallback,vars)=>fill((state.locale==='nl'&&NL[key])||fallback,vars)})}));
 import DocumentWorkspacePanel from './DocumentWorkspacePanel';
+import { scopedKey, setCurrentUser } from '../../utils/scopedStorage';
 const doc={id:'d',kind:'document',versionId:'v1',settings:{},contract:{instructions:'Verified facts only',parameters:[
     {key:'cloud',label:'Cloud services',type:'boolean',summary:'Uses cloud',instructions:'Confirm with the customer'},
     {key:'count',label:'Device count',type:'number',required:true},
 ],sections:[{id:'cloud-section',title:'Cloud controls',condition:{all:[{parameter:'cloud',operator:'equals',value:true}]}}]}};
 const props=()=>({doc,onSave:vi.fn(async patch=>({...doc,...patch,versionId:'v2'})),onBeforeAction:vi.fn(),onRefresh:vi.fn(),onInsert:vi.fn(),onSection:vi.fn()});
-beforeEach(()=>{sessionStorage.clear();state.locale='en';state.request.mockReset().mockResolvedValue({documents:[],updates:[]});state.houseStyle.mockReset().mockResolvedValue({style:{}});});
+beforeEach(()=>{sessionStorage.clear();setCurrentUser('u1');state.locale='en';state.request.mockReset().mockResolvedValue({documents:[],updates:[]});state.houseStyle.mockReset().mockResolvedValue({style:{}});});
 
 it('a template takes sample data for its preview: typed false and zero go to the validation endpoint, with the exclusion reasons',async()=>{
     const user = userEvent.setup();
@@ -109,11 +110,19 @@ it('retains failed parameter edits across unmount and rejects saving over a newe
 });
 it('saves a recovered copy as the same kind of document, named in the reader\'s language',async()=>{
     const user = userEvent.setup();
-    sessionStorage.setItem('document-settings-draft:d',JSON.stringify({settings:{contract:doc.contract},kind:'document',visibility:'private',versionId:'v0',bodyHtml:'# Deck'}));
+    sessionStorage.setItem(scopedKey('u1','document-settings-draft:d'),JSON.stringify({settings:{contract:doc.contract},kind:'document',visibility:'private',versionId:'v0',bodyHtml:'# Deck'}));
     state.request.mockResolvedValue({document:{name:'Deck (recovered)'}});
     render(<DocumentWorkspacePanel {...props()} doc={{...doc,name:'Deck',docType:'presentation'}} tab="parameters"/>);
     await user.click(screen.getByText('Save recovered copy'));
     await waitFor(()=>expect(state.request).toHaveBeenCalledWith('',expect.objectContaining({name:'Deck (recovered)',docType:'presentation',bodyHtml:'# Deck'})));
+});
+it('a settings draft kept for another account, or under the old bare key, is not offered',async()=>{
+    const kept=JSON.stringify({settings:{contract:doc.contract},kind:'document',visibility:'private',versionId:'v0',bodyHtml:'# Deck'});
+    sessionStorage.setItem(scopedKey('u2','document-settings-draft:d'),kept);
+    sessionStorage.setItem('document-settings-draft:d',kept);
+    render(<DocumentWorkspacePanel {...props()} doc={{...doc,name:'Deck',docType:'presentation'}} tab="parameters"/>);
+    expect(screen.queryByText('Save recovered copy')).not.toBeInTheDocument();
+    expect(sessionStorage.getItem('document-settings-draft:d')).toBeNull();
 });
 it('never saves a field without a usable, unique key, and says so next to it',async()=>{
     const user = userEvent.setup();

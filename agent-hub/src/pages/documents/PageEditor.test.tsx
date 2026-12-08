@@ -48,6 +48,7 @@ vi.mock('../../components/versions/VersionHistoryPanel', () => ({
 vi.mock('../../components/comments/CommentsPanel', () => ({ default: () => <div data-testid="comments-stub" /> }));
 
 const { default: PageEditor } = await import('./PageEditor');
+const { scopedKey, setCurrentUser } = await import('../../utils/scopedStorage');
 
 const PAGE = { id: 'pg1', userId: 'me', name: 'Minutes', docType: 'page', bodyHtml: '<p>a</p>', css: '', settings: {}, versionId: 'v1', editable: true, projectId: 'p1' as string | null };
 const ME = { id: 'me', name: 'Me' };
@@ -65,6 +66,7 @@ beforeEach(() => {
     editorProps.replaceDocument.mockReset();
     editorProps.setContent.mockReset();
     sessionStorage.clear();
+    setCurrentUser('u1');
     api.updateDocument.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...PAGE, ...patch, versionId: 'v2' }));
 });
 
@@ -136,7 +138,7 @@ describe('PageEditor: the page went live while it was saved by revision', () => 
     });
 
     it('a draft left from an earlier visit is offered and goes back in as a late save', async () => {
-        sessionStorage.setItem('document-draft:pg1', JSON.stringify({ html: '<p>left over</p>', base: 'v0', at: Date.now() }));
+        sessionStorage.setItem(scopedKey('u1', 'document-draft:pg1'), JSON.stringify({ html: '<p>left over</p>', base: 'v0', at: Date.now() }));
         collab.useCollab.mockReturnValue(null);
         open({ projectId: null });
         const user = userEvent.setup();
