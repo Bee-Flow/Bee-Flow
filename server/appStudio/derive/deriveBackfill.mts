@@ -149,6 +149,8 @@ type Sweep = {
     deps: BackfillDeps;
     /** The rows to look at, at most (0 = all). */
     maxRows: number;
+    /** The table as stored, whose columns are read (default ctx.table; a dry run of draft fields reads only what exists). */
+    stored?: DeriveTable;
     /**
      * A page was handled: its changed rows, its details rows, the totals so far, and the rules that
      * could not run over the page as a whole (their targets were left as stored). False stops the sweep.
@@ -176,7 +178,7 @@ async function derivePage(run: RuleSetsRun, page: Obj[]): Promise<{ rows: Obj[];
 /** Page through the table and hand every page's changes to `onPage`. */
 async function sweep(s: Sweep): Promise<JobProgress> {
     const { table, app } = s.ctx;
-    const columns: DeriveField[] = storedFields(table, [...s.run.sources, ...s.run.targets]);
+    const columns: DeriveField[] = storedFields(s.stored ?? table, [...s.run.sources, ...s.run.targets]);
     const progress: JobProgress = { done: 0, changed: 0, errors: 0 };
     let after: string | null = null;
     for (;;) {
@@ -306,8 +308,13 @@ export function tableWithRules(table: DeriveTable, rules: DeriveRule[], destinat
         : { ...table, derive: rules, deriveDetails: undefined };
 }
 
-/** What a run would change, without writing: `rules` instead of the table's own tries unsaved rules (for fields of the row, or with `destination` for a details table). */
-export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: DeriveRule[]; destination?: DetailsDestination | null } = {}, deps: BackfillDeps = {}): Promise<DryRun> {
+/**
+ * What a run would change, without writing: `rules` instead of the table's own tries unsaved rules
+ * (for fields of the row, or with `destination` for a details table). `stored` is the table as
+ * stored when `ctx.table` carries draft fields that are no columns yet: only its columns are read,
+ * and a draft target counts as empty.
+ */
+export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: DeriveRule[]; destination?: DetailsDestination | null; stored?: DeriveTable } = {}, deps: BackfillDeps = {}): Promise<DryRun> {
     assertRules(ctx.table, opts.rules);
     const keep = Math.min(MAX_SAMPLE, Math.max(0, Math.floor(opts.sample ?? DEFAULT_SAMPLE)));
     const table = opts.rules ? tableWithRules(ctx.table, opts.rules, opts.destination) : ctx.table;
@@ -317,7 +324,7 @@ export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: 
     let detailsWouldChange = 0;
     try {
         const progress = await sweep({
-            ctx: { ...ctx, table }, run, deps, maxRows: envInt('STUDIO_DERIVE_DRY_RUN_ROWS', DEFAULT_DRY_RUN_ROWS, { min: 0 }),
+            ctx: { ...ctx, table }, run, deps, stored: opts.stored, maxRows: envInt('STUDIO_DERIVE_DRY_RUN_ROWS', DEFAULT_DRY_RUN_ROWS, { min: 0 }),
             onPage: async (page) => {
                 wouldChange += page.diffs.length;
                 for (const diff of page.diffs) if (sample.length < keep) sample.push(diff);
@@ -325,7 +332,7 @@ export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: 
                 return true;
             },
         });
-        return { dryRun: true, rows: progress.done, wouldChange, sample, errors: progress.errors, total: await countRows(ctx.app, ctx.table, deps), detailsWouldChange };
+        return { dryRun: true, rows: progress.done, wouldChange, sample, errors: progress.errors, total: await countRows(ctx.app, opts.stored ?? ctx.table, deps), detailsWouldChange };
     } finally {
         run.close();
     }

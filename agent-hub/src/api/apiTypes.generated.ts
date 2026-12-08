@@ -5687,6 +5687,12 @@ export interface ApiOperations {
     'GET /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }>;
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         dryRun?: boolean;
+        fields?: Array<{
+            key: string;
+            name?: string;
+            type: string;
+        }>;
+        rules?: Array<Record<string, unknown>>;
         sample?: number;
     }>;
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/try': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {

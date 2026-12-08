@@ -94,6 +94,20 @@ test('a dry run answers 200 with what would change and starts nothing', async ()
     assert.deepEqual(calls[0][2], { sample: 5 });
 });
 
+test('a dry run of unsaved rules passes the rules and the draft fields they fill to the work', async () => {
+    const fields = [{ key: 'size_mm', type: 'number', name: 'Size' }];
+    const r = await call('POST', at('run'), OWNER, { dryRun: true, rules: [RULE], fields });
+    assert.equal(r.status, 200);
+    assert.deepEqual(calls.map((c) => c[0]), ['dryRun']);
+    assert.deepEqual(calls[0][2], { rules: [RULE], fields });
+});
+
+test('unsaved rules are only tried in a dry run: a real run with rules is a 400 and starts nothing', async () => {
+    const r = await call('POST', at('run'), OWNER, { rules: [RULE] });
+    assert.deepEqual([r.status, r.body.code], [400, 'rules_need_dry_run']);
+    assert.deepEqual(calls, []);
+});
+
 test('a table whose rules are running answers 409 derive_busy', async () => {
     startImpl = async () => { throw new HttpError(409, 'derive_busy', 'The rules are already running over this table. Wait until that run is done.'); };
     const r = await call('POST', at('run'), OWNER, {});

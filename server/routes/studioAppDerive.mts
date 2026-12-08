@@ -2,8 +2,11 @@
  * App Studio: the derive rules of an app table (rules that fill fields of a row from its other
  * fields, appStudio/derive/). Mounted at /api/studio-apps next to the data routers (index.js).
  *
- *   POST /:id/data/tables/:tableId/derive/run      { dryRun?, sample? }
- *        dryRun: 200 { dryRun: true, rows, wouldChange, sample: [{ id, before, after }], errors, total }
+ *   POST /:id/data/tables/:tableId/derive/run      { dryRun?, sample?, rules?, fields? }
+ *        dryRun: 200 { dryRun: true, rows, wouldChange, sample: [{ id, before, after }], errors, total, detailsWouldChange }
+ *        With `rules` (dry run only, else 400 rules_need_dry_run) the rules are unsaved ones for fields
+ *        of the row instead of the table's own, and `fields` the draft fields they fill (the split
+ *        wizard's "fills N of M rows" before anything is saved; deriveTry.mts dryRunRules).
  *        else:   202 { jobId, status: 'running' }; 409 derive_busy while a run for the table goes on
  *   GET  /:id/data/tables/:tableId/derive/run      { job: null | { jobId, status, rows, done, changed, errors, startedAt, endedAt, error? },
  *                                                    pending: { rulesChanged, stale } }
@@ -47,6 +50,7 @@ type App = { id: string; userId: string; organizationId?: string | null };
 type Model = { tables?: DeriveTable[]; connectors?: unknown };
 type Ctx = { app: App; model: Model; table: DeriveTable };
 type Req = Request<{ id: string; tableId: string }>;
+type DraftFieldInput = { key: string; type: string; name?: string };
 
 export type DeriveRouteDeps = {
     getApp: (id: string) => Promise<App | null>;
@@ -54,12 +58,13 @@ export type DeriveRouteDeps = {
     start: (ctx: Ctx) => Promise<{ jobId: string; status: 'running'; finished?: Promise<unknown> }>;
     status: (ctx: Ctx) => Promise<TableJob | null>;
     pending: (ctx: Ctx) => Promise<Pending>;
-    dryRun: (ctx: Ctx, opts: { sample?: number }) => Promise<DryRun>;
+    dryRun: (ctx: Ctx, opts: { sample?: number; rules?: Array<Record<string, unknown>>; fields?: DraftFieldInput[] }) => Promise<DryRun>;
     tryRules: (ctx: Ctx, input: TryInput) => Promise<Tried>;
     propose: (ctx: Ctx, body: ProposeInput, who: { userId: string }) => Promise<Proposed>;
 };
 
 const express = nodeRequire('express') as typeof import('express');
+const { HttpError } = nodeRequire('../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
 const { validate } = nodeRequire('../core/http/validate.js') as { validate: (schemas: Record<string, unknown>) => Handler };
 const { z, bodyOf, closedObject, worded, flag } = nodeRequire('../core/http/schemaParts.js') as typeof import('../core/http/schemaParts.js');
 
@@ -78,10 +83,6 @@ const TableParams = closedObject({
 const whole = (message: string, min: number, max: number) => z.number({ error: message }).int(message).min(min, message).max(max, message);
 const text = (message: string, max: number) => worded(message).trim().min(1, message).max(max, message);
 const SAMPLE_TEXT = `sample is a whole number from 0 to ${MAX_SAMPLE_DIFFS}: how many changed rows to show.`;
-const RunBody = bodyOf({
-    dryRun: flag('dryRun is true or false.').optional(),
-    sample: whole(SAMPLE_TEXT, 0, MAX_SAMPLE_DIFFS).optional(),
-}, 'Running the rules');
 
 const RULES_TEXT = `rules is a list of at most ${MAX_RULES} rules.`;
 const ROWS_TEXT = `rows is a list of at most ${MAX_TRY_ROWS} rows, each an object of field values.`;
@@ -96,18 +97,26 @@ const Destination = z.discriminatedUnion('kind', [
     closedObject({ kind: z.literal('fields') }, 'A destination'),
     closedObject({ kind: z.literal('details'), table: destinationText(200), link: destinationText(200) }, 'A destination'),
 ], { error: DESTINATION_TEXT });
+const Rules = z.array(z.record(z.string(), z.unknown(), { error: RULES_TEXT }), { error: RULES_TEXT }).max(MAX_RULES, RULES_TEXT);
+const DraftFields = z.array(closedObject({
+    key: text(DRAFT_KEY_TEXT, 63),
+    type: text(DRAFT_TYPE_TEXT, 20),
+    name: worded(DRAFT_NAME_TEXT).max(200, DRAFT_NAME_TEXT).optional(),
+}, 'A field being designed'), { error: DRAFT_TEXT }).max(MAX_DRAFT_FIELDS, DRAFT_TEXT);
 /** A rule is checked by the validator a save uses (appStudio/derive/deriveValidate.mts), which answers in sentences. */
 const TryBody = bodyOf({
-    rules: z.array(z.record(z.string(), z.unknown(), { error: RULES_TEXT }), { error: RULES_TEXT }).max(MAX_RULES, RULES_TEXT),
+    rules: Rules,
     rows: z.array(z.record(z.string(), z.unknown(), { error: ROWS_TEXT }), { error: ROWS_TEXT }).max(MAX_TRY_ROWS, ROWS_TEXT).optional(),
     sample: whole(TRY_SAMPLE_TEXT, 1, MAX_TRY_ROWS).optional(),
-    fields: z.array(closedObject({
-        key: text(DRAFT_KEY_TEXT, 63),
-        type: text(DRAFT_TYPE_TEXT, 20),
-        name: worded(DRAFT_NAME_TEXT).max(200, DRAFT_NAME_TEXT).optional(),
-    }, 'A field being designed'), { error: DRAFT_TEXT }).max(MAX_DRAFT_FIELDS, DRAFT_TEXT).optional(),
+    fields: DraftFields.optional(),
     destination: Destination.optional(),
 }, 'Trying rules');
+const RunBody = bodyOf({
+    dryRun: flag('dryRun is true or false.').optional(),
+    sample: whole(SAMPLE_TEXT, 0, MAX_SAMPLE_DIFFS).optional(),
+    rules: Rules.min(1, RULES_TEXT).optional(),
+    fields: DraftFields.optional(),
+}, 'Running the rules');
 
 const FROM_TEXT = 'from is the key of the field the rules read.';
 const GOAL_TEXT = 'goal says in at most 1000 characters what to find.';
@@ -131,7 +140,9 @@ function defaultDeps(): DeriveRouteDeps {
         start: (ctx) => backfill().startBackfill(ctx),
         status: (ctx) => backfill().backfillStatus(ctx),
         pending: (ctx) => backfill().backfillPending(ctx),
-        dryRun: (ctx, opts) => backfill().dryRunBackfill(ctx, opts),
+        dryRun: (ctx, opts) => (opts.rules
+            ? (nodeRequire('../appStudio/derive/deriveTry.mts') as typeof import('../appStudio/derive/deriveTry.mts')).dryRunRules(ctx, { rules: opts.rules, fields: opts.fields, sample: opts.sample })
+            : backfill().dryRunBackfill(ctx, { sample: opts.sample })),
         tryRules: (ctx, input) => (nodeRequire('../appStudio/derive/deriveTry.mts') as typeof import('../appStudio/derive/deriveTry.mts')).tryRules(ctx, input),
         propose: (ctx, body, who) => (nodeRequire('../usecases/studioDerivePropose.mts') as typeof import('../usecases/studioDerivePropose.mts')).proposeRules(ctx, body, who),
     };
@@ -167,15 +178,35 @@ function owned(deps: DeriveRouteDeps, work: (ctx: Ctx, req: Req, res: Response) 
     };
 }
 
+/** What a dry run gets from its body: the sample size, and unsaved rules with their draft fields when there are any. */
+function dryRunOpts(body: { sample?: number; rules?: Array<Record<string, unknown>>; fields?: DraftFieldInput[] }): Parameters<DeriveRouteDeps['dryRun']>[1] {
+    const opts: Parameters<DeriveRouteDeps['dryRun']>[1] = {};
+    if (body.sample !== undefined) opts.sample = body.sample;
+    if (body.rules) opts.rules = body.rules;
+    if (body.fields) opts.fields = body.fields;
+    return opts;
+}
+
+/** Unsaved rules are tried, never run over the table: a real run with `rules` is refused before anything is read. */
+function refuseRulesOutsideDryRun(req: Request, _res: Response, next: NextFunction): void {
+    const body = (req.body || {}) as { dryRun?: boolean; rules?: unknown };
+    if (body.rules !== undefined && body.dryRun !== true) {
+        next(new HttpError(400, 'rules_need_dry_run', 'rules are only tried in a dry run (dryRun: true); a run uses the saved rules.'));
+        return;
+    }
+    next();
+}
+
 /** The router, with its gates and its work injectable for a test (`gates` stands for every route's). */
 export function deriveRouter({ deps = defaultDeps(), gates }: { deps?: DeriveRouteDeps; gates?: Handler[] } = {}) {
     const router = express.Router();
     const gated = (limiter: LimiterName): Handler[] => gates ?? defaultGates(limiter);
     const path = (tail: string) => `/:id/data/tables/:tableId/derive/${tail}`;
-    router.post(path('run'), ...gated('deriveRunLimiter'), express.json({ limit: '8kb' }), validate({ params: TableParams, body: RunBody }),
+    router.post(path('run'), ...gated('deriveRunLimiter'), express.json({ limit: '256kb' }), validate({ params: TableParams, body: RunBody }),
+        refuseRulesOutsideDryRun,
         owned(deps, async (ctx, req, res) => {
-            const body = (req.body || {}) as { dryRun?: boolean; sample?: number };
-            if (body.dryRun) { res.json(await deps.dryRun(ctx, { sample: body.sample })); return; }
+            const body = (req.body || {}) as { dryRun?: boolean; sample?: number; rules?: Array<Record<string, unknown>>; fields?: DraftFieldInput[] };
+            if (body.dryRun) { res.json(await deps.dryRun(ctx, dryRunOpts(body))); return; }
             const started = await deps.start(ctx);
             res.status(202).json({ jobId: started.jobId, status: started.status });
         }));
