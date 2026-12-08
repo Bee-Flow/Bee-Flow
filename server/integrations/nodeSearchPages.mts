@@ -56,8 +56,10 @@ export interface PageHit {
     published?: string;
     siteName?: string;
     pageImage?: string;
+    /** The icon the page declares for its site (core/webSearch/pageIcon.mts). */
+    pageIcon?: string;
 }
-interface PageDoc { ok: boolean; text?: string; kind?: string; published?: string; siteName?: string; image?: string }
+interface PageDoc { ok: boolean; text?: string; kind?: string; published?: string; siteName?: string; image?: string; icon?: string }
 export interface SearchFetchOptions {
     scope: 'main'; timeoutMs: number; userAgent: string; signal: AbortSignal; byteCap: number; pdfByteCap: number;
 }
@@ -117,6 +119,7 @@ export async function fetchTopPages(results: PageHit[], topN: number, fetchPage:
         if (doc.published) r.published = doc.published;
         if (doc.siteName) r.siteName = doc.siteName;
         if (doc.image) r.pageImage = doc.image;
+        if (doc.icon) r.pageIcon = doc.icon;
     });
     return { ok: arrived, failed, late };
 }

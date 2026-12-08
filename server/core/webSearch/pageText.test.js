@@ -23,7 +23,7 @@ test('metadata: title, description, site, dates from JSON-LD, language, canonica
     const r = pageText(ARTICLE);
     assert.deepStrictEqual({ ...r, text: undefined }, {
         title: 'Artikel 38A | Wetten', description: 'Regels voor veilig werken', siteName: 'wetten.overheid.nl',
-        published: '2025-03-14', modified: '2025-06-01', lang: 'nl', canonical: 'https://wetten.overheid.nl/38a', image: '', text: undefined,
+        published: '2025-03-14', modified: '2025-06-01', lang: 'nl', canonical: 'https://wetten.overheid.nl/38a', image: '', icon: '', text: undefined,
     });
 });
 

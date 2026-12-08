@@ -12,8 +12,8 @@
  *     signal: the caller's own end (web search stops waiting at its deadline), on top of the time-out
  *     byteCap / pdfByteCap: smaller caps for a web search (read_url keeps the defaults)
  *     → { ok: true, url, status, kind: 'html' | 'text' | 'pdf', capped, text,
- *         title, description, siteName, published, modified, lang, canonical, image }
- *     image: the page's og:image / twitter:image, absolute and https, else ''
+ *         title, description, siteName, published, modified, lang, canonical, image, icon }
+ *     image: the page's og:image / twitter:image, absolute and https, else ''; icon: the icon it declares, likewise
  *     | { ok: false, reason, status?, contentType?, detail? }
  *   reason: 'private' | 'timeout' | 'network' | 'http' | 'type' | 'too_large' | 'not_pdf' | 'read'
  *
@@ -33,7 +33,7 @@ const PDF_BYTE_CAP = 20 * 1024 * 1024;
 
 /**
  * @typedef {{ ok: true, url: string, status: number, kind: 'html' | 'text' | 'pdf', capped: boolean, text: string,
- *   title: string, description: string, siteName: string, published: string, modified: string, lang: string, canonical: string, image: string }} PageDocument
+ *   title: string, description: string, siteName: string, published: string, modified: string, lang: string, canonical: string, image: string, icon: string }} PageDocument
  * @typedef {{ ok: false, reason: 'private' | 'timeout' | 'network' | 'http' | 'type' | 'too_large' | 'not_pdf' | 'read',
  *   status?: number, contentType?: string, detail?: string }} PageFailure
  * @typedef {(url: string, init: Record<string, unknown>) => Promise<Response>} PageFetch
@@ -98,7 +98,7 @@ function nameFromUrl(url) {
     }
 }
 
-const NO_META = { title: '', description: '', siteName: '', published: '', modified: '', lang: '', canonical: '', image: '' };
+const NO_META = { title: '', description: '', siteName: '', published: '', modified: '', lang: '', canonical: '', image: '', icon: '' };
 
 /**
  * The parse, given up when the caller's signal ends first (pdfjs cannot be

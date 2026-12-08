@@ -21,6 +21,7 @@ configStore.getSecret = async () => null;
 after(() => { configStore.getConfig = realConfig.getConfig; configStore.getSecret = realConfig.getSecret; });
 
 const { executeAgentSearchTool, searchTimeoutMs } = require('./agentSearchTools');
+const { createIconMemo } = require('../core/webSearch/siteIcons.mts');
 const { isToolErrorResult } = require('../core/automationRunner/shared');
 
 const realFetch = globalThis.fetch;
@@ -382,4 +383,23 @@ test('the service path: a hit without a picture gets its page head\'s og:image i
     const updated = await later[0];
     assert.match(updated.sources[1].image.url, /^\/api\/storage\/file\/users\/u7\/images\/web-/);
     assert.ok(!JSON.stringify(updated).includes('cdn.b.example'));
+});
+
+test('the service path: the icons of the sources\' sites come with the card\'s update as stored copies; none without a member', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4, 4, 4]);
+    const results = [{ title: 'A', url: 'https://a.example/', markdown: 'a' }, { title: 'B', url: 'https://www.b.example/x', markdown: 'b' }];
+    globalThis.fetch = /** @type {any} */ (async () => ({ ok: true, status: 200, text: async () => '', json: async () => ({ mode_used: 'web', results }) }));
+    const { fetchImpl, asked } = pictureFetch(PNG);
+    /** @type {any[]} */
+    const later = [];
+    const imageDeps = { fetchImpl, headFetch: async () => { throw new Error('none'); }, storage: memoryStorage(), measure: async () => null, memo: createIconMemo() };
+    const onResults = (/** @type {any} */ _c, /** @type {any} */ l) => later.push(l);
+    const out = String(await executeAgentSearchTool('agent_search', { query: 'tulp' }, { imageOwner: { userId: 'u7' }, imageDeps, onResults }));
+    assert.ok(!/favicon|web-icon/.test(out), 'the model reads nothing about icons');
+    const updated = await later[0];
+    for (const s of updated.sources) assert.match(s.icon, /^\/api\/storage\/file\/users\/u7\/images\/web-icon-[0-9a-f]{40}\.png$/);
+    assert.deepStrictEqual(asked.sort(), ['https://a.example/favicon.ico', 'https://www.b.example/favicon.ico']);
+    await executeAgentSearchTool('agent_search', { query: 'tulp' }, { imageOwner: null, imageDeps, onResults });
+    assert.strictEqual(later[1], undefined);
+    assert.strictEqual(asked.length, 2);
 });
