@@ -1,0 +1,23 @@
+{
+  "translations": {
+    "studio_app_move.changed": "Aangepast. Sla het datamodel op om de gegevens te verplaatsen.",
+    "studio_app_move.edit_field": "Veld bewerken",
+    "studio_app_move.intro": "De rijen zijn veilig, maar de app kan ze pas lezen of wijzigen als ze verplaatst zijn. Sla het datamodel op om ze te verplaatsen.",
+    "studio_app_move.intro_fields": "De rijen zijn veilig, maar de app kan ze pas lezen of wijzigen als ze verplaatst zijn. Pas de velden hieronder aan en sla het datamodel op: bij het opslaan worden de gegevens verplaatst.",
+    "studio_app_move.keep_values": "Huidige waarden houden als gewoon veld",
+    "studio_app_move.last_error": "De laatste poging stopte met: {error}",
+    "studio_app_move.reason.division_by_zero": "De expressie deelt voor minstens één rij door nul.",
+    "studio_app_move.reason.duplicate_values": "Het veld moet uniek zijn, maar minstens twee rijen hebben dezelfde waarde.",
+    "studio_app_move.reason.generated_chain": "De nieuwe database staat niet toe dat een opgeslagen berekend veld een ander opgeslagen berekend veld leest.",
+    "studio_app_move.reason.invalid_value": "Minstens één rij heeft een waarde die dit veld in de nieuwe database niet kan opslaan.",
+    "studio_app_move.reason.not_deterministic": "Een opgeslagen berekend veld mag alleen functies gebruiken die voor dezelfde rij altijd hetzelfde antwoord geven.",
+    "studio_app_move.reason.other": "De nieuwe database weigerde dit veld.",
+    "studio_app_move.reason.timeout": "Het verplaatsen van deze tabel duurde langer dan de database toestaat.",
+    "studio_app_move.reason.type_mismatch": "De expressie combineert typen die de nieuwe database niet kan combineren.",
+    "studio_app_move.reason.unknown_column": "De expressie noemt een kolom die de tabel niet heeft.",
+    "studio_app_move.reason.unknown_function": "De expressie roept een functie aan die de nieuwe database niet heeft.",
+    "studio_app_move.saved_and_moved": "Datamodel opgeslagen. De gegevens van deze app staan nu in de nieuwe database.",
+    "studio_app_move.title": "De gegevens van deze app staan nog niet in de nieuwe database"
+  },
+  "sameAsEnglish": []
+}

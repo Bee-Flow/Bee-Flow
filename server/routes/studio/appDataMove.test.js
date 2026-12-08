@@ -1,6 +1,6 @@
 /**
- * The data model routes for an app whose data is not on Postgres yet, on a Postgres server
- * (routes/studio/appDataMove.mts through appDataAdmin.js getSchema / putSchema):
+ * The data model's side of an app whose data is not on Postgres yet, on a Postgres server
+ * (routes/studio/appDataMove.mts, called by appDataAdmin.js getSchema / putSchema):
  *   - GET /schema tells the owner where the data is and, per field, why the move failed;
  *   - PUT /schema saves by moving: a moved app answers like any save, a refused move answers 422
  *     migration_failed with every field, a change the move cannot carry answers 422 with a sentence;
@@ -17,29 +17,9 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const stub = (/** @type {string} */ p, /** @type {unknown} */ exports) => {
-    const filename = require.resolve(p);
-    require.cache[filename] = /** @type {any} */ ({ id: filename, filename, loaded: true, exports });
-};
-
 const OWNER = 'owner-1';
 const APP = { id: 'app-1', userId: OWNER, name: 'Bikes' };
-/** @type {Array<{ appId: string, model: unknown }>} */
-const ordinarySaves = [];
-
-stub('../../stores/studioAppStore', {
-    getStudioApp: async (/** @type {string} */ id) => (id === APP.id ? APP : null),
-    canWriteStudioApp: (/** @type {{ userId: string }} */ app, /** @type {string} */ userId) => app.userId === userId,
-    canReadStudioApp: () => false,
-});
-stub('../../stores/studioAppDataStore', {
-    getDataModel: async () => ({ model: { tables: [] }, modelVersion: 5 }),
-    saveDataModel: async (/** @type {string} */ appId, /** @type {string} */ _owner, /** @type {unknown} */ model) => { ordinarySaves.push({ appId, model }); return { ok: true, version: 6, report: null }; },
-    reconcileSyncStates: async () => undefined,
-});
-
-const { getSchema, putSchema } = require('./appDataAdmin');
-const { _setMoveDepsForTests } = require('./appDataMove.mts');
+const { _setMoveDepsForTests, engineFieldsOf, saveByMoving, ANSWERED } = require('./appDataMove.mts');
 const { handleErr } = require('./appDataContext');
 const { createPgAppEngine } = require('../../stores/lib/pgAppEngine');
 
@@ -70,44 +50,43 @@ function mockRes() {
     };
 }
 
-const req = (/** @type {unknown} */ body) => /** @type {any} */ ({ params: { id: APP.id }, session: { user: { id: OWNER } }, body });
 const MODEL = { tables: [{ id: 'tbl_bikes01', key: 'bikes', fields: [{ id: 'fld_brand1', key: 'brand', type: 'text' }] }] };
 
-test.afterEach(() => { _setMoveDepsForTests(null); ordinarySaves.length = 0; });
+test.afterEach(() => { _setMoveDepsForTests(null); });
+
+/** PUT /schema's call: what it answered here, and the response. */
+async function put(/** @type {Record<string, unknown>} */ body) {
+    const res = mockRes();
+    const out = await saveByMoving(/** @type {any} */ (res), /** @type {any} */ (APP), /** @type {any} */ (body.model), body);
+    return { out, res };
+}
 
 test('GET /schema tells the owner the data is not on Postgres yet, and per field why', async () => {
     useDeps();
-    const res = mockRes();
-    await getSchema(req(undefined), /** @type {any} */ (res));
-    assert.deepEqual(res.body, {
-        model: { tables: [] }, modelVersion: 5,
+    assert.deepEqual(await engineFieldsOf(/** @type {any} */ (APP)), {
         engine: 'sqlite', engineMoveOnSave: true, engineMigrationError: 'refused', engineMigrationProblems: PROBLEMS,
     });
 });
 
 test('GET /schema of an app on Postgres says so and nothing more', async () => {
     useDeps({ engine: 'pg' });
-    const res = mockRes();
-    await getSchema(req(undefined), /** @type {any} */ (res));
-    assert.deepEqual([res.body.engine, res.body.engineMoveOnSave, res.body.engineMigrationError, res.body.engineMigrationProblems], ['pg', false, null, []]);
+    const body = await engineFieldsOf(/** @type {any} */ (APP));
+    assert.deepEqual([body.engine, body.engineMoveOnSave, body.engineMigrationError, body.engineMigrationProblems], ['pg', false, null, []]);
 });
 
 test('PUT /schema of an app not on Postgres saves by moving and answers like any save', async () => {
     useDeps();
-    const res = mockRes();
-    await putSchema(req({ model: MODEL, expectedVersion: 5 }), /** @type {any} */ (res));
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.success, true);
-    assert.equal(res.body.version, 6);
-    assert.equal(res.body.moved, true);
+    const { out, res } = await put({ model: MODEL, expectedVersion: 5 });
+    assert.equal(res.body, undefined, 'putSchema answers it, as it answers any save');
+    assert.deepEqual({ ...out, report: undefined }, { ok: true, version: 6, report: undefined, moved: true });
+    assert.deepEqual(out.report.converted, [], 'a move converts nothing');
     assert.deepEqual(moveCalls.map((c) => [c.appId, c.ownerId, c.expectedVersion, c.dryRun]), [[APP.id, OWNER, 5, false]]);
-    assert.equal(ordinarySaves.length, 0, 'the SQLite file is not saved to');
 });
 
 test('PUT /schema whose move Postgres still refuses answers 422 migration_failed with every field', async () => {
     useDeps({ out: { ok: false, problems: PROBLEMS, message: 'refused' } });
-    const res = mockRes();
-    await putSchema(req({ model: MODEL }), /** @type {any} */ (res));
+    const { out, res } = await put({ model: MODEL });
+    assert.equal(out, ANSWERED);
     assert.equal(res.statusCode, 422);
     assert.equal(res.body.code, 'migration_failed');
     assert.deepEqual(res.body.problems, PROBLEMS);
@@ -116,8 +95,8 @@ test('PUT /schema whose move Postgres still refuses answers 422 migration_failed
 
 test('PUT /schema with a change the move cannot carry answers 422 with what to do', async () => {
     useDeps({ out: { ok: false, unmovable: [{ kind: 'field_key', table: 'bikes', field: 'brand', from: 'brand', to: 'make' }] } });
-    const res = mockRes();
-    await putSchema(req({ model: MODEL }), /** @type {any} */ (res));
+    const { out, res } = await put({ model: MODEL });
+    assert.equal(out, ANSWERED);
     assert.equal(res.statusCode, 422);
     assert.equal(res.body.code, 'move_unmovable');
     assert.match(res.body.errors[0], /"bikes\.brand" cannot be renamed to "make".*Save the other changes first/);
@@ -126,10 +105,10 @@ test('PUT /schema with a change the move cannot carry answers 422 with what to d
 test('PUT /schema of an app on Postgres, or on a SQLite server, or while a pass runs, saves the ordinary way', async () => {
     for (const o of [{ engine: 'pg' }, { server: 'sqlite' }, { migrating: true }]) {
         useDeps(o);
-        await putSchema(req({ model: MODEL }), /** @type {any} */ (mockRes()));
+        const { out } = await put({ model: MODEL });
+        assert.equal(out, null, 'null: putSchema saves the ordinary way');
         assert.equal(moveCalls.length, 0, JSON.stringify(o));
     }
-    assert.equal(ordinarySaves.length, 3);
 });
 
 test('a data request for an app that was not moved answers 503 engine_not_moved with its sentence', async () => {

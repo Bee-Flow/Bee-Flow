@@ -77,6 +77,7 @@ interface StudioProps {
     initialWebpageId?: string | null;
     initialDocumentId?: string | null;
     initialStudioAppId?: string | null;
+    initialStudioAppView?: string | null;
     initialMeetingId?: string | null;
     initialApprovalId?: string | null;
     initialSolutionId?: string | null;
@@ -109,6 +110,7 @@ export default function Studio({
     initialWebpageId = null,
     initialDocumentId = null,
     initialStudioAppId = null,
+    initialStudioAppView = null,
     initialMeetingId = null,
     initialApprovalId = null,
     initialSolutionId = null,
@@ -222,6 +224,7 @@ export default function Studio({
                                 initialWebpageId,
                                 initialDocumentId,
                                 initialStudioAppId,
+                                initialStudioAppView,
                                 initialMeetingId,
                                 initialApprovalId,
                                 initialSolutionId,

@@ -461,3 +461,75 @@ describe('TablesManager — empty tables', () => {
         expect(await screen.findByText('Only the owner may do this.')).toBeInTheDocument();
     });
 });
+
+describe('TablesManager — an app whose data is not on the new database yet', () => {
+    const BIKES = {
+        id: 'tbl_bikes01', key: 'bikes', name: 'Bikes',
+        fields: [
+            { id: 'fld_brand1', key: 'brand', name: 'Brand', type: 'text' },
+            { id: 'fld_size01', key: 'frame_size', name: 'Frame size', type: 'number', subtype: 'integer' },
+            { id: 'fld_odd001', key: 'size_code', name: 'Size code', type: 'computed', computed: { type: 'integer', stored: true, expr: 'size_code_of(frame_size)' } },
+        ],
+    };
+    const PROBLEM = {
+        table: 'bikes', tableId: 'tbl_bikes01', field: 'size_code', fieldId: 'fld_odd001',
+        reasonId: 'unknown_function', reason: 'The expression calls a function this database does not have.',
+        detail: 'function size_code_of(bigint) does not exist',
+    };
+
+    beforeEach(() => {
+        asMock(studioAppsApi.getSchema).mockResolvedValue({
+            model: { modelVersion: 5, tables: [BIKES] }, modelVersion: 5,
+            engine: 'sqlite', engineMoveOnSave: true, engineMigrationError: 'refused', engineMigrationProblems: [PROBLEM],
+        });
+        asMock(authFetch).mockResolvedValue({ ok: true, status: 200, json: async () => ({ tables: [BIKES] }) });
+    });
+
+    it('names the field and why, in plain words', async () => {
+        renderManager();
+        expect(await screen.findByText('The data of this app is not on the new database yet')).toBeInTheDocument();
+        expect(screen.getByText('bikes.size_code')).toBeInTheDocument();
+        expect(screen.getByText(/calls a function the new database does not have/)).toBeInTheDocument();
+        expect(screen.getByText('function size_code_of(bigint) does not exist')).toBeInTheDocument();
+    });
+
+    it('says nothing for an app that is on the new database', async () => {
+        asMock(studioAppsApi.getSchema).mockResolvedValue({ model: { modelVersion: 5, tables: [BIKES] }, modelVersion: 5, engine: 'pg', engineMoveOnSave: false });
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+        expect(screen.queryByText('The data of this app is not on the new database yet')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+    });
+
+    it('"Edit field" opens the field in the designer', async () => {
+        renderManager();
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit field' }));
+        // The collapsed field row opened: its expression is on screen, with the cursor in the row.
+        await waitFor(() => expect(screen.getByDisplayValue('Size code')).toHaveFocus());
+    });
+
+    it('"Keep its current values" makes the field plain in the draft, and saving moves the data', async () => {
+        asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: true, version: 6, moved: true, report: {} });
+        renderManager();
+        await userEvent.click(await screen.findByRole('button', { name: 'Keep its current values as a plain field' }));
+        expect(screen.getByText('Changed. Save the data model to move the data.')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalled());
+        const sent = asMock(studioAppsApi.saveSchema).mock.calls[0][1] as { tables: Array<{ fields: unknown[] }> };
+        expect(sent.tables[0].fields[2]).toEqual({ id: 'fld_odd001', key: 'size_code', name: 'Size code', type: 'number', subtype: 'integer' });
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Data model saved. The data of this app is now on the new database.'));
+        expect(screen.queryByText('The data of this app is not on the new database yet')).not.toBeInTheDocument();
+    });
+
+    it('can be saved unchanged, and a refused move shows what is left', async () => {
+        const other = { ...PROBLEM, field: 'brand', fieldId: 'fld_brand1', reasonId: 'invalid_value', reason: 'x', detail: undefined };
+        asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: false, migrationFailed: true, failure: { reason: 'invalid_value', table: 'bikes', field: 'brand' }, problems: [other] });
+        renderManager();
+        await screen.findByText('bikes.size_code');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        expect(await screen.findByText('bikes.brand')).toBeInTheDocument();
+        expect(screen.queryByText('bikes.size_code')).not.toBeInTheDocument();
+        expect(toast.error).toHaveBeenCalled();
+    });
+});

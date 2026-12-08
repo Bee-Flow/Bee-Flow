@@ -62,18 +62,15 @@
 
 'use strict';
 const { makeFinding } = require('../../core/findings/finding');
-const {
-    buildCompleteness, emptyKnowledgeBaseFinding, deepLinkFor,
-} = require('../../projects/completeness');
+const { buildCompleteness, emptyKnowledgeBaseFinding, deepLinkFor } = require('../../projects/completeness');
 // An app whose data could not be moved to the new database: its own row, linked to its data model.
-const { notMovedFinding, notMovedLink } = require('../../core/findings/appDataNotMoved.mts');
+const { notMovedFindings, notMovedOf, notMovedLink } = require('../../core/findings/appDataNotMoved.mts');
 // The criterion of source 2, and the ONLY place where it stands. The card footer of
 // the agent overview (A5) reads the same answer via the field `grounding`
 // on GET /agents/all; see the header of that file for why it may not become a second implementation.
 const { groundedOn, groundingVerdict } = require('../../core/agentRuntime/agentGrounding');
 const {
-    moduleActive, licenceAllows, permission, userIdOf,
-    appAuthoringGate, solutionsGate, visibleKnowledgeBasesFor, visibleSolutionsFor,
+    moduleActive, licenceAllows, permission, userIdOf, appAuthoringGate, solutionsGate, visibleKnowledgeBasesFor, visibleSolutionsFor,
 } = require('./shared');
 const log = require('../../telemetry/log');
 
@@ -236,25 +233,6 @@ function solutionDeepLink(finding) {
     return id ? `/app/studio/solutions/${encodeURIComponent(String(id))}` : null;
 }
 
-/**
- * The apps of `owned` whose data could not be moved to the new database, with the fields why
- * (studio_apps.engine_migration_problems). One query; a failed read is the gap `apps:engine`.
- * @param {{ appEngine: { failedMoves: typeof import('../../core/dataEngine/studioPgMigrationIo.mts').failedMoves } }} d
- * @param {Array<{ id: string, name?: string }>} owned
- * @param {(label: string) => void} miss
- */
-async function notMovedOf(d, owned, miss) {
-    try {
-        const failed = await d.appEngine.failedMoves(owned.map((a) => a.id));
-        const nameOf = new Map(owned.map((a) => [a.id, a.name]));
-        return failed.filter((f) => nameOf.has(f.id)).map((f) => ({ id: f.id, name: nameOf.get(f.id) || null, problems: f.problems }));
-    } catch (err) {
-        miss('apps:engine');
-        log.warn('[StudioAttention] app engine state failed:', err?.message || err);
-        return [];
-    }
-}
-
 /** A quoted display name, or a neutral stand-in — never `"undefined"`. */
 function nameOrDefault(name, fallback) {
     const n = typeof name === 'string' ? name.trim() : '';
@@ -288,9 +266,7 @@ function evaluateAppValidation(data = {}) {
         return { findings: [], gaps };
     }
     for (const label of asArray(result.unavailable)) miss(label === 'apps' ? 'apps:validator' : `apps:${label}`);
-    const findings = asArray(result.findings);
-    for (const app of asArray(data.notMoved)) pushFinding(findings, () => notMovedFinding(app), miss, 'apps:engine');
-    return { findings, gaps };
+    return { findings: [...asArray(result.findings), ...notMovedFindings(data.notMoved, miss)], gaps };
 }
 
 /**
@@ -594,11 +570,10 @@ const SOURCES = [
                 if (!full) { miss('apps:definition'); continue; }
                 apps.push({ id: full.id, name: full.name, definition: full.definition });
             }
-            return { apps, notMoved: await notMovedOf(d, budget, miss), gaps };
+            return { apps, notMoved: await notMovedOf(d.appEngine, budget, miss), gaps };
         },
         evaluate: evaluateAppValidation,
-        // The row of an app whose data was not moved opens its data model; every other row the app.
-        linkFor: (finding) => notMovedLink(finding) || deepLinkFor(finding),
+        linkFor: (finding) => notMovedLink(finding) || deepLinkFor(finding), // a not-moved app opens its data model
     },
     {
         key: 'agentNoKb',
@@ -800,7 +775,7 @@ module.exports = {
  *   db: typeof import('../../db'),
  *   mapLimited: typeof import('../../projects/summary').mapLimited,
  *   solutionCompleteness: (projectId: string) => ReturnType<typeof import('../../projects/completeness').collectCompleteness>,
- *   appEngine: { failedMoves: typeof import('../../core/dataEngine/studioPgMigrationIo.mts').failedMoves },
+ *   appEngine: import('../../core/findings/appDataNotMoved.mts').FailedMoves,
  *   now?: () => number,
  * }} AttentionDeps
  * @typedef {{ once: (key: string, fn: () => Promise<KnowledgeBaseRow[]>) => Promise<KnowledgeBaseRow[]> }} AttentionCtx  per-request shared reads

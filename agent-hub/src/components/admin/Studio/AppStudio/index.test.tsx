@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // The editor shell is built by a separate module (heavy, own chunk); the
 // section only relies on its { app, onClose, onAppUpdated } contract.
 vi.mock('./editor/AppEditorShell', () => ({
-    default: ({ app, onClose, onAppUpdated }: { app?: { name?: string }; onClose?: () => void; onAppUpdated: (app: unknown) => void }) => (
+    default: ({ app, initialView, onClose, onAppUpdated }: { app?: { name?: string }; initialView?: string | null; onClose?: () => void; onAppUpdated: (app: unknown) => void }) => (
         <div data-testid="editor-shell">
             <span>editing:{app?.name}</span>
+            <span>view:{initialView || 'canvas'}</span>
             <button type="button" onClick={onClose}>close-editor</button>
             <button type="button" onClick={() => onAppUpdated({ ...app, name: 'Updated name' })}>
                 rename-from-editor
@@ -55,6 +56,16 @@ beforeEach(() => {
 });
 
 describe('AppStudioSection', () => {
+    it('opens a deep-linked app on its data model when the link asks for it (studio/apps/<id>/data)', async () => {
+        render(<AppStudioSection initialAppId="app-1" initialAppView="data" />);
+        expect(await screen.findByText('view:data')).toBeInTheDocument();
+    });
+
+    it('opens a deep-linked app on the canvas otherwise', async () => {
+        render(<AppStudioSection initialAppId="app-1" initialAppView="nonsense" />);
+        expect(await screen.findByText('view:canvas')).toBeInTheDocument();
+    });
+
     it('shows the list, then opens the editor on card click and reports editing', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();

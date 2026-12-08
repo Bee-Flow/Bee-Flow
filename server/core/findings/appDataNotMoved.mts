@@ -12,6 +12,7 @@ import type { MoveProblem } from '../dataEngine/studioPgMoveProblems.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { makeFinding } = nodeRequire('./finding') as { makeFinding(input: Record<string, unknown>): Finding };
+const log = nodeRequire('../../telemetry/log') as { warn(...args: unknown[]): void };
 
 type Finding = { code: string; severity: string; kind: string; targetRef?: { kind?: string; id?: string | null } | null; message: string; remediation?: string };
 
@@ -42,6 +43,42 @@ export function notMovedFinding(app: NotMovedApp): Finding {
         message: `The data of ${name} could not be moved to the new database`,
         remediation: whatToDo(Array.isArray(app.problems) ? app.problems : []),
     });
+}
+
+/** Notes a gap in the attention list (routes/studio/attentionChecks.js gapCollector). */
+type Miss = (label: string) => void;
+
+/** Where the failed moves are read (core/dataEngine/studioPgMigrationIo.mts failedMoves). */
+export type FailedMoves = { failedMoves(appIds: string[]): Promise<Array<{ id: string; problems: MoveProblem[] }>> };
+
+/**
+ * The apps of `owned` whose data could not be moved, with the fields why: one query. A failed read
+ * is the gap `apps:engine`, never an app without problems.
+ */
+export async function notMovedOf(engine: FailedMoves, owned: Array<{ id: string; name?: string | null }>, miss: Miss): Promise<NotMovedApp[]> {
+    try {
+        const failed = await engine.failedMoves(owned.map((a) => a.id));
+        const nameOf = new Map(owned.map((a) => [a.id, a.name ?? null]));
+        return failed.filter((f) => nameOf.has(f.id)).map((f) => ({ id: f.id, name: nameOf.get(f.id) ?? null, problems: f.problems }));
+    } catch (err) {
+        miss('apps:engine');
+        log.warn('[StudioAttention] app engine state failed:', (err as Error)?.message || err);
+        return [];
+    }
+}
+
+/** The rows of those apps; one that cannot be built is the gap `apps:engine`. */
+export function notMovedFindings(apps: unknown, miss: Miss): Finding[] {
+    const out: Finding[] = [];
+    for (const app of Array.isArray(apps) ? apps as NotMovedApp[] : []) {
+        try {
+            out.push(notMovedFinding(app));
+        } catch (err) {
+            miss('apps:engine');
+            log.warn('[StudioAttention] could not build a row:', (err as Error)?.message || err);
+        }
+    }
+    return out;
 }
 
 /** "Show me" of that row: the app's data model, not its canvas. Null for any other row. */

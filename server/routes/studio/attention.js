@@ -99,7 +99,6 @@
 
 const express = require('express');
 const { z } = require('../../utils/zod');
-
 const { validate } = require('../../core/http/validate');
 
 const { makeLazyDeps, userIdOf, orgIdOf } = require('./shared');
@@ -138,8 +137,7 @@ const DEFAULT_LOADERS = {
     configStore: () => require('../../stores/configStore'),
     db: () => require('../../db'),
     mapLimited: () => require('../../projects/summary').mapLimited,
-    // Which apps' data could not be moved to Postgres, with the fields why (source appValidation).
-    appEngine: () => require('../../core/dataEngine/studioPgMigrationIo.mts'),
+    appEngine: () => require('../../core/dataEngine/studioPgMigrationIo.mts'), // apps whose data was not moved
     /**
      * One Solution's completeness — the SAME two calls GET /api/projects/summary
      * makes per card, so Studio Home and the Solutions overview cannot disagree
