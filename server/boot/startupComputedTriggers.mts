@@ -121,7 +121,8 @@ async function convertOne(db: Db, target: Target, lockTimeoutMs: number): Promis
         await client.query(`SET LOCAL search_path = ${quoteIdent(target.schema)}, pg_temp`);
         const stored = rows[0].model;
         const outcome = await convertSchemaToTriggers(client, typeof stored === 'string' ? JSON.parse(stored) : stored);
-        await client.query('COMMIT');
+        // Stopped at a busy table: roll back at once so the tables converted before it are released (the next start tries again).
+        await client.query(outcome.aborted ? 'ROLLBACK' : 'COMMIT');
         return outcome;
     } catch (e) {
         await client.query('ROLLBACK').catch(() => undefined);

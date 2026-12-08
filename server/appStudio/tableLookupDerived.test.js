@@ -74,3 +74,13 @@ test('the details table is the one table with a single unique relation to it', (
     const many = { ...SIZES, fields: [{ ...SIZES.fields[0], relation: { table: 'tbl_bikes', many: true } }, SIZES.fields[1]] };
     assert.strictEqual(detailsTableOf({ tables: [BIKES, many] }, BIKES), null);
 });
+
+test('the details table its rule sets write is chosen; an extra relation back does not hide it', () => {
+    const alt = { id: 's9', key: 'alt', type: 'relation', relation: { table: 'tbl_bikes' } };
+    const twoLinks = { ...SIZES, fields: [...SIZES.fields, alt] };
+    assert.deepStrictEqual(detailsTableOf({ tables: [BIKES, twoLinks] }, BIKES), { table: twoLinks, link: 'bike' }, 'by shape');
+    const bikes = { ...BIKES, deriveDetails: [DETAILS_SET] };
+    assert.ok(Object.hasOwn(derivedFieldsOf({ tables: [bikes, twoLinks] }, bikes), `${DETAILS_PREFIX}.frame_cm`));
+    const other = { ...SIZES, id: 'tbl_sizes2', key: 'bike_sizes2' };
+    assert.deepStrictEqual(detailsTableOf({ tables: [bikes, SIZES, other] }, bikes), { table: SIZES, link: 'bike' }, 'the set names it among two by shape');
+});

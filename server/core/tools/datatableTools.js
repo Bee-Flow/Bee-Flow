@@ -188,7 +188,7 @@ async function executeDatatableTool(toolName, toolArgs, context = {}) {
     const { output, rows } = lookupResult(parsed.plan, run, caps, derived);
     // A failure with nothing found before it is a refusal, never `results: []`.
     // It carries no stored value either: a note an earlier lookup of the batch made
-    // (the values that come closest) was never scanned, so it stays behind.
+    // (the values that come closest) has not been scanned, so it stays behind.
     if (output.error && !(Array.isArray(output.results) && output.results.length > 0)) {
         return Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'results' && k !== 'returned' && !VALUE_PARTS.includes(k)));
     }

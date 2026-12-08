@@ -228,3 +228,26 @@ test('a row the copy refuses fails the move with the table (and the column) name
     });
     await client.query('ROLLBACK');
 });
+
+test('a row a stored computed field refuses (a division by zero SQLite stored as empty) names that field', async (t) => {
+    if (!sqliteUsable) { t.skip('better-sqlite3 native binding unavailable'); return; }
+    const APP = 'app-policy-0003';
+    const model = { tables: [{ id: 'tbl_t000001', key: 't', fields: [
+        { id: 'fld_a00001', key: 'a', type: 'number' }, { id: 'fld_b00001', key: 'b', type: 'number' },
+        { id: 'fld_r00001', key: 'ratio', type: 'computed', computed: { type: 'number', stored: true, expr: 'a / b' } },
+    ] }] };
+    const file = sqliteFile('ratio', (db, sys) => {
+        db.exec(`CREATE TABLE "t" (${SYS}, "a" REAL, "b" REAL, "ratio" REAL GENERATED ALWAYS AS (a / b) STORED)`);
+        const ins = db.prepare(`INSERT INTO "t" ("id","created_at","updated_at","created_by","org_id","a","b") VALUES (?,?,?,?,?,?,?)`);
+        ins.run(...sys('r1'), 4, 2);
+        ins.run(...sys('r2'), 1, 0);
+    });
+    await addApp(APP, file, model, 2);
+    await client.query('BEGIN');
+    await assert.rejects(migrateOneInTx(deps({ streamBlob: async () => file }), { id: APP, user_id: OWNER, engine: 'sqlite' }), (/** @type {any} */ err) => {
+        assert.ok(err instanceof MoveRefusedError);
+        assert.deepStrictEqual(err.problems.map((/** @type {any} */ p) => [p.table, p.field, p.fieldId, p.reasonId]), [['t', 'ratio', 'fld_r00001', 'division_by_zero']]);
+        return true;
+    });
+    await client.query('ROLLBACK');
+});

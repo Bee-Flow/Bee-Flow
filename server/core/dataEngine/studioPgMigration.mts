@@ -43,6 +43,7 @@ import type { CopyReport, DanglingRelation, JunctionCount, SqliteDb, TableCount,
 import { createSchemaObjects, foreignKeyStatements, physicalTables, qi } from './studioPgMigrationSchema.mts';
 import type { DataModel, ModelTable, Queryable } from './studioPgMigrationSchema.mts';
 import { MoveRefusedError, problemOf } from './studioPgMoveProblems.mts';
+import { triggerFunction, triggerName } from './dataModel/storedComputedTrigger.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const telemetryLog = nodeRequire('../../telemetry/log') as { debug(...args: unknown[]): void };
@@ -185,6 +186,14 @@ async function createEmptySchema(client: Queryable, schema: string): Promise<voi
     await client.query(`SET LOCAL search_path = ${qi(schema)}, pg_temp`);
 }
 
+/** The stored computed field of `table` whose assignment in the table's trigger failed, from the error's site. */
+function triggerFieldOf(err: unknown, table: ModelTable): { key: string; id: string } | undefined {
+    const site = (err && typeof err === 'object') ? (err as { computedTrigger?: { fn?: unknown; line?: unknown } | null }).computedTrigger : null;
+    if (!site || site.fn !== triggerName(String(table.id))) return undefined;
+    const at = triggerFunction(table as Parameters<typeof triggerFunction>[0])?.lines.find((l) => l.line === site.line);
+    return at ? { key: at.fieldKey, id: at.fieldId } : undefined;
+}
+
 /**
  * A table whose rows Postgres refused: the move fails with the table named (and the field, when
  * the database names the column), and the message as the copy wrote it.
@@ -192,7 +201,8 @@ async function createEmptySchema(client: Queryable, schema: string): Promise<voi
 function copyRefused(err: unknown, table: ModelTable): unknown {
     if (err instanceof MoveRefusedError) return err;
     const column = (err && typeof err === 'object') ? (err as { column?: unknown }).column : undefined;
-    const field = typeof column === 'string' ? (table.fields || []).find((f) => f.key === column) : undefined;
+    const byColumn = typeof column === 'string' ? (table.fields || []).find((f) => f.key === column) : undefined;
+    const field = byColumn || triggerFieldOf(err, table);
     const problem = problemOf(err, { table: table.key, tableId: table.id, field: field ? field.key : null, fieldId: field ? field.id : null });
     return new MoveRefusedError([problem], { message: err instanceof Error ? err.message : String(err), cause: err });
 }

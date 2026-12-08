@@ -24,6 +24,7 @@ import type { DataModel, ModelField, ModelTable, Queryable } from './studioPgMig
 const nodeRequire = createRequire(import.meta.url);
 
 const { isAlterPhysical } = nodeRequire('./dataModel/ddl') as { isAlterPhysical(field: unknown): boolean };
+const { computedTriggerSite } = nodeRequire('../../stores/lib/pgAppEngineHelpers') as { computedTriggerSite(err: unknown): { fn: string; line: number } | null };
 const { isManyRelation, junctionName, JUNCTION_SOURCE, JUNCTION_TARGET } = nodeRequire('./dataModel/linkedFields') as {
     isManyRelation(field: unknown): boolean;
     junctionName(tableId: string, fieldId: string): string;
@@ -73,14 +74,17 @@ function sqliteColumns(db: SqliteDb, table: string): Set<string> {
     return new Set(db.prepare(`PRAGMA table_xinfo(${qi(table)})`).all().map((c) => String(c.name)));
 }
 
+type RowError = { code?: string; column?: string; constraint?: string; where?: string };
+
 /** A row Postgres refused, named without its values. */
-function rowRefused(table: string, rowId: unknown, err: { code?: string; column?: string; constraint?: string }): Error {
+function rowRefused(table: string, rowId: unknown, err: RowError): Error {
     const parts = [err.code ? `SQLSTATE ${err.code}` : 'no SQLSTATE'];
     if (err.column) parts.push(`column "${err.column}"`);
     if (err.constraint) parts.push(`constraint "${err.constraint}"`);
-    // The SQLSTATE and the column travel along (never a value), so the failure can name the reason and the field.
+    // The SQLSTATE, the column and the trigger line a stored computed field failed on travel
+    // along (never a value), so the failure can name the reason and the field.
     return Object.assign(new Error(`row ${String(rowId)} of table "${table}" was refused by Postgres (${parts.join(', ')})`),
-        { code: err.code, column: err.column });
+        { code: err.code, column: err.column, computedTrigger: computedTriggerSite(err) });
 }
 
 type Insert = { table: string; columns: string[]; conflict?: string };
@@ -113,7 +117,7 @@ async function insertBatch(client: Queryable, target: Insert, rows: unknown[][])
         try {
             await client.query(insertSql(target, 1), row);
         } catch (e) {
-            throw rowRefused(target.table, row[0], e as { code?: string; column?: string; constraint?: string });
+            throw rowRefused(target.table, row[0], e as RowError);
         }
     }
 }

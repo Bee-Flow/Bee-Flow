@@ -23,12 +23,14 @@ test('the function and the line are read from the first line of the context, and
     assert.deepEqual(at('PL/pgSQL function app_shop1._sc_tbl_bikes01() line 3 at assignment'), { fn: '_sc_tbl_bikes01', line: 3 });
     assert.deepEqual(at('PL/pgSQL function "app_a-b-c"._sc_tbl_bikes01() line 12 at assignment\nSQL statement "UPDATE catalogue SET id = id"'), { fn: '_sc_tbl_bikes01', line: 12 });
     assert.deepEqual(at('PL/pgSQL function _sc_tbl_bikes01() line 2 at assignment'), { fn: '_sc_tbl_bikes01', line: 2 });
+    assert.deepEqual(at('PL/pgSQL assignment "NEW."share" := 100 / NEW."qty""\nPL/pgSQL function app_shop1._sc_tbl_bikes01() line 4 at assignment'), { fn: '_sc_tbl_bikes01', line: 4 });
     for (const where of [
         'PL/pgSQL function app_shop1.other_function() line 3 at assignment',
         'PL/pgSQL function app_shop1._sc_tbl_bikes01() line 3 at RETURN',
         'PL/pgSQL function app_shop1._sc_tbl_bikes01() line x at assignment',
         'PL/pgSQL function app_shop1._sc_tbl_bikes01() line 0 at assignment',
         'SQL function "f" statement 1',
+        'SQL statement "UPDATE t SET id = id"\nPL/pgSQL function app_shop1._sc_tbl_bikes01() line 3 at assignment',
         'PL/pgSQL function app_shop1._sc_Tbl() line 3 at assignment',
         '',
     ]) assert.equal(at(where), null, where);

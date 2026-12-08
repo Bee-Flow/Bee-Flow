@@ -60,6 +60,12 @@ export interface ConvertOutcome {
     /** Generated columns that became plain columns. */
     columns: number;
     failed: ConvertFailure[];
+    /**
+     * A table was held past the lock time-out (55P03) and the schema stopped there: the tables
+     * after it were not tried. A caller with a transaction of its own rolls it back, so the tables
+     * converted before it are not held while it goes on.
+     */
+    aborted?: boolean;
 }
 
 type ModelTable = DepTable & { id: string; key: string };
@@ -147,6 +153,9 @@ export async function convertSchemaToTriggers(client: Queryable, model: unknown)
         const failure = await convertTable(client, table);
         if (failure) outcome.failed.push(failure);
         else outcome.tables += 1;
+        // Somebody holds this table: going on would keep the tables converted so far locked
+        // while each next busy table waits its own time-out.
+        if (failure && failure.code === '55P03') return { ...outcome, aborted: true };
     }
     // A generated column of a table the model no longer computes (a retired column, a field that
     // is plain now) keeps its values and stops being generated; a table that failed is left alone.
@@ -191,6 +200,8 @@ async function convertGuarded(client: Queryable, model: unknown, lockTimeoutMs: 
     try {
         await client.query(`SELECT set_config('lock_timeout', $1, true)`, [String(Math.max(0, Math.floor(lockTimeoutMs)))]);
         const outcome = await convertSchemaToTriggers(client, model);
+        // Stopped at a busy table: undo the tables converted before it, so the save does not hold them.
+        if (outcome.aborted) await client.query('ROLLBACK TO SAVEPOINT stored_computed_before_plan');
         await client.query('RELEASE SAVEPOINT stored_computed_before_plan');
         await restore();
         return outcome;

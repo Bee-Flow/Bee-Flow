@@ -261,6 +261,7 @@ function mapPgError(err) {
 }
 
 const TRIGGER_CONTEXT_START = 'PL/pgSQL function ';
+const ASSIGNMENT_CONTEXT_START = 'PL/pgSQL assignment ';
 const TRIGGER_CONTEXT_END = ' at assignment';
 const TRIGGER_NAME_RE = /^_sc_[a-z0-9_]{1,59}$/;
 
@@ -269,7 +270,7 @@ const TRIGGER_NAME_RE = /^_sc_[a-z0-9_]{1,59}$/;
  * trigger that assigns a table's stored computed fields
  * (core/dataEngine/dataModel/storedComputedTrigger.mts): Postgres puts
  * `PL/pgSQL function <schema>._sc_<table id>() line <n> at assignment` first in
- * the error's context. Answers the function's name and the line, or null for
+ * the error's context (after a `PL/pgSQL assignment "…"` line, when it gives one). Answers the function's name and the line, or null for
  * any other error. Only these two are read from the context; the text itself is
  * never passed on.
  * @param {unknown} err
@@ -277,8 +278,12 @@ const TRIGGER_NAME_RE = /^_sc_[a-z0-9_]{1,59}$/;
  */
 function computedTriggerSite(err) {
     const where = err && typeof err === 'object' ? /** @type {{ where?: unknown }} */ (err).where : null;
-    if (typeof where !== 'string' || !where.startsWith(TRIGGER_CONTEXT_START)) return null;
-    const first = where.split('\n', 1)[0];
+    if (typeof where !== 'string') return null;
+    // Postgres may put the failing assignment itself on a line of its own before the function.
+    const lines = where.split('\n');
+    const skip = lines[0] && lines[0].startsWith(ASSIGNMENT_CONTEXT_START) ? 1 : 0;
+    const first = lines[skip] || '';
+    if (!first.startsWith(TRIGGER_CONTEXT_START)) return null;
     const call = first.indexOf('() line ');
     if (call < 0 || !first.endsWith(TRIGGER_CONTEXT_END)) return null;
     // The function is named with its schema: the trigger function sees only the built-in ones.

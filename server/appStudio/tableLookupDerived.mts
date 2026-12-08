@@ -5,8 +5,9 @@
  *   derivedFieldsOf(model, table)   per column the table's derive rules fill: the rule's kind
  *                                   and the field it reads (`from`). The fields its details rule
  *                                   sets fill count as its `details.<field>` columns.
- *   detailsTableOf(model, table)    the table's DETAILS table: a table with its own storage
- *                                   whose one single relation to this table is unique (one
+ *   detailsTableOf(model, table)    the table's DETAILS table: the one its details rule sets
+ *                                   write, or (a table without sets) a table with its own
+ *                                   storage with a unique single relation to this table (one
  *                                   details row per row), with that relation's key. Null when
  *                                   there is none, more than one, or the table already has a
  *                                   field named like the prefix the lookup would use.
@@ -98,14 +99,37 @@ export function derivedFieldsOf(model: Model | null | undefined, table: Table): 
     return out;
 }
 
-/** The details table of `table` and the key of its link field, or null. */
+/** A unique single relation back to `table`: one row of its table per row of `table` (deriveDetails.isDetailsLink). */
+const isDetailsLink = (f: Field, table: Table): boolean => f.type === 'relation' && !!f.relation && f.relation.many !== true
+    && refersTo(f.relation.table, table) && f.unique === true && typeof f.key === 'string';
+const ownStorage = (t: Table): boolean => t.source === undefined || t.source === null;
+
+/** The details tables the rule sets of `table` write, each with the key of the link the set names. */
+function setTargets(model: Model | null | undefined, table: Table): Array<{ table: Table; link: string }> {
+    const out = new Map<Table, string>();
+    for (const set of detailsSets(table)) {
+        const t = tablesOf(model).find((x) => x !== table && refersTo(set.table, x));
+        if (!t || !ownStorage(t)) continue;
+        const link = fieldsOf(t).find((f) => (f.id === set.link || f.key === set.link) && isDetailsLink(f, table));
+        if (link && !out.has(t)) out.set(t, link.key as string);
+    }
+    return [...out].map(([t, link]) => ({ table: t, link }));
+}
+
+/**
+ * The details table of `table` and the key of its link field, or null. The table its details
+ * rule sets write comes first; only a table without sets is matched by shape (a table with a
+ * unique single relation back). More than one candidate: none (one `details` prefix).
+ */
 export function detailsTableOf(model: Model | null | undefined, table: Table): { table: Table; link: string } | null {
     if (fieldsOf(table).some((f) => f.key === DETAILS_PREFIX)) return null;
+    const bySets = setTargets(model, table);
+    if (bySets.length) return bySets.length === 1 ? bySets[0] : null;
     const found: Array<{ table: Table; link: string }> = [];
     for (const t of tablesOf(model)) {
-        if (t === table || (t.source !== undefined && t.source !== null)) continue;
-        const links = fieldsOf(t).filter((f) => f.type === 'relation' && f.relation && f.relation.many !== true && refersTo(f.relation.table, table));
-        if (links.length === 1 && links[0].unique === true && typeof links[0].key === 'string') found.push({ table: t, link: links[0].key });
+        if (t === table || !ownStorage(t)) continue;
+        const link = fieldsOf(t).find((f) => isDetailsLink(f, table));
+        if (link) found.push({ table: t, link: link.key as string });
     }
     return found.length === 1 ? found[0] : null;
 }

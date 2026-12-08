@@ -185,3 +185,32 @@ test('the phase does not wait for the pass, and a pass that cannot run is one er
     assert.equal(asked, true);
     assert.deepEqual(h.log.lines, [{ level: 'error', msg: '[StudioEngine] the conversion of stored computed fields to triggers did not run: the database is not there' }]);
 });
+
+test('a table held past the lock time-out stops the schema at once: the tables converted before it are released, the rest is not tried', async () => {
+    const tables = ['pa', 'pb', 'pc'];
+    await pg.exec(`CREATE SCHEMA "app_shop5";${tables.map((k) => `
+        CREATE TABLE "app_shop5"."${k}" ("id" TEXT PRIMARY KEY, "name" TEXT, "name_norm" TEXT GENERATED ALWAYS AS (upper("name")) STORED);`).join('')}`);
+    const model = { modelVersion: 1, tables: tables.map((k) => ({ id: `tbl_${k}0001`, key: k, name: k, fields: [field('name'), computed('name_norm', 'upper(name)')] })) };
+    await pg.query(`INSERT INTO studio_app_data_meta (app_id, model) VALUES ('shop5', $1)`, [JSON.stringify(model)]);
+    const h = harness();
+    /** @type {string[]} */
+    const seen = [];
+    let inShop5 = false;
+    const busy = {
+        ...h.deps.db,
+        getClient: async () => ({
+            query: async (/** @type {string} */ sql, /** @type {unknown[]} */ params) => {
+                if (sql.startsWith('SET LOCAL search_path')) inShop5 = sql.includes('"app_shop5"');
+                if (inShop5) seen.push(sql);
+                if (inShop5 && sql.includes('"pb"')) throw Object.assign(new Error('canceling statement due to lock timeout'), { code: '55P03' });
+                return q(sql, params);
+            },
+            release: () => {},
+        }),
+    };
+    const out = await convertGeneratedColumns({ ...h.deps, db: busy });
+    assert.ok(out.summary.failed.some((f) => f.schema === 'app_shop5' && f.why === 'pb 55P03'), JSON.stringify(out.summary));
+    assert.ok(!seen.some((sql) => sql.includes('"pc"')), 'the table after the busy one is not tried');
+    assert.equal(seen.at(-1), 'ROLLBACK', 'the schema transaction ends at once, so the converted table is not held');
+    assert.equal(await generatedIn('app_shop5'), 3, 'nothing of the schema stays converted; the next start tries again');
+});
