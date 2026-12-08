@@ -34,6 +34,12 @@
  *      (core/webSearch/webImages.mts): the model reads their own-origin address.
  *      A slow or failed picture is left out: once the text is ready the answer
  *      waits at most IMAGE_GRACE_MS for pictures.
+ *   7. The pictures that are not in by then (core/webSearch/latePictures.mts):
+ *      the ones still on their way, a page image that came after the picture
+ *      budget, and, for a hit without any, the og:image of its page's head,
+ *      read in parallel from the start. They never reach the text the model
+ *      reads: the chat gets them as an update of the search's card, and the
+ *      answer is stored with them.
  * An answer is kept for a few minutes per query, so a repeated call costs no
  * Serper credit and no fetches. Next to the markdown each search makes the card
  * the chat draws under "Web results" (core/webSearch/searchCard.mts), handed to
@@ -51,18 +57,22 @@ const { fallback } = require('../utils/bestEffort');
 const { envInt } = require('../utils/envNumber.mts');
 const { createTtlCache } = require('../utils/ttlCache');
 const { fetchPageText, PAGE_FETCH_TIMEOUT_MS, PAGE_BYTE_CAP } = require('../core/webSearch/pageFetch');
-const { fetchTopPages, searchDeadlineMs } = require('./nodeSearchPages.mts');
+const { fetchTopPages, searchDeadlineMs, pagesAsked } = require('./nodeSearchPages.mts');
 const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
 const { createImageCollector, canKeepImages, imagesPerSearch, webSearchImageBudgetMs, imageLine, IMAGE_USE_NOTE } = require('../core/webSearch/webImages.mts');
 const { rankSearch, passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
-const { cardFromPipeline, handCard } = require('../core/webSearch/searchCard.mts');
+const { cardFromPipeline, handCard, withPictures } = require('../core/webSearch/searchCard.mts');
+const { createLatePictures } = require('../core/webSearch/latePictures.mts');
 
 /** Once the text is ready, how much longer the answer waits for pictures still on their way. */
 const IMAGE_GRACE_MS = 300;
 const RESULT_CACHE = createTtlCache({ ttlMs: envInt('WEB_SEARCH_CACHE_TTL_MS', 10 * 60 * 1000, { min: 0 }), max: 200 });
 /**
- * What one search gives: the result the model reads, and the card the chat draws (none for a failed search).
- * @typedef {{ result: unknown, card: import('../core/webSearch/searchCard.mts').WebSearchCard | null }} SearchOutcome
+ * What one search gives: the result the model reads, the card the chat draws (none for a failed search), and the
+ * promise of that card's update with the pictures that came after the text (null: none came).
+ * @typedef {{ result: unknown, card: import('../core/webSearch/searchCard.mts').WebSearchCard | null,
+ *   later?: Promise<import('../core/webSearch/searchCard.mts').WebSearchCard | null> | null }} SearchOutcome
+ * @typedef {Map<string, import('../core/webSearch/webImages.mts').StoredImage>} KeptImages
  */
 /** @type {Map<string, Promise<SearchOutcome>>} searches under way, by the same key as the cache */
 const IN_FLIGHT = new Map();
@@ -203,15 +213,22 @@ async function storedDefaults() {
  * The pipeline after the hits are in: pages, passages, rerank, cleanup.
  * @param {string} query @param {SearchResult[]} hits @param {ReturnType<typeof searchSettings>} settings
  * @param {{ rerank: InferenceEntry, cleanup: InferenceEntry }} targets
- * @param {{ fetchPage: typeof fetchPageText, images: import('../core/webSearch/webImages.mts').ImageCollector, pageDeadline: number, timer: StageTimer }} deps
+ * @param {{ fetchPage: typeof fetchPageText, images: import('../core/webSearch/webImages.mts').ImageCollector,
+ *   late: import('../core/webSearch/latePictures.mts').LatePictures, imageDeadline: number, pageDeadline: number, timer: StageTimer }} deps
  */
 async function enrich(query, hits, settings, targets, deps) {
     const timer = deps.timer;
     let results = hits;
     if (settings.fetchTopN > 0) {
         timer.pages = await fetchTopPages(results, settings.fetchTopN, deps.fetchPage, { deadline: deps.pageDeadline });
-        // A hit without Google's picture gets its page's own, when the page was read in time.
-        for (const r of results) if (!r.image && r.pageImage) deps.images.add(r.url, [r.pageImage]);
+        // A hit without Google's picture gets its page's own: with the first pictures while their budget lasts, else
+        // after the text; a page that was asked but not read gets its head read after the text.
+        const inTime = Date.now() < deps.imageDeadline;
+        for (const r of results.slice(0, pagesAsked(settings.fetchTopN))) {
+            if (r.image) continue;
+            if (r.pageImage) (inTime ? deps.images : deps.late).add(r.url, [r.pageImage]);
+            else if (!r.content) deps.late.readHead(r.url, r.url);
+        }
     }
     timer.lap('pages');
     results = fuseWithSearchOrder(await rankSearch(targets, query, results, { budget: settings.budget }));
@@ -230,7 +247,8 @@ async function enrich(query, hits, settings, targets, deps) {
 /**
  * The time each stage of one search took, logged as one line: which stage is
  * slow on a given install. Counts only: no query text, no hosts.
- * @typedef {{ lap: (stage: string) => void, pages: import('./nodeSearchPages.mts').PageCounts | null, line: (kept: number) => string }} StageTimer
+ * @typedef {{ lap: (stage: string) => void, pages: import('./nodeSearchPages.mts').PageCounts | null,
+ *   line: (kept: number, late?: import('../core/webSearch/latePictures.mts').LateCounts | null) => string }} StageTimer
  * @returns {StageTimer}
  */
 function stageTimer() {
@@ -241,14 +259,20 @@ function stageTimer() {
     return {
         pages: null,
         lap(stage) {
+            if (stage === 'total') {
+                ms.total = Date.now() - started;
+                return;
+            }
             const now = Date.now();
             ms[stage] = now - last;
             last = now;
         },
-        line(kept) {
+        line(kept, late = null) {
             const p = this.pages || { ok: 0, failed: 0, late: 0 };
+            const l = late || { reads: 0, found: 0, kept: 0, ms: 0 };
             return `[NodeSearch] timing serper=${ms.serper ?? 0}ms pages=${ms.pages ?? 0}ms (ok ${p.ok}, failed ${p.failed}, late ${p.late}) `
-                + `rank=${ms.rank ?? 0}ms cleanup=${ms.cleanup ?? 0}ms pictures=${ms.pictures ?? 0}ms (kept ${kept}) total=${Date.now() - started}ms`;
+                + `rank=${ms.rank ?? 0}ms cleanup=${ms.cleanup ?? 0}ms pictures=${ms.pictures ?? 0}ms (kept ${kept}) total=${ms.total ?? 0}ms `
+                + `late pictures=${l.ms}ms (heads read ${l.reads}, found ${l.found}, kept ${l.kept})`;
         },
     };
 }
@@ -261,7 +285,7 @@ async function serperKey() {
 /**
  * @typedef {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date,
  *   imageOwner?: import('../core/webSearch/webImages.mts').ImageOwner | null,
- *   imageDeps?: import('../core/webSearch/webImages.mts').CollectorDeps,
+ *   imageDeps?: import('../core/webSearch/latePictures.mts').LateDeps,
  *   onResults?: ((card: import('../core/webSearch/searchCard.mts').WebSearchCard) => void) | null }} SearchDeps
  *   test seams, the member the pictures are kept for (none: no pictures), and who gets the web results card
  * @typedef {{ query: string, maxResults: number, fetchTopN: number, budget: number, recency?: string | null, apiKey?: string }} WebSearchRequest
@@ -274,7 +298,7 @@ async function serperKey() {
  * Throws when Serper fails or no key is set.
  * @param {WebSearchRequest} request @param {SearchDeps} [deps]
  * @returns {Promise<{ results: SearchResult[], serp: import('./serperSearch').SerpResponse,
- *   knowledgeImage: import('../core/webSearch/webImages.mts').StoredImage | null }>}
+ *   knowledgeImage: import('../core/webSearch/webImages.mts').StoredImage | null, later?: Promise<KeptImages> | null }>}
  */
 async function searchWeb(request, deps = {}) {
     const settings = {
@@ -300,23 +324,57 @@ async function runPipeline(query, settings, deps) {
     const hits = serp.hits.map((h) => ({ ...h }));
     const deadlineMs = searchDeadlineMs();
     const pageDeadline = deadlineMs > 0 ? Date.now() + deadlineMs : 0;
-    // Pictures only where pages are read ("web"): web_fast stays a one-second lookup.
-    // They have their own short budget, and the text never waits for them longer than a grace.
-    const images = createImageCollector({
-        owner: deps.imageOwner, max: settings.fetchTopN > 0 ? imagesPerSearch() : 0,
-        deadline: Date.now() + webSearchImageBudgetMs(), deps: deps.imageDeps,
-    });
-    if (serp.knowledge?.image) images.add('knowledge', [serp.knowledge.image]);
-    for (const h of hits) if (h.image) images.add(h.url, [h.image]);
-    const results = await enrich(query, hits, settings, targets, { fetchPage: deps.fetchPage || fetchPageText, images, pageDeadline, timer });
+    const { images, late, imageDeadline, keepsLate } = startPictures(serp, hits, settings, deps);
+    const results = await enrich(query, hits, settings, targets, { fetchPage: deps.fetchPage || fetchPageText, images, late, imageDeadline, pageDeadline, timer });
     const kept = await images.settle(Date.now() + IMAGE_GRACE_MS);
     timer.lap('pictures');
-    log.info(timer.line(kept.size));
+    timer.lap('total');
     for (const r of results) {
         const image = kept.get(r.url);
         if (image) r.keptImage = image;
     }
-    return { results, serp, knowledgeImage: kept.get('knowledge') || null };
+    const later = keepsLate ? picturesAfterText(results, images, late, timer, kept.size) : null;
+    if (!later) log.info(timer.line(kept.size));
+    return { results, serp, knowledgeImage: kept.get('knowledge') || null, later };
+}
+
+/**
+ * The pictures of a search, started as soon as its hits are in. Only where pages are read ("web"): web_fast stays a
+ * one-second lookup. The first ones have their own short budget, and the text never waits for them longer than a
+ * grace; the rest (core/webSearch/latePictures.mts) come after the text, for the card only.
+ * @param {import('./serperSearch').SerpResponse} serp @param {SearchResult[]} hits @param {ReturnType<typeof searchSettings>} settings
+ * @param {SearchDeps} deps
+ */
+function startPictures(serp, hits, settings, deps) {
+    const reading = settings.fetchTopN > 0;
+    const keepsLate = reading && canKeepImages(deps.imageOwner);
+    const imageDeadline = Date.now() + webSearchImageBudgetMs();
+    const images = createImageCollector({ owner: deps.imageOwner, max: reading ? imagesPerSearch() : 0, deadline: imageDeadline, deps: deps.imageDeps });
+    const late = createLatePictures({ owner: deps.imageOwner, deps: deps.imageDeps, enabled: keepsLate });
+    if (serp.knowledge?.image) images.add('knowledge', [serp.knowledge.image]);
+    for (const h of hits) if (h.image) images.add(h.url, [h.image]);
+    // A hit whose page is not read and that has no picture of Google's: its page head, read alongside the pages.
+    for (const h of hits.slice(pagesAsked(settings.fetchTopN))) if (!h.image) late.readHead(h.url, h.url);
+    return { images, late, imageDeadline, keepsLate };
+}
+
+/**
+ * The pictures of the hits that had none when the text was ready: the first pictures still on their way, and the late
+ * ones (core/webSearch/latePictures.mts). Logs the search's timing line once they are in.
+ * @param {SearchResult[]} results @param {import('../core/webSearch/webImages.mts').ImageCollector} images
+ * @param {import('../core/webSearch/latePictures.mts').LatePictures} late @param {StageTimer} timer @param {number} keptFirst
+ * @returns {Promise<KeptImages>}
+ */
+async function picturesAfterText(results, images, late, timer, keptFirst) {
+    const [first, after] = await Promise.all([images.settle(), late.settle()]);
+    /** @type {KeptImages} */
+    const out = new Map();
+    for (const r of results) {
+        const image = r.keptImage ? null : first.get(r.url) || after.images.get(r.url);
+        if (image) out.set(r.url, image);
+    }
+    log.info(timer.line(keptFirst, { ...after.counts, kept: out.size }));
+    return out;
 }
 
 /**
@@ -337,7 +395,7 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
     const cacheKey = JSON.stringify([query.toLowerCase(), settings.searchMode, settings.maxResults, settings.fetchTopN, settings.detailLevel, settings.recency, imageOwner]);
     /** @param {SearchOutcome} outcome */
     const delivered = (outcome) => {
-        handCard(deps.onResults, outcome.card);
+        handCard(deps.onResults, outcome.card, outcome.later);
         return outcome.result;
     };
     const cached = /** @type {SearchOutcome | undefined} */ (RESULT_CACHE.get(cacheKey));
@@ -368,7 +426,18 @@ async function searchOnce(query, settings, cacheKey, deps) {
     const today = now.toISOString().slice(0, 10);
     const result = formatResults({ query, settings, results: found.results, serp: found.serp, today, knowledgeImage: found.knowledgeImage });
     const card = cardFromPipeline({ query, settings, results: found.results, serp: found.serp, knowledgeImage: found.knowledgeImage, now });
-    return RESULT_CACHE.set(cacheKey, { result, card });
+    /** @type {SearchOutcome} */
+    const outcome = { result, card, later: null };
+    if (found.later) {
+        // The update is the cached card too, so the same search again shows the pictures at once.
+        outcome.later = found.later.then((images) => {
+            const updated = withPictures(card, images);
+            if (updated === card) return null;
+            outcome.card = updated;
+            return updated;
+        }, (err) => fallback('integrations/nodeSearchTools:later', err, null));
+    }
+    return RESULT_CACHE.set(cacheKey, outcome);
 }
 
 module.exports = {

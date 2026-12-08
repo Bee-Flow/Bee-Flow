@@ -17,6 +17,8 @@
  *       scope 'full' (read_url): the whole body without menus, banners and scripts.
  *       image: the page's own picture (og:image, else twitter:image), resolved
  *       against `baseUrl` (the page's address); https only, else ''.
+ *   pageImageOf(html, baseUrl)           that picture alone, from as much of the page as
+ *                                        was read (its head is enough)
  *
  * Used by integrations/nodeSearchTools.js (the CPU web search) and
  * integrations/readUrlTools.js through ./pageFetch.js.
@@ -377,8 +379,18 @@ function pageText(html, { scope = 'main', baseUrl = '' } = {}) {
     return { ...meta, text };
 }
 
+/**
+ * The page's own picture (og:image, else twitter:image), from as much of the page as was read: the head is enough.
+ * @param {string} html @param {string} baseUrl
+ * @returns {string}
+ */
+function pageImageOf(html, baseUrl) {
+    return metadataOf(cheerio.load(html || ''), baseUrl).image;
+}
+
 module.exports = {
     decodeHtml,
     pageText,
+    pageImageOf,
     _internals: { isoDate, quotedValueOf, sniffMetaCharset, landmark, densestBlock, renderNodes, tidy },
 };

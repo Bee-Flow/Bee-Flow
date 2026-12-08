@@ -75,6 +75,17 @@ describe('web results', () => {
         ]);
         expect(turn.webSearches.map((s) => s.query)).toEqual(['one', 'two']);
     });
+
+    it('puts the update of the same search (its late pictures) in place of its card', () => {
+        const image = { url: '/api/storage/file/users/u/images/web-a.png', width: 1, height: 1 };
+        const update = { ...search('one'), sources: [{ ...search('one').sources[0], image }] };
+        const turn = fold([
+            ['web_results', { search: search('One') }],
+            ['web_results', { search: search('two') }],
+            ['web_results', { search: update }],
+        ]);
+        expect(turn.webSearches).toEqual([update, search('two')]);
+    });
 });
 
 describe('file cards that replace another', () => {

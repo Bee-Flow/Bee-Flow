@@ -218,6 +218,11 @@ function defaultStorage(): ImageStorage {
     return nodeRequire('../../stores/storageStore') as ImageStorage;
 }
 
+/** Where kept pictures go: a test's storage, else object storage. */
+export function imageStorageOf(deps: { storage?: ImageStorage } = {}): ImageStorage {
+    return deps.storage || defaultStorage();
+}
+
 /** The writes in flight, by storage key. */
 const storing = new Map<string, Promise<void>>();
 
@@ -297,7 +302,7 @@ export function createImageCollector({ owner, max, deadline, deps = {} }: {
     owner: ImageOwner | null | undefined; max: number; deadline: number; deps?: CollectorDeps;
 }): ImageCollector {
     if (!canKeepImages(owner) || max <= 0) return NONE;
-    const storage = deps.storage || defaultStorage();
+    const storage = imageStorageOf(deps);
     if (!storage.isAvailable()) return NONE;
     const userId = owner.userId;
     const now = deps.now || Date.now;

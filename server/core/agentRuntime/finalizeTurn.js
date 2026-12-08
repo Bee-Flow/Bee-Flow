@@ -39,6 +39,8 @@ async function finalizeStreamTurn(turn) {
     // runs via the GLiNER guard service, streamed through
     // `untokeniseStream` rather than gated here.
 
+    // The late pictures of this turn's web searches, so the stored answer has them (each search has its own deadline).
+    await require('../webSearch/searchCard.mts').webSearchesSettled(turn.messageMetadata?._webSearches);
     const assistantMsg = buildAssistantMessage(turn, fullResponse);
 
     // Privacy / DLP — on turns where no new redaction fires, surface the
