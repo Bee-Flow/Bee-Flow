@@ -68,7 +68,15 @@ export type DeriveRun = {
     failedRules: string[];
     /** With `explain`: the failures per row, as sentences that never hold a value of the row. */
     rowErrors: string[][] | null;
+    /** The first failures of the batch (at most `keepFailures` of the run options): which row, rule and field, and why. */
+    failures: DeriveFailure[];
 };
+
+/** One failure of a rule on a row: the row's index in the batch, the rule, the field it left empty (null: all of the rule's), and why. */
+export type DeriveFailure = { row: number; rule: string; field: string | null; reason: string };
+
+/** The longest reason a failure keeps (a code rule's own error text is cut there). */
+const REASON_MAX = 160;
 
 export type CompiledDerive = {
     /** The fields the rules that run write. */
@@ -79,7 +87,7 @@ export type CompiledDerive = {
     skipped: string[];
     hasCode: boolean;
     hasLink: boolean;
-    run: (rows: Obj[], io?: DeriveIo, opts?: { explain?: boolean }) => Promise<DeriveRun>;
+    run: (rows: Obj[], io?: DeriveIo, opts?: { explain?: boolean; keepFailures?: number }) => Promise<DeriveRun>;
 };
 
 type Target = { key: string; cast: (v: unknown) => Cast; reason: string };
@@ -159,11 +167,13 @@ function planSteps(built: Built[], available: Set<string> | null): { steps: Step
 
 // ── Run ─────────────────────────────────────────────────────────────────────
 
-type Report = { errors: number; rowErrors: string[][] | null; failedRules: string[]; input: Obj[] };
+type Report = { errors: number; rowErrors: string[][] | null; failedRules: string[]; input: Obj[]; failures: DeriveFailure[]; keepFailures: number };
 
-function fail(report: Report, i: number, id: string, reason: string): void {
+/** Rule `id` failed on row `i` (for `field`, or null: every field of the rule). */
+function fail(report: Report, i: number, id: string, reason: string, field: string | null = null): void {
     report.errors += 1;
     if (report.rowErrors) report.rowErrors[i].push(`${id}: ${reason}`);
+    if (report.failures.length < report.keepFailures) report.failures.push({ row: i, rule: id, field, reason: reason.slice(0, REASON_MAX) });
 }
 
 /** A rule that did not run for the batch: row `i`'s targets as the row came in (absent stays absent). */
@@ -177,7 +187,7 @@ function keepAsCame(rows: Obj[], i: number, keys: string[], report: Report): voi
 
 function put(row: Obj, i: number, target: Target, value: unknown, ctx: { id: string; report: Report }): void {
     const cast = target.cast(value);
-    if (cast === NO_FIT) { row[target.key] = null; fail(ctx.report, i, ctx.id, target.reason); return; }
+    if (cast === NO_FIT) { row[target.key] = null; fail(ctx.report, i, ctx.id, target.reason, target.key); return; }
     row[target.key] = cast;
 }
 
@@ -187,7 +197,7 @@ function runSync(step: SyncStep, rows: Obj[], report: Report): void {
         const row = rows[i];
         if (step.when && !step.when(row)) continue;
         let value: unknown;
-        try { value = step.fn(row); } catch { row[step.target.key] = null; fail(report, i, step.id, 'the rule could not be worked out for this row'); continue; }
+        try { value = step.fn(row); } catch { row[step.target.key] = null; fail(report, i, step.id, 'the rule could not be worked out for this row', step.target.key); continue; }
         put(row, i, step.target, value, ctx);
     }
 }
@@ -282,7 +292,7 @@ async function runLink(step: LinkStep, rows: Obj[], io: DeriveIo, report: Report
         if (id !== undefined) { rows[i][key] = id; continue; }
         if (failed) keepAsCame(rows, i, [key], report);
         else rows[i][key] = null;
-        if (failed || step.rule.create !== false) fail(report, i, step.id, 'the linked row could not be found or made');
+        if (failed || step.rule.create !== false) fail(report, i, step.id, 'the linked row could not be found or made', key);
     }
     if (failed) report.failedRules.push(step.id);
 }
@@ -304,16 +314,19 @@ export function compileDerive(table: DeriveTable, opts: { rules?: DeriveRule[]; 
     const built = rules.map((rule) => buildStep(rule, fields, readable));
     const { steps, skipped, sources } = planSteps(built, opts.available ? new Set(opts.available) : null);
     const targets = [...new Set(steps.flatMap(stepTargets))];
-    const run = async (input: Obj[], io: DeriveIo = {}, runOpts: { explain?: boolean } = {}): Promise<DeriveRun> => {
+    const run = async (input: Obj[], io: DeriveIo = {}, runOpts: { explain?: boolean; keepFailures?: number } = {}): Promise<DeriveRun> => {
         const rows = input.map((r) => { const o: Obj = { ...r }; for (const t of targets) o[t] = null; return o; });
-        const report: Report = { errors: 0, rowErrors: runOpts.explain ? rows.map(() => []) : null, failedRules: [], input };
+        const report: Report = {
+            errors: 0, rowErrors: runOpts.explain ? rows.map(() => []) : null, failedRules: [], input,
+            failures: [], keepFailures: Math.max(0, runOpts.keepFailures ?? 0),
+        };
         for (const step of steps) {
             if (step.kind === 'sync') runSync(step, rows, report);
             else if (step.kind === 'multi') runMulti(step, rows, report);
             else if (step.kind === 'code') await runCode(step, rows, io, report);
             else await runLink(step, rows, io, report);
         }
-        return { rows, errors: report.errors, rowErrors: report.rowErrors, failedRules: report.failedRules };
+        return { rows, errors: report.errors, rowErrors: report.rowErrors, failedRules: report.failedRules, failures: report.failures };
     };
     return {
         targets, skipped, run,

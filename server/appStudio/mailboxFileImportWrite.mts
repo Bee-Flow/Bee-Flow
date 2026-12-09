@@ -43,6 +43,7 @@ import type { FileImportConfig, ImportTable } from './mailboxFileImport.mts';
 import type { DeriveSessionOpts } from './derive/deriveSession.mts';
 import type { AttachmentRef, ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
 import type { UpsertResult } from './actionExecutor/upsertByKey.mts';
+import type { DeriveFailure } from './derive/deriveCompile.mts';
 import { clearEarlierAttempts, heartbeat, settle, startAttempt, type Attempt } from './mailboxFileImportAttempt.mts';
 import { rowDeriver, tableRows } from './mailboxFileImportRows.mts';
 
@@ -203,11 +204,11 @@ async function assertRoom(target: FileTarget, total: number, keyed: boolean, sea
 type Tally = {
     inserted: string[]; touched: Set<string> | null; updated: number; unchanged: number; folded: number; emptyKeys: number; unreadableCells: number; done: number;
     /** Rule failures (one per row and rule), and the rows the link rules added to other tables, per table id. */
-    deriveErrors: number; linked: Map<string, string[]>;
+    deriveErrors: number; deriveFailures: DeriveFailure[]; linked: Map<string, string[]>;
 };
 
 function newTally(removeMissing: boolean): Tally {
-    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0, deriveErrors: 0, linked: new Map() };
+    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0, deriveErrors: 0, deriveFailures: [], linked: new Map() };
 }
 
 const fileExtra = (fi: FileImportConfig, file: string): Obj => (fi.fileNameField ? { [fi.fileNameField]: file } : {});
@@ -264,6 +265,7 @@ async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: {
             const { values, unreadableCells } = await tableRows(rows, target.table, shape, derive);
             ctx.tally.unreadableCells += unreadableCells;
             ctx.tally.deriveErrors = derive.errors();
+            ctx.tally.deriveFailures = derive.failures();
             await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
             ctx.tally.done += rows.length;
             await beat(ctx.tally.done);
@@ -325,6 +327,7 @@ function countsOf(total: number, tally: Tally, removed: number): ImportCounts {
     return {
         total, inserted: tally.inserted.length, updated: tally.updated, unchanged: tally.unchanged,
         removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: tally.deriveErrors,
+        ...(tally.deriveFailures.length ? { deriveFailures: tally.deriveFailures } : {}),
     };
 }
 

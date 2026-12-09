@@ -114,6 +114,21 @@ test('the failures of the table\'s derive rules are kept with the counts of the 
     assert.equal((await store.list('app-1', 'conn-derive', 1))[0].counts.deriveErrors, 1);
 });
 
+test('a sample of the derive failures (row, rule, field, reason) is kept with the entry, in shape and bounded', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const sample = [
+        { row: 12, rule: 'dr_speeds01', field: 'speeds', reason: 'the value is not a whole number' },
+        { row: 40, rule: 'dr_code0001', field: null, reason: 'x'.repeat(500), extra: 'dropped' },
+    ];
+    const id = await store.start('app-1', 'conn-sample', 'owner-1', { file: 'rules.csv', ref: REF, total: 50 });
+    await store.finish(id, { file: 'rules.csv', outcome: 'imported', rows: 50, counts: { inserted: 50, deriveErrors: 2, deriveFailures: sample } });
+    const [row] = await store.list('app-1', 'conn-sample', 1);
+    assert.deepEqual(row.counts.deriveFailures.map((f) => [f.row, f.rule, f.field, f.reason.length]), [[12, 'dr_speeds01', 'speeds', 31], [40, 'dr_code0001', null, 200]]);
+    assert.equal('extra' in row.counts.deriveFailures[1], false, 'only the fields of a failure are kept');
+    await store.record('app-1', 'conn-sample', 'owner-1', [{ file: 'clean.csv', outcome: 'imported', rows: 1, counts: { inserted: 1, deriveErrors: 0 } }]);
+    assert.equal((await store.list('app-1', 'conn-sample', 1))[0].counts.deriveFailures, undefined, 'a file without failures has no sample');
+});
+
 test('a skipped file with its attachment can be claimed for "Import again" once, by its own app and connector only', async () => {
     const store = makeMailFileImportStore(db, { keep: () => 0 });
     await store.record('app-1', 'conn-1', 'owner-1', [

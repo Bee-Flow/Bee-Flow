@@ -281,3 +281,20 @@ test('a list of choices (multiselect): every match, every matching case, every m
     assert.match(outside.rowErrors[0][0], /not one of the field's choices/);
     assert.deepEqual(storedValue('["disc","carbon"]', 'multiselect'), ['disc', 'carbon'], 'a stored list reads back as a list');
 });
+
+test('the failures of a run are kept with their row in the run, rule, field and reason, up to the sample size', async () => {
+    const { openDerive } = require('./deriveSession.mts');
+    const rule = { id: 'dr_speeds01', kind: 'regex', target: 'speeds', from: 'description', patterns: ['\\b(\\w+)\\s?SPD\\b'] };
+    const session = openDerive({ app: { id: 'app-1', userId: 'owner-1' }, model: { tables: [TABLE] }, table: { ...TABLE, derive: [rule] } });
+    try {
+        // Two batches: the second one's rows are rows 3 and 4 of the run.
+        await session.apply([d('BIKE 11SPD'), d('BIKE XLSPD')]);
+        await session.apply([d('BIKE 7SPD'), d('BIKE XXSPD')]);
+        assert.equal(session.errors(), 2);
+        assert.deepEqual(session.failures().map((f) => [f.row, f.rule, f.field]), [[2, 'dr_speeds01', 'speeds'], [4, 'dr_speeds01', 'speeds']]);
+        assert.ok(session.failures().every((f) => typeof f.reason === 'string' && f.reason && !/XL|XX/.test(f.reason)), 'a reason names no value of the row');
+    } finally { session.close(); }
+    const many = Array.from({ length: 30 }, () => d('BIKE XLSPD'));
+    const out = await derive([rule]).run(many, {}, { keepFailures: 5 });
+    assert.deepEqual([out.errors, out.failures.length], [30, 5], 'a batch keeps no more than it is asked to');
+});

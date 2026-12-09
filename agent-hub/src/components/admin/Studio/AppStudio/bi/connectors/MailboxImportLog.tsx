@@ -4,7 +4,7 @@ import { IMPORT_AGAIN_WATCH_MS, stillWatching, useImportAgain, useImportNow, use
 import type { ImportAgainWatch, ImportNowAnswer, MailFileImportEntry } from '@/api/queries/mailFileImportLog';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
-import { countsText, num, reasonOf } from './mailboxImportLogText';
+import { countsText, failureLines, num, reasonOf } from './mailboxImportLogText';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
@@ -82,6 +82,23 @@ function EntryStatus({ entry }: { entry: MailFileImportEntry }) {
     );
 }
 
+/** Which rows and rules failed, behind a toggle, so the owner can fix the rule. */
+function DeriveFailures({ entry }: { entry: MailFileImportEntry }) {
+    const { t } = useTranslation();
+    const lines = failureLines(entry, t);
+    if (!lines.length) return null;
+    const more = (Number(entry.counts?.deriveErrors) || 0) - lines.length;
+    return (
+        <details className="text-[var(--text-secondary)]">
+            <summary className="cursor-pointer w-fit">{t('studio_mail_import.log_failures_show', 'Show which rows')}</summary>
+            <ul className="mt-1 flex flex-col gap-0.5 pl-3">
+                {lines.map((line, i) => <li key={i}>{line}</li>)}
+                {more > 0 ? <li>{t('studio_mail_import.log_failures_more', 'and {n} more', { n: num(more) })}</li> : null}
+            </ul>
+        </details>
+    );
+}
+
 function EntryLine({ entry, appId, connectorId, hooks }: { entry: MailFileImportEntry; appId: string; connectorId: string; hooks: StartHooks }) {
     const ago = useRelativeTime();
     return (
@@ -96,6 +113,7 @@ function EntryLine({ entry, appId, connectorId, hooks }: { entry: MailFileImport
                     <EntryStatus entry={entry} />
                     {entry.canImportAgain ? <ImportAgainButton appId={appId} connectorId={connectorId} entry={entry} hooks={hooks} /> : null}
                 </div>
+                <DeriveFailures entry={entry} />
             </div>
         </li>
     );

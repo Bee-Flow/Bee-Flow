@@ -96,6 +96,10 @@ test('every row of a file gets its derived fields, and a rule that fails on a ro
             [['A', 11, 'bike'], ['B', null, 'tyre'], ['C', null, 'bike'], ['D', null, null], ['E', null, 'other']], engine.dialect);
         assert.equal(done.counts.inserted, 5);
         assert.equal(done.counts.deriveErrors, 1, '"XL" is not a number: that row has no speeds and the file goes on');
+        const [failure] = done.counts.deriveFailures;
+        assert.deepEqual([failure.row, failure.rule, failure.field], [3, 'dr_speeds01', 'speeds'], 'the third row of the file, its rule and field');
+        assert.equal(typeof failure.reason, 'string');
+        assert.doesNotMatch(failure.reason, /XL/, 'the reason names no value of the row');
         assert.equal(outbox.recorded.length, 0, 'no record trigger fires');
     });
 });

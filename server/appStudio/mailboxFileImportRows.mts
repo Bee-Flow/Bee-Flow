@@ -12,6 +12,7 @@
 import { createRequire } from 'node:module';
 import type { ColumnPlan, ImportTable } from './mailboxFileImport.mts';
 import type { DeriveSession } from './derive/deriveSession.mts';
+import type { DeriveFailure } from './derive/deriveCompile.mts';
 import type { FileTarget, WriteDeps } from './mailboxFileImportWrite.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -25,6 +26,8 @@ export type DeriveRowDeps = Pick<WriteDeps, 'writeRecordBatch' | 'compileKeyInde
 export type RowDeriver = {
     /** Rule failures so far, one per row and rule. */
     errors: () => number;
+    /** The first failures of the read (derive/deriveSession.mts): row of the file (from 1), rule, field, reason. */
+    failures: () => DeriveFailure[];
     close: () => void;
     /** The rules of the run, opened by the first batch (its plan says which fields the file supplies). */
     session: (plan: ColumnPlan, extra: Obj) => DeriveSession | null;
@@ -42,6 +45,7 @@ export function rowDeriver(target: Pick<FileTarget, 'app' | 'model' | 'table'>, 
     return {
         show: opts.show === true,
         errors: () => (session ? session.errors() : 0),
+        failures: () => (session ? session.failures() : []),
         close: () => { if (session) session.close(); },
         session: (plan, extra) => {
             if (!Array.isArray(rules) || !rules.length) return null;

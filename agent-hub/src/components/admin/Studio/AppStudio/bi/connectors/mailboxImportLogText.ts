@@ -72,3 +72,14 @@ export function countsText(entry: MailFileImportEntry, t: Translate): string {
     if (c.deriveErrors) parts.push(t('studio_mail_import.log_count_derive', '{n} times a rule could not fill its field, left empty', { n: num(c.deriveErrors) }));
     return parts.join('; ');
 }
+
+/**
+ * The first failures of the table's rules, one line each: the row of the file, the field the rule
+ * left empty (or the rule, when it fills several) and why ("Row 12, speeds: the value is not a
+ * whole number").
+ */
+export function failureLines(entry: MailFileImportEntry, t: Translate): string[] {
+    return (entry.counts?.deriveFailures || []).map((f) => t('studio_mail_import.log_failure_line', 'Row {row}, {field}: {reason}', {
+        row: num(f.row), field: f.field || t('studio_mail_import.log_failure_rule', 'rule {rule}', { rule: f.rule }), reason: f.reason,
+    }));
+}

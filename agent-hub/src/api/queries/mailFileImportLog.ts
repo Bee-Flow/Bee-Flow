@@ -16,6 +16,16 @@ export interface MailFileImportCounts {
     emptyKeys?: number;
     /** Times a derive rule of the table could not fill its field for a row (the field stayed empty). */
     deriveErrors?: number;
+    /** The first of those failures: the row of the file (from 1), the rule, the field it left empty (null: all of the rule's), and why. */
+    deriveFailures?: MailFileImportFailure[];
+}
+
+/** One failure of a derive rule on a row of an imported file. */
+export interface MailFileImportFailure {
+    row: number;
+    rule: string;
+    field: string | null;
+    reason: string;
 }
 
 /** One handled file: imported with its counts, importing with its progress, or skipped with the reason. */

@@ -32,4 +32,13 @@ describe('MailboxImportLog', () => {
         render(withQueryClient(<MailboxImportLog appId="app1" connectorId="conn1" />));
         expect(await screen.findByText('The list could not be loaded.')).toBeTruthy();
     });
+
+    it('an imported file whose rules failed on rows shows which rows, fields and why', async () => {
+        const done = { ...IMPORTING, outcome: 'imported', rows: 3, counts: { total: 3, inserted: 3, updated: 0, unchanged: 0, deriveErrors: 5, deriveFailures: [{ row: 2, rule: 'dr_size0001', field: 'size', reason: 'the value is not a number' }] } };
+        stubRecordingFetch(() => jsonResponse({ ok: true, entries: [done] }));
+        render(withQueryClient(<MailboxImportLog appId="app1" connectorId="conn1" />));
+        expect(await screen.findByText('Show which rows')).toBeTruthy();
+        expect(screen.getByText('Row 2, size: the value is not a number')).toBeTruthy();
+        expect(screen.getByText('and 4 more')).toBeTruthy();
+    });
 });

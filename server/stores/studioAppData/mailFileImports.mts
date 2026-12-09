@@ -48,7 +48,15 @@ export type ImportCounts = {
     total: number; inserted: number; updated: number; unchanged: number; removed: number; folded: number; emptyKeys: number;
     /** Failures of the table's derive rules, one per row and rule (the target stayed empty). */
     deriveErrors: number;
+    /** The first of those failures: the row of the file (from 1), the rule, the field it left empty, and why. */
+    deriveFailures?: DeriveFailureSample[];
 };
+
+/** One failure of a derive rule as the log keeps it (column derive_error_sample, JSON). */
+export type DeriveFailureSample = { row: number; rule: string; field: string | null; reason: string };
+/** The failures one entry keeps, at most (the writer keeps no more than STUDIO_DERIVE_FAILURE_SAMPLE). */
+const SAMPLE_MAX = 100;
+const SAMPLE_TEXT_MAX = 200;
 
 /** What the import records about one file. */
 export type FileImportEntry = {
@@ -88,17 +96,42 @@ const num = (v: unknown): number | null => (v === null || v === undefined ? null
 const whole = (v: unknown): number => Math.max(0, Math.floor(Number(v)) || 0);
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v ? v.slice(0, max) : null);
 
-const COUNT_COLUMNS: ReadonlyArray<[keyof ImportCounts, string]> = [
+const COUNT_COLUMNS: ReadonlyArray<[Exclude<keyof ImportCounts, 'deriveFailures'>, string]> = [
     ['total', 'rows_total'], ['inserted', 'rows_new'], ['updated', 'rows_updated'], ['unchanged', 'rows_unchanged'],
     ['removed', 'rows_removed'], ['folded', 'rows_folded'], ['emptyKeys', 'rows_empty_key'],
     ['deriveErrors', 'rows_derive_errors'],
 ];
-/** The placeholders of an entry's insert: thirteen fixed columns, the counts, the limit. */
-const INSERT_PARAMS = Array.from({ length: 13 + COUNT_COLUMNS.length + 1 }, (_, i) => `$${i + 1}`).join(', ');
+/** The placeholders of an entry's insert: thirteen fixed columns, the counts, the limit, the failure sample. */
+const INSERT_PARAMS = Array.from({ length: 13 + COUNT_COLUMNS.length + 2 }, (_, i) => `$${i + 1}`).join(', ');
+
+/** A failure sample in the shape the log keeps, whatever came in: bounded, texts cut, nothing else. */
+function cleanSample(v: unknown): DeriveFailureSample[] {
+    if (!Array.isArray(v)) return [];
+    return v.slice(0, SAMPLE_MAX).filter((f) => f && typeof f === 'object').map((f) => {
+        const o = f as Record<string, unknown>;
+        return {
+            row: whole(o.row), rule: String(o.rule ?? '').slice(0, SAMPLE_TEXT_MAX),
+            field: typeof o.field === 'string' ? o.field.slice(0, SAMPLE_TEXT_MAX) : null, reason: String(o.reason ?? '').slice(0, SAMPLE_TEXT_MAX),
+        };
+    });
+}
+
+/** The failure sample of an entry's counts as the column holds it (JSON), or null. */
+function sampleParam(counts: Partial<ImportCounts> | null | undefined): string | null {
+    const sample = cleanSample(counts?.deriveFailures);
+    return sample.length ? JSON.stringify(sample) : null;
+}
+
+function sampleOf(v: unknown): DeriveFailureSample[] {
+    if (typeof v !== 'string' || !v) return [];
+    try { return cleanSample(JSON.parse(v)); } catch { return []; }
+}
 
 function countsOf(r: Record<string, unknown>): Partial<ImportCounts> | null {
     const out: Partial<ImportCounts> = {};
     for (const [k, col] of COUNT_COLUMNS) { const v = num(r[col]); if (v !== null) out[k] = v; }
+    const sample = sampleOf(r.derive_error_sample);
+    if (sample.length) out.deriveFailures = sample;
     return Object.keys(out).length ? out : null;
 }
 
@@ -153,7 +186,7 @@ function rowOf(r: Record<string, unknown>): FileImportLogRow {
 }
 
 const SELECT = `SELECT id, file_name, outcome, rows_written, problem_code, problem_message, problem_limit, created_at, message_id, attachment_id,
-    thread_key, file_size, file_format, retried_at, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')},
+    thread_key, file_size, file_format, retried_at, derive_error_sample, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')},
     (COALESCE(updated_at, created_at) < ${STALE}) AS is_stale, ${SUPERSEDED} AS superseded
     FROM studio_app_mail_file_imports`;
 
@@ -316,11 +349,11 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
     async function insert(appId: string, connectorId: string, ownerUserId: string, e: FileImportEntry | (Omit<FileImportEntry, 'outcome'> & { outcome: 'importing' })): Promise<string> {
         const { rows } = await db.query(
             `INSERT INTO studio_app_mail_file_imports (app_id, connector_id, owner_user_id, file_name, outcome, rows_written, problem_code, problem_message,
-                message_id, attachment_id, thread_key, file_size, file_format, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')}, problem_limit, updated_at)
+                message_id, attachment_id, thread_key, file_size, file_format, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')}, problem_limit, derive_error_sample, updated_at)
              VALUES (${INSERT_PARAMS}, NOW()) RETURNING id`,
             [appId, connectorId, ownerUserId, String(e.file).slice(0, NAME_MAX), e.outcome === 'imported' || e.outcome === 'importing' ? e.outcome : 'skipped',
                 whole(e.rows), e.code ?? null, e.message ? String(e.message).slice(0, MESSAGE_MAX) : null, ...refParams(e.ref), ...countParams(e.counts),
-                'limit' in e && e.limit ? whole(e.limit) : null],
+                'limit' in e && e.limit ? whole(e.limit) : null, sampleParam(e.counts)],
         );
         return String(rows[0]?.id ?? '');
     }
@@ -351,9 +384,10 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
         const counts = countParams(e.counts);
         await db.query(
             `UPDATE studio_app_mail_file_imports SET outcome = $2, rows_written = $3, problem_code = $4, problem_message = $5,
-                ${COUNT_COLUMNS.map(([, c], i) => `${c} = COALESCE($${6 + i}, ${c})`).join(', ')}, problem_limit = $${6 + COUNT_COLUMNS.length}, updated_at = NOW() WHERE id = $1`,
+                ${COUNT_COLUMNS.map(([, c], i) => `${c} = COALESCE($${6 + i}, ${c})`).join(', ')}, problem_limit = $${6 + COUNT_COLUMNS.length},
+                derive_error_sample = COALESCE($${7 + COUNT_COLUMNS.length}, derive_error_sample), updated_at = NOW() WHERE id = $1`,
             [id, e.outcome === 'imported' ? 'imported' : 'skipped', whole(e.rows), e.code ?? null, e.message ? String(e.message).slice(0, MESSAGE_MAX) : null, ...counts,
-                e.limit ? whole(e.limit) : null],
+                e.limit ? whole(e.limit) : null, sampleParam(e.counts)],
         );
     }
 

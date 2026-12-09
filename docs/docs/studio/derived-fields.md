@@ -259,7 +259,7 @@ own. `:id` is the app, `:tableId` the table.
 |---------|--------------|
 | `POST /api/studio-apps/:id/data/tables/:tableId/derive/run` with `{ "dryRun": true, "sample": 20 }` | The dry run: `{ dryRun, rows, wouldChange, sample: [{ id, before, after }], errors, total }` |
 | `POST …/derive/run` with `{}` | Starts the run: `202 { jobId, status: "running" }`, or `409` with code `derive_busy` |
-| `GET …/derive/run` | The newest run: `{ job: { jobId, status, rows, done, changed, errors, startedAt, endedAt } }`, or `{ job: null }`. `status` is `running`, `done`, `failed` or `interrupted`. |
+| `GET …/derive/run` | The newest run: `{ job: { jobId, status, rows, done, changed, errors, startedAt, endedAt, failedStep? } }`, or `{ job: null }`. `status` is `running`, `done`, `failed` or `interrupted`; a failed run names the step it stopped in (`read`, `rules`, `write`, `details` or `unavailable`). |
 | `POST …/derive/try` with `{ "rules": [...], "rows": [...] }` or `"sample": 20` | `{ rows: [{ input, output, errors }], fill: { "<target>": 0.93 } }`; rules that could not be saved answer `422` with code `invalid_rules` |
 | `POST …/derive/propose` with `{ "from": "description", "goal": "...", "targets": [...], "unmatched": [...], "mode": "ai" }` | `{ rules, fields, fill, sampled }`; `fields` are the fields the rules need that the table does not have yet. `mode` is `ai` (rules from the model), `static` (fixed rules, no model) or `formula` (one split formula from the model) |
 
@@ -268,6 +268,7 @@ own. `:id` is the app, `:tableId` the table.
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `STUDIO_DERIVE_DRY_RUN_ROWS` | 100,000 | Rows a dry run looks at; `0` looks at all |
+| `STUDIO_DERIVE_FAILURE_SAMPLE` | 20 | Failures of the rules (row, rule, field, reason) a mailbox file import keeps per file and shows in its log; `0` keeps none |
 | `STUDIO_DERIVE_EVALUATE_VALUES` | 50,000 | Different values of a column a proposal is profiled and measured on; `0` is no limit |
 | `STUDIO_DERIVE_SCAN_ROWS` | 500,000 | Rows a proposal reads to find those values; `0` is no limit |
 | `STUDIO_DERIVE_CODE_CPU_MS` | 5,000 | CPU milliseconds a code rule gets per batch of rows (the sandbox allows at most 10,000) |
