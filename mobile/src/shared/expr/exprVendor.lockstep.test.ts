@@ -40,6 +40,7 @@ const ENGINE_FILES = [
     'routeFollow.mjs',
     'ruleFields.mjs',
     'rules.mjs',
+    'scan.mjs',
     'templateText.mjs',
     'tokens.mjs',
     'topics.mjs',
