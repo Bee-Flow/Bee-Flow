@@ -39,8 +39,8 @@ test('ifnull, iif, instr, min/max and LIKE are rewritten; strings and other call
 });
 
 test('CAST to a number reads the leading number as SQLite does, COLLATE BINARY becomes the "C" collation', () => {
-    assert.match(rewriteSqliteCalls('round(CAST(a AS REAL) / b, 2)'), /^round\(CAST\(regexp_replace\(substring\(\(a\)::text from '.+'\), '\^\$', '0'\) AS NUMERIC\) \/ b, 2\)$/);
-    assert.match(rewriteSqliteCalls('cast(a as integer)'), /^CAST\(regexp_replace\(substring\(\(a\)::text from '.+'\), '\^\$', '0'\) AS BIGINT\)$/);
+    assert.match(rewriteSqliteCalls('round(CAST(a AS REAL) / b, 2)'), /^round\(CAST\(regexp_replace\(substring\(\(a\)::text from '[^']+'\), '\^\$', '0'\) AS NUMERIC\) \/ b, 2\)$/);
+    assert.match(rewriteSqliteCalls('cast(a as integer)'), /^CAST\(regexp_replace\(substring\(\(a\)::text from '[^']+'\), '\^\$', '0'\) AS BIGINT\)$/);
     assert.equal(rewriteSqliteCalls("CAST(a AS TEXT) || 'AS REAL)'"), "CAST(a AS TEXT) || 'AS REAL)'", 'other types and strings are left alone');
     assert.equal(rewriteSqliteCalls('real * 2'), 'real * 2', 'a column of that name is no type');
     assert.equal(rewriteSqliteCalls("a < 'B' COLLATE BINARY"), `a < 'B' COLLATE "C"`);
