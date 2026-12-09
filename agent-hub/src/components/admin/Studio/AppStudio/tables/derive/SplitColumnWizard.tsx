@@ -16,6 +16,7 @@ import type { SplitRequest } from './deriveModel';
 import { addFallbackRule, addHandField, removeField, renameField, replaceRule, setFieldType, setRuleKind } from './designOps';
 import type { Design } from './designOps';
 import { useProposals, usePreviewAndStats, useSampleValues } from './useSplitWizard';
+import type { ProposeMethod } from './useSplitWizard';
 import type { FieldStats } from './fieldStats';
 import { applyWizard } from './wizardApply';
 import { fieldColumns, nearlyUnique } from './wizardModel';
@@ -68,6 +69,7 @@ function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) 
     const [step, setStep] = useState<Step>(1);
     const [from, setFrom] = useState(request.from || '');
     const [goal, setGoal] = useState('');
+    const [method, setMethod] = useState<ProposeMethod>('static');
     const [typed, setTyped] = useState('');
     const [design, setDesign] = useState<Design>({ tables, rules: [] });
     const [links, setLinks] = useState<Record<string, string>>({});
@@ -92,7 +94,7 @@ function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) 
         4: !result.error,
     };
     const next = () => {
-        if (step === 1 && proposals && !design.rules.length && !proposals.busy) proposals.propose(goal);
+        if (step === 1 && proposals && !design.rules.length && !proposals.busy) proposals.propose(goal, method);
         setStep((step + 1) as Step);
     };
     const pickDestination = (kind: DestinationKind) => {
@@ -102,7 +104,7 @@ function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) 
         if (kind === 'details' && !detailsName) setDetailsName(t('studio_derive.details_default', '{table} details', { table: table?.name || table?.key || '' }));
     };
     return {
-        t, step, setStep, next, from, setFrom, goal, setGoal, typed, setTyped, table, before, design, setDesign, samples, proposals, preview, stats,
+        t, step, setStep, next, from, setFrom, goal, setGoal, method, setMethod, typed, setTyped, table, before, design, setDesign, samples, proposals, preview, stats,
         links, setLinks, destination, pickDestination, detailsName, setDetailsName, result, dryRun, ready, newFields, had,
         columns: fieldColumns(table, design.rules),
         actions: useFieldActions(tableId, from, before, setDesign),
@@ -139,7 +141,7 @@ function StepBody({ w, request, tables }: { w: Wizard; request: SplitRequest; ta
     const table = w.table as ModelTable;
     if (w.step === 1) {
         return <SourceStep table={table} from={w.from} onFrom={w.setFrom} values={w.samples.values} loading={w.samples.loading}
-            typed={w.typed} onTyped={w.samples.typing ? w.setTyped : null} goal={w.goal} onGoal={w.setGoal} />;
+            typed={w.typed} onTyped={w.samples.typing ? w.setTyped : null} goal={w.goal} onGoal={w.setGoal} method={w.method} onMethod={w.setMethod} />;
     }
     if (w.step === 2) {
         return <FieldsStep table={table} from={w.from} goal={w.goal} values={w.samples.values} columns={w.columns} preview={w.preview} stats={w.stats}

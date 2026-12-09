@@ -68,6 +68,23 @@ test('propose: a field that is no text field, a table without values, no model a
     assert.equal(ai.seen.messages, null, 'the model is not asked before the request is known to be fine');
 });
 
+test('propose static: fixed rules from the values, no model asked; nothing that recurs is a 409', async () => {
+    const values = [
+        'TORVEL 310.04 SWITCH 2P WHITE', 'TORVEL 520.33 FRAME 16A BLACK', 'VANTRO QX118 SOCKET 16A 230V',
+        'VANTRO RT205 SWITCH 2P 230V', 'MERLOK 6620417 FRAME 10A WHITE', 'TORVEL 31.880 SOCKET 16A 230V',
+        'MERLOK 7710 FRAME 2P', 'VANTRO QX120 SWITCH 10A', 'TORVEL 412.10 SOCKET 230V',
+    ];
+    const never = { resolveModel: async () => { throw new Error('no model may be asked'); }, chat: async () => { throw new Error('no model may be asked'); } };
+    const out = await proposeRules(ctx, { from: 'description', mode: 'static' }, { userId: 'u' }, { ...fakeRows(values), ...never });
+    const keys = out.fields.map((f) => f.key);
+    // The table has a field `code` already: the new one is `code_2`, the old one is left alone.
+    for (const k of ['maker', 'code_2', 'kind', 'current_a', 'voltage_v']) assert.ok(keys.includes(k), `${k} in ${keys}`);
+    assert.ok(!out.rules.some((r) => r.target === 'code'));
+    assert.equal(out.dropped.length, 0);
+    await assert.rejects(proposeRules(ctx, { from: 'description', mode: 'static' }, { userId: 'u' }, { ...fakeRows(['alpha', 'beta gamma', 'delta']), ...never }),
+        (e) => e.status === 409 && e.code === 'nothing_recurs');
+});
+
 test('propose: a model that fails is a 502 whose words hold nothing of the prompt', async () => {
     const failing = { ...fakeModel(null), chat: async (_m, messages) => { throw Object.assign(new Error(`bad request: ${messages[1].content}`), { status: 400 }); } };
     await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...failing }),

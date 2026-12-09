@@ -18,7 +18,7 @@
  *        `fields` are fields the designer has not saved yet, which the rules may fill; no rules
  *        (and no rows) gives the stored rows themselves, every stored field. `destination`
  *        { kind: 'details', table, link } tries rules for a details table (deriveTry.mts).
- *   POST /:id/data/tables/:tableId/derive/propose  { from, goal?, targets?, unmatched?, rows? }
+ *   POST /:id/data/tables/:tableId/derive/propose  { from, goal?, targets?, unmatched?, rows?, mode? }
  *        200 { rules, fields: [{ key, name, type, options? }], fill: { <target>: 0..1 },
  *              notFound: { <target>: { count, values } }, dropped: [{ target, kind, reason }], sampled }
  *        `rows` are sample rows for a table that is new or empty (the values of `from` in them).
@@ -133,6 +133,7 @@ const ProposeBody = bodyOf({
     targets: z.array(text(TARGETS_TEXT, 63), { error: TARGETS_TEXT }).max(12, TARGETS_TEXT).optional(),
     unmatched: z.array(worded(UNMATCHED_TEXT).max(1000, UNMATCHED_TEXT), { error: UNMATCHED_TEXT }).max(50, UNMATCHED_TEXT).optional(),
     rows: z.array(z.record(z.string(), z.unknown(), { error: PROPOSE_ROWS_TEXT }), { error: PROPOSE_ROWS_TEXT }).max(MAX_PROPOSE_ROWS, PROPOSE_ROWS_TEXT).optional(),
+    mode: z.enum(['ai', 'static'], { error: 'mode is ai (ask the model) or static (fixed rules, no model).' }).optional(),
 }, 'Proposing rules');
 
 function defaultDeps(): DeriveRouteDeps {

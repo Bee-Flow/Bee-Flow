@@ -87,6 +87,8 @@ export interface ProposeBody {
     targets?: string[];
     unmatched?: string[];
     rows?: SampleRow[];
+    /** 'static': fixed rules chosen from the values, no AI model asked. */
+    mode?: 'ai' | 'static';
 }
 
 export type DeriveJobStatus = 'running' | 'done' | 'failed' | 'interrupted';

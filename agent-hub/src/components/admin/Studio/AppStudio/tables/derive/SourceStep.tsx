@@ -5,6 +5,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { INPUT, LABEL } from './RuleInputs';
 import { splittableFields } from './wizardModel';
 import type { SampleValue } from './wizardModel';
+import type { ProposeMethod } from './useSplitWizard';
 import type { ModelTable } from '../tablesManagerModel';
 
 const CHIP = 'rounded-full border px-2.5 py-0.5 text-xs border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
@@ -29,6 +30,9 @@ export interface SourceStepProps {
     onTyped: ((text: string) => void) | null;
     goal: string;
     onGoal: (goal: string) => void;
+    /** Fixed rules found in the values (no AI), or a proposal from the AI. */
+    method: ProposeMethod;
+    onMethod: (method: ProposeMethod) => void;
 }
 
 function ValueList({ values }: { values: SampleValue[] }) {
@@ -70,8 +74,30 @@ function GoalInput({ goal, onGoal }: { goal: string; onGoal: (goal: string) => v
     );
 }
 
+function MethodChoice({ method, onMethod }: { method: ProposeMethod; onMethod: (method: ProposeMethod) => void }) {
+    const { t } = useTranslation();
+    const options: Array<[ProposeMethod, string, string, string, string]> = [
+        ['static', 'studio_derive.method_static', 'Fixed rules (no AI)', 'studio_derive.method_static_hint', 'Maker, type code, units such as A, V, W and mm, and the words that recur. The same result every time.'],
+        ['ai', 'studio_derive.method_ai', 'AI proposal', 'studio_derive.method_ai_hint', 'The AI reads the values and proposes fields. You can say what you want to get out of it.'],
+    ];
+    return (
+        <fieldset className="flex flex-col gap-1.5">
+            <legend className={LABEL}>{t('studio_derive.method_ask', 'How to find the fields')}</legend>
+            {options.map(([value, key, en, hintKey, hintEn]) => (
+                <label key={value} aria-label={t(key, en)} className="flex cursor-pointer items-start gap-2 text-sm text-[var(--text-primary)]">
+                    <input type="radio" name="split-method" className="mt-1" checked={method === value} onChange={() => onMethod(value)} />
+                    <span className="flex flex-col">
+                        <span>{t(key, en)}</span>
+                        <span className="text-xs text-[var(--text-tertiary)]">{t(hintKey, hintEn)}</span>
+                    </span>
+                </label>
+            ))}
+        </fieldset>
+    );
+}
+
 /** Step 1: which column, its values with how often each occurs, and what to get out of it. */
-export default function SourceStep({ table, from, onFrom, values, loading, typed, onTyped, goal, onGoal }: SourceStepProps) {
+export default function SourceStep({ table, from, onFrom, values, loading, typed, onTyped, goal, onGoal, method, onMethod }: SourceStepProps) {
     const { t } = useTranslation();
     return (
         <div className="flex flex-col gap-3">
@@ -92,7 +118,8 @@ export default function SourceStep({ table, from, onFrom, values, loading, typed
                     <textarea className={`${INPUT} font-mono text-xs`} rows={5} value={typed} onChange={(e) => onTyped(e.target.value)} />
                 </label>
             ) : null}
-            {from ? <GoalInput goal={goal} onGoal={onGoal} /> : null}
+            {from ? <MethodChoice method={method} onMethod={onMethod} /> : null}
+            {from && method === 'ai' ? <GoalInput goal={goal} onGoal={onGoal} /> : null}
         </div>
     );
 }

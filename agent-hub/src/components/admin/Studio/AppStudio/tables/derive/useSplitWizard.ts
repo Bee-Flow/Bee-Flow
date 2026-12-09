@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 import useDebouncedValue from '@/hooks/useDebouncedValue';
 import useTranslation from '@/hooks/useTranslation';
+import type { TranslateFn } from '@/hooks/useTranslation';
 import { useDeriveProposal, useDerivePreview, useFieldValueCounts } from '@/api/queries/studioDerive';
 import type { DeriveProposal, DeriveTryResult, DraftField, SampleRow } from '@/api/studioDerive';
 
@@ -82,9 +83,32 @@ export function usePreviewAndStats(appId: string | null, tableId: string, table:
     return { preview: { ...preview, unavailable: !appId } as PreviewState, stats };
 }
 
+export type ProposeMethod = 'ai' | 'static';
+
+const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+/** The names the fixed rules give (in English, from the server) in the person's language. */
+function inOwnWords(p: DeriveProposal, t: TranslateFn): DeriveProposal {
+    const colour = (v: string): string => t(`studio_derive.static_colour_${slug(v)}`, v);
+    return {
+        ...p,
+        fields: (p.fields || []).map((f) => ({
+            ...f,
+            // A key the table had already comes back as `<key>_2`; it keeps the same name.
+            name: t(`studio_derive.static_field_${f.key.replace(/_\d+$/, '')}`, f.name),
+            ...(f.key.replace(/_\d+$/, '') === 'colour' && f.options ? { options: f.options.map(colour) } : {}),
+        })),
+        rules: (p.rules || []).map((r) =>
+            r.kind === 'keywords' && (r.target || '').replace(/_\d+$/, '') === 'colour'
+                ? { ...r, cases: (r.cases || []).map((c) => ({ ...c, value: typeof c.value === 'string' ? colour(c.value) : c.value })) }
+                : r,
+        ),
+    };
+}
+
 export interface Proposals {
-    /** Ask for fields from the values (`goal` says what to look for). */
-    propose: (goal: string) => void;
+    /** Ask for fields from the values (`goal` says what to look for); `static`: fixed rules, no AI. */
+    propose: (goal: string, method?: ProposeMethod) => void;
     /** Ask again for one field, with the values it found nothing in. */
     improve: (key: string, goal: string) => void;
     busy: boolean;
@@ -115,10 +139,12 @@ export function useProposals(appId: string | null, tableId: string, input: { fro
     const bodyOf = (extra: { goal?: string; targets?: string[]; unmatched?: string[] }) => ({ from, ...extra, ...(rows?.length ? { rows } : {}) });
     if (!appId || !from || !(input.saved || rows?.length)) return null;
     return {
-        propose: (goal) => {
+        propose: (goal, method = 'ai') => {
             setImproving(null);
-            mutation.mutate(bodyOf({ goal: goal.trim() || undefined }), {
-                onSuccess: (p) => {
+            const body = method === 'static' ? { ...bodyOf({}), mode: 'static' as const } : bodyOf({ goal: goal.trim() || undefined });
+            mutation.mutate(body, {
+                onSuccess: (answer) => {
+                    const p = method === 'static' ? inOwnWords(answer, t) : answer;
                     setDesign((d) => takeProposal(d.tables, tableId, d.rules, p));
                     setBase((prev) => mergeStats(prev, statsOf(p)));
                     keepDropped(p);

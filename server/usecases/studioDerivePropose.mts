@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import { compileDerive } from '../appStudio/derive/deriveCompile.mts';
 import { MAX_UNMATCHED, PROPOSE_TOOL, buildProposeMessages, parseProposal, tableWith, type DroppedRule, type ProposedField } from '../appStudio/derive/derivePropose.mts';
 import { distinctValues, type RowsDeps } from '../appStudio/derive/deriveRows.mts';
+import { staticAnswer } from '../appStudio/derive/deriveStatic.mts';
 import { fillOf } from '../appStudio/derive/deriveTry.mts';
 import { deriveTargets, hasStoredColumn, type DeriveField, type DeriveRule, type DeriveTable, type Obj } from '../appStudio/derive/deriveShape.mts';
 
@@ -42,7 +43,8 @@ export const SCAN_ROWS = 20_000;
 const MAX_TOKENS = 16_000;
 const SOURCE_TYPES: readonly string[] = ['text', 'richtext', 'select'];
 
-export type ProposeBody = { from: string; goal?: string; targets?: string[]; unmatched?: string[]; rows?: Obj[] };
+/** `mode`: 'ai' (the default) asks the model; 'static' chooses fixed rules from the values alone (derive/deriveStatic.mts). */
+export type ProposeBody = { from: string; goal?: string; targets?: string[]; unmatched?: string[]; rows?: Obj[]; mode?: 'ai' | 'static' };
 /** Per target field: how many sampled values the rules found nothing in, and the first of them. */
 export type NotFound = { count: number; values: string[] };
 export type Proposed = {
@@ -171,6 +173,22 @@ async function askParsed(messages: Message[], who: { userOrgId: string | null; u
     return parse(await ask([...messages, { role: 'user', content: retryNote(first) }], who, where, seams(deps)));
 }
 
+/** The error for a second answer that again held no rule that can run, with our reasons. */
+function unusable(parsed: ReturnType<typeof parseProposal>, where: string): Error {
+    log.warn(`[derive] propose for ${where}: again no rule could run (${whyNone(parsed)})`);
+    const reasons = [...new Set((parsed?.dropped || []).map((d) => d.reason))].slice(0, 3);
+    return new HttpError(502, 'ai_unusable', `The model did not return rules that can run${reasons.length ? ` (${reasons.join(' ')})` : ''}. Try again, or say more precisely what to find.`);
+}
+
+/** The fixed rules for the values, no model asked; a 409 when nothing in them recurs. */
+function staticParsed(parse: (structured: unknown) => ReturnType<typeof parseProposal>, values: string[], table: DeriveTable): ReturnType<typeof parseProposal> {
+    const parsed = parse(staticAnswer(values, (table.fields || []).map((f) => f.key)));
+    if (!parsed || !parsed.rules.length) {
+        throw new HttpError(409, 'nothing_recurs', 'No maker, code, unit or recurring word was found in this column. Ask the AI instead, or add a field by hand.');
+    }
+    return parsed;
+}
+
 /** Ask for rules that fill fields from the values of `body.from`. Throws an HttpError the owner can read. */
 export async function proposeRules(ctx: { app: App; model: Model; table: DeriveTable }, body: ProposeBody, who: { userId: string }, deps: ProposeDeps = {}): Promise<Proposed> {
     const { app, model } = ctx;
@@ -180,16 +198,13 @@ export async function proposeRules(ctx: { app: App; model: Model; table: DeriveT
     const table = (ctx.table.fields || []).includes(source) ? ctx.table : { ...ctx.table, fields: [...(ctx.table.fields || []), source] };
     const values = sampled ? valuesOfRows(body.rows as Obj[], body.from, EVALUATE_VALUES) : await distinctValues(app, table, source, { limit: EVALUATE_VALUES, scan: SCAN_ROWS }, deps);
     if (!values.length) throw new HttpError(409, 'no_values', 'This field has no values yet to find rules in.');
-    const messages = buildProposeMessages({ table, from: body.from, values, goal: body.goal, targets: body.targets, unmatched: body.unmatched });
     const tables = ((model.tables || []) as DeriveTable[]).filter((t) => t && typeof t.id === 'string');
     const parse = (structured: unknown) => parseProposal(structured, { table, from: body.from, validate: { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: model.connectors } });
     const where = `${app.id}/${table.id}`;
-    const parsed = await askParsed(messages, { userOrgId: app.organizationId || null, userId: who.userId }, where, deps, parse);
-    if (!parsed || !parsed.rules.length) {
-        log.warn(`[derive] propose for ${where}: again no rule could run (${whyNone(parsed)})`);
-        const reasons = [...new Set((parsed?.dropped || []).map((d) => d.reason))].slice(0, 3);
-        throw new HttpError(502, 'ai_unusable', `The model did not return rules that can run${reasons.length ? ` (${reasons.join(' ')})` : ''}. Try again, or say more precisely what to find.`);
-    }
+    const parsed = body.mode === 'static' ? staticParsed(parse, values, table)
+        : await askParsed(buildProposeMessages({ table, from: body.from, values, goal: body.goal, targets: body.targets, unmatched: body.unmatched }),
+            { userOrgId: app.organizationId || null, userId: who.userId }, where, deps, parse);
+    if (!parsed || !parsed.rules.length) throw unusable(parsed, where);
     return {
         rules: parsed.rules,
         fields: parsed.fields,

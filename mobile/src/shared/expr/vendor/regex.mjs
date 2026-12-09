@@ -34,8 +34,9 @@ const ALLOWED_FLAGS = new Set(['i', 'm', 's']);
 export const REGEX_FUNCTIONS = /** @type {const} */ ({ regexMatch: 2, regexReplace: 3, regexExtract: 3, regexAll: 3 });
 
 /**
- * A quantifier applied to a group that itself contains a quantifier:
+ * A repeat applied to a group that itself contains a quantifier:
  * (a+)+, (\w*)+$, (a?)+. The backtracking engine is exponential on those.
+ * An optional group, (a+)? or (?:[.,]\d+)?, matches once or not at all and is fine.
  * A scanner, not a parser: escapes and character classes are skipped.
  * core/text/safePattern.js re-exports it for file_intake's patterns.
  * @param {string} source
@@ -49,11 +50,18 @@ export function hasNestedQuantifier(source) {
         const ch = s[i];
         if (ch === '\\') { i += 1; continue; }
         if (ch === '[') { i = classEnd(s, i); continue; }
-        if (ch === '(') { stack.push(current); current = { quant: false }; continue; }
+        if (ch === '(') {
+            stack.push(current);
+            current = { quant: false };
+            // The ? of (?: (?= (?<name> marks the kind of group, it repeats nothing.
+            if (s[i + 1] === '?') i = groupKindEnd(s, i + 1);
+            continue;
+        }
         if (ch === ')') {
             const closed = current;
             current = stack.pop() || { quant: false };
-            const groupQuantified = isQuantifier(s[i + 1]);
+            // Only a quantifier that repeats: (a+)? matches the group once or not at all.
+            const groupQuantified = isRepeat(s[i + 1]);
             if (groupQuantified && closed.quant) return true;
             // The parent now contains a quantifier if this group carried or
             // received one: (…(a+)…)+ nests just as fatally one level up.
@@ -93,6 +101,27 @@ export function hasRepeatedAlternation(source) {
         }
     }
     return false;
+}
+
+/** @param {string | undefined} ch */
+function isRepeat(ch) {
+    return ch === '*' || ch === '+' || ch === '{';
+}
+
+/**
+ * The index of the last character of a group's kind marker that starts with the `?` at `i`:
+ * `?:`, `?=`, `?!`, `?<=`, `?<!`, `?<name>`, `?P<name>`.
+ * @param {string} s @param {number} i
+ */
+function groupKindEnd(s, i) {
+    const next = s[i + 1];
+    if (next === ':' || next === '=' || next === '!') return i + 1;
+    if (next === '<' && (s[i + 2] === '=' || s[i + 2] === '!')) return i + 2;
+    if (next === '<' || (next === 'P' && s[i + 2] === '<')) {
+        const close = s.indexOf('>', i);
+        return close < 0 ? i : close;
+    }
+    return i;
 }
 
 /** @param {string | undefined} ch */

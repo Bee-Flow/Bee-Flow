@@ -51,6 +51,9 @@ describe('SplitColumnWizard, step 1', () => {
         expect(calls[0].body).toMatchObject({ tableId: 'tbl_parts', aggregate: { groupBy: [{ field: 'description' }], aggregates: [{ fn: 'count', as: 'n' }] } });
         const columns = within(screen.getByLabelText('The column to split')).getAllByRole('option').map((o) => o.textContent);
         expect(columns).toEqual(['Choose a field…', 'Description', 'Supplier']);
+        expect(screen.getByRole('radio', { name: 'Fixed rules (no AI)' })).toHaveProperty('checked', true);
+        expect(screen.queryByLabelText(/What do you want to get out of it/)).toBeNull();
+        await user.click(screen.getByRole('radio', { name: 'AI proposal' }));
         await user.click(screen.getByRole('button', { name: 'size' }));
         await user.click(screen.getByRole('button', { name: 'material' }));
         expect((screen.getByLabelText(/What do you want to get out of it/) as HTMLInputElement).value).toBe('size, material');
@@ -71,6 +74,7 @@ describe('SplitColumnWizard, step 2', () => {
         const calls = stubSplitServer({ counts: COUNTS, proposals: [PROPOSAL] });
         open();
         await screen.findByTestId('sample-values');
+        await user.click(screen.getByRole('radio', { name: 'AI proposal' }));
         await user.type(screen.getByLabelText(/What do you want to get out of it/), 'speeds and maker');
         await user.click(screen.getByRole('button', { name: 'Next' }));
         const grid = await screen.findByTestId('proposal-grid');

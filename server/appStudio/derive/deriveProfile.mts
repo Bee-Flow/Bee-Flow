@@ -72,7 +72,7 @@ const isPlainWord = (w: string): boolean => !hasDigit(w) && [...w].filter(isLett
 export type ProfileLimits = { firstWords?: number; words?: number; units?: number; maxWordChars?: number };
 
 /** How often each word stands at one position, and how often it holds a digit there. */
-class Position {
+export class Position {
     readonly words: Count = new Map();
     seen = 0;
     withDigit = 0;
@@ -88,7 +88,7 @@ class Position {
 }
 
 /** Recurring words and units over all values, each counted once per value. */
-class Recurring {
+export class Recurring {
     readonly words: Count = new Map();
     readonly units: Count = new Map();
     readonly example = new Map<string, string>();
@@ -109,10 +109,10 @@ class Recurring {
     }
 }
 
-/** The profile as lines of text for the prompt; empty for no values. */
-export function columnProfile(values: string[], limits: ProfileLimits = {}): string[] {
-    if (!values.length) return [];
-    const maxChars = limits.maxWordChars ?? 40;
+export type ColumnStats = { first: Position; second: Position; recurring: Recurring };
+
+/** The counts the profile is written from (also what the fixed rules are chosen by, deriveStatic.mts). */
+export function columnStats(values: string[], maxChars = 40): ColumnStats {
     const first = new Position();
     const second = new Position();
     const recurring = new Recurring();
@@ -122,6 +122,13 @@ export function columnProfile(values: string[], limits: ProfileLimits = {}): str
         second.add(ws[1]);
         recurring.add(ws);
     }
+    return { first, second, recurring };
+}
+
+/** The profile as lines of text for the prompt; empty for no values. */
+export function columnProfile(values: string[], limits: ProfileLimits = {}): string[] {
+    if (!values.length) return [];
+    const { first, second, recurring } = columnStats(values, limits.maxWordChars ?? 40);
     const words = top(recurring.words, limits.words ?? 60).filter(([, c]) => c >= 2);
     const units = top(recurring.units, limits.units ?? 25).filter(([, c]) => c >= 2).map(([u, c]) => `${u}: ${c} (e.g. ${recurring.example.get(u)})`);
     return [

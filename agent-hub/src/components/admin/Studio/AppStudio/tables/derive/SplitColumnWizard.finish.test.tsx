@@ -102,7 +102,7 @@ describe('SplitColumnWizard on a table that is not saved yet', () => {
         ));
         await user.click(screen.getByRole('button', { name: 'Next' }));
         await screen.findByTestId('proposal-grid');
-        expect(calls.find((c) => c.url.endsWith('/derive/propose'))?.body).toEqual({ from: 'description', rows });
+        expect(calls.find((c) => c.url.endsWith('/derive/propose'))?.body).toEqual({ from: 'description', rows, mode: 'static' });
         expect(await screen.findByText('11', { selector: 'td' }, { timeout: 3000 })).toBeTruthy();
         expect(screen.queryByText('The preview shows once this table is saved.')).toBeNull();
         for (let step = 3; step <= 4; step += 1) await user.click(screen.getByRole('button', { name: 'Next' }));

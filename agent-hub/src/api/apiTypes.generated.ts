@@ -5680,6 +5680,7 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/propose': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         from: string;
         goal?: string;
+        mode?: 'ai' | 'static';
         rows?: Array<Record<string, unknown>>;
         targets?: Array<string>;
         unmatched?: Array<string>;
