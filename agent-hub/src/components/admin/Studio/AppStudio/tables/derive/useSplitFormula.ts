@@ -5,7 +5,7 @@ import type { DeriveProposal } from '@/api/studioDerive';
 
 import { newRule } from './deriveModel';
 import type { Design } from './designOps';
-import { FORMULA_TYPES, STARTER_FORMULA, formulaDesign, formulaError, formulaKeys, previewFormula, suggestedType } from './splitFormula';
+import { FORMULA_TYPES, STARTER_FORMULA, formulaDesign, formulaError, formulaKeys, formulaTypes, previewFormula, suggestedType } from './splitFormula';
 import type { FormulaRow, FormulaSpec, FormulaType } from './splitFormula';
 import type { SampleValue } from './wizardModel';
 import type { ModelTable } from '../tablesManagerModel';
@@ -45,7 +45,8 @@ export function useSplitFormula(input: { tables: ModelTable[]; tableId: string; 
         const error = formulaError(formula, from, t);
         const keys = error ? [] : formulaKeys(formula);
         const rows = previewFormula(formula, values.map((v) => v.value), from, keys);
-        const suggested = Object.fromEntries(keys.map((k) => [k, suggestedType(rows.map((r) => r.out[k]))])) as Record<string, FormulaType>;
+        const byFormula = error ? {} : formulaTypes(formula);
+        const suggested = Object.fromEntries(keys.map((k) => [k, suggestedType(rows.map((r) => r.out[k]), byFormula[k] || null)])) as Record<string, FormulaType>;
         const types = Object.fromEntries(keys.map((k) => [k, specs[k]?.type || suggested[k]])) as Record<string, FormulaType>;
         const design = formulaDesign({ tables, tableId, from, formula, ruleId, specs, types });
         return { error, keys, rows, types, design };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { newRule, ruleProblems, ruleTargets } from './deriveModel';
 import { removeField } from './designOps';
-import { formulaDesign, formulaError, formulaKeys, previewFormula, suggestedType } from './splitFormula';
+import { formulaDesign, formulaError, formulaKeys, formulaTypes, previewFormula, suggestedType } from './splitFormula';
 import type { ModelTable } from '../tablesManagerModel';
 
 const PARTS: ModelTable = {
@@ -46,6 +46,14 @@ describe('split formula, pure', () => {
         expect(suggestedType([true, false])).toBe('bool');
         expect(suggestedType(['TORVEL', 2])).toBe('text');
         expect(suggestedType([null])).toBe('text');
+    });
+
+    it('takes the type the formula says when no sample value has one, never over what the values show', () => {
+        const types = formulaTypes('{ amps: unit(value, "A") ?? number(regexExtract(value, "C(\\d+)")), poles: hasDigit(value) ? unit(value, "P") : null, maker: word(value, 1), mixed: unit(value, "A") ?? word(value, 2) }');
+        expect(types).toEqual({ amps: 'number', poles: 'number' });
+        expect(suggestedType([null, null], types.amps)).toBe('number');
+        expect(suggestedType(['16'], types.amps)).toBe('text');
+        expect(formulaTypes('{ a: (')).toEqual({});
     });
 
     it('makes one formula rule and a field for every key the table lacks; nothing while it cannot be used', () => {

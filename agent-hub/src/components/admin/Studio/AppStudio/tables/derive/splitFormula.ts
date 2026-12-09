@@ -23,7 +23,7 @@ export type FormulaSpec = { name?: string; type?: FormulaType };
 
 const KEY_RE = /^[a-z][a-z0-9_]{0,62}$/;
 
-type Node = { kind?: string; keys?: unknown; a?: Node; b?: Node; op?: string };
+type Node = { kind?: string; keys?: unknown; args?: unknown; name?: string; a?: Node; b?: Node; op?: string };
 
 function resultKeys(node: Node | null | undefined): string[] {
     if (!node || typeof node !== 'object') return [];
@@ -76,11 +76,36 @@ export function previewFormula(formula: string, values: string[], from: string, 
 }
 
 /** The type the sample results suggest: numbers are a number, true/false a yes/no, else text. */
-export function suggestedType(results: unknown[]): FormulaType {
+export function suggestedType(results: unknown[], byFormula: FormulaType | null = null): FormulaType {
     const found = results.filter((v) => v !== null && v !== undefined && v !== '');
+    if (!found.length && byFormula) return byFormula;
     if (found.length && found.every((v) => typeof v === 'number')) return 'number';
     if (found.length && found.every((v) => typeof v === 'boolean')) return 'bool';
     return 'text';
+}
+
+/** Functions that always give a number (or nothing). */
+const NUMBER_CALLS: readonly string[] = ['unit', 'number'];
+
+/** Whether an expression always gives a number or nothing: unit(), number(), and `??` / `?:` of those (or of null; a ternary keeps its branches in a and b). */
+function givesNumber(node: Node | null | undefined): boolean {
+    if (!node || typeof node !== 'object') return false;
+    if (node.kind === 'call') return NUMBER_CALLS.includes(String(node.name));
+    const orNull = (n: Node | undefined) => n?.kind === 'null' || givesNumber(n);
+    if (node.kind === 'binop' && node.op === '??') return givesNumber(node.a) && orNull(node.b);
+    if (node.kind === 'ternary') return orNull(node.a) && orNull(node.b) && (givesNumber(node.a) || givesNumber(node.b));
+    return false;
+}
+
+/**
+ * The type the formula itself says per key, where the sample values say nothing: a key whose
+ * expression always gives a number (unit(value, "A")) is a number even when no sample value has one.
+ */
+export function formulaTypes(formula: string): Record<string, FormulaType> {
+    const { ast } = parsed(formula);
+    if (!ast || ast.kind !== 'object' || !Array.isArray(ast.keys) || !Array.isArray(ast.args)) return {};
+    const args = ast.args as Node[];
+    return Object.fromEntries((ast.keys as unknown[]).flatMap((k, i) => (typeof k === 'string' && givesNumber(args[i]) ? [[k, 'number' as FormulaType]] : [])));
 }
 
 const nameOf = (key: string): string => { const words = key.split('_').join(' '); return words.charAt(0).toUpperCase() + words.slice(1); };
