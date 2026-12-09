@@ -26,7 +26,7 @@ export interface MailFileImportCounts {
 }
 
 /** One failure of a derive rule on a row of an imported file. */
-export interface MailFileImportFailure {
+interface MailFileImportFailure {
     row: number;
     rule: string;
     field: string | null;

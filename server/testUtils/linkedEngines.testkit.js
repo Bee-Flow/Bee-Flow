@@ -120,4 +120,24 @@ async function onEachEngine(engines, tables, fn) {
     }
 }
 
-module.exports = { bootLinkedEngines, useEngineAsAppStore, onEachEngine };
+/**
+ * The usual set-up of a test file: `model` checked and booted on both engines in a first test,
+ * closed after the file. Read the engines from the returned object once that test has run.
+ * @param {unknown} model
+ * @returns {{ engines: any }}
+ */
+function linkedEnginesFor(model) {
+    const test = require('node:test');
+    const assert = require('node:assert/strict');
+    const { validateDataModel } = require('../appStudio/dataModel');
+    const closers = [];
+    const out = { engines: null };
+    test.after(async () => { for (const end of closers.reverse()) await end(); });
+    test('(setup) the model on both engines', async () => {
+        assert.deepEqual(validateDataModel(model).errors, []);
+        out.engines = await bootLinkedEngines(model, closers);
+    });
+    return out;
+}
+
+module.exports = { bootLinkedEngines, useEngineAsAppStore, onEachEngine, linkedEnginesFor };

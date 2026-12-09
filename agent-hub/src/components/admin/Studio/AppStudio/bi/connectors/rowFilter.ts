@@ -10,7 +10,7 @@ import { compile, evaluate } from '@shared/expr/engine.mjs';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 /** The longest filter a setting holds (MAX_ROW_FILTER_CHARS on the server). */
-export const MAX_ROW_FILTER_CHARS = 8000;
+const MAX_ROW_FILTER_CHARS = 8000;
 /** The example the help line and the empty editor show. */
 export const ROW_FILTER_EXAMPLE = 'pick(row.Description, ["SWITCH", "SOCKET"]) != null';
 

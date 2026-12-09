@@ -110,7 +110,7 @@ export interface DeriveJob {
     failedStep?: DeriveJobStep;
 }
 
-export type DeriveJobStep = 'read' | 'rules' | 'write' | 'details' | 'unavailable';
+type DeriveJobStep = 'read' | 'rules' | 'write' | 'details' | 'unavailable';
 
 export interface DeriveDryRun {
     dryRun: true;

@@ -18,8 +18,7 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { bootLinkedEngines, onEachEngine } = require('../../testUtils/linkedEngines.testkit');
-const { validateDataModel } = require('../dataModel');
+const { linkedEnginesFor, onEachEngine } = require('../../testUtils/linkedEngines.testkit');
 const { runGuardedUpdates, compileGuardedUpdate, SET_ROWS } = require('./guardedUpdates.mts');
 const { MAX_BATCH_STATEMENTS } = require('../../stores/lib/appEngineLimits.mts');
 
@@ -39,14 +38,7 @@ const ITEMS = {
 const MODEL = { modelVersion: 1, tables: [ITEMS] };
 const OLD_STAMP = '2001-01-01T00:00:00.000Z';
 
-const closers = [];
-let engines;
-test.after(async () => { for (const end of closers.reverse()) await end(); });
-
-test('(setup) the model on both engines', async () => {
-    assert.deepEqual(validateDataModel(MODEL).errors, []);
-    engines = await bootLinkedEngines(MODEL, closers);
-});
+const booted = linkedEnginesFor(MODEL);
 
 const idOf = (i) => `row_${String(i).padStart(6, '0')}`;
 
@@ -61,7 +53,7 @@ function counting(engine) {
 }
 
 test('more changed rows than one batch takes are all written, and counted', async () => {
-    await onEachEngine(engines, ['items'], async (engine) => {
+    await onEachEngine(booted.engines, ['items'], async (engine) => {
         const n = MAX_BATCH_STATEMENTS * 2 + 50;
         await seed(engine, n);
         const rows = Array.from({ length: n }, (_, i) => ({ id: idOf(i), values: { name: `renamed ${i}` } }));
@@ -75,7 +67,7 @@ test('more changed rows than one batch takes are all written, and counted', asyn
 });
 
 test('the guard holds per row: a row whose values are stored is not written, and the counts are per set', async () => {
-    await onEachEngine(engines, ['items'], async (engine) => {
+    await onEachEngine(booted.engines, ['items'], async (engine) => {
         await seed(engine, 4);
         const sets = [
             [{ id: idOf(0), values: { name: 'item 0', qty: 0 } }, { id: idOf(1), values: { name: 'new 1', qty: 1 } }],
@@ -92,7 +84,7 @@ test('the guard holds per row: a row whose values are stored is not written, and
 });
 
 test('every field type lands as the per-row update stores it', async () => {
-    await onEachEngine(engines, ['items'], async (engine) => {
+    await onEachEngine(booted.engines, ['items'], async (engine) => {
         await seed(engine, 3);
         const values = { name: 'Ünïcode "quoted" \'x\'', qty: 12, price: 0.1 + 0.2, active: true, day: '2026-03-04', at: '2026-03-04T05:06:07.000Z', tags: ['red', 'blue'], meta: '{"a":[1,2]}' };
         const empty = { name: null, qty: null, price: null, active: false, day: null, at: null, tags: null, meta: null };
@@ -111,7 +103,7 @@ test('every field type lands as the per-row update stores it', async () => {
 });
 
 test('rows carrying different fields, and one row id twice in a set, are written right', async () => {
-    await onEachEngine(engines, ['items'], async (engine) => {
+    await onEachEngine(booted.engines, ['items'], async (engine) => {
         await seed(engine, 3);
         const rows = [
             { id: idOf(0), values: { name: 'a' } },
@@ -126,7 +118,7 @@ test('rows carrying different fields, and one row id twice in a set, are written
 });
 
 test('a batch that fails after another committed says what that one changed', async () => {
-    await onEachEngine(engines, ['items'], async (engine) => {
+    await onEachEngine(booted.engines, ['items'], async (engine) => {
         await seed(engine, MAX_BATCH_STATEMENTS + 10);
         // Two sets: on Postgres one statement each, on SQLite more statements than one batch.
         const rows = Array.from({ length: MAX_BATCH_STATEMENTS + 10 }, (_, i) => ({ id: idOf(i), values: { name: `x ${i}` } }));

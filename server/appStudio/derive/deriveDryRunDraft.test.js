@@ -14,8 +14,7 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { bootLinkedEngines, useEngineAsAppStore } = require('../../testUtils/linkedEngines.testkit');
-const { validateDataModel } = require('../dataModel');
+const { linkedEnginesFor, useEngineAsAppStore } = require('../../testUtils/linkedEngines.testkit');
 const { writeRecordBatch } = require('../actionExecutor/records');
 const { dryRunRules } = require('./deriveTry.mts');
 
@@ -34,14 +33,7 @@ const SPEEDS = { id: 'dr_ddrspd01', kind: 'regex', from: 'description', target: 
 const BRAND = { id: 'dr_ddrbrd01', kind: 'keywords', from: 'description', target: 'maker', cases: [{ value: 'TORVEL', patterns: ['TORVEL'] }, { value: 'VANTRO', patterns: ['VANTRO'] }] };
 const DRAFT = [{ key: 'speeds', type: 'number', name: 'Speeds' }, { key: 'maker', type: 'text', name: 'Maker' }];
 
-const closers = [];
-let engines;
-test.after(async () => { for (const end of closers.reverse()) await end(); });
-
-test('(setup) the model on both engines', async () => {
-    assert.deepEqual(validateDataModel(MODEL).errors, []);
-    engines = await bootLinkedEngines(MODEL, closers);
-});
+const booted = linkedEnginesFor(MODEL);
 
 const ROWS = [
     { description: 'TORVEL RD5 11SPD', brand: 'x' },
@@ -51,7 +43,7 @@ const ROWS = [
 ];
 
 async function onBoth(fn) {
-    for (const engine of Object.values(engines)) {
+    for (const engine of Object.values(booted.engines)) {
         await engine.run('DELETE FROM "parts"', []);
         const restore = useEngineAsAppStore(engine);
         try {
