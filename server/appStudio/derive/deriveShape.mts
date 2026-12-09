@@ -8,6 +8,10 @@
  *
  *   { id: 'dr_ab12cd', target: 'speeds', from: 'description', kind: 'regex', patterns: ['(\\d+)\\s?SPD'] }
  *
+ * A `formula` rule splits one field into several in one formula of the expression language
+ * (shared/expr): `value` is the text of `from`, `row` the row, and the formula gives an object with
+ * a value per target, e.g. `{ maker: word(value, 1), current: unit(value, "A") }` (deriveKinds.mts).
+ *
  * RULE SETS. `derive` is the set for the fields of the row itself (FIELDS_SET_ID). A table may
  * also carry `deriveDetails`: sets whose targets are fields of a DETAILS TABLE, one row of it per
  * row (deriveDetails.mts), each `{ id: 'ds_…', destination: { kind: 'details', table, link }, rules }`.
@@ -17,7 +21,7 @@
  * (deriveCompile.mts) and the AI proposal (derivePropose.mts). This file is what they share.
  */
 
-export const DERIVE_KINDS = ['regex', 'keywords', 'split', 'map', 'expr', 'code', 'link'] as const;
+export const DERIVE_KINDS = ['regex', 'keywords', 'split', 'map', 'expr', 'code', 'link', 'formula'] as const;
 export type DeriveKind = typeof DERIVE_KINDS[number];
 
 export const WHEN_OPS = ['matches', 'eq', 'neq', 'in', 'isNull', 'isNotNull'] as const;
@@ -42,6 +46,9 @@ export const MAX_CODE_RULES = 5;
 export const MAX_CODE_TARGETS = 20;
 /** The longest formula of an `expr` rule. */
 export const MAX_DERIVE_EXPR_CHARS = 2000;
+/** The longest formula of a `formula` rule (it fills several fields), and the fields it fills. */
+export const MAX_FORMULA_CHARS = 8000;
+export const MAX_FORMULA_TARGETS = 20;
 /** Values of a `when … in` list. */
 export const MAX_WHEN_VALUES = 100;
 /** A separator, a join text or a map code, at most. */
@@ -80,8 +87,13 @@ export type MapRule = RuleBase & {
 export type ExprRule = RuleBase & { kind: 'expr'; target: string; expr: string };
 export type CodeRule = RuleBase & { kind: 'code'; code: string; targets: string[] };
 export type LinkRule = RuleBase & { kind: 'link'; target: string; from: string; table: string; matchField: string; create?: boolean };
+/** Several fields from one formula over the text of `from` (`value`) and the row (`row`). */
+export type FormulaRule = RuleBase & { kind: 'formula'; from: string; formula: string; targets: string[] };
 
-export type DeriveRule = RegexRule | KeywordsRule | SplitRule | MapRule | ExprRule | CodeRule | LinkRule;
+export type DeriveRule = RegexRule | KeywordsRule | SplitRule | MapRule | ExprRule | CodeRule | LinkRule | FormulaRule;
+
+/** The kinds that fill several fields, named in `targets` instead of `target`. */
+export const MULTI_TARGET_KINDS: readonly string[] = Object.freeze(['code', 'formula']);
 
 export type DeriveField = {
     id?: string; key: string; name?: string; type?: string; subtype?: string; format?: string;
@@ -138,10 +150,16 @@ export function ruleSetsOf(table: { derive?: unknown; deriveDetails?: unknown } 
     return [...sets, ...detailsSetsOf(table).filter((s) => s.rules.length)];
 }
 
+/** The fields a rule as stored (not checked yet) writes: `targets` of a code or formula rule, else `target`. */
+export function ruleTargetKeys(rule: unknown): string[] {
+    if (!isObject(rule)) return [];
+    const list = MULTI_TARGET_KINDS.includes(String(rule.kind)) ? rule.targets : [rule.target];
+    return (Array.isArray(list) ? list : []).filter((t): t is string => typeof t === 'string');
+}
+
 /** The fields one rule writes. */
 export function targetsOf(rule: DeriveRule): string[] {
-    if (rule.kind === 'code') return Array.isArray(rule.targets) ? rule.targets.filter((t): t is string => typeof t === 'string') : [];
-    return typeof rule.target === 'string' ? [rule.target] : [];
+    return ruleTargetKeys(rule);
 }
 
 /** Every field the rules of a table write, each once, in rule order. */

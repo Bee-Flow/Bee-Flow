@@ -179,7 +179,7 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
         }),
         derive: Object.freeze({
             since: 3,
-            shape: '[{ id: "dr_<6-12 a-z0-9>", kind: regex|keywords|split|map|expr|code|link, target, from?, when?: { field, op, value? }, …the kind\'s own keys }] (at most 40) | null',
+            shape: '[{ id: "dr_<6-12 a-z0-9>", kind: regex|keywords|split|map|expr|code|link|formula, target, from?, when?: { field, op, value? }, …the kind\'s own keys }] (at most 40) | null',
             description: 'Rules that fill fields of a row from its other fields, in order. '
                 + 'They run on every write of a row that sets a field they read (a form, an action, an import, a connector sync) and in a backfill over the stored rows (app_run_derive). '
                 + 'regex { patterns: [first that matches wins], group?: 1, flags?: "i", pick?: first|max|min|sum|count|join, range?: [min, max], otherwise? }; '
@@ -187,6 +187,7 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
                 + 'map { values: { code: label }, splitBy?, join?, otherwise? }; expr { expr: "<formula over the row\'s field keys>" }; '
                 + 'code { code: "function derive(row) { return { <target>: value } }", targets: [<field key>, …] } (no target); '
                 + 'link { table: <table id>, matchField: <text field of that table>, create?: true } with a single relation field as target. '
+                + 'formula { from, formula: "{ <target>: word(value, 1), … }", targets: [<field key>, …] } (no target): value is the text of from, row the row; scan functions words, word, before, after, between, unit, numbers, pick, pickAll, hasDigit. '
                 + 'Patterns are regular expressions without look-ahead, look-behind or back-references, and without a repeat or | inside a repeated group. '
                 + 'A target is an ordinary stored field (text, number, date, datetime, bool, select, multiselect), not required or unique, and not a field the table\'s mailbox import matches on or fills from the file. '
                 + 'On a multiselect target regex gives every match, keywords every case that matches, map with splitBy every label. '

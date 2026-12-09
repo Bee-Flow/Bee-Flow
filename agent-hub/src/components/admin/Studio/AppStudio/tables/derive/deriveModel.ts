@@ -56,9 +56,12 @@ export function deriveChanged(draft: ModelTable | null | undefined, saved: Model
     return JSON.stringify(deriveOf(draft)) !== JSON.stringify(deriveOf(saved));
 }
 
+/** The kinds that fill several fields, named in `targets`. */
+export const MULTI_TARGET_KINDS: DeriveKind[] = ['code', 'formula'];
+
 /** The fields a rule writes. */
 export function ruleTargets(rule: DeriveRule): string[] {
-    if (rule.kind === 'code') return Array.isArray(rule.targets) ? rule.targets.filter(Boolean) : [];
+    if (MULTI_TARGET_KINDS.includes(rule.kind)) return Array.isArray(rule.targets) ? rule.targets.filter(Boolean) : [];
     return rule.target ? [rule.target] : [];
 }
 
@@ -79,7 +82,7 @@ function newRuleId(): string { return `dr_${randId()}`; }
 
 /** A rule of `kind` with the inputs it needs, still empty. */
 export function newRule(kind: DeriveKind, from: string, target = ''): DeriveRule {
-    const base: DeriveRule = { id: newRuleId(), kind, from, ...(kind === 'code' ? {} : { target }) };
+    const base: DeriveRule = { id: newRuleId(), kind, from, ...(MULTI_TARGET_KINDS.includes(kind) ? {} : { target }) };
     switch (kind) {
         case 'regex': return { ...base, patterns: [''], group: 1 };
         case 'keywords': return { ...base, cases: [{ value: '', patterns: [''] }] };
@@ -87,6 +90,7 @@ export function newRule(kind: DeriveKind, from: string, target = ''): DeriveRule
         case 'map': return { ...base, values: {} };
         case 'expr': return { ...base, expr: '' };
         case 'code': return { ...base, code: 'function derive(row) {\n    return {};\n}', targets: target ? [target] : [] };
+        case 'formula': return { ...base, formula: target ? `{ ${target}: word(value, 1) }` : '{ }', targets: target ? [target] : [] };
         default: return base;
     }
 }
@@ -117,6 +121,7 @@ const KIND_CHECKS: Record<DeriveKind, KindCheck> = {
     map: (rule, t) => (isRecord(rule.values) && Object.keys(rule.values).length ? [] : [tr(t, 'studio_derive.need_values', 'Add at least one code with its label.')]),
     expr: (rule, t) => (rule.expr?.trim() ? [] : [tr(t, 'studio_derive.need_expr', 'Write the expression.')]),
     code: (rule, t) => (rule.code?.trim() ? [] : [tr(t, 'studio_derive.need_code', 'Write the code.')]),
+    formula: (rule, t) => (rule.formula?.trim() ? [] : [tr(t, 'studio_derive.formula_empty', 'Write the formula.')]),
     link: (rule, t) => (rule.table && rule.matchField ? [] : [tr(t, 'studio_derive.need_link', 'Pick the linked table and its field.')]),
 };
 

@@ -22,6 +22,8 @@
  *        200 { rules, fields: [{ key, name, type, options? }], fill: { <target>: 0..1 },
  *              notFound: { <target>: { count, values } }, dropped: [{ target, kind, reason }], sampled }
  *        `rows` are sample rows for a table that is new or empty (the values of `from` in them).
+ *        `mode`: ai (rules from the model, the default), static (fixed rules, no model) or formula (one
+ *        split formula from the model, a `formula` rule).
  *   A try or a proposal WITH sample `rows` also works on a table the designer has not saved yet
  *   (the path's tableId is not in the saved model): it is taken as a table without fields, and
  *   nothing stored is read. Without rows, and for `run`, such a table is the 404 it always was.
@@ -133,7 +135,7 @@ const ProposeBody = bodyOf({
     targets: z.array(text(TARGETS_TEXT, 63), { error: TARGETS_TEXT }).max(12, TARGETS_TEXT).optional(),
     unmatched: z.array(worded(UNMATCHED_TEXT).max(1000, UNMATCHED_TEXT), { error: UNMATCHED_TEXT }).max(50, UNMATCHED_TEXT).optional(),
     rows: z.array(z.record(z.string(), z.unknown(), { error: PROPOSE_ROWS_TEXT }), { error: PROPOSE_ROWS_TEXT }).max(MAX_PROPOSE_ROWS, PROPOSE_ROWS_TEXT).optional(),
-    mode: z.enum(['ai', 'static'], { error: 'mode is ai (ask the model) or static (fixed rules, no model).' }).optional(),
+    mode: z.enum(['ai', 'static', 'formula'], { error: 'mode is ai (ask the model for rules), static (fixed rules, no model) or formula (ask the model for one split formula).' }).optional(),
 }, 'Proposing rules');
 
 function defaultDeps(): DeriveRouteDeps {

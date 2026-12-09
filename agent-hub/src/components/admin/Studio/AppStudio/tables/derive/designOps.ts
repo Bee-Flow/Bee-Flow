@@ -3,7 +3,7 @@
  * name and type, a rule swapped for another kind, a field removed with the rules that fill it,
  * and a field added by hand with a rule that looks for it in the column.
  */
-import { addFieldToTable, newRule, ruleTargets } from './deriveModel';
+import { addFieldToTable, MULTI_TARGET_KINDS, newRule, ruleTargets } from './deriveModel';
 import type { DeriveKind, DeriveRule } from './deriveModel';
 import type { ModelField, ModelTable } from '../tablesManagerModel';
 
@@ -47,7 +47,7 @@ export function setRuleKind(design: Design, ruleId: string, kind: DeriveKind): D
 /** The rules that fill `key` go; a field the wizard made goes too (`before` is the table as it was). */
 export function removeField(design: Design, tableId: string, key: string, before: ModelTable | undefined): Design {
     const rules = design.rules.flatMap((r) => {
-        if (r.kind === 'code') {
+        if (MULTI_TARGET_KINDS.includes(r.kind)) {
             const targets = ruleTargets(r).filter((k) => k !== key);
             return targets.length ? [{ ...r, targets }] : [];
         }

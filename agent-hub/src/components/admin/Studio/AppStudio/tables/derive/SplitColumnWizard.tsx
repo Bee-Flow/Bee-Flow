@@ -6,6 +6,7 @@ import { Button } from '@/ui/Button';
 import { useDraftDryRun } from '@/api/queries/studioDerive';
 
 import FieldsStep from './FieldsStep';
+import FormulaStep from './FormulaStep';
 import type { FieldActions } from './FieldsStep';
 import SourceStep from './SourceStep';
 import { DestinationStep, ReviewStep } from './SplitWizardSteps';
@@ -16,6 +17,7 @@ import type { SplitRequest } from './deriveModel';
 import { addFallbackRule, addHandField, removeField, renameField, replaceRule, setFieldType, setRuleKind } from './designOps';
 import type { Design } from './designOps';
 import { useProposals, usePreviewAndStats, useSampleValues } from './useSplitWizard';
+import { useSplitFormula } from './useSplitFormula';
 import type { ProposeMethod } from './useSplitWizard';
 import type { FieldStats } from './fieldStats';
 import { applyWizard } from './wizardApply';
@@ -27,7 +29,8 @@ import type { ModelTable } from '../tablesManagerModel';
  * (1) the column, its most frequent values and what to get out of it; (2) the fields, proposed
  * by the model as the step opens and shown on the sample values, each one improved or edited in
  * plain words; (3) where they go (this table, or a separate details table when there are many);
- * (4) a review with how many stored rows the rules fill. The result goes into the draft model;
+ * (4) a review with how many stored rows the rules fill. With the "Formula" way, step 2 is one
+ * split formula instead (FormulaStep): its object's keys are the fields. The result goes into the draft model;
  * the existing Save changes stores it and fills the stored rows.
  */
 
@@ -64,37 +67,56 @@ function useReviewDryRun(appId: string | null, table: ModelTable | undefined, de
     return { data: query.data ?? null, loading: query.isFetching, error: query.isError ? (query.error?.message || '') : null, unavailable: !appId };
 }
 
-function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) {
+/**
+ * The draft of step 2 and what feeds it: the sample values, the model's proposals, and the rules
+ * made with them, or (the "Formula" way) the draft made from the formula alone (useSplitFormula).
+ */
+function useDraft({ appId, tables, request, isSaved }: SplitColumnWizardProps, input: { from: string; typed: string; method: ProposeMethod }) {
+    const { from, typed, method } = input;
+    const tableId = request.tableId;
+    const [ruled, setDesign] = useState<Design>({ tables, rules: [] });
+    const samples = useSampleValues(appId, request, isSaved, from, typed);
+    const split = useSplitFormula({ tables, tableId, from, values: samples.values });
+    const proposals = useProposals(appId, tableId, { from, rows: samples.proposeRows, tables, saved: isSaved, setDesign, onFormula: split.takeAnswer });
+    const byFormula = method === 'formula';
+    return { samples, split, proposals, setDesign, byFormula, design: byFormula ? split.design : ruled };
+}
+
+/** Whether each step may go on. */
+function readyOf(w: { from: string; design: Design; table: ModelTable | undefined; formulaError: string | null; links: Record<string, string>; details: string | null; resultError?: string }): Record<Step, boolean> {
+    return {
+        1: !!w.from,
+        2: w.design.rules.length > 0 && w.design.rules.every((r) => !ruleProblems(r, w.table?.fields || []).length) && !w.formulaError,
+        3: Object.values(w.links).every((name) => name.trim() !== '') && (w.details === null || w.details.trim() !== ''),
+        4: !w.resultError,
+    };
+}
+
+function useWizard(props: SplitColumnWizardProps) {
+    const { appId, tables, request, isSaved } = props;
     const { t } = useTranslation();
     const [step, setStep] = useState<Step>(1);
     const [from, setFrom] = useState(request.from || '');
     const [goal, setGoal] = useState('');
     const [method, setMethod] = useState<ProposeMethod>('static');
     const [typed, setTyped] = useState('');
-    const [design, setDesign] = useState<Design>({ tables, rules: [] });
     const [links, setLinks] = useState<Record<string, string>>({});
     const [destination, setDestination] = useState<DestinationKind>('fields');
     const [detailsName, setDetailsName] = useState('');
     const tableId = request.tableId;
     const before = tables.find((tb) => tb.id === tableId);
+    const { samples, split, proposals, setDesign, byFormula, design } = useDraft(props, { from, typed, method });
     const table = design.tables.find((tb) => tb.id === tableId);
-    const samples = useSampleValues(appId, request, isSaved, from, typed);
-    const proposals = useProposals(appId, tableId, { from, rows: samples.proposeRows, tables, saved: isSaved, setDesign });
-    const { preview, stats } = usePreviewAndStats(appId, tableId, table, design.rules, { values: samples.values, from, base: proposals?.base || NO_STATS });
+    const { preview, stats } = usePreviewAndStats(appId, tableId, table, byFormula ? [] : design.rules, { values: samples.values, from, base: proposals?.base || NO_STATS });
     const result = useMemo(() => applyWizard(design.tables, tableId, design.rules, links, {
         t, destination: destination === 'details' ? { kind: 'details', name: detailsName, before } : { kind: 'fields' },
     }), [design, tableId, links, t, destination, detailsName, before]);
     const dryRun = useReviewDryRun(isSaved ? appId : null, table, design, step === 4);
     const had = new Set((before?.fields || []).map((f) => f.key));
     const newFields = (table?.fields || []).filter((f) => !had.has(f.key)).length;
-    const ready: Record<Step, boolean> = {
-        1: !!from,
-        2: design.rules.length > 0 && design.rules.every((r) => !ruleProblems(r, table?.fields || []).length),
-        3: Object.values(links).every((name) => name.trim() !== '') && (destination !== 'details' || detailsName.trim() !== ''),
-        4: !result.error,
-    };
+    const ready = readyOf({ from, design, table, formulaError: byFormula ? split.error : null, links, details: destination === 'details' ? detailsName : null, resultError: result.error });
     const next = () => {
-        if (step === 1 && proposals && !design.rules.length && !proposals.busy) proposals.propose(goal, method);
+        if (step === 1 && !byFormula && proposals && !design.rules.length && !proposals.busy) proposals.propose(goal, method);
         setStep((step + 1) as Step);
     };
     const pickDestination = (kind: DestinationKind) => {
@@ -104,7 +126,7 @@ function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) 
         if (kind === 'details' && !detailsName) setDetailsName(t('studio_derive.details_default', '{table} details', { table: table?.name || table?.key || '' }));
     };
     return {
-        t, step, setStep, next, from, setFrom, goal, setGoal, method, setMethod, typed, setTyped, table, before, design, setDesign, samples, proposals, preview, stats,
+        t, step, setStep, next, from, setFrom, goal, setGoal, method, setMethod, typed, setTyped, table, before, design, setDesign, samples, proposals, preview, stats, split,
         links, setLinks, destination, pickDestination, detailsName, setDetailsName, result, dryRun, ready, newFields, had,
         columns: fieldColumns(table, design.rules),
         actions: useFieldActions(tableId, from, before, setDesign),
@@ -142,6 +164,9 @@ function StepBody({ w, request, tables }: { w: Wizard; request: SplitRequest; ta
     if (w.step === 1) {
         return <SourceStep table={table} from={w.from} onFrom={w.setFrom} values={w.samples.values} loading={w.samples.loading}
             typed={w.typed} onTyped={w.samples.typing ? w.setTyped : null} goal={w.goal} onGoal={w.setGoal} method={w.method} onMethod={w.setMethod} />;
+    }
+    if (w.step === 2 && w.method === 'formula') {
+        return <FormulaStep before={w.before} from={w.from} goal={w.goal} split={w.split} proposals={w.proposals} />;
     }
     if (w.step === 2) {
         return <FieldsStep table={table} from={w.from} goal={w.goal} values={w.samples.values} columns={w.columns} preview={w.preview} stats={w.stats}

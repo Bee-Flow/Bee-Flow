@@ -31,6 +31,10 @@
  * that reads another stored field is SKIPPED for that run and its target left alone, instead of
  * being emptied for every row of a file that simply lacks the column.
  *
+ * A FORMULA RULE fills several targets from one object (deriveKinds.mts formulaFn): a key it does
+ * not give leaves its target empty, a key that is not a target is not read, and an answer that is
+ * not an object (but not nothing either) counts as a failure for the row.
+ *
  * I/O is the caller's: `io.code` (deriveCodeSession.mts, one sandbox call per batch) and `io.link`
  * (deriveLinks.mts); without them a code rule counts an error per row, a link rule leaves it empty.
  */
@@ -38,7 +42,7 @@
 import { compiledRegex } from '../../shared/expr/regex.mjs';
 import { matchTest } from '../../shared/expr/regexExtract.mjs';
 import { NO_FIT, casterFor, noFitReason, type Cast } from './deriveCast.mts';
-import { exprFn, syncFn, textOf, type RowFn } from './deriveKinds.mts';
+import { exprFn, formulaFn, syncFn, textOf, type RowFn } from './deriveKinds.mts';
 import {
     hasStoredColumn, isObject, rulesOf,
     type CodeRule, type DeriveField, type DeriveRule, type DeriveTable, type DeriveWhen, type LinkRule, type Obj,
@@ -82,7 +86,9 @@ type Target = { key: string; cast: (v: unknown) => Cast; reason: string };
 type SyncStep = { kind: 'sync'; id: string; when: Pred | null; fn: RowFn; target: Target };
 type CodeStep = { kind: 'code'; id: string; when: Pred | null; rule: CodeRule; targets: Target[] };
 type LinkStep = { kind: 'link'; id: string; when: Pred | null; rule: LinkRule; target: Target };
-type Step = SyncStep | CodeStep | LinkStep;
+/** A formula rule: one function of the row that gives an object with a value per target. */
+type MultiStep = { kind: 'multi'; id: string; when: Pred | null; fn: RowFn; targets: Target[] };
+type Step = SyncStep | CodeStep | LinkStep | MultiStep;
 
 // ── when ────────────────────────────────────────────────────────────────────
 
@@ -117,6 +123,10 @@ function buildStep(rule: DeriveRule, fields: Map<string, DeriveField>, readable:
     const when = whenOf(rule.when);
     const reads = [rule.from, rule.when?.field].filter((k): k is string => typeof k === 'string');
     if (rule.kind === 'code') return { step: { kind: 'code', id: rule.id, when, rule, targets: rule.targets.map((t) => targetOf(t, fields)) }, reads: [...reads, ...readable] };
+    if (rule.kind === 'formula') {
+        const { fn, readsRow } = formulaFn(rule);
+        return { step: { kind: 'multi', id: rule.id, when, fn, targets: rule.targets.map((k) => targetOf(k, fields)) }, reads: readsRow ? [...reads, ...readable] : reads };
+    }
     const target = targetOf(rule.target, fields);
     if (rule.kind === 'link') return { step: { kind: 'link', id: rule.id, when, rule, target }, reads };
     if (rule.kind === 'expr') {
@@ -127,7 +137,7 @@ function buildStep(rule: DeriveRule, fields: Map<string, DeriveField>, readable:
     return { step: { kind: 'sync', id: rule.id, when, fn: syncFn(rule, field), target }, reads };
 }
 
-const stepTargets = (s: Step): string[] => (s.kind === 'code' ? s.targets.map((t) => t.key) : [s.target.key]);
+const stepTargets = (s: Step): string[] => (s.kind === 'code' || s.kind === 'multi' ? s.targets.map((t) => t.key) : [s.target.key]);
 
 /** The steps that run, in order: a rule reading a stored field the writer does not supply is left out. */
 function planSteps(built: Built[], available: Set<string> | null): { steps: Step[]; skipped: string[]; sources: string[] } {
@@ -179,6 +189,31 @@ function runSync(step: SyncStep, rows: Obj[], report: Report): void {
         let value: unknown;
         try { value = step.fn(row); } catch { row[step.target.key] = null; fail(report, i, step.id, 'the rule could not be worked out for this row'); continue; }
         put(row, i, step.target, value, ctx);
+    }
+}
+
+const NOT_AN_OBJECT = 'the formula did not give an object with a value per field';
+const NOT_WORKED_OUT = 'the rule could not be worked out for this row';
+
+/** Every target of a formula step empty for row `row`. */
+function clearAll(row: Obj, targets: Target[]): void {
+    for (const one of targets) row[one.key] = null;
+}
+
+function runMulti(step: MultiStep, rows: Obj[], report: Report): void {
+    const ctx = { id: step.id, report };
+    for (let i = 0; i < rows.length; i += 1) {
+        const row = rows[i];
+        if (step.when && !step.when(row)) continue;
+        let res: unknown;
+        try { res = step.fn(row); } catch { res = undefined; }
+        if (res === null) { clearAll(row, step.targets); continue; }
+        if (!isObject(res)) {
+            clearAll(row, step.targets);
+            fail(report, i, step.id, res === undefined ? NOT_WORKED_OUT : NOT_AN_OBJECT);
+            continue;
+        }
+        for (const one of step.targets) put(row, i, one, Object.hasOwn(res, one.key) ? res[one.key] : null, ctx);
     }
 }
 
@@ -274,6 +309,7 @@ export function compileDerive(table: DeriveTable, opts: { rules?: DeriveRule[]; 
         const report: Report = { errors: 0, rowErrors: runOpts.explain ? rows.map(() => []) : null, failedRules: [], input };
         for (const step of steps) {
             if (step.kind === 'sync') runSync(step, rows, report);
+            else if (step.kind === 'multi') runMulti(step, rows, report);
             else if (step.kind === 'code') await runCode(step, rows, io, report);
             else await runLink(step, rows, io, report);
         }

@@ -1,7 +1,7 @@
 /**
  * The declarative rule kinds of deriveCompile.mts as functions of one row: regex (with `pick`),
- * keywords, split, map and expr. Each answers the raw value; the compiler casts it to the target
- * and counts what does not fit.
+ * keywords, split, map, expr and formula. Each answers the raw value (a formula an object with a
+ * value per target); the compiler casts it to the target and counts what does not fit.
  *
  * On a multiselect target regex gives every match of the first pattern that matches, keywords the
  * value of every case that matches, and map with `splitBy` the label of every code.
@@ -11,7 +11,7 @@ import { compiledRegex } from '../../shared/expr/regex.mjs';
 import { matchAllGroups, matchGroup, matchTest } from '../../shared/expr/regexExtract.mjs';
 import { compile as compileExpr, evaluate } from '../../shared/expr/engine.mjs';
 import { casterFor } from './deriveCast.mts';
-import type { DeriveField, KeywordsRule, MapRule, Obj, RegexRule, Scalar, SplitRule } from './deriveShape.mts';
+import type { DeriveField, FormulaRule, KeywordsRule, MapRule, Obj, RegexRule, Scalar, SplitRule } from './deriveShape.mts';
 
 type Compiled = ReturnType<typeof compiledRegex>;
 export type RowFn = (row: Obj) => unknown;
@@ -148,6 +148,40 @@ export function exprFn(expr: string): { fn: RowFn; refs: string[] } {
         // Fields are read by their key; `row.<key>` reaches one whose key is also a function or scope name.
         fn: (row) => { const v = evaluate(ast, { row, ...row }); return v === undefined ? null : v; },
     };
+}
+
+/** Different source values a formula rule remembers its answer for, per compiled rule. */
+export const FORMULA_MEMO_VALUES = 50_000;
+
+type Memo = { ok: true; v: unknown } | { ok: false; e: unknown };
+
+/**
+ * A `formula` rule as a function of one row: the object the formula gives (`value` the text of
+ * `from`, or null when it is empty, and `row` the row), or null when it gives nothing. Parsed once.
+ * A formula that does not read `row` is worked out once per different source value (at most
+ * FORMULA_MEMO_VALUES remembered); a failure is remembered too, and thrown again for that value.
+ */
+export function formulaFn(rule: FormulaRule): { fn: RowFn; readsRow: boolean } {
+    const { ast, refs } = compileExpr(rule.formula);
+    const { from } = rule;
+    const readsRow = refs.includes('row');
+    const once = (value: string | null, row: Obj): unknown => {
+        const v = evaluate(ast, readsRow ? { value, row } : { value });
+        return v === undefined ? null : v;
+    };
+    if (readsRow) return { readsRow, fn: (row) => once(textOf(row[from]), row) };
+    const memo = new Map<string | null, Memo>();
+    const fn: RowFn = (row) => {
+        const value = textOf(row[from]);
+        let hit = memo.get(value);
+        if (!hit) {
+            try { hit = { ok: true, v: once(value, row) }; } catch (e) { hit = { ok: false, e }; }
+            if (memo.size < FORMULA_MEMO_VALUES) memo.set(value, hit);
+        }
+        if (!hit.ok) throw hit.e;
+        return hit.v;
+    };
+    return { readsRow, fn };
 }
 
 /** The function of one declarative rule (not expr, code or link). */

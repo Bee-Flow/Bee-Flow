@@ -30,7 +30,7 @@ export interface SourceStepProps {
     onTyped: ((text: string) => void) | null;
     goal: string;
     onGoal: (goal: string) => void;
-    /** Fixed rules found in the values (no AI), or a proposal from the AI. */
+    /** Fixed rules found in the values (no AI), a proposal from the AI, or a split formula. */
     method: ProposeMethod;
     onMethod: (method: ProposeMethod) => void;
 }
@@ -79,6 +79,7 @@ function MethodChoice({ method, onMethod }: { method: ProposeMethod; onMethod: (
     const options: Array<[ProposeMethod, string, string, string, string]> = [
         ['static', 'studio_derive.method_static', 'Fixed rules (no AI)', 'studio_derive.method_static_hint', 'Maker, type code, units such as A, V, W and mm, and the words that recur. The same result every time.'],
         ['ai', 'studio_derive.method_ai', 'AI proposal', 'studio_derive.method_ai_hint', 'The AI reads the values and proposes fields. You can say what you want to get out of it.'],
+        ['formula', 'studio_derive.method_formula', 'Formula', 'studio_derive.method_formula_hint', 'One formula takes the text apart into several fields, shown on the values as you type. The AI can write it for you.'],
     ];
     return (
         <fieldset className="flex flex-col gap-1.5">
@@ -119,7 +120,7 @@ export default function SourceStep({ table, from, onFrom, values, loading, typed
                 </label>
             ) : null}
             {from ? <MethodChoice method={method} onMethod={onMethod} /> : null}
-            {from && method === 'ai' ? <GoalInput goal={goal} onGoal={onGoal} /> : null}
+            {from && method !== 'static' ? <GoalInput goal={goal} onGoal={onGoal} /> : null}
         </div>
     );
 }

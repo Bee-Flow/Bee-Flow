@@ -71,6 +71,7 @@ export function derivedText(info: DerivedInfo): string {
         case 'map': return `the codes in${from} translated; empty = an unknown code`;
         case 'link': return `the row whose name is the value of${from}`;
         case 'code': return 'worked out by code from other fields; may be empty';
+        case 'formula': return `split out of${from} by a formula; empty = not found in the text`;
         default: return 'worked out from other fields; may be empty';
     }
 }

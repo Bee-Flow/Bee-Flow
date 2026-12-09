@@ -19,6 +19,7 @@
  */
 
 import type { DerivedInfo } from '../core/dataEngine/tableLookupShape.mts';
+import { ruleTargetKeys } from './derive/deriveShape.mts';
 
 type Obj = Record<string, unknown>;
 type Field = Obj & { id?: string; key?: string; type?: string; unique?: boolean; relation?: { table?: string; many?: boolean } | null };
@@ -50,10 +51,7 @@ function detailsSets(table: Table): DetailsSet[] {
 }
 
 /** The field keys one rule fills. */
-function targetsOf(rule: Obj): string[] {
-    if (rule.kind === 'code') return Array.isArray(rule.targets) ? rule.targets.filter((t): t is string => typeof t === 'string') : [];
-    return typeof rule.target === 'string' ? [rule.target] : [];
-}
+const targetsOf = (rule: Obj): string[] => ruleTargetKeys(rule);
 
 /** Records the columns `rule` fills (`prefix.` + key); `from` only when it is a column of the table read. */
 function record(out: Record<string, DerivedInfo>, rule: Obj, opts: { prefix?: string; keepFrom: boolean }): void {

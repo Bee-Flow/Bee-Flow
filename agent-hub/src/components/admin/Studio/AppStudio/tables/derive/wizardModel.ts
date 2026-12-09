@@ -226,13 +226,14 @@ export function kindChoice(kind: DeriveKind, t: TranslateFn): string {
         case 'map': return t('studio_derive.choice_map', 'Translate codes into labels');
         case 'expr': return t('studio_derive.choice_expr', 'Work it out with a formula');
         case 'code': return t('studio_derive.choice_code', 'Work it out with a script');
+        case 'formula': return t('studio_derive.choice_formula', 'Split it with a formula');
         default: return t('studio_derive.choice_link', 'Link to a row of another table');
     }
 }
 
 /** The kinds offered first, and the ones behind "Advanced". */
 export const PLAIN_KINDS: DeriveKind[] = ['regex', 'keywords', 'split', 'map'];
-export const ADVANCED_KINDS: DeriveKind[] = ['expr', 'code'];
+export const ADVANCED_KINDS: DeriveKind[] = ['expr', 'formula', 'code'];
 
 const SAID_KINDS: string[] = [...PLAIN_KINDS, ...ADVANCED_KINDS, 'link'];
 
@@ -259,6 +260,7 @@ export function ruleLine(rule: DeriveRule, table: ModelTable | null | undefined,
         case 'split': return t('studio_derive.line_split', '{fields}: one part of {from}', { fields, from });
         case 'map': return t('studio_derive.line_map', '{fields}: the codes in {from} translated', { fields, from });
         case 'link': return t('studio_derive.line_link', '{fields}: the row of the other table that holds {from}', { fields, from });
+        case 'formula': return t('studio_derive.line_split_formula', '{fields}: split out of {from} by a formula', { fields, from });
         default: return from
             ? t('studio_derive.line_formula_from', '{fields}: worked out from {from}', { fields, from })
             : t('studio_derive.line_formula', '{fields}: worked out from the row', { fields });

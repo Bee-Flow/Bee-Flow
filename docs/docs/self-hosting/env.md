@@ -217,6 +217,8 @@ Optional; empty means the default.
 | `STUDIO_APP_DERIVE_TRY_RPM` | `60` | Try-outs of rules that are not saved yet per person and app per minute (the rules editor tries them while a person edits). `0` = no limit. |
 | `STUDIO_APP_DERIVE_PROPOSE_RPM` | `10` | Requests to propose rules per person and app per minute; each one asks the organisation's fast-tier AI model once. `0` = no limit. |
 | `STUDIO_DERIVE_DRY_RUN_ROWS` | `100000` | Rows the dry run of a table's rules looks at, at most; its answer says how many rows the table has. `0` = no limit. |
+| `STUDIO_DERIVE_EVALUATE_VALUES` | `50000` | Different values of a column that a proposal of derive rules or of a split formula is profiled and measured on, at most. `0` = no limit. See [Derived fields](../studio/derived-fields.md#split-formulas). |
+| `STUDIO_DERIVE_SCAN_ROWS` | `500000` | Rows a proposal reads to find those different values, at most. `0` = no limit. |
 | `STUDIO_DERIVE_CODE_CPU_MS` | `5000` | CPU milliseconds a code rule may use for one batch of 1,000 rows (the sandbox caps it at 10,000). A batch that runs out leaves the rule's fields empty for its rows and is counted; the import or run goes on. |
 | `STUDIO_DERIVE_SLOT_WAIT_MS` | `600000` (10 minutes) | How long an import or a run waits for a free slot of the code sandbox before the code rules of its rows count as failed. A try-out and a dry run wait 5 seconds. `0` = do not wait. |
 | `STUDIO_DERIVE_SYNC_SLOT_WAIT_MS` | `2000` | How long a single write (a form, an action, a connector sync) waits for a free code sandbox slot for the table's code rules. Without one the write goes on with those fields as they were and the table is marked stale; the stale pass fills them later. `0` = do not wait. |

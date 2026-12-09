@@ -11,10 +11,13 @@ import { CASES } from './corpus.mjs';
 import { COLLECTION_CASES } from './corpusCollections.mjs';
 import { COLLECTION_FUNCTION_DOCS } from './collections.mjs';
 import { WORKDAY_FUNCTION_DOCS } from './workdays.mjs';
+import { SCAN_FUNCTION_DOCS } from './scan.mjs';
 import { MAX_RANGE_ITEMS, MAX_LITERAL_DEPTH, getMaxValueNodes, setMaxValueNodes, DEFAULT_MAX_VALUE_NODES, getMaxEachSteps, setMaxEachSteps } from './limits.mjs';
 
 /** The regular-expression readers of the same version (regexExtract.mjs). */
 const REGEX_READERS = ['regexExtract', 'regexAll'];
+/** The scan functions of the same version (scan.mjs). */
+const SCANS = SCAN_FUNCTION_DOCS.map((d) => d.name);
 
 test('every addition is documented, callable and marked since: 3', () => {
     const names = ['sort', 'reverse', 'slice', 'groupBy', 'keys', 'values', 'merge', 'range', 'reduce'];
@@ -25,9 +28,9 @@ test('every addition is documented, callable and marked since: 3', () => {
         assert.equal(doc?.since, 3, `${name} carries since: 3`);
     }
     // Nothing older gained the mark; the working-day functions (workdays.mjs) and the regular-expression
-    // readers (regexExtract.mjs) are additions of the same version.
+    // readers (regexExtract.mjs) and the scan functions (scan.mjs) are additions of the same version.
     const workdays = WORKDAY_FUNCTION_DOCS.map((d) => d.name);
-    assert.deepEqual(EXPR_FUNCTIONS.filter((d) => d.since !== undefined).map((d) => d.name).sort(), [...names, ...workdays, ...REGEX_READERS].sort());
+    assert.deepEqual(EXPR_FUNCTIONS.filter((d) => d.since !== undefined).map((d) => d.name).sort(), [...names, ...workdays, ...REGEX_READERS, ...SCANS].sort());
     assert.deepEqual([...EXPR_FUNCTIONS.map((d) => d.name)].sort(), [...EXPR_FUNCTION_NAMES].sort());
 });
 

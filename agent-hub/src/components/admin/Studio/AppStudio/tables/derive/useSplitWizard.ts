@@ -83,7 +83,8 @@ export function usePreviewAndStats(appId: string | null, tableId: string, table:
     return { preview: { ...preview, unavailable: !appId } as PreviewState, stats };
 }
 
-export type ProposeMethod = 'ai' | 'static';
+/** Fixed rules (no AI), rules proposed by the AI, or one split formula (written by hand or by the AI). */
+export type ProposeMethod = 'ai' | 'static' | 'formula';
 
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
@@ -107,7 +108,7 @@ function inOwnWords(p: DeriveProposal, t: TranslateFn): DeriveProposal {
 }
 
 export interface Proposals {
-    /** Ask for fields from the values (`goal` says what to look for); `static`: fixed rules, no AI. */
+    /** Ask for fields from the values (`goal` says what to look for); `static`: fixed rules, no AI; `formula`: one split formula. */
     propose: (goal: string, method?: ProposeMethod) => void;
     /** Ask again for one field, with the values it found nothing in. */
     improve: (key: string, goal: string) => void;
@@ -128,22 +129,27 @@ export interface Proposals {
  * into a new table) is proposed for from its sample rows alone; null without them, and in an app
  * that is not saved yet.
  */
-export function useProposals(appId: string | null, tableId: string, input: { from: string; rows: SampleRow[] | null; tables: ModelTable[]; saved: boolean; setDesign: (fn: (d: Design) => Design) => void }): Proposals | null {
+export function useProposals(appId: string | null, tableId: string, input: {
+    from: string; rows: SampleRow[] | null; tables: ModelTable[]; saved: boolean; setDesign: (fn: (d: Design) => Design) => void;
+    /** A formula proposal goes here instead of into the draft's rules. */
+    onFormula?: (p: DeriveProposal) => void;
+}): Proposals | null {
     const { t } = useTranslation();
     const mutation = useDeriveProposal(appId, tableId);
     const [base, setBase] = useState<Record<string, FieldStats>>({});
     const [improving, setImproving] = useState<string | null>(null);
     const [last, setLast] = useState<Pick<Proposals, 'dropped' | 'droppedFields'>>({ dropped: [], droppedFields: [] });
     const keepDropped = (p: DeriveProposal) => setLast({ dropped: p.dropped || [], droppedFields: p.fields || [] });
-    const { from, rows, tables, setDesign } = input;
+    const { from, rows, tables, setDesign, onFormula } = input;
     const bodyOf = (extra: { goal?: string; targets?: string[]; unmatched?: string[] }) => ({ from, ...extra, ...(rows?.length ? { rows } : {}) });
     if (!appId || !from || !(input.saved || rows?.length)) return null;
     return {
         propose: (goal, method = 'ai') => {
             setImproving(null);
-            const body = method === 'static' ? { ...bodyOf({}), mode: 'static' as const } : bodyOf({ goal: goal.trim() || undefined });
+            const body = method === 'static' ? { ...bodyOf({}), mode: 'static' as const } : { ...bodyOf({ goal: goal.trim() || undefined }), ...(method === 'formula' ? { mode: 'formula' as const } : {}) };
             mutation.mutate(body, {
                 onSuccess: (answer) => {
+                    if (method === 'formula') { onFormula?.(answer); keepDropped(answer); return; }
                     const p = method === 'static' ? inOwnWords(answer, t) : answer;
                     setDesign((d) => takeProposal(d.tables, tableId, d.rules, p));
                     setBase((prev) => mergeStats(prev, statsOf(p)));

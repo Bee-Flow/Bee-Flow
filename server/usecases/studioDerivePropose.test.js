@@ -129,3 +129,68 @@ test('an answer without a rule that can run is asked for once more, told why, an
     assert.match(asked[1][asked[1].length - 1].content, /held no rule that can run/);
     assert.deepEqual(out.rules.map((r) => r.target), ['maker']);
 });
+
+// ── mode: formula ───────────────────────────────────────────────────────────
+
+const { PROPOSE_FORMULA_TOOL } = require('../appStudio/derive/deriveFormulaPropose.mts');
+
+/** A model that answers in turn and records each ask (and which tool it was given). */
+function turnModel(answers) {
+    const asked = [];
+    return {
+        asked,
+        resolveModel: async () => 'm', logUsage: () => {},
+        chat: async (_m, messages, tool) => { asked.push({ messages, tool }); return { structured: answers[asked.length - 1] }; },
+    };
+}
+
+test('formula: one formula rule from the model, measured on the values, with the fields it adds', async () => {
+    const ai = turnModel([{ fields: [{ key: 'speeds', name: 'Speeds', type: 'number' }, { key: 'kind', name: 'Kind', type: 'text' }], formula: '{ speeds: unit(value, "SPD"), kind: word(value, 1) }' }]);
+    const out = await proposeRules(ctx, { from: 'description', mode: 'formula' }, { userId: 'u' }, { ...fakeRows(VALUES), ...ai });
+    assert.equal(ai.asked.length, 1);
+    assert.equal(ai.asked[0].tool, PROPOSE_FORMULA_TOOL);
+    assert.match(ai.asked[0].messages[0].content, /unit\(text, "unit"/);
+    assert.deepEqual(out.rules.map((r) => [r.kind, r.targets]), [['formula', ['speeds', 'kind']]]);
+    assert.deepEqual(out.fields, [{ key: 'kind', name: 'Kind', type: 'text' }]);
+    assert.deepEqual(out.fill, { speeds: 0.5, kind: 1 });
+    assert.equal(out.sampled, 4);
+});
+
+test('formula: a formula that cannot run, or fills nothing, is asked for once more with why', async () => {
+    const good = { fields: [{ key: 'kind', name: 'Kind', type: 'text' }], formula: '{ kind: word(value, 1) }' };
+    const broken = turnModel([{ fields: [{ key: 'kind', name: 'Kind', type: 'text' }], formula: '{ kind: nope(value) }' }, good]);
+    const out = await proposeRules(ctx, { from: 'description', mode: 'formula' }, { userId: 'u' }, { ...fakeRows(VALUES), ...broken });
+    assert.equal(broken.asked.length, 2);
+    assert.match(broken.asked[1].messages.at(-1).content, /held no formula that can run[\s\S]*Unknown function: nope/);
+    assert.deepEqual(out.fill, { kind: 1 });
+
+    const empty = turnModel([{ fields: [{ key: 'kind', name: 'Kind', type: 'text' }], formula: '{ kind: between(value, "<", ">") }' }, good]);
+    await proposeRules(ctx, { from: 'description', mode: 'formula' }, { userId: 'u' }, { ...fakeRows(VALUES), ...empty });
+    assert.equal(empty.asked.length, 2);
+    assert.match(empty.asked[1].messages.at(-1).content, /filled no field on any of the values[\s\S]*<unmatched_values>\nBIKE 11SPD 2L EBIKE/);
+});
+
+test('formula: a weak formula that runs is kept when the second answer cannot run; two unusable answers are a 502', async () => {
+    const weak = { fields: [{ key: 'kind', name: 'Kind', type: 'text' }], formula: '{ kind: between(value, "<", ">") }' };
+    const kept = await proposeRules(ctx, { from: 'description', mode: 'formula' }, { userId: 'u' }, { ...fakeRows(VALUES), ...turnModel([weak, { formula: '' }]) });
+    assert.deepEqual(kept.fill, { kind: 0 });
+    await assert.rejects(proposeRules(ctx, { from: 'description', mode: 'formula' }, { userId: 'u' }, { ...fakeRows(VALUES), ...turnModel([{ formula: '' }, { formula: '{ x: y }' }]) }),
+        (e) => e.status === 502 && e.code === 'ai_unusable');
+});
+
+test('the values read are capped by STUDIO_DERIVE_EVALUATE_VALUES and STUDIO_DERIVE_SCAN_ROWS, 0 is no limit', async () => {
+    const { readLimits } = require('./studioDerivePropose.mts');
+    assert.deepEqual(readLimits(), { values: 50_000, scan: 500_000 });
+    process.env.STUDIO_DERIVE_EVALUATE_VALUES = '2';
+    process.env.STUDIO_DERIVE_SCAN_ROWS = '0';
+    try {
+        assert.deepEqual(readLimits(), { values: 2, scan: Number.POSITIVE_INFINITY });
+        const ai = turnModel([{ fields: [{ key: 'kind', name: 'Kind', type: 'text' }], formula: '{ kind: word(value, 1) }' }]);
+        const out = await proposeRules(ctx, { from: 'description', mode: 'formula' }, { userId: 'u' }, { ...fakeRows(['TORVEL 16A x', 'VANTRO 10A y', 'MERLOK 6A z']), ...ai });
+        assert.equal(out.sampled, 2, 'at most two values read');
+        assert.doesNotMatch(ai.asked[0].messages[1].content, /MERLOK/);
+    } finally {
+        delete process.env.STUDIO_DERIVE_EVALUATE_VALUES;
+        delete process.env.STUDIO_DERIVE_SCAN_ROWS;
+    }
+});

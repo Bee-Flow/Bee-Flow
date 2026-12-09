@@ -45,6 +45,9 @@ export const ADDITIONS: readonly string[] = Object.freeze([
     'workdaysBetween(a, b)', 'addWorkdays(a, 1)',
     // Capture-group extract and all matches (shared/expr/regexExtract.mjs).
     'regexExtract(a, "x")', 'regexAll(a, "x", 0, "i")',
+    // The scan functions of a split formula (shared/expr/scan.mjs).
+    'words(a)', 'word(a, 1)', 'before(a, "x")', 'after(a, "x")', 'between(a, "(", ")")', 'unit(a, "A")',
+    'numbers(a)', 'pick(a, b)', 'pickAll(a, b)', 'hasDigit(a)',
 ]);
 
 /** The scope every candidate is evaluated against. Fixed: the fingerprints depend on it. */

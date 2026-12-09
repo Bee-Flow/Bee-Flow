@@ -12,7 +12,7 @@
 
 import { ruleReads } from './deriveCompile.mts';
 import { detailsTargetOf, workTableOf } from './deriveDetails.mts';
-import { ruleSetsOf, type DeriveDestination, type DeriveKind, type DeriveRule, type DeriveTable } from './deriveShape.mts';
+import { ruleSetsOf, targetsOf, type DeriveDestination, type DeriveKind, type DeriveRule, type DeriveTable } from './deriveShape.mts';
 
 type Model = { tables?: unknown[] };
 
@@ -36,7 +36,6 @@ export type DerivedField = {
     rules: FieldRule[];
 };
 
-const targetsOf = (rule: DeriveRule): string[] => (rule.kind === 'code' ? rule.targets : [rule.target]);
 const fromOf = (rule: DeriveRule): string | null => ('from' in rule && typeof rule.from === 'string' ? rule.from : null);
 
 /** The derived fields of `table` and where they come from (see the header). */

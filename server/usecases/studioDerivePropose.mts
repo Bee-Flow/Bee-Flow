@@ -14,6 +14,16 @@
  * "improve" sends back as `unmatched`); and `dropped`, the rules of the answer that were left
  * out, each with its field, kind and why.
  *
+ * MODES. `ai` (the default) asks for declarative rules; `static` chooses fixed rules from the
+ * values, no model asked (derive/deriveStatic.mts); `formula` asks for one split formula (a
+ * `formula` rule, derive/deriveFormulaPropose.mts), measured on the values: a formula that fills
+ * nothing, or that fails on more than half of them, is asked for once more with what went wrong.
+ *
+ * HOW MANY VALUES. The different values of the field are read from up to STUDIO_DERIVE_SCAN_ROWS
+ * rows (default 500,000), at most STUDIO_DERIVE_EVALUATE_VALUES of them (default 50,000); 0 is no
+ * limit. All of them are profiled and the proposal is measured on all of them; the prompt quotes
+ * a spread of MAX_PROMPT_VALUES.
+ *
  * What leaves the server: at most MAX_PROMPT_VALUES values of that one field and a count of the
  * words and units in the values read (derive/deriveProfile.mts), to the model the
  * organisation configured for its fast tier, and nowhere else. No log line and no error message
@@ -22,11 +32,13 @@
 
 import { createRequire } from 'node:module';
 import { compileDerive } from '../appStudio/derive/deriveCompile.mts';
-import { MAX_UNMATCHED, PROPOSE_TOOL, buildProposeMessages, parseProposal, tableWith, type DroppedRule, type ProposedField } from '../appStudio/derive/derivePropose.mts';
+import { MAX_UNMATCHED, PROPOSE_TOOL, buildProposeMessages, parseProposal, tableWith, type DroppedRule, type ProposeInput, type ProposedField } from '../appStudio/derive/derivePropose.mts';
+import { PROPOSE_FORMULA_TOOL, buildFormulaMessages, parseFormulaProposal } from '../appStudio/derive/deriveFormulaPropose.mts';
 import { distinctValues, type RowsDeps } from '../appStudio/derive/deriveRows.mts';
 import { staticAnswer } from '../appStudio/derive/deriveStatic.mts';
 import { fillOf } from '../appStudio/derive/deriveTry.mts';
 import { deriveTargets, hasStoredColumn, type DeriveField, type DeriveRule, type DeriveTable, type Obj } from '../appStudio/derive/deriveShape.mts';
+import { envInt } from '../utils/envNumber.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
@@ -35,16 +47,26 @@ const log = nodeRequire('../telemetry/log') as { warn: (m: string) => void };
 type App = { id: string; userId: string; organizationId?: string | null };
 type Model = { tables?: unknown[]; connectors?: unknown };
 type Message = { role: 'system' | 'user'; content: string };
+type Tool = typeof PROPOSE_TOOL | typeof PROPOSE_FORMULA_TOOL;
+type Parsed = ReturnType<typeof parseProposal>;
+type Who = { userOrgId: string | null; userId: string };
 
-/** Different values the proposal is measured on, and the rows looked at to find them. */
-export const EVALUATE_VALUES = 2000;
-export const SCAN_ROWS = 20_000;
+/** Different values the proposal is measured on, and the rows looked at to find them (defaults; see the header). */
+export const EVALUATE_VALUES = 50_000;
+export const SCAN_ROWS = 500_000;
+
+/** The limits as configured now: STUDIO_DERIVE_EVALUATE_VALUES and STUDIO_DERIVE_SCAN_ROWS, 0 = no limit. */
+export function readLimits(): { values: number; scan: number } {
+    const values = envInt('STUDIO_DERIVE_EVALUATE_VALUES', EVALUATE_VALUES, { min: 0 });
+    const scan = envInt('STUDIO_DERIVE_SCAN_ROWS', SCAN_ROWS, { min: 0 });
+    return { values: values || Number.POSITIVE_INFINITY, scan: scan || Number.POSITIVE_INFINITY };
+}
 /** Room for the answer and for the thinking before it (a thinking model spends tokens on both). */
 const MAX_TOKENS = 16_000;
 const SOURCE_TYPES: readonly string[] = ['text', 'richtext', 'select'];
 
-/** `mode`: 'ai' (the default) asks the model; 'static' chooses fixed rules from the values alone (derive/deriveStatic.mts). */
-export type ProposeBody = { from: string; goal?: string; targets?: string[]; unmatched?: string[]; rows?: Obj[]; mode?: 'ai' | 'static' };
+/** `mode`: 'ai' (the default) asks the model for rules; 'static' chooses fixed rules from the values alone; 'formula' asks for one split formula. */
+export type ProposeBody = { from: string; goal?: string; targets?: string[]; unmatched?: string[]; rows?: Obj[]; mode?: 'ai' | 'static' | 'formula' };
 /** Per target field: how many sampled values the rules found nothing in, and the first of them. */
 export type NotFound = { count: number; values: string[] };
 export type Proposed = {
@@ -63,7 +85,7 @@ export type Proposed = {
 
 export type ProposeDeps = RowsDeps & {
     resolveModel?: (who: { userOrgId: string | null; userId: string }) => Promise<string | null>;
-    chat?: (modelId: string, messages: Message[], tool: typeof PROPOSE_TOOL, options: Record<string, unknown>) => Promise<{ structured?: unknown; usage?: unknown } | null>;
+    chat?: (modelId: string, messages: Message[], tool: Tool, options: Record<string, unknown>) => Promise<{ structured?: unknown; usage?: unknown } | null>;
     logUsage?: (call: Record<string, unknown>) => void;
     now?: () => number;
 };
@@ -88,12 +110,17 @@ function seams(deps: ProposeDeps): Required<Pick<ProposeDeps, 'resolveModel' | '
 
 const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 
+type Measured = Pick<Proposed, 'fill' | 'notFound'> & { errors: number };
+
 /** Per target: the share of `values` it gets a value for, and the values it gets none for, with the rules run as they would be on rows. */
-async function measure(table: DeriveTable, rules: DeriveRule[], from: string, values: string[]): Promise<Pick<Proposed, 'fill' | 'notFound'>> {
+async function measure(table: DeriveTable, rules: DeriveRule[], from: string, values: string[]): Promise<Measured> {
     const derive = compileDerive(table, { rules });
     const rows: Obj[] = [];
+    let errors = 0;
     for (let at = 0; at < values.length; at += 1000) {
-        rows.push(...(await derive.run(values.slice(at, at + 1000).map((value) => ({ [from]: value })))).rows);
+        const out = await derive.run(values.slice(at, at + 1000).map((value) => ({ [from]: value })));
+        rows.push(...out.rows);
+        errors += out.errors;
     }
     const targets = deriveTargets(rules);
     const notFound: Record<string, NotFound> = {};
@@ -101,7 +128,7 @@ async function measure(table: DeriveTable, rules: DeriveRule[], from: string, va
         const missed = values.filter((_v, i) => isEmpty(rows[i]?.[t]));
         notFound[t] = { count: missed.length, values: missed.slice(0, MAX_UNMATCHED) };
     }
-    return { fill: fillOf(rows, targets), notFound };
+    return { fill: fillOf(rows, targets), notFound, errors };
 }
 
 const isLower = (ch: string): boolean => ch >= 'a' && ch <= 'z';
@@ -132,12 +159,12 @@ function valuesOfRows(rows: Obj[], from: string, limit: number): string[] {
 }
 
 /** Ask the fast-tier model; its usage is logged, and its failure is a 502 that holds nothing of the prompt. */
-async function ask(messages: Message[], who: { userOrgId: string | null; userId: string }, where: string, s: ReturnType<typeof seams>): Promise<unknown> {
+async function ask(messages: Message[], who: Who, where: string, s: ReturnType<typeof seams>, tool: Tool = PROPOSE_TOOL): Promise<unknown> {
     const modelId = await s.resolveModel(who).catch(() => null);
     if (!modelId) throw new HttpError(503, 'no_model', 'No AI model is configured for this workspace.');
     const startedAt = s.now();
     try {
-        const result = await s.chat(modelId, messages, PROPOSE_TOOL, { maxTokens: MAX_TOKENS, temperature: 0.2 });
+        const result = await s.chat(modelId, messages, tool, { maxTokens: MAX_TOKENS, temperature: 0.2 });
         s.logUsage({ source: 'studio_derive_propose', userId: who.userId, orgId: who.userOrgId, model: modelId, usage: result?.usage, startedAt, agentName: 'studio-derive-ai' });
         return result?.structured ?? null;
     } catch (e) {
@@ -149,14 +176,14 @@ async function ask(messages: Message[], who: { userOrgId: string | null; userId:
 }
 
 /** Why an answer held no rule, for the log: counts and our own reasons, never a value. */
-function whyNone(parsed: ReturnType<typeof parseProposal>): string {
+function whyNone(parsed: Parsed): string {
     if (!parsed) return 'no proposal in the answer';
     if (!parsed.dropped.length) return 'the answer held no rules';
     return `${parsed.dropped.length} left out: ${[...new Set(parsed.dropped.map((d) => d.reason))].slice(0, 3).join(' ')}`;
 }
 
 /** What the second ask adds: the answer held no rule that can run, and why. */
-function retryNote(parsed: ReturnType<typeof parseProposal>): string {
+function retryNote(parsed: Parsed): string {
     const reasons = parsed ? [...new Set(parsed.dropped.map((d) => `- ${d.target || '?'} (${d.kind || '?'}): ${d.reason}`))].slice(0, 10) : [];
     return [
         'Your answer held no rule that can run. Call propose_derive_rules again with at least one rule in `rules` for each field you list in `fields`.',
@@ -165,7 +192,7 @@ function retryNote(parsed: ReturnType<typeof parseProposal>): string {
 }
 
 /** Ask, and when the answer holds no rule that can run, ask once more, told what was wrong. */
-async function askParsed(messages: Message[], who: { userOrgId: string | null; userId: string }, where: string, deps: ProposeDeps, parse: (structured: unknown) => ReturnType<typeof parseProposal>): Promise<ReturnType<typeof parseProposal>> {
+async function askParsed(messages: Message[], who: Who, where: string, deps: ProposeDeps, parse: (structured: unknown) => Parsed): Promise<Parsed> {
     const first = parse(await ask(messages, who, where, seams(deps)));
     if (first && first.rules.length) return first;
     // A model now and then answers with the fields and no rule.
@@ -173,15 +200,46 @@ async function askParsed(messages: Message[], who: { userOrgId: string | null; u
     return parse(await ask([...messages, { role: 'user', content: retryNote(first) }], who, where, seams(deps)));
 }
 
+/** A formula that ran but fills nothing on the values, or fails on more than half of them. */
+const weak = (m: Measured, n: number): boolean => Object.values(m.fill).every((share) => share === 0) || m.errors > n / 2;
+
+/** What the second ask for a formula adds: why the first could not be used (counts and our own reasons, and values it found nothing in). */
+function formulaNote(parsed: Parsed, measured: Measured | null, n: number): string {
+    if (!measured) {
+        const reasons = [...new Set((parsed?.dropped || []).map((d) => `- ${d.reason}`))].slice(0, 5);
+        return ['Your answer held no formula that can run. Call propose_split_formula again with a formula and the fields it fills.', reasons.length ? `Why:\n${reasons.join('\n')}` : ''].join('\n');
+    }
+    const missed = Object.values(measured.notFound)[0]?.values.slice(0, 10) || [];
+    return [
+        measured.errors > n / 2 ? `Your formula failed on ${measured.errors} of ${n} values.` : 'Your formula filled no field on any of the values.',
+        'Call propose_split_formula again with a formula that finds the fields in text built like the samples.',
+        missed.length ? `It found nothing in these values:\n<unmatched_values>\n${missed.join('\n')}\n</unmatched_values>` : '',
+    ].join('\n');
+}
+
+type Ask = { messages: Message[]; who: Who; where: string; deps: ProposeDeps; n: number };
+type Answer = { parsed: Parsed; measured: Measured | null };
+
+/** Ask for a formula, measure it, and ask once more when it cannot run or does too little; a weak formula that runs beats none. */
+async function askFormula(q: Ask, parse: (structured: unknown) => Parsed, measureOf: (p: NonNullable<Parsed>) => Promise<Measured>): Promise<Answer> {
+    const first = parse(await ask(q.messages, q.who, q.where, seams(q.deps), PROPOSE_FORMULA_TOOL));
+    const measured = first && first.rules.length ? await measureOf(first) : null;
+    if (first && measured && !weak(measured, q.n)) return { parsed: first, measured };
+    log.warn(`[derive] propose for ${q.where}: the formula ${measured ? 'did too little' : `could not run (${whyNone(first)})`}, asking once more`);
+    const second = parse(await ask([...q.messages, { role: 'user', content: formulaNote(first, measured, q.n) }], q.who, q.where, seams(q.deps), PROPOSE_FORMULA_TOOL));
+    if (second && second.rules.length) return { parsed: second, measured: await measureOf(second) };
+    return measured ? { parsed: first, measured } : { parsed: second, measured: null };
+}
+
 /** The error for a second answer that again held no rule that can run, with our reasons. */
-function unusable(parsed: ReturnType<typeof parseProposal>, where: string): Error {
+function unusable(parsed: Parsed, where: string): Error {
     log.warn(`[derive] propose for ${where}: again no rule could run (${whyNone(parsed)})`);
     const reasons = [...new Set((parsed?.dropped || []).map((d) => d.reason))].slice(0, 3);
     return new HttpError(502, 'ai_unusable', `The model did not return rules that can run${reasons.length ? ` (${reasons.join(' ')})` : ''}. Try again, or say more precisely what to find.`);
 }
 
 /** The fixed rules for the values, no model asked; a 409 when nothing in them recurs. */
-function staticParsed(parse: (structured: unknown) => ReturnType<typeof parseProposal>, values: string[], table: DeriveTable): ReturnType<typeof parseProposal> {
+function staticParsed(parse: (structured: unknown) => Parsed, values: string[], table: DeriveTable): Parsed {
     const parsed = parse(staticAnswer(values, (table.fields || []).map((f) => f.key)));
     if (!parsed || !parsed.rules.length) {
         throw new HttpError(409, 'nothing_recurs', 'No maker, code, unit or recurring word was found in this column. Ask the AI instead, or add a field by hand.');
@@ -189,27 +247,43 @@ function staticParsed(parse: (structured: unknown) => ReturnType<typeof parsePro
     return parsed;
 }
 
-/** Ask for rules that fill fields from the values of `body.from`. Throws an HttpError the owner can read. */
-export async function proposeRules(ctx: { app: App; model: Model; table: DeriveTable }, body: ProposeBody, who: { userId: string }, deps: ProposeDeps = {}): Promise<Proposed> {
-    const { app, model } = ctx;
+type Source = { table: DeriveTable; values: string[] };
+
+/** The table with the source (an unsaved one joins it) and the different values of the source. */
+async function sourceValues(ctx: { app: App; table: DeriveTable }, body: ProposeBody, deps: ProposeDeps): Promise<Source> {
     const sampled = Array.isArray(body.rows) && body.rows.length > 0;
     const source = sourceOf(ctx.table, body.from, sampled);
     // A source not saved yet joins the table for the checks and the measuring, as a draft field does in a try.
     const table = (ctx.table.fields || []).includes(source) ? ctx.table : { ...ctx.table, fields: [...(ctx.table.fields || []), source] };
-    const values = sampled ? valuesOfRows(body.rows as Obj[], body.from, EVALUATE_VALUES) : await distinctValues(app, table, source, { limit: EVALUATE_VALUES, scan: SCAN_ROWS }, deps);
+    const limits = readLimits();
+    const values = sampled ? valuesOfRows(body.rows as Obj[], body.from, limits.values) : await distinctValues(ctx.app, table, source, { limit: limits.values, scan: limits.scan }, deps);
     if (!values.length) throw new HttpError(409, 'no_values', 'This field has no values yet to find rules in.');
+    return { table, values };
+}
+
+/** The answer of the mode the body asks for, measured on the values. */
+async function answerOf(ctx: { app: App; model: Model }, src: Source, body: ProposeBody, who: { userId: string }, deps: ProposeDeps): Promise<Answer> {
+    const { app, model } = ctx;
+    const { table, values } = src;
     const tables = ((model.tables || []) as DeriveTable[]).filter((t) => t && typeof t.id === 'string');
-    const parse = (structured: unknown) => parseProposal(structured, { table, from: body.from, validate: { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: model.connectors } });
+    const check = { table, from: body.from, validate: { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: model.connectors } };
     const where = `${app.id}/${table.id}`;
-    const parsed = body.mode === 'static' ? staticParsed(parse, values, table)
-        : await askParsed(buildProposeMessages({ table, from: body.from, values, goal: body.goal, targets: body.targets, unmatched: body.unmatched }),
-            { userOrgId: app.organizationId || null, userId: who.userId }, where, deps, parse);
-    if (!parsed || !parsed.rules.length) throw unusable(parsed, where);
-    return {
-        rules: parsed.rules,
-        fields: parsed.fields,
-        ...(await measure(tableWith(table, parsed.fields), parsed.rules, body.from, values)),
-        dropped: parsed.dropped,
-        sampled: values.length,
-    };
+    const input: ProposeInput = { table, from: body.from, values, goal: body.goal, targets: body.targets, unmatched: body.unmatched };
+    const asker = { userOrgId: app.organizationId || null, userId: who.userId };
+    if (body.mode === 'formula') {
+        const measureOf = (p: NonNullable<Parsed>) => measure(tableWith(table, p.fields), p.rules, body.from, values);
+        return askFormula({ messages: buildFormulaMessages(input), who: asker, where, deps, n: values.length }, (st) => parseFormulaProposal(st, check), measureOf);
+    }
+    const parse = (structured: unknown) => parseProposal(structured, check);
+    const parsed = body.mode === 'static' ? staticParsed(parse, values, table) : await askParsed(buildProposeMessages(input), asker, where, deps, parse);
+    return { parsed, measured: null };
+}
+
+/** Ask for rules that fill fields from the values of `body.from`. Throws an HttpError the owner can read. */
+export async function proposeRules(ctx: { app: App; model: Model; table: DeriveTable }, body: ProposeBody, who: { userId: string }, deps: ProposeDeps = {}): Promise<Proposed> {
+    const src = await sourceValues(ctx, body, deps);
+    const { parsed, measured } = await answerOf(ctx, src, body, who, deps);
+    if (!parsed || !parsed.rules.length) throw unusable(parsed, `${ctx.app.id}/${src.table.id}`);
+    const { fill, notFound } = measured || await measure(tableWith(src.table, parsed.fields), parsed.rules, body.from, src.values);
+    return { rules: parsed.rules, fields: parsed.fields, fill, notFound, dropped: parsed.dropped, sampled: src.values.length };
 }

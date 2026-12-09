@@ -30,7 +30,7 @@
 
 import {
     MAX_CODE_RULES, MAX_DERIVE_RULES, MAX_DETAILS_SETS, MAX_TABLE_PATTERNS,
-    deriveTargets, hasStoredColumn, isObject, rulesOf,
+    deriveTargets, hasStoredColumn, isObject, ruleTargetKeys, rulesOf,
     type DeriveField, type DeriveTable, type DetailsDestination, type Obj,
 } from './deriveShape.mts';
 import { codeRuleCount, hasOwnStorage, importReserved, ruleListErrors, type DeriveValidateCtx } from './deriveValidate.mts';
@@ -155,8 +155,7 @@ function clashErrors(rules: unknown[], target: DetailsTarget, parentKeys: Set<st
     const out: string[] = [];
     rules.forEach((rule, i) => {
         if (!isObject(rule)) return;
-        const keys = rule.kind === 'code' && Array.isArray(rule.targets) ? rule.targets : [rule.target];
-        for (const k of keys) if (typeof k === 'string' && clash.has(k)) out.push(`${at}.rules[${i}]: target "${k}" is a field of this table and of the details table; give the details field another key`);
+        for (const k of ruleTargetKeys(rule)) if (clash.has(k)) out.push(`${at}.rules[${i}]: target "${k}" is a field of this table and of the details table; give the details field another key`);
     });
     return out;
 }
@@ -171,8 +170,7 @@ function readErrors(rules: unknown[], target: DetailsTarget, parentKeys: Set<str
         const reads = [rule.from, isObject(rule.when) ? rule.when.field : undefined].filter((k): k is string => typeof k === 'string');
         const bad = reads.find((k) => detailsOnly.has(k) && !filled.has(k));
         if (bad) out.push(`${at}.rules[${i}]: reads "${bad}", a field of the details table that no earlier rule of this set fills; rules read the fields of this table`);
-        const keys = rule.kind === 'code' && Array.isArray(rule.targets) ? rule.targets : [rule.target];
-        for (const k of keys) if (typeof k === 'string') filled.add(k);
+        for (const k of ruleTargetKeys(rule)) filled.add(k);
     });
     return out;
 }

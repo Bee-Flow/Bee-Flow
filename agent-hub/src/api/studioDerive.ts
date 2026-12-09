@@ -7,8 +7,8 @@
 
 import { apiJson } from './typedRequest';
 
-/** A rule that computes one field (or, for 'code', several) from other fields of the row. */
-export type DeriveKind = 'regex' | 'keywords' | 'split' | 'map' | 'expr' | 'code' | 'link';
+/** A rule that computes one field (or, for 'code' and 'formula', several) from other fields of the row. */
+export type DeriveKind = 'regex' | 'keywords' | 'split' | 'map' | 'expr' | 'code' | 'link' | 'formula';
 
 interface DeriveWhen {
     field: string;
@@ -43,7 +43,10 @@ export interface DeriveRule {
     expr?: string;
     // code
     code?: string;
+    /** The fields a code or formula rule fills. */
     targets?: string[];
+    // formula: an object with a value per target, from `value` (the text of `from`) and `row`
+    formula?: string;
     // link
     table?: string;
     matchField?: string;
@@ -87,8 +90,8 @@ export interface ProposeBody {
     targets?: string[];
     unmatched?: string[];
     rows?: SampleRow[];
-    /** 'static': fixed rules chosen from the values, no AI model asked. */
-    mode?: 'ai' | 'static';
+    /** 'static': fixed rules chosen from the values, no AI model asked; 'formula': one split formula from the model. */
+    mode?: 'ai' | 'static' | 'formula';
 }
 
 export type DeriveJobStatus = 'running' | 'done' | 'failed' | 'interrupted';

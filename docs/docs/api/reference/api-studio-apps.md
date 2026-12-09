@@ -612,7 +612,7 @@ No request schema.
 | `targets` | array of string |  | max items 12 |
 | `unmatched` | array of string |  | max items 50 |
 | `rows` | array of object |  | max items 2000 |
-| `mode` | one of `"ai"`, `"static"` |  |  |
+| `mode` | one of `"ai"`, `"static"`, `"formula"` |  |  |
 
 ### `GET /api/studio-apps/:id/data/tables/:tableId/derive/run`
 

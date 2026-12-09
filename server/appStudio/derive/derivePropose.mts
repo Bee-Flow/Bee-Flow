@@ -208,12 +208,12 @@ export type ProposedField = { key: string; name: string; type: string; options?:
 export type DroppedRule = { target: string | null; kind: string | null; reason: string };
 export type Proposal = { rules: DeriveRule[]; fields: ProposedField[]; dropped: DroppedRule[] };
 
-const newRuleId = (): string => `dr_${randomBytes(4).toString('hex')}`;
+export const newRuleId = (): string => `dr_${randomBytes(4).toString('hex')}`;
 const strings = (v: unknown, max: number): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && s !== '').slice(0, max) : []);
 const whole = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
 /** A key as the data model takes it, or null. */
-function keyOf(v: unknown): string | null {
+export function keyOf(v: unknown): string | null {
     const key = String(v ?? '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 63);
     return KEY_RE.test(key) && !SYSTEM_KEYS.includes(key) ? key : null;
 }
@@ -305,7 +305,7 @@ function typedField(field: ProposedField, rules: Draft[]): ProposedField {
 }
 
 /** The new fields the answer names, by key. */
-function answeredFields(raw: unknown): Map<string, ProposedField> {
+export function answeredFields(raw: unknown): Map<string, ProposedField> {
     const out = new Map<string, ProposedField>();
     for (const item of (Array.isArray(raw) ? raw : []).filter(isObject).slice(0, MAX_PROPOSED_FIELDS * 2)) {
         const key = keyOf(item.key);
