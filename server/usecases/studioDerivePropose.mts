@@ -1,7 +1,7 @@
 /**
  * "Propose rules" for a table's derive rules: read a spread of the values of ONE field, ask the
  * organisation's fast-tier model for rules that find the properties in them, check what comes
- * back, and measure it on a wider sample. The smart tier answers (the fast one when no smart model is set):
+ * back, and measure it on a wider sample. The thinking tier answers (else the smart, else the fast one):
  * a proposal is asked for once per column, and a weak one costs the person far more than the call (appStudio/derive/derivePropose.mts holds the schema,
  * the prompt and the checks). NOTHING IS STORED: the rules go back to the editor as a proposal.
  *
@@ -38,7 +38,8 @@ type Message = { role: 'system' | 'user'; content: string };
 /** Different values the proposal is measured on, and the rows looked at to find them. */
 export const EVALUATE_VALUES = 2000;
 export const SCAN_ROWS = 20_000;
-const MAX_TOKENS = 4000;
+/** Room for the answer and for the thinking before it (a thinking model spends tokens on both). */
+const MAX_TOKENS = 16_000;
 const SOURCE_TYPES: readonly string[] = ['text', 'richtext', 'select'];
 
 export type ProposeBody = { from: string; goal?: string; targets?: string[]; unmatched?: string[]; rows?: Obj[] };
@@ -65,9 +66,18 @@ export type ProposeDeps = RowsDeps & {
     now?: () => number;
 };
 
+/**
+ * The thinking tier answers, else the smart one, else the fast one: a proposal is asked for once
+ * per column, and reasoning about how a whole column is built is what makes its rules right.
+ */
+async function defaultModel(who: { userOrgId: string | null; userId: string }): Promise<string | null> {
+    const { resolveModelForTier } = nodeRequire('../core/llm/modelResolver.js') as { resolveModelForTier: (t: string, w: unknown) => Promise<string | null> };
+    return (await resolveModelForTier('tier:thinking', { ...who, fallbackTier: 'smart' })) || resolveModelForTier('tier:fast', { ...who, fallbackTier: 'fast' });
+}
+
 function seams(deps: ProposeDeps): Required<Pick<ProposeDeps, 'resolveModel' | 'chat' | 'logUsage' | 'now'>> {
     return {
-        resolveModel: deps.resolveModel || ((who) => (nodeRequire('../core/llm/modelResolver.js') as { resolveModelForTier: (t: string, w: unknown) => Promise<string | null> }).resolveModelForTier('tier:smart', { ...who, fallbackTier: 'fast' })),
+        resolveModel: deps.resolveModel || defaultModel,
         chat: deps.chat || ((modelId, messages, tool, options) => (nodeRequire('../core/llm/llmClient.js') as { chatForcedTool: NonNullable<ProposeDeps['chat']> }).chatForcedTool(modelId, messages, tool, options)),
         logUsage: deps.logUsage || ((call) => (nodeRequire('../core/llm/surfaceUsage.js') as { logSurfaceUsage: (c: unknown) => void }).logSurfaceUsage(call)),
         now: deps.now || Date.now,
