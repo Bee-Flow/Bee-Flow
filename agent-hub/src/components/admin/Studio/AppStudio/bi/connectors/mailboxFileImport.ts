@@ -22,6 +22,8 @@ export interface FileImportSetting {
     matchOn?: string[];
     /** Rows an earlier file of the import added that the new file lacks are removed. */
     removeMissing?: boolean;
+    /** A formula that decides per row of a file whether it is imported (rowFilter.ts); absent: every row. */
+    rowFilter?: string;
 }
 
 /** The field types a column of a file can fill (IMPORTABLE_FIELD_TYPES on the server). */

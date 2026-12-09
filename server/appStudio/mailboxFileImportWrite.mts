@@ -33,6 +33,9 @@
  * Every delete of the import (a file taken back, rows missing from the file) takes the details rows
  * of the rows it deletes along, in the same batch (actionExecutor/detailsDeletes.mts).
  *
+ * THE ROW FILTER (`fileImport.rowFilter`, mailboxFileImportFilter.mts): a row it leaves out is never
+ * written (counted as `filtered`, failures as `filterErrors`); the room check then runs per batch.
+ *
  * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
  * read and written, and only rows this connector's import inserted earlier (the row ledger in
  * stores/studioAppData/mailFileImports.mts): a row a person added by hand is never removed.
@@ -46,6 +49,7 @@ import type { UpsertResult } from './actionExecutor/upsertByKey.mts';
 import type { DeriveFailure } from './derive/deriveCompile.mts';
 import { clearEarlierAttempts, heartbeat, settle, startAttempt, type Attempt } from './mailboxFileImportAttempt.mts';
 import { rowDeriver, tableRows } from './mailboxFileImportRows.mts';
+import { filterCounts, filterTally, openRowFilter, type FilterTally } from './mailboxFileImportFilter.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -192,7 +196,7 @@ async function firstPass(read: SheetReader, target: FileTarget, maxRows: number)
 
 /** A keyless import adds every row: refuse up front when the table cannot hold them. */
 async function assertRoom(target: FileTarget, total: number, keyed: boolean, seams: Seams): Promise<void> {
-    if (keyed) return;                 // how many keys are new is known only while writing: the quota checks each batch
+    if (keyed || openRowFilter(target.fi)) return;      // new keys, or the rows a filter keeps, are known only while writing: the quota checks each batch
     const room = await seams.tableRoom(target.app, target.table);
     if (room.cap > 0 && room.rows + total > room.cap) {
         throw problemError('table_full', `The file has ${fmt(total)} rows and the table holds at most ${fmt(room.cap)} (it has ${fmt(room.rows)} already). Your administrator can raise the limit (STUDIO_APP_MAX_ROWS_PER_TABLE).`, { limit: room.cap, total });
@@ -203,12 +207,12 @@ async function assertRoom(target: FileTarget, total: number, keyed: boolean, sea
 
 type Tally = {
     inserted: string[]; touched: Set<string> | null; updated: number; unchanged: number; folded: number; emptyKeys: number; unreadableCells: number; done: number;
-    /** Rule failures (one per row and rule), and the rows the link rules added to other tables, per table id. */
-    deriveErrors: number; deriveFailures: DeriveFailure[]; linked: Map<string, string[]>;
+    /** Rule failures (one per row and rule), the rows the link rules added to other tables (per table id), what the row filter did. */
+    deriveErrors: number; deriveFailures: DeriveFailure[]; linked: Map<string, string[]>; filter: FilterTally | null;
 };
 
 function newTally(removeMissing: boolean): Tally {
-    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0, deriveErrors: 0, deriveFailures: [], linked: new Map() };
+    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0, deriveErrors: 0, deriveFailures: [], linked: new Map(), filter: null };
 }
 
 const fileExtra = (fi: FileImportConfig, file: string): Obj => (fi.fileNameField ? { [fi.fileNameField]: file } : {});
@@ -239,6 +243,7 @@ async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[]
     const { app, model, table } = target;
     const { seams, tally } = ctx;
     if (!keyFields.length) {
+        if (tally.filter) await newRowsFit(target, ctx.total, seams)(values.length);
         const ids = (await seams.writeRecordBatch(app, model, table, values, { viewer: ownerOf(app), multiRow: true, derive: 'details' })).map(String);
         tally.inserted.push(...ids);
         await noteAdded(target, ids, ctx);
@@ -256,16 +261,17 @@ async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[]
 
 async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: { seams: Seams; tally: Tally; attempt: Attempt }): Promise<void> {
     const keyFields = keyFieldsOf(target.fi, target.table);
-    const shape = { plan: p.plan, extra: fileExtra(target.fi, target.file) };
+    const shape = { plan: p.plan, extra: fileExtra(target.fi, target.file), filter: openRowFilter(target.fi) };
     const seen = new Set<string>();
     const beat = heartbeat(ctx.attempt, ctx.seams);
     const derive = rowDeriver(target, ctx.seams, { added: ctx.tally.linked });
     try {
-        await read(async (rows) => {
-            const { values, unreadableCells } = await tableRows(rows, target.table, shape, derive);
+        await read(async (rows, header) => {
+            const { values, unreadableCells } = await tableRows(rows, target.table, { ...shape, header }, derive);
             ctx.tally.unreadableCells += unreadableCells;
             ctx.tally.deriveErrors = derive.errors();
             ctx.tally.deriveFailures = derive.failures();
+            ctx.tally.filter = filterTally(shape.filter);
             await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
             ctx.tally.done += rows.length;
             await beat(ctx.tally.done);
@@ -328,6 +334,7 @@ function countsOf(total: number, tally: Tally, removed: number): ImportCounts {
         total, inserted: tally.inserted.length, updated: tally.updated, unchanged: tally.unchanged,
         removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: tally.deriveErrors,
         ...(tally.deriveFailures.length ? { deriveFailures: tally.deriveFailures } : {}),
+        ...filterCounts(tally.filter),
     };
 }
 
@@ -367,12 +374,13 @@ export async function dryRunCounts(read: SheetReader, target: FileTarget, deps: 
     const tally = newTally(Boolean(target.fi.removeMissing));
     const seen = new Set<string>();
     const derive = rowDeriver(target, deps, { dryRun: true });
+    const filter = openRowFilter(target.fi);
     let total = 0;
     let wouldAdd = 0;
     // The derive session (a code rule's sandbox slot and isolate) is closed however the dry run ends.
     try {
         await read(async (rows, header) => {
-            const { values } = await tableRows(rows, target.table, { plan: planColumns(header, target.table, target.fi.columns) }, derive);
+            const { values } = await tableRows(rows, target.table, { plan: planColumns(header, target.table, target.fi.columns), filter, header }, derive);
             total += rows.length;
             if (!keyFields.length) { wouldAdd += values.length; return; }
             const r = await seams.upsertRows(target.app, target.model, target.table, values, { keyFields, viewer: ownerOf(target.app), dryRun: true, seen });
@@ -385,7 +393,7 @@ export async function dryRunCounts(read: SheetReader, target: FileTarget, deps: 
             const keep = tally.touched || new Set<string>();
             removed = (await seams.importLog.rowIds(target.app.id, target.connectorId, target.table.id)).filter((id) => !keep.has(id)).length;
         }
-        return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: derive.errors() };
+        return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: derive.errors(), ...filterCounts(filterTally(filter)) };
     } finally {
         derive.close();
     }

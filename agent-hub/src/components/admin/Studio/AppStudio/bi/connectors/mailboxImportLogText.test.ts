@@ -2,7 +2,7 @@
 // not fill its field show after the rows, and only when there were any.
 
 import { describe, expect, it } from 'vitest';
-import { countsText, failureLines } from './mailboxImportLogText';
+import { countsText, failureLines, filterFailureLines } from './mailboxImportLogText';
 import type { MailFileImportEntry } from '@/api/queries/mailFileImportLog';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
@@ -14,6 +14,11 @@ describe('countsText', () => {
         const text = countsText(entry({ total: 10, inserted: 10, updated: 0, unchanged: 0, deriveErrors: 4 }), t);
         expect(text).toContain('10 rows: 10 new');
         expect(text).toContain('4 times a rule could not fill its field, left empty');
+    });
+
+    it('names the rows the row filter left out, only when it left any out', () => {
+        expect(countsText(entry({ total: 40, inserted: 12, updated: 0, unchanged: 0, filtered: 28 }), t)).toContain('28 rows left out by the filter');
+        expect(countsText(entry({ total: 40, inserted: 40, updated: 0, unchanged: 0, filtered: 0 }), t)).not.toContain('filter');
     });
 
     it('says nothing about rules when none failed', () => {
@@ -32,5 +37,13 @@ describe('failureLines', () => {
 
     it('is empty for a file without failures', () => {
         expect(failureLines(entry({ deriveErrors: 0 }), t)).toEqual([]);
+    });
+});
+
+describe('filterFailureLines', () => {
+    it('names the row of the file and why the filter failed there', () => {
+        expect(filterFailureLines(entry({ filterErrors: 1, filterFailures: [{ row: 7, reason: 'range() makes at most 10000 items' }] }), t))
+            .toEqual(['Row 7, the filter failed: range() makes at most 10000 items']);
+        expect(filterFailureLines(entry({ filtered: 3 }), t)).toEqual([]);
     });
 });

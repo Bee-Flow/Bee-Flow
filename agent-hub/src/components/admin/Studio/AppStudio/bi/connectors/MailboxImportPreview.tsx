@@ -14,6 +14,9 @@ interface PreviewFile {
     ignoredColumns?: string[];
     missingColumns?: string[];
     counts?: MailFileImportCounts;
+    /** With a row filter: the rows shown that it leaves out (indexes in `rows`), and those it failed on. */
+    leftOut?: number[];
+    filterErrors?: number;
     problem?: { code: string; message: string };
 }
 interface PreviewAnswer { wouldImport?: number; alreadyImported?: number; files?: PreviewFile[]; notShown?: number; handled?: { file: string } }
@@ -21,9 +24,41 @@ type PreviewState = { status: 'running' } | { status: 'done'; answer: PreviewAns
 
 const num = (n: number | undefined): string => (Number(n) || 0).toLocaleString();
 
-function PreviewFileView({ file }: { file: PreviewFile }) {
+/** The rows shown, the ones the row filter leaves out struck through and named. */
+function PreviewRows({ file }: { file: PreviewFile }) {
     const { t } = useTranslation();
     const grid = previewGrid(file.rows || []);
+    if (!grid.cells.length) return null;
+    const out = new Set(file.leftOut || []);
+    const filtered = Array.isArray(file.leftOut);
+    return (
+        <table className="w-full text-left text-xs">
+            <thead><tr>{filtered ? <th className="px-1 py-0.5" aria-hidden="true" /> : null}{grid.columns.map((col) => <th key={col} className="px-1 py-0.5 font-medium text-[var(--text-secondary)]">{col}</th>)}</tr></thead>
+            <tbody>{grid.cells.map((row, i) => (
+                <tr key={i} className={out.has(i) ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-primary)]'} data-left-out={out.has(i) ? 'true' : undefined}>
+                    {filtered ? <td className="px-1 py-0.5 whitespace-nowrap no-underline">{out.has(i) ? t('studio_mail_import.preview_left_out', 'left out') : ''}</td> : null}
+                    {grid.columns.map((col) => <td key={col} className="px-1 py-0.5">{row[col]}</td>)}
+                </tr>
+            ))}</tbody>
+        </table>
+    );
+}
+
+/** "7 of the 10 rows shown pass the filter", with the rows it failed on. */
+function FilterLine({ file }: { file: PreviewFile }) {
+    const { t } = useTranslation();
+    if (!Array.isArray(file.leftOut)) return null;
+    const shown = file.rows?.length || 0;
+    return (
+        <span className="text-xs text-[var(--text-secondary)]">
+            {t('studio_mail_import.preview_filter', '{kept} of the {n} rows shown pass the filter.', { kept: shown - file.leftOut.length, n: shown })}
+            {file.filterErrors ? ` ${t('studio_mail_import.preview_filter_errors', 'The filter fails on {n} of them, which are left out.', { n: file.filterErrors })}` : ''}
+        </span>
+    );
+}
+
+function PreviewFileView({ file }: { file: PreviewFile }) {
+    const { t } = useTranslation();
     const c = file.counts;
     return (
         <div className="flex flex-col gap-1 rounded-md border border-[var(--border-default)] p-2">
@@ -36,14 +71,11 @@ function PreviewFileView({ file }: { file: PreviewFile }) {
                             {t('studio_mail_import.preview_counts', 'If it were imported now: {inserted} new, {updated} updated, {unchanged} unchanged, {removed} removed.', {
                                 inserted: num(c.inserted), updated: num(c.updated), unchanged: num(c.unchanged), removed: num(c.removed),
                             })}
+                            {c.filtered ? ` ${t('studio_mail_import.log_count_filtered', '{n} rows left out by the filter', { n: num(c.filtered) })}.` : ''}
                         </span>
                     ) : null}
-                    {grid.cells.length ? (
-                        <table className="w-full text-left text-xs">
-                            <thead><tr>{grid.columns.map((col) => <th key={col} className="px-1 py-0.5 font-medium text-[var(--text-secondary)]">{col}</th>)}</tr></thead>
-                            <tbody>{grid.cells.map((row, i) => <tr key={i}>{grid.columns.map((col) => <td key={col} className="px-1 py-0.5 text-[var(--text-primary)]">{row[col]}</td>)}</tr>)}</tbody>
-                        </table>
-                    ) : null}
+                    <FilterLine file={file} />
+                    <PreviewRows file={file} />
                     {file.ignoredColumns?.length ? <span className="text-xs text-[var(--text-tertiary)]">{t('studio_mail_import.ignored', 'Ignored columns: {columns}', { columns: file.ignoredColumns.join(', ') })}</span> : null}
                     {file.missingColumns?.length ? <span className="text-xs text-[var(--warning)]">{t('studio_mail_import.missing', 'Not in the file: {columns}', { columns: file.missingColumns.join(', ') })}</span> : null}
                 </>

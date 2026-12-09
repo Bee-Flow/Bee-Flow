@@ -98,7 +98,7 @@ function sheetOf(value: unknown): unknown {
 /** The import settings the call gives, as the connector stores them (absent keys stay absent). */
 function importFromArgs(args: Obj): FileImportConfig {
     const out: Obj = { tableId: args.tableId };
-    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField', 'matchOn', 'removeMissing']) {
+    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField', 'matchOn', 'removeMissing', 'rowFilter']) {
         if (args[k] !== undefined && args[k] !== null) out[k] = k === 'sheet' ? sheetOf(args[k]) : args[k];
     }
     return out as FileImportConfig;

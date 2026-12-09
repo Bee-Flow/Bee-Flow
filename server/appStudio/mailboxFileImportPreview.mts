@@ -3,7 +3,8 @@
  * writing anything (mailboxFileImportRun.mts runs the import itself). It reads the mail in the
  * connector's look-back window, picks the files that match, and shows the first rows of the
  * first files as they would land in the table; with a key or "the file is the whole list" it also
- * counts what the import would do. The connector may be one that is not saved yet.
+ * counts what the import would do. The connector may be one that is not saved yet. With a row filter
+ * the rows shown are still the first rows of the file: the ones it leaves out are named in `leftOut`.
  */
 
 import { createRequire } from 'node:module';
@@ -12,7 +13,8 @@ import {
     type Candidate, type FileImportConfig, type ImportTable,
 } from './mailboxFileImport.mts';
 import { dryRunCounts, tooManyRows, type FileTarget } from './mailboxFileImportWrite.mts';
-import { rowDeriver, tableRows } from './mailboxFileImportRows.mts';
+import { rowDeriver, tableRows, type TableRowsOut } from './mailboxFileImportRows.mts';
+import { openRowFilter } from './mailboxFileImportFilter.mts';
 import { fetchChecked, importCaps, refOf, resolveIdentity, unseen, type ImportDeps } from './mailboxFileImportRun.mts';
 import { problemError, readerFor } from './mailboxFileImportRead.mts';
 import type { ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
@@ -43,6 +45,9 @@ export type PreviewFile = {
     unreadableCells?: number;
     /** Failures of the table's derive rules in the rows shown, one per row and rule. */
     deriveErrors?: number;
+    /** With a row filter: the rows shown that it leaves out (indexes in `rows`), and those it failed on. */
+    leftOut?: number[];
+    filterErrors?: number;
     /** With a key or removal set: what the import would do, row by row counted. */
     counts?: ImportCounts;
     problem?: { code: string; message: string };
@@ -62,11 +67,14 @@ async function previewOne(ctx: { app: App; model: Model; connector: Obj; table: 
         const plan = planColumns(total.header, table, fi.columns);
         const extra = fi.fileNameField ? { [fi.fileNameField]: candidate.name } : {};
         const target: FileTarget = { app, model, connectorId: String(connector.id), table, fi, file: candidate.name, ref: refOf(candidate) };
-        let first: { values: Obj[]; unreadableCells: number } = { values: [], unreadableCells: 0 };
-        // The rows as they would land: mapped, then the table's derive rules (nothing is written or made).
+        let first: TableRowsOut = { values: [], unreadableCells: 0 };
+        // The rows as they would land: filtered, mapped, then the table's derive rules (nothing is written or made).
         const derive = rowDeriver(target, deps, { dryRun: true, show: true });
+        const filter = openRowFilter(fi);
         try {
-            await readerFor(buffer, candidate.format, fi, caps, PREVIEW_ROWS)(async (rows) => { first = await tableRows(rows, table, { plan, extra }, derive); });
+            await readerFor(buffer, candidate.format, fi, caps, PREVIEW_ROWS)(async (rows, header) => {
+                first = await tableRows(rows, table, { plan, extra, filter, header, showLeftOut: true }, derive);
+            });
         } finally {
             derive.close();
         }
@@ -76,6 +84,7 @@ async function previewOne(ctx: { app: App; model: Model; connector: Obj; table: 
             file: candidate.name, sheet: total.sheet, totalRows: total.rows, rows: first.values,
             mapping: plan.mapping, ignoredColumns: plan.ignoredColumns, missingColumns: plan.missingColumns, unreadableCells: first.unreadableCells,
             ...(derive.errors() ? { deriveErrors: derive.errors() } : {}),
+            ...(filter ? { leftOut: first.leftOut || [], filterErrors: filter.errors() } : {}),
             ...counted,
         };
     } catch (e) {

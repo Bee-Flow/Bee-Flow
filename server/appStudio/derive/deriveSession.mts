@@ -47,7 +47,11 @@ export type DeriveSession = {
     targets: string[];
     sources: string[];
     skipped: string[];
-    apply: (rows: Obj[], opts?: { explain?: boolean }) => Promise<DeriveRun>;
+    /**
+     * `positions`: the row of the run (from 1) each row is, when the writer left rows out before
+     * the rules (the row filter of a file import); without it the rows count on from the last batch.
+     */
+    apply: (rows: Obj[], opts?: { explain?: boolean; positions?: number[] }) => Promise<DeriveRun>;
     /** Failures so far, one per row and rule. */
     errors: () => number;
     /** The first failures of the run, each with its row's position in the run (from 1). */
@@ -93,10 +97,11 @@ export function openDerive(ctx: { app: App; model: Model; table: DeriveTable }, 
     };
     return {
         active: true, targets: compiled.targets, sources: compiled.sources, skipped: compiled.skipped,
-        apply: async (rows, runOpts) => {
-            const out = await compiled.run(rows, io, { ...runOpts, keepFailures: keep - kept.length });
+        apply: async (rows, runOpts = {}) => {
+            const { positions, ...rest } = runOpts;
+            const out = await compiled.run(rows, io, { ...rest, keepFailures: keep - kept.length });
             errors += out.errors;
-            for (const f of out.failures) kept.push({ ...f, row: seen + f.row + 1 });
+            for (const f of out.failures) kept.push({ ...f, row: positions?.[f.row] ?? seen + f.row + 1 });
             seen += rows.length;
             return out;
         },

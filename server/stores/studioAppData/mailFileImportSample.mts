@@ -1,11 +1,14 @@
 /**
- * The sample of derive failures one mail file import keeps (column derive_error_sample of
- * studio_app_mail_file_imports, JSON): the row of the file (from 1), the rule, the field it left
- * empty, and why. Whatever comes in is bounded and cut before it is stored or shown.
+ * The samples of failures one mail file import keeps (columns of studio_app_mail_file_imports,
+ * JSON): of the derive rules (derive_error_sample) the row of the file (from 1), the rule, the field
+ * it left empty, and why; of the row filter (filter_error_sample) the row of the file and why.
+ * Whatever comes in is bounded and cut before it is stored or shown.
  */
 
 /** One failure of a derive rule as the log keeps it. */
 export type DeriveFailureSample = { row: number; rule: string; field: string | null; reason: string };
+/** One row the row filter failed on, as the log keeps it. */
+export type FilterFailureSample = { row: number; reason: string };
 
 /** The failures one entry keeps, at most (the writer keeps no more than STUDIO_DERIVE_FAILURE_SAMPLE). */
 const SAMPLE_MAX = 100;
@@ -35,4 +38,20 @@ export function sampleParam(failures: unknown): string | null {
 export function sampleOf(v: unknown): DeriveFailureSample[] {
     if (typeof v !== 'string' || !v) return [];
     try { return cleanSample(JSON.parse(v)); } catch { return []; }
+}
+
+/** A filter failure sample in the shape the log keeps: bounded, texts cut, nothing else. */
+export function cleanFilterSample(v: unknown): FilterFailureSample[] {
+    return cleanSample(v).map((f) => ({ row: f.row, reason: f.reason }));
+}
+
+/** The filter failure sample as its column holds it (JSON), or null when there is none. */
+export function filterSampleParam(failures: unknown): string | null {
+    const sample = cleanFilterSample(failures);
+    return sample.length ? JSON.stringify(sample) : null;
+}
+
+/** The filter failure sample read back from its column. */
+export function filterSampleOf(v: unknown): FilterFailureSample[] {
+    return sampleOf(v).map((f) => ({ row: f.row, reason: f.reason }));
 }

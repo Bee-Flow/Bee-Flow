@@ -20,6 +20,16 @@ const base = { id: 'conn_1', kind: 'mailbox', provider: 'outlook', sync: { table
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+/** The newest file: two rows whose columns the fit gives to article and quantity; the log is empty. */
+function stubTwoRowSample() {
+    stubRecordingFetch((call) => (call.url.includes('/file-sample') ? jsonResponse({
+        ok: true, file: { name: 'orders.xlsx', format: 'xlsx', size: 900 }, message: { subject: 'Orders' }, sheets: [], headerRow: 1, detectedHeaderRow: true,
+        header: ['Article', 'Qty'], rows: [['A-100 BOX 3C', '12'], ['B-200 PANEL', '4']],
+        fit: [{ column: 'Article', field: 'article', fieldName: 'Article', misfits: 0 }, { column: 'Qty', field: 'quantity', fieldName: 'Quantity', misfits: 0 }],
+        alreadyImported: false,
+    }) : jsonResponse({ ok: true, entries: [] })));
+}
+
 describe('MailboxFileImportFields', () => {
     it('is off until switched on, and switching on starts an empty setting', async () => {
         const patch = vi.fn();
@@ -272,12 +282,7 @@ describe('MailboxFileImportFields', () => {
 
     it('"Split…" on a column opens the split wizard on that field, with the file rows by field', async () => {
         const onSplitColumn = vi.fn();
-        stubRecordingFetch((call) => (call.url.includes('/file-sample') ? jsonResponse({
-            ok: true, file: { name: 'orders.xlsx', format: 'xlsx', size: 900 }, message: { subject: 'Orders' }, sheets: [], headerRow: 1, detectedHeaderRow: true,
-            header: ['Article', 'Qty'], rows: [['A-100 BOX 3C', '12'], ['B-200 PANEL', '4']],
-            fit: [{ column: 'Article', field: 'article', fieldName: 'Article', misfits: 0 }, { column: 'Qty', field: 'quantity', fieldName: 'Quantity', misfits: 0 }],
-            alreadyImported: false,
-        }) : jsonResponse({ ok: true, entries: [] })));
+        stubTwoRowSample();
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
         render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved onSplitColumn={onSplitColumn} />));
         await userEvent.click(screen.getByRole('button', { name: 'Show the newest file' }));
@@ -307,5 +312,34 @@ describe('MailboxFileImportFields', () => {
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
         render(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" />);
         expect(screen.queryByRole('button', { name: /^Split/ })).toBeNull();
+    });
+
+    it('"Filter rows" hands the filter over, says why one cannot be read, and counts the rows of the newest file that pass', async () => {
+        stubTwoRowSample();
+        const patch = vi.fn();
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders', rowFilter: 'pick(row.Article, ["BOX"]) != null && fields.quantity > 5' } } as Connector;
+        const { rerender } = render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={patch} appId="app1" saved />));
+        await userEvent.click(screen.getByRole('button', { name: 'Show the newest file' }));
+        expect((await screen.findByTestId('row-filter-count')).textContent).toContain('1 of the 2 rows shown of the newest file pass the filter; 1 are left out.');
+        await userEvent.type(screen.getByLabelText('Only import rows for which this formula is true (optional)'), 'x');
+        expect(patch).toHaveBeenLastCalledWith({ fileImport: { tableId: 'tbl_orders', rowFilter: 'pick(row.Article, ["BOX"]) != null && fields.quantity > 5x' } });
+        const broken = { ...base, fileImport: { tableId: 'tbl_orders', rowFilter: 'row.Article ==' } } as Connector;
+        rerender(withQueryClient(<MailboxFileImportFields connector={broken} tables={TABLES} patch={patch} appId="app1" saved />));
+        expect(screen.getByTestId('row-filter-error').textContent).toMatch(/^The filter cannot be read: /);
+        expect(screen.queryByTestId('row-filter-count')).toBeNull();
+    });
+
+    it('the preview counts the rows that pass the filter and strikes through the ones it leaves out', async () => {
+        stubRecordingFetch((call) => (call.url.includes('/import-log') ? jsonResponse({ entries: [] }) : jsonResponse({
+            ok: true, wouldImport: 1, alreadyImported: 0, notShown: 0,
+            files: [{ file: 'orders.xlsx', totalRows: 2, rows: [{ article: 'A-100' }, { article: 'B-200' }], leftOut: [1], filterErrors: 0, counts: { inserted: 1, updated: 0, unchanged: 0, removed: 0, filtered: 1 } }],
+        })));
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders', rowFilter: 'row.Article != "B-200"' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        await userEvent.click(screen.getByRole('button', { name: 'Preview the import' }));
+        expect(await screen.findByText('1 of the 2 rows shown pass the filter.')).toBeTruthy();
+        expect(screen.getByText('B-200').closest('tr')?.getAttribute('data-left-out')).toBe('true');
+        expect(screen.getByText('A-100').closest('tr')?.getAttribute('data-left-out')).toBeNull();
+        expect(screen.getByText(/1 rows left out by the filter/)).toBeTruthy();
     });
 });
