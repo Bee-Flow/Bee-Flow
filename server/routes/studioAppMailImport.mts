@@ -171,11 +171,14 @@ async function startNow(deps: MailImportRouteDeps, loaded: Loaded, res: Response
 }
 
 /**
- * Sign-in, manage_apps, and a limiter: the sync limiter for the preview and the log, the run limiter
- * for the samples (they are "Test it", the same read as running the connector), a bucket of its own
- * for "import again" and "import now" (each hit fetches and writes one file).
+ * Sign-in, manage_apps, and a limiter: the sync limiter for the preview, the run limiter for the
+ * samples (they are "Test it", the same read as running the connector), a bucket of its own for
+ * "import again" and "import now" (each hit fetches and writes one file), and the job-status
+ * limiter for the log: the screen reads it every few seconds while a file is importing, far more
+ * often than the sync limiter allows in a minute (a large file takes minutes), and the read is one
+ * indexed query of the core database.
  */
-function defaultGates(limiter: 'connectorSyncLimiter' | 'connectorRunLimiter' | 'importAgainLimiter'): Handler[] {
+function defaultGates(limiter: 'connectorSyncLimiter' | 'connectorRunLimiter' | 'importAgainLimiter' | 'jobStatusLimiter'): Handler[] {
     const { requireAuth } = nodeRequire('../auth/permissions.js') as { requireAuth: Handler };
     const { requireManageApps } = nodeRequire('./studioApps/access.js') as { requireManageApps: Handler };
     const limiters = nodeRequire('../appStudio/rateLimits.js') as Record<typeof limiter, Handler>;
@@ -221,6 +224,7 @@ export function mailImportRouter({ deps = defaultDeps(), gates, sampleGates }: {
     const syncGates = gates ?? defaultGates('connectorSyncLimiter');
     const runGates = sampleGates ?? gates ?? defaultGates('connectorRunLimiter');
     const againGates = gates ?? defaultGates('importAgainLimiter');
+    const logGates = gates ?? defaultGates('jobStatusLimiter');
     const small = express.json({ limit: '8kb' });
     const path = (tail: string) => `/:id/data/connectors/:connectorId/${tail}`;
     const samples = { ...defaultDeps(), ...deps };
@@ -247,7 +251,7 @@ export function mailImportRouter({ deps = defaultDeps(), gates, sampleGates }: {
             if (!loaded.connector.fileImport) { res.status(400).json({ error: 'This connector does not import files', code: 'no_file_import' }); return; }
             await startNow(samples, loaded, res);
         }));
-    router.get(path('import-log'), ...syncGates, validate({ params: ConnectorParams, query: LogQuery }),
+    router.get(path('import-log'), ...logGates, validate({ params: ConnectorParams, query: LogQuery }),
         async (req: Req, res: Response, next: NextFunction) => {
             try {
                 const loaded = await loadOwnedMailbox(req, res, deps);
