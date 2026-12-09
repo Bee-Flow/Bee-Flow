@@ -103,11 +103,42 @@ export function storedFieldsInOrder(table: DepTable | null | undefined): DepFiel
     return topoOrder(table, stored.map((f) => f.id)).map((id) => byId.get(id) as DepField);
 }
 
-/** The names an expression can read as a column of the table: its fields with a column, and the system columns. */
-function columnNames(table: DepTable): Set<string> {
+/** The columns an expression can read: the table's fields with a column and the system columns; `bools` the yes/no ones. */
+interface Columns { names: Set<string>; bools: Set<string> }
+
+function columnNames(table: DepTable): Columns {
     const names = new Set<string>(SYSTEM_COLUMNS);
-    for (const f of fieldsOf(table)) if (hasOwnColumn(f)) names.add(f.key);
-    return names;
+    const bools = new Set<string>();
+    for (const f of fieldsOf(table)) {
+        if (!hasOwnColumn(f)) continue;
+        names.add(f.key);
+        if (f.type === 'bool') bools.add(f.key);
+    }
+    return { names, bools };
+}
+
+const CONDITION_BEFORE = new Set(['WHEN', 'AND', 'OR', 'NOT']);
+const CONDITION_AFTER = new Set(['THEN', 'AND', 'OR', 'END', 'ELSE', 'IS']);
+type Tok = { kind: string; text: string };
+const upper = (t: Tok | undefined): string => (t && t.kind === 'word' ? t.text.toUpperCase() : '');
+const isTokOp = (t: Tok | undefined, text: string): boolean => !!t && t.kind === 'op' && t.text === text;
+const isBoolLiteral = (t: Tok | undefined): boolean => upper(t) === 'TRUE' || upper(t) === 'FALSE';
+
+/**
+ * Does the yes/no column at token `k` stand where Postgres wants a boolean: a
+ * condition on its own (WHEN b THEN, a AND b, NOT b, (b)), before IS, or
+ * compared with TRUE or FALSE? Everywhere else SQLite reads it as the number
+ * 0 or 1 (COALESCE(b, 0), b = 1, b + c), and so must Postgres.
+ */
+function standsAsBoolean(tokens: Tok[], k: number): boolean {
+    const prev = tokens[k - 1];
+    const next = tokens[k + 1];
+    const comparison = (t: Tok | undefined): boolean => !!t && t.kind === 'op' && ['=', '<>', '!='].includes(t.text);
+    if ((comparison(next) && isBoolLiteral(tokens[k + 2])) || (comparison(prev) && isBoolLiteral(tokens[k - 2]))) return true;
+    const plainParen = isTokOp(prev, '(') && (k < 2 || tokens[k - 2].kind !== 'word' || CONDITION_BEFORE.has(upper(tokens[k - 2])));
+    const before = k === 0 || plainParen || CONDITION_BEFORE.has(upper(prev));
+    const after = k + 1 >= tokens.length || isTokOp(next, ')') || CONDITION_AFTER.has(upper(next));
+    return upper(next) === 'IS' || (before && after);
 }
 
 /**
@@ -142,14 +173,22 @@ function notRowLocal(sql: string): string | null {
     return lexed.tokens.some((t) => t.kind === 'word' && QUERY_WORDS.has(t.text.toLowerCase())) ? 'it holds a query' : null;
 }
 
-/** The expression with every name in `columns` written as `<prefix>"column"`. */
-function quoteColumns(translated: string, columns: Set<string>, prefix: string): string {
+/**
+ * The expression with every name in `columns` written as `<prefix>"column"`. A
+ * yes/no column that SQLite reads as 0 or 1 is read as that number,
+ * `(<prefix>"column")::int`: SQLite has no boolean and keeps 0 and 1.
+ */
+function quoteColumns(translated: string, columns: Columns, prefix: string): string {
+    const lexed = columns.bools.size ? tokenize(translated) : null;
+    const tokens = lexed && !('error' in lexed) ? lexed.tokens as Array<Tok & { at: number }> : [];
     const parts: string[] = [];
     let pos = 0;
     for (const ref of columnRefs(translated)) {
         const name = ref.quoted ? translated.slice(ref.at + 1, ref.end - 1) : ref.name;
-        if (!columns.has(name)) continue;
-        parts.push(translated.slice(pos, ref.at), `${prefix}${qi(name)}`);
+        if (!columns.names.has(name)) continue;
+        const k = columns.bools.has(name) ? tokens.findIndex((t) => t.at === ref.at) : -1;
+        const asNumber = k >= 0 && !standsAsBoolean(tokens, k);
+        parts.push(translated.slice(pos, ref.at), asNumber ? `(${prefix}${qi(name)})::int` : `${prefix}${qi(name)}`);
         pos = ref.end;
     }
     parts.push(translated.slice(pos));
@@ -166,7 +205,7 @@ function quoteColumns(translated: string, columns: Set<string>, prefix: string):
  * Throws a 400 that names the field for a text that is not an expression or
  * that holds a query.
  */
-function withColumns(field: DepField, columns: Set<string>, prefix: string): string {
+function withColumns(field: DepField, columns: Columns, prefix: string): string {
     const translated = translateComputedExpr(exprOf(field));
     const plain = quoteColumns(translated, columns, '');
     const why = notRowLocal(plain);
@@ -174,11 +213,30 @@ function withColumns(field: DepField, columns: Set<string>, prefix: string): str
         throw new HttpError(400, 'computed_expr_not_row_local',
             `The stored computed field "${field.key}" reads the columns of its own row only: ${why}.`);
     }
-    return prefix ? quoteColumns(translated, columns, prefix) : plain;
+    const sql = prefix ? quoteColumns(translated, columns, prefix) : plain;
+    // SQLite answers a condition with 0 or 1, Postgres with a boolean that no number or text column takes.
+    return isCondition(plain) ? `((${sql}))::int` : sql;
+}
+
+const CONDITION_OPS = new Set(['=', '==', '<>', '!=', '<', '<=', '>', '>=']);
+const CONDITION_WORDS = new Set(['AND', 'OR', 'NOT', 'IS', 'IN', 'LIKE', 'ILIKE', 'GLOB', 'BETWEEN', 'EXISTS']);
+
+/** Is the expression as a whole a condition: a comparison or logic outside every parenthesis and CASE … END? */
+function isCondition(sql: string): boolean {
+    const lexed = tokenize(sql);
+    if ('error' in lexed) return false;
+    let depth = 0;
+    for (const t of lexed.tokens) {
+        const word = upper(t);
+        if (isTokOp(t, '(') || word === 'CASE') depth += 1;
+        else if (isTokOp(t, ')') || word === 'END') depth -= 1;
+        else if (depth === 0 && ((t.kind === 'op' && CONDITION_OPS.has(t.text)) || CONDITION_WORDS.has(word))) return true;
+    }
+    return false;
 }
 
 /** The value a field gets: its expression cast to the type of its column. */
-function valueSql(field: DepField, columns: Set<string>, prefix: string): string {
+function valueSql(field: DepField, columns: Columns, prefix: string): string {
     return `CAST((${withColumns(field, columns, prefix)}) AS ${storedColumnType(field)})`;
 }
 

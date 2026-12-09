@@ -202,9 +202,25 @@ function copyRefused(err: unknown, table: ModelTable): unknown {
     if (err instanceof MoveRefusedError) return err;
     const column = (err && typeof err === 'object') ? (err as { column?: unknown }).column : undefined;
     const byColumn = typeof column === 'string' ? (table.fields || []).find((f) => f.key === column) : undefined;
-    const field = byColumn || triggerFieldOf(err, table);
+    const computed = byColumn ? undefined : triggerFieldOf(err, table);
+    const field = byColumn || computed;
     const problem = problemOf(err, { table: table.key, tableId: table.id, field: field ? field.key : null, fieldId: field ? field.id : null });
+    if (computed) problem.reason = expressionFailed(table.key, computed.key, err);
     return new MoveRefusedError([problem], { message: err instanceof Error ? err.message : String(err), cause: err });
+}
+
+/** What a value error in an expression is, by SQLSTATE (never the database's text: it quotes the value). */
+const VALUE_ERRORS: Record<string, string> = {
+    '22P02': 'invalid input for a number', '22003': 'a number out of range', '22012': 'division by zero',
+    '22007': 'invalid input for a date', '22008': 'a date out of range', '22001': 'a text too long',
+};
+
+/** A stored computed field's expression failed while the trigger recomputed a row: name the expression, not the value. */
+function expressionFailed(table: string, field: string, err: unknown): string {
+    const e = (err && typeof err === 'object' ? err : {}) as { code?: unknown; rowId?: unknown };
+    const what = VALUE_ERRORS[String(e.code)] || `SQLSTATE ${String(e.code || 'unknown')}`;
+    const row = typeof e.rowId === 'string' ? ` for row ${e.rowId}` : ' for a row';
+    return `The expression of ${table}.${field} fails${row}: ${what}. Change the expression so it gives a value for that row.`;
 }
 
 /** Tables, rows, links and foreign keys, in the app's schema, exactly as the model says. */

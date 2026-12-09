@@ -63,6 +63,8 @@ export type FieldOutcome = {
     table: string; field: string; computedType: string;
     status: 'restored' | 'would-restore' | 'refused';
     reason?: string;
+    /** The expression the field is restored with (the author's own text, no row value). */
+    expr?: string;
 };
 
 export type RestoreReport = {
@@ -149,6 +151,7 @@ async function bumpDataVersions(ctx: Ctx): Promise<void> {
 
 const fieldOf = (r: Restorable, status: FieldOutcome['status'], reason?: string): FieldOutcome => ({
     table: r.table, field: r.field, computedType: r.computedType, status, ...(reason ? { reason } : {}),
+    ...(typeof (r.after.computed as { expr?: unknown } | undefined)?.expr === 'string' ? { expr: String((r.after.computed as { expr?: unknown }).expr) } : {}),
 });
 
 /** Save `list` together; when Postgres refuses, find the fields it refuses and save the others. */

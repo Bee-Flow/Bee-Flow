@@ -28,7 +28,7 @@ const REPORTS = {
     a3: { id: 'a3', name: null, status: 'nothing', fields: [], leftAlone: [] },
 };
 
-async function run(argv, reports = REPORTS) {
+async function run(argv, reports = REPORTS, extra = {}) {
     const lines = [];
     const seen = [];
     const opts = parseRestoreArgs(argv);
@@ -36,6 +36,7 @@ async function run(argv, reports = REPORTS) {
         apps: Object.keys(reports).map((id) => ({ id, user_id: 'u1', name: reports[id].name })),
         restoreOne: async (app, o) => { seen.push(`${app.id}${o.dryRun ? ' dry' : ''}`); return reports[app.id]; },
         log: (line) => lines.push(line),
+        ...extra,
     });
     return { ...out, lines, seen, opts };
 }
@@ -64,4 +65,21 @@ test('every app and field is named with what happened or would happen, and a ref
     const applied = await run(['--app', 'a1', '--apply'], { a1: { ...REPORTS.a1, fields: [REPORTS.a1.fields[0]] } });
     assert.match(applied.lines.join('\n'), /orders\.total: restored as a stored computed field \(number\)[^]*saved as data model version 7/);
     assert.equal(applied.exitCode, 0);
+});
+
+test('--verbose adds the expression and the Postgres SQL under a refused field, never a row value', async () => {
+    assert.equal(parseRestoreArgs(['--all']).verbose, false);
+    assert.equal(parseRestoreArgs(['--all', '--verbose']).verbose, true);
+    const model = { tables: [{ id: 't1', key: 'orders', fields: [
+        { id: 'f0', key: 'qty', type: 'number' },
+        { id: 'f1', key: 'code', type: 'number' },
+    ] }] };
+    const reports = { a1: { ...REPORTS.a1, fields: [{ ...REPORTS.a1.fields[1], computedType: 'integer', expr: 'CAST(code AS INTEGER) + qty' }] } };
+    const loaded = [];
+    const out = await run(['--app', 'a1', '--verbose'], reports, { loadModel: async (app) => { loaded.push(app.id); return model; } });
+    const text = out.lines.join('\n');
+    assert.match(text, /orders\.code: not restored[^\n]*\n {6}expression: CAST\(code AS INTEGER\) \+ qty\n {6}postgres: {3}.*"code".*"qty"/);
+    assert.deepEqual(loaded, ['a1']);
+    const quiet = await run(['--app', 'a1'], reports, { loadModel: async () => model });
+    assert.doesNotMatch(quiet.lines.join('\n'), /expression:/);
 });

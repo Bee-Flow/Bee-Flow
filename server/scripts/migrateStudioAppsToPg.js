@@ -13,13 +13,15 @@
  *   node scripts/migrateStudioAppsToPg.js --app <appId> [--dry-run]
  *   node scripts/migrateStudioAppsToPg.js --all --keep-going       # don't stop on a failed app
  *   node scripts/migrateStudioAppsToPg.js --app <appId> --ignore-sha
- *   ... [--report <path>]
+ *   ... [--report <path>] [--verbose]
  *
  *   --dry-run     does the entire move of every app and ends each in ROLLBACK: a real rehearsal.
  *                 Implies --keep-going, so one run names every app and field that would fail.
  *   --ignore-sha  moves the SQLite file that is in object storage even when it is not the one
  *                 the app row names. Only for an app whose last save never completed, with no
  *                 server on the SQLite engine still running.
+ *   --verbose     for every field Postgres refuses, also print its expression as the author wrote
+ *                 it and the Postgres SQL generated from it. Never a row value.
  *   --report      where the JSON report goes; default studio-pg-migration-report.json in the
  *                 temp directory (/tmp in the image, whose /app is not writable). The last lines
  *                 say where it was written.
@@ -50,13 +52,14 @@ const { coerceForPg } = require('../core/dataEngine/studioPgMigrationValues.mts'
 const { migrateOneInTx, migrateStudioApp, MIGRATED_SHA } = require('../core/dataEngine/studioPgMigration.mts');
 const { runMigrationPass } = require('../core/dataEngine/studioPgMigrationPass.mts');
 const { problemsOf, problemLine } = require('../core/dataEngine/studioPgMoveProblems.mts');
-const { ignoreGone } = require('../utils/bestEffort');
+const { computedFieldDetail } = require('./lib/computedFieldDetail');
+const { ignoreGone, fallback } = require('../utils/bestEffort');
 
 const REPORT_NAME = 'studio-pg-migration-report.json';
 
 /** @param {string[]} argv */
 function parseArgs(argv) {
-    const opts = { all: false, appId: /** @type {string | null} */ (null), dryRun: false, keepGoing: false, ignoreSha: false, report: path.join(os.tmpdir(), REPORT_NAME) };
+    const opts = { all: false, appId: /** @type {string | null} */ (null), dryRun: false, keepGoing: false, ignoreSha: false, verbose: false, report: path.join(os.tmpdir(), REPORT_NAME) };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === '--all') opts.all = true;
@@ -64,6 +67,7 @@ function parseArgs(argv) {
         else if (a === '--dry-run') opts.dryRun = true;
         else if (a === '--keep-going') opts.keepGoing = true;
         else if (a === '--ignore-sha') opts.ignoreSha = true;
+        else if (a === '--verbose') opts.verbose = true;
         else if (a === '--report') opts.report = argv[++i];
     }
     // A rehearsal names every app that would fail, not only the first.
@@ -78,6 +82,7 @@ function parseArgs(argv) {
  *   migrate: (app: App, opts: { dryRun: boolean, ignoreSha: boolean }) => Promise<{ status: string, reason?: string } & Record<string, unknown>>,
  *   recordFailure: (app: App, message: string, problems: import('../core/dataEngine/studioPgMoveProblems.mts').MoveProblem[]) => Promise<void>,
  *   writeReport: (file: string, text: string) => Promise<void>,
+ *   loadModel?: (app: App) => Promise<unknown>,
  *   log: (line: string) => void,
  * }} MoveDeps
  */
@@ -103,7 +108,13 @@ async function runMove(opts, deps) {
             const problems = problemsOf(e);
             report.apps.push({ id: app.id, name: app.name || null, status: 'failed', error: message, problems });
             log(`  ✖ ${opts.dryRun ? 'WOULD FAIL' : 'FAILED'}${problems.length ? `: ${problems.length === 1 ? 'one field' : `${problems.length} fields`} Postgres refuses` : `: ${message}`}`);
-            for (const p of problems) log(`    ${problemLine(p)}`);
+            for (const p of problems) {
+                log(`    ${problemLine(p)}`);
+                if (opts.verbose && p.field && deps.loadModel) {
+                    const model = await deps.loadModel(app).catch((err) => fallback('scripts/migrateStudioAppsToPg:loadModel', err, null));
+                    for (const line of computedFieldDetail(model, p)) log(line);
+                }
+            }
             if (!opts.dryRun) await deps.recordFailure(app, message, problems).catch((err) => log(`  the failure could not be recorded on the app: ${err.message}`));
             if (!opts.keepGoing) break;
         }
@@ -122,7 +133,7 @@ async function runMove(opts, deps) {
 async function main() {
     const opts = parseArgs(process.argv.slice(2));
     if (!opts.all && !opts.appId) {
-        console.error('Usage: node scripts/migrateStudioAppsToPg.js (--all | --app <id>) [--dry-run] [--keep-going] [--ignore-sha] [--report <path>]');
+        console.error('Usage: node scripts/migrateStudioAppsToPg.js (--all | --app <id>) [--dry-run] [--keep-going] [--ignore-sha] [--report <path>] [--verbose]');
         process.exit(2);
     }
 
@@ -141,6 +152,10 @@ async function main() {
         migrate: (app, o) => migrateStudioApp(io, app, o),
         recordFailure: (app, message, problems) => recordMoveFailure(app, message, problems),
         writeReport: (file, text) => fsp.writeFile(file, text),
+        loadModel: opts.verbose ? async (app) => {
+            const row = (await getAll(`SELECT model FROM studio_app_data_meta WHERE app_id = $1`, [app.id]))[0];
+            return row && typeof row.model === 'string' ? JSON.parse(row.model) : row ? row.model : null;
+        } : undefined,
         log: (line) => console.log(line),
     });
     await pool.end().catch((err) => ignoreGone('scripts/migrateStudioAppsToPg:poolEnd', err));

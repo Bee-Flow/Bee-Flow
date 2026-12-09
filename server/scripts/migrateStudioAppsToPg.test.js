@@ -897,3 +897,58 @@ test('a pass moves app after app: one that fails is recorded and does not stop t
         total: 3, migrated: 1, skipped: 1, failed: [{ id: 'a2', error: 'row count mismatch for lines: sqlite 3 vs pg 2' }], valueProblems: 0, ms: 0,
     });
 });
+
+// ── The idioms SQLite reads loosely ─────────────────────────────────
+
+test('a table of 2000 rows whose stored computed fields use a bool as 0/1, IS NOT and a lenient CAST moves with the values SQLite computed', async (t) => {
+    if (skipNoSqlite(t)) return;
+    const IDI = 'app-bbbb8888-cccc-9999-dddd-0000000000f3';
+    const ROWS = 2000;
+    const computed = (id, key, expr) => ({ id, key, type: 'computed', computed: { type: 'integer', stored: true, expr } });
+    const E_READY = 'COALESCE(done, 0) = 1';
+    const E_NOT = "kind IS NOT 'part'";
+    const E_LEAD = 'CAST(SUBSTR(code_text, 1, 2) AS INTEGER)';
+    const model = { modelVersion: 1, tables: [{ id: 'tbl_parts01', key: 'parts', fields: [
+        { id: 'fld_pkind01', key: 'kind', type: 'text' },
+        { id: 'fld_pdone01', key: 'done', type: 'bool' },
+        { id: 'fld_pcode01', key: 'code_text', type: 'text' },
+        computed('fld_pread01', 'is_ready', E_READY),
+        computed('fld_pplus01', 'done_plus', 'done + 1'),
+        computed('fld_pnot001', 'not_part', E_NOT),
+        computed('fld_plead01', 'lead_num', E_LEAD),
+    ] }] };
+    const codes = ['X1', '', ' 8', '-3x', null, '12abc', '7', '45'];
+    const kinds = ['part', 'kit', null, 'part'];
+    const file = sqliteFile('idioms', (db, sys) => {
+        db.exec(`CREATE TABLE "parts" (${SYS}, "kind" TEXT, "done" INTEGER, "code_text" TEXT,
+            "is_ready" INTEGER GENERATED ALWAYS AS (${E_READY}) STORED,
+            "done_plus" INTEGER GENERATED ALWAYS AS (done + 1) STORED,
+            "not_part" INTEGER GENERATED ALWAYS AS (${E_NOT}) STORED,
+            "lead_num" INTEGER GENERATED ALWAYS AS (${E_LEAD}) STORED)`);
+        const ins = db.prepare(`INSERT INTO "parts" ("id","created_at","updated_at","created_by","org_id","kind","done","code_text") VALUES (?,?,?,?,?,?,?,?)`);
+        db.transaction(() => {
+            for (let i = 0; i < ROWS; i++) ins.run(...sys(`rec_${String(i).padStart(5, '0')}`), kinds[i % kinds.length], [0, 1, null][i % 3], codes[i % codes.length]);
+        })();
+    });
+    const Database = require('better-sqlite3');
+    const src = new Database(file, { readonly: true });
+    const expected = src.prepare('SELECT id, is_ready, done_plus, not_part, lead_num FROM parts ORDER BY id').all();
+    src.close();
+    assert.strictEqual(expected.length, ROWS);
+    await addApp(IDI, 'Idioms', { sha: sha256File(file) });
+    const copy = () => { const c = tmpFile('idioms-copy'); fs.copyFileSync(file, c); return c; };
+
+    await client.query('BEGIN');
+    const res = await _migrateOne(deps({ loadModel: async () => model, streamBlob: async () => copy() }), { id: IDI, user_id: OWNER, engine: 'sqlite' })
+        .then((r) => r, (e) => e);
+    if (res instanceof Error) { await client.query('ROLLBACK'); assert.fail(`${res.code}: ${(res.problems || []).map((p) => `${p.table}.${p.field} ${p.reason} ${p.detail || ''}`).join(' | ') || res.message}`); }
+    await client.query('COMMIT');
+    try { fs.unlinkSync(file); } catch { /* gone */ }
+
+    assert.strictEqual(res.status, 'migrated');
+    const { rows } = await pg.query(`SELECT id, is_ready, done_plus, not_part, lead_num FROM "${schemaOf(IDI)}"."parts" ORDER BY id`);
+    const num = (v) => (v === null || v === undefined ? null : Number(v));
+    const shape = (r) => ({ id: r.id, is_ready: num(r.is_ready), done_plus: num(r.done_plus), not_part: num(r.not_part), lead_num: num(r.lead_num) });
+    assert.strictEqual(rows.length, ROWS);
+    assert.deepStrictEqual(rows.map(shape), expected.map(shape), 'every stored value is what SQLite computed');
+});

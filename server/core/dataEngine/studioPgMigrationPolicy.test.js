@@ -247,6 +247,8 @@ test('a row a stored computed field refuses (a division by zero SQLite stored as
     await assert.rejects(migrateOneInTx(deps({ streamBlob: async () => file }), { id: APP, user_id: OWNER, engine: 'sqlite' }), (/** @type {any} */ err) => {
         assert.ok(err instanceof MoveRefusedError);
         assert.deepStrictEqual(err.problems.map((/** @type {any} */ p) => [p.table, p.field, p.fieldId, p.reasonId]), [['t', 'ratio', 'fld_r00001', 'division_by_zero']]);
+        // The expression is named as what fails, not a value the column cannot store.
+        assert.match(err.problems[0].reason, /^The expression of t\.ratio fails for row r2: division by zero\./);
         return true;
     });
     await client.query('ROLLBACK');

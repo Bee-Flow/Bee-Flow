@@ -84,7 +84,7 @@ function rowRefused(table: string, rowId: unknown, err: RowError): Error {
     // The SQLSTATE, the column and the trigger line a stored computed field failed on travel
     // along (never a value), so the failure can name the reason and the field.
     return Object.assign(new Error(`row ${String(rowId)} of table "${table}" was refused by Postgres (${parts.join(', ')})`),
-        { code: err.code, column: err.column, computedTrigger: computedTriggerSite(err) });
+        { code: err.code, column: err.column, rowId: String(rowId), computedTrigger: computedTriggerSite(err) });
 }
 
 type Insert = { table: string; columns: string[]; conflict?: string };

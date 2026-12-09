@@ -38,9 +38,9 @@ test('ifnull, iif, instr, min/max and LIKE are rewritten; strings and other call
     assert.deepEqual(sqliteOnlyFunctions("strftime('%Y', d) || printf('%d', n) || strftime('%m', d) || 'hex(x)'"), ['strftime', 'printf']);
 });
 
-test('CAST(… AS REAL) becomes NUMERIC, COLLATE BINARY the "C" collation', () => {
-    assert.equal(rewriteSqliteCalls('round(CAST(a AS REAL) / b, 2)'), 'round(CAST(a AS NUMERIC) / b, 2)');
-    assert.equal(rewriteSqliteCalls('cast(a as real)'), 'cast(a as NUMERIC)');
+test('CAST to a number reads the leading number as SQLite does, COLLATE BINARY becomes the "C" collation', () => {
+    assert.match(rewriteSqliteCalls('round(CAST(a AS REAL) / b, 2)'), /^round\(CAST\(regexp_replace\(substring\(\(a\)::text from '.+'\), '\^\$', '0'\) AS NUMERIC\) \/ b, 2\)$/);
+    assert.match(rewriteSqliteCalls('cast(a as integer)'), /^CAST\(regexp_replace\(substring\(\(a\)::text from '.+'\), '\^\$', '0'\) AS BIGINT\)$/);
     assert.equal(rewriteSqliteCalls("CAST(a AS TEXT) || 'AS REAL)'"), "CAST(a AS TEXT) || 'AS REAL)'", 'other types and strings are left alone');
     assert.equal(rewriteSqliteCalls('real * 2'), 'real * 2', 'a column of that name is no type');
     assert.equal(rewriteSqliteCalls("a < 'B' COLLATE BINARY"), `a < 'B' COLLATE "C"`);
@@ -131,7 +131,94 @@ test('each idiom answers the same on SQLite as written and on Postgres as rewrit
     }
 });
 
-const stored = (id, expr, type) => ({ id: `fld_${id}`, key: id, type: 'computed', computed: { expr, stored: true, ...(type ? { type } : {}) } });
+test('IS and IS NOT with a value become IS [NOT] DISTINCT FROM; IS NULL, TRUE and FALSE stay', () => {
+    assert.equal(rewriteSqliteCalls("CASE WHEN kind IS NOT 'part' THEN 1 END"), "CASE WHEN kind IS DISTINCT FROM 'part' THEN 1 END");
+    assert.equal(rewriteSqliteCalls('a IS b'), 'a IS NOT DISTINCT FROM b');
+    for (const expr of ['a IS NULL', 'a IS NOT NULL', 'a IS TRUE', 'a IS NOT FALSE', 'a IS DISTINCT FROM b', 'a IS NOT DISTINCT FROM b']) {
+        assert.equal(rewriteSqliteCalls(expr), expr);
+    }
+});
+
+/** Each expression over `t` (columns v TEXT, k TEXT): SQLite as written, Postgres as translated, the same text out. */
+async function assertSameOnBothEngines(values, exprs) {
+    const lite = new Database(':memory:');
+    lite.exec('CREATE TABLE t (n INTEGER, v TEXT, k TEXT)');
+    const pg = new PGlite();
+    try {
+        await pg.exec('CREATE TABLE t (n BIGINT, v TEXT, k TEXT)');
+        for (const [n, [v, k]] of values.entries()) {
+            lite.prepare('INSERT INTO t VALUES (?, ?, ?)').run(n, v, k);
+            await pg.query('INSERT INTO t VALUES ($1, $2, $3)', [n, v, k]);
+        }
+        for (const expr of exprs) {
+            const norm = (x) => (x === null ? null : Number.isFinite(Number(x)) && String(x).trim() !== '' ? Number(x) : String(x));
+            const want = lite.prepare(`SELECT ${expr} AS r FROM t ORDER BY n`).all().map((r) => norm(r.r));
+            const got = (await pg.query(`SELECT ${translateComputedExpr(expr)} AS r FROM t ORDER BY n`)).rows.map((r) => norm(r.r));
+            assert.deepEqual(got, want, expr);
+        }
+    } finally {
+        await pg.close();
+        lite.close();
+    }
+}
+
+test('IS NOT and IS with a text answer the same on both engines, NULL included', async () => {
+    await assertSameOnBothEngines([['part', 'x'], ['tool', null], [null, null]], [
+        "CASE WHEN v IS NOT 'part' THEN 'other' ELSE 'part' END",
+        "CASE WHEN v IS 'part' THEN 1 ELSE 0 END",
+        'CASE WHEN v IS NOT k THEN 1 ELSE 0 END',
+        'CASE WHEN v IS NULL THEN 1 ELSE 0 END',
+    ]);
+});
+
+test('CAST of a text to INTEGER and REAL reads the leading number as SQLite does', async () => {
+    const texts = ['12', ' 8', '8 ', 'X1', '', null, '-3x', '2.5abc', '+4', '.5', '1e3x', '-', '\t7'];
+    await assertSameOnBothEngines(texts.map((v) => [v, null]), [
+        'CAST(v AS INTEGER)', 'CAST(v AS REAL)', 'CAST(v AS INT) + 1',
+        "COALESCE(NULLIF(CAST(SUBSTR(v, 1, 2) AS INTEGER), 0), -1)",
+        'CAST(2.7 AS INTEGER)', 'CAST(-2.7 AS INTEGER)',
+    ]);
+});
+
+test('a yes/no field read as 0 or 1 answers the same on both engines', async () => {
+    const table = {
+        id: 'tbl_flags1', key: 'flags',
+        fields: [
+            { id: 'fld_done', key: 'done', type: 'bool' },
+            { id: 'fld_state', key: 'state', type: 'text' },
+            { id: 'fld_a', key: 'a', type: 'computed', computed: { stored: true, expr: "CASE WHEN COALESCE(state, 'x') <> 'ok' AND COALESCE(done, 0) = 0 THEN 1 ELSE 0 END", type: 'integer' } },
+            { id: 'fld_b', key: 'b', type: 'computed', computed: { stored: true, expr: "CASE WHEN COALESCE(done,0)=1 THEN 'y' ELSE '' END || COALESCE(state, '')" } },
+            { id: 'fld_c', key: 'c', type: 'computed', computed: { stored: true, expr: "CASE WHEN COALESCE(done, 0) = 1 OR state = 'ok' THEN 'success' ELSE 'open' END" } },
+            { id: 'fld_d', key: 'd', type: 'computed', computed: { stored: true, expr: "CASE WHEN done THEN 'yes' WHEN NOT done THEN 'no' ELSE '-' END" } },
+            { id: 'fld_e', key: 'e', type: 'computed', computed: { stored: true, expr: "iif(done, 1, 0) + done + ifnull(done, 0)", type: 'integer' } },
+            { id: 'fld_f', key: 'f', type: 'computed', computed: { stored: true, expr: "CASE WHEN done IS NULL THEN 'unset' WHEN done = 1 AND (done) THEN 'set' ELSE 'off' END" } },
+            // A condition on its own: SQLite answers 0 or 1, in a number and in a text field.
+            { id: 'fld_g', key: 'g', type: 'computed', computed: { stored: true, expr: 'COALESCE(done, 0) = 1', type: 'integer' } },
+            { id: 'fld_h', key: 'h', type: 'computed', computed: { stored: true, expr: "state IS NOT 'ok' AND NOT done" } },
+        ],
+    };
+    const rows = [['r1', 1, 'ok'], ['r2', 0, 'busy'], ['r3', null, null], ['r4', 1, 'busy']];
+    const lite = new Database(':memory:');
+    const pg = new PGlite();
+    try {
+        lite.exec(ddlForTable(table, { dialect: 'sqlite' }));
+        await pg.exec(ddlForTable(table, { dialect: 'pg' }));
+        for (const [id, done, state] of rows) {
+            lite.prepare('INSERT INTO flags (id, done, state) VALUES (?, ?, ?)').run(id, done, state);
+            await pg.query('INSERT INTO flags (id, done, state) VALUES ($1, $2, $3)', [id, done === null ? null : done === 1, state]);
+        }
+        const cols = 'a, b, c, d, e, f, g, h';
+        const norm = (r) => Object.values(r).map((x) => (x === null ? null : String(x)));
+        const want = lite.prepare(`SELECT ${cols} FROM flags ORDER BY id`).all().map(norm);
+        const got = (await pg.query(`SELECT ${cols} FROM flags ORDER BY id`)).rows.map(norm);
+        assert.deepEqual(got, want);
+    } finally {
+        await pg.close();
+        lite.close();
+    }
+});
+
+const stored = (id, expr, type) =>({ id: `fld_${id}`, key: id, type: 'computed', computed: { expr, stored: true, ...(type ? { type } : {}) } });
 const CHAIN = {
     id: 'tbl_chain1',
     key: 'chain',

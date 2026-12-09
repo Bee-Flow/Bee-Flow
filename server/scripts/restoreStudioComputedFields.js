@@ -14,6 +14,8 @@
  *   node scripts/restoreStudioComputedFields.js --all                 # dry run: what would change
  *   node scripts/restoreStudioComputedFields.js --app <appId>         # dry run of one app
  *   node scripts/restoreStudioComputedFields.js --all --apply         # restore
+ *   ... [--verbose]   for every field Postgres refuses, also print its expression and the
+ *                     Postgres SQL generated from it (never a row value)
  *
  *   Without --apply it is a dry run (--dry-run says so explicitly): each app's save is done and
  *   rolled back, so the output says what Postgres would take and refuse. The dry run computes
@@ -35,16 +37,17 @@
 process.env.STUDIO_APP_ENGINE = 'pg';
 
 const { parseOpsArgs } = require('./lib/opsArgs');
-const { ignoreGone } = require('../utils/bestEffort');
+const { computedFieldDetail } = require('./lib/computedFieldDetail');
+const { ignoreGone, fallback } = require('../utils/bestEffort');
 
-const USAGE = 'Usage: node scripts/restoreStudioComputedFields.js (--app <id> | --all) [--apply | --dry-run]';
+const USAGE = 'Usage: node scripts/restoreStudioComputedFields.js (--app <id> | --all) [--apply | --dry-run] [--verbose]';
 
 /** @param {string[]} argv */
 function parseRestoreArgs(argv) {
-    const args = parseOpsArgs({ app: { type: 'string' }, all: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false } }, { argv });
+    const args = parseOpsArgs({ app: { type: 'string' }, all: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, verbose: { type: 'boolean', default: false } }, { argv });
     if (args.apply && args['dry-run']) throw new Error('--apply or --dry-run, not both');
     if (!args.all && !args.app) throw new Error('name the apps: --app <id> or --all');
-    return { appId: /** @type {string | null} */ (args.app || null), dryRun: !args.apply };
+    return { appId: /** @type {string | null} */ (args.app || null), dryRun: !args.apply, verbose: args.verbose === true };
 }
 
 /**
@@ -63,13 +66,17 @@ const APP_LINES = {
  * The lines of one app's report.
  * @param {RestoreReport} r
  * @param {boolean} dryRun
+ * @param {unknown} [model] the app's data model: given with --verbose, it adds the expression and SQL of a refused field
  */
-function reportLines(r, dryRun) {
+function reportLines(r, dryRun, model) {
     const lines = [`[restore] ${r.name || r.id} (${r.id})`];
     if (APP_LINES[r.status]) lines.push(`  ${APP_LINES[r.status]}`);
     for (const f of r.fields) {
         const at = `  ${f.table}.${f.field}`;
-        if (f.status === 'refused') lines.push(`${at}: not restored, Postgres refuses it: ${f.reason} It stays a plain field.`);
+        if (f.status === 'refused') {
+            lines.push(`${at}: not restored, Postgres refuses it: ${f.reason} It stays a plain field.`);
+            if (model !== undefined) lines.push(...computedFieldDetail(model, { table: f.table, field: f.field }, { expr: f.expr, computedType: f.computedType }));
+        }
         else lines.push(`${at}: ${dryRun ? 'would be restored' : 'restored'} as a stored computed field (${f.computedType})`);
     }
     for (const l of r.leftAlone) lines.push(`  ${l.table}.${l.field}: left alone: ${l.reason}`);
@@ -81,7 +88,7 @@ function reportLines(r, dryRun) {
 /**
  * Restore (or rehearse) the apps one by one. Answers the exit code.
  * @param {ReturnType<typeof parseRestoreArgs>} opts
- * @param {{ apps: RestoreApp[], restoreOne: (app: RestoreApp, o: { dryRun: boolean }) => Promise<RestoreReport>, log: (line: string) => void }} deps
+ * @param {{ apps: RestoreApp[], restoreOne: (app: RestoreApp, o: { dryRun: boolean }) => Promise<RestoreReport>, log: (line: string) => void, loadModel?: (app: RestoreApp) => Promise<unknown> }} deps
  */
 async function runRestore(opts, deps) {
     deps.log(`[restore] ${deps.apps.length} app(s) on Postgres${opts.dryRun ? ' — DRY RUN (every save rolls back; --apply restores)' : ''}`);
@@ -94,7 +101,9 @@ async function runRestore(opts, deps) {
         } catch (e) {
             report = /** @type {RestoreReport} */ ({ id: app.id, name: app.name || null, status: 'failed', fields: [], leftAlone: [], message: e instanceof Error ? e.message : String(e) });
         }
-        for (const line of reportLines(report, opts.dryRun)) deps.log(line);
+        const model = opts.verbose && deps.loadModel && report.fields.some((f) => f.status === 'refused')
+            ? await deps.loadModel(app).catch((err) => fallback('scripts/restoreStudioComputedFields:loadModel', err, null)) : undefined;
+        for (const line of reportLines(report, opts.dryRun, model)) deps.log(line);
         if (report.status === 'failed' || report.fields.some((f) => f.status === 'refused')) trouble++;
         restored += report.fields.filter((f) => f.status !== 'refused').length;
     }
@@ -147,6 +156,10 @@ async function main() {
     const { exitCode } = await runRestore(opts, {
         apps: /** @type {RestoreApp[]} */ (apps),
         restoreOne: (app, o) => restoreAppComputedFields(io, app, o),
+        loadModel: opts.verbose ? async (app) => {
+            const row = (await getAll(`SELECT model FROM studio_app_data_meta WHERE app_id = $1`, [app.id]))[0];
+            return row && typeof row.model === 'string' ? JSON.parse(row.model) : row ? row.model : null;
+        } : undefined,
         log: (line) => console.log(line),
     });
     await pool.end().catch((err) => ignoreGone('scripts/restoreStudioComputedFields:poolEnd', err));

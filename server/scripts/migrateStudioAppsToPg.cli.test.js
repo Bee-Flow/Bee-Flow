@@ -28,7 +28,7 @@ const REFUSED = new MoveRefusedError([
     { table: 'orders', tableId: 't1', field: 'label', fieldId: 'f2', reasonId: 'type_mismatch', reason: 'The expression mixes types the database cannot combine.' },
 ]);
 
-function fakeRun(opts) {
+function fakeRun(opts, extra = {}) {
     const lines = [];
     const calls = [];
     const deps = {
@@ -41,6 +41,7 @@ function fakeRun(opts) {
         recordFailure: async (app) => { calls.push(`record ${app.id}`); },
         writeReport: async (file, text) => { calls.push(`report ${file}`); assert.ok(JSON.parse(text).apps.length > 0); },
         log: (line) => lines.push(line),
+        ...extra,
     };
     return runMove(opts, deps).then((out) => ({ ...out, lines, calls }));
 }
@@ -71,4 +72,20 @@ test('a real run stops at the first app that fails unless told to go on, and rec
         recordFailure: async () => {}, writeReport: async () => {}, log: () => {},
     });
     assert.equal(fine.exitCode, 0);
+});
+
+test('--verbose prints, per refused field, the author\'s expression and the Postgres SQL, and no row value', async () => {
+    assert.equal(parseArgs(['--all']).verbose, false);
+    assert.equal(parseArgs(['--all', '--verbose']).verbose, true);
+    const model = { tables: [{ id: 't1', key: 'orders', fields: [
+        { id: 'f0', key: 'qty', type: 'number' },
+        { id: 'f1', key: 'total', type: 'computed', computed: { type: 'number', stored: true, expr: 'qty * 2' } },
+        { id: 'f2', key: 'label', type: 'computed', computed: { type: 'text', stored: true, expr: "qty IS NOT 'x'" } },
+    ] }] };
+    const out = await fakeRun(parseArgs(['--app', 'a2', '--verbose']), { apps: [APPS[1]], loadModel: async () => model });
+    const text = out.lines.join('\n');
+    assert.match(text, /orders\.total: The expression calls a function[^\n]*\n {6}expression: qty \* 2\n {6}postgres: {3}.*"total".*"qty".* \* 2/);
+    assert.match(text, /expression: qty IS NOT 'x'\n {6}postgres: {3}.*DISTINCT FROM 'x'/);
+    const quiet = await fakeRun(parseArgs(['--app', 'a2']), { apps: [APPS[1]], loadModel: async () => model });
+    assert.doesNotMatch(quiet.lines.join('\n'), /expression:/);
 });

@@ -251,6 +251,16 @@ only rolls it back: each app is saved in one transaction that holds the app's da
 the rows of the tables it recomputes for as long as computing them takes. Run both the dry run and
 `--apply` at a quiet moment.
 
+Both scripts take `--verbose`: for every field Postgres refuses it also prints the expression as
+its author wrote it and the SQL generated for Postgres (never a row value).
+
+**Secrets from a file.** If your install fills the secrets into the environment in a wrapper that
+runs before the server's own start command (it reads `/run/secrets`), a plain `docker exec` only
+sees the placeholder values, and the script fails with `password authentication failed`. Run it
+through the same wrapper instead, for example
+`docker exec beeflow-server <your-entrypoint> node scripts/restoreStudioComputedFields.js --all`
+(the repo's own images have no such wrapper, so there a plain `docker exec` works).
+
 ### Instance-wide settings need a platform admin
 
 From the release that includes this note, the settings that apply to the whole server (AI

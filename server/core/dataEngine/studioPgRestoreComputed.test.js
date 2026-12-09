@@ -202,3 +202,53 @@ test('an app without a backup, and an app not on Postgres, are reported and left
     assert.equal((await restoreAppComputedFields(io(() => null), { id: APP, user_id: OWNER })).status, 'no-backup');
     assert.equal((await restoreAppComputedFields(io(), { id: 'notes1', user_id: OWNER })).status, 'not-on-pg');
 });
+
+test('demoted fields that use a bool as 0/1, IS NOT and a lenient CAST are restored and compute what SQLite computed', async (t) => {
+    if (!Database) return t.skip('better-sqlite3 unavailable');
+    const APP2 = 'idioms1';
+    const plain = (id, key, type, extra) => field(id, key, { type, ...extra });
+    const model = { modelVersion: 1, tables: [{ id: 'tbl_i00001', key: 'parts', name: 'Parts', fields: [
+        plain('fld_i00001', 'kind', 'text'), plain('fld_i00002', 'done', 'bool'), plain('fld_i00003', 'code_text', 'text'),
+        plain('fld_i00004', 'is_ready', 'number', { subtype: 'integer' }), plain('fld_i00005', 'done_plus', 'number', { subtype: 'integer' }),
+        plain('fld_i00006', 'not_part', 'number', { subtype: 'integer' }), plain('fld_i00007', 'lead_num', 'number', { subtype: 'integer' }),
+    ] }] };
+    const rows = [
+        ['r1', 'part', 1, '12abc'], ['r2', 'other', 0, 'X1'], ['r3', null, 1, ''], ['r4', 'part', null, ' 8'],
+        ['r5', 'other', 1, '-3x'], ['r6', 'part', 0, null], ['r7', 'other', null, '45'], ['r8', 'kit', 0, '7'],
+    ];
+    const file = path.join(os.tmpdir(), `beeflow-restore-idioms-${process.pid}.db`);
+    fs.rmSync(file, { force: true });
+    const db = new Database(file);
+    db.exec(`CREATE TABLE "parts" ("id" TEXT PRIMARY KEY, "created_at" TEXT, "updated_at" TEXT, "created_by" TEXT, "org_id" TEXT,
+        "kind" TEXT, "done" INTEGER, "code_text" TEXT,
+        "is_ready" INTEGER GENERATED ALWAYS AS (COALESCE(done, 0) = 1) STORED,
+        "done_plus" INTEGER GENERATED ALWAYS AS (done + 1) STORED,
+        "not_part" INTEGER GENERATED ALWAYS AS (kind IS NOT 'part') STORED,
+        "lead_num" INTEGER GENERATED ALWAYS AS (CAST(SUBSTR(code_text, 1, 2) AS INTEGER)) STORED)`);
+    const ins = db.prepare(`INSERT INTO "parts" (id, kind, done, code_text) VALUES (?,?,?,?)`);
+    for (const r of rows) ins.run(...r);
+    const expected = db.prepare('SELECT id, is_ready, done_plus, not_part, lead_num FROM parts ORDER BY id').all();
+    db.close();
+    tempFiles.push(file);
+
+    await pg.exec(`INSERT INTO studio_apps (id, user_id, name) VALUES ('${APP2}', '${OWNER}', 'Idioms')`);
+    await engine.applyMigration(OWNER, APP2, dataModel.migrationPlan({ tables: [] }, model, { dialect: 'pg' }));
+    await query('BEGIN');
+    await query(`SET LOCAL search_path = "app_${APP2}", pg_temp`);
+    for (const [id, kind, done, code] of rows) {
+        await query('INSERT INTO parts (id, kind, done, code_text) VALUES ($1,$2,$3,$4)', [id, kind, done === null ? null : done === 1, code]);
+    }
+    await query('COMMIT');
+    await query(`INSERT INTO studio_app_data_meta (app_id, owner_user_id, model, model_version) VALUES ($1, $2, $3::jsonb, 1)`, [APP2, OWNER, JSON.stringify(model)]);
+
+    const report = await restoreAppComputedFields(io(() => file), { id: APP2, user_id: OWNER, name: 'Idioms' });
+    assert.deepEqual(report.fields.map((f) => [f.field, f.status, f.reason]), [
+        ['is_ready', 'restored', undefined], ['done_plus', 'restored', undefined], ['not_part', 'restored', undefined], ['lead_num', 'restored', undefined],
+    ]);
+    await query('BEGIN');
+    await query(`SET LOCAL search_path = "app_${APP2}", pg_temp`);
+    const got = (await query('SELECT id, is_ready, done_plus, not_part, lead_num FROM parts ORDER BY id')).rows;
+    await query('COMMIT');
+    const num = (v) => (v === null || v === undefined ? null : Number(v));
+    assert.deepEqual(got.map((r) => ({ id: r.id, is_ready: num(r.is_ready), done_plus: num(r.done_plus), not_part: num(r.not_part), lead_num: num(r.lead_num) })), expected);
+});

@@ -12,7 +12,9 @@
  *   min(a, b, …)     least(…), NULL when any argument is NULL (SQLite's rule; least alone skips NULLs)
  *   max(a, b, …)     greatest(…), the same way
  *   a LIKE b         a ILIKE b                              SQLite's LIKE ignores case
- *   CAST(x AS REAL)  CAST(x AS NUMERIC)                     the type a number field has on Postgres
+ *   CAST(x AS INTEGER | REAL | NUMERIC …)                   the leading number of x as text, 0 when there
+ *                    is none, NULL for NULL (SQLite's CAST); Postgres's own CAST refuses '12 kg' (22P02)
+ *   a IS b, a IS NOT b   a IS [NOT] DISTINCT FROM b         SQLite's null-safe comparison (b not NULL/TRUE/FALSE)
  *   x COLLATE BINARY x COLLATE "C"                          byte order
  *   a = b COLLATE NOCASE   lower(a) = lower(b)              any comparison that is a condition on its
  *                                                           own; the collation may stand on any value
@@ -222,10 +224,24 @@ function nocaseCondition(tokens: Token[], k: number, lo: number, hi: number, cx:
     return null;
 }
 
-/** The keyword rewrites that replace one or two tokens: LIKE, CAST(… AS REAL), COLLATE BINARY. */
+/** What may follow IS (or IS NOT) in Postgres; anything else is SQLite's null-safe comparison. */
+const IS_OPERANDS = new Set(['NULL', 'TRUE', 'FALSE', 'UNKNOWN', 'DISTINCT']);
+
+/** `a IS b` → `a IS NOT DISTINCT FROM b`, `a IS NOT b` → `a IS DISTINCT FROM b` (b not NULL, TRUE or FALSE). */
+function isRewrite(tokens: Token[], k: number, hi: number): Rewrite | null {
+    if (!isWord(tokens[k], 'IS')) return null;
+    const negated = isWord(tokens[k + 1], 'NOT');
+    const operand = tokens[negated ? k + 2 : k + 1];
+    if (!operand || (negated ? k + 2 : k + 1) >= hi || isOneOf(operand, IS_OPERANDS)) return null;
+    return negated ? { text: 'IS DISTINCT FROM', next: k + 2 } : { text: 'IS NOT DISTINCT FROM', next: k + 1 };
+}
+
+/** The keyword rewrites that replace one or two tokens: LIKE, IS [NOT] <value>, CAST(… AS REAL), COLLATE BINARY. */
 function keywordRewrite(tokens: Token[], k: number, hi: number): Rewrite | null {
     const t = tokens[k];
     if (isWord(t, 'LIKE')) return { text: 'ILIKE', next: k + 1 };
+    const is = isRewrite(tokens, k, hi);
+    if (is) return is;
     // SQLite's REAL is a double; Postgres's is a float4, and round(x, n) takes a NUMERIC.
     if (isWord(t, 'REAL') && isWord(tokens[k - 1], 'AS') && isOp(tokens[k + 1], ')')) return { text: 'NUMERIC', next: k + 1 };
     // Byte order: what Postgres calls the "C" collation.
@@ -243,10 +259,51 @@ function callRewrite(tokens: Token[], k: number, hi: number, render: Render): Re
     return text === null ? null : { text, next: close + 1 };
 }
 
+/**
+ * The leading number of a text, as SQLite's CAST reads it: leading white space
+ * skipped, an optional sign, the digits (for a real also a fraction and an
+ * exponent), nothing after them read. No number at all is 0, NULL stays NULL.
+ * Postgres's own CAST refuses the whole text instead (SQLSTATE 22P02), and
+ * rounds 2.5 to 3 where SQLite truncates to 2.
+ */
+const LEADING_INTEGER = String.raw`'^\s*((?:[+-]?[0-9]+)?)'`;
+const LEADING_REAL = String.raw`'^\s*((?:[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)?)'`;
+const lenientCast = (value: string, pattern: string, type: string): string =>
+    `CAST(regexp_replace(substring((${value})::text from ${pattern}), '^$', '0') AS ${type})`;
+
+/** SQLite's type affinity of a CAST target: what it reads a number with, or null for a type that is not a number. */
+function castAffinity(typeName: string): 'integer' | 'real' | null {
+    if (typeName.includes('INT')) return 'integer';
+    if (/REAL|FLOA|DOUB|NUMERIC|DECIMAL/.test(typeName)) return 'real';
+    return null;
+}
+
+/** CAST(x AS INTEGER | REAL | NUMERIC …) → the lenient form above, as SQLite computes it. */
+function castRewrite(tokens: Token[], k: number, hi: number, render: Render): Rewrite | null {
+    if (!isWord(tokens[k], 'CAST') || !isOp(tokens[k + 1], '(')) return null;
+    const close = closingParen(tokens, k + 1, hi);
+    if (close < 0) return null;
+    let depth = 0;
+    let as = -1;
+    for (let j = k + 2; j < close && as < 0; j += 1) {
+        if (isOp(tokens[j], '(')) depth += 1;
+        else if (isOp(tokens[j], ')')) depth -= 1;
+        else if (depth === 0 && isWord(tokens[j], 'AS')) as = j;
+    }
+    if (as < 0 || as === k + 2) return null;
+    const typeName = tokens.slice(as + 1, close).map((t) => t.text.toUpperCase()).join(' ');
+    const affinity = castAffinity(typeName);
+    if (!affinity) return null;
+    const value = render(k + 2, as);
+    const text = affinity === 'integer' ? lenientCast(value, LEADING_INTEGER, 'BIGINT') : lenientCast(value, LEADING_REAL, 'NUMERIC');
+    return { text, next: close + 1 };
+}
+
 function rewriteAt(tokens: Token[], k: number, lo: number, hi: number, cx: Context): Rewrite | null {
     // A COLLATE NOCASE that a condition before it gave up: nothing in its place.
     if (cx.dropped.has(k)) return { text: '', next: k + 2 };
-    return nocaseCondition(tokens, k, lo, hi, cx) || keywordRewrite(tokens, k, hi) || callRewrite(tokens, k, hi, cx.render);
+    return nocaseCondition(tokens, k, lo, hi, cx) || keywordRewrite(tokens, k, hi)
+        || castRewrite(tokens, k, hi, cx.render) || callRewrite(tokens, k, hi, cx.render);
 }
 
 /** The expression with the SQLite calls and keywords rewritten for Postgres; unchanged when it is not an expression. */
