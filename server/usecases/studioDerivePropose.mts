@@ -136,6 +136,31 @@ async function ask(messages: Message[], who: { userOrgId: string | null; userId:
     }
 }
 
+/** Why an answer held no rule, for the log: counts and our own reasons, never a value. */
+function whyNone(parsed: ReturnType<typeof parseProposal>): string {
+    if (!parsed) return 'no proposal in the answer';
+    if (!parsed.dropped.length) return 'the answer held no rules';
+    return `${parsed.dropped.length} left out: ${[...new Set(parsed.dropped.map((d) => d.reason))].slice(0, 3).join(' ')}`;
+}
+
+/** What the second ask adds: the answer held no rule that can run, and why. */
+function retryNote(parsed: ReturnType<typeof parseProposal>): string {
+    const reasons = parsed ? [...new Set(parsed.dropped.map((d) => `- ${d.target || '?'} (${d.kind || '?'}): ${d.reason}`))].slice(0, 10) : [];
+    return [
+        'Your answer held no rule that can run. Call propose_derive_rules again with at least one rule in `rules` for each field you list in `fields`.',
+        reasons.length ? `The rules left out, and why:\n${reasons.join('\n')}` : 'It held no rules at all.',
+    ].join('\n');
+}
+
+/** Ask, and when the answer holds no rule that can run, ask once more, told what was wrong. */
+async function askParsed(messages: Message[], who: { userOrgId: string | null; userId: string }, where: string, deps: ProposeDeps, parse: (structured: unknown) => ReturnType<typeof parseProposal>): Promise<ReturnType<typeof parseProposal>> {
+    const first = parse(await ask(messages, who, where, seams(deps)));
+    if (first && first.rules.length) return first;
+    // A model now and then answers with the fields and no rule.
+    log.warn(`[derive] propose for ${where}: no rule could run (${whyNone(first)}), asking once more`);
+    return parse(await ask([...messages, { role: 'user', content: retryNote(first) }], who, where, seams(deps)));
+}
+
 /** Ask for rules that fill fields from the values of `body.from`. Throws an HttpError the owner can read. */
 export async function proposeRules(ctx: { app: App; model: Model; table: DeriveTable }, body: ProposeBody, who: { userId: string }, deps: ProposeDeps = {}): Promise<Proposed> {
     const { app, model } = ctx;
@@ -146,11 +171,14 @@ export async function proposeRules(ctx: { app: App; model: Model; table: DeriveT
     const values = sampled ? valuesOfRows(body.rows as Obj[], body.from, EVALUATE_VALUES) : await distinctValues(app, table, source, { limit: EVALUATE_VALUES, scan: SCAN_ROWS }, deps);
     if (!values.length) throw new HttpError(409, 'no_values', 'This field has no values yet to find rules in.');
     const messages = buildProposeMessages({ table, from: body.from, values, goal: body.goal, targets: body.targets, unmatched: body.unmatched });
-    const structured = await ask(messages, { userOrgId: app.organizationId || null, userId: who.userId }, `${app.id}/${table.id}`, seams(deps));
     const tables = ((model.tables || []) as DeriveTable[]).filter((t) => t && typeof t.id === 'string');
-    const parsed = parseProposal(structured, { table, from: body.from, validate: { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: model.connectors } });
+    const parse = (structured: unknown) => parseProposal(structured, { table, from: body.from, validate: { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: model.connectors } });
+    const where = `${app.id}/${table.id}`;
+    const parsed = await askParsed(messages, { userOrgId: app.organizationId || null, userId: who.userId }, where, deps, parse);
     if (!parsed || !parsed.rules.length) {
-        throw new HttpError(502, 'ai_unusable', 'The model did not return rules that can run. Try again, or say more precisely what to find.');
+        log.warn(`[derive] propose for ${where}: again no rule could run (${whyNone(parsed)})`);
+        const reasons = [...new Set((parsed?.dropped || []).map((d) => d.reason))].slice(0, 3);
+        throw new HttpError(502, 'ai_unusable', `The model did not return rules that can run${reasons.length ? ` (${reasons.join(' ')})` : ''}. Try again, or say more precisely what to find.`);
     }
     return {
         rules: parsed.rules,

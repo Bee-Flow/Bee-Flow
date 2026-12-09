@@ -139,6 +139,7 @@ const SYSTEM = [
     '- Matching ignores upper and lower case. \\b, \\d, \\w, \\s, character classes, alternation and non-capturing groups (?:...) all work.',
     '',
     'How to work:',
+    '- Every field you list in `fields` needs at least one rule in `rules`; an answer without rules does nothing.',
     '- One rule fills one field. Write to a field the table already has when it fits; otherwise list a new field (key in lowercase with underscores, a short name, type text, number, bool, select or multiselect).',
     '- A category or type that takes one of a short list of values is a select field filled by a keywords or map rule. Several such values in one text (features, accessories) are a multiselect field.',
     '- Prefer a few robust rules over many narrow ones. Leave a field empty rather than guess: do not add `otherwise` unless a default is really right.',

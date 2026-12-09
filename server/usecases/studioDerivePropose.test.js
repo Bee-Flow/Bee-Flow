@@ -63,7 +63,8 @@ test('propose: a field that is no text field, a table without values, no model a
     await assert.rejects(proposeRules(ctx, { from: 'nope' }, { userId: 'u' }, { ...fakeRows(VALUES), ...ai }), (e) => e.code === 'bad_source');
     await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows([]), ...ai }), (e) => e.status === 409 && e.code === 'no_values');
     await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...ai, resolveModel: async () => null }), (e) => e.status === 503 && e.code === 'no_model');
-    await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...fakeModel({ rules: [{ target: 'speeds', kind: 'regex', patterns: ['(?!x)'] }] }) }), (e) => e.status === 502 && e.code === 'ai_unusable');
+    await assert.rejects(proposeRules(ctx, { from: 'description' }, { userId: 'u' }, { ...fakeRows(VALUES), ...fakeModel({ rules: [{ target: 'speeds', kind: 'regex', patterns: ['(?!x)'] }] }) }),
+        (e) => e.status === 502 && e.code === 'ai_unusable' && /^The model did not return rules that can run \(.+\)\./.test(e.message));
     assert.equal(ai.seen.messages, null, 'the model is not asked before the request is known to be fine');
 });
 
@@ -94,4 +95,20 @@ test('propose: sample rows stand in for an empty table, also for a source field 
     assert.equal(out.sampled, 2, 'the different values of the field');
     assert.deepEqual(out.fill, { speeds: 1 });
     await assert.rejects(proposeRules(ctx, { from: 'Not A Key', rows: sample }, { userId: 'u' }, { ...rows, ...fakeModel(ANSWER) }), (e) => e.code === 'bad_source');
+});
+
+test('an answer without a rule that can run is asked for once more, told why, and the second answer is taken', async () => {
+    const asked = [];
+    const answers = [
+        { fields: [{ key: 'maker', name: 'Maker', type: 'text' }], rules: [] },
+        { fields: [{ key: 'maker', name: 'Maker', type: 'text' }], rules: [{ target: 'maker', kind: 'regex', patterns: ['^\\s*([^\\s]+)'] }] },
+    ];
+    const deps = {
+        ...fakeRows(VALUES), resolveModel: async () => 'm', logUsage: () => {},
+        chat: async (_m, messages) => { asked.push(messages); return { structured: answers[asked.length - 1] }; },
+    };
+    const out = await proposeRules(ctx, { from: 'description', goal: 'maker' }, { userId: 'u' }, deps);
+    assert.equal(asked.length, 2);
+    assert.match(asked[1][asked[1].length - 1].content, /held no rule that can run/);
+    assert.deepEqual(out.rules.map((r) => r.target), ['maker']);
 });
