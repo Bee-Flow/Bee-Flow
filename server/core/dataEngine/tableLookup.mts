@@ -45,6 +45,8 @@
  * the same filters again without regard to case (an exact eq reads an index, so
  * it goes first); still nothing, and it answers per filtered text column the
  * stored values that look like what was asked (tableLookupRows.nearestValues).
+ * An empty search of 2+ words answers each word alone and the words common in its
+ * rows (tableLookupWords.mts), which also notes an answer holding only part of the rows.
  *
  * RELATIONS AND DETAILS. A filter may name `<relation>.<column>` (one hop, under
  * the related table's own access filter) and a relation cell is answered with the
@@ -66,7 +68,8 @@ import { isQueryTimeout, queryTimeoutAnswer } from './queryTimeout.mts';
 import { lookupFilters, parseLookup } from './tableLookupParse.mts';
 import { DISTINCT_TOP, MAX_CELL_CHARS, TIMEOUT_HINT, countCap, isObj } from './tableLookupShape.mts';
 import type { Clause, Lookup, LookupCaps, LookupEntry, LookupPlan, LookupRun, LookupTarget, Obj, Row } from './tableLookupShape.mts';
-import { CASE_FREE_NOTE, caseInsensitive, nearestNote, nearestText, nearestValues, relatedFor, usesRelated, withDetails, withRelationNames } from './tableLookupRows.mts';
+import { CASE_FREE_NOTE, caseInsensitive, countRows, nearestNote, nearestText, nearestValues, readOf, withDetails, withRelationNames } from './tableLookupRows.mts';
+import { batchPartNote, partNote, wordFeedback, wordNote } from './tableLookupWords.mts';
 import { runOp } from './tableLookupOpsRun.mts';
 
 export * from './tableLookupShape.mts';
@@ -76,7 +79,11 @@ export { parseLookup, lookupFilters } from './tableLookupParse.mts';
 
 /** What a derived column that is empty for a row answers. */
 export const NOT_FOUND = 'null (not found)';
-/** Empty lookups of one batch that get nearest values (each costs a read per filtered column). */
+/**
+ * Empty lookups of one batch that get feedback: nearest values (a read per filtered
+ * column, at most two) and, for a search of two or more words, the words alone
+ * (a count per word, at most five, and at most two sample reads).
+ */
 const MAX_FEEDBACK_LOOKUPS = 3;
 
 const nodeRequire = createRequire(import.meta.url);
@@ -102,12 +109,6 @@ function timeoutOf(plan: LookupPlan, lookup: Lookup, done: number): Obj {
     const { filters } = lookupFilters(plan, lookup);
     const base = queryTimeoutAnswer({ filters, sort: plan.sort ?? undefined });
     return { error: base.error, code: base.code, fields: base.fields, hint: TIMEOUT_HINT, done };
-}
-
-/** The related tables a read hands the compiler: only when a filter goes through one, so every other read compiles as before. */
-function readOf(target: LookupTarget, filters: Clause[]): { related: NonNullable<ReturnType<typeof relatedFor>> } | undefined {
-    const related = usesRelated(filters) ? relatedFor(target) : undefined;
-    return related ? { related } : undefined;
 }
 
 async function runDistinct(target: LookupTarget, plan: LookupPlan): Promise<NonNullable<LookupRun['distinct']>> {
@@ -141,18 +142,11 @@ async function readRows(target: LookupTarget, plan: LookupPlan, filters: Clause[
     return { rows: all.slice(0, compiled.limit), hasMore: all.length > compiled.limit };
 }
 
-/** How many rows match, exact up to the cap; a count past the statement deadline answers null. */
-async function countRows(target: LookupTarget, filters: Clause[], match: 'all' | 'any'): Promise<number | null> {
-    const cap = countCap();
-    const count = qc().compileRecordCount(target.tableMeta, {
-        filters, match, ...(Number.isFinite(cap) ? { cap: cap + 1 } : {}), dialect: target.dialect,
-    }, target.accessFilter, readOf(target, filters));
-    try {
-        return Number(rowsOf(await target.query(count.sql, count.params))[0]?.total) || 0;
-    } catch (e) {
-        if (isQueryTimeout(e)) return null;
-        throw e;
-    }
+/** What an empty answer gets when the batch still has feedback to give: nearest values and the words alone. */
+async function emptyFeedback(target: LookupTarget, plan: LookupPlan, lookup: Lookup, filters: Clause[]): Promise<Pick<LookupEntry, 'nearest' | 'words'>> {
+    const nearest = await nearestValues(target, filters);
+    const words = await wordFeedback(target, plan, lookup);
+    return { ...(nearest ? { nearest } : {}), ...(words ? { words } : {}) };
 }
 
 async function runOne(target: LookupTarget, plan: LookupPlan, lookup: Lookup, i: number, feedback: boolean): Promise<LookupEntry> {
@@ -170,8 +164,8 @@ async function runOne(target: LookupTarget, plan: LookupPlan, lookup: Lookup, i:
     const { rows, hasMore } = page;
     const flags = caseFree ? { caseInsensitive: true } : {};
     if (!rows.length) {
-        const nearest = feedback ? await nearestValues(target, filters) : null;
-        return { i, rows, hasMore, total: 0, capped: false, ...(nearest ? { nearest } : {}) };
+        const extra = feedback ? await emptyFeedback(target, plan, lookup, filters) : {};
+        return { i, rows, hasMore, total: 0, capped: false, ...extra };
     }
     if (!hasMore) return { i, rows, hasMore, total: rows.length, capped: false, ...flags };
     const n = await countRows(target, used, match);
@@ -199,7 +193,7 @@ export async function runLookup(target: LookupTarget, plan: LookupPlan): Promise
             }
             if (plan.distinct) { run.distinct = await runDistinct(target, plan); break; }
             const entry = await runOne(target, plan, plan.lookups[i], i, feedback > 0);
-            if (entry.nearest) feedback -= 1;
+            if (entry.nearest || entry.words) feedback -= 1;
             entry.rows = await withRelationNames(target, await withDetails(target, entry.rows, plan.fields), plan.fields);
             run.entries.push(entry);
         } catch (e) {
@@ -304,8 +298,11 @@ export function lookupResult(plan: LookupPlan, run: LookupRun, caps: LookupCaps,
     }
     const packed = compact(run.entries, plan, caps, derived);
     const body: Obj = { ...head, results: packed.results, returned: packed.results.length };
-    if (plan.batch) body.lookups = run.entries.map((e) => batchEntry(plan, e, packed.perLookup[e.i] ?? 0));
-    else Object.assign(body, singleTotals(run.entries[0], notes));
+    if (plan.batch) {
+        body.lookups = run.entries.map((e) => batchEntry(plan, e, packed.perLookup[e.i] ?? 0));
+        const part = batchPartNote(run.entries, packed.perLookup);
+        if (part) notes.push(part);
+    } else Object.assign(body, singleTotals(run.entries[0], packed.results.length, notes));
     feedbackNotes(run.entries, plan, notes);
     if (packed.cut) {
         body.cut = true;
@@ -346,8 +343,8 @@ function feedbackNotes(entries: LookupEntry[], plan: LookupPlan, notes: string[]
         if (e.countUnknown) notes.push(`${where(e)}counting all matches took too long: more than ${e.rows.length} rows match.`);
     }
     const near = entries.filter((e) => e.nearest);
-    if (!near.length) return;
-    notes.push(nearestNote(near.map((e) => `${where(e)}${nearestText(e.nearest || {})}`)));
+    if (near.length) notes.push(nearestNote(near.map((e) => `${where(e)}${nearestText(e.nearest || {})}`)));
+    for (const e of entries) if (e.words) notes.push(`${where(e)}${wordNote(e.words)}`);
 }
 
 /** Distinct values within `maxChars`: the least common ones (at the end) are dropped first. */
@@ -384,9 +381,10 @@ function batchEntry(plan: LookupPlan, e: LookupEntry, returned: number): Obj {
     };
 }
 
-function singleTotals(e: LookupEntry | undefined, notes: string[]): Obj {
+function singleTotals(e: LookupEntry | undefined, returned: number, notes: string[]): Obj {
     if (!e) return { has_more: false, total: 0 };
-    if (e.hasMore) notes.push('More rows match than were returned: add a distinctive word or a filter, or use aggregate for counts and totals, rather than paging.');
+    const part = partNote(e, returned);
+    if (part) notes.push(part);
     return { has_more: !!e.hasMore, total: e.total ?? e.rows.length, ...(e.capped ? { total_capped: true } : {}) };
 }
 

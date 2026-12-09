@@ -76,7 +76,11 @@ function toolDef(ids: string[], lines: string[]): Obj {
         type: 'function',
         function: {
             name: LOOKUP_TOOL_NAME,
-            description: `Look rows up in this app's tables. Put every item into ONE call with \`lookups\`. Tables:\n${lines.join('\n')}`,
+            description: 'Look rows up in this app\'s tables. Put every item into ONE call with `lookups`. '
+                + 'A table may use other words, abbreviations or another language than the question (for example English product names): '
+                + 'when a search finds nothing, search again with the words the answer suggests. '
+                + 'A value may be written in several ways (for example "5G1.5" and "5X1.5", "16A" and "16 A"): search the variants, or a shorter part they share. '
+                + `Tables:\n${lines.join('\n')}`,
             parameters: core.lookupToolParameters({
                 idParam: 'table', ids, maxLookups: core.STEP_MAX_LOOKUPS,
                 maxLimit: core.LOOKUP_MAX_LIMIT, lookupMaxLimit: core.LOOKUP_MAX_LIMIT,

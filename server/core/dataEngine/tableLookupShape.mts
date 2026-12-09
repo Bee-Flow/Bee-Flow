@@ -94,6 +94,18 @@ export type LookupEntry = {
     caseInsensitive?: boolean;
     /** No row matched: per filtered column, the stored values that look like what was asked. */
     nearest?: Record<string, Array<{ value: unknown; rows: number }>>;
+    /** No row held all search words: each word alone, and the words common in rows with the best ones. */
+    words?: WordFeedback;
+};
+/**
+ * The feedback of a word search that found nothing (tableLookupWords.mts): per search
+ * word how many rows it finds alone (`rows` null: the count ran past the deadline;
+ * `atLeast`: the count stopped at the cap), and per matching word (best first) the
+ * words that occur most often in a sample of its rows, with in how many of them.
+ */
+export type WordFeedback = {
+    alone: Array<{ word: string; rows: number | null; atLeast?: boolean }>;
+    common: Array<{ word: string; words: Array<{ word: string; rows: number }> }>;
 };
 export type LookupRun = {
     entries: LookupEntry[];

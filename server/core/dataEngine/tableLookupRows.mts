@@ -17,9 +17,10 @@
  */
 
 import { createRequire } from 'node:module';
-import { NEAREST_PER_COLUMN, columnField, fieldMapOf, isObj, visibleFields } from './tableLookupShape.mts';
+import { NEAREST_PER_COLUMN, columnField, countCap, fieldMapOf, isObj, visibleFields } from './tableLookupShape.mts';
 import type { Clause, LinkedTable, LookupTarget, Row } from './tableLookupShape.mts';
 import { isValueColumn } from './tableLookupOps.mts';
+import { isQueryTimeout } from './queryTimeout.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -28,6 +29,7 @@ type RelatedTables = Record<string, { tableMeta: LinkedTable['tableMeta']; acces
 type QueryCompiler = {
     compileRecordList(t: unknown, o: Record<string, unknown>, a: unknown, r?: unknown): Compiled;
     compileAggregate(t: unknown, o: Record<string, unknown>, a: unknown, r?: unknown): Compiled;
+    compileRecordCount(t: unknown, o: Record<string, unknown>, a: unknown, r?: unknown): Compiled;
     compileValueSearch(t: unknown, o: Record<string, unknown>, a: unknown, r?: unknown): Compiled;
     MAX_RESULT_ROWS: number;
 };
@@ -57,6 +59,26 @@ export function usesRelated(filters: unknown): boolean {
     if (!Array.isArray(filters)) return false;
     return filters.some((f) => isObj(f) && ((typeof f.field === 'string' && f.field.includes('.'))
         || usesRelated(f.any) || usesRelated(f.all) || usesRelated(isObj(f.not) ? [f.not] : [])));
+}
+
+/** The related tables a read hands the compiler: only when a filter goes through one, so every other read compiles as before. */
+export function readOf(target: LookupTarget, filters: Clause[]): { related: RelatedTables } | undefined {
+    const related = usesRelated(filters) ? relatedFor(target) : undefined;
+    return related ? { related } : undefined;
+}
+
+/** How many rows match, exact up to the cap; a count past the statement deadline answers null. */
+export async function countRows(target: LookupTarget, filters: Clause[], match: 'all' | 'any'): Promise<number | null> {
+    const cap = countCap();
+    const count = qc().compileRecordCount(target.tableMeta, {
+        filters, match, ...(Number.isFinite(cap) ? { cap: cap + 1 } : {}), dialect: target.dialect,
+    }, target.accessFilter, readOf(target, filters));
+    try {
+        return Number(rowsOf(await target.query(count.sql, count.params))[0]?.total) || 0;
+    } catch (e) {
+        if (isQueryTimeout(e)) return null;
+        throw e;
+    }
 }
 
 /** The column that names a row of a related table: its display column if the reader may read it, else its first text column. */
