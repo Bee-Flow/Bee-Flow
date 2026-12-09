@@ -16,6 +16,7 @@ const { limitedChat } = require('./providerLimiter');
 const { fallback } = require('../../utils/bestEffort');
 const { rejectedTitle, titleRequest } = require('./titleAccept.mts');
 const { attachReasoningReplay } = require('../providers/reasoningReplay.mts');
+const { runToolCalls } = require('./toolCallBatch.mts');
 
 // How much of an unparsable argument string one warning may carry: enough
 // for a whole compose answer to become a parser fixture, never a batch dump.
@@ -565,11 +566,14 @@ class LLMClient {
      *   when the model declined / emitted unparseable args — output is untrusted).
      *   When omitted, behaviour is IDENTICAL to before: toolChoice:'auto' loop and
      *   a final chat with tools:undefined, and `structured` is null.
-     * @param {function} executeTool - async (name, args) => result string
+     *   Optional `options.concurrentTools(name)`: true for a tool that only reads;
+     *   consecutive calls of such tools in one round run together
+     *   (toolCallBatch.mts). Without it every call runs after the one before.
+     * @param {(name: string, args: Record<string, unknown>) => Promise<unknown>} executeTool - async (name, args) => result string
      * @param {number} maxRounds - Max tool call rounds (default: 5)
      */
     async runToolLoop(modelId, messages, tools, options = {}, executeTool, maxRounds = 5) {
-        const { finalTool, ...chatOptions } = options;
+        const { finalTool, concurrentTools, ...chatOptions } = options;
         let rounds = 0;
         const updatedMessages = [...messages];
 
@@ -631,30 +635,8 @@ class LLMClient {
             // The tool calls, with OpenAI's encrypted reasoning for the next round (turn-scoped, reasoningReplay.mts).
             updatedMessages.push(attachReasoningReplay({ role: 'assistant', content: result.content || null, tool_calls: result.toolCalls }, result));
 
-            // Execute each tool call and add results
-            for (const tc of result.toolCalls) {
-                const fnName = tc.function?.name || tc.name;
-                const fnArgs = tc.function?.arguments || tc.input;
-                let args;
-                try {
-                    args = typeof fnArgs === 'string' ? JSON.parse(fnArgs) : fnArgs;
-                } catch {
-                    args = {};
-                }
-
-                let toolResult;
-                try {
-                    toolResult = await executeTool(fnName, args);
-                } catch (e) {
-                    toolResult = `Error: ${e.message}`;
-                }
-
-                updatedMessages.push({
-                    role: 'tool',
-                    tool_call_id: tc.id,
-                    content: typeof toolResult === 'string' ? toolResult : JSON.stringify(toolResult),
-                });
-            }
+            // Execute the round's tool calls (read-only ones together, toolCallBatch.mts) and add the results in order.
+            updatedMessages.push(...await runToolCalls(result.toolCalls, executeTool, { concurrent: concurrentTools }));
 
             rounds++;
         }

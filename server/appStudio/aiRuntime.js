@@ -408,8 +408,14 @@ async function runText(app, model, { system, user, followUp = null }) {
 const MAX_TOOL_ROUNDS = 4;
 const MAX_TOOL_RESULT_CHARS = 8_000;
 
+/**
+ * The defs, the executor and `concurrentTools`: a tool that says `readOnly: true` (lookup_table)
+ * runs together with the other read-only calls of its round (core/llm/toolCallBatch.mts).
+ */
 function toolTables(tools) {
     const defs = tools.map((t) => t.def);
+    const readOnly = new Set(tools.filter((t) => t.readOnly === true).map((t) => t.def?.function?.name));
+    const concurrentTools = (name) => readOnly.has(name);
     const byName = new Map(tools.map((t) => [t.def?.function?.name, t.execute]));
     const executeTool = async (name, args) => {
         const fn = byName.get(name);
@@ -422,16 +428,16 @@ function toolTables(tools) {
             return `Error: ${/** @type {Error} */ (e)?.message || 'tool failed'}`;
         }
     };
-    return { defs, executeTool };
+    return { defs, executeTool, concurrentTools };
 }
 
 /** runText + closed-over tools. Falls back to runText when tools is empty. */
 async function runTextWithTools(app, model, { system, user, tools, followUp = null }) {
     if (!Array.isArray(tools) || tools.length === 0) return runText(app, model, { system, user, ...(followUp ? { followUp } : {}) });
-    const { defs, executeTool } = toolTables(tools);
+    const { defs, executeTool, concurrentTools } = toolTables(tools);
     const t0 = Date.now();
     const res = await guarded('text+tools', model, (x) => observedLoopClient(llmClient).runToolLoop(
-        model.modelId, buildMessages(system, user), defs, withTimeout(model.options, x), executeTool, MAX_TOOL_ROUNDS,
+        model.modelId, buildMessages(system, user), defs, { ...withTimeout(model.options, x), concurrentTools }, executeTool, MAX_TOOL_ROUNDS,
     ));
     logUsage(app, model, res?.usage, t0, 'studio_app_ai');
     return { text: typeof res?.content === 'string' ? res.content : '', usage: res?.usage, toolCallRounds: res?.toolCallRounds || 0 };
@@ -445,11 +451,11 @@ async function runTextWithTools(app, model, { system, user, tools, followUp = nu
 async function runStructuredWithTools(app, model, { system, user, parameters, tools, toolName = 'record_output', toolDescription = 'Return the requested structured data.', followUp = null }) {
     if (!Array.isArray(tools) || tools.length === 0) return runStructured(app, model, { system, user, parameters, toolName, toolDescription, ...(followUp ? { followUp } : {}) });
     const finalTool = { type: 'function', function: { name: toolName, description: toolDescription, parameters } };
-    const { defs, executeTool } = toolTables(tools);
+    const { defs, executeTool, concurrentTools } = toolTables(tools);
     const t0 = Date.now();
     const res = await guarded('structured+tools', model, (x) => observedLoopClient(llmClient).runToolLoop(
         model.modelId, buildMessages(system, user), defs,
-        { ...withTimeout(model.options, x), finalTool }, executeTool, MAX_TOOL_ROUNDS,
+        { ...withTimeout(model.options, x), finalTool, concurrentTools }, executeTool, MAX_TOOL_ROUNDS,
     ));
     logUsage(app, model, res?.usage, t0, 'studio_app_ai');
     if (!res || res.structured == null || typeof res.structured !== 'object') {

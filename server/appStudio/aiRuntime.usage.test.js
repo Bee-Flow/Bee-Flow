@@ -157,3 +157,33 @@ test('the attribution survives the awaits of a model call', async () => {
     assert.strictEqual(usageCalls[0].actor_user_id, 'viewer9');
     assert.strictEqual(usageCalls[0].run_id, 'run7');
 });
+
+test('runTextWithTools: the calls of a read-only tool (readOnly: true) in one round run together, in order', async () => {
+    const answers = [
+        { content: null, toolCalls: [
+            { id: 'a', function: { name: 'lookup_table', arguments: '{"search":"TORVEL","ms":40}' } },
+            { id: 'b', function: { name: 'lookup_table', arguments: '{"search":"VANTRO","ms":5}' } },
+        ], usage: {} },
+        { content: 'Both.', toolCalls: [], usage: {} },
+    ];
+    const seen = [];
+    const origChat = llmClient.chat;
+    llmClient.chat = async (_m, messages) => { seen.push(messages.filter((m) => m.role === 'tool').map((m) => m.tool_call_id)); return answers.shift(); };
+    let inFlight = 0;
+    let most = 0;
+    const execute = async (args) => {
+        inFlight += 1; most = Math.max(most, inFlight);
+        await new Promise((r) => setTimeout(r, args.ms));
+        inFlight -= 1;
+        return { search: args.search };
+    };
+    try {
+        const out = await aiRuntime.runTextWithTools(APP, MODEL, { system: 's', user: 'u', tools: [{ def: { type: 'function', function: { name: 'lookup_table' } }, execute, readOnly: true }] });
+        assert.strictEqual(out.text, 'Both.');
+        assert.strictEqual(out.toolCallRounds, 1);
+    } finally {
+        llmClient.chat = origChat;
+    }
+    assert.strictEqual(most, 2, 'both lookups were in flight together');
+    assert.deepStrictEqual(seen[1], ['a', 'b'], 'the answers keep the order the model asked');
+});

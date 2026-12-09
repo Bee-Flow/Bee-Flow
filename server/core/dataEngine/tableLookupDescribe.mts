@@ -29,9 +29,10 @@ export type DescribeInfo = Pick<LookupTarget, 'related' | 'details' | 'derived'>
 const MAX_FIELD_DESCRIPTION = 120;
 
 /** How to use the ops and what derived values mean, one paragraph both lookup tools put in their prompt. */
-export const LOOKUP_GUIDANCE = 'Before filtering on a text value you are not sure is stored that way, call find_values and filter with the exact value it lists; '
-    + 'an empty result also lists the stored values that come closest. For how many rows match, or a sum, average, lowest or highest, '
-    + 'use aggregate instead of reading rows. describe tells what each column holds and its most common values. '
+export const LOOKUP_GUIDANCE = 'For a text value you are not sure is stored that way, search its words (an empty result lists the stored values that come closest) '
+    + 'or call find_values and filter with the exact value it lists. For how many rows match, a count per group (group_by), or a sum, average, lowest or highest, '
+    + 'use aggregate instead of reading rows; for the cheapest, largest or newest, sort with a limit. Ask only the fields the answer needs. '
+    + 'describe tells what each column holds and its most common values. '
     + 'A column marked "derived" is taken out of other text by rules, and a row where the rules found nothing reads "null (not found)": '
     + 'an answer that rests only on a derived column may miss rows, so also search the words in the column it is taken from, and say so when it matters.';
 

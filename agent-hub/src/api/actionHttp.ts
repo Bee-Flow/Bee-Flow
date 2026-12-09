@@ -60,7 +60,12 @@ export interface JobProgress {
     waiting: string | null;
     /** A job on hold for an approval: who decides (the server's await_approval step). Display only. */
     waitingFor?: WaitingFor;
+    /** What the running AI step does now: searching a table for some words, or writing its answer. */
+    activity?: AiActivity | null;
 }
+
+/** An AI step's current activity in a running job. */
+export type AiActivity = { kind: 'search'; table: string; words: string } | { kind: 'answer' };
 
 /** Who decides the approval a job on hold waits for. */
 export type WaitingFor =

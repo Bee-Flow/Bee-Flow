@@ -4743,9 +4743,6 @@
   },
   "core/llm/llmClient.js": {
     "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "max-params": {
