@@ -5,10 +5,10 @@
  *
  * THE JOB reads the table a page at a time by row id (PAGE_ROWS rows, a keyset: no offset that
  * gets slower as it goes), runs the compiled rules over the page, and writes only the rows whose
- * derived fields differ from what is stored: one guarded UPDATE per changed row
- * (actionExecutor/upsertByKey.mts compileGuardedUpdate: nothing is written when the stored value
- * is the same after all), the page's updates as ONE batch, which the engine runs in one
- * transaction. Only the rules' target fields are written. No record trigger fires, as for an
+ * derived fields differ from what is stored, through actionExecutor/guardedUpdates.mts: a guarded
+ * update (nothing is written when the stored value is the same after all), set-based on Postgres
+ * (a page is two statements in ONE batch, so one transaction), one statement per row on SQLite in
+ * batches of the engine's limit (MAX_BATCH_STATEMENTS). Only the rules' target fields are written. No record trigger fires, as for an
  * import. After a page that changed something the table's data version goes up. A details set
  * writes its table by an upsert on the link field per page (deriveDetails.mts): a details row is
  * made for a row that has none, changed where a value differs, left alone otherwise.
@@ -23,7 +23,9 @@
  * Not all or nothing: a page that was written stays written when a later one fails. Rows a link
  * rule added to another table stay too. A rule that could not run over a whole page (the sandbox
  * had no slot or refused the batch, the linked table refused new rows) leaves that page's stored
- * values of its targets alone and stops the job as failed; running it again does the rest.
+ * values of its targets alone and stops the job as failed; running it again does the rest. A job
+ * that fails stores a sentence for the owner that names the step it stopped in (FAILED_STEPS),
+ * never the database's words or a value of a row; the server log has the error.
  *
  * THE DRY RUN does the same reading and comparing and writes nothing: how many rows would change,
  * with the first few as before/after, and how many details rows would be made or changed. It
@@ -41,6 +43,7 @@ import { openRuleSets, type RuleSetsRun } from './deriveSets.mts';
 import type { DetailsTarget } from './deriveDetails.mts';
 import { writeDetails, type DetailsWriteDeps } from './deriveDetailsWrite.mts';
 import type { JobProgress, TableJob, TableJobStore } from '../../stores/studioAppData/tableJobs.mts';
+import type { GuardedFailure } from '../actionExecutor/guardedUpdates.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
@@ -61,7 +64,25 @@ export const MAX_SAMPLE = 100;
 /** A sandbox slot a dry run or a try-out waits for, at most (a job waits as long as an import does). */
 export const INTERACTIVE_SLOT_WAIT_MS = 5000;
 
-const FAILED = 'The run stopped on an error. The rows it changed until then keep their new values; running it again does the rest.';
+/** The steps of a job, each with the sentence a job that stopped in it stores for the owner. */
+export const FAILED_STEPS = Object.freeze({
+    read: 'The run stopped while reading the stored rows.',
+    rules: 'The run stopped while running the rules over a page of rows.',
+    write: 'The run stopped while writing the changed rows into the table.',
+    details: 'The run stopped while writing the rows of a details table.',
+    unavailable: 'A rule could not run over a whole page of rows (no free sandbox slot, or a linked table refused new rows).',
+});
+export type JobStep = keyof typeof FAILED_STEPS;
+const FAILED_AFTER = ' The rows it changed until then keep their new values; running it again does the rest.';
+
+/** The sentence a job that stopped in `step` stores. */
+export const failedText = (step: JobStep): string => FAILED_STEPS[step] + FAILED_AFTER;
+
+/** The step a stored failure sentence names, or null (an older job, another kind). */
+export function failedStepOf(error: string | undefined | null): JobStep | null {
+    if (!error) return null;
+    return (Object.keys(FAILED_STEPS) as JobStep[]).find((step) => error === failedText(step)) ?? null;
+}
 
 export type BackfillDeps = RowsDeps & {
     jobs?: TableJobStore;
@@ -103,7 +124,6 @@ function upsert() {
     return nodeRequire('../actionExecutor/upsertByKey.mts') as typeof import('../actionExecutor/upsertByKey.mts');
 }
 
-const changesAt = (results: unknown, i: number): number => (Array.isArray(results) ? Number((results[i] as { changes?: number })?.changes) || 0 : 0);
 const pick = (row: Obj, keys: string[]): Obj => Object.fromEntries(keys.map((k) => [k, row[k] ?? null]));
 const pickPresent = (row: Obj, keys: string[]): Obj => Object.fromEntries(keys.filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]]));
 
@@ -125,17 +145,27 @@ export function diffsOf(table: DeriveTable, stored: Obj[], next: Obj[], targets:
     return diffs;
 }
 
-/** Write changed rows as one batch of guarded updates; answers how many really changed. */
+/**
+ * Write changed rows as guarded updates (actionExecutor/guardedUpdates.mts: set-based on Postgres,
+ * split to the engine's batch limit); answers how many really changed. The data version goes up
+ * once when anything changed, also when a later batch failed after an earlier one committed (the
+ * error then carries those rows as `written`).
+ */
 export async function writeDiffs(ctx: Pick<Ctx, 'app' | 'table'>, diffs: Diff[], deps: Pick<BackfillDeps, 'batch' | 'dialect' | 'bumpVersion'> = {}): Promise<number> {
     if (!diffs.length) return 0;
     const seams = seamsOf(deps);
-    const dialect = seams.dialect();
-    const statements = diffs.map((diff) => upsert().compileGuardedUpdate(ctx.table as never, diff.id, diff.after, dialect)).filter((st): st is Statement => st !== null);
-    if (!statements.length) return 0;
-    const results = await seams.batch(ctx.app.userId, ctx.app.id, statements);
+    const { runGuardedUpdates } = nodeRequire('../actionExecutor/guardedUpdates.mts') as typeof import('../actionExecutor/guardedUpdates.mts');
     let changed = 0;
-    statements.forEach((_s, i) => { if (changesAt(results, i) > 0) changed += 1; });
-    if (changed) await seams.bumpVersion(ctx.app, ctx.table.key);
+    try {
+        [changed] = await runGuardedUpdates(ctx.table as never, [diffs.map((d) => ({ id: d.id, values: d.after }))], {
+            dialect: seams.dialect(), batch: (statements: Statement[]) => seams.batch(ctx.app.userId, ctx.app.id, statements),
+        });
+    } catch (e) {
+        changed = (e as GuardedFailure).changed?.[0] ?? 0;
+        throw Object.assign(e as Error, { written: changed });
+    } finally {
+        if (changed) await seams.bumpVersion(ctx.app, ctx.table.key);
+    }
     return changed;
 }
 
@@ -156,6 +186,8 @@ type Sweep = {
      * could not run over the page as a whole (their targets were left as stored). False stops the sweep.
      */
     onPage: (page: Page, progress: JobProgress) => Promise<boolean>;
+    /** Told the step the sweep goes into (a job names it when it fails). */
+    step?: (step: JobStep) => void;
 };
 
 /** Every set over one page: the fields set's targets into the rows, the details sets as rows of their own. */
@@ -184,8 +216,10 @@ async function sweep(s: Sweep): Promise<JobProgress> {
     for (;;) {
         const limit = s.maxRows > 0 ? Math.min(PAGE_ROWS, s.maxRows - progress.done) : PAGE_ROWS;
         if (limit <= 0) break;
+        s.step?.('read');
         const page: Obj[] = await readPage(app, table, columns, { after, limit }, s.deps);
         if (!page.length) break;
+        s.step?.('rules');
         const out = await derivePage(s.run, page);
         progress.done += page.length;
         progress.errors += out.errors;
@@ -210,37 +244,59 @@ function assertRules(table: DeriveTable, rules?: DeriveRule[]): void {
     if (!(rules ? rules.length : ruleSetsOf(table).length)) throw new HttpError(409, 'no_derive_rules', 'This table has no rules to run.');
 }
 
+type JobRun = { jobId: string; ctx: Ctx; deps: BackfillDeps; seams: Seams; progress: JobProgress; at: { step: JobStep } };
+
+/** One page of the job written: its changed rows, its details rows, its progress. Answers whether the job is still the running one. */
+async function writePage(job: JobRun, page: Page, p: JobProgress): Promise<boolean> {
+    const { ctx, seams, progress } = job;
+    job.at.step = 'write';
+    try {
+        progress.changed += await writeDiffs(ctx, page.diffs, seams);
+    } catch (e) {
+        // What a batch that committed before the failure changed is changed all the same.
+        progress.changed += Number((e as { written?: number }).written) || 0;
+        throw e;
+    }
+    job.at.step = 'details';
+    // A target a failed rule left out of a row is not written (deriveDetailsWrite.mts writeDetails).
+    progress.changed += await pageDetails(ctx, page.details, job.deps, false);
+    progress.done = p.done;
+    progress.errors = p.errors;
+    const alive = await seams.jobs.beat(job.jobId, progress);
+    // A rule that could not run over a whole page (no sandbox slot, a linked table that is full) stops the job.
+    if (page.failedRules.length) {
+        job.at.step = 'unavailable';
+        throw new Error(`rules ${page.failedRules.join(', ')} could not run over a page`);
+    }
+    return alive;
+}
+
 /** The job itself, from its first page to its outcome. Never throws: a failure is the job's outcome. */
 async function runJob(jobId: string, ctx: Ctx, run: RuleSetsRun, opts: { deps: BackfillDeps; seams: Seams }): Promise<void> {
     const { deps, seams } = opts;
-    const progress: JobProgress = { done: 0, changed: 0, errors: 0 };
+    const job: JobRun = { jobId, ctx, deps, seams, progress: { done: 0, changed: 0, errors: 0 }, at: { step: 'read' } };
     let alive = true;
     // A page inside a slow code rule still says the job is alive.
-    const timer = setInterval(() => { seams.jobs.beat(jobId, progress).then((ok) => { alive = alive && ok; }, () => {}); }, seams.heartbeatMs);
+    const timer = setInterval(() => { seams.jobs.beat(jobId, job.progress).then((ok) => { alive = alive && ok; }, () => {}); }, seams.heartbeatMs);
     timer.unref();
     try {
         await sweep({
             ctx, run, deps, maxRows: 0,
+            step: (step) => { job.at.step = step; },
             onPage: async (page, p) => {
-                progress.changed += await writeDiffs(ctx, page.diffs, seams);
-                // A target a failed rule left out of a row is not written (deriveDetailsWrite.mts writeDetails).
-                progress.changed += await pageDetails(ctx, page.details, deps, false);
-                progress.done = p.done;
-                progress.errors = p.errors;
-                alive = (await seams.jobs.beat(jobId, progress)) && alive;
-                // A rule that could not run over a whole page (no sandbox slot, a linked table that is full) stops the job.
-                if (page.failedRules.length) throw new Error(`rules ${page.failedRules.join(', ')} could not run over a page`);
+                alive = (await writePage(job, page, p)) && alive;
                 return alive;
             },
         });
         if (alive) {
-            await seams.jobs.finish(jobId, 'done', progress);
+            await seams.jobs.finish(jobId, 'done', job.progress);
             // Only the marks made before the job started (by the database's clock): a later write keeps its mark.
             await seams.jobs.clearStale?.(ctx.app.id, ctx.table.id, jobId);
         }
     } catch (e) {
-        log.warn(`[derive] job ${jobId} over ${ctx.app.id}/${ctx.table.id} failed: ${String((e as Error)?.message || e).slice(0, 200)}`);
-        await seams.jobs.finish(jobId, 'failed', progress, FAILED).catch(() => {});
+        // The log has the error; the owner reads a sentence of ours that names the step, never the database's words.
+        log.warn(`[derive] job ${jobId} over ${ctx.app.id}/${ctx.table.id} failed while ${job.at.step}: ${String((e as Error)?.message || e).slice(0, 200)}`);
+        await seams.jobs.finish(jobId, 'failed', job.progress, failedText(job.at.step)).catch(() => {});
     } finally {
         clearInterval(timer);
         run.close();
@@ -265,9 +321,11 @@ export async function startBackfill(ctx: Ctx, deps: BackfillDeps = {}): Promise<
     return { jobId, status: 'running', finished: runJob(jobId, ctx, run, { deps, seams }) };
 }
 
-/** The newest job over the table, or null. */
-export async function backfillStatus(ctx: Pick<Ctx, 'app' | 'table'>, deps: BackfillDeps = {}): Promise<TableJob | null> {
-    return seamsOf(deps).jobs.latest(ctx.app.id, ctx.table.id, JOB_KIND);
+/** The newest job over the table, or null; a failed one says in which step it stopped (`failedStep`). */
+export async function backfillStatus(ctx: Pick<Ctx, 'app' | 'table'>, deps: BackfillDeps = {}): Promise<(TableJob & { failedStep?: JobStep }) | null> {
+    const job = await seamsOf(deps).jobs.latest(ctx.app.id, ctx.table.id, JOB_KIND);
+    const step = job?.status === 'failed' ? failedStepOf(job.error) : null;
+    return job && step ? { ...job, failedStep: step } : job;
 }
 
 export type Pending = {

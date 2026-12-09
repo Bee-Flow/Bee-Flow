@@ -24,6 +24,18 @@ function jobText(job: DeriveJob, t: TranslateFn): string {
         case 'done': return t('studio_derive.job_done', 'The stored rows are filled: {changed} of {rows} changed.', { changed: num(job.changed), rows: num(job.rows) })
             + (job.errors ? ` ${t('studio_derive.job_errors', '{n} values could not be worked out and stay empty.', { n: num(job.errors) })}` : '');
         case 'interrupted': return t('studio_derive.job_interrupted', 'Stopped after {done} of {rows} rows. Start it again to finish.', { done: num(job.done), rows: num(job.rows) });
+        default: return failedText(job, t);
+    }
+}
+
+/** Why a job failed: the step it stopped in, when the server says. */
+function failedText(job: DeriveJob, t: TranslateFn): string {
+    switch (job.failedStep) {
+        case 'read': return t('studio_derive.job_failed_read', 'Filling the stored rows stopped while reading them. The rows it changed until then keep their new values; start it again to do the rest.');
+        case 'rules': return t('studio_derive.job_failed_rules', 'Filling the stored rows stopped while running the rules over a batch of rows. The rows it changed until then keep their new values; start it again to do the rest.');
+        case 'write': return t('studio_derive.job_failed_write', 'Filling the stored rows stopped while writing the changed rows into the table. The rows it changed until then keep their new values; start it again to do the rest.');
+        case 'details': return t('studio_derive.job_failed_details', 'Filling the stored rows stopped while writing the rows of a details table. The rows it changed until then keep their new values; start it again to do the rest.');
+        case 'unavailable': return t('studio_derive.job_failed_unavailable', 'A rule could not run over a whole batch of rows (no free sandbox slot, or a linked table refused new rows). The rows changed until then keep their new values; start it again to do the rest.');
         default: return t('studio_derive.job_failed', 'Filling the stored rows failed. Nothing after the last finished batch was changed.');
     }
 }

@@ -135,4 +135,10 @@ describe('DerivedFieldsSection', () => {
         expect(await screen.findByText(`Stopped after 400 of ${(1000).toLocaleString()} rows. Start it again to finish.`)).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Apply to the/ })).toBeNull();
     });
+
+    it('a failed job says in which step it stopped', async () => {
+        stubRecordingFetch(() => jsonResponse({ job: { jobId: 'j0', status: 'failed', rows: 3000, done: 1000, changed: 1000, errors: 0, failedStep: 'write' } }));
+        show();
+        expect(await screen.findByText(/stopped while writing the changed rows into the table/)).toBeTruthy();
+    });
 });

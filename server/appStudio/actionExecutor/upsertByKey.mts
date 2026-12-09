@@ -22,8 +22,8 @@
  *     the oldest of them is the one kept up to date.
  *
  * Set-based per call: one indexed lookup per LOOKUP_CHUNK keys, the inserts as one batch (one
- * transaction), the changed rows' updates as one batch. A caller hands rows in batches of about a
- * thousand. `ensureKeyIndex` lays the index the lookup needs.
+ * transaction), the changed rows' updates through guardedUpdates.mts (set-based on Postgres, split
+ * to the engine's batch limit). A caller hands rows in batches of about a thousand. `ensureKeyIndex` lays the index the lookup needs.
  *
  * No record trigger fires: like the rest of a bulk import it writes without an origin
  * (recordWriteExec.mts), so a weekly list of 300,000 rows never becomes 300,000 trigger runs.
@@ -38,6 +38,7 @@
 
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
+import { compileGuardedUpdate, runGuardedUpdates, type GuardedFailure } from './guardedUpdates.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -199,20 +200,8 @@ async function lookup(app: App, table: UpsertTable, { keyFields, wanted, columns
     return found;
 }
 
-/** UPDATE one row's carried fields, only when one of them is distinct from what is stored. */
-export function compileGuardedUpdate(table: UpsertTable, id: string, values: Obj, dialect: string): Statement | null {
-    const fields = base.fieldMap(table);
-    const cols = Object.keys(values).filter((k) => fields.has(k) && fields.get(k)?.type !== 'computed' && fields.get(k)?.type !== 'autonumber');
-    if (!cols.length) return null;
-    const vals = cols.map((k) => base.coerceValue(values[k], fields.get(k) as Field, dialect));
-    const distinct = cols.map((k) => (dialect === 'pg' ? `${base.qi(k)} IS DISTINCT FROM ?` : `${base.qi(k)} IS NOT ?`)).join(' OR ');
-    return {
-        sql: `UPDATE ${base.qi(table.key)} SET ${base.qi('updated_at')} = ?, ${cols.map((k) => `${base.qi(k)} = ?`).join(', ')} WHERE ${base.qi('id')} = ? AND (${distinct})`,
-        params: [new Date().toISOString(), ...vals, id, ...vals],
-    };
-}
-
-const changesAt = (results: unknown, i: number): number => (Array.isArray(results) ? Number((results[i] as { changes?: number })?.changes) || 0 : 0);
+/** UPDATE one row's carried fields, only when one of them is distinct from what is stored (guardedUpdates.mts). */
+export { compileGuardedUpdate };
 
 /** The name of the lookup index for these key fields: stable, short, and recognisable as ours. */
 export function keyIndexName(table: UpsertTable, keyFields: string[]): string {
@@ -329,25 +318,25 @@ function sortRows(byKey: Map<string, Obj>, found: Map<string, Obj>, fields: Map<
     return { news, changes, matchedIds, unchanged, repeats };
 }
 
-/** The guarded updates of the changed rows, as one batch; how many really changed (repeats not counted). */
+/**
+ * The guarded updates of the changed rows (guardedUpdates.mts: set-based on Postgres, split to the
+ * engine's batch limit); how many really changed (repeats not counted).
+ */
 async function writeChanges(app: App, table: UpsertTable, changes: Change[], viewer: Viewer, d: UpsertDeps): Promise<{ updated: number; unchanged: number }> {
     if (!changes.length) return { updated: 0, unchanged: 0 };
     const { applyFieldRulesToRows } = nodeRequire('../../core/dataEngine/fieldRules.mts') as { applyFieldRulesToRows: (t: unknown, r: Obj[], o: Obj) => Obj[] };
     const ruled = applyFieldRulesToRows(table, changes.map((c) => c.values), { op: 'update', viewerId: viewer.id, role: viewer.role });
-    const dialect = d.dialect();
-    const planned = changes.map((change, i) => ({ change, statement: compileGuardedUpdate(table, change.id, ruled[i], dialect) }));
-    const runnable = planned.filter((p) => p.statement !== null);
-    const results = runnable.length ? await d.batch(app.userId, app.id, runnable.map((p) => p.statement as Statement)) : [];
-    let updated = 0;
-    let unchanged = planned.filter((p) => p.statement === null && !p.change.repeat).length;
-    let any = false;
-    runnable.forEach((p, i) => {
-        const changed = changesAt(results, i) > 0;
-        any = any || changed;
-        if (p.change.repeat) return;
-        if (changed) updated += 1;
-        else unchanged += 1;
-    });
-    if (any) await d.bumpVersion(app, table.key);
-    return { updated, unchanged };
+    const rows = changes.map((change, i) => ({ id: change.id, values: ruled[i], repeat: change.repeat }));
+    const firsts = rows.filter((r) => !r.repeat);
+    let changed = [0, 0];
+    try {
+        changed = await runGuardedUpdates(table, [firsts, rows.filter((r) => r.repeat)], { dialect: d.dialect(), batch: (statements) => d.batch(app.userId, app.id, statements) });
+    } catch (e) {
+        changed = (e as GuardedFailure).changed ?? changed;
+        throw e;
+    } finally {
+        // A batch that committed before a later one failed changed the table all the same.
+        if (changed[0] + changed[1] > 0) await d.bumpVersion(app, table.key);
+    }
+    return { updated: changed[0], unchanged: firsts.length - changed[0] };
 }

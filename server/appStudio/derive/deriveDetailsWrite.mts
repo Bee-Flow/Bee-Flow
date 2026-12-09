@@ -2,11 +2,16 @@
  * Writing a details table (deriveDetails.mts says what one is): the values a rule set made for
  * each row of the parent table go into one row of the details table each, by an upsert keyed on
  * the link field (actionExecutor/upsertByKey.mts): created the first time, updated after.
+ *
+ * In parts of MAX_BATCH_STATEMENTS rows (stores/lib/appEngineLimits.mts): a part's new rows are
+ * one batch of inserts, and a details table whose inserts cannot be joined (an autonumber field)
+ * would otherwise hand the engine one statement per row, more than one batch takes.
  */
 
 import { createRequire } from 'node:module';
 import type { DetailsTarget } from './deriveDetails.mts';
 import type { Obj } from './deriveShape.mts';
+import { MAX_BATCH_STATEMENTS } from '../../stores/lib/appEngineLimits.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -40,8 +45,15 @@ export async function writeDetails(ctx: { app: App; model: Model }, target: Deta
         for (const k of opts.targets) if (Object.hasOwn(r.values, k)) out[k] = r.values[k];
         return out;
     });
-    const res = await upsertOf(opts.deps || {})(ctx.app, ctx.model, target.table as never, records, {
-        keyFields: [linkKey], viewer: { id: ctx.app.userId, role: 'owner' }, dryRun: opts.dryRun === true,
-    });
-    return { inserted: opts.dryRun ? res.wouldInsert : res.inserted.length, updated: res.updated, unchanged: res.unchanged };
+    const upsert = upsertOf(opts.deps || {});
+    const out: DetailsWritten = { inserted: 0, updated: 0, unchanged: 0 };
+    for (let at = 0; at < records.length; at += MAX_BATCH_STATEMENTS) {
+        const res = await upsert(ctx.app, ctx.model, target.table as never, records.slice(at, at + MAX_BATCH_STATEMENTS), {
+            keyFields: [linkKey], viewer: { id: ctx.app.userId, role: 'owner' }, dryRun: opts.dryRun === true,
+        });
+        out.inserted += opts.dryRun ? res.wouldInsert : res.inserted.length;
+        out.updated += res.updated;
+        out.unchanged += res.unchanged;
+    }
+    return out;
 }

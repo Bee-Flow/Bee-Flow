@@ -16,6 +16,12 @@ const { migrationPlan } = require('../core/dataEngine/dataModel/migrationPlan');
 const { toDollarParams } = require('../stores/lib/pgAppEngine');
 const engineFlag = require('../utils/engineFlag');
 const { applyPlanTolerantly } = require('../core/dataEngine/dataModel/tolerantDdl');
+const { MAX_BATCH_STATEMENTS } = require('../stores/lib/appEngineLimits.mts');
+
+/** Both real engines refuse a batch of more statements than one transaction takes: so do these. */
+function assertBatchSize(statements) {
+    if (statements.length > MAX_BATCH_STATEMENTS) throw new Error(`batch() supports at most ${MAX_BATCH_STATEMENTS} statements per call`);
+}
 
 const norm = (params) => (params || []).map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v));
 
@@ -32,12 +38,12 @@ function sqliteEngine(closers) {
         ddl: async (sql) => applyPlanTolerantly(db, [sql], { log: /** @type {{ warn: Function }} */ ({ warn: () => {}, info: () => {}, log: () => {} }) }),
         run: async (sql, params) => run(sql, params),
         all: async (sql, params) => all(sql, params),
-        batch: async (statements) => db.transaction(() => statements.map((s, i) => {
+        batch: async (statements) => { assertBatchSize(statements); return db.transaction(() => statements.map((s, i) => {
             if (db.prepare(s.sql).reader) return { rows: all(s.sql, s.params), changes: 0 }; // a read in a batch answers its rows, as the app store does
             const changes = run(s.sql, s.params);
             if (s.expectChanges && !changes) throw Object.assign(new Error('no rows'), { code: 'batch_no_rows', statementIndex: i });
             return { changes };
-        }))(),
+        }))(); },
     };
 }
 
@@ -52,7 +58,7 @@ async function pgEngine(closers) {
         ddl: async (sql) => pg.exec(sql),
         run: async (sql, params) => (await q(pg, sql, params)).affectedRows || 0,
         all: async (sql, params) => (await q(pg, sql, params)).rows,
-        batch: async (statements) => pg.transaction(async (tx) => {
+        batch: async (statements) => { assertBatchSize(statements); return pg.transaction(async (tx) => {
             const out = [];
             for (const [i, s] of statements.entries()) {
                 const res = await q(tx, s.sql, s.params);
@@ -61,7 +67,7 @@ async function pgEngine(closers) {
                 out.push({ changes, rows: res.rows });
             }
             return out;
-        }),
+        }); },
     };
 }
 

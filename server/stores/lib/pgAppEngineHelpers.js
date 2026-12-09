@@ -9,7 +9,7 @@
 
 const MAX_SQL_BYTES = 500_000;   // mirrors sqliteBlobEngine
 const MAX_RESULT_ROWS = 10_000;  // mirrors sqliteBlobEngine
-const MAX_BATCH_STATEMENTS = 500;
+const { MAX_BATCH_STATEMENTS } = require('./appEngineLimits.mts');
 const OWNERSHIP_TTL_MS = 60_000;
 const SIZE_TTL_MS = 30_000;
 

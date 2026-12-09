@@ -18,7 +18,7 @@ const { assertPageStatement } = require('./sqliteStatementGuard');
 
 const MAX_SQL_BYTES = 500_000;
 const MAX_RESULT_ROWS = 10_000;
-const MAX_BATCH_STATEMENTS = 500;
+const { MAX_BATCH_STATEMENTS } = require('./appEngineLimits.mts');
 
 // ── Pure helpers (stateless — shared across engine instances) ───────
 

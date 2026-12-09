@@ -8,7 +8,7 @@
  *        of the row instead of the table's own, and `fields` the draft fields they fill (the split
  *        wizard's "fills N of M rows" before anything is saved; deriveTry.mts dryRunRules).
  *        else:   202 { jobId, status: 'running' }; 409 derive_busy while a run for the table goes on
- *   GET  /:id/data/tables/:tableId/derive/run      { job: null | { jobId, status, rows, done, changed, errors, startedAt, endedAt, error? },
+ *   GET  /:id/data/tables/:tableId/derive/run      { job: null | { jobId, status, rows, done, changed, errors, startedAt, endedAt, error?, failedStep? },
  *                                                    pending: { rulesChanged, stale } }
  *        `pending` says the stored rows may not hold what the rules make of them: no finished run
  *        used the rules as saved now (also when none ran yet), or a write could not derive its

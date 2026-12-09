@@ -42,12 +42,10 @@ import type { ArmedHook, Change, OutboxApp, OutboxDeps, OutboxStatement, OutboxT
 import { recordLimitLabel } from './recordTriggerLimits.mts';
 import { readWriteSource } from './recordTriggerRule.mts';
 import type { RecordEvent, WriteSource } from './recordTriggerRule.mts';
+import { MAX_BATCH_STATEMENTS } from '../../stores/lib/appEngineLimits.mts';
 
 type Obj = Record<string, unknown>;
 type Result = { rows?: Obj[]; changes?: number };
-
-/** The most statements one batch of the app's database takes (stores/lib: MAX_BATCH_STATEMENTS). */
-const MAX_BATCH_STATEMENTS = 500;
 
 export type SegmentRows = { table: unknown; event: RecordEvent; ids: string[] };
 /** `rows`: the statements change exactly these rows of one table (update, delete), or create them (and may also write their links). */
