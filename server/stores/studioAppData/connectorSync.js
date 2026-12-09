@@ -313,7 +313,7 @@ async function resetSyncStates(appId, ownerId, connectorIds = [], forget = null)
 }
 
 /**
- * After a model save: forget what the file imports logged for tables the model no longer has (a
+ * After a model save: forget what the file imports logged for tables missing from the model (a
  * table deleted, or made anew under a new id). The log of a connector whose file import points at
  * a table that is gone, and the row ledger of every table that is gone. A connector that imports
  * into a table of the model keeps its log. Answers how many log entries went.

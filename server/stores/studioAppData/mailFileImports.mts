@@ -17,6 +17,8 @@ import { createRequire } from 'node:module';
 
 import type { Queryable } from './actionRuns.mts';
 import { envInt } from '../../utils/envNumber.mts';
+import { sampleOf, sampleParam, type DeriveFailureSample } from './mailFileImportSample.mts';
+export type { DeriveFailureSample } from './mailFileImportSample.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -51,12 +53,6 @@ export type ImportCounts = {
     /** The first of those failures: the row of the file (from 1), the rule, the field it left empty, and why. */
     deriveFailures?: DeriveFailureSample[];
 };
-
-/** One failure of a derive rule as the log keeps it (column derive_error_sample, JSON). */
-export type DeriveFailureSample = { row: number; rule: string; field: string | null; reason: string };
-/** The failures one entry keeps, at most (the writer keeps no more than STUDIO_DERIVE_FAILURE_SAMPLE). */
-const SAMPLE_MAX = 100;
-const SAMPLE_TEXT_MAX = 200;
 
 /** What the import records about one file. */
 export type FileImportEntry = {
@@ -103,29 +99,6 @@ const COUNT_COLUMNS: ReadonlyArray<[Exclude<keyof ImportCounts, 'deriveFailures'
 ];
 /** The placeholders of an entry's insert: thirteen fixed columns, the counts, the limit, the failure sample. */
 const INSERT_PARAMS = Array.from({ length: 13 + COUNT_COLUMNS.length + 2 }, (_, i) => `$${i + 1}`).join(', ');
-
-/** A failure sample in the shape the log keeps, whatever came in: bounded, texts cut, nothing else. */
-function cleanSample(v: unknown): DeriveFailureSample[] {
-    if (!Array.isArray(v)) return [];
-    return v.slice(0, SAMPLE_MAX).filter((f) => f && typeof f === 'object').map((f) => {
-        const o = f as Record<string, unknown>;
-        return {
-            row: whole(o.row), rule: String(o.rule ?? '').slice(0, SAMPLE_TEXT_MAX),
-            field: typeof o.field === 'string' ? o.field.slice(0, SAMPLE_TEXT_MAX) : null, reason: String(o.reason ?? '').slice(0, SAMPLE_TEXT_MAX),
-        };
-    });
-}
-
-/** The failure sample of an entry's counts as the column holds it (JSON), or null. */
-function sampleParam(counts: Partial<ImportCounts> | null | undefined): string | null {
-    const sample = cleanSample(counts?.deriveFailures);
-    return sample.length ? JSON.stringify(sample) : null;
-}
-
-function sampleOf(v: unknown): DeriveFailureSample[] {
-    if (typeof v !== 'string' || !v) return [];
-    try { return cleanSample(JSON.parse(v)); } catch { return []; }
-}
 
 function countsOf(r: Record<string, unknown>): Partial<ImportCounts> | null {
     const out: Partial<ImportCounts> = {};
@@ -353,7 +326,7 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
              VALUES (${INSERT_PARAMS}, NOW()) RETURNING id`,
             [appId, connectorId, ownerUserId, String(e.file).slice(0, NAME_MAX), e.outcome === 'imported' || e.outcome === 'importing' ? e.outcome : 'skipped',
                 whole(e.rows), e.code ?? null, e.message ? String(e.message).slice(0, MESSAGE_MAX) : null, ...refParams(e.ref), ...countParams(e.counts),
-                'limit' in e && e.limit ? whole(e.limit) : null, sampleParam(e.counts)],
+                'limit' in e && e.limit ? whole(e.limit) : null, sampleParam(e.counts?.deriveFailures)],
         );
         return String(rows[0]?.id ?? '');
     }
@@ -387,7 +360,7 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
                 ${COUNT_COLUMNS.map(([, c], i) => `${c} = COALESCE($${6 + i}, ${c})`).join(', ')}, problem_limit = $${6 + COUNT_COLUMNS.length},
                 derive_error_sample = COALESCE($${7 + COUNT_COLUMNS.length}, derive_error_sample), updated_at = NOW() WHERE id = $1`,
             [id, e.outcome === 'imported' ? 'imported' : 'skipped', whole(e.rows), e.code ?? null, e.message ? String(e.message).slice(0, MESSAGE_MAX) : null, ...counts,
-                e.limit ? whole(e.limit) : null, sampleParam(e.counts)],
+                e.limit ? whole(e.limit) : null, sampleParam(e.counts?.deriveFailures)],
         );
     }
 
