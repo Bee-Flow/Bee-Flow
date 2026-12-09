@@ -171,15 +171,39 @@ export function messageTableOf(model: Model, connector: Obj): ImportTable | null
     return (model.tables || []).find((t) => t && t.id === tableId) || null;
 }
 
-/** The files of these candidates the import log has as imported. A log that cannot be read leaves the stored messages to decide. */
-async function loggedImported(app: App, connector: Obj, candidates: Candidate[], deps: ImportDeps): Promise<Set<string>> {
+/**
+ * Whether the table the connector's files go into holds any row: false when it is empty (a file
+ * the log has as imported is then not in it, whatever the log says), null when it cannot be told.
+ */
+export async function importTableHoldsRows(app: App, model: Model, connector: Obj, deps: Partial<Pick<ImportDeps, 'query'>>): Promise<boolean | null> {
+    const fi = isObject(connector.fileImport) ? connector.fileImport : null;
+    const table = fi ? (model.tables || []).find((t) => t && t.id === fi.tableId) : null;
+    if (!table || typeof deps.query !== 'function') return null;
+    const { qi } = nodeRequire('../core/dataEngine/queryCompilerBase') as { qi: (n: string) => string };
+    try {
+        const res = await deps.query(app.userId, app.id, `SELECT 1 AS one FROM ${qi(table.key)} LIMIT 1`, []) as { rows?: unknown[] } | null;
+        return Array.isArray(res?.rows) ? res.rows.length > 0 : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The files of these candidates the import log has as imported, and still in the table: a table
+ * with no row at all holds none of them. A log that cannot be read leaves the stored messages to
+ * decide.
+ */
+async function loggedImported(app: App, model: Model, connector: Obj, candidates: Candidate[], deps: ImportDeps): Promise<Set<string>> {
     if (!candidates.length) return new Set();
     const lookup = deps.importedKeys || ((a: App, c: string, ids: string[]) => nodeRequire('../stores/studioAppData/mailFileImports.mts').mailFileImportStore().importedKeys(a.id, c, ids));
+    let logged: Set<string>;
     try {
-        return await lookup(app, String(connector.id), [...new Set(candidates.map((c) => c.messageId))]);
+        logged = await lookup(app, String(connector.id), [...new Set(candidates.map((c) => c.messageId))]);
     } catch {
         return new Set();
     }
+    if (logged.size && (await importTableHoldsRows(app, model, connector, deps)) === false) return new Set();
+    return logged;
 }
 
 /**
@@ -191,7 +215,7 @@ export async function unseen(app: App, model: Model, connector: Obj, candidates:
     const table = messageTableOf(model, connector);
     const { existingKeyMap } = nodeRequire('./connectorSyncKeys');
     const stored: Map<string, unknown> = table ? await existingKeyMap(app, table, MAILBOX_KEY_FIELD, candidates.map((c) => c.messageId), deps) : new Map();
-    const logged = await loggedImported(app, connector, candidates.filter((c) => !stored.has(c.messageId)), deps);
+    const logged = await loggedImported(app, model, connector, candidates.filter((c) => !stored.has(c.messageId)), deps);
     const isKnown = (c: Candidate) => stored.has(c.messageId) || logged.has(fileImportKey(c.messageId, c.name, c.size));
     return { fresh: candidates.filter((c) => !isKnown(c)), known: candidates.filter(isKnown) };
 }

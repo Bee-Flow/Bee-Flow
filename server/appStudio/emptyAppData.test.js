@@ -46,7 +46,7 @@ const count = (db, table) => db.prepare(`SELECT COUNT(*) AS n FROM "${table}"`).
 const desc = (fileId) => JSON.stringify({ kind: 'studio_attachment', fileId });
 
 function depsOver(db) {
-    const calls = { purged: [], counts: [], versions: [], resets: [], batches: 0 };
+    const calls = { purged: [], counts: [], versions: [], resets: [], forgets: [], batches: 0 };
     return {
         calls,
         deps: {
@@ -61,7 +61,7 @@ function depsOver(db) {
             purgeAttachments: async (ids) => { calls.purged.push(...ids); },
             setRowCount: async (_a, tableKey, n) => { calls.counts.push([tableKey, n]); },
             bumpDataVersion: async (_a, tableKey) => { calls.versions.push(tableKey); },
-            resetSyncStates: async (_a, _o, ids) => { calls.resets.push(...ids); return ids.length; },
+            resetSyncStates: async (_a, _o, ids, forget) => { calls.resets.push(...ids); calls.forgets.push(forget); return ids.length; },
         },
     };
 }
@@ -210,6 +210,18 @@ test('only the connectors that fill an emptied table are reset', async () => {
     const res2 = await emptyAppData(app, modelOf([PARENT, CHILD], connectors), [CHILD.id], second.deps);
     assert.deepEqual(second.calls.resets, ['conn_kid']);
     assert.equal(res2.connectorsReset, 1);
+});
+
+test('the import log of a file import that writes into an emptied table is forgotten with the reset', async () => {
+    const db = openDb([PARENT, CHILD]);
+    const connectors = [
+        { id: 'conn_files', sync: { tableId: 'tbl_other00' }, fileImport: { tableId: CHILD.id } },
+        { id: 'conn_other', sync: { tableId: 'tbl_other00' }, fileImport: { tableId: 'tbl_other00' } },
+    ];
+    const { deps, calls } = depsOver(db);
+    const res = await emptyAppData(app, modelOf([PARENT, CHILD], connectors), [CHILD.id], deps);
+    assert.equal(res.connectorsReset, 0, 'no connector syncs into the emptied table');
+    assert.deepEqual(calls.forgets, [{ connectorIds: ['conn_files'], tableIds: [CHILD.id] }]);
 });
 
 test('a table whose fields carry column rights is emptied as the owner: the compiler gets the owner\'s access', async () => {

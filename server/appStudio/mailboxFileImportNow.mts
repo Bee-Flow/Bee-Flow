@@ -11,7 +11,8 @@
  * received time, as the file sample ranks them (mailboxSamples.mts).
  *
  * NOT TWICE. A keyless import adds every row of a file each time it runs, so the file is refused
- * when the import log has it as imported, and left alone while an attempt at it is importing (a
+ * when the import log has it as imported and the table holds rows (emptying the table clears the
+ * log of the imports that write into it, emptyAppData.mts), and left alone while an attempt at it is importing (a
  * live `importing` entry, stores/studioAppData/mailFileImports.mts). A file whose mail is not stored
  * yet is the next sync's, which imports it by itself: importing it here as well would race that
  * sync (mailboxFileImportAgain.mts refuses the same case). Two clicks on the same server are kept
@@ -24,7 +25,7 @@
 
 import { createRequire } from 'node:module';
 import { attachmentGrainOf, importCandidates, type Candidate, type FileImportConfig, type ImportTable } from './mailboxFileImport.mts';
-import { entryOf, importOne, recordLog, refOf, resolveIdentity, unseen, type FileResult, type ImportDeps } from './mailboxFileImportRun.mts';
+import { entryOf, importOne, importTableHoldsRows, recordLog, refOf, resolveIdentity, unseen, type FileResult, type ImportDeps } from './mailboxFileImportRun.mts';
 import { fileImportKey } from '../stores/studioAppData/mailFileImports.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -81,11 +82,16 @@ export function newestCandidate(grains: Grains, connector: Obj, candidates: Cand
 
 const loggedFileOf = (c: Candidate): LoggedFile => ({ messageId: c.messageId, file: c.name, size: c.size });
 
-/** Whether the import log has this file as imported for the connector. A log that cannot be read fails the request: nothing is imported blind. */
-async function wasImported(app: App, connector: Obj, pick: Candidate, deps: NowDeps): Promise<boolean> {
+/**
+ * Whether the import log has this file as imported for the connector, and the table holds rows: an
+ * empty table holds none of the file's rows, whatever the log says. A log that cannot be read
+ * fails the request: nothing is imported blind.
+ */
+async function wasImported(ctx: { app: App; model: Model; connector: Obj }, pick: Candidate, deps: NowDeps): Promise<boolean> {
     const lookup = deps.importedKeys || ((a: App, c: string, ids: string[]) => store().importedKeys(a.id, c, ids));
-    const keys = await lookup(app, String(connector.id), [pick.messageId]);
-    return keys.has(fileImportKey(pick.messageId, pick.name, pick.size));
+    const keys = await lookup(ctx.app, String(ctx.connector.id), [pick.messageId]);
+    if (!keys.has(fileImportKey(pick.messageId, pick.name, pick.size))) return false;
+    return (await importTableHoldsRows(ctx.app, ctx.model, ctx.connector, deps)) !== false;
 }
 
 /** Import one file and log its outcome, the way "Import again" does; a failure that ends the import is logged too. */
@@ -126,7 +132,7 @@ export async function importNow(app: App, model: Model, connector: Obj, deps: No
     const pick = await newestFile(app, connector, deps);
     if (!pick) return { outcome: 'none', code: 'no_matching_file' };
     const file = pick.name;
-    if (await wasImported(app, connector, pick, deps)) return { outcome: 'none', code: 'already_imported', file };
+    if (await wasImported({ app, model, connector }, pick, deps)) return { outcome: 'none', code: 'already_imported', file };
     const connectorId = String(connector.id);
     const live = deps.importingNow || ((a: string, c: string, f: LoggedFile) => store().importingNow(a, c, f));
     if (await live(app.id, connectorId, loggedFileOf(pick))) return { outcome: 'running', file };

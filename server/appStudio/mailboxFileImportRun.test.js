@@ -73,7 +73,10 @@ function deps({ stored = [], failing = {}, env = {} } = {}) {
         scanBuffer: async (buffer) => { log.scanned += 1; return { clean: !buffer.toString('latin1').includes('EICAR') }; },
         writeRecordBatch: async (_a, _m, table, rows) => { log.writes.push({ table: table.id, rows }); return rows.map((_, i) => `rec_${i}`); },
         compileKeyIndex: (_t, column, keys) => { assert.equal(column, 'provider_message_id'); return { sql: 'SELECT', params: keys }; },
-        query: async (_o, _a, _s, keys) => ({ rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
+        // Whether the import's table holds a row (it does once a write went in), else the key lookup of the stored mail.
+        query: async (_o, _a, sql, keys) => (sql.startsWith('SELECT 1 AS one FROM')
+            ? { rows: log.writes.some((w) => w.rows.length) ? [{ one: 1 }] : [] }
+            : { rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
         recordFileImports: async (a, connectorId, entries) => { log.logged.push({ appId: a.id, connectorId, entries }); },
         // The files the import log has as imported, from what this test logged (the store's query, in memory).
         importedKeys: async (_a, _c, messageIds) => new Set(log.logged.flatMap((l) => l.entries)

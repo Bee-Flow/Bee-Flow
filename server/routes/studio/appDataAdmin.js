@@ -14,6 +14,7 @@ const { loadOwnedApp, handleErr } = require('./appDataContext');
 const { bestEffort } = require('../../utils/bestEffort');
 const { validateDatasetParams } = require('../../appStudio/datasetParams.mts');
 const { engineFieldsOf, saveByMoving, ANSWERED } = require('./appDataMove.mts');
+const { importTargetsOf } = require('../../appStudio/emptyAppData.mts');
 
 /**
  * A descriptor's parameters checked before it is stored: answered 422 here and
@@ -196,6 +197,8 @@ async function putSchema(req, res) {
                 .filter(/** @param {{ id?: string, sync?: { tableId?: string } } | null} c */ (c) => c && c.sync && c.sync.tableId)
                 .map(/** @param {{ id?: string }} c */ (c) => c.id);
             await studioAppDataStore.reconcileSyncStates(app.id, app.userId, synced);
+            // A file import whose table was deleted (or made anew) has nothing of its files left in it.
+            await studioAppDataStore.forgetImportsOfGoneTables(app.id, importTargetsOf(model));
         } catch (e) {
             log.warn(`[StudioAppData] sync scheduling failed for app ${app.id}: ${/** @type {Error} */ (e).message}`);
         }
