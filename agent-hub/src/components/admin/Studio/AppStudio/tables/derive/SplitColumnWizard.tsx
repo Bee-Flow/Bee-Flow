@@ -18,7 +18,7 @@ import type { Design } from './designOps';
 import { useProposals, usePreviewAndStats, useSampleValues } from './useSplitWizard';
 import type { FieldStats } from './fieldStats';
 import { applyWizard } from './wizardApply';
-import { fieldColumns } from './wizardModel';
+import { fieldColumns, nearlyUnique } from './wizardModel';
 import type { ModelTable } from '../tablesManagerModel';
 
 /**
@@ -106,7 +106,7 @@ function useWizard({ appId, tables, request, isSaved }: SplitColumnWizardProps) 
         links, setLinks, destination, pickDestination, detailsName, setDetailsName, result, dryRun, ready, newFields, had,
         columns: fieldColumns(table, design.rules),
         actions: useFieldActions(tableId, from, before, setDesign),
-        linkable: linkableKeys(table, destination === 'details' ? [from] : [from, ...derivedFieldKeys(design.rules)]),
+        linkable: linkableKeys(table, [...(nearlyUnique(samples.values) ? [] : [from]), ...(destination === 'details' ? [] : derivedFieldKeys(design.rules))]),
     };
 }
 

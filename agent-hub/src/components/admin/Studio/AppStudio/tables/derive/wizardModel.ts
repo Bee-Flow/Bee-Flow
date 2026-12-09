@@ -30,6 +30,14 @@ export interface SampleValue {
     count: number;
 }
 
+/**
+ * Do the most frequent values each stand in one row (a description, a name)? A list of such
+ * values would be as long as the table itself, so the wizard does not offer one.
+ */
+export function nearlyUnique(values: SampleValue[]): boolean {
+    return values.length >= 10 && values.every((v) => v.count <= 1);
+}
+
 /** The `n` most frequent non-empty values of `from` in `rows`, with their counts (ties keep the order they came in). */
 export function countValues(rows: SampleRow[], from: string, n = SAMPLE_VALUES): SampleValue[] {
     const counts = new Map<string, number>();
@@ -163,6 +171,27 @@ export interface TextPart {
 }
 
 /** `text` cut into parts, the first place each found value occurs in it marked (upper and lower case alike). */
+const isDigitChar = (ch: string | undefined): boolean => !!ch && ch >= '0' && ch <= '9';
+const isWordChar = (ch: string | undefined): boolean => !!ch && (isDigitChar(ch) || ch.toLowerCase() !== ch.toUpperCase());
+
+/**
+ * Where `needle` stands in `text` as a value of its own: not inside a longer number or word
+ * ("2" in "2POL", not in "310.02"). A number may have a unit right after it. Else the first place.
+ */
+function bestAt(text: string, needle: string): number {
+    const numeric = isDigitChar(needle[0]) && isDigitChar(needle[needle.length - 1]);
+    let first = -1;
+    for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
+        if (first < 0) first = at;
+        const before = text[at - 1];
+        const after = text[at + needle.length];
+        const startOk = !isWordChar(before) && !(numeric && (before === '.' || before === ','));
+        const endOk = numeric ? !isDigitChar(after) && !((after === '.' || after === ',') && isDigitChar(text[at + needle.length + 1])) : !isWordChar(after);
+        if (startOk && endOk) return at;
+    }
+    return first;
+}
+
 export function highlightParts(text: string, found: unknown[]): TextPart[] {
     const lower = text.toLowerCase();
     const spans: Array<[number, number]> = [];
@@ -170,7 +199,7 @@ export function highlightParts(text: string, found: unknown[]): TextPart[] {
         if (v === null || v === undefined || typeof v === 'object' || typeof v === 'boolean') continue;
         const needle = String(v).toLowerCase();
         if (!needle.trim()) continue;
-        const at = lower.indexOf(needle);
+        const at = bestAt(lower, needle);
         if (at >= 0) spans.push([at, at + needle.length]);
     }
     spans.sort((a, b) => a[0] - b[0]);

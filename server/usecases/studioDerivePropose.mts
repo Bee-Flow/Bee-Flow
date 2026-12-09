@@ -1,7 +1,8 @@
 /**
  * "Propose rules" for a table's derive rules: read a spread of the values of ONE field, ask the
  * organisation's fast-tier model for rules that find the properties in them, check what comes
- * back, and measure it on a wider sample (appStudio/derive/derivePropose.mts holds the schema,
+ * back, and measure it on a wider sample. The smart tier answers (the fast one when no smart model is set):
+ * a proposal is asked for once per column, and a weak one costs the person far more than the call (appStudio/derive/derivePropose.mts holds the schema,
  * the prompt and the checks). NOTHING IS STORED: the rules go back to the editor as a proposal.
  *
  * SAMPLE ROWS. A table that is new or still empty has no values to read: the caller may send
@@ -13,14 +14,15 @@
  * "improve" sends back as `unmatched`); and `dropped`, the rules of the answer that were left
  * out, each with its field, kind and why.
  *
- * What leaves the server: at most MAX_PROMPT_VALUES values of that one field, to the model the
+ * What leaves the server: at most MAX_PROMPT_VALUES values of that one field and a count of the
+ * words and units in the values read (derive/deriveProfile.mts), to the model the
  * organisation configured for its fast tier, and nowhere else. No log line and no error message
  * holds a value.
  */
 
 import { createRequire } from 'node:module';
 import { compileDerive } from '../appStudio/derive/deriveCompile.mts';
-import { MAX_PROMPT_VALUES, MAX_UNMATCHED, PROPOSE_TOOL, buildProposeMessages, parseProposal, tableWith, type DroppedRule, type ProposedField } from '../appStudio/derive/derivePropose.mts';
+import { MAX_UNMATCHED, PROPOSE_TOOL, buildProposeMessages, parseProposal, tableWith, type DroppedRule, type ProposedField } from '../appStudio/derive/derivePropose.mts';
 import { distinctValues, type RowsDeps } from '../appStudio/derive/deriveRows.mts';
 import { fillOf } from '../appStudio/derive/deriveTry.mts';
 import { deriveTargets, hasStoredColumn, type DeriveField, type DeriveRule, type DeriveTable, type Obj } from '../appStudio/derive/deriveShape.mts';
@@ -65,7 +67,7 @@ export type ProposeDeps = RowsDeps & {
 
 function seams(deps: ProposeDeps): Required<Pick<ProposeDeps, 'resolveModel' | 'chat' | 'logUsage' | 'now'>> {
     return {
-        resolveModel: deps.resolveModel || ((who) => (nodeRequire('../core/llm/modelResolver.js') as { resolveModelForTier: (t: string, w: unknown) => Promise<string | null> }).resolveModelForTier('tier:fast', { ...who, fallbackTier: 'fast' })),
+        resolveModel: deps.resolveModel || ((who) => (nodeRequire('../core/llm/modelResolver.js') as { resolveModelForTier: (t: string, w: unknown) => Promise<string | null> }).resolveModelForTier('tier:smart', { ...who, fallbackTier: 'fast' })),
         chat: deps.chat || ((modelId, messages, tool, options) => (nodeRequire('../core/llm/llmClient.js') as { chatForcedTool: NonNullable<ProposeDeps['chat']> }).chatForcedTool(modelId, messages, tool, options)),
         logUsage: deps.logUsage || ((call) => (nodeRequire('../core/llm/surfaceUsage.js') as { logSurfaceUsage: (c: unknown) => void }).logSurfaceUsage(call)),
         now: deps.now || Date.now,
@@ -143,7 +145,7 @@ export async function proposeRules(ctx: { app: App; model: Model; table: DeriveT
     const table = (ctx.table.fields || []).includes(source) ? ctx.table : { ...ctx.table, fields: [...(ctx.table.fields || []), source] };
     const values = sampled ? valuesOfRows(body.rows as Obj[], body.from, EVALUATE_VALUES) : await distinctValues(app, table, source, { limit: EVALUATE_VALUES, scan: SCAN_ROWS }, deps);
     if (!values.length) throw new HttpError(409, 'no_values', 'This field has no values yet to find rules in.');
-    const messages = buildProposeMessages({ table, from: body.from, values: values.slice(0, MAX_PROMPT_VALUES), goal: body.goal, targets: body.targets, unmatched: body.unmatched });
+    const messages = buildProposeMessages({ table, from: body.from, values, goal: body.goal, targets: body.targets, unmatched: body.unmatched });
     const structured = await ask(messages, { userOrgId: app.organizationId || null, userId: who.userId }, `${app.id}/${table.id}`, seams(deps));
     const tables = ((model.tables || []) as DeriveTable[]).filter((t) => t && typeof t.id === 'string');
     const parsed = parseProposal(structured, { table, from: body.from, validate: { tablesById: new Map(tables.map((t) => [t.id, t])), connectors: model.connectors } });

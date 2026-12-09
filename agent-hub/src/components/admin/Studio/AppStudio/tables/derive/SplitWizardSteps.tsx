@@ -105,7 +105,9 @@ export function DestinationStep(props: DestinationStepProps) {
 
 // ── Step 4: review ─────────────────────────────────────────────────────────
 
-function ReviewList({ title, items }: { title: string; items: string[] }) {
+function ReviewList({ title, items: all }: { title: string; items: string[] }) {
+    // A field with a fallback rule reads the same line twice: once is enough.
+    const items = [...new Set(all)];
     if (!items.length) return null;
     return (
         <div className="flex flex-col gap-1">
