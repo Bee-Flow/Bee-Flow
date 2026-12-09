@@ -940,8 +940,8 @@ test('a table of 2000 rows whose stored computed fields use a bool as 0/1, IS NO
 
     await client.query('BEGIN');
     const res = await _migrateOne(deps({ loadModel: async () => model, streamBlob: async () => copy() }), { id: IDI, user_id: OWNER, engine: 'sqlite' })
-        .then((r) => r, (/** @type {any} */ e) => e);
-    if (res instanceof Error) { await client.query('ROLLBACK'); assert.fail(`${/** @type {any} */ (res).code}: ${(/** @type {any} */ (res).problems || []).map((p) => `${p.table}.${p.field} ${p.reason} ${p.detail || ''}`).join(' | ') || res.message}`); }
+        .then((r) => r, (/** @type {Error & { code?: string, problems?: Array<{ table: string, field: string | null, reason: string, detail?: string }> }} */ e) => e);
+    if (res instanceof Error) { await client.query('ROLLBACK'); assert.fail(`${res.code}: ${(res.problems || []).map((p) => `${p.table}.${p.field} ${p.reason} ${p.detail || ''}`).join(' | ') || res.message}`); }
     await client.query('COMMIT');
     try { fs.unlinkSync(file); } catch { /* gone */ }
 

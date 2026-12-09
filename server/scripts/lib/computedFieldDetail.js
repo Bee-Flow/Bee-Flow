@@ -31,7 +31,7 @@ function computedFieldDetail(model, at, given = {}) {
     try {
         const { probeSql } = require('../../core/dataEngine/dataModel/storedComputedTrigger.mts');
         const asComputed = { ...field, type: 'computed', computed: { stored: true, type: given.computedType || 'text', ...(field.computed || {}), expr } };
-        lines.push(`      postgres:   ${probeSql(/** @type {any} */ (table), /** @type {any} */ (asComputed))}`);
+        lines.push(`      postgres:   ${probeSql(/** @type {import('../../core/dataEngine/dataModel/computedDeps.mts').DepTable} */ (table), /** @type {import('../../core/dataEngine/dataModel/computedDeps.mts').DepField} */ (asComputed))}`);
     } catch (e) {
         lines.push(`      postgres:   (no SQL: ${e instanceof Error ? e.message : String(e)})`);
     }
