@@ -207,7 +207,7 @@ test('the preview\'s rows are derived, and a linked row that does not exist yet 
     });
 });
 
-test('a row filter comes before the rules: a left-out row is never derived, a failure keeps its row of the file, and the preview marks it', async () => {
+test('a row filter comes before the rules: a left-out row is never derived, a failure keeps its row of the file, and the preview shows only kept rows', async () => {
     const { openRowFilter } = require('./mailboxFileImportFilter.mts');
     await onBoth(async (engine) => {
         const file = csv(['A;TYRE T35;North', 'B;BIKE XLSPD;South', 'C;BELL;South', 'D;BIKE 9SPD;North']);
@@ -216,10 +216,10 @@ test('a row filter comes before the rules: a left-out row is never derived, a fa
         assert.deepEqual([done.counts.filtered, done.counts.deriveErrors, done.counts.deriveFailures[0].row], [2, 1, 2], 'the failure is on the second row of the file');
         const derive = rowDeriver(target(), deps(null), { dryRun: true, show: true });
         const header = ['Code', 'Description', 'Supplier'];
-        const shape = { plan: planColumns(header, PRICES, undefined), header, filter: openRowFilter({ rowFilter: 'row.Code != "A"' }), showLeftOut: true };
+        const shape = { plan: planColumns(header, PRICES, undefined), header, filter: openRowFilter({ rowFilter: 'row.Code != "A"' }) };
         const shown = await tableRows([['A', 'BIKE 4SPD', 'West'], ['B', 'BIKE 5SPD', 'West']], PRICES, shape, derive);
         derive.close();
-        assert.deepEqual([shown.leftOut, shown.values.map((r) => [r.code, r.speeds ?? null])], [[0], [['A', null], ['B', 5]]], 'the left-out row shown mapped, without the rules');
+        assert.deepEqual(shown.values.map((r) => [r.code, r.speeds ?? null]), [['B', 5]], 'the left-out row is not shown');
     });
 });
 

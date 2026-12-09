@@ -60,6 +60,28 @@ function FitList({ sample }: { sample: FileSample }) {
     );
 }
 
+/** The grid shows while the file has columns; with a filter that keeps no rows, the note says so instead. */
+function gridShown(sample: FileSample): boolean {
+    return !!sample.header?.length && (!!sample.rows?.length || !sample.filter);
+}
+
+/** With a row filter: how many of the rows read pass it (the grid shows those), or why it cannot run. */
+function FilterNote({ sample }: { sample: FileSample }) {
+    const { t } = useTranslation();
+    const f = sample.filter;
+    if (!f) return null;
+    if ('problem' in f) {
+        return <p className="text-xs text-[var(--warning)]">{t('studio_mail_import.sample_filter_problem', 'The row filter cannot run, so every row is shown: {problem}', { problem: f.problem })}</p>;
+    }
+    return (
+        <p className="text-xs text-[var(--text-secondary)]" data-testid="sample-filter-note">
+            {f.kept
+                ? t('studio_mail_import.sample_filter_kept', '{kept} of the first {read} rows pass the row filter; only those are shown.', { kept: f.kept.toLocaleString(), read: f.read.toLocaleString() })
+                : t('studio_mail_import.sample_filter_none', 'None of the first {read} rows pass the row filter.', { read: f.read.toLocaleString() })}
+        </p>
+    );
+}
+
 /** Whether the file shown is in the table already; said only when the server knows. */
 function ImportedNote({ sample, table }: { sample: FileSample; table: ModelTable | null }) {
     const { t } = useTranslation();
@@ -192,8 +214,9 @@ function SampleResult({ sample, table, tables, onSheet, onCreateTable, keyField,
         <>
             <SampleHeader sample={sample} onSheet={onSheet} onHeaderRow={onHeaderRow} disabled={disabled} />
             <ImportedNote sample={sample} table={table} />
+            <FilterNote sample={sample} />
             {sample.problem ? <p className="text-xs text-[var(--warning)]">{sample.problem.message}</p> : null}
-            {sample.header?.length ? <SampleGrid sample={sample} /> : null}
+            {gridShown(sample) ? <SampleGrid sample={sample} /> : null}
             {sample.fit?.length ? <FitList sample={sample} /> : null}
             <KeyProposal sample={sample} keyField={keyField} onUseKey={onUseKey} disabled={disabled} />
             {canMake && !making ? (
@@ -214,7 +237,8 @@ function SampleResult({ sample, table, tables, onSheet, onCreateTable, keyField,
 
 /**
  * "Show the newest file": the newest attached file that matches the import, read after the same
- * checks as on import, with its mail, worksheets, header row and first rows; how it fits the chosen
+ * checks as on import, with its mail, worksheets, header row and first rows (with a row filter, the
+ * first rows it keeps); how it fits the chosen
  * table, or "Create a table from this file" while there is none. Nothing is written.
  */
 export default function FileSamplePanel({ connector, setting, table, tables, appId, saved = true, onSave, onSheet, onCreateTable, onUseKey, onHeaderRow, sample = null, disabled }: FileSamplePanelProps) {

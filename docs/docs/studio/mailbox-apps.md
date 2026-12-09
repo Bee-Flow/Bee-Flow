@@ -145,10 +145,12 @@ pick(row.Description, ["SWITCH", "SOCKET"]) != null
 
 or only one maker's rows above a price: `row.Maker == "TORVEL" && row["Net price"] >= 10`.
 
-A row the filter leaves out is never written and never reaches the table's rules. The editor tries
-the filter on the rows of **Show the newest file** as it is typed ("7 of the 10 rows shown pass the
-filter"), **Preview the import** strikes through the rows it leaves out, and **Imported files**
-counts them per file ("1,875 rows left out by the filter"). A filter that fails on a row (a
+A row the filter leaves out is never written and never reaches the table's rules. **Show the newest
+file** and **Preview the import** show only the rows the filter keeps: they read on through the file
+until they have them (at most `STUDIO_MAIL_IMPORT_FILTER_SCAN` rows) and say how many of the rows
+read passed ("48 of the first 1,200 rows pass the row filter"). The type detection of **Create a
+table from this file** looks at those rows too. After a change to the filter, show the newest file
+again to see its effect. **Imported files** counts the rows left out per file ("1,875 rows left out by the filter"). A filter that fails on a row (a
 function that refuses the value) leaves that row out too; the log counts those and shows the
 first few with their row number and the reason. The file itself is never refused for it. **Import
 again** and **Import the newest file now** use the filter as it is saved now. With the AI builder,
@@ -206,6 +208,7 @@ How it behaves:
 | `STUDIO_APP_MAX_DB_BYTES` | 256 MB (SQLite), 2 GB (Postgres) | Size of the app's database |
 | `STUDIO_MAIL_IMPORT_SAMPLE_ROWS` | 500 | Rows of a file the type detection reads |
 | `STUDIO_MAIL_IMPORT_PREVIEW_ROWS` | 20 | Rows of a file **Show the newest file** shows |
+| `STUDIO_MAIL_IMPORT_FILTER_SCAN` | 5,000 | With a row filter, rows of a file **Show the newest file** and **Preview the import** read to find the rows it keeps |
 | `STUDIO_MAIL_IMPORT_FILTER_SAMPLE` | 20 | Rows a row filter failed on that the log keeps per file (row, reason); `0` = none |
 | `STUDIO_MAIL_SAMPLE_MESSAGES` | 10 | Messages **Test it** shows |
 

@@ -75,11 +75,9 @@ export type RowShape = {
     filter?: RowFilter | null;
     /** The header row of the file: the names the filter reads the cells by. */
     header?: readonly Cell[];
-    /** The preview: rows the filter leaves out are handed back too (mapped, without the rules) and named in `leftOut`. */
-    showLeftOut?: boolean;
 };
 
-export type TableRowsOut = { values: Obj[]; unreadableCells: number; leftOut?: number[] };
+export type TableRowsOut = { values: Obj[]; unreadableCells: number };
 
 /** The table's derive rules over mapped rows; `positions` is each row's row of the file when the filter left rows out. */
 async function derived(mapped: { values: Obj[]; unreadableCells: number }, shape: RowShape, derive: RowDeriver, positions?: number[]): Promise<TableRowsOut> {
@@ -94,17 +92,6 @@ async function derived(mapped: { values: Obj[]; unreadableCells: number }, shape
     return { values, unreadableCells: mapped.unreadableCells };
 }
 
-/** The preview's rows: the kept ones as they land, the left-out ones mapped only, in the file's order. */
-function withLeftOut(cells: Cell[][], table: ImportTable, shape: RowShape, kept: number[], out: TableRowsOut): TableRowsOut {
-    const { mapRows } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
-    const keptAt = new Map(kept.map((index, i) => [index, i]));
-    const others = cells.map((_, i) => i).filter((i) => !keptAt.has(i));
-    const dropped = mapRows(others.map((i) => cells[i]), table, shape.plan, shape.extra || {}).values;
-    const droppedAt = new Map(others.map((index, i) => [index, i]));
-    const values = cells.map((_, i) => (keptAt.has(i) ? out.values[keptAt.get(i) as number] : dropped[droppedAt.get(i) as number]));
-    return { values, unreadableCells: out.unreadableCells, leftOut: others };
-}
-
 /**
  * One batch of a file as rows of the table: the row filter first (a row it leaves out goes no
  * further), its cells mapped to fields (mailboxFileImport.mts mapRows), then the table's derive
@@ -116,6 +103,5 @@ export async function tableRows(cells: Cell[][], table: ImportTable, shape: RowS
     const filter = shape.filter || null;
     if (!filter) return derived(mapRows(cells, table, shape.plan, extra), shape, derive);
     const verdict = filter.judge(cells, shape.header || [], () => mapRows(cells, table, shape.plan, extra).values);
-    const out = await derived(mapRows(verdict.kept.map((i) => cells[i]), table, shape.plan, extra), shape, derive, verdict.positions);
-    return shape.showLeftOut ? withLeftOut(cells, table, shape, verdict.kept, out) : out;
+    return derived(mapRows(verdict.kept.map((i) => cells[i]), table, shape.plan, extra), shape, derive, verdict.positions);
 }

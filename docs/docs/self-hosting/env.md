@@ -218,6 +218,7 @@ Optional; empty means the default.
 | `STUDIO_APP_DERIVE_PROPOSE_RPM` | `10` | Requests to propose rules per person and app per minute; each one asks the organisation's fast-tier AI model once. `0` = no limit. |
 | `STUDIO_DERIVE_DRY_RUN_ROWS` | `100000` | Rows the dry run of a table's rules looks at, at most; its answer says how many rows the table has. `0` = no limit. |
 | `STUDIO_DERIVE_FAILURE_SAMPLE` | `20` | Failures of a table's rules (row, rule, field, reason) a mailbox file import keeps per file to show in its log. `0` = none. |
+| `STUDIO_MAIL_IMPORT_FILTER_SCAN` | `5000` | With a row filter on an App Studio mailbox file import: rows of the file that **Show the newest file** and **Preview the import** read to find the rows the filter keeps, so a filter that keeps few rows still shows some. `0` = the default. See [Mailbox apps](../studio/mailbox-apps.md#only-some-rows-of-a-file). |
 | `STUDIO_MAIL_IMPORT_FILTER_SAMPLE` | `20` | Rows a mailbox file import's row filter failed on (row, reason) that the import keeps per file to show in its log. `0` = none. See [Mailbox apps](../studio/mailbox-apps.md#only-some-rows-of-a-file). |
 | `STUDIO_DERIVE_EVALUATE_VALUES` | `50000` | Different values of a column that a proposal of derive rules or of a split formula is profiled and measured on, at most. `0` = no limit. See [Derived fields](../studio/derived-fields.md#split-formulas). |
 | `STUDIO_DERIVE_SCAN_ROWS` | `500000` | Rows a proposal reads to find those different values, at most. `0` = no limit. |

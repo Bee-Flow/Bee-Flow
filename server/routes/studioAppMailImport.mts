@@ -90,6 +90,7 @@ const LogQuery = queryOf({ limit: wholeNumber(LOG_LIMIT_TEXT, { min: 1, max: LOG
 const text = (message: string, max: number) => worded(message).trim().min(1, message).max(max, message);
 const FIELD_TEXT = 'fields is a list of { key, name?, type, format? }: the fields of the table the rows would go into.';
 /** The import settings being edited, and the fields of the table they would fill (for the fit). */
+const ROW_FILTER_TEXT = 'rowFilter is the formula that decides which rows are imported (at most 8000 characters).';
 const FileSampleBody = bodyOf({
     fileTypes: z.array(choice([...IMPORT_FORMATS] as [string, ...string[]], `fileTypes lists one or more of ${IMPORT_FORMATS.join(', ')}.`), { error: 'fileTypes is a list of file types.' })
         .max(IMPORT_FORMATS.length, 'fileTypes lists each type once.').optional(),
@@ -100,6 +101,8 @@ const FileSampleBody = bodyOf({
     fields: z.array(closedObject({
         key: text(FIELD_TEXT, 63), name: text(FIELD_TEXT, 200).optional(), type: text(FIELD_TEXT, 20), format: text(FIELD_TEXT, 10).optional(),
     }, 'A field'), { error: FIELD_TEXT }).max(200, 'fields holds at most 200 fields.').optional(),
+    // The filter's own wording is checked when the sample runs: one that cannot be read is shown with its reason.
+    rowFilter: z.string({ error: ROW_FILTER_TEXT }).max(8000, ROW_FILTER_TEXT).optional(),
 }, 'A file sample');
 
 function defaultDeps(): MailImportRouteDeps {

@@ -168,6 +168,23 @@ test('the fit against an existing table: where each column lands and the values 
     ]);
 });
 
+test('with a row filter the newest file shows the rows it keeps, and the kinds are judged on those rows', async () => {
+    FILES['tok-mixed'] = workbook({ Prices: [['Article', 'Price'], ...Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? [`SWITCH ${i}`, i + 1] : [`LAMP ${i}`, 'n/a']))] });
+    const d = deps({ attachments: [att('m2', 'prices.xlsx', 'tok-mixed')] });
+    const out = await fileSample(app, CONNECTOR, { rowFilter: 'pick(row.Article, ["SWITCH"]) != null' }, d);
+    assert.deepEqual(out.rows.map((r) => r[0]), ['SWITCH 0', 'SWITCH 3', 'SWITCH 6', 'SWITCH 9', 'SWITCH 12', 'SWITCH 15', 'SWITCH 18', 'SWITCH 21', 'SWITCH 24', 'SWITCH 27']);
+    assert.deepEqual(out.filter, { text: 'pick(row.Article, ["SWITCH"]) != null', read: 30, kept: 10, errors: 0, failures: [] });
+    assert.equal(out.rowsRead, 30);
+    assert.equal(out.columns[1].kind, 'whole', 'the price column of the kept rows is a number, though most rows of the file hold text');
+
+    const byField = await fileSample(app, CONNECTOR, { rowFilter: 'fields.price > 20', columns: { price: 'Price' }, fields: [{ key: 'price', type: 'number' }] }, d);
+    assert.deepEqual([byField.rows.map((r) => r[0]), byField.filter.kept], [['SWITCH 21', 'SWITCH 24', 'SWITCH 27'], 3], 'a filter on fields sees the rows as the table gets them');
+
+    const broken = await fileSample(app, CONNECTOR, { rowFilter: 'pick(row.Article, [' }, d);
+    assert.equal(broken.rows.length, 20, 'a filter that cannot run keeps every row');
+    assert.match(broken.filter.problem, /cannot be read/);
+});
+
 test('the limits are env tunables with generous defaults', () => {
     assert.deepEqual(sampleCaps({}), { messages: 10, sampleRows: 500, previewRows: 20 });
     assert.deepEqual(sampleCaps({ STUDIO_MAIL_SAMPLE_MESSAGES: '3', STUDIO_MAIL_IMPORT_SAMPLE_ROWS: '50', STUDIO_MAIL_IMPORT_PREVIEW_ROWS: '5' }), { messages: 3, sampleRows: 50, previewRows: 5 });

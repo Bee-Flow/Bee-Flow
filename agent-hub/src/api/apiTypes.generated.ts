@@ -5652,6 +5652,7 @@ export interface ApiOperations {
         fileTypes?: Array<'xlsx' | 'xls' | 'csv' | 'tsv' | 'json'>;
         headerRow?: number;
         nameContains?: string;
+        rowFilter?: string;
         sheet?: string | number;
     }>;
     'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log': Op<{ id: string | number; connectorId: string | number }, {

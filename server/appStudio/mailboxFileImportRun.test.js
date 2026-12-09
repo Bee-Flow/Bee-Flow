@@ -303,6 +303,21 @@ test('the preview reads the mailbox and shows the rows, the mapping and the igno
     assert.deepEqual(preview.files[1].problem.code, 'not_what_it_claims');
 });
 
+test('with a row filter the preview reads on through the file and shows the first rows it keeps, with how many passed', async () => {
+    FILES['tok-many'] = xlsx([['Article', 'Quantity'], ...Array.from({ length: 40 }, (_, i) => [`A-${i + 1}`, i + 1])]);
+    const filtered = mailbox({ rowFilter: 'row.Quantity > 25' });
+    const run = (env) => {
+        const d = deps({ env });
+        d.runConnector = async () => ({ grains: grains(att('m1', 'Many.xlsx', 'tok-many')), meta: {} });
+        return previewFileImport(app, MODEL, filtered, d);
+    };
+    const [file] = (await run({})).files;
+    assert.deepEqual(file.rows.map((r) => r.quantity), [26, 27, 28, 29, 30, 31, 32, 33, 34, 35], 'the first ten kept rows, from past the first ten of the file');
+    assert.deepEqual([file.filtered, file.filterErrors, 'leftOut' in file], [{ read: 40, kept: 15 }, 0, false]);
+    const [short] = (await run({ STUDIO_MAIL_IMPORT_FILTER_SCAN: '20' })).files;
+    assert.deepEqual([short.rows, short.filtered], [[], { read: 20, kept: 0 }], 'the scan is an env tunable');
+});
+
 test('the preview refuses a connector without an import or with a missing table', async () => {
     await assert.rejects(previewFileImport(app, MODEL, { ...mailbox(), fileImport: undefined }, deps()), (e) => e.code === 'no_file_import');
     await assert.rejects(previewFileImport(app, MODEL, mailbox({ tableId: 'tbl_gone00' }), deps()), (e) => e.code === 'table_missing');

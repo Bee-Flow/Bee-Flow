@@ -240,6 +240,7 @@ function compactSample(sample: Obj): Obj {
     return {
         file: sample.file, message: sample.message, sheets: sample.sheets, sheet: sample.sheet, headerRow: sample.headerRow,
         header: sample.header, rows: Array.isArray(sample.rows) ? sample.rows.slice(0, 10) : [],
+        ...(sample.filter ? { rowFilter: sample.filter } : {}),
         columns: columns.map((c) => ({ column: c.header, kind: c.kind, type: c.field.type, ...(c.strays ? { wouldBeEmpty: c.strays } : {}), ...(c.choiceOptions ? { choiceOptions: c.choiceOptions } : {}) })),
         proposedTable: sample.proposal,
         ...(sample.proposedKey ? { proposedKey: sample.proposedKey, proposedKeyNote: 'A proposal from the first rows only: this column is filled and different on each of them. Pass it as matchOn when a file of the same list comes again (updates instead of duplicates).' } : {}),

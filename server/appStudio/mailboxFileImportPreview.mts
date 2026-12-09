@@ -4,7 +4,9 @@
  * connector's look-back window, picks the files that match, and shows the first rows of the
  * first files as they would land in the table; with a key or "the file is the whole list" it also
  * counts what the import would do. The connector may be one that is not saved yet. With a row filter
- * the rows shown are still the first rows of the file: the ones it leaves out are named in `leftOut`.
+ * the rows shown are the first rows it keeps: the preview reads on through the file until it has
+ * them (at most STUDIO_MAIL_IMPORT_FILTER_SCAN rows, mailboxSampleFilter.mts), and `filtered` says how
+ * many of the rows it judged passed.
  */
 
 import { createRequire } from 'node:module';
@@ -15,6 +17,7 @@ import {
 import { dryRunCounts, tooManyRows, type FileTarget } from './mailboxFileImportWrite.mts';
 import { rowDeriver, tableRows, type TableRowsOut } from './mailboxFileImportRows.mts';
 import { openRowFilter } from './mailboxFileImportFilter.mts';
+import { filterScanRows } from './mailboxSampleFilter.mts';
 import { fetchChecked, importCaps, refOf, resolveIdentity, unseen, type ImportDeps } from './mailboxFileImportRun.mts';
 import { problemError, readerFor } from './mailboxFileImportRead.mts';
 import type { ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
@@ -45,8 +48,8 @@ export type PreviewFile = {
     unreadableCells?: number;
     /** Failures of the table's derive rules in the rows shown, one per row and rule. */
     deriveErrors?: number;
-    /** With a row filter: the rows shown that it leaves out (indexes in `rows`), and those it failed on. */
-    leftOut?: number[];
+    /** With a row filter: of the rows it judged, how many passed (the rows shown are the first of those), and those it failed on. */
+    filtered?: { read: number; kept: number };
     filterErrors?: number;
     /** With a key or removal set: what the import would do, row by row counted. */
     counts?: ImportCounts;
@@ -68,12 +71,17 @@ async function previewOne(ctx: { app: App; model: Model; connector: Obj; table: 
         const extra = fi.fileNameField ? { [fi.fileNameField]: candidate.name } : {};
         const target: FileTarget = { app, model, connectorId: String(connector.id), table, fi, file: candidate.name, ref: refOf(candidate) };
         let first: TableRowsOut = { values: [], unreadableCells: 0 };
+        let judged = 0;
         // The rows as they would land: filtered, mapped, then the table's derive rules (nothing is written or made).
         const derive = rowDeriver(target, deps, { dryRun: true, show: true });
         const filter = openRowFilter(fi);
         try {
-            await readerFor(buffer, candidate.format, fi, caps, PREVIEW_ROWS)(async (rows, header) => {
-                first = await tableRows(rows, table, { plan, extra, filter, header, showLeftOut: true }, derive);
+            const limit = filter ? Math.max(PREVIEW_ROWS, filterScanRows(deps.env)) : PREVIEW_ROWS;
+            await readerFor(buffer, candidate.format, fi, caps, limit)(async (rows, header) => {
+                if (first.values.length >= PREVIEW_ROWS) return;
+                judged += rows.length;
+                const out = await tableRows(rows, table, { plan, extra, filter, header }, derive);
+                first = { values: [...first.values, ...out.values].slice(0, PREVIEW_ROWS), unreadableCells: first.unreadableCells + out.unreadableCells };
             });
         } finally {
             derive.close();
@@ -84,7 +92,7 @@ async function previewOne(ctx: { app: App; model: Model; connector: Obj; table: 
             file: candidate.name, sheet: total.sheet, totalRows: total.rows, rows: first.values,
             mapping: plan.mapping, ignoredColumns: plan.ignoredColumns, missingColumns: plan.missingColumns, unreadableCells: first.unreadableCells,
             ...(derive.errors() ? { deriveErrors: derive.errors() } : {}),
-            ...(filter ? { leftOut: first.leftOut || [], filterErrors: filter.errors() } : {}),
+            ...(filter ? { filtered: { read: judged, kept: judged - filter.skipped() }, filterErrors: filter.errors() } : {}),
             ...counted,
         };
     } catch (e) {

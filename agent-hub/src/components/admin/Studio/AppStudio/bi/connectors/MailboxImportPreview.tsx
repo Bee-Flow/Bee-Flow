@@ -14,8 +14,8 @@ interface PreviewFile {
     ignoredColumns?: string[];
     missingColumns?: string[];
     counts?: MailFileImportCounts;
-    /** With a row filter: the rows shown that it leaves out (indexes in `rows`), and those it failed on. */
-    leftOut?: number[];
+    /** With a row filter: of the rows it judged, how many passed (the rows shown are the first of those), and those it failed on. */
+    filtered?: { read: number; kept: number };
     filterErrors?: number;
     problem?: { code: string; message: string };
 }
@@ -24,19 +24,15 @@ type PreviewState = { status: 'running' } | { status: 'done'; answer: PreviewAns
 
 const num = (n: number | undefined): string => (Number(n) || 0).toLocaleString();
 
-/** The rows shown, the ones the row filter leaves out struck through and named. */
+/** The rows shown: as they would land in the table (with a row filter, the first rows it keeps). */
 function PreviewRows({ file }: { file: PreviewFile }) {
-    const { t } = useTranslation();
     const grid = previewGrid(file.rows || []);
     if (!grid.cells.length) return null;
-    const out = new Set(file.leftOut || []);
-    const filtered = Array.isArray(file.leftOut);
     return (
         <table className="w-full text-left text-xs">
-            <thead><tr>{filtered ? <th className="px-1 py-0.5" aria-hidden="true" /> : null}{grid.columns.map((col) => <th key={col} className="px-1 py-0.5 font-medium text-[var(--text-secondary)]">{col}</th>)}</tr></thead>
+            <thead><tr>{grid.columns.map((col) => <th key={col} className="px-1 py-0.5 font-medium text-[var(--text-secondary)]">{col}</th>)}</tr></thead>
             <tbody>{grid.cells.map((row, i) => (
-                <tr key={i} className={out.has(i) ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-primary)]'} data-left-out={out.has(i) ? 'true' : undefined}>
-                    {filtered ? <td className="px-1 py-0.5 whitespace-nowrap no-underline">{out.has(i) ? t('studio_mail_import.preview_left_out', 'left out') : ''}</td> : null}
+                <tr key={i} className="text-[var(--text-primary)]">
                     {grid.columns.map((col) => <td key={col} className="px-1 py-0.5">{row[col]}</td>)}
                 </tr>
             ))}</tbody>
@@ -44,14 +40,14 @@ function PreviewRows({ file }: { file: PreviewFile }) {
     );
 }
 
-/** "7 of the 10 rows shown pass the filter", with the rows it failed on. */
+/** "12 of the first 1,000 rows read pass the filter", with the rows it failed on. */
 function FilterLine({ file }: { file: PreviewFile }) {
     const { t } = useTranslation();
-    if (!Array.isArray(file.leftOut)) return null;
-    const shown = file.rows?.length || 0;
+    const f = file.filtered;
+    if (!f) return null;
     return (
         <span className="text-xs text-[var(--text-secondary)]">
-            {t('studio_mail_import.preview_filter', '{kept} of the {n} rows shown pass the filter.', { kept: shown - file.leftOut.length, n: shown })}
+            {t('studio_mail_import.preview_filter_read', '{kept} of the first {n} rows read pass the filter; the rows shown are the first of those.', { kept: num(f.kept), n: num(f.read) })}
             {file.filterErrors ? ` ${t('studio_mail_import.preview_filter_errors', 'The filter fails on {n} of them, which are left out.', { n: file.filterErrors })}` : ''}
         </span>
     );

@@ -451,6 +451,7 @@ No request schema.
 | `fields[].name` | string |  | min length 1; max length 200 |
 | `fields[].type` | string | yes | min length 1; max length 20 |
 | `fields[].format` | string |  | min length 1; max length 10 |
+| `rowFilter` | string |  | max length 8000 |
 
 ### `GET /api/studio-apps/:id/data/connectors/:connectorId/import-log`
 

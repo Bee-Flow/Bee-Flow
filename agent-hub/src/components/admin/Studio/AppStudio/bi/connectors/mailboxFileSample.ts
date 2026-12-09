@@ -30,6 +30,11 @@ interface SampleColumn {
     choiceOptions?: string[];
 }
 
+/** The row filter on the rows of the newest file, as the server ran it (server/appStudio/mailboxSampleFilter.mts). */
+export type SampleFilter =
+    | { text: string; read: number; kept: number; errors: number; failures?: Array<{ row: number; reason: string }> }
+    | { text: string; problem: string };
+
 interface FitColumn { column: string; field: string | null; fieldName: string | null; misfits: number }
 
 /** The answer of …/file-sample. */
@@ -52,6 +57,8 @@ export interface FileSample {
     proposedKey?: { field: string; column: string };
     /** Whether the import log has this file as imported for this connector. */
     alreadyImported?: boolean;
+    /** With a row filter: what it did to the rows read (`rows` are the ones it keeps), or why it cannot run. */
+    filter?: SampleFilter;
 }
 
 /**
@@ -137,7 +144,7 @@ export function tableFromDraft(draft: TableDraft, sample: FileSample, tables: Mo
 /** The settings the file sample is asked with: the import being edited, and the target table's fields for the fit. */
 export function sampleRequest(setting: FileImportSetting, table: ModelTable | null): Record<string, unknown> {
     const out: Record<string, unknown> = {};
-    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns'] as const) {
+    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'rowFilter'] as const) {
         const v = setting[k];
         if (v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)) out[k] = v;
     }

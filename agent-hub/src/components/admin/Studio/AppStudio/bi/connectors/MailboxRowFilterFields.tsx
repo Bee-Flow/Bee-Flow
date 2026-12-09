@@ -5,6 +5,7 @@ import type { ModelTable } from '../../tables/tablesManagerModel';
 import { INPUT, LABEL } from './connectorModel';
 import { fileRowsByField } from './mailboxFileImport';
 import type { FileImportSetting, LookedAtFile } from './mailboxFileImport';
+import type { SampleFilter } from './mailboxFileSample';
 import { ROW_FILTER_EXAMPLE, filterSampleRows, rowFilterError } from './rowFilter';
 
 /** Failed rows of the looked-at file the editor names, at most. */
@@ -24,6 +25,8 @@ function SampleCount({ setting, table, file }: Pick<RowFilterFieldsProps, 'setti
     const { t } = useTranslation();
     const text = setting.rowFilter || '';
     if (!text.trim()) return null;
+    // The file was shown with a filter: the server judged many more rows than are shown.
+    if (file?.filter) return <ShownWithFilter text={text} filter={file.filter} />;
     if (!file?.rows?.length) {
         return <p className="text-xs text-[var(--text-tertiary)]">{t('studio_mail_import.filter_no_sample', 'Show the newest file above to see which of its rows pass.')}</p>;
     }
@@ -39,6 +42,29 @@ function SampleCount({ setting, table, file }: Pick<RowFilterFieldsProps, 'setti
             {failed.map((f) => (
                 <p key={f.row} className="text-xs text-[var(--warning)]">
                     {t('studio_mail_import.filter_row_failed', 'Row {row}: the filter fails here ({error}), so the row is left out.', { row: f.row, error: f.error })}
+                </p>
+            ))}
+        </div>
+    );
+}
+
+/** The server's count for a file shown with a filter; once the filter is changed, a nudge to show the file again. */
+function ShownWithFilter({ text, filter }: { text: string; filter: SampleFilter }) {
+    const { t } = useTranslation();
+    if (filter.text !== text) {
+        return <p className="text-xs text-[var(--text-tertiary)]">{t('studio_mail_import.filter_changed', 'The filter changed: show the newest file again to see which of its rows pass.')}</p>;
+    }
+    if ('problem' in filter) return null;
+    return (
+        <div className="flex flex-col gap-0.5" data-testid="row-filter-count">
+            <p className="text-xs text-[var(--text-secondary)]">
+                {t('studio_mail_import.filter_count_read', '{kept} of the first {n} rows of the newest file pass the filter; {out} are left out.', {
+                    kept: filter.kept.toLocaleString(), n: filter.read.toLocaleString(), out: (filter.read - filter.kept).toLocaleString(),
+                })}
+            </p>
+            {(filter.failures || []).slice(0, FAILED_SHOWN).map((f) => (
+                <p key={f.row} className="text-xs text-[var(--warning)]">
+                    {t('studio_mail_import.filter_row_failed', 'Row {row}: the filter fails here ({error}), so the row is left out.', { row: f.row, error: f.reason })}
                 </p>
             ))}
         </div>
