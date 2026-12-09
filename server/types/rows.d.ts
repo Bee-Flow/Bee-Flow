@@ -3500,6 +3500,7 @@ declare namespace DbRow {
         started_at: Date;
         status: string;
         step_index: number | null;
+        trace: Json | null;
     }
     /** Row of `studio_app_action_runs`. */
     interface StudioAppActionRuns {

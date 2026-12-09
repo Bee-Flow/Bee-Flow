@@ -177,3 +177,28 @@ test('listRuns: filters, keyset pages, display names and never an e-mail address
     assert.equal(facets.visitors, true);
     assert.equal(facets.system, true);
 });
+
+test('an AI step keeps its tool-loop trace; a step without one reads null; an oversized trace loses its last events', async () => {
+    const { TRACE_MAX_CHARS } = require('./runLogRows.mts');
+    const m = meta();
+    await store.insertRun(m);
+    const trace = {
+        stepMs: 900, rounds: 2, modelMs: 800, lookupCalls: 1, lookupMs: 40, maxLookupCalls: 8, lookupCapHit: false, refusedLookups: 0, omitted: 0,
+        events: [
+            { type: 'model', round: 1, kind: 'round', ms: 500, toolCalls: 1, inputTokens: 900, outputTokens: 40 },
+            { type: 'lookup', call: 1, table: 'tbl_parts', ms: 40, ask: { search: 'TORVEL 5G1.5' }, got: { returned: 0, total: 0, notes: ['No row holds all words.'] } },
+            { type: 'model', round: 2, kind: 'round', ms: 300, toolCalls: 0, inputTokens: 1200, outputTokens: 60 },
+        ],
+    };
+    const big = { ...trace, events: Array.from({ length: 400 }, (_, i) => ({ type: 'lookup', call: i, ask: { search: 'x'.repeat(100) } })) };
+    await store.appendSteps(m.id, [
+        step({ kind: 'ai_generate', trace }),
+        step({ stepIndex: 1, path: 'steps[1]' }),
+        step({ stepIndex: 2, path: 'steps[2]', kind: 'ai_extract', trace: big }),
+    ], { maxSteps: 500 });
+    const steps = await store.getSteps(m.id);
+    assert.deepEqual(steps[0].trace, trace);
+    assert.equal(steps[1].trace, null);
+    assert.ok(JSON.stringify(steps[2].trace).length <= TRACE_MAX_CHARS);
+    assert.ok(steps[2].trace.events.length < 400 && steps[2].trace.omitted === 400 - steps[2].trace.events.length);
+});

@@ -146,3 +146,25 @@ test('a mark that waits is left out of the list until its time, so newer marks g
     await store.deferStale('app-1', 'tbl_w1', 0);
     assert.deepEqual((await store.listStale(10)).map((m) => m.tableId), ['tbl_w1', 'tbl_w2'], 'its time come, it is listed again, oldest first');
 });
+
+test('recentJobs: the newest jobs per table of one app, a silent running job read as interrupted; staleMarksOf: the app\'s marks', async () => {
+    await pg.exec('DELETE FROM studio_app_derive_stale');
+    const store = makeTableJobStore(db);
+    for (let i = 0; i < 4; i += 1) {
+        const id = await store.start('app-1', 'tbl_a', 'derive', 10 + i);
+        await store.finish(id, i === 3 ? 'failed' : 'done', { done: 10, changed: i, errors: 0 }, i === 3 ? 'A rule could not run.' : null);
+    }
+    const silent = await store.start('app-1', 'tbl_b', 'derive', 5);
+    await pg.query("UPDATE studio_app_table_jobs SET heartbeat_at = NOW() - interval '1 hour' WHERE id = $1", [silent]);
+    await store.start('app-2', 'tbl_a', 'derive', 99);
+    await store.markStale('app-1', 'tbl_b', 'no_sandbox');
+    await store.markStale('app-2', 'tbl_a', 'no_sandbox');
+
+    const jobs = await store.recentJobs('app-1', { perTable: 2 });
+    assert.deepEqual(jobs.map((j) => [j.tableId, j.rows, j.status]), [['tbl_a', 13, 'failed'], ['tbl_a', 12, 'done'], ['tbl_b', 5, 'interrupted']]);
+    assert.equal(jobs[0].error, 'A rule could not run.');
+    assert.equal(jobs[0].kind, 'derive');
+    assert.deepEqual((await store.recentJobs('app-1', { tableId: 'tbl_b' })).map((j) => j.tableId), ['tbl_b']);
+    assert.deepEqual((await store.recentJobs('app-1', { kind: 'other' })), []);
+    assert.deepEqual((await store.staleMarksOf('app-1')).map((m) => [m.appId, m.tableId, m.reason]), [['app-1', 'tbl_b', 'no_sandbox']]);
+});

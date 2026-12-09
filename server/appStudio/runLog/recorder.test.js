@@ -111,6 +111,29 @@ test('spec (MCP): app_run_action logs a failing run with the error, the failing 
     assert.ok(!text.includes('secret customer answer') && !text.includes('Summarise') && !text.includes(OWNER), 'no result, prompt or user id leaves');
 });
 
+test('spec (MCP): app_get_run shows the lookup_table calls of an AI step, without the rows they returned', async () => {
+    const { traceLookup } = require('./lookupTrace.mts');
+    appRow.definition = { actions: { act_1: { kind: 'sequence', steps: [{ kind: 'ai_generate', prompt: 'Price of {{form.item}}', lookupTables: ['tbl_parts'] }] } } };
+    const executeStep = async () => {
+        clock += 25;
+        traceLookup({ table: 'tbl_parts', args: { search: 'TORVEL 16A' }, ms: 6, maxCalls: 8, counted: true, output: {
+            results: [{ name: 'TORVEL switch 16A', price: 41 }], returned: 1, total: 1, notes: ['Searched TORVEL and 16A alone.'],
+        } });
+        return { ok: true, result: { text: 'secret customer answer' } };
+    };
+    const report = await runAction({ appId: 'app_1', actionId: 'act_1', dryRun: false }, OWNER, deps({ executeStep }));
+    const rd = { getApp: deps().getApp, canWrite: deps().canWrite, store: () => store, policy: { idleMs: 60_000, staleMs: 900_000, retentionDays: 30 } };
+    const got = await getRun({ appId: 'app_1', runId: report.runId }, OWNER, rd);
+    const { trace } = got.steps[0];
+    assert.equal(trace.lookupCalls, 1);
+    assert.equal(trace.maxLookupCalls, 8);
+    assert.deepEqual(trace.events[0], {
+        type: 'lookup', call: 1, table: 'tbl_parts', ms: 6, ask: { search: 'TORVEL 16A' },
+        got: { returned: 1, total: 1, notes: ['Searched TORVEL and 16A alone.'] },
+    });
+    assert.ok(!JSON.stringify(got).includes('TORVEL switch'), 'the rows stay out');
+});
+
 test('MCP reads: owner only, filters, and a wrong run id is "not found"', async () => {
     appRow.definition = { actions: { act_1: ACTION, act_2: { kind: 'sequence', steps: [{ kind: 'create_record', tableId: 't', values: {} }] } } };
     await runAction({ appId: 'app_1', actionId: 'act_1', dryRun: false }, OWNER, deps());

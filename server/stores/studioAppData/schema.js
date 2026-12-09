@@ -193,6 +193,8 @@ async function _initDB() {
         ...require('./tableJobsSchema.mts').TABLE_JOBS_DDL,
         // The cached column profiles of app tables (what an AI table lookup describes a table with).
         ...require('./tableProfilesSchema.mts').TABLE_PROFILES_DDL,
+        // An AI step's tool-loop trace in the run log (appStudio/runLog/runTrace.mts): rounds, lookups, counts, notes.
+        `ALTER TABLE studio_app_action_run_steps ADD COLUMN IF NOT EXISTS trace JSONB`,
         // The next addition to the run table or beside it goes here, after the columns it builds on.
     ]);
     await initTriggers();
@@ -358,7 +360,10 @@ async function initActionRuns() {
 /**
  * The run log's step rows (package 8): one per step a run reached, in order. Duration,
  * status, the error (already cleaned by runLogError: no prompt text, no customer values),
- * and per AI step the model, tokens and the estimated cost. Never results, scope or prompts.
+ * and per AI step the model, tokens and the estimated cost, and the trace of its tool loop
+ * (`trace`: per model round its duration and tool calls; per lookup_table call the table, the
+ * model's search words and filters, the counts and the notes it got). Never results, rows,
+ * scope or prompts.
  * They go with their run (ON DELETE CASCADE), so retention and app deletion need no second pass.
  */
 async function initActionRunSteps() {
@@ -386,6 +391,7 @@ async function initActionRunSteps() {
             completion_tokens INTEGER NOT NULL DEFAULT 0,
             cost NUMERIC(14,6),
             cost_currency TEXT,
+            trace JSONB,
             PRIMARY KEY (run_id, seq)
         );
     `);

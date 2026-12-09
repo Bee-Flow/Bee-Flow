@@ -30,6 +30,8 @@
 const llmClient = require('../core/llm/llmClient');
 const { guardedAiCall, aiCallTimeoutMs } = require('./aiCallGuard.mts');
 const { readDocument, newReport } = require('./aiDocumentRead.mts');
+// The model rounds of a tool loop in the step's run log (records only; the loop runs as before).
+const { observedLoopClient } = require('./runLog/roundTrace.mts');
 // The owner-attributed ledger row of each call (aiRuntimeUsage.js).
 const { usageEntry, logUsage } = require('./aiRuntimeUsage');
 const log = require('../telemetry/log');
@@ -428,7 +430,7 @@ async function runTextWithTools(app, model, { system, user, tools, followUp = nu
     if (!Array.isArray(tools) || tools.length === 0) return runText(app, model, { system, user, ...(followUp ? { followUp } : {}) });
     const { defs, executeTool } = toolTables(tools);
     const t0 = Date.now();
-    const res = await guarded('text+tools', model, (x) => llmClient.runToolLoop(
+    const res = await guarded('text+tools', model, (x) => observedLoopClient(llmClient).runToolLoop(
         model.modelId, buildMessages(system, user), defs, withTimeout(model.options, x), executeTool, MAX_TOOL_ROUNDS,
     ));
     logUsage(app, model, res?.usage, t0, 'studio_app_ai');
@@ -445,7 +447,7 @@ async function runStructuredWithTools(app, model, { system, user, parameters, to
     const finalTool = { type: 'function', function: { name: toolName, description: toolDescription, parameters } };
     const { defs, executeTool } = toolTables(tools);
     const t0 = Date.now();
-    const res = await guarded('structured+tools', model, (x) => llmClient.runToolLoop(
+    const res = await guarded('structured+tools', model, (x) => observedLoopClient(llmClient).runToolLoop(
         model.modelId, buildMessages(system, user), defs,
         { ...withTimeout(model.options, x), finalTool }, executeTool, MAX_TOOL_ROUNDS,
     ));

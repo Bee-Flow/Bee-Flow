@@ -69,11 +69,12 @@ function jobOf(r: Record<string, unknown>): TableJob {
 }
 
 export function makeTableJobStore(db: Queryable, { ready = async () => {}, staleSeconds = STALE_SECONDS }: { ready?: () => Promise<unknown>; staleSeconds?: number } = {}) {
-    /** Running jobs of the table that have been silent too long are no longer running. */
-    async function interruptStale(appId: string, tableId: string): Promise<void> {
+    /** Running jobs of the table (null: of every table of the app) that have been silent too long are no longer running. */
+    async function interruptStale(appId: string, tableId: string | null): Promise<void> {
         await db.query(
             `UPDATE studio_app_table_jobs SET status = 'interrupted', ended_at = NOW()
-              WHERE app_id = $1 AND table_id = $2 AND status = 'running' AND heartbeat_at < NOW() - ($3 || ' seconds')::interval`,
+              WHERE app_id = $1 AND ($2::text IS NULL OR table_id = $2) AND status = 'running'
+                AND heartbeat_at < NOW() - ($3 || ' seconds')::interval`,
             [appId, tableId, String(Math.max(0, Math.floor(staleSeconds)))],
         );
     }
@@ -139,7 +140,25 @@ export function makeTableJobStore(db: Queryable, { ready = async () => {}, stale
         return typeof rows[0]?.rules_hash === 'string' ? rows[0].rules_hash : null;
     }
 
-    return { start, beat, finish, latest, lastDoneHash, ...makeStaleMarks(db, ready) };
+    /**
+     * The newest jobs of the app, `perTable` per table (newest first within a table), for one
+     * table or all; at most 200 rows. Running jobs that went silent are marked interrupted first.
+     */
+    async function recentJobs(appId: string, o: { tableId?: string | null; kind?: string | null; perTable?: number } = {}): Promise<Array<TableJob & { tableId: string; kind: string }>> {
+        await ready();
+        await interruptStale(appId, o.tableId ?? null);
+        const per = Math.max(1, Math.min(KEEP, whole(o.perTable) || 3));
+        const { rows } = await db.query(
+            `SELECT * FROM (
+                SELECT j.*, ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY id DESC) AS rn FROM studio_app_table_jobs j
+                 WHERE app_id = $1 AND ($2::text IS NULL OR table_id = $2) AND ($3::text IS NULL OR kind = $3)
+             ) t WHERE rn <= $4 ORDER BY table_id, id DESC LIMIT 200`,
+            [appId, o.tableId ?? null, o.kind ?? null, per],
+        );
+        return rows.map((r) => ({ ...jobOf(r), tableId: String(r.table_id), kind: String(r.kind) }));
+    }
+
+    return { start, beat, finish, latest, lastDoneHash, recentJobs, ...makeStaleMarks(db, ready) };
 }
 
 export type StaleMark = { appId: string; tableId: string; reason: string; markedAt: string | null };
@@ -179,6 +198,15 @@ function makeStaleMarks(db: Queryable, ready: () => Promise<unknown>) {
         return rows[0] ? markOf(rows[0]) : null;
     }
 
+    /** The marks of one app's tables (at most 200), oldest first. */
+    async function staleMarksOf(appId: string): Promise<StaleMark[]> {
+        await ready();
+        const { rows } = await db.query(
+            'SELECT * FROM studio_app_derive_stale WHERE app_id = $1 ORDER BY marked_at, table_id LIMIT 200', [appId],
+        );
+        return rows.map(markOf);
+    }
+
     /** The oldest marks that are not waiting, at most `limit`. */
     async function listStale(limit: number): Promise<StaleMark[]> {
         await ready();
@@ -207,7 +235,7 @@ function makeStaleMarks(db: Queryable, ready: () => Promise<unknown>) {
         );
     }
 
-    return { markStale, deferStale, staleOf, listStale, clearStale };
+    return { markStale, deferStale, staleOf, staleMarksOf, listStale, clearStale };
 }
 
 export type TableJobStore = ReturnType<typeof makeTableJobStore>;

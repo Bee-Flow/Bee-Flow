@@ -14,6 +14,7 @@
 
 import { createRequire } from 'node:module';
 import type { LookupTarget } from '../../core/dataEngine/tableLookup.mts';
+import { traceLookup, traceLookupRefused } from '../runLog/lookupTrace.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const core = nodeRequire('../../core/dataEngine/tableLookup.mts') as typeof import('../../core/dataEngine/tableLookup.mts');
@@ -125,13 +126,22 @@ export async function buildTableLookupTools(
     const caps = { ...core.stepLookupCaps(), maxLimit: core.LOOKUP_MAX_LIMIT };
 
     const execute = async (args: Obj = {}): Promise<Obj> => {
+        const t0 = Date.now();
         const named = typeof args.table === 'string' && args.table ? args.table : (ids.length === 1 ? ids[0] : '');
         const target = targets.get(named);
-        if (!target) return { error: named ? `"${named}" is not one of this step's tables: ${ids.join(', ')}.` : `Name the table: one of ${ids.join(', ')}.` };
-        if (stats.calls >= maxCalls) return { error: 'lookup budget used', code: 'lookup_budget', hint: 'Answer with what the earlier lookups found.' };
+        if (!target) {
+            const output = { error: named ? `"${named}" is not one of this step's tables: ${ids.join(', ')}.` : `Name the table: one of ${ids.join(', ')}.` };
+            traceLookup({ table: named, args, output, ms: Date.now() - t0, maxCalls, counted: false });
+            return output;
+        }
+        if (stats.calls >= maxCalls) {
+            traceLookupRefused(maxCalls);
+            return { error: 'lookup budget used', code: 'lookup_budget', hint: 'Answer with what the earlier lookups found.' };
+        }
         stats.calls += 1;
         const { output, plan } = await core.lookup(target, args, caps);
         if (plan && !output.error) stats.lookups += plan.lookups.length;
+        traceLookup({ table: named, args, output, ms: Date.now() - t0, maxCalls, counted: true });
         return output;
     };
     return { tools: [{ def: toolDef(ids, lines), execute }], promptLine: promptLineOf(lines), stats };
