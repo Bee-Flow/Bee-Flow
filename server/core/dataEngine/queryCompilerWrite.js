@@ -47,23 +47,34 @@ function compileInsert(tableMeta, values, {
     /** @type {unknown[]} */
     const params = [id, now, now, createdBy, orgId];
 
+    pushInsertValues({ fm, values, dialect }, cols, params);
+    const placeholders = cols.map(() => '?');
+    addAutonumbers(tableMeta, cols, placeholders);
+    const sql = `INSERT INTO ${qi(tableMeta.key)} (${cols.map(qi).join(', ')}) `
+        + `VALUES (${placeholders.join(', ')})`;
+    return { sql, params, id, createdAt: now };
+}
+
+/**
+ * The caller's columns of an INSERT, appended to `cols` and `params`. System columns are dropped (clients cannot set
+ * them); computed columns are derived and autonumber is assigned by the INSERT, so neither is written by a caller.
+ * A sensitive field writes its envelope and its blind index (sensitiveFields.writeColumns).
+ * @param {{ fm: ReturnType<typeof fieldMap>, values: object | null | undefined, dialect: string }} input
+ * @param {string[]} cols
+ * @param {unknown[]} params
+ */
+function pushInsertValues({ fm, values, dialect }, cols, params) {
     const vals = (values && typeof values === 'object' && !Array.isArray(values)) ? values : {};
     for (const [k, v] of Object.entries(vals)) {
-        if (SYSTEM_COLUMNS.includes(k)) continue; // clients cannot set system columns
+        if (SYSTEM_COLUMNS.includes(k)) continue;
         if (!fm.has(k)) throw new CompileError(`unknown field: ${k}`);
         const f = fm.get(k);
-        // computed columns are derived, autonumber is assigned below: neither is written by a caller
         if (f.type === 'computed' || f.type === 'autonumber' || skipLinkValue(f)) continue;
         for (const [col, value] of writeColumns(f, coerceValue(v, f, dialect))) {
             cols.push(col);
             params.push(value);
         }
     }
-    const placeholders = cols.map(() => '?');
-    addAutonumbers(tableMeta, cols, placeholders);
-    const sql = `INSERT INTO ${qi(tableMeta.key)} (${cols.map(qi).join(', ')}) `
-        + `VALUES (${placeholders.join(', ')})`;
-    return { sql, params, id, createdAt: now };
 }
 
 /**

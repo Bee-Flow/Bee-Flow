@@ -51,16 +51,18 @@ async function writeContext(resource, forceShared) {
     return { scope, tier: policy.tier, orgId: meta.orgId, userId: meta.userId, ...project };
 }
 
+/** The root key of a user or organisation context: the organisation's, the user's escrowed one, or the session's. */
+async function rootKeyFor(context) {
+    if (context.scope === 'organisation') return keySources.orgKey(context.orgId);
+    if (context.tier === 'managed') return keySources.userKey(context.userId, context.orgId);
+    const session = sessions.getStore()?.session;
+    return session?.user?.id === context.userId && session.encryptionKey ? Buffer.from(session.encryptionKey, 'base64') : null;
+}
+
 async function keyFor(context, type, id) {
-    let root;
     try {
         if (context.scope === 'project') return projectDocumentKey(await keySources.projectKey(context.projectId), context, type, id);
-        if (context.scope === 'organisation') root = await keySources.orgKey(context.orgId);
-        else if (context.tier === 'managed') root = await keySources.userKey(context.userId, context.orgId);
-        else {
-            const session = sessions.getStore()?.session;
-            if (session?.user?.id === context.userId && session.encryptionKey) root = Buffer.from(session.encryptionKey, 'base64');
-        }
+        const root = await rootKeyFor(context);
         if (!Buffer.isBuffer(root) || root.length !== 32) throw new Error('Missing key');
         return Buffer.from(crypto.hkdfSync('sha256', root, Buffer.from('beeflow:document:v1'),
             JSON.stringify([context.scope, context.orgId || '', context.userId || '', type, id]), 32));

@@ -182,6 +182,35 @@ async function convertRow(row: Row, keys: Keys, out: ConversionResult): Promise<
     else out.sealed += 1;
 }
 
+/** Where this person's conversion goes on: the stored mark when it is for the same tier and key, else a new one; null when it is done. */
+async function resumeMark(userId: string, keys: Keys): Promise<ConversionMark | null> {
+    const keyMark = keyMarkOf(keys.target);
+    const before = await getMark(JOB, userId);
+    const same = before?.tier === keys.tier && before.keyMark === keyMark;
+    if (same && before.done) return null;
+    return same ? before : { tier: keys.tier, keyMark, cursor: '', done: false, waiting: 0 };
+}
+
+/** Convert one page; a row that fails is counted and logged, the rest go on. */
+async function convertBatch(rows: Row[], keys: Keys, out: ConversionResult): Promise<void> {
+    for (const row of rows) {
+        try {
+            await convertRow(row, keys, out);
+        } catch (err) {
+            out.failed += 1;
+            log().warn(`[PrivateContentConversion] message ${String(row.id)} not converted: ${(err as Error).message}`);
+        }
+    }
+}
+
+/** The end of a sweep: done when nothing was left behind in it; otherwise the next run sweeps again. */
+function endSweep(mark: ConversionMark, out: ConversionResult): void {
+    mark.done = mark.waiting === 0;
+    mark.cursor = '';
+    mark.waiting = 0;
+    out.done = mark.done;
+}
+
 /**
  * Move one person's private messages to the key their tier asks for, at most `maxRows` rows (0: all). `sessionKey`:
  * the key their session holds (zero-knowledge needs it; on managed it opens rows from a zero-knowledge period).
@@ -194,36 +223,22 @@ export async function convertPrivateMessages(userId: string, { sessionKey = null
     session?.fill(0);
     if (keys === 'not_encrypted' || keys === 'no_key') return { ...out, skipped: keys };
     try {
-        const keyMark = keyMarkOf(keys.target);
-        const before = await getMark(JOB, userId);
-        const same = before?.tier === keys.tier && before.keyMark === keyMark;
-        if (same && before.done) return { ...out, done: true, skipped: 'done' };
-        const mark: ConversionMark = same ? before : { tier: keys.tier, keyMark, cursor: '', done: false, waiting: 0 };
+        const mark = await resumeMark(userId, keys);
+        if (!mark) return { ...out, done: true, skipped: 'done' };
         let seen = 0;
         let counted = 0;
         for (;;) {
             const limit = maxRows > 0 ? Math.min(BATCH, maxRows - seen) : BATCH;
             if (limit <= 0) break;
             const rows = await pageOf(userId, mark.cursor, limit);
-            for (const row of rows) {
-                try {
-                    await convertRow(row, keys, out);
-                } catch (err) {
-                    out.failed += 1;
-                    log().warn(`[PrivateContentConversion] message ${String(row.id)} not converted: ${(err as Error).message}`);
-                }
-            }
+            await convertBatch(rows, keys, out);
             seen += rows.length;
             if (rows.length > 0) mark.cursor = String(rows[rows.length - 1]?.id);
             // What this batch left behind (not openable, or changed under us) is looked at again in the next sweep.
             mark.waiting += out.waiting + out.failed - counted;
             counted = out.waiting + out.failed;
             if (rows.length < limit) {
-                // The end: done when nothing was left behind in this sweep; otherwise the next run sweeps again.
-                mark.done = mark.waiting === 0;
-                mark.cursor = '';
-                mark.waiting = 0;
-                out.done = mark.done;
+                endSweep(mark, out);
                 break;
             }
             await saveMark(JOB, userId, mark);

@@ -153,7 +153,8 @@ const FIRST_CURSOR: Record<string, string[]> = { 'conversation_files': ['', ''] 
 
 type Outcome = 'converted' | 'already' | 'gone' | 'waiting' | 'skipped' | 'failed';
 
-async function sealOne(storage: Storage, { key, scope }: Target, maxBytes: number): Promise<Outcome> {
+/** A ranged read of the first byte: 'gone', 'already' (sealed, or empty), or null when the object is to be sealed. */
+async function probeOf(storage: Storage, key: string): Promise<Outcome | null> {
     let probe: Stored;
     try {
         probe = await storage.streamStoredFile(key, { range: { start: 0, end: 0 } });
@@ -163,7 +164,12 @@ async function sealOne(storage: Storage, { key, scope }: Target, maxBytes: numbe
         throw err;
     }
     probe.stream.destroy();
-    if (isSealedObject(probe.metadata)) return 'already';
+    return isSealedObject(probe.metadata) ? 'already' : null;
+}
+
+async function sealOne(storage: Storage, { key, scope }: Target, maxBytes: number): Promise<Outcome> {
+    const probed = await probeOf(storage, key);
+    if (probed) return probed;
     const whole = await storage.streamStoredFile(key);
     const size = Number(whole.totalLength ?? whole.contentLength ?? 0);
     if (maxBytes > 0 && size > maxBytes) { whole.stream.destroy(); return 'skipped'; }

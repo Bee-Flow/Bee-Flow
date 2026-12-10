@@ -148,37 +148,41 @@ const RUN_COLUMNS = 'r.id, r.schedule_id, r.status, r.trigger_kind, r.started_at
 const PENDING = `r.finished_at IS NOT NULL AND r.status <> 'waiting'
     AND NOT EXISTS (SELECT 1 FROM cowork_receipts c WHERE c.run_id = r.id)`;
 
+/** The chain of one item inside its locked transaction. */
+function chainTx(client: Client, scheduleId: string): ChainTx {
+    return {
+        head: async () => {
+            const { rows } = await client.query(
+                `SELECT c.seq, c.hash, s.key_id AS last_key_id, COALESCE(s.alg, CASE WHEN s.key_id IS NOT NULL THEN 'Ed25519' END) AS last_alg
+                   FROM cowork_receipts c
+                   LEFT JOIN LATERAL (SELECT key_id, alg FROM cowork_receipts WHERE schedule_id = $1 AND signature IS NOT NULL ORDER BY seq DESC LIMIT 1) s ON TRUE
+                  WHERE c.schedule_id = $1 ORDER BY c.seq DESC LIMIT 1`,
+                [scheduleId],
+            );
+            const r = rows[0];
+            return r ? { seq: Number(r.seq), hash: String(r.hash), keyId: r.last_key_id ? String(r.last_key_id) : null, alg: r.last_alg ? String(r.last_alg) : null } : null;
+        },
+        pending: async (limit) => openedRuns((await client.query(
+            `SELECT ${RUN_COLUMNS} FROM cowork_runs r WHERE r.schedule_id = $1 AND ${PENDING} ORDER BY r.finished_at, r.id LIMIT $2`,
+            [scheduleId, limit],
+        )).rows),
+        append: async (seq, receipt) => {
+            await client.query(
+                `INSERT INTO cowork_receipts (schedule_id, seq, run_id, payload_json, payload_hash, prev_hash, hash, signature, key_id, alg, pq_signature)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                [scheduleId, seq, receipt.runId, JSON.stringify(receipt.payload), receipt.payloadHash, receipt.prevHash, receipt.hash, receipt.signature, receipt.keyId, receipt.alg, receipt.pqSignature],
+            );
+        },
+    };
+}
+
 export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready = async () => {} }: { db?: Db; ready?: () => Promise<unknown> } = {}) {
     /** Run `fn` with the item's chain locked, in one transaction. */
     async function withChain<T>(scheduleId: string, fn: (tx: ChainTx) => Promise<T>): Promise<T> {
         await ready();
         return db.withTransaction(async (client) => {
             await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cowork_receipts:${scheduleId}`]);
-            const tx: ChainTx = {
-                head: async () => {
-                    const { rows } = await client.query(
-                        `SELECT c.seq, c.hash, s.key_id AS last_key_id, COALESCE(s.alg, CASE WHEN s.key_id IS NOT NULL THEN 'Ed25519' END) AS last_alg
-                           FROM cowork_receipts c
-                           LEFT JOIN LATERAL (SELECT key_id, alg FROM cowork_receipts WHERE schedule_id = $1 AND signature IS NOT NULL ORDER BY seq DESC LIMIT 1) s ON TRUE
-                          WHERE c.schedule_id = $1 ORDER BY c.seq DESC LIMIT 1`,
-                        [scheduleId],
-                    );
-                    const r = rows[0];
-                    return r ? { seq: Number(r.seq), hash: String(r.hash), keyId: r.last_key_id ? String(r.last_key_id) : null, alg: r.last_alg ? String(r.last_alg) : null } : null;
-                },
-                pending: async (limit) => openedRuns((await client.query(
-                    `SELECT ${RUN_COLUMNS} FROM cowork_runs r WHERE r.schedule_id = $1 AND ${PENDING} ORDER BY r.finished_at, r.id LIMIT $2`,
-                    [scheduleId, limit],
-                )).rows),
-                append: async (seq, receipt) => {
-                    await client.query(
-                        `INSERT INTO cowork_receipts (schedule_id, seq, run_id, payload_json, payload_hash, prev_hash, hash, signature, key_id, alg, pq_signature)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-                        [scheduleId, seq, receipt.runId, JSON.stringify(receipt.payload), receipt.payloadHash, receipt.prevHash, receipt.hash, receipt.signature, receipt.keyId, receipt.alg, receipt.pqSignature],
-                    );
-                },
-            };
-            return fn(tx);
+            return fn(chainTx(client, scheduleId));
         });
     }
 

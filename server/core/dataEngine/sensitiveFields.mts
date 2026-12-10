@@ -97,28 +97,29 @@ function matchSql(field: SensitiveField, values: unknown[], out: Out): string {
 export function compileSensitiveFilter(field: SensitiveField | undefined, clause: Clause, out: Out, dialect: string): boolean {
     if (!field || !hasBlindIndex(field)) return false;
     const op = String(clause.op);
-    if (clause.otherField !== undefined && clause.otherField !== null) {
-        if (isSensitive(field)) throw refusalFor(field, 'compare it with another column');
+    const refused = clause.otherField !== undefined && clause.otherField !== null ? 'compare it with another column'
+        : !EXACT_OPS.has(op) ? `filter it with ${op}` : null;
+    if (refused) {
+        if (isSensitive(field)) throw refusalFor(field, refused);
         return false;
     }
-    if (!EXACT_OPS.has(op)) {
-        if (isSensitive(field)) throw refusalFor(field, `filter it with ${op}`);
-        return false;
-    }
+    out.sql.push(exactSql(field, op, clause.value, out, dialect));
+    return true;
+}
+
+/** The SQL of an exact operator on a field with a blind index. */
+function exactSql(field: SensitiveField, op: string, value: unknown, out: Out, dialect: string): string {
     const col = qi(String(field.key));
-    const no = dialect === 'pg' ? 'FALSE' : '0';
-    const yes = dialect === 'pg' ? 'TRUE' : '1';
     switch (op) {
-        case 'isNull': out.sql.push(`${col} IS NULL`); return true;
-        case 'isNotNull': out.sql.push(`${col} IS NOT NULL`); return true;
-        case 'eq': out.sql.push(matchSql(field, [clause.value], out)); return true;
-        case 'neq': out.sql.push(`(${col} IS NOT NULL AND NOT ${matchSql(field, [clause.value], out)})`); return true;
+        case 'isNull': return `${col} IS NULL`;
+        case 'isNotNull': return `${col} IS NOT NULL`;
+        case 'eq': return matchSql(field, [value], out);
+        case 'neq': return `(${col} IS NOT NULL AND NOT ${matchSql(field, [value], out)})`;
         default: {
-            if (!Array.isArray(clause.value)) throw new CompileError(`${op} needs a list of values, not ${typeof clause.value}`);
-            if (clause.value.length === 0) { out.sql.push(op === 'in' ? no : yes); return true; }
-            const match = matchSql(field, clause.value, out);
-            out.sql.push(op === 'in' ? match : `(${col} IS NULL OR NOT ${match})`);
-            return true;
+            if (!Array.isArray(value)) throw new CompileError(`${op} needs a list of values, not ${typeof value}`);
+            if (value.length === 0) return op === 'in' ? (dialect === 'pg' ? 'FALSE' : '0') : (dialect === 'pg' ? 'TRUE' : '1');
+            const match = matchSql(field, value, out);
+            return op === 'in' ? match : `(${col} IS NULL OR NOT ${match})`;
         }
     }
 }

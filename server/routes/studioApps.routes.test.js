@@ -55,6 +55,7 @@ const EXPECTED = [
     'get / requireAuth <anonymous>',
     'get /:id requireAuth <anonymous>',
     'get /:id/ai-capabilities requireAuth gateOwnedApp <anonymous>',
+    'get /:id/encryption requireAuth gateOwnedApp <anonymous>',
     'get /:id/export requireAuth requireManageApps gateOwnedApp <anonymous>',
     'get /:id/public-pages requireAuth <anonymous>',
     'get /:id/ref requireAuth validateRequest <anonymous>',
@@ -83,6 +84,7 @@ const EXPECTED = [
     'post /templates/import requireAuth requireManageApps rateLimitMiddleware <anonymous>',
     'put /:id requireAuth requireManageApps validateRequest <anonymous>',
     'put /:id/definition requireAuth requireManageApps validateRequest <anonymous>',
+    'put /:id/encryption requireAuth gateOwnedApp validateRequest <anonymous>',
     'put /:id/triggers/:triggerId requireAuth requireManageApps gateOwnedApp validateRequest <anonymous>',
 ];
 

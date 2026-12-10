@@ -103,6 +103,15 @@ function applyCookieSession(app, deps = {}) {
         rolling: sessionRolling(),
     }));
 
+    useRequestContexts(app, deps);
+}
+
+/**
+ * The per-request contexts that code deeper down reads without a parameter (AsyncLocalStorage).
+ * @param {{ use: Function }} app
+ * @param {any} deps
+ */
+function useRequestContexts(app, deps) {
     // Which client is this? Every client sends X-Beeflow-Client and until now
     // nothing read it, so no query could tell a phone turn from a browser one.
     // Mounted before the auth layers so it covers every route including the

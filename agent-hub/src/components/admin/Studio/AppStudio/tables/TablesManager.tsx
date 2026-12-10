@@ -154,6 +154,18 @@ function emptiedMessage(t: TranslateFn, r: EmptyTablesResult): string {
 /** How often the conversion progress of a sensitive column is asked again. */
 const SENSITIVE_POLL_MS = 3000;
 
+/** Sensitive columns still being converted (the owner's tables answer); asked again while rows are left. */
+function useSensitiveStatus(saved: ModelTable | null, refetch: () => unknown): SensitiveStatus[] | null {
+    const status = (saved?.sensitive as SensitiveStatus[] | undefined) || null;
+    const converting = !!status?.some((s) => s.remaining > 0);
+    useEffect(() => {
+        if (!converting) return undefined;
+        const timer = setTimeout(() => { void refetch(); }, SENSITIVE_POLL_MS);
+        return () => clearTimeout(timer);
+    }, [converting, status, refetch]);
+    return status;
+}
+
 export default function TablesManager(props: TablesManagerProps) {
     const { open, onClose, appId, appName = '', canEmpty = true } = props;
     const { t } = useTranslation();
@@ -188,14 +200,7 @@ export default function TablesManager(props: TablesManagerProps) {
     // Rows live in the table the SERVER has; a draft table has none yet, and a
     // draft field is not a column until the model is saved.
     const selectedSaved = selected ? (savedById.get(selected.id) || null) : null;
-    // Sensitive columns still being converted (the owner's tables answer); asked again while rows are left.
-    const sensitiveStatus = (selectedSaved?.sensitive as SensitiveStatus[] | undefined) || null;
-    const converting = !!sensitiveStatus?.some((s) => s.remaining > 0);
-    useEffect(() => {
-        if (!converting) return undefined;
-        const timer = setTimeout(() => { void refetchSaved(); }, SENSITIVE_POLL_MS);
-        return () => clearTimeout(timer);
-    }, [converting, sensitiveStatus, refetchSaved]);
+    const sensitiveStatus = useSensitiveStatus(selectedSaved, refetchSaved);
     const fieldsUnsaved = !!selectedSaved
         && JSON.stringify(selected?.fields || []) !== JSON.stringify(selectedSaved.fields || []);
 

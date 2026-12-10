@@ -141,9 +141,7 @@ function buildField(raw, old, at, model) {
         required: raw.required === true,
         unique: raw.unique === true,
     };
-    // Sensitive (stored encrypted, core/dataEngine/sensitiveFields.mts): left out keeps what the field had, so an
-    // edit that does not mention it never takes a column back to clear by accident.
-    if (raw.sensitive === true || (raw.sensitive === undefined && old && old.sensitive === true)) field.sensitive = true;
+    if (keepsSensitive(raw, old)) field.sensitive = true;
     // A field whose type changes (a conversion) inherits neither: the old
     // subtype and default belong to the old type. subtype null clears it.
     const sameType = !!old && old.type === raw.type;
@@ -157,6 +155,16 @@ function buildField(raw, old, at, model) {
     if (typed) return typed;
     applyIndexOptions(field, raw, old);
     return { field };
+}
+
+/**
+ * Sensitive (stored encrypted, core/dataEngine/sensitiveFields.mts): left out keeps what the field had, so an edit
+ * that does not mention it never takes a column back to clear by accident.
+ * @param {CheckedFieldSpec} raw
+ * @param {DataField|null} old
+ */
+function keepsSensitive(raw, old) {
+    return raw.sensitive === true || (raw.sensitive === undefined && old?.sensitive === true);
 }
 
 /**

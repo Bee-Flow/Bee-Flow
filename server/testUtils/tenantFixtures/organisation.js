@@ -80,10 +80,12 @@ const FIXTURES = [
             'GET /auth/organizations/:orgId/org-availability', 'PUT /auth/organizations/:orgId/org-availability',
             'GET /auth/organizations/:orgId/integration-availability',
             'PUT /auth/organizations/:id/encryption', 'POST /auth/organizations/:id/encryption/backfill',
+            'GET /auth/organizations/:id/encryption/kb-sources', 'PUT /auth/organizations/:id/encryption/kb-sources',
         ],
         bodies: {
             'PUT /auth/organizations/:id/encryption': {},
             'POST /auth/organizations/:id/encryption/backfill': { dryRun: true },
+            'PUT /auth/organizations/:id/encryption/kb-sources': { skip: true },
         },
         orgAdminCaller: true,
     },

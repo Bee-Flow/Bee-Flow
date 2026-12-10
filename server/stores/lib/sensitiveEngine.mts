@@ -105,35 +105,32 @@ function sealedHere(value: unknown, prefix: string): value is string {
     return kidOf(value).startsWith(prefix);
 }
 
+/** Does any row carry a blind-index column or a value sealed under this scope (else the rows pass as they are)? */
+function anyToOpen(rows: Row[], prefix: string | null): boolean {
+    return rows.some((row) => Object.entries(row).some(([col, value]) => isBlindIndexColumn(col) || (prefix !== null && sealedHere(value, prefix))));
+}
+
+/** One cell opened with the scope's ring. Text that only looks sealed (or a version this asker does not hold) is shown as it is stored. */
+function openCell(value: string, keys: Keys, ring: Buffer): unknown {
+    try {
+        return openSync({ value, purpose: PURPOSE, bindings: bindingsOf(keys.scope), resolveKey: (kid) => ringKeyFor(ring, kid), output: 'utf8' });
+    } catch (err) {
+        if (!(err instanceof EnvelopeError)) throw err;
+        return value;
+    }
+}
+
 /** Open the sealed cells of these rows and leave the blind-index columns out. */
 export async function openRows(rows: Row[] | undefined, keys: Keys | null): Promise<Row[] | undefined> {
     if (!Array.isArray(rows) || rows.length === 0) return rows;
     const prefix = keys ? `${keys.scope.type}:${keys.scope.id}:` : null;
-    let touched = false;
-    for (const row of rows) {
-        for (const [col, value] of Object.entries(row)) {
-            if (isBlindIndexColumn(col) || (prefix && sealedHere(value, prefix))) { touched = true; break; }
-        }
-        if (touched) break;
-    }
-    if (!touched) return rows;
+    if (!anyToOpen(rows, prefix)) return rows;
     const out: Row[] = [];
     for (const row of rows) {
         const next: Row = {};
         for (const [col, value] of Object.entries(row)) {
             if (isBlindIndexColumn(col)) continue;
-            if (keys && prefix && sealedHere(value, prefix)) {
-                const ring = await keys.load('read');
-                try {
-                    next[col] = openSync({ value, purpose: PURPOSE, bindings: bindingsOf(keys.scope), resolveKey: (kid) => ringKeyFor(ring, kid), output: 'utf8' });
-                } catch (err) {
-                    // Text that only looks sealed (or a version this asker does not hold) is shown as it is stored.
-                    if (!(err instanceof EnvelopeError)) throw err;
-                    next[col] = value;
-                }
-            } else {
-                next[col] = value;
-            }
+            next[col] = keys && prefix && sealedHere(value, prefix) ? openCell(value, keys, await keys.load('read')) : value;
         }
         out.push(next);
     }

@@ -36,6 +36,17 @@ function sensitiveStatus(scopeKey, table) {
     return tableConversionStatus({ kind: 'datatable', entityId: scopeKey, ownerId: scopeKey }, table);
 }
 
+/**
+ * A column switched to or from sensitive: its rows are converted in the background, as this person.
+ * @param {string} scopeKey
+ * @param {{ fields?: unknown }} saved  the table as saved now
+ * @param {unknown[]} storedFields  its columns before the save
+ */
+function convertSwitchedColumns(scopeKey, saved, storedFields) {
+    const switches = sensitiveSwitches({ tables: [{ ...saved, fields: storedFields }] }, { tables: [saved] });
+    if (switches.length) void startSensitiveConversions({ kind: 'datatable', entityId: scopeKey, ownerId: scopeKey, switches });
+}
+
 // ── What a save may carry ───────────────────────────────────────────
 //
 // `.strict()`, and the optimistic lock is why. `expectedVersion` is mandatory
@@ -191,9 +202,7 @@ function register(router) {
                         currentVersion: saved.currentVersion,
                     });
                 }
-                // A column switched to or from sensitive: its rows are converted in the background, as this person.
-                const switches = sensitiveSwitches({ tables: [{ ...t, fields: storedFields }] }, { tables: [t] });
-                if (switches.length) void startSensitiveConversions({ kind: 'datatable', entityId: scopeKey, ownerId: scopeKey, switches });
+                convertSwitchedColumns(scopeKey, t, storedFields);
                 res.json({ fields: norm.fields, modelVersion: saved.modelVersion });
             } catch (e) {
                 if (answerDatatableError(res, e, req.datatableScope)) return;

@@ -2005,11 +2005,6 @@
       "count": 1
     }
   },
-  "automation/triggerBus.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "automation/triggerBus/dispatch.js": {
     "complexity": {
       "count": 1

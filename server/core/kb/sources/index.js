@@ -247,6 +247,25 @@ async function kbAutomationsOff(kb) {
 const ctx0Log = (opts) => opts.log || ((/** @type {unknown[]} */ ...a) => log.info('[KBRefresh]', ...a));
 
 /**
+ * Why a pass stops before it starts, or null. A base that is gone: the FK cascade takes the source with it, nothing to
+ * do and nothing to report as an error. A personal base on zero-knowledge encryption: a pass reads and writes its
+ * owner's data, so it runs without them only when they allowed automations on it (security/automationsGate.mts);
+ * the base keeps its schedule.
+ * @param {KbSource} source
+ * @param {Record<string, any> | null} kb
+ * @param {{ log?: (...a: unknown[]) => void }} opts
+ * @param {ReturnType<typeof passDeps>} deps
+ * @returns {Promise<{ skipped: string, nextRefreshAt: unknown } | null>}
+ */
+async function passBlocked(source, kb, opts, deps) {
+    if (!kb) return { skipped: 'kb_gone', nextRefreshAt: null };
+    const off = await (deps.automationsOff || kbAutomationsOff)(kb);
+    if (!off) return null;
+    ctx0Log(opts)(`source ${source.id}: ${off.message}`);
+    return { skipped: off.code, nextRefreshAt: nextRefreshFor(source, { consecutiveErrors: 0 }) };
+}
+
+/**
  * Refresh one source.
  *
  * @param {any} source  a kb_sources row, already CLAIMED by the caller
@@ -260,19 +279,8 @@ async function syncSource(source, opts = {}) {
     const counts = { added: 0, updated: 0, removed: 0, unchanged: 0, failed: 0, cancelled: false, truncated: false };
 
     const kb = await deps.kbStore.getKB(source.knowledgeBaseId);
-    if (!kb) {
-        // The FK cascade will take the source with it; nothing to do and
-        // nothing to report as an error.
-        return { ...counts, skipped: 'kb_gone', nextRefreshAt: null };
-    }
-
-    // A personal base on zero-knowledge encryption: a pass reads and writes its owner's data, so it runs without them
-    // only when they allowed automations on it (security/automationsGate.mts). The base keeps its schedule.
-    const off = await (deps.automationsOff || kbAutomationsOff)(kb);
-    if (off) {
-        ctx0Log(opts)(`source ${source.id}: ${off.message}`);
-        return { ...counts, skipped: off.code, nextRefreshAt: nextRefreshFor(source, { consecutiveErrors: 0 }) };
-    }
+    const blocked = await passBlocked(source, kb, opts, deps);
+    if (blocked) return { ...counts, ...blocked };
 
     // `opts.adapter` lets a caller hand in the adapter directly: the engine's
     // diff is the part worth testing on its own, and a later track's kind can
