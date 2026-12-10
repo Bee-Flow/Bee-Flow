@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2104 operations. */
+/** 2121 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3930,6 +3930,10 @@ export interface ApiOperations {
         enabled: boolean;
     }>;
     'DELETE /api/mcp-tokens/{id}': Op<{ id: string | number }>;
+    'GET /api/me/encryption/automations': Op;
+    'PUT /api/me/encryption/automations': Op<NoParams, UndeclaredQuery, {
+        allowAutomations: boolean;
+    }>;
     'GET /api/me/files': Op<NoParams, {
         before?: string;
     }>;
@@ -4806,6 +4810,10 @@ export interface ApiOperations {
         reuseBlank?: boolean;
         starterId?: string;
         templateId?: string;
+    }>;
+    'GET /api/projects/{id}/encryption': Op<{ id: string | number }>;
+    'PUT /api/projects/{id}/encryption': Op<{ id: string | number }, UndeclaredQuery, {
+        allowAutomations: boolean;
     }>;
     'GET /api/projects/{id}/files': Op<{ id: string | number }>;
     'POST /api/projects/{id}/files': Op<{ id: string | number }>;
@@ -5784,6 +5792,10 @@ export interface ApiOperations {
     'GET /api/studio-apps/{id}/documents/{docId}/versions': Op<{ id: string | number; docId: string | number }, {
         draft?: '0' | '1' | 'true' | 'false';
         node: string;
+    }>;
+    'GET /api/studio-apps/{id}/encryption': Op<{ id: string | number }>;
+    'PUT /api/studio-apps/{id}/encryption': Op<{ id: string | number }, UndeclaredQuery, {
+        allowAutomations: boolean;
     }>;
     'GET /api/studio-apps/{id}/export': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/large-datasets': Op<{ id: string | number }>;
@@ -7942,6 +7954,7 @@ export interface ApiOperations {
     }>;
     'DELETE /apps/{id}': Op<{ id: string | number }>;
     'POST /auth/admin-login': Op<NoParams, UndeclaredQuery, {
+        loginAttemptId?: string;
         password: string;
         username: string;
     }>;
@@ -8237,46 +8250,78 @@ export interface ApiOperations {
         nextcloudUrl?: string;
     }>;
     'POST /auth/oauth-config/test': Op<NoParams, UndeclaredQuery, Record<string, never>>;
-    'POST /auth/opaque/login/finish': Op<NoParams, UndeclaredQuery, {
-        encryptedDEK?: Record<string, unknown> | null;
+    'POST /auth/opaque/login/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/login/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/login/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/login/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/register/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/register/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/register/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/register/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'GET /auth/opaque/status': Op;
+    'POST /auth/opaque/v2/login/finish': Op<NoParams, UndeclaredQuery, {
         finishLoginRequest: string;
         loginId: string;
+        reauth?: boolean;
+        sealedDEK?: {
+            authTag: string;
+            data: string;
+            iv: string;
+            v: 2;
+        } | null;
     }>;
-    'POST /auth/opaque/login/start': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/v2/login/start': Op<NoParams, UndeclaredQuery, {
+        loginAttemptId?: string;
         startLoginRequest: string;
         username: string;
     }>;
-    'POST /auth/opaque/pin/login/finish': Op<NoParams, UndeclaredQuery, {
-        encryptedDEK?: Record<string, unknown> | null;
+    'POST /auth/opaque/v2/pin/login/finish': Op<NoParams, UndeclaredQuery, {
         finishLoginRequest: string;
         loginId: string;
+        reauth?: boolean;
+        sealedDEK?: {
+            authTag: string;
+            data: string;
+            iv: string;
+            v: 2;
+        } | null;
     }>;
-    'POST /auth/opaque/pin/login/start': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/v2/pin/login/start': Op<NoParams, UndeclaredQuery, {
         startLoginRequest: string;
     }>;
-    'POST /auth/opaque/pin/register/finish': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/v2/pin/register/finish': Op<NoParams, UndeclaredQuery, {
         confirmReplace?: boolean;
-        recoveryWrappedDEK?: Record<string, unknown>;
+        recoverySalt?: string;
+        recoveryWrappedDEK?: {
+            authTag: string;
+            data: string;
+            iv: string;
+            v: 2;
+        };
         registrationRecord: string;
-        wrappedDEK: Record<string, unknown>;
+        sessionDek?: string;
+        wrappedDEK: {
+            authTag: string;
+            data: string;
+            iv: string;
+            v: 2;
+        };
     }>;
-    'POST /auth/opaque/pin/register/start': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/v2/pin/register/start': Op<NoParams, UndeclaredQuery, {
         registrationRequest: string;
-        username?: string;
     }>;
-    'POST /auth/opaque/register/finish': Op<NoParams, UndeclaredQuery, {
-        confirmReplace?: boolean;
-        kekSalt?: string;
-        recoveryWrappedDEK?: Record<string, unknown>;
+    'POST /auth/opaque/v2/register/finish': Op<NoParams, UndeclaredQuery, {
         registrationRecord: string;
-        username?: string;
-        wrappedDEK: Record<string, unknown>;
+        wrappedDEK: {
+            authTag: string;
+            data: string;
+            iv: string;
+            v: 2;
+        } | null;
     }>;
-    'POST /auth/opaque/register/start': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/v2/register/start': Op<NoParams, UndeclaredQuery, {
         registrationRequest: string;
-        username?: string;
     }>;
-    'GET /auth/opaque/status': Op;
     'GET /auth/org-roles': Op;
     'PUT /auth/org-roles/{roleId}': Op<{ roleId: string | number }, UndeclaredQuery, {
         permissions: Array<string>;
@@ -8309,6 +8354,10 @@ export interface ApiOperations {
     'GET /auth/organizations/{id}/encryption/backfill': Op<{ id: string | number }>;
     'POST /auth/organizations/{id}/encryption/backfill': Op<{ id: string | number }, UndeclaredQuery, {
         dryRun: boolean;
+    }>;
+    'GET /auth/organizations/{id}/encryption/kb-sources': Op<{ id: string | number }>;
+    'PUT /auth/organizations/{id}/encryption/kb-sources': Op<{ id: string | number }, UndeclaredQuery, {
+        skip: boolean;
     }>;
     'POST /auth/organizations/{id}/logo': Op<{ id: string | number }>;
     'DELETE /auth/organizations/{id}/logo': Op<{ id: string | number }>;
@@ -8353,6 +8402,7 @@ export interface ApiOperations {
         signupType?: 'consumer' | 'org';
     }>;
     'GET /auth/permissions': Op;
+    'GET /auth/pq/key': Op;
     'GET /auth/providers': Op;
     'GET /auth/providers/{provider}': Op<{ provider: string | number }>;
     'PUT /auth/providers/{provider}': Op<{ provider: string | number }, UndeclaredQuery, {

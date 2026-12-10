@@ -8,7 +8,7 @@ custom_edit_url: null
 
 # Endpoint reference
 
-Every route the server mounts, 2112 in all, read from the running app rather than written by hand. 1329 of them declare a request schema (body, query or path parameters), shown below as fields; the other 783 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
+Every route the server mounts, 2129 in all, read from the running app rather than written by hand. 1341 of them declare a request schema (body, query or path parameters), shown below as fields; the other 788 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
 
 ## How to read it
 
@@ -42,12 +42,12 @@ Every route the server mounts, 2112 in all, read from the running app rather tha
 | [`/api/org-privacy-shield`](./reference/api-org-privacy-shield.md) | 11 | 6 |
 | [`/api/organizations`](./reference/api-organizations.md) | 12 | 8 |
 | [`/api/playbooks`](./reference/api-playbooks.md) | 14 | 0 |
-| [`/api/projects`](./reference/api-projects.md) | 151 | 108 |
+| [`/api/projects`](./reference/api-projects.md) | 153 | 109 |
 | [`/api/public-app`](./reference/api-public-app.md) | 10 | 5 |
 | [`/api/skills`](./reference/api-skills.md) | 18 | 18 |
 | [`/api/step`](./reference/api-step.md) | 11 | 6 |
 | [`/api/stripe`](./reference/api-stripe.md) | 12 | 7 |
-| [`/api/studio-apps`](./reference/api-studio-apps.md) | 105 | 72 |
+| [`/api/studio-apps`](./reference/api-studio-apps.md) | 107 | 73 |
 | [`/api/studio-documents`](./reference/api-studio-documents.md) | 84 | 53 |
 | [`/api/subscriptions`](./reference/api-subscriptions.md) | 31 | 21 |
 | [`/api/support`](./reference/api-support.md) | 44 | 25 |
@@ -56,6 +56,6 @@ Every route the server mounts, 2112 in all, read from the running app rather tha
 | [`/api/usage`](./reference/api-usage.md) | 51 | 51 |
 | [`/api/webpages`](./reference/api-webpages.md) | 51 | 46 |
 | [`/api/webpages-preview`](./reference/api-webpages-preview.md) | 18 | 3 |
-| [`/auth`](./reference/auth.md) | 176 | 92 |
-| [Other endpoints](./reference/other.md) | 242 | 132 |
-| **Total** | **2112** | **1329** |
+| [`/auth`](./reference/auth.md) | 187 | 101 |
+| [Other endpoints](./reference/other.md) | 244 | 133 |
+| **Total** | **2129** | **1341** |
