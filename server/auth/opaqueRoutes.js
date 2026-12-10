@@ -101,6 +101,19 @@ function sessionDekFrom(sealedDEK, sessionKey, loginId) {
     return encoded;
 }
 
+/**
+ * The session already signed in has just proven its OPAQUE password again: a password change may
+ * follow (CHANGE_PROOF_MS). No new session, no second factor again, the key in it untouched.
+ * @param {import('express').Request} req @param {import('express').Response} res
+ */
+function proveSession(req, res) {
+    req.session.opaqueLoginAt = Date.now();
+    return req.session.save((err) => {
+        if (err) log.error('Session save error:', err);
+        res.json({ success: true });
+    });
+}
+
 // ============================================================
 // The first version: gone
 // ============================================================
@@ -201,6 +214,14 @@ router.post('/v2/login/finish', opaqueLoginLimiter, pqSeal('opaque.login.finish'
         if (isLoginBlockedAccount(user)) {
             recordAuthEvent({ kind: 'opaque_login', status: 'blocked' });
             return await fail(null);
+        }
+
+        // A re-authentication proves the password of the account this session is already signed
+        // in as; anyone else's proves nothing here.
+        if (req.body.reauth) {
+            if (req.session.user?.id !== user.id) return await fail('re-authentication for another account');
+            await loginThrottle.recordLoginSuccess(req, pending.username, { accountId: user.id });
+            return proveSession(req, res);
         }
 
         recordAuthEvent({ kind: 'opaque_login', status: 'ok' });

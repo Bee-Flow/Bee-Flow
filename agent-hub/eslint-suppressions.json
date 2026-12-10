@@ -9040,11 +9040,6 @@
       "count": 1
     }
   },
-  "src/lib/opaque.ts": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
   "src/marketing/HomePage.tsx": {
     "max-lines": {
       "count": 1

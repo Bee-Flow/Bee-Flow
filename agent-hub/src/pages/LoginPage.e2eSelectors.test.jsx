@@ -40,7 +40,7 @@ import { authFetch } from '../utils/helpers';
  */
 vi.mock('../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn(), setSessionToken: vi.fn() }));
 vi.mock('../hooks/useTranslation', () => import('@/test/useTranslationMock'));
-vi.mock('../lib/opaque', () => ({ opaqueLogin: vi.fn() }));
+vi.mock('../lib/opaque', () => import('@/test/opaqueMock'));
 vi.mock('./login/SignupWizard', () => ({ default: () => <div data-testid="signup-wizard" /> }));
 
 /** The three ids the Playwright login helpers cannot live without. */

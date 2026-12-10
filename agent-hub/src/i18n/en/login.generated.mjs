@@ -82,4 +82,6 @@ export default {
     "login.client_update_title": "Update needed",
     "login.client_update_required": "This version of Bee Flow is out of date. Reload the page to get the current version, then try again.",
     "login.client_update_required_app": "This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.",
+    "login.pin_incorrect": "Incorrect PIN",
+    "login.current_password_incorrect": "Current password is incorrect",
 };

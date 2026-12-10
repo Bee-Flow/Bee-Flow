@@ -21105,6 +21105,8 @@ const EN_DEFAULTS = {
     "login.client_update_title": "Update needed",
     "login.client_update_required": "This version of Bee Flow is out of date. Reload the page to get the current version, then try again.",
     "login.client_update_required_app": "This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.",
+    "login.pin_incorrect": "Incorrect PIN",
+    "login.current_password_incorrect": "Current password is incorrect",
     "maintenance.banner.pending_title": "Update being installed",
     "maintenance.banner.pending_body": "The connection will drop for a moment — an answer in progress may stop mid-sentence. You can continue in {eta}.",
     "maintenance.banner.overdue_title": "Update is taking longer than expected",

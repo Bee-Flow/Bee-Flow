@@ -40,6 +40,7 @@ const PW = {
     pinCode: 'orbit-pin-271828',
     pinNext: 'harbour-pin-314159',
     bertNext: 'Velvet-quarry-5521!',
+    annaNext: 'Lantern-harbour-6604!',
 };
 
 /** @type {Awaited<ReturnType<typeof openWorld>>} */
@@ -350,4 +351,39 @@ test('a malformed finish is refused by name; a password change needs the OPAQUE 
     assert.equal(next.finished?.status, 200);
     assert.deepEqual(next.dek, opened.dek, 'the same DEK under the new password');
     assert.equal((await legacyLogin('op-bert', PW.bert)).answer.status, 401);
+});
+
+test('inside a session, an OPAQUE proof of the current password allows the change without a new sign-in', { timeout: 120_000 }, async () => {
+    const signedIn = await opaqueLogin('op-anna', PW.anna);
+    assert.equal(signedIn.finished?.status, 200);
+    const dekB64 = Buffer.from(/** @type {Uint8Array} */ (signedIn.dek)).toString('base64');
+    // The proof of the sign-in has gone stale.
+    const { sid, sess } = await storedSession(signedIn.actor);
+    sess.opaqueLoginAt = Date.now() - 60 * 60_000;
+    await world.pg.query('UPDATE user_sessions SET sess = $2 WHERE sid = $1', [sid, JSON.stringify(sess)]);
+    assert.equal((await registerOpaque(signedIn.client, PW.annaNext, dekB64)).body.code, 'reauth_required');
+
+    /** The re-authentication: login/start and a finish marked `reauth`, in this session. @param {string} username @param {string} password */
+    const reauth = async (username, password) => {
+        const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password });
+        const started = await signedIn.client.request('opaque.login.start', 'POST', '/auth/opaque/v2/login/start', { username, startLoginRequest });
+        const done = opaque.client.finishLogin({ clientLoginState, loginResponse: String(started.body.loginResponse), password });
+        assert.ok(done, 'the password opens on the client');
+        return signedIn.client.request('opaque.login.finish', 'POST', '/auth/opaque/v2/login/finish', {
+            loginId: String(started.body.loginId), finishLoginRequest: done.finishLoginRequest, reauth: true,
+        });
+    };
+    // Another account's password proves nothing about this session.
+    const other = await reauth('op-bert', PW.bertNext);
+    assert.equal(other.status, 401, JSON.stringify(other.body));
+
+    const cookieBefore = signedIn.actor.cookie();
+    const proven = await reauth('op-anna', PW.anna);
+    assert.deepEqual([proven.status, proven.body.success], [200, true], JSON.stringify(proven.body));
+    assert.equal(signedIn.actor.cookie(), cookieBefore, 'the same session: no new sign-in, no second factor again');
+    assert.equal(await sessionDek(signedIn.actor), dekB64, 'the key in the session is untouched');
+
+    const changed = await registerOpaque(signedIn.client, PW.annaNext, dekB64);
+    assert.deepEqual([changed.status, changed.body.success], [200, true], JSON.stringify(changed.body));
+    assert.equal((await opaqueLogin('op-anna', PW.annaNext)).finished?.status, 200);
 });

@@ -20,7 +20,10 @@ export interface AuthAnswer {
     encryptionKeyReset?: boolean;
     error?: string;
     code?: string;
-    useOpaque?: boolean;
+    /** The account is on OPAQUE already: this device remembers it (pages/login/passwordSignIn.ts). */
+    opaqueAccount?: boolean;
+    /** A sealed legacy sign-in offers the move to OPAQUE: the key to wrap under the new registration. */
+    opaqueMigration?: { dek: string | null };
     mfaRequired?: boolean;
     mfaMethods?: string[];
     emailVerificationRequired?: boolean;

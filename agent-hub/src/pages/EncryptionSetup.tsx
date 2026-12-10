@@ -4,7 +4,7 @@ import { opaquePinLogin } from '../lib/opaque';
 import { useTranslation } from '../hooks/useTranslation';
 import { errorMessage } from '../utils/caughtError';
 import ReauthNotice from '../components/mfa/ReauthNotice';
-import { setupPinWithOpaque } from './encryptionPinSetup';
+import { movePinToOpaque, setupPinWithOpaque } from './encryptionPinSetup';
 import { apiFetch } from '@/api/typedRequest';
 import { clientUpdateText } from '@/api/clientUpdate';
 
@@ -73,23 +73,20 @@ const EncryptionSetup = ({ mode, onComplete, recoveryKeyProp }: { mode: 'setup' 
 
         setIsLoading(true);
         try {
-            // Try OPAQUE PIN login first (PIN never sent to server)
+            // OPAQUE first: the PIN never reaches the server.
             const result = await opaquePinLogin(pin);
-            if (result.success) {
+            if ('success' in result) {
                 onComplete();
                 return;
             }
-            // `needsSetup` here means only "this account has no opaqueRecord"
-            // (auth/opaqueRoutes.js:487). For an account still on
-            // kdfMode 'legacy_argon2' that is NOT first-time setup: its DEK is
-            // wrapped with Argon2 in users.wrappedDEK, and the legacy endpoint
-            // below unwraps it — and transparently re-wraps it with current
-            // params. Reloading here instead trapped those accounts in a loop
-            // (reload -> PIN screen -> reload) with the PIN never checked and
-            // no error shown, because this early return also skipped the
-            // fallback. Fall through and let the legacy endpoint decide; it
-            // reports genuine first-time setup via its own needsSetup.
+            // `legacy`: the PIN is still checked by the old route below, which then offers the
+            // move. `needsSetup`: the old route says whether a PIN exists at all.
         } catch (opaqueErr) {
+            if ((opaqueErr as { code?: string }).code === 'invalid_pin') {
+                setError(t('login.pin_incorrect', 'Incorrect PIN'));
+                setIsLoading(false);
+                return;
+            }
             console.warn('[Encryption] OPAQUE PIN unlock failed, falling back to legacy:', errorMessage(opaqueErr));
         }
 
@@ -98,6 +95,7 @@ const EncryptionSetup = ({ mode, onComplete, recoveryKeyProp }: { mode: 'setup' 
             const res = await apiFetch('POST /auth/sso-encryption-unlock', { body: { pin }, sealed: 'auth.sso-encryption-unlock' });
             const data = await res.json();
             if (res.ok && data.success) {
+                await movePinToOpaque(pin, data.opaqueMigration);
                 onComplete();
             } else if (data.needsSetup) {
                 window.location.reload();

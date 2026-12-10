@@ -1016,6 +1016,7 @@ No request schema.
 | `loginId` | string | yes | min length 1; max length 200 |
 | `finishLoginRequest` | string | yes | min length 1; max length 8192 |
 | `sealedDEK` | object or null |  |  |
+| `reauth` | boolean |  |  |
 
 ### `POST /auth/opaque/v2/login/start`
 
@@ -1040,6 +1041,7 @@ No request schema.
 | `loginId` | string | yes | min length 1; max length 200 |
 | `finishLoginRequest` | string | yes | min length 1; max length 8192 |
 | `sealedDEK` | object or null |  |  |
+| `reauth` | boolean |  |  |
 
 ### `POST /auth/opaque/v2/pin/login/start`
 

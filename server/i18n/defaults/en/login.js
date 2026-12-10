@@ -86,4 +86,8 @@ module.exports = {
     'login.client_update_title': 'Update needed',
     'login.client_update_required': 'This version of Bee Flow is out of date. Reload the page to get the current version, then try again.',
     'login.client_update_required_app': 'This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.',
+    // The encryption PIN did not open the key (OPAQUE unlock, checked on the device).
+    'login.pin_incorrect': 'Incorrect PIN',
+    // Settings › Security: the current password did not open over OPAQUE (checked on the device).
+    'login.current_password_incorrect': 'Current password is incorrect',
 };

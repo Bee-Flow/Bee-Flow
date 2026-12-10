@@ -7678,8 +7678,8 @@
       "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/v2/login/finish": {
-      "gate": "open",
-      "reason": "second half of the OPAQUE password exchange: the OPAQUE proof is the credential, bound to the state /opaque/v2/login/start kept under its loginId (auth/opaqueRoutes.js)"
+      "gate": "handler",
+      "via": "handler"
     },
     "POST /auth/opaque/v2/login/start": {
       "gate": "open",

@@ -166,6 +166,9 @@ const LoginFinishBody = z.object({
     // The DEK for the server's session, under the session-key layer (shared/opaqueKeys
     // sealDekForSession); null when the account has no key.
     sealedDEK: keyEnvelope('sealedDEK').nullable().optional(),
+    // A proof of the current password inside a signed-in session (before a password change):
+    // marks the session as proven and starts no new one (auth/opaqueRoutes.js).
+    reauth: z.boolean().optional(),
 }).strict();
 
 const PinRegisterFinishBody = z.object({

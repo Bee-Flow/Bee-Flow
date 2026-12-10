@@ -8217,6 +8217,7 @@ export interface ApiOperations {
     'POST /auth/opaque/v2/login/finish': Op<NoParams, UndeclaredQuery, {
         finishLoginRequest: string;
         loginId: string;
+        reauth?: boolean;
         sealedDEK?: {
             authTag: string;
             data: string;
@@ -8232,6 +8233,7 @@ export interface ApiOperations {
     'POST /auth/opaque/v2/pin/login/finish': Op<NoParams, UndeclaredQuery, {
         finishLoginRequest: string;
         loginId: string;
+        reauth?: boolean;
         sealedDEK?: {
             authTag: string;
             data: string;

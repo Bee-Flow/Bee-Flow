@@ -2,10 +2,9 @@ import type { FormEvent } from 'react';
 import { securityKeyErrorCode, signInWithSecurityKey } from '../../api/queries/securityKeys';
 import { securityKeyMessage } from '../../components/mfa/securityKeyMessages';
 import type { TranslateFn } from '../../hooks/useTranslation';
-import { opaqueLogin } from '../../lib/opaque';
+import { afterPasswordAnswer, signInWithPassword } from './passwordSignIn';
 import { clientUpdateText } from '../../api/clientUpdate';
-import { postAdminLogin, postMfaVerifyLogin, postSetup } from '../../api/loginRequests';
-import { messageOf } from '../../utils/caughtError';
+import { postMfaVerifyLogin, postSetup } from '../../api/loginRequests';
 import type { AuthAnswer, OnLogin, Setter } from './loginShared';
 
 interface LoginActionsDeps {
@@ -31,7 +30,7 @@ interface LoginActionsDeps {
 
 /**
  * The credentials step and its second factor: first-run root password, password
- * sign-in (with the transparent OPAQUE hand-off), the TOTP code and the security
+ * sign-in (OPAQUE first, the move to it at the next sign-in), the TOTP code and the security
  * key. The secrets stay in the caller's state; this only reads them per call.
  */
 export function useLoginActions(deps: LoginActionsDeps) {
@@ -73,29 +72,11 @@ export function useLoginActions(deps: LoginActionsDeps) {
                     setError(clientUpdateText(t, data) ?? (data.error || t('login.setup_failed')));
                 }
             } else {
-                const res = await postAdminLogin(username, password);
-                const data: AuthAnswer = await res.json();
+                // OPAQUE first, the password route after (pages/login/passwordSignIn.ts).
+                const res = await signInWithPassword(username, password);
+                const data: AuthAnswer = res.data;
 
-                if (data.useOpaque) {
-                    // User has migrated to OPAQUE: use OPAQUE flow transparently
-                    try {
-                        const result: { useLegacy?: boolean; success?: boolean; user?: unknown; mfaRequired?: boolean; mfaMethods?: string[] } = await opaqueLogin(username, password);
-                        if (result.useLegacy) {
-                            setError(t('login.auth_error_contact_admin'));
-                        } else if (result.mfaRequired) {
-                            // Password verified over OPAQUE: the same second
-                            // factor step as the password path.
-                            setMfaMethods(Array.isArray(result.mfaMethods) ? result.mfaMethods : ['totp']);
-                            setMfaRequired(true);
-                        } else if (result.success) {
-                            onLogin(result.user);
-                        } else {
-                            setError(t('login.login_failed'));
-                        }
-                    } catch (opaqueErr) {
-                        setError(messageOf(opaqueErr, t('login.login_failed')));
-                    }
-                } else if (res.ok && data.mfaRequired) {
+                if (res.ok && data.mfaRequired) {
                     // Password verified: prompt for the second factor.
                     setMfaMethods(Array.isArray(data.mfaMethods) ? data.mfaMethods : ['totp']);
                     setMfaRequired(true);
@@ -140,6 +121,8 @@ export function useLoginActions(deps: LoginActionsDeps) {
             const res = await postMfaVerifyLogin(code);
             const data: AuthAnswer = await res.json();
             if (res.ok && data.success) {
+                // A legacy sign-in finished by its second factor may offer the move to OPAQUE.
+                await afterPasswordAnswer(username, password, data);
                 onLogin(data.user, data.recoveryKey);
             } else if (data.code === 'mfa_attempts_exhausted') {
                 // The server threw the pending login away; another code here

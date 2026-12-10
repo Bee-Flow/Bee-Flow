@@ -24,8 +24,9 @@ export const getAuthUser = () => authFetch(`${API_BASE}/auth/user`);
 
 export const postSetup = (password: string) => apiFetch('POST /auth/setup', { body: { password }, sealed: 'auth.setup' });
 
-export const postAdminLogin = (username: string, password: string) => apiFetch('POST /auth/admin-login', {
-    body: { username, password },
+// `loginAttemptId`: the OPAQUE try that came first already counted this attempt (pages/login/passwordSignIn.ts).
+export const postAdminLogin = (username: string, password: string, loginAttemptId?: string) => apiFetch('POST /auth/admin-login', {
+    body: { username, password, ...(loginAttemptId ? { loginAttemptId } : {}) },
     sealed: 'auth.admin-login',
 });
 

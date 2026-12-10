@@ -56,6 +56,8 @@ function serve({ status = jsonRes(DISABLED), setup, enable, disable, regenerate,
         if (u.includes('/auth/mfa/disable')) return disable || jsonRes({ success: true });
         if (u.includes('/auth/mfa/recovery-codes/regenerate')) return regenerate || jsonRes({ recoveryCodes: ['cccc-3333'] });
         if (u.includes('/auth/change-password')) return changePassword || jsonRes({ success: true });
+        // Not on OPAQUE yet: a password change takes the password route (lib/opaque.ts changeOpaquePassword).
+        if (u.includes('/auth/opaque/status')) return jsonRes({ kdfMode: 'legacy_argon2' });
         if (u.includes('/api/compliance/iso/docs')) return policies || jsonRes({ error: 'unlicensed' }, 402);
         // A password account: the work-account password card stays away (SecurityPasswordSignIn.test.tsx).
         if (u.includes('/auth/password-signin')) return jsonRes({ applies: false });
