@@ -53,8 +53,8 @@ const defaults = (): IssueDeps => {
  * The next receipt in a chain: its payload, hashes and signatures. `prevKeyId` is the key of the chain's last signed
  * receipt; when this key is another one, the payload names it, inside what the hash and both signatures cover.
  */
-export function sealReceipt(facts: ReceiptPayload, prevHash: string, key: SigningKey | null, prevKeyId: string | null = null) {
-    const payload: ReceiptPayload = key && prevKeyId && prevKeyId !== key.keyId ? { ...facts, prevKeyId } : facts;
+export function sealReceipt<P extends object = ReceiptPayload>(facts: P, prevHash: string, key: SigningKey | null, prevKeyId: string | null = null) {
+    const payload: P & { prevKeyId?: string } = key && prevKeyId && prevKeyId !== key.keyId ? { ...facts, prevKeyId } : facts;
     const payloadHash = hashPayload(payload);
     const hash = linkHash(prevHash, payloadHash);
     const sig = key ? signReceiptHash(hash, key) : null;

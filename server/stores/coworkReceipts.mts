@@ -93,8 +93,8 @@ export interface NewReceipt {
 
 /** What a chain append may do inside the item's lock. */
 export interface ChainTx {
-    /** The chain's last receipt, and the key of its last signed one (null when none is signed). */
-    head: () => Promise<{ seq: number; hash: string; keyId: string | null } | null>;
+    /** The chain's last receipt, and the key (and its kind) of its last signed one (null when none is signed). */
+    head: () => Promise<{ seq: number; hash: string; keyId: string | null; alg?: string | null } | null>;
     pending: (limit: number) => Promise<ReceiptRun[]>;
     append: (seq: number, receipt: NewReceipt) => Promise<void>;
 }
@@ -153,12 +153,14 @@ export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready =
             const tx: ChainTx = {
                 head: async () => {
                     const { rows } = await client.query(
-                        `SELECT seq, hash, (SELECT s.key_id FROM cowork_receipts s WHERE s.schedule_id = $1 AND s.signature IS NOT NULL ORDER BY s.seq DESC LIMIT 1) AS last_key_id
-                           FROM cowork_receipts WHERE schedule_id = $1 ORDER BY seq DESC LIMIT 1`,
+                        `SELECT c.seq, c.hash, s.key_id AS last_key_id, COALESCE(s.alg, CASE WHEN s.key_id IS NOT NULL THEN 'Ed25519' END) AS last_alg
+                           FROM cowork_receipts c
+                           LEFT JOIN LATERAL (SELECT key_id, alg FROM cowork_receipts WHERE schedule_id = $1 AND signature IS NOT NULL ORDER BY seq DESC LIMIT 1) s ON TRUE
+                          WHERE c.schedule_id = $1 ORDER BY c.seq DESC LIMIT 1`,
                         [scheduleId],
                     );
                     const r = rows[0];
-                    return r ? { seq: Number(r.seq), hash: String(r.hash), keyId: r.last_key_id ? String(r.last_key_id) : null } : null;
+                    return r ? { seq: Number(r.seq), hash: String(r.hash), keyId: r.last_key_id ? String(r.last_key_id) : null, alg: r.last_alg ? String(r.last_alg) : null } : null;
                 },
                 pending: async (limit) => (await client.query(
                     `SELECT ${RUN_COLUMNS} FROM cowork_runs r WHERE r.schedule_id = $1 AND ${PENDING} ORDER BY r.finished_at, r.id LIMIT $2`,
@@ -207,6 +209,22 @@ export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready =
         return rows.map((r) => String(r.schedule_id));
     }
 
+    /**
+     * Items whose chain was last signed with the Ed25519 key (decision record 0051): until a hybrid receipt follows,
+     * their history is protected by Ed25519 alone. After `afterId` (keyset), at most `limit`.
+     */
+    async function chainsOnEd25519(limit: number, afterId = ''): Promise<string[]> {
+        await ready();
+        const rows = await db.getAll(
+            `SELECT c.schedule_id FROM cowork_receipts c
+              WHERE c.signature IS NOT NULL AND COALESCE(c.alg, 'Ed25519') = 'Ed25519' AND c.schedule_id > $2
+                AND c.seq = (SELECT MAX(s.seq) FROM cowork_receipts s WHERE s.schedule_id = c.schedule_id AND s.signature IS NOT NULL)
+              ORDER BY c.schedule_id LIMIT $1`,
+            [limit, afterId],
+        );
+        return rows.map((r) => String(r.schedule_id));
+    }
+
     /** An item's chain, oldest first. */
     async function listReceipts(scheduleId: string, { limit = 1000 }: { limit?: number } = {}): Promise<StoredReceipt[]> {
         await ready();
@@ -237,7 +255,7 @@ export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready =
         return rows.map((r) => String(r.id));
     }
 
-    return { withChain, planOf, stepsOf, itemsWithPending, listReceipts, receiptOfRun, countMissing, itemIdsOfOrg };
+    return { withChain, planOf, stepsOf, itemsWithPending, chainsOnEd25519, listReceipts, receiptOfRun, countMissing, itemIdsOfOrg };
 }
 
 type StoreInit = { makeStoreInit: (tag: string, fn: () => Promise<void>) => () => Promise<void> };

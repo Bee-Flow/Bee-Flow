@@ -1,9 +1,9 @@
 ---
-title: "0051: Cowork receipts are signed from a keyring: ECDSA P-384 and ML-DSA-87 together, the Ed25519 key verify-only, and a chain changes keys only where the new key names the old one"
-description: Why new Cowork run receipts carry two signatures, a classical P-384 one and a post-quantum ML-DSA-87 one, why the Ed25519 key that signed them before stays in the keyring for checking only, how a chain may move from one key to the next, and how an exported chain is checked without Bee Flow.
+title: "0051: Cowork receipts and packages are signed from a keyring: ECDSA P-384 and ML-DSA-87 together, the Ed25519 key verify-only, and a chain changes keys only where the new key names the old one"
+description: Why new Cowork run receipts and Cowork packages carry two signatures, a classical P-384 one and a post-quantum ML-DSA-87 one, why the Ed25519 key that signed them before stays in the keyring for checking only, how a chain may move from one key to the next (and gets a checkpoint when it has no run to do it), and how an exported chain is checked without Bee Flow.
 ---
 
-# 0051: Cowork receipts are signed from a keyring
+# 0051: Cowork receipts and packages are signed from a keyring
 
 **Status:** accepted, in effect. **Supersedes:** the key part of [0041](./cowork-run-receipts.md)
 (one Ed25519 key per installation); what 0041 says about what a receipt holds, the chain per item and
@@ -11,13 +11,20 @@ issuing apart from closing still holds. **Code:** `server/core/cowork/receipts/r
 keyring, signing and checking one receipt), `issueReceipts.mts` (`prevKeyId` at a key switch),
 `verifyReceipts.mts` (the key rules of a chain), `server/stores/coworkReceipts.mts` (`alg`,
 `pq_signature`), `server/usecases/coworkReceipts.mts` (the export and `VERIFY_GUIDE`),
-`server/routes/coworkReceiptRoutes.js` (`GET /api/cowork/receipts/key`).
+`server/routes/coworkReceiptRoutes.js` (`GET /api/cowork/receipts/key`),
+`server/core/cowork/receipts/keyCheckpoint.mts` (the checkpoint of a chain still on Ed25519, started from
+`server/boot/startupJobs.js`), `server/usecases/coworkPackages.mts` (packages, decision record 0046).
 **Enforced by:** `server/core/cowork/receipts/receiptKeyring.pg.test.js` (an Ed25519 chain from before
 the keyring still verifies; a mixed chain verifies and its first hybrid receipt names the Ed25519 key;
 an unnamed or wrongly named switch, a key outside the keyring, a move back to Ed25519 and a hybrid
 receipt missing either signature are bad signatures; the export verifies on its own),
 `server/stores/coworkReceipts.pg.test.js` (the columns and the Ed25519 backfill),
-`server/boot/bootMigrations.test.js` (the columns are in the store's `runDdl` ladder).
+`server/boot/bootMigrations.test.js` (the columns are in the store's `runDdl` ladder),
+`server/core/cowork/receipts/keyCheckpoint.pg.test.js` (a chain last signed with Ed25519 gets one hybrid
+checkpoint that names the Ed25519 key and verifies; a second pass, a hybrid chain and an unsigned chain get
+nothing; no signing key, no checkpoint), `server/usecases/coworkTemplates.test.js` (a package carries both
+signatures and is refused when either is missing, swapped or relabelled; a package signed with Ed25519 before
+still reads, and says "signed here" when the keyring holds that key).
 
 ## Context
 
@@ -39,8 +46,23 @@ again without making their history say something new, and one installation's cha
   first 16 hex characters of the sha384 of both public keys (SPKI, P-384 first).
 - **Ed25519 is verify-only.** The old key stays in the keyring so the chains it signed keep verifying;
   the keyring never signs with it and never makes one. Rows signed before the `alg` column get
-  `alg = 'Ed25519'` in a one-time step of the store's ladder. (Cowork packages, 0046, still sign with
-  the Ed25519 key; they move separately.)
+  `alg = 'Ed25519'` in a one-time step of the store's ladder.
+- **Packages are signed with the same key.** A Cowork package (0046) carries
+  `signature: { algorithm: "ECDSA-P384-SHA384+ML-DSA-87", keyId, publicKeyPem, pqPublicKeyPem, value, pqValue }`:
+  ECDSA P-384 with SHA-384 (DER) in `value` and ML-DSA-87 in `pqValue`, both base64url, both over
+  `"bf-cowork-package-v2\n" + keyId + "\n"` followed by the package content as canonical JSON. The key id is
+  checked against both public keys, and the package holds only when both signatures do. A package signed
+  before this with `algorithm: "Ed25519"` (over the canonical content alone) is still read and checked
+  that way; nothing signs one any more. "Signed here" means the key is any key of this installation's
+  keyring, the verify-only Ed25519 key included.
+- **A checkpoint where no run switches the key.** An item that has not run since the keyring would keep
+  a chain last signed with Ed25519. Once after each start, every chain whose last signed receipt is Ed25519
+  gets one receipt signed with the hybrid key that records only the switch:
+  payload `{ v: 1, kind: "key_checkpoint", itemId, at, prevKeyId }`, stored under the run id
+  `key-checkpoint:<keyId>:<itemId>` (there is no run). It is a key switch like any other, so the rule below
+  needs nothing new; it is appended under the item's chain lock and only while the last signed receipt is
+  still Ed25519, so two replicas, or a run's receipt in the same moment, add no second one. Without a
+  signing key nothing is appended and the next start tries again.
 - **A key switch is named in the chain.** The first receipt a new key signs in a chain carries
   `prevKeyId`, the key of the chain's last signed receipt, inside its payload and so under its hash and
   both signatures. The verdict accepts a change of key only there: signed by the new key, naming the
@@ -71,8 +93,10 @@ again without making their history say something new, and one installation's cha
 ## Consequences
 
 - A chain's Ed25519 history is protected by the hybrid key from its first hybrid receipt on: that
-  receipt's hash covers every hash before it. A chain whose last receipt is still Ed25519 (an item that
-  has not run since the upgrade) stays protected by Ed25519 alone until its next run.
+  receipt's hash covers every hash before it. With the checkpoint, that is every chain after the first
+  start of this version (with a master key), whether its item has run since or not.
+- A chain may hold a receipt that is not a run (`kind: "key_checkpoint"`). The chain view and the export
+  list it with that kind; the chain check treats it as any other receipt.
 - The rule "only where the new key names the old one" stops a key from taking over a chain unnoticed;
   it does not make a key trustworthy. Which keys belong to this installation is what the keyring says,
   and an outside checker takes the keys from the installation, not from the file it is checking.
