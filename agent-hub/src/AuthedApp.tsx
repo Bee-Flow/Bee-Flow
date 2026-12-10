@@ -349,22 +349,29 @@ function App() {
         return <SignedOutGate ncOnboardingState={ncOnboardingState} ncOrgName={ncOrgName} bootstrapDiagnostics={bootstrapDiagnostics} signInRefusal={signInRefusal} onLogin={handleLogin} t={t} />;
     }
 
-    // Show encryption setup/unlock gate for SSO users
-    if (encryptionState === 'setup' || encryptionState === 'pin') {
+    // Show a newly issued recovery key while it is still available.
+    if (encryptionState && typeof encryptionState === 'object') {
         return (
             <EncryptionSetup
-                mode={encryptionState === 'setup' ? 'setup' : 'unlock'}
+                mode="recovery"
+                recoveryKeyProp={encryptionState.recoveryKey}
                 onComplete={() => setEncryptionState(null)}
             />
         );
     }
 
-    // Show recovery key after login migration or signup
-    if (encryptionState && encryptionState.recoveryKey) {
+    if (pendingApproval) {
+        return <PendingApprovalScreen user={user} handleLogout={handleLogout} onSessionChanged={(signedOut) => {
+            if (signedOut) setSessionToken(null);
+            window.location.reload();
+        }} />;
+    }
+
+    // Show encryption setup/unlock gate for SSO users
+    if (encryptionState === 'setup' || encryptionState === 'pin') {
         return (
             <EncryptionSetup
-                mode="recovery"
-                recoveryKeyProp={encryptionState.recoveryKey}
+                mode={encryptionState === 'setup' ? 'setup' : 'unlock'}
                 onComplete={() => setEncryptionState(null)}
             />
         );
@@ -416,11 +423,6 @@ function App() {
     // Consumer accounts (org-less by design) bypass this gate
     if (noOrganization && !user?.isConsumerAccount) {
         return <NoOrganizationScreen handleLogout={handleLogout} />;
-    }
-
-    // Show pending approval gate for SSO users awaiting admin approval
-    if (pendingApproval) {
-        return <PendingApprovalScreen user={user} handleLogout={handleLogout} />;
     }
 
     // Forced MFA enrollment gate — password (non-SSO) accounts must set up

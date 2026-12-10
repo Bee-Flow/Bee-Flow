@@ -69,7 +69,7 @@ export function useForegroundChecks({ user, stageKind, resolve, lockAs }: Foregr
             }
             if (next !== 'active') return;
             void primeSessionToken(getServerUrl());
-            if (stageKind === 'unreachable') void resolve();
+            if (stageKind === 'unreachable' || stageKind === 'pending-approval') void resolve();
             if (backgroundedAt.current === null) return;
             const away = Date.now() - backgroundedAt.current;
             backgroundedAt.current = null;

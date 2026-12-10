@@ -9,17 +9,12 @@
     },
     "auth/login/finalizeLogin.js#password{...,...}": {
       "mfa": "enforced",
-      "note": "Same gate as above; the session holds the DEK derived after the second factor (sealed at the store boundary, auth/sessionSeal.js), or for an account an identity provider created the key gates of its own sign-in. The second spread carries the sealed-session fields.",
+      "note": "The session holds the DEK sealed at the store boundary (auth/sessionSeal.js), or the PIN gates of an identity provider account. A session awaiting approval retains these fields so it can continue once approved.",
       "enrolment": "server-enforced"
     },
-    "auth/login/finalizeLogin.js#password{...}": {
+    "auth/login/finalizeLogin.js#password{}": {
       "mfa": "enforced",
-      "note": "Same gate as above; plan without encryption. The spread carries the sealed-session fields.",
-      "enrolment": "server-enforced"
-    },
-    "auth/login/finalizeLogin.js#password{pendingApproval}": {
-      "mfa": "enforced",
-      "note": "Same gate as above; the session is flagged pendingApproval for a waitlisted or unapproved account.",
+      "note": "Same gate as above, without a DEK. The extra session fields include the approval flag for a waitlisted or unapproved account.",
       "enrolment": "server-enforced"
     },
     "auth/login/finalizeOpaqueLogin.js#opaque{...,...,...,opaqueMode}": {
@@ -27,14 +22,9 @@
       "note": "The OPAQUE proof parks the login in mfaPending when the account has a second factor; finalizeOpaqueLogin runs only after /auth/mfa/verify-login (or at once for an account without one).",
       "enrolment": "server-enforced"
     },
-    "auth/login/signupRoutes.js#signup{encryptionKey}": {
+    "auth/login/signupRoutes.js#signup{...,encryptionKey}": {
       "mfa": "not-applicable:a new account has no second factor yet; enrolment happens after the first sign-in",
-      "note": "Self-signup or invitation, approved on the spot.",
-      "enrolment": "server-enforced"
-    },
-    "auth/login/signupRoutes.js#signup{pendingApproval}": {
-      "mfa": "not-applicable:a new account has no second factor yet; enrolment happens after the first sign-in",
-      "note": "Self-signup that waits for approval; the session is flagged pendingApproval.",
+      "note": "Self-signup or invitation. The spread includes the approval flag when required, and a session awaiting approval gets a key if it needs one later.",
       "enrolment": "server-enforced"
     },
     "auth/oauth/nextcloudLegacyRoutes.js#nextcloud_legacy{}": {

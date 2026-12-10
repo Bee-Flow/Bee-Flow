@@ -20,6 +20,7 @@ const { worded } = require('../../core/http/schemaParts');
 const { sessionUser } = require('../../core/http/sessionUser');
 const { isIdpSession, enrolmentRequired } = require('../secondFactorDuty.mts');
 const { answerParkedSignIn } = require('./parkedSignIn.mts');
+const { isHeldForApproval, isLoginBlockedAccount } = require('../accountStatusGate');
 
 const ID_TEXT = 'Name the consent you want to change.';
 const GRANTED_TEXT = 'Say whether the consent is given or withdrawn.';
@@ -146,21 +147,47 @@ async function featureFlags() {
     };
 }
 
+/** @param {import('express').Request} req */
+async function sessionEncryption(req) {
+    const enabled = await isEncryptionEnabledForUser(sessionUser(req).id);
+    // Managed encryption uses the organisation's key. Only zero-knowledge
+    // encryption needs a key from the session or an encryption PIN.
+    const needsUserKey = enabled && await isSsoPinRequiredForUser(sessionUser(req).id);
+    return {
+        needsUserKey,
+        encryptionEnabled: enabled,
+        needsEncryptionSetup: needsUserKey && !!req.session.needsEncryptionSetup,
+        needsEncryptionPin: needsUserKey && !!req.session.needsEncryptionPin,
+    };
+}
+
+/**
+ * Older password sessions awaiting approval were issued without a key.
+ * The password is needed again to open their zero-knowledge data.
+ * @param {import('express').Request['session']} session
+ * @param {boolean} pendingApproval
+ * @param {Awaited<ReturnType<typeof sessionEncryption>>} encryption
+ */
+function missingApprovalSessionKey(session, pendingApproval, encryption) {
+    return session.pendingApproval && !pendingApproval && encryption.needsUserKey
+        && !session.encryptionKey && !session.opaqueMode
+        && !encryption.needsEncryptionSetup && !encryption.needsEncryptionPin;
+}
+
 // Get current user info
 router.get('/user', async (req, res) => {
     // A password sign-in parked at second-factor enrolment is answered first.
     if (await answerParkedSignIn(req, res)) return;
     if (req.session.isAuthenticated && req.session.user) {
         const config = await loadConfig();
-        // Fetch fresh avatar data from store
         const freshUser = await userStore.getUser(req.session.user.id);
+        const pendingApproval = isHeldForApproval(freshUser);
+        const encryption = freshUser && !isLoginBlockedAccount(freshUser) ? await sessionEncryption(req) : null;
 
-        // If user no longer exists in DB, invalidate session
-        if (!freshUser) {
+        if (!freshUser || !encryption || missingApprovalSessionKey(req.session, pendingApproval, encryption)) {
             req.session.destroy((err) => {
                 if (err) log.error('Session destroy error:', err);
             });
-            const config = await loadConfig();
             return res.json({
                 authenticated: false,
                 isOAuthConfigured: !!(config.oauth.clientId && config.oauth.clientSecret),
@@ -234,24 +261,13 @@ router.get('/user', async (req, res) => {
                 })())
             },
             isOAuthConfigured: !!(config.oauth.clientId && config.oauth.clientSecret),
-            // Encryption status for SSO users. Suppress the setup/pin prompts
-            // when encryption is disabled for this user — a stale session flag
-            // from before the feature was gated off would otherwise still pop
-            // the PIN-setup screen.
-            ...(await (async () => {
-                const enabled = await isEncryptionEnabledForUser(sessionUser(req).id);
-                // Managed tier: the org escrow holds the key, so no PIN prompt.
-                const pinRequired = enabled && await isSsoPinRequiredForUser(sessionUser(req).id);
-                return {
-                    encryptionEnabled: enabled,
-                    needsEncryptionSetup: pinRequired && !!req.session.needsEncryptionSetup,
-                    needsEncryptionPin: pinRequired && !!req.session.needsEncryptionPin,
-                };
-            })()),
+            encryptionEnabled: encryption.encryptionEnabled,
+            needsEncryptionSetup: encryption.needsEncryptionSetup,
+            needsEncryptionPin: encryption.needsEncryptionPin,
             // Organisation membership for SSO users
             noOrganization: req.session.noOrganization || false,
             isConsumerAccount: !freshUser?.organizationId && !req.session.noOrganization && (process.env.DEPLOYMENT_MODE || 'cloud') === 'cloud',
-            pendingApproval: req.session.pendingApproval || false,
+            pendingApproval,
             // Forced MFA enrollment for a session signed in with a password.
             // Derived LIVE from the fresh DB row, so it self-clears the moment
             // the user enrols. A session from an identity provider is exempt

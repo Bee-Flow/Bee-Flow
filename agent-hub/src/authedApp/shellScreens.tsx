@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import beeFlowLogo from '../assets/bee-flow-logo.svg';
 import beeFlowIcon from '../assets/BeeFlow-logo-Icon-2026.svg';
+import { useApprovalSessionQuery } from '../api/queries/coreAuthSession';
 import { useTranslation } from '../hooks/useTranslation';
 import type { TranslateFn } from '../hooks/useTranslation';
 
@@ -213,9 +215,20 @@ export function NoOrganizationScreen({ handleLogout }: { handleLogout: () => voi
     );
 }
 
-// Pending-approval gate for SSO users awaiting admin approval.
-export function PendingApprovalScreen({ user, handleLogout }: { user: { isConsumerAccount?: boolean } | null; handleLogout: () => void }) {
+interface PendingApprovalProps {
+    user: { id?: string; isConsumerAccount?: boolean } | null;
+    handleLogout: () => void;
+    onSessionChanged: (signedOut: boolean) => void;
+}
+
+export function PendingApprovalScreen({ user, handleLogout, onSessionChanged }: PendingApprovalProps) {
     const { t } = useTranslation();
+    const [signingOut, setSigningOut] = useState(false);
+    const { data: sessionStatus } = useApprovalSessionQuery(signingOut ? undefined : user?.id);
+    useEffect(() => {
+        if (signingOut) return;
+        if (sessionStatus === 'approved' || sessionStatus === 'signed-out') onSessionChanged(sessionStatus === 'signed-out');
+    }, [onSessionChanged, sessionStatus, signingOut]);
     return (
         <div className="h-screen flex items-center justify-center p-4 [background:linear-gradient(160deg,var(--bg-primary)_0%,var(--bg-secondary)_50%,var(--bg-tertiary)_100%)]">
             <div className="w-full max-w-md">
@@ -237,7 +250,8 @@ export function PendingApprovalScreen({ user, handleLogout }: { user: { isConsum
                         }
                     </p>
                     <button
-                        onClick={handleLogout}
+                        onClick={() => { setSigningOut(true); handleLogout(); }}
+                        disabled={signingOut}
                         className="w-full py-2.5 rounded-xl font-medium text-sm border transition-colors hover:bg-[var(--bg-tertiary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                     >
                         {t('sidebar.sign_out', 'Sign Out')}

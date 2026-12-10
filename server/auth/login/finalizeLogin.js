@@ -113,47 +113,36 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
             res.json({ success: false, emailVerificationRequired: true });
         });
     }
-    if (storedUser && (storedUser.status === 'waitlist' || storedUser.status === 'pending') && !isOwnerOrAdmin) {
-        // H11: rotate the session id on establishment (session fixation).
-        try {
-            await establishSession(req, {
-                user: sessionUser, isAdmin, extra: { pendingApproval: true },
-                audit: {
-                    method: 'password', organizationId: storedUser?.organizationId || null,
-                    details: { pendingApproval: true },
-                },
-            });
-        } catch (err) {
-            log.error('Session save error:', err);
-        }
-        return res.json({ success: true, pendingApproval: true, user: sessionUser, ...enrolmentAnswer(req.session) });
-    }
-    // Derive and store encryption key — only when encryption is enabled for user's plan
+    const pendingApproval = (storedUser?.status === 'waitlist' || storedUser?.status === 'pending') && !isOwnerOrAdmin;
+    const approval = pendingApproval ? { pendingApproval: true } : {};
+    const extra = { ...sessionExtra, ...approval };
+    const organizationId = storedUser?.organizationId || null;
+    // Prepare the key while the verified password is available. The sealed
+    // session can then pick up approval with its key and completed factors.
     const dek = derived !== undefined ? derived : await prepareLoginDek(user, password);
     if (dek === null) {
         // Encryption disabled for this user's plan — skip DEK
         try {
             await establishSession(req, {
-                user: sessionUser, isAdmin, extra: { ...sessionExtra },
-                // The session-user shape has no organisation; the stored row does.
-                audit: { method: 'password', organizationId: storedUser?.organizationId || null },
+                user: sessionUser, isAdmin, extra,
+                audit: { method: 'password', organizationId, details: approval },
             });
         } catch (err) {
             log.error('Session save error:', err);
         }
-        return res.json({ success: true, user: sessionUser, ...enrolmentAnswer(req.session) });
+        return res.json({ success: true, user: sessionUser, ...approval, ...enrolmentAnswer(req.session) });
     }
 
     if (dek === false) {
         return res.status(401).json({ error: 'Invalid credentials' });
     }
     await establishSession(req, {
-        user: sessionUser, isAdmin, extra: { ...sessionKeyFields(dek), ...sessionExtra },
-        audit: { method: 'password', organizationId: storedUser?.organizationId || null },
+        user: sessionUser, isAdmin, extra: { ...sessionKeyFields(dek), ...extra },
+        audit: { method: 'password', organizationId, details: approval },
     });
     // Include recovery key in response if DEK was just created or migrated
     /** @type {{ success: boolean, user: Record<string, any>, recoveryKey?: string, mfaSetupRequired?: true }} */
-    const response = { success: true, user: sessionUser, ...enrolmentAnswer(req.session) };
+    const response = { success: true, user: sessionUser, ...approval, ...enrolmentAnswer(req.session) };
     if ('recoveryKey' in dek && dek.recoveryKey) response.recoveryKey = dek.recoveryKey;
     return res.json(response);
 }

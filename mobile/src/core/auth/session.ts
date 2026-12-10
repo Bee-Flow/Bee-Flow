@@ -58,7 +58,9 @@ async function stageForCurrentUser(
             isOAuthConfigured: Boolean(me.isOAuthConfigured),
         };
     }
-    // Encryption gates first: without a DEK most of the product is ciphertext.
+    if (me.pendingApproval) return { kind: 'pending-approval', user: me.user };
+    if (me.mfaSetupRequired) return { kind: 'mfa-setup-required' };
+    // The encryption gates run before opening the workspace.
     if (me.needsEncryptionSetup) return { kind: 'encryption-setup-required' };
     if (me.needsEncryptionPin) return { kind: 'encryption-pin-required' };
     // A session can outlive the process. With the vault empty but a key stored

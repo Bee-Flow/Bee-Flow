@@ -108,7 +108,7 @@ export function useAuthSession({
             else if (data.needsEncryptionPin) setEncryptionState('pin');
         }
         if (data.noOrganization) setNoOrganization(true);
-        if (data.pendingApproval) setPendingApproval(true);
+        setPendingApproval(data.pendingApproval === true);
         // Forced MFA enrollment (live from server; self-clears on enrol)
         setMfaSetupRequired(!!data.mfaSetupRequired);
         // NC App Store onboarding wizard gate

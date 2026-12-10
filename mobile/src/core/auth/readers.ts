@@ -93,6 +93,8 @@ const readCurrentUserFields = shapeOf({
     encryptionEnabled: field.optBool,
     needsEncryptionSetup: field.optBool,
     needsEncryptionPin: field.optBool,
+    pendingApproval: field.optBool,
+    mfaSetupRequired: field.optBool,
     noOrganization: field.optBool,
     isConsumerAccount: field.optBool,
     organization: readOrgBrand,
@@ -164,6 +166,8 @@ export const readOpaqueLoginFinish: (raw: unknown) => OpaqueLoginFinishResponse 
         sessionKey: field.str(''),
         mfaRequired: field.optBool,
         mfaMethods: field.optStrArray,
+        pendingApproval: field.optBool,
+        mfaSetupRequired: field.optBool,
     }),
 );
 

@@ -32,6 +32,7 @@ const Module = require('module');
 // leave it empty.
 const touched = [];
 const pass = (req, res, next) => next();
+let approvalRequired = false;
 
 const MOCKS = {
     '../../stores/userStore': {
@@ -50,15 +51,20 @@ const MOCKS = {
     '../accountProvisioning': {
         SignupError: class SignupError extends Error {},
         normalizeSignupIntent: (src) => { touched.push({ what: 'normalizeSignupIntent', args: [src] }); return { accountType: 'consumer' }; },
-        prepareAccountPlacement: async () => ({ organizationId: null, status: 'active', needsVerification: false, groups: [], orgRole: '' }),
+        prepareAccountPlacement: async () => ({
+            organizationId: approvalRequired ? 'org1' : null,
+            status: approvalRequired ? 'pending' : 'active',
+            needsVerification: false, groups: [], orgRole: '',
+        }),
         finalizeAccount: async () => {},
         assertUserCreated: () => {},
         notifyOrganisationAlreadyExists: async () => false,
     },
     '../passwordPolicy': { validatePasswordAsync: async () => ({ ok: true }) },
     '../signupCaptcha': { verifyCaptcha: async () => ({ ok: true }) },
-    '../encryption': { getOrCreateUserDEKCompat: async () => ({ encryptionKey: 'k' }) },
-    '../establishSession': { establishSession: async () => {} },
+    '../encryption': { getOrCreateUserDEKCompat: async () => ({ encryptionKey: 'k', recoveryKey: 'recovery' }) },
+    '../../stores/encryptionAvailability': { isSsoPinRequiredForUser: async () => approvalRequired },
+    '../establishSession': { establishSession: async (_req, opts) => { touched.push({ what: 'establishSession', args: [opts] }); } },
     '../authRateLimits': { signupIpLimiter: pass, signupTargetLimiter: pass },
     '../../utils/htmlSanitizer': { sanitizePlainText: (v) => (v === undefined || v === null ? '' : String(v).replace(/<[^>]*>/g, '').trim()) },
     '../../telemetry/log': { info() {}, warn() {}, error() {}, debug() {} },
@@ -87,7 +93,7 @@ const { dispatcher } = require('../../testUtils/routeHarness');
 
 const dispatch = dispatcher(router, { session: () => ({ save(cb) { cb(); } }) });
 
-test.beforeEach(() => { touched.length = 0; });
+test.beforeEach(() => { touched.length = 0; approvalRequired = false; });
 
 /** Assert: refused with 400, the named field is in `details`, nothing touched. */
 async function refuses(request, field) {
@@ -130,6 +136,16 @@ test('the wizard body the SPA actually sends is still accepted whole', async () 
     });
     assert.strictEqual(res.statusCode, 200);
     assert.ok(touched.some((t) => t.what === 'createUserWithSeatCheck'));
+});
+
+test('a sign-up awaiting approval in a zero-knowledge org retains its key', async () => {
+    approvalRequired = true;
+    const res = await signupWith({ organizationId: 'org1' });
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(res.body.pendingApproval, true);
+    assert.strictEqual(res.body.recoveryKey, 'recovery');
+    const established = touched.find((t) => t.what === 'establishSession').args[0];
+    assert.deepStrictEqual(established.extra, { encryptionKey: 'k', pendingApproval: true });
 });
 
 // ── Invitations: one address, one account ───────────────────────────────
