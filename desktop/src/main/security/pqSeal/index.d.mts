@@ -158,6 +158,7 @@ export const PQ_SEAL_ROUTES: Readonly<Record<PqSealRouteId, PqSealRoute>>;
 export const PQ_SEAL_ROUTE_IDS: PqSealRouteId[];
 export const ROUTE_ID_SHAPE: RegExp;
 export function isPqSealRouteId(id: unknown): id is PqSealRouteId;
+export function isRouteIdShape(value: unknown): boolean;
 
 export function b64uEncode(bytes: Uint8Array): string;
 export function b64uDecode(text: unknown): Uint8Array | null;

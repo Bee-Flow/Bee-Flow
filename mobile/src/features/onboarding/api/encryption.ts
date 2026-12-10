@@ -76,6 +76,13 @@ export class PinSetupRefusedError extends Error {
 /** Answers that mean this server cannot do the PIN over OPAQUE v2 at all: the legacy route is the way then. */
 const OPAQUE_UNAVAILABLE = new Set([404, 405, 410, 501, 503]);
 
+
+/** "HTTP 503" and the like: a client's stand-in for a missing message, not a sentence from the server. */
+function isBareHttpStatus(text: string): boolean {
+    if (text.length !== 8 || !text.startsWith('HTTP ')) return false;
+    for (const ch of text.slice(5)) if (ch < '0' || ch > '9') return false;
+    return true;
+}
 /**
  * A server refusal of a PIN set-up as the error to show, or null when `err` is not one (a network
  * failure, an older server). An update request stays the ApiError the error screen knows.
@@ -94,7 +101,7 @@ function setupRefusal(err: unknown, { opaqueRoute }: { opaqueRoute: boolean }): 
         return new PinSetupRefusedError(translate('mobile.onboarding.pin_setup_busy', 'Too many attempts to set a PIN. Wait a minute and try again.'), err.code);
     }
     const said = (err.message || '').trim();
-    const sentence = said && said !== err.code && !/^HTTP \d{3}$/.test(said) ? ` ${said}` : '';
+    const sentence = said && said !== err.code && !isBareHttpStatus(said) ? ` ${said}` : '';
     return new PinSetupRefusedError(`${translate('mobile.onboarding.pin_setup_refused', 'The server did not accept the PIN set-up.')}${sentence}`, err.code);
 }
 

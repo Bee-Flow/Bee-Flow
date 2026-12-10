@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    PQ_SEAL_LENGTHS, PQ_SEAL_ROUTES, PQ_SEAL_ROUTE_IDS, PqSealError, ROUTE_ID_SHAPE,
+    PQ_SEAL_LENGTHS, PQ_SEAL_ROUTES, PQ_SEAL_ROUTE_IDS, PqSealError, ROUTE_ID_SHAPE, isRouteIdShape,
     b64uDecode, b64uEncode, generateKeyPair, hasSealMarker, isPqSealRouteId, isSealedRequest,
     kidOf, openRequest, openResponse, sealRequest, sealResponse,
 } from './index.mjs';
@@ -104,6 +104,12 @@ test('base64url round-trips every length and refuses what no encoder writes', ()
         assert.deepEqual(b64uDecode(text), bytes);
     }
     for (const bad of ['A', 'AA==', 'AB', 'AAB', 'a+b/', 'a b', 'é', 12, null, undefined]) assert.equal(b64uDecode(bad), null, String(bad));
+});
+
+test('the character check of a route id agrees with its pattern', () => {
+    const samples = [...PQ_SEAL_ROUTE_IDS, 'a', 'a.b-c', 'a..b', '.a', 'a.', 'a-', 'A', 'a b', 'a|b', 'é', '', 'x'.repeat(64), 'x'.repeat(65)];
+    for (const id of samples) assert.equal(isRouteIdShape(id), id.length <= 64 && ROUTE_ID_SHAPE.test(id), id);
+    for (const bad of [null, undefined, 12, {}]) assert.equal(isRouteIdShape(bad), false);
 });
 
 test('route ids are well-formed names and each names one endpoint', () => {

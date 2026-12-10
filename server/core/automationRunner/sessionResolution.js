@@ -48,7 +48,7 @@ function withConnectorIdentity(session, userRow) {
     s.connectorOrgId = s.connectorOrgId || userRow.organizationId || null;
     s.connectorNcUid = s.connectorNcUid || userRow.nc_uid || null;
     s.user = s.user || {};
-    if (!s.user.provider) s.user.provider = 'nextcloud_connector';
+    if (!s.user.provider) s.user.provider = 'nextcloud_connector'; // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_username -- a provider name, not a user name
     if (!s.user.ncUid) s.user.ncUid = userRow.nc_uid || null;
     return /** @type {S & ConnectorSessionLike} */ (session);
 }

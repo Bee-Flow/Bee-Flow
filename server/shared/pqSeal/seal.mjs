@@ -28,7 +28,7 @@ import { sha384 } from '@noble/hashes/sha2.js';
 import { QSF_ml_kem1024_p384 as KEM } from '@noble/post-quantum/hybrid.js';
 
 import { b64uDecode, b64uEncode, fromUtf8, hex, utf8 } from './codec.mjs';
-import { ROUTE_ID_SHAPE } from './routes.mjs';
+import { isRouteIdShape } from './routes.mjs';
 
 export const PQ_SEAL_VERSION = 'v1';
 export const PQ_SEAL_ALG = 'QSF-ML-KEM-1024-P-384';
@@ -152,7 +152,7 @@ export function generateKeyPair({ seed, randomBytes = platformRandomBytes } = {}
 
 /** @param {string} routeId @param {string} kid */
 function checkNames(routeId, kid) {
-    if (typeof routeId !== 'string' || routeId.length > 64 || !ROUTE_ID_SHAPE.test(routeId)) {
+    if (!isRouteIdShape(routeId)) {
         throw new PqSealError('bad_route', 'not a transport seal route id');
     }
     if (!isKid(kid)) throw new PqSealError('bad_format', 'not a transport seal key id');

@@ -114,6 +114,7 @@ function probe(host, port = 443, timeoutMs = 8000, deps = {}) {
     const connect = deps.connect || tls.connect;
     const groups = outboundGroups();
     return new Promise((resolve) => {
+        // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification -- a probe that only reads the handshake (expiry, group, key types) and sends nothing; an untrusted certificate is a finding to record, not a reason to stop
         const socket = connect({
             host, port, servername: host, timeout: timeoutMs, rejectUnauthorized: false,
             ...(groups.length ? { ecdhCurve: groups.join(':') } : {}),

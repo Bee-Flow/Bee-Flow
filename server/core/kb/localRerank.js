@@ -237,6 +237,7 @@ async function rerankCandidates(candidates, query, topK) {
                 log.warn(`[LocalKBSearch] CPU rerank failed (${/** @type {Error} */ (cpuErr).message}); trying GPU sidecar`);
                 // Fall through by re-running the GPU branch below
                 try {
+                    // nosemgrep: semgrep.beeflow-bare-fetch -- the reranker sidecar the operator configured, never a URL from a user or a document
                     const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
                         method: 'POST',
                         headers: getSidecarHeaders(),
@@ -260,6 +261,7 @@ async function rerankCandidates(candidates, query, topK) {
         // ── Local GPU cross-encoder sidecar (only when Azure is NOT configured) ──
         const rerankT0 = Date.now();
         try {
+            // nosemgrep: semgrep.beeflow-bare-fetch -- the reranker sidecar the operator configured, never a URL from a user or a document
             const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
                 method: 'POST',
                 headers: getSidecarHeaders(),

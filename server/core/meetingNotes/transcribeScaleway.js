@@ -305,6 +305,7 @@ async function transcribeWithScaleway(filePath, fileName, language, contextTerms
             const form = new FormData();
             form.append('file', await fs.openAsBlob(filePath), fileName); // original file; /diarize decodes any format
             log.info(`[Transcriptions] Diarizing via ${diarizerUrl}/diarize ...`);
+            // nosemgrep: semgrep.beeflow-bare-fetch -- the diarizer the operator configured, checked by resolveWhisperxEndpoint (https, or a loopback or internal host)
             const resp = await fetch(`${diarizerUrl}/diarize`, {
                 method: 'POST',
                 body: form,

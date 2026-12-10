@@ -18,5 +18,5 @@ export {
     openRequest, openResponse, sealRequest, sealResponse,
 } from './seal.mjs';
 export { KEY_TTL_MS, PqSealClientError, createSealedClient, readKeyAnswer } from './client.mjs';
-export { PQ_SEAL_ROUTES, PQ_SEAL_ROUTE_IDS, ROUTE_ID_SHAPE, isPqSealRouteId } from './routes.mjs';
+export { PQ_SEAL_ROUTES, PQ_SEAL_ROUTE_IDS, ROUTE_ID_SHAPE, isPqSealRouteId, isRouteIdShape } from './routes.mjs';
 export { b64uDecode, b64uEncode, fromUtf8, hex, utf8 } from './codec.mjs';

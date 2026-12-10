@@ -58,6 +58,25 @@ export const PQ_SEAL_ROUTE_IDS = /** @type {PqSealRouteId[]} */ (Object.keys(PQ_
 /** What a route id looks like: lower-case words joined by dots and dashes, never a `|`. */
 export const ROUTE_ID_SHAPE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 
+const WORD_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+/**
+ * The same shape as ROUTE_ID_SHAPE, checked character by character (no pattern runs on text a
+ * request brought): at most 64 characters, words of [a-z0-9] joined by single dots or dashes.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isRouteIdShape(value) {
+    if (typeof value !== 'string' || value.length === 0 || value.length > 64) return false;
+    let previousWasSeparator = true;
+    for (const ch of value) {
+        const separator = ch === '.' || ch === '-';
+        if (separator ? previousWasSeparator : !WORD_CHARS.includes(ch)) return false;
+        previousWasSeparator = separator;
+    }
+    return !previousWasSeparator;
+}
+
 /**
  * Is this a route id of the list?
  * @param {unknown} id
