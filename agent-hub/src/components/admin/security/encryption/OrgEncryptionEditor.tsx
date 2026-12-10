@@ -23,6 +23,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useOrgSettingRead } from '@/components/admin/org/useOrgSettingRead';
 
 import EncryptExistingData from './EncryptExistingData';
+import KbEncryptedSourcesToggle from './KbEncryptedSourcesToggle';
 import { EncryptionStatusLine, KeyLocationNote, RecommendManaged, type EncryptionTier } from './EncryptionStatus';
 import { useStartBackfill } from '@/api/queries/encryptionBackfill';
 import { useDeploymentMode } from '@/hooks/useDeploymentMode';
@@ -306,6 +307,8 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
             {(server?.tier === 'managed' || server?.tier === 'zk') && (
                 <EncryptExistingData orgId={orgId} dirty={isDirty} />
             )}
+
+            <KbEncryptedSourcesToggle orgId={orgId} />
         </div>
     );
 }

@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/auth`
 
-185 routes, 100 with a request schema. Back to the [endpoint reference](../reference.md).
+187 routes, 101 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `admin-login`
 
@@ -1205,6 +1205,22 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `dryRun` | boolean | yes |  |
+
+### `GET /auth/organizations/:id/encryption/kb-sources`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+No request schema.
+
+### `PUT /auth/organizations/:id/encryption/kb-sources`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `skip` | boolean | yes |  |
 
 ### `POST /auth/organizations/:id/logo`
 

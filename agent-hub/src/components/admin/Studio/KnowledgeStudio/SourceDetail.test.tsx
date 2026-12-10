@@ -45,6 +45,14 @@ beforeEach(() => {
 });
 
 describe('SourceDetail', () => {
+    it('warns that a meeting source is searchable text in a knowledge base, and says nothing for a folder', async () => {
+        const { rerender } = render(<SourceDetail {...omitted<ComponentProps<typeof SourceDetail>>()} kbId="kb1" source={{ ...SOURCE, kind: 'meeting_tag' }} />);
+        await screen.findByTestId('kb-doc-row');
+        expect(screen.getByTestId('kb-encrypted-source-notice').textContent).toMatch(/searchable/);
+        rerender(<SourceDetail {...omitted<ComponentProps<typeof SourceDetail>>()} kbId="kb1" source={SOURCE} />);
+        expect(screen.queryByTestId('kb-encrypted-source-notice')).toBeNull();
+    });
+
     it('counts every filter chip from the source’s own totals', async () => {
         render(<SourceDetail {...omitted<ComponentProps<typeof SourceDetail>>()} kbId="kb1" kbName="Quote terms" source={SOURCE} />);
         await screen.findByTestId('kb-doc-row');

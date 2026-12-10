@@ -33,6 +33,21 @@ beforeEach(() => {
 });
 
 describe('OrgEncryptionEditor', () => {
+    it('offers "do not index encrypted sources", with the default of the level, and saves a choice', async () => {
+        authFetch.mockImplementation(async (u: string, o?: { method?: string }) => {
+            if (String(u).endsWith('/encryption/kb-sources')) return json(o?.method === 'PUT' ? { skip: true, isDefault: false } : { skip: false, isDefault: true });
+            return o?.method === 'PUT' ? json({}) : json(SETTINGS);
+        });
+        const user = userEvent.setup();
+        render(withQueryClient(<OrgEncryptionEditor orgId="o1" />));
+        const toggle = await screen.findByRole('switch', { name: 'Do not index encrypted sources' });
+        expect(toggle).not.toBeChecked();
+        expect(screen.getByText(/default for your level applies/)).toBeInTheDocument();
+        await user.click(toggle);
+        await waitFor(() => expect(puts()).toContainEqual({ skip: true }));
+        await waitFor(() => expect(toggle).toBeChecked());
+    });
+
     it('heads its tier block itself and leaves the page title to the dashboard frame', async () => {
         render(withQueryClient(<OrgEncryptionEditor orgId="o1" />));
         // The frame's page title is the only h1; the panel's own headings start at h2.

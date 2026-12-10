@@ -4256,6 +4256,10 @@
       "gate": "handler",
       "via": "registry:handler"
     },
+    "GET /auth/organizations/:id/encryption/kb-sources": {
+      "gate": "handler",
+      "via": "registry:handler"
+    },
     "GET /auth/organizations/:orgId/active-beta-features": {
       "gate": "scope",
       "via": "orgAdminOfParam"
@@ -8698,6 +8702,10 @@
       "via": "orgAdminOfParam"
     },
     "PUT /auth/organizations/:id/encryption": {
+      "gate": "handler",
+      "via": "registry:handler"
+    },
+    "PUT /auth/organizations/:id/encryption/kb-sources": {
       "gate": "handler",
       "via": "registry:handler"
     },

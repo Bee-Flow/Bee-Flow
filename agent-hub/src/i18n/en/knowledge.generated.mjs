@@ -553,4 +553,5 @@ export default {
     "knowledge.doc_pill_one": "{total} file · {done} processed",
     "knowledge.docs.error_too_little_text": "Too little text to search. Add a longer text instead.",
     "knowledge.docs.error_generic": "This could not be added. Try again, or remove it.",
+    "knowledge.encrypted_source_warning": "This text comes from an encrypted surface. In a knowledge base it is searchable, so it is stored as readable text: the server can read it, and so can everyone who may search this knowledge base.",
 };

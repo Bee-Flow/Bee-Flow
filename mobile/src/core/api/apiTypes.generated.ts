@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2113 operations. */
+/** 2115 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -8309,6 +8309,10 @@ export interface ApiOperations {
     'GET /auth/organizations/{id}/encryption/backfill': Op<{ id: string | number }>;
     'POST /auth/organizations/{id}/encryption/backfill': Op<{ id: string | number }, UndeclaredQuery, {
         dryRun: boolean;
+    }>;
+    'GET /auth/organizations/{id}/encryption/kb-sources': Op<{ id: string | number }>;
+    'PUT /auth/organizations/{id}/encryption/kb-sources': Op<{ id: string | number }, UndeclaredQuery, {
+        skip: boolean;
     }>;
     'POST /auth/organizations/{id}/logo': Op<{ id: string | number }>;
     'DELETE /auth/organizations/{id}/logo': Op<{ id: string | number }>;

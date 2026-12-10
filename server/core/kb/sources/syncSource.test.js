@@ -383,3 +383,20 @@ test('a row the text filter once marked duplicate is rebuilt when its adapter sa
     await syncSource(SOURCE, { deps: again.deps, adapter: again.adapter });
     assert.strictEqual(again.calls.reingest.length, 0);
 });
+
+test('with encrypted sources not indexed, a new item of an encrypted kind is left out and a stored one still refreshes', async () => {
+    const { deps, calls, adapter } = harness({ stored: [doc('d1', 'old')], items: [{ externalId: 'old' }, { externalId: 'new' }] });
+    deps.skipsEncryptedSource = async (orgId, kind) => kind === 'meeting_tag';
+    const r = await syncSource({ ...SOURCE, kind: 'meeting_tag' }, { deps, adapter });
+    assert.strictEqual(r.added, 0);
+    assert.strictEqual(calls.ingest.length, 0);
+    assert.strictEqual(calls.reingest.length, 1, 'what is already in the base keeps being refreshed');
+});
+
+test('the setting does not touch another kind of source', async () => {
+    const { deps, calls, adapter } = harness({ stored: [], items: [{ externalId: 'a' }] });
+    deps.skipsEncryptedSource = async (orgId, kind) => kind === 'meeting_tag';
+    const r = await syncSource(SOURCE, { deps, adapter });
+    assert.strictEqual(r.added, 1);
+    assert.strictEqual(calls.ingest.length, 1);
+});

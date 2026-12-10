@@ -10,7 +10,12 @@
     "admin_encryption.recommend_confirm_title": "Overstappen op Managed-versleuteling?",
     "admin_encryption.recommend_confirm_existing": "Versleutel ook wat al eerder is opgeslagen. Maak eerst een back-up van de database; dit kan even duren.",
     "admin_encryption.key_location": "De sleutel staat in de serverinstelling MASTER_ENCRYPTION_KEY. Bewaar die bij je back-ups: zonder de sleutel is een databaseback-up niet te lezen.",
-    "admin_encryption.more_options": "Meer opties: Zero-knowledge (geen wachtwoordherstel)"
+    "admin_encryption.more_options": "Meer opties: Zero-knowledge (geen wachtwoordherstel)",
+    "admin_encryption.kb_sources_title": "Kennisbank",
+    "admin_encryption.kb_sources_label": "Versleutelde bronnen niet indexeren",
+    "admin_encryption.kb_sources_hint": "Een kennisbank moet doorzoekbaar zijn, dus de tekst van de bronnen is leesbaar voor de server, ook als hij uit een versleutelde meeting komt. Staat dit aan, dan voegt een meetingbron geen nieuwe documenten toe. Wat al in een kennisbank staat, blijft. Standaard uit bij Managed, standaard aan bij Zero-knowledge.",
+    "admin_encryption.kb_sources_default": "Niemand heeft dit al gewijzigd: de standaard voor jullie niveau geldt.",
+    "admin_encryption.kb_sources_failed": "Kon deze instelling niet opslaan"
   },
   "sameAsEnglish": []
 }

@@ -35,6 +35,17 @@ function fileFacts(fetched) {
 }
 
 /**
+ * Is a NEW item of this kind kept out of the base (the organisation does not index encrypted sources)?
+ * @param {string} kind
+ * @param {{ organization_id?: string | null }} kb
+ * @param {SyncDeps} deps
+ */
+async function skipsNewItem(kind, kb, deps) {
+    const check = deps.skipsEncryptedSource || require('../encryptedSources.mts').skipsEncryptedSource;
+    return !!(await check(kb.organization_id || null, kind));
+}
+
+/**
  * Changed: reingest, which keeps the documents row.
  * @param {SyncCtx} ctx
  * @param {{ stored: Record<string, any>, fetched: FetchedDoc, externalId: string, privacy: Privacy }} doc
@@ -117,6 +128,9 @@ async function syncItem(item, ctx, pass, deps) {
         // own. For an adapter that has since said its items are never
         // duplicates of each other, "unchanged" would keep it empty for
         // ever; it is rebuilt instead, once, and reads as itself after.
+        // New items from an encrypted surface stay out of a base whose organisation asked for that (core/kb/encryptedSources.mts);
+        // what is already stored keeps being refreshed, so nothing disappears.
+        if (!stored && await skipsNewItem(source.kind, kb, deps)) { counts.unchanged += 1; return; }
         const wronglyDuplicate = adapter.dedupe === false && stored?.status === 'duplicate';
         if (stored && !wronglyDuplicate && adapter.isUnchanged(item, stored)) {
             counts.unchanged += 1;

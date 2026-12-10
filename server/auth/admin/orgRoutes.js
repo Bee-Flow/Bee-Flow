@@ -78,6 +78,10 @@ const EncryptionBody = z.object({
     scope: z.union([z.record(z.string(), z.unknown()), z.null()], { error: typeError({ invalid: 'scope must be an object of surface booleans, or null' }) }).optional(),
 }).strict();
 
+const EncryptionKbSourcesBody = z.object({
+    skip: z.boolean({ error: typeError({ required: 'skip is required', invalid: 'skip must be true or false' }) }),
+}).strict();
+
 const EncryptionBackfillBody = z.object({
     dryRun: z.boolean({ error: typeError({ required: 'dryRun is required', invalid: 'dryRun must be true or false' }) }),
 }).strict();
@@ -289,6 +293,26 @@ router.post('/organizations/:id/encryption/backfill', validate({ body: Encryptio
 router.get('/organizations/:id/encryption/backfill', async (/** @type {import('express').Request<{ id: string }>} */ req, res) => {
     if (!(await requireStrictOrgAdmin(req, res))) return;
     res.json(require('../../stores/encryptionBackfillJob').get(req.params.id));
+});
+
+// ── Knowledge base: sources from encrypted surfaces ──────────────────────────
+// A knowledge base is searchable, so what goes into it is plaintext to the server. With this on, a meeting source
+// adds no NEW documents (core/kb/encryptedSources.mts). Default: off on Managed, on on zero-knowledge.
+router.get('/organizations/:id/encryption/kb-sources', async (/** @type {import('express').Request<{ id: string }>} */ req, res) => {
+    if (!(await requireStrictOrgAdmin(req, res))) return;
+    const { encryptedSourcesSetting } = require('../../core/kb/encryptedSources.mts');
+    res.json(await encryptedSourcesSetting(req.params.id));
+});
+
+router.put('/organizations/:id/encryption/kb-sources', validate({ body: EncryptionKbSourcesBody }), async (/** @type {import('express').Request<{ id: string }, any, { skip: boolean }>} */ req, res) => {
+    if (!(await requireStrictOrgAdmin(req, res))) return;
+    const { encryptedSourcesSetting, saveEncryptedSourcesSetting } = require('../../core/kb/encryptedSources.mts');
+    const actorId = req.session.user?.id || null;
+    await saveEncryptedSourcesSetting(req.params.id, req.body.skip, actorId);
+    try {
+        await userStore.logAccessAudit('org.encryption.kb_sources', 'organization', req.params.id, actorId || 'system', null, { skip: req.body.skip }, req.params.id);
+    } catch (err) { bestEffort('orgRoutes:kb-sources-audit', err); }
+    res.json(await encryptedSourcesSetting(req.params.id));
 });
 
 router.put('/organizations/:id/encryption', validate({ body: EncryptionBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, res) => {

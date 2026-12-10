@@ -62,7 +62,8 @@ const cloudFolder = require('./cloudFolder.mts');
  *   keepOriginal?: typeof import('../originals.mts').keepOriginal,
  *   deleteOriginal?: typeof import('../originals.mts').deleteOriginal,
  *   transcriptionStore?: typeof import('../../../stores/transcriptionStore'),
- *   automationsOff?: (kb: Record<string, any>) => Promise<{ code: string, message: string } | null> }} SyncDeps
+ *   automationsOff?: (kb: Record<string, any>) => Promise<{ code: string, message: string } | null>,
+ *   skipsEncryptedSource?: (orgId: string | null, kind: string) => Promise<boolean> }} SyncDeps
  */
 /**
  * @typedef {{ source: KbSource, kb: Record<string, any>, tenantId: string, kbId: string, reason: string,
