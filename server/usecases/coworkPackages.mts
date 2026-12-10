@@ -1,12 +1,13 @@
 /**
  * A cowork as a signed package (Cowork 3.2): a template of the caller's organisation (./coworkTemplates.mts) written
- * out as one file, signed with the installation's Ed25519 key (core/cowork/receipts/receiptKey.mts), and read back in
- * on this or another installation.
+ * out as one file, signed with the installation's hybrid key, ECDSA P-384 and ML-DSA-87 together (the receipt keyring,
+ * core/cowork/receipts/receiptKey.mts; decision record 0051), and read back in on this or another installation. A
+ * package signed before that with the installation's Ed25519 key still reads: its signature is checked the old way.
  *
  * Reading a package in never trusts what it says about itself:
  *
- *   - the signature must hold over its content, with the public key it names; a package changed after it was signed
- *     is refused. The key says WHICH installation signed it; whether that installation is trusted is the reader's
+ *   - the signature must hold over its content, with the public key it names (a hybrid one: both halves, over a message
+ *     that names the key); a package changed after it was signed is refused. The key says WHICH installation signed it; whether that installation is trusted is the reader's
  *     call, and the preview says plainly whether it was this one;
  *   - one installation holds many organisations and signs for all of them, so the signed content also carries a hash
  *     of the organisation it came from (`origin`): the preview says whether that was the reader's own organisation,
@@ -23,7 +24,7 @@
 
 import { createRequire } from 'node:module';
 import { canonicalJson } from '../core/cowork/receipts/receiptHash.mts';
-import { ed25519Key, keyIdOf, type Ed25519Key } from '../core/cowork/receipts/receiptKey.mts';
+import { ED25519, HYBRID, hybridKeyIdOf, keyIdOf, receiptKeyring, type ReceiptKeyring, type SigningKey } from '../core/cowork/receipts/receiptKey.mts';
 import { createHash, createPublicKey, sign, verify, createPrivateKey } from 'node:crypto';
 import { defaultDeps, startFrom, templatePlanOf, type TemplateDeps, type TemplatePlan, type UsedTemplate } from './coworkTemplates.mts';
 import type { CoworkTemplate } from '../stores/coworkTemplates.mts';
@@ -49,18 +50,30 @@ export interface PackageContent {
     origin?: string;
 }
 
+/** A package signed before the keyring: Ed25519 over the canonical content. Read, never made any more. */
+export interface Ed25519PackageSignature { algorithm: typeof ED25519; keyId: string; publicKeyPem: string; value: string }
+/** ECDSA P-384 (SHA-384, DER) and ML-DSA-87 over `bf-cowork-package-v2\n<keyId>\n<canonical content>`; both must hold. */
+export interface HybridPackageSignature {
+    algorithm: typeof HYBRID; keyId: string; publicKeyPem: string; pqPublicKeyPem: string; value: string; pqValue: string;
+}
+export type PackageSignature = Ed25519PackageSignature | HybridPackageSignature;
+
 export interface CoworkPackage extends PackageContent {
-    signature: { algorithm: 'Ed25519'; keyId: string; publicKeyPem: string; value: string };
+    signature: PackageSignature;
     /** A Hub listing's own signature over the same content; null until such a listing exists. */
     hubSignature: null;
 }
 
 export interface PackageDeps extends TemplateDeps {
-    signingKey: () => Promise<Ed25519Key | null>;
+    /** The installation's receipt keyring: its signing key signs packages, and every key in it says "signed here". */
+    keyring: () => Promise<ReceiptKeyring>;
 }
 
+/** The domain of a hybrid package signature. */
+export const PACKAGE_SIGNED_PREFIX = 'bf-cowork-package-v2';
+
 const refuse = (status: number, message: string) => new HttpError(status, 'cowork_package_refused', message);
-const packageDeps = (): PackageDeps => ({ ...defaultDeps(), signingKey: () => ed25519Key() });
+const packageDeps = (): PackageDeps => ({ ...defaultDeps(), keyring: () => receiptKeyring() });
 
 /**
  * The organisation a package came from, as the signed content names it: a hash of its id under the signing key's id,
@@ -75,34 +88,57 @@ function signedBytes(content: PackageContent): Buffer {
     return Buffer.from(canonicalJson(content), 'utf8');
 }
 
+/** What a hybrid key signs: the content, bound to the key's id so a signature cannot move to another key. */
+function hybridMessage(content: PackageContent, keyId: string): Buffer {
+    return Buffer.concat([Buffer.from(`${PACKAGE_SIGNED_PREFIX}\n${keyId}\n`, 'utf8'), signedBytes(content)]);
+}
+
+/** Both signatures of the installation's hybrid key over a package's content. */
+function signPackage(content: PackageContent, key: SigningKey): HybridPackageSignature {
+    const message = hybridMessage(content, key.keyId);
+    return {
+        algorithm: HYBRID, keyId: key.keyId, publicKeyPem: key.publicKeyPem, pqPublicKeyPem: key.pqPublicKeyPem,
+        value: sign('sha384', message, createPrivateKey(key.privateKeyPem)).toString('base64url'),
+        pqValue: sign(null, message, createPrivateKey(key.pqPrivateKeyPem)).toString('base64url'),
+    };
+}
+
 /** A template of the caller's organisation as a signed package. */
 export async function packageOf(userId: string, templateId: string, deps: PackageDeps = packageDeps(), now: Date = new Date()): Promise<CoworkPackage> {
     const user = await deps.getUser(userId);
     const orgId = user?.organizationId ? String(user.organizationId) : null;
     const template = orgId ? await deps.templates.get(templateId, orgId) : null;
     if (!orgId || !template) throw refuse(404, 'That template does not exist.');
-    const key = await deps.signingKey();
+    const key = (await deps.keyring()).signing;
     if (!key) throw refuse(409, 'This installation has no signing key (no MASTER_ENCRYPTION_KEY), so it cannot sign a package.');
     const content: PackageContent = {
         format: PACKAGE_FORMAT, v: PACKAGE_VERSION, title: template.title, brief: template.brief,
         repeatInterval: template.repeatInterval, definition: template.definition, fingerprint: template.fingerprint, issuedAt: now.toISOString(),
         origin: originOf(orgId, key.keyId),
     };
-    const value = sign(null, signedBytes(content), createPrivateKey(key.privateKeyPem)).toString('base64url');
-    return { ...content, signature: { algorithm: 'Ed25519', keyId: key.keyId, publicKeyPem: key.publicKeyPem, value }, hubSignature: null };
+    return { ...content, signature: signPackage(content, key), hubSignature: null };
 }
 
 const str = (v: unknown, max = MAX_TEXT): string | null => (typeof v === 'string' && v.length <= max ? v : null);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** The content of a file that claims to be a package, or the reason it is not one. Reads only known fields. */
-function contentOf(file: unknown): { content: PackageContent; signature: CoworkPackage['signature'] } {
+/** The signature a file carries, read field by field, or null when it is not one this version knows. */
+function signatureOf(sig: Record<string, unknown> | null): PackageSignature | null {
+    if (!sig || !str(sig.publicKeyPem, 1000) || !str(sig.keyId, 64)) return null;
+    const base = { keyId: sig.keyId as string, publicKeyPem: sig.publicKeyPem as string };
+    if (sig.algorithm === ED25519) return str(sig.value, 200) ? { algorithm: ED25519, ...base, value: sig.value as string } : null;
+    if (sig.algorithm !== HYBRID || !str(sig.pqPublicKeyPem, 5000) || !str(sig.value, 300) || !str(sig.pqValue, 8000)) return null;
+    return { algorithm: HYBRID, ...base, pqPublicKeyPem: sig.pqPublicKeyPem as string, value: sig.value as string, pqValue: sig.pqValue as string };
+}
+
+function contentOf(file: unknown): { content: PackageContent; signature: PackageSignature } {
     if (!isObj(file) || file.format !== PACKAGE_FORMAT || file.v !== PACKAGE_VERSION) throw refuse(422, 'This is not a Cowork package this version can read.');
-    const sig = isObj(file.signature) ? file.signature : null;
+    const sig = signatureOf(isObj(file.signature) ? file.signature : null);
     const title = str(file.title, 200);
     const brief = str(file.brief);
     const issuedAt = str(file.issuedAt, 40);
-    if (!title || brief === null || !issuedAt || !sig || sig.algorithm !== 'Ed25519' || !str(sig.publicKeyPem, 1000) || !str(sig.value, 200) || !str(sig.keyId, 64)) {
+    if (!title || brief === null || !issuedAt || !sig) {
         throw refuse(422, 'This package is incomplete.');
     }
     const content: PackageContent = {
@@ -113,14 +149,26 @@ function contentOf(file: unknown): { content: PackageContent; signature: CoworkP
     // Only when the file has one: a file from before the field was signed without it.
     const origin = str(file.origin, 64);
     if (origin) content.origin = origin;
-    return { content, signature: sig as CoworkPackage['signature'] };
+    return { content, signature: sig };
 }
 
-/** Does the signature hold over this content with the key it names, and does the key id match that key? */
-function signatureHolds(content: PackageContent, signature: CoworkPackage['signature']): boolean {
+/**
+ * Does the signature hold over this content with the key it names, and does the key id match that key? A hybrid
+ * signature holds only when both halves do.
+ */
+function signatureHolds(content: PackageContent, signature: PackageSignature): boolean {
     try {
-        if (keyIdOf(signature.publicKeyPem) !== signature.keyId) return false;
-        return verify(null, signedBytes(content), createPublicKey(signature.publicKeyPem), Buffer.from(signature.value, 'base64url'));
+        if (signature.algorithm === ED25519) {
+            if (keyIdOf(signature.publicKeyPem) !== signature.keyId) return false;
+            return verify(null, signedBytes(content), createPublicKey(signature.publicKeyPem), Buffer.from(signature.value, 'base64url'));
+        }
+        if (hybridKeyIdOf(signature.publicKeyPem, signature.pqPublicKeyPem) !== signature.keyId) return false;
+        const ec = createPublicKey(signature.publicKeyPem);
+        const pq = createPublicKey(signature.pqPublicKeyPem);
+        if (ec.asymmetricKeyType !== 'ec' || ec.asymmetricKeyDetails?.namedCurve !== 'secp384r1' || pq.asymmetricKeyType !== 'ml-dsa-87') return false;
+        const message = hybridMessage(content, signature.keyId);
+        return verify('sha384', message, ec, Buffer.from(signature.value, 'base64url'))
+            && verify(null, message, pq, Buffer.from(signature.pqValue, 'base64url'));
     } catch {
         return false;
     }
@@ -150,8 +198,9 @@ function organisationOf(content: PackageContent, keyId: string, thisInstallation
 export async function previewPackage(userId: string, file: unknown, deps: PackageDeps = packageDeps()): Promise<{ preview: PackagePreview; template: CoworkTemplate }> {
     const { content, signature } = contentOf(file);
     if (!signatureHolds(content, signature)) throw refuse(422, 'The signature of this package does not hold: it was changed after it was signed, or it was never signed. It is not added.');
-    const [own, reader] = await Promise.all([deps.signingKey(), deps.getUser(userId)]);
-    const thisInstallation = !!own && own.keyId === signature.keyId;
+    const [ring, reader] = await Promise.all([deps.keyring(), deps.getUser(userId)]);
+    // Any key of this installation's keyring: the hybrid key, or the Ed25519 key that signed packages before it.
+    const thisInstallation = ring.keys.some((k) => k.keyId === signature.keyId);
     const template: CoworkTemplate = {
         id: `package:${signature.keyId}`, organizationId: '', createdBy: null, title: content.title, brief: content.brief,
         repeatInterval: content.repeatInterval, definition: content.definition ? deps.clean(content.definition).definition : null,

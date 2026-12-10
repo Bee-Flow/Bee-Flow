@@ -1,12 +1,13 @@
 /**
- * The keys that sign Cowork run receipts: a keyring per installation (decision record 0051, which supersedes the key
- * part of 0041).
+ * The keys that sign Cowork run receipts and Cowork packages: a keyring per installation (decision record 0051, which
+ * supersedes the key part of 0041).
  *
  *   - The signing key is a hybrid pair: ECDSA P-384 with SHA-384, and ML-DSA-87 (FIPS 204). A receipt carries both
  *     signatures, over the same message, and holds only when both do. Made the first time a receipt is signed.
- *   - The Ed25519 key that signed receipts before the keyring is kept, read-only, so the chains it signed keep
- *     verifying. The keyring never makes one and never signs a receipt with it. Cowork packages
- *     (usecases/coworkPackages.mts) still sign with it, through `ed25519Key()`, which does make one when there is none.
+ *     Packages (usecases/coworkPackages.mts) are signed with the same key, over a message of their own.
+ *   - The Ed25519 key that signed receipts and packages before the keyring is kept, read-only, so what it signed keeps
+ *     verifying. The keyring never makes one and never signs with it. `ed25519Key()` (which makes one when there is
+ *     none) is left for tests that stand for an installation from before the keyring; the product does not call it.
  *
  * Every private half is a secret in the config store, sealed there under a key derived from MASTER_ENCRYPTION_KEY
  * (stores/configEncryption.js); when two replicas make one at the same moment, the one stored first wins and both use
