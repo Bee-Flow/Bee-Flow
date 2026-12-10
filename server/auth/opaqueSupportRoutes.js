@@ -6,7 +6,7 @@
 
 const { getRedis } = require('../db');
 const { z, typeError } = require('../utils/zod');
-const { worded } = require('../core/http/schemaParts');
+const { worded, orEmpty } = require('../core/http/schemaParts');
 const { fakeDigest, fakeIdentifier } = require('./opaqueServerSetup.mts');
 
 // ── Pending sign-ins: Redis, or this process when there is no Redis ─────────────────────────────
@@ -187,8 +187,14 @@ const PinLoginStartBody = z.object({
     startLoginRequest: blob('startLoginRequest'),
 }).strict();
 
+/**
+ * A first-version route takes whatever an old app sends: every body, and none, gets the same 410,
+ * so the answer tells the app to update instead of a 400 about keys it cannot change.
+ */
+const RetiredV1Body = orEmpty(z.object({}).passthrough());
+
 module.exports = {
     _pendingFallback, PENDING_TTL, getPendingLogin, setPendingLogin, deletePendingLogin,
     attemptAlreadyCounted, markAttemptCounted, fakeIdentifier, fakeWrappedDEK, readEnvelope,
-    RegisterStartBody, RegisterFinishBody, LoginStartBody, LoginFinishBody, PinRegisterFinishBody, PinLoginStartBody,
+    RegisterStartBody, RegisterFinishBody, LoginStartBody, LoginFinishBody, PinRegisterFinishBody, PinLoginStartBody, RetiredV1Body,
 };

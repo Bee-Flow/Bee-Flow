@@ -19,8 +19,8 @@ const router = express.Router();
 
 const userStore = require('../../stores/userStore');
 const { loadConfig, requireAuth, getUserPermissions, invalidatePermissionCache, resolveUserOrgIds, resolveAdminOrgId } = require('../permissions');
-const { rewrapUserDEKCompat, adminResetUser } = require('../encryption');
-const { isOpaqueAccount, BACK_TO_LEGACY, CLIENT_UPDATE_REQUIRED } = require('../opaqueAccount.mts');
+const { rewrapUserDEKCompat } = require('../encryption');
+const { needsOpaquePasswordClient, legacyResetFor, CLIENT_UPDATE_REQUIRED } = require('../opaqueAccount.mts');
 // One password policy for every write path. Without it /change-password would
 // accept 4 characters and the admin create / update paths would hash whatever
 // they were handed — so an account provisioned or "reset" through the admin
@@ -39,61 +39,8 @@ const {
     credentialResetRefusal,
 } = require('./orgAdminGuards');
 const { LAST_PLATFORM_ADMIN_REFUSAL } = require('./platformAdminCount.mts');
-const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate } = require('./userUpdateSupportRoutes');
+const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate, refusedPassword } = require('./userUpdateSupportRoutes');
 const { passwordSignInFieldRefusal, passwordSignInPlan, passwordRemovalAfterFactorReset, factorResetAudit, isSsoAccount } = require('./passwordSignInAccess.mts');
-
-/**
- * A new password on PUT /users/:id. Same policy as signup and password reset:
- * the e-mail/username context lets the validator reject passwords derived from
- * the account itself, and the target's post-update reach decides which minimum
- * length applies. On success its hash is put on `updates`. With `oldPassword`
- * (the person changing their own) the encryption key is re-wrapped; without
- * it (an admin reset) the zero-knowledge key is reset. Answers 400 and returns
- * true when it refuses.
- * @param {import('express').Response} res
- * @param {{ id: string, password: string, oldPassword?: string, prevUser: Record<string, any> | null, updates: Record<string, any> }} change
- */
-async function refusedPassword(res, { id, password, oldPassword, prevUser, updates }) {
-    const pwCheck = validatePassword(password, {
-        username: prevUser?.username || id,
-        email: updates.email ?? prevUser?.email,
-        isAdmin: needsAdminPasswordFloor({
-            role: updates.role ?? prevUser?.role,
-            orgRole: updates.orgRole ?? prevUser?.orgRole,
-        }),
-    });
-    if (!pwCheck.ok) {
-        res.status(400).json({ error: pwCheck.error, ...(pwCheck.code ? { code: pwCheck.code } : {}) });
-        return true;
-    }
-
-    // An account on OPAQUE whose password-wrapped key is gone cannot have its key rewrapped
-    // here: its own client changes the password (auth/opaqueRoutes.js /v2/register).
-    if (oldPassword && isOpaqueAccount(prevUser) && !prevUser?.wrappedDEK) {
-        res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
-        return true;
-    }
-    updates.passwordHash = await passwords.hash(password);
-    // The new password has no OPAQUE record: the account goes back to the old scheme and moves
-    // again at its next sign-in (auth/opaqueAccount.mts).
-    if (isOpaqueAccount(prevUser)) Object.assign(updates, BACK_TO_LEGACY);
-
-    if (!oldPassword) {
-        // Admin-initiated password reset — destructive (zero-knowledge)
-        await adminResetUser(id);
-        log.warn(`[Auth] Admin reset user ${id} — encrypted data requires recovery key`);
-        return false;
-    }
-    // User-initiated password change — rewrap DEK
-    try {
-        const result = await rewrapUserDEKCompat(id, oldPassword, password);
-        if (result.success) return false;
-    } catch (err) {
-        log.error('[Auth] DEK rewrap failed:', /** @type {Error} */ (err).message);
-    }
-    res.status(400).json({ error: 'Failed to verify old password' });
-    return true;
-}
 
 // Who may list users, and the admin dashboard's `?scope=admin` list (auth/admin/userListScope.mts).
 /** @type {ReturnType<typeof import('./userListScope.mts').createUserListScope<import('express').Request, Record<string, any>>>} */
@@ -465,9 +412,7 @@ router.post('/change-password', requireAuth, pqSeal('auth.change-password'), val
     const user = await userStore.getUser(userId);
     // On OPAQUE the client changes the password itself (auth/opaqueRoutes.js /v2/register); this
     // route still serves an old client while the account's old password wrap is kept.
-    if (isOpaqueAccount(user) && !(user?.passwordHash && user?.wrappedDEK)) {
-        return res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
-    }
+    if (needsOpaquePasswordClient(user)) return res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
     if (!user || !user.passwordHash) {
         return res.status(404).json({ error: 'User not found' });
     }
@@ -502,7 +447,7 @@ router.post('/change-password', requireAuth, pqSeal('auth.change-password'), val
 
     const passwordHash = await passwords.hash(newPassword);
     // The new password has no OPAQUE record: back to the old scheme until the next sign-in moves it.
-    await userStore.updateUser(userId, { passwordHash, ...(isOpaqueAccount(user) ? BACK_TO_LEGACY : {}) });
+    await userStore.updateUser(userId, { passwordHash, ...legacyResetFor(user) });
 
     // Every other session of this account ends with the old password.
     await endSessionsFor(userId, { keepSid: req.sessionID });

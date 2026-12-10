@@ -28,6 +28,7 @@ const {
     getPendingLogin, setPendingLogin, deletePendingLogin, attemptAlreadyCounted, markAttemptCounted,
     fakeIdentifier, fakeWrappedDEK, readEnvelope,
     RegisterStartBody, RegisterFinishBody, LoginStartBody, LoginFinishBody, PinRegisterFinishBody, PinLoginStartBody,
+    RetiredV1Body,
 } = require('./opaqueSupportRoutes');
 const router = express.Router();
 const crypto = require('crypto');
@@ -83,7 +84,9 @@ async function ensureReady(req, res, next) {
 }
 
 // Warm the setup at boot; a failure is answered per request by ensureReady.
-opaque.ready.then(() => loadServerSetup()).then(() => log.info('[OPAQUE] v2 ready')).catch(() => {});
+opaque.ready.then(() => loadServerSetup()).then(() => log.info('[OPAQUE] v2 ready')).catch((err) => {
+    log.warn('[OPAQUE] the server setup did not load at boot; every request retries it:', /** @type {Error} */ (err).message);
+});
 
 /**
  * The DEK the client handed over for the session, or null.
@@ -121,7 +124,7 @@ function proveSession(req, res) {
 const V1_PATHS = ['/register/start', '/register/finish', '/login/start', '/login/finish',
     '/pin/register/start', '/pin/register/finish', '/pin/login/start', '/pin/login/finish'];
 for (const path of V1_PATHS) {
-    router.post(path, (/** @type {import('express').Request} */ _req, /** @type {import('express').Response} */ res) => {
+    router.post(path, validate({ body: RetiredV1Body }), (/** @type {import('express').Request} */ _req, /** @type {import('express').Response} */ res) => {
         res.status(410).json({ error: 'This sign-in method was replaced. Update the app.', code: 'opaque_v1_retired' });
     });
 }

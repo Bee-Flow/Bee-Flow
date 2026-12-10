@@ -223,7 +223,7 @@ async function unlockWithRecoveryKey(userId, recoveryKeyString) {
  */
 async function openServerRecoveryWrap(wrapped, recoveryKeyRaw, salt, userId) {
     const recoveryKEK = await deriveKEK(recoveryKeyRaw, salt);
-    const dek = unwrapDEK(/** @type {any} */ (wrapped), recoveryKEK, `dek-recovery:${userId}`);
+    const dek = unwrapDEK(/** @type {{ iv: string, authTag: string, data: string }} */ (wrapped), recoveryKEK, `dek-recovery:${userId}`);
     secureClear(recoveryKEK);
     return dek;
 }

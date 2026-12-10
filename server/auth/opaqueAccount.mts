@@ -68,6 +68,19 @@ export const BACK_TO_LEGACY = Object.freeze({
     kdfMode: LEGACY_KDF, opaqueRecord: null, opaqueWrappedDEK: null, opaqueSuite: null, legacyRetiredAt: null,
 });
 
+/** What a new password writes besides its hash: an account on OPAQUE goes back to the old scheme. */
+export function legacyResetFor(user: OpaqueAccountRow | null | undefined): Partial<typeof BACK_TO_LEGACY> {
+    return isOpaqueAccount(user) ? BACK_TO_LEGACY : {};
+}
+
+/**
+ * True for an account on OPAQUE whose old password wrap is gone: this server cannot rewrap its key
+ * under a new password, so its own client changes it (auth/opaqueRoutes.js /v2/register).
+ */
+export function needsOpaquePasswordClient(user: OpaqueAccountRow | null | undefined): boolean {
+    return isOpaqueAccount(user) && !(user?.passwordHash && user?.wrappedDEK);
+}
+
 interface OfferDeps {
     isSealed: (req: Request) => boolean;
     setupUsable: () => boolean;

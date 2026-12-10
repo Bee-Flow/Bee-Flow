@@ -4424,6 +4424,7 @@ declare namespace DbRow {
         kekSalt: string | null;
         last_seen_at: Date | null;
         lastName: string | null;
+        legacyRetiredAt: Date | null;
         masterWrappedDEK: string | null;
         mfa_enabled: boolean | null;
         mfa_enrolled_at: Date | null;
@@ -4433,7 +4434,10 @@ declare namespace DbRow {
         mfa_secret: string | null;
         monthly_cost_limit: number | null;
         nc_uid: string | null;
+        opaquePinRecord: string | null;
         opaqueRecord: string | null;
+        opaqueSuite: string | null;
+        opaqueWrappedDEK: string | null;
         optional_consents: string | null;
         organizationId: string | null;
         orgRole: string | null;
@@ -4453,6 +4457,7 @@ declare namespace DbRow {
         recoveryWrappedDEK: string | null;
         role: string | null;
         ssoEncryptionSetup: number | null;
+        ssoRecoverySalt: string | null;
         status: string | null;
         trial_used_at: Date | null;
         username: string;

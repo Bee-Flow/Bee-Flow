@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/auth`
 
-185 routes, 92 with a request schema. Back to the [endpoint reference](../reference.md).
+185 routes, 100 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `admin-login`
 
@@ -955,49 +955,49 @@ No request schema.
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `POST /auth/opaque/login/start`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `POST /auth/opaque/pin/login/finish`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `POST /auth/opaque/pin/login/start`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `POST /auth/opaque/pin/register/finish`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `POST /auth/opaque/pin/register/start`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `POST /auth/opaque/register/finish`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `POST /auth/opaque/register/start`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
-No request schema.
+**Body:** object
 
 ### `GET /auth/opaque/status`
 

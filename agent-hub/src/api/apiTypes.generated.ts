@@ -8205,14 +8205,14 @@ export interface ApiOperations {
         nextcloudUrl?: string;
     }>;
     'POST /auth/oauth-config/test': Op<NoParams, UndeclaredQuery, Record<string, never>>;
-    'POST /auth/opaque/login/finish': Op;
-    'POST /auth/opaque/login/start': Op;
-    'POST /auth/opaque/pin/login/finish': Op;
-    'POST /auth/opaque/pin/login/start': Op;
-    'POST /auth/opaque/pin/register/finish': Op;
-    'POST /auth/opaque/pin/register/start': Op;
-    'POST /auth/opaque/register/finish': Op;
-    'POST /auth/opaque/register/start': Op;
+    'POST /auth/opaque/login/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/login/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/login/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/login/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/register/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/pin/register/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/register/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
+    'POST /auth/opaque/register/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
     'GET /auth/opaque/status': Op;
     'POST /auth/opaque/v2/login/finish': Op<NoParams, UndeclaredQuery, {
         finishLoginRequest: string;

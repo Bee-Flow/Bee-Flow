@@ -14,6 +14,7 @@ import {
     wrapDek, wrapKeyFromExport, recoveryWrapKey,
 } from '@shared/opaqueKeys/index.mjs';
 import { apiFetch } from '../api/typedRequest';
+import { logger } from '../utils/logger';
 
 const random = (n: number): Uint8Array => crypto.getRandomValues(new Uint8Array(n));
 const toB64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
@@ -57,7 +58,10 @@ export async function rememberScheme(username: string, scheme: SignInScheme): Pr
         const schemes = readSchemes();
         schemes[await nameKey(username)] = scheme;
         localStorage.setItem(SCHEME_KEY, JSON.stringify(schemes));
-    } catch { /* a private window without storage: OPAQUE is simply tried first again */ }
+    } catch (err) {
+        // A private window without storage: OPAQUE is simply tried first again.
+        logger.debug('[opaque] could not remember the sign-in scheme', err);
+    }
 }
 
 // ============================================================
