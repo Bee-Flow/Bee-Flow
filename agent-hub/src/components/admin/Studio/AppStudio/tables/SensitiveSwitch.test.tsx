@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import SensitiveSwitch from './SensitiveSwitch';
-import { SENSITIVE_FILTER_OPS, statusOfField } from './sensitiveColumns';
+import { SENSITIVE_FILTER_OPS, filterOpsFor, statusOfField } from './sensitiveColumns';
 import { opsForColumn } from '../../Datatables/datatableDisplay';
 import { HeadCell } from '../../Datatables/rowBrowser/RowCells';
 
@@ -46,10 +46,10 @@ describe('SensitiveSwitch', () => {
 
 describe('a sensitive column in the row browser', () => {
     it('offers only the exact filter operators', () => {
-        const ops = opsForColumn({ type: 'text', sensitive: true });
+        const ops = filterOpsFor({ sensitive: true }, opsForColumn({ type: 'text' }));
         expect(ops.length).toBeGreaterThan(0);
         expect(ops.every((o) => SENSITIVE_FILTER_OPS.includes(o))).toBe(true);
-        expect(opsForColumn({ type: 'text' })).toContain('contains');
+        expect(filterOpsFor({}, opsForColumn({ type: 'text' }))).toContain('contains');
     });
 
     it('cannot be sorted, and the heading says why', () => {

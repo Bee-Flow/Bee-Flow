@@ -4,6 +4,7 @@ import { ColumnKindIcon } from './ColumnKind';
 import { columnLabel, columnTypeKind, filterDescriptor, opTakesList, opTakesNoValue, opsForColumn } from './datatableDisplay';
 import type { DtColumn, RowFilter } from './rowBrowser/rowBrowserModel';
 import type { TranslateParams } from '@/hooks/useTranslation';
+import { filterOpsFor } from '../AppStudio/tables/sensitiveColumns';
 import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
 
 /**
@@ -73,7 +74,7 @@ export default function RowFilterBuilder({
 
             {rows.map((row, i) => {
                 const column = fields.find(f => f.key === row.field) || null;
-                const ops = opsForColumn(column);
+                const ops = filterOpsFor(column, opsForColumn(column));
                 const op = ops.includes(row.op) ? row.op : ops[0];
                 return (
                     <div key={i} className="flex flex-wrap items-center gap-2">
@@ -82,7 +83,7 @@ export default function RowFilterBuilder({
                             aria-label={t('datatables.filter_field', 'Column to filter on')}
                             onChange={(e) => {
                                 const next = fields.find(f => f.key === e.target.value) || null;
-                                const nextOps = opsForColumn(next);
+                                const nextOps = filterOpsFor(next, opsForColumn(next));
                                 set(i, { field: e.target.value, op: nextOps.includes(row.op) ? row.op : nextOps[0], value: '' });
                             }}
                             className={SELECT}

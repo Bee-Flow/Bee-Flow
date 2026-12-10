@@ -1,6 +1,6 @@
 /**
- * GET/PUT /organizations/:id/encryption/kb-sources (auth/admin/orgRoutes.js): the "do not index encrypted sources" choice.
- * Run: cd server && node --require ./testUtils/registerFeatures.js --test auth/admin/orgRoutes.kbSources.test.js
+ * GET/PUT /organizations/:id/encryption/kb-sources (auth/admin/encryptionKbSourcesRoutes.js): the "do not index encrypted sources" choice.
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test auth/admin/encryptionKbSourcesRoutes.test.js
  */
 'use strict';
 
@@ -24,7 +24,7 @@ configStore.getConfig = async (key) => rows.get(key) ?? null;
 configStore.setConfig = async (key, value) => { rows.set(key, value); };
 require('../../stores/encryptionPolicy').resolvePolicy = async () => ({ tier });
 
-const router = require('./orgRoutes');
+const router = require('./encryptionKbSourcesRoutes');
 const dispatch = h.dispatcher(router, { session: () => ({ user: { id: 'adm' } }) });
 const url = (id = 'orgA') => `/organizations/${id}/encryption/kb-sources`;
 

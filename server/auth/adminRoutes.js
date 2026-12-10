@@ -12,6 +12,7 @@ const router = express.Router();
 // original route registration order — route and middleware order are semantics.
 router.use(require('./admin/userRoutes'));
 router.use(require('./admin/orgRoutes'));
+router.use(require('./admin/encryptionKbSourcesRoutes'));
 router.use(require('./admin/groupRoleRoutes'));
 router.use(require('./admin/appPasswordRoutes'));
 router.use(require('./admin/featureAccessRoutes'));

@@ -328,21 +328,56 @@ The `beeflow-data` volume holds short-lived state only — losing it is recovera
 
 ## Encryption at rest
 
-What the application seals itself, and what it leaves to the storage layer:
+What the application seals itself, under which key, and whether the server can read it.
+The level is set per organisation under Admin, Security, Encryption.
 
-- **Chat content.** Messages are encrypted per user with a data key that only that
-  user's password, PIN or recovery key can unwrap (AES-256-GCM, Argon2id). The
-  server keeps no key material that can read them, so a database dump on its own
-  cannot either.
+- **Managed.** The server holds the organisation key, so it can read everything below
+  except what is not encrypted at all. An administrator can reset a password without
+  anyone losing data.
+- **Zero-knowledge.** Content is sealed under keys that only the members can unwrap
+  (AES-256-GCM, Argon2id, OPAQUE). A database dump on its own cannot read it. Where the
+  work has to happen without a signed-in member (automations, Studio apps, meeting
+  transcription, Cowork), an owner can switch on **automations allowed** for that
+  content. That is escrow: the server then keeps a key for that scope and can read it.
+
+| Where | What | Under which key | Server can read it (Zero-knowledge) |
+|-------|------|-----------------|-------------------------------------|
+| Chats | Messages, titles and summaries | The conversation, under the person's key | No |
+| Documents | The text of documents and their versions | The person or project that owns them | Only where automations are allowed |
+| Project content | Notes, files and settings of a project | The project | Only where automations are allowed |
+| Studio app data | Rows, files and cached results of an app | The app | Only where automations are allowed |
+| Sensitive columns | Columns marked "sensitive" in a Studio table or datatable | The app, person or organisation that owns the table | Only where automations are allowed |
+| Files and attachments | Uploads, chat attachments, generated images, long extracted texts | The conversation, under the person's key | No |
+| Meeting audio and transcripts | The recording, the transcript and the notes | The organisation | Only where automations are allowed |
+| Automation runs | Inputs, outputs and files of every step | The automation | Only where automations are allowed |
+| Cowork | Prompts, results, reviews and activity of a run | The person who started the run | Only where automations are allowed |
+| Knowledge base | Chunks, search index and embeddings | Not encrypted | Yes, always |
+
+On Managed the last column is "yes" for every row, because the server holds the key.
+
+**Sensitive columns.** A column of type text, rich text, choice or JSON can be marked
+"sensitive" in the table editor. Its values are stored sealed, with a separate blind index
+so exact filters (equals, is one of, is empty) still work. Sorting, range filters, text
+search and totals are not available on such a column. Switching it on or off converts the
+existing rows in the background, and the editor shows the progress.
+
+**The knowledge base is searchable, so the server can read it.** Its text, search index
+and embeddings are plain, also when a source came from an encrypted meeting. The
+organisation setting **Do not index encrypted sources** (default off on Managed, on on
+Zero-knowledge) keeps new meeting sources out of knowledge bases. It applies to new
+documents only; nothing already in a base is removed.
+
+Other things to know:
+
 - **Secrets the server uses itself.** OAuth tokens, stored API keys and organisation
   vault entries are encrypted with `MASTER_ENCRYPTION_KEY`.
-- **Files are stored as received.** Uploads (audio recordings, knowledge-base and
-  notebook sources, attachments) go to the object-storage bucket (`S3_BUCKET`), or to
-  the local storage directory when no bucket is configured, without an application
-  layer of encryption. Give that layer its own: server-side encryption on the bucket,
+- **Content stored before the level was switched on** stays as it was until you run
+  "Encrypt existing data" on the same page.
+- **The storage layer is still yours.** The sealed objects need no extra layer, but the
+  rest of the bucket or local directory does: use server-side encryption on the bucket,
   or an encrypted volume under the local directory.
-- **Backups** carry the same split: sealed rows stay sealed in a `pg_dump`, a copy of
-  the files is plain. Encrypt the backup location.
+- **Backups** carry the same split: sealed rows and objects stay sealed in a `pg_dump`
+  and a copy of the files; anything not sealed is plain. Encrypt the backup location.
 
 ## Swap Postgres for managed
 

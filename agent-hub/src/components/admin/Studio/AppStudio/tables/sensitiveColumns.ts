@@ -20,3 +20,8 @@ export function statusOfField(list: readonly SensitiveStatus[] | null | undefine
 
 /** Operators an exact filter on a sensitive column may use (the rest need the plain value). */
 export const SENSITIVE_FILTER_OPS: readonly string[] = ['eq', 'neq', 'in', 'notIn', 'isNull', 'isNotNull'];
+
+/** The operators a column may use in a filter: on a sensitive column only the exact ones (the rest need the plain value). */
+export function filterOpsFor(column: object | null | undefined, ops: readonly string[]): string[] {
+    return (column as { sensitive?: unknown } | null | undefined)?.sensitive === true ? ops.filter((o) => SENSITIVE_FILTER_OPS.includes(o)) : [...ops];
+}

@@ -141,16 +141,8 @@ module.exports = {
             note: 'orgRoutes.js — same requireStrictOrgAdmin gate; reports the in-memory backfill job state for that org.',
         },
 
-        'GET /auth/organizations/:id/encryption/kb-sources': {
-            enforcement: 'handler',
-            scope: { kind: 'orgAdminOfParam', param: 'id' },
-            note: 'orgRoutes.js — same requireStrictOrgAdmin gate; reads whether that org keeps sources from encrypted surfaces out of its knowledge bases.',
-        },
-        'PUT /auth/organizations/:id/encryption/kb-sources': {
-            enforcement: 'handler',
-            scope: { kind: 'orgAdminOfParam', param: 'id' },
-            note: 'orgRoutes.js — same requireStrictOrgAdmin gate; sets the "do not index encrypted sources" choice of that org (audited).',
-        },
+        'GET /auth/organizations/:id/encryption/kb-sources': { enforcement: 'handler', scope: { kind: 'orgAdminOfParam', param: 'id' }, note: 'encryptionKbSourcesRoutes.js — isOrgAdminForOrg on :id before anything is read.' },
+        'PUT /auth/organizations/:id/encryption/kb-sources': { enforcement: 'handler', scope: { kind: 'orgAdminOfParam', param: 'id' }, note: 'encryptionKbSourcesRoutes.js — same gate; audited.' },
 
         // ── Nextcloud connector, server to server: no session at all ──
         // The caller is the connector ExApp, authenticated by a bearer JWT
