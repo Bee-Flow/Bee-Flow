@@ -13,14 +13,16 @@ const { createSessionSealer, sealSessionStore, unsealedStoreView, isSealed, SEAL
 const MASTER = 'a-master-key-of-at-least-thirty-two-characters';
 const sealer = createSessionSealer(MASTER);
 
-test('the four sensitive fields seal on the way in and open on the way out; the rest is untouched', () => {
+test('the five sensitive fields seal on the way in and open on the way out; the rest is untouched', () => {
     const session = {
         cookie: { maxAge: 1 }, user: { id: 'u1' }, isAuthenticated: true,
         encryptionKey: 'dek-base64', accessToken: 'at', refreshToken: 'rt',
         mfaPending: { userId: 'u1', derived: { encryptionKey: 'k' } },
+        mfaSetupSecret: { secret: 'JBSWY3DPEHPK3PXP', mintedAt: 1 },
     };
     const sealed = sealer.sealFields('sid-1', session);
     for (const f of SEALED_FIELDS) assert.ok(isSealed(sealed[f]), f);
+    assert.ok(isSealed(sealed.mfaSetupSecret), 'the authenticator secret being enrolled is sealed too');
     assert.deepEqual(sealed.user, { id: 'u1' });
     assert.equal(sealed.isAuthenticated, true);
     assert.notEqual(sealed, session, 'a copy: the live req.session keeps its plain values');

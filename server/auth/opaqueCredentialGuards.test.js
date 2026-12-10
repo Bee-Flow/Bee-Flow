@@ -15,10 +15,11 @@ const assert = require('node:assert/strict');
 const { opaquePasswordUsable, refusedForSsoAccount } = require('./opaqueCredentialGuards');
 
 test('only a password account on the OPAQUE scheme signs in over OPAQUE', async () => {
-    const record = { opaqueRecord: 'rec', kdfMode: 'opaque_v1' };
+    const record = { opaqueRecord: 'rec', kdfMode: 'opaque_v2' };
     assert.equal(await opaquePasswordUsable('anna', { id: 'anna', provider: 'local', ...record }), true);
     assert.equal(await opaquePasswordUsable('w1', { id: 'w1', provider: 'microsoft', ...record }), false, 'its record is the PIN');
     assert.equal(await opaquePasswordUsable('anna', { id: 'anna', kdfMode: 'legacy_argon2' }), false);
+    assert.equal(await opaquePasswordUsable('anna', { id: 'anna', provider: 'local', opaqueRecord: 'rec', kdfMode: 'opaque_v1' }), false, 'v1 is retired');
     assert.equal(await opaquePasswordUsable('nobody', null), false);
 });
 

@@ -7647,39 +7647,44 @@
     },
     "POST /auth/opaque/login/finish": {
       "gate": "open",
-      "reason": "second half of the OPAQUE password exchange: the OPAQUE proof is the credential, bound to the state /opaque/login/start put on the session (auth/opaqueRoutes.js)"
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/login/start": {
       "gate": "open",
-      "reason": "The OPAQUE half of the login endpoint — anonymous by necessity, same as POST /auth/admin-login. loginThrottle.checkLoginAllowed(req, username) in the body is ABUSE RESISTANCE, not authorization. It was added when this route turned out to have been left out of the login hardening entirely: it answered 401 for an unknown name, 400 {useLegacy} for a legacy one and 200 for an OPAQUE one, which made it an account-existence oracle needing no timing measurement. Absent accounts now get a fake credential (see opaqueRoutes.js) and the handshake fails at login/finish. Verified by auth/opaqueRoutes.enumeration.test.js.",
-      "via": "registry"
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/pin/login/finish": {
-      "gate": "unaccounted"
+      "gate": "open",
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/pin/login/start": {
-      "gate": "unaccounted"
+      "gate": "open",
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/pin/register/finish": {
-      "gate": "handler",
-      "via": "registry:handler"
+      "gate": "open",
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/pin/register/start": {
-      "gate": "unaccounted"
+      "gate": "open",
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/register/finish": {
-      "gate": "handler",
-      "via": "registry:handler"
+      "gate": "open",
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/register/start": {
-      "gate": "unaccounted"
+      "gate": "open",
+      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/v2/login/finish": {
-      "gate": "unaccounted"
+      "gate": "open",
+      "reason": "second half of the OPAQUE password exchange: the OPAQUE proof is the credential, bound to the state /opaque/v2/login/start kept under its loginId (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/v2/login/start": {
-      "gate": "handler",
-      "via": "handler"
+      "gate": "open",
+      "reason": "The OPAQUE half of the login endpoint — anonymous by necessity, same as POST /auth/admin-login. loginThrottle.checkLoginAllowed(req, username) in the body is ABUSE RESISTANCE, not authorization. An unknown name, a legacy account and an OPAQUE account answer alike: the library's dummy answer under a stand-in identifier and a deterministic stand-in key (opaqueSupportRoutes.js), so the handshake fails on the client and at login/finish. Verified by journeys/opaque.journey.test.js.",
+      "via": "registry"
     },
     "POST /auth/opaque/v2/pin/login/finish": {
       "gate": "auth"

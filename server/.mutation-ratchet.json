@@ -66,7 +66,7 @@
       "auth/oauthRoutes.callback.test.js"
     ],
     "auth/opaqueSetup.js": [
-      "auth/opaqueRoutes.enumeration.test.js"
+      "auth/opaqueSetup.test.js"
     ],
     "auth/permissionsOrgGates.js": [
       "auth/permissions.characterisation.test.js",

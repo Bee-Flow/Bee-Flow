@@ -20,6 +20,7 @@ const router = express.Router();
 const userStore = require('../../stores/userStore');
 const { loadConfig, requireAuth, getUserPermissions, invalidatePermissionCache, resolveUserOrgIds, resolveAdminOrgId } = require('../permissions');
 const { rewrapUserDEKCompat, adminResetUser } = require('../encryption');
+const { isOpaqueAccount, BACK_TO_LEGACY, CLIENT_UPDATE_REQUIRED } = require('../opaqueAccount.mts');
 // One password policy for every write path. Without it /change-password would
 // accept 4 characters and the admin create / update paths would hash whatever
 // they were handed — so an account provisioned or "reset" through the admin
@@ -66,7 +67,16 @@ async function refusedPassword(res, { id, password, oldPassword, prevUser, updat
         return true;
     }
 
+    // An account on OPAQUE whose password-wrapped key is gone cannot have its key rewrapped
+    // here: its own client changes the password (auth/opaqueRoutes.js /v2/register).
+    if (oldPassword && isOpaqueAccount(prevUser) && !prevUser?.wrappedDEK) {
+        res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
+        return true;
+    }
     updates.passwordHash = await passwords.hash(password);
+    // The new password has no OPAQUE record: the account goes back to the old scheme and moves
+    // again at its next sign-in (auth/opaqueAccount.mts).
+    if (isOpaqueAccount(prevUser)) Object.assign(updates, BACK_TO_LEGACY);
 
     if (!oldPassword) {
         // Admin-initiated password reset — destructive (zero-knowledge)
@@ -453,6 +463,11 @@ router.post('/change-password', requireAuth, pqSeal('auth.change-password'), val
     }
 
     const user = await userStore.getUser(userId);
+    // On OPAQUE the client changes the password itself (auth/opaqueRoutes.js /v2/register); this
+    // route still serves an old client while the account's old password wrap is kept.
+    if (isOpaqueAccount(user) && !(user?.passwordHash && user?.wrappedDEK)) {
+        return res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
+    }
     if (!user || !user.passwordHash) {
         return res.status(404).json({ error: 'User not found' });
     }
@@ -486,7 +501,8 @@ router.post('/change-password', requireAuth, pqSeal('auth.change-password'), val
     }
 
     const passwordHash = await passwords.hash(newPassword);
-    await userStore.updateUser(userId, { passwordHash });
+    // The new password has no OPAQUE record: back to the old scheme until the next sign-in moves it.
+    await userStore.updateUser(userId, { passwordHash, ...(isOpaqueAccount(user) ? BACK_TO_LEGACY : {}) });
 
     // Every other session of this account ends with the old password.
     await endSessionsFor(userId, { keepSid: req.sessionID });

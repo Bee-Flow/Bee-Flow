@@ -40,7 +40,9 @@ async function completePasswordReset(userId, tokenHash, passwordHash, keyMateria
     const { rowCount } = await run(
         `UPDATE users SET "passwordHash" = $1, password_changed_at = NOW(), "passwordResetRequired" = 0,
                 password_reset_token_hash = NULL, password_reset_expires_at = NULL,
-                "dekUnwrapFailures" = 0, "dekLockoutUntil" = NULL${keyColumns}
+                "dekUnwrapFailures" = 0, "dekLockoutUntil" = NULL,
+                "kdfMode" = 'legacy_argon2', "opaqueRecord" = NULL, "opaqueWrappedDEK" = NULL,
+                "opaqueSuite" = NULL, "legacyRetiredAt" = NULL${keyColumns}
           WHERE id = $2 AND password_reset_token_hash = $3 AND password_reset_expires_at > NOW()`,
         params,
     );

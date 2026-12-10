@@ -108,6 +108,15 @@ Sign-in, password and PIN requests are sealed to a key pair of the server before
 | `PQ_SEAL_PREVIOUS_GRACE_HOURS` | `48` | How long the previous key pair still opens requests after a replacement, for an app that fetched the key just before. `0` drops it at once (an app then fetches the new key and sends the request again). |
 | `PQ_SEAL_MAX_SKEW_MS` | `300000` | A sealed request carries the time it was made; the server refuses one that is further from its own clock than this (milliseconds, 5 minutes by default). Raise it when the clocks of your users' devices are known to drift. `0` turns the check off. |
 
+## Passwords and PINs over OPAQUE
+
+Password accounts and the encryption PIN of accounts made by Microsoft or Google sign-in use OPAQUE: the server never receives the password or the PIN, and the account's encryption key is wrapped on the device. An account moves by itself at its first sign-in with a current app; nobody has to do anything. What the old password or PIN opened is kept for `CRYPTO_FALLBACK_DAYS` after the move, so an older app still signs in during that time, and is then removed by a daily job. A password change removes it at once. With `CRYPTO_FALLBACK_DAYS=0` nothing is removed.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OPAQUE_SERVER_SETUP` | (unset) | The server's long-term OPAQUE secret. Optional: unset, the server makes one at its first start and keeps it in its encrypted configuration, shared by every replica. Set it only to bring a value from an earlier installation; when set it always wins over the stored one. Changing it afterwards means no OPAQUE account can sign in until the old value is back. |
+| `PASSWORD_HASH_ALGORITHM` | `argon2id` | How a password is hashed when the server still checks it itself (accounts not on OPAQUE yet, and the built-in operator account). An older bcrypt hash is replaced by an Argon2id one at the account's next sign-in. `bcrypt` writes the old format again and upgrades nothing. |
+
 ## Licence trust keys
 
 A licence key, a module grant and a module package are signed by the licence server, twice: with RS256 and with ML-DSA-87, a post-quantum signature. The server checks both against the public keys built into its image (`server/license/trust/`, one `*.pub` file per key). A release image takes its trust keys from nowhere else, so there is nothing to set for it. What makes an image a release image is a marker its build writes (`license/trust/.release-image`, by the runtime stage of `server/Dockerfile`), so setting `NODE_ENV=development` on it changes nothing. A server with `NODE_ENV=production` behaves the same without the marker. Only a server run from a checkout (`npm run dev:server`, the tests) counts the development settings below.

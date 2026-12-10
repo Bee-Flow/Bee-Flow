@@ -33,6 +33,12 @@ function startPruneSchedulers() {
     } catch (err) {
         log.warn('[Server] Org-health prune scheduler load failed:', err.message);
     }
+    // OPAQUE v2: what an old password or PIN opened, past its retention (auth/opaqueLegacyWipe.mts).
+    try {
+        require('../auth/opaqueLegacyWipe.mts').start();
+    } catch (err) {
+        log.warn('[Server] OPAQUE legacy wipe scheduler load failed:', err.message);
+    }
     // Integration response cache — hourly sweep of expired rows.
     //
     // Hourly rather than daily because the entries hold third-party response

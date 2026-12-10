@@ -58,13 +58,13 @@ async function passwordLoginAllowed(username, user) {
 /**
  * Whether this account signs in with an OPAQUE password: it has a record on
  * the OPAQUE scheme, password sign-in is on, and an identity provider did not
- * create it (such an account's record, when it has one, is its encryption PIN,
- * /pin/register in ./opaqueRoutes.js).
+ * create it (such an account unlocks its key with a PIN, whose record is
+ * `opaquePinRecord`, /v2/pin/register in ./opaqueRoutes.js).
  * @param {string} username the submitted identifier
  * @param {{ id?: string, opaqueRecord?: unknown, kdfMode?: unknown, provider?: string | null } | null | undefined} user
  */
 async function opaquePasswordUsable(username, user) {
-    if (!user || !user.opaqueRecord || user.kdfMode !== 'opaque_v1' || isSsoAccount(user)) return false;
+    if (!user || !user.opaqueRecord || user.kdfMode !== 'opaque_v2' || isSsoAccount(user)) return false;
     return passwordLoginAllowed(username, user);
 }
 

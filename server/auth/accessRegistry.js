@@ -169,9 +169,9 @@ module.exports = {
             enforcement: 'public',
             note: 'The login endpoint itself — necessarily reachable by anyone, since authenticating is what it is for. loginThrottle.checkLoginAllowed(req, username) at the top of the body is ABUSE RESISTANCE, not authorization: it answers "has this identifier failed too often lately?" and never grants or withholds access to a resource. It was added after a pentest sent 120 failed logins in two seconds and received 120 × 401. A probe hit here is expected and is not a gate.',
         },
-        'POST /auth/opaque/login/start': {
+        'POST /auth/opaque/v2/login/start': {
             enforcement: 'public',
-            note: 'The OPAQUE half of the login endpoint — anonymous by necessity, same as POST /auth/admin-login. loginThrottle.checkLoginAllowed(req, username) in the body is ABUSE RESISTANCE, not authorization. It was added when this route turned out to have been left out of the login hardening entirely: it answered 401 for an unknown name, 400 {useLegacy} for a legacy one and 200 for an OPAQUE one, which made it an account-existence oracle needing no timing measurement. Absent accounts now get a fake credential (see opaqueRoutes.js) and the handshake fails at login/finish. Verified by auth/opaqueRoutes.enumeration.test.js.',
+            note: 'The OPAQUE half of the login endpoint — anonymous by necessity, same as POST /auth/admin-login. loginThrottle.checkLoginAllowed(req, username) in the body is ABUSE RESISTANCE, not authorization. An unknown name, a legacy account and an OPAQUE account answer alike: the library\'s dummy answer under a stand-in identifier and a deterministic stand-in key (opaqueSupportRoutes.js), so the handshake fails on the client and at login/finish. Verified by journeys/opaque.journey.test.js.',
         },
         'POST /auth/signup': {
             enforcement: 'public',
@@ -320,11 +320,11 @@ module.exports = {
             verifiedBy: 'routes/privacyChatSignals.test.js',
         },
         // ── Credential replacement: requireAuth in the chain, a recency step-up in the body ──
-        'POST /auth/opaque/register/finish': {
+        'POST /auth/opaque/v2/register/finish': {
             enforcement: 'handler',
             scope: { kind: 'selfOnly' },
-            note: 'opaqueRoutes.js — the account is the caller\'s own (taken from the session, never the body). requireCredentialProof(req, res, …) in the body (auth/opaqueCredentialGuards.js) is a STEP-UP, not a role check: never over a connector session or a bridge token, and always with a sign-in, second factor, OPAQUE password or PIN exchange within the last ten minutes (auth/recentAuth.js); the legacy migration and the signup run right after a sign-in. A replaced credential ends the account\'s other sessions. confirmReplace stays as the explicit acknowledgement that existing encrypted data may become unreadable.',
-            verifiedBy: 'auth/opaqueRoutes.validation.test.js',
+            note: 'opaqueRoutes.js — the account is the caller\'s own (taken from the session, never the body). requireCredentialProof(req, res, …) in the body (auth/opaqueCredentialGuards.js) is a STEP-UP, not a role check: never over a connector session or a bridge token, and always with a sign-in, second factor, OPAQUE password or PIN exchange within the last ten minutes (auth/recentAuth.js); the legacy migration and the signup run right after a sign-in. The move of a legacy account keeps the same DEK; a change needs the OPAQUE proof of the old password from this session (opaqueLoginAt, five minutes) and ends the account\'s other sessions.',
+            verifiedBy: 'journeys/opaque.journey.test.js',
         },
         'POST /auth/mfa/enable': {
             enforcement: 'handler',
@@ -332,16 +332,16 @@ module.exports = {
             note: 'mfaRoutes.js — the account is the caller\'s own (taken from the session). Turning on a first second factor needs requireRecentAuth(req, res, …) in the body (auth/recentAuth.js), a STEP-UP rather than a role check; with a second factor already on, the caller proves one it has (auth/securityKeys/proof.js).',
             verifiedBy: 'auth/mfaRoutes.test.js',
         },
-        'POST /auth/opaque/pin/register/finish': {
+        'POST /auth/opaque/v2/pin/register/finish': {
             enforcement: 'handler',
             scope: { kind: 'selfOnly' },
-            note: 'As POST /auth/opaque/register/finish, for the SSO encryption PIN: the same requireRecentAuth(req, res, …) step-up when a PIN is already in place (a PIN unlock counts as a proof); first-time setup right after the SSO sign-in passes.',
-            verifiedBy: 'auth/opaqueRoutes.validation.test.js',
+            note: 'As POST /auth/opaque/v2/register/finish, for the SSO encryption PIN: the same requireRecentAuth(req, res, …) step-up when a PIN is already in place (a PIN unlock counts as a proof); first-time setup right after the SSO sign-in passes.',
+            verifiedBy: 'journeys/opaque.journey.test.js',
         },
         'POST /auth/sso-encryption-setup': {
             enforcement: 'handler',
             scope: { kind: 'selfOnly' },
-            note: 'ssoEncryptionRoutes.js — the account is the caller\'s own (taken from the session). Replacing a PIN that is already set needs requireRecentAuth(req, res, …) in the body (auth/recentAuth.js), the same step-up as POST /auth/opaque/pin/register/finish; a first-time setup right after the SSO sign-in passes.',
+            note: 'ssoEncryptionRoutes.js — the account is the caller\'s own (taken from the session). Replacing a PIN that is already set needs requireRecentAuth(req, res, …) in the body (auth/recentAuth.js), the same step-up as POST /auth/opaque/v2/pin/register/finish; a first-time setup right after the SSO sign-in passes.',
             verifiedBy: 'auth/login/ssoEncryptionRoutes.validation.test.js',
         },
     },

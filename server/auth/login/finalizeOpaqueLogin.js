@@ -5,9 +5,9 @@
  * factor, and by completePendingLogin (pendingMfa.js) after one.
  *
  * Unlike finalizeLogin there is no DEK to derive here: the client unwrapped
- * it with the OPAQUE export key and, when it wants the server to hold it for
- * the session, sent it sealed under the protocol's session key. What arrives
- * is the decrypted value or null.
+ * it with a key from the OPAQUE export key and handed it over inside the
+ * sealed finish request, under a layer keyed by the protocol's session key
+ * (shared/opaqueKeys). What arrives is the opened value or null.
  */
 
 const log = require('../../telemetry/log');
@@ -15,6 +15,7 @@ const log = require('../../telemetry/log');
 const sessionEstablishment = require('../establishSession');
 const { isLoginBlockedAccount, isHeldForApproval, REFUSAL } = require('../accountStatusGate');
 const { enrolmentAnswer } = require('../secondFactorDuty.mts');
+const { afterKeyInSession } = require('../opaqueAccount.mts');
 
 /**
  * @param {import('express').Request} req
@@ -54,6 +55,8 @@ async function finalizeOpaqueLogin(req, res, { user, encryptionKey = null, sessi
     } catch (err) {
         log.error('Session save error:', err);
     }
+    // The user's KEM key and the grants that waited for it, best effort (opaqueAccount.mts).
+    await afterKeyInSession(req.session);
     return res.json({ success: true, user: sessionUser, ...response, ...(held ? { pendingApproval: true } : {}), ...enrolmentAnswer(req.session) });
 }
 

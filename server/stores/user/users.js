@@ -48,7 +48,7 @@ async function getAllUsers() {
                "dekUnwrapFailures", "dekLockoutUntil", "kdfMode", "createdAt",
                status, "activeIconPackId", "azureUserId", "azureTenantId",
                "nc_uid", "provider", "auto_provisioned",
-               mfa_enabled, last_seen_at, monthly_cost_limit, image_limits, password_signin_allowed, ("passwordHash" IS NOT NULL) AS password_set
+               mfa_enabled, last_seen_at, monthly_cost_limit, image_limits, password_signin_allowed, ("passwordHash" IS NOT NULL OR "opaqueRecord" IS NOT NULL) AS password_set
         FROM users
     `);
     // The raw columns stay on the row (nc_uid/provider/auto_provisioned already
@@ -130,6 +130,7 @@ function userOfRow(u) {
         ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword),
         masterWrappedDEK: parseJSON(u.masterWrappedDEK, u.masterWrappedDEK), wrappedDEK: parseJSON(u.wrappedDEK, u.wrappedDEK),
         recoveryWrappedDEK: parseJSON(u.recoveryWrappedDEK, u.recoveryWrappedDEK),
+        opaqueWrappedDEK: parseJSON(u.opaqueWrappedDEK, u.opaqueWrappedDEK),
         dekUnwrapFailures: u.dekUnwrapFailures || 0, ssoEncryptionSetup: u.ssoEncryptionSetup || 0,
         recoveryUnwrapFailures: u.recoveryUnwrapFailures || 0,
         passwordResetRequired: u.passwordResetRequired || 0,
@@ -273,6 +274,8 @@ async function updateUser(userId, updates) {
         recoveryUnwrapFailures: 'recoveryUnwrapFailures', recoveryLockoutUntil: 'recoveryLockoutUntil',
         orgWrappedDEK: 'orgWrappedDEK',
         opaqueRecord: 'opaqueRecord', kdfMode: 'kdfMode',
+        // OPAQUE v2 (auth/opaqueRoutes.js)
+        opaqueSuite: 'opaqueSuite', opaquePinRecord: 'opaquePinRecord', legacyRetiredAt: 'legacyRetiredAt', ssoRecoverySalt: 'ssoRecoverySalt',
         status: 'status', activeIconPackId: 'activeIconPackId', azureUserId: 'azureUserId', azureTenantId: 'azureTenantId',
         ncUid: 'nc_uid', provider: 'provider', autoProvisioned: 'auto_provisioned',
         // MFA (TOTP) + self-service password reset
@@ -303,9 +306,10 @@ async function updateUser(userId, updates) {
     if (updates.wrappedDEK !== undefined) updateMap.wrappedDEK = serializeDek(updates.wrappedDEK);
     if (updates.masterWrappedDEK !== undefined) updateMap.masterWrappedDEK = serializeDek(updates.masterWrappedDEK);
     if (updates.recoveryWrappedDEK !== undefined) updateMap.recoveryWrappedDEK = serializeDek(updates.recoveryWrappedDEK);
+    if (updates.opaqueWrappedDEK !== undefined) updateMap.opaqueWrappedDEK = serializeDek(updates.opaqueWrappedDEK);
 
     try {
-        const fullColMap = { ...colMap, groups: 'groups', wrappedDEK: 'wrappedDEK', masterWrappedDEK: 'masterWrappedDEK', recoveryWrappedDEK: 'recoveryWrappedDEK' };
+        const fullColMap = { ...colMap, groups: 'groups', wrappedDEK: 'wrappedDEK', masterWrappedDEK: 'masterWrappedDEK', recoveryWrappedDEK: 'recoveryWrappedDEK', opaqueWrappedDEK: 'opaqueWrappedDEK' };
         const q = dynamicUpdate('users', userId, updateMap, fullColMap);
         if (q) await run(q.sql, q.params);
 

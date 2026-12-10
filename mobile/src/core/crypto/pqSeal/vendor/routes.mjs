@@ -38,14 +38,14 @@ export const PQ_SEAL_ROUTES = Object.freeze({
     // An administrator creating an account or changing one: the body may carry a password.
     'auth.user-create': { method: 'POST', path: '/auth/users' },
     'auth.user-update': { method: 'PUT', path: '/auth/users/:id' },
-    'opaque.register.start': { method: 'POST', path: '/auth/opaque/register/start' },
-    'opaque.register.finish': { method: 'POST', path: '/auth/opaque/register/finish' },
-    'opaque.login.start': { method: 'POST', path: '/auth/opaque/login/start' },
-    'opaque.login.finish': { method: 'POST', path: '/auth/opaque/login/finish' },
-    'opaque.pin.register.start': { method: 'POST', path: '/auth/opaque/pin/register/start' },
-    'opaque.pin.register.finish': { method: 'POST', path: '/auth/opaque/pin/register/finish' },
-    'opaque.pin.login.start': { method: 'POST', path: '/auth/opaque/pin/login/start' },
-    'opaque.pin.login.finish': { method: 'POST', path: '/auth/opaque/pin/login/finish' },
+    'opaque.register.start': { method: 'POST', path: '/auth/opaque/v2/register/start' },
+    'opaque.register.finish': { method: 'POST', path: '/auth/opaque/v2/register/finish' },
+    'opaque.login.start': { method: 'POST', path: '/auth/opaque/v2/login/start' },
+    'opaque.login.finish': { method: 'POST', path: '/auth/opaque/v2/login/finish' },
+    'opaque.pin.register.start': { method: 'POST', path: '/auth/opaque/v2/pin/register/start' },
+    'opaque.pin.register.finish': { method: 'POST', path: '/auth/opaque/v2/pin/register/finish' },
+    'opaque.pin.login.start': { method: 'POST', path: '/auth/opaque/v2/pin/login/start' },
+    'opaque.pin.login.finish': { method: 'POST', path: '/auth/opaque/v2/pin/login/finish' },
 });
 
 /** @typedef {keyof typeof PQ_SEAL_ROUTES} PqSealRouteId */

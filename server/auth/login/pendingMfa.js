@@ -98,13 +98,13 @@ async function completePendingLogin(req, res, { pending, userRow, startedAt }) {
  * What follows a passed OPAQUE proof: the same gate as the password path
  * (login/passwordLoginRoutes.js) — hold the session back, park what the
  * second step needs, ask for the code — or, with no second factor on the
- * account, the session itself. The client already holds the OPAQUE session
- * key from the protocol, so it is not repeated on the parked answer.
+ * account, the session itself. Nothing of the protocol's session key goes back:
+ * the client derived it itself and only used it to hand over the DEK.
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {{ user: { id: string } & Record<string, any>, encryptionKey: string | null, sessionKey: string, userStore: { listSecurityKeys(userId: string): Promise<unknown[]> } }} args
+ * @param {{ user: { id: string } & Record<string, any>, encryptionKey: string | null, userStore: { listSecurityKeys(userId: string): Promise<unknown[]> } }} args
  */
-async function settleOpaqueFirstFactor(req, res, { user, encryptionKey, sessionKey, userStore }) {
+async function settleOpaqueFirstFactor(req, res, { user, encryptionKey, userStore }) {
     if (user.mfa_enabled) {
         const sessionUser = {
             id: user.id, displayName: user.displayName, role: user.role || 'user',
@@ -124,7 +124,6 @@ async function settleOpaqueFirstFactor(req, res, { user, encryptionKey, sessionK
     return finalizeOpaqueLogin(req, res, {
         user, encryptionKey,
         sessionExtra: { opaqueLoginAt: Date.now() },
-        response: { sessionKey }, // Client needs this for encrypting DEK to send back
     });
 }
 

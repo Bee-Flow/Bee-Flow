@@ -46,11 +46,6 @@
       "mfa": "not-applicable:the identity provider authenticates the user (OAuth / OIDC); its second factor runs before the callback",
       "note": "Microsoft, Google and the other configured providers; the audit method is the provider name.",
       "enrolment": "not-applicable:the identity provider signs the person in and owns their second factor"
-    },
-    "auth/opaqueRoutes.js#opaque_register{opaqueMode}": {
-      "mfa": "not-applicable:re-establishes the session of a user who already passed requireAuth to set the OPAQUE credential; not a sign-in",
-      "note": "/opaque/register/finish.",
-      "enrolment": "not-applicable:runs behind requireAuth, which a session parked at the enrolment step never passes"
     }
   }
 }

@@ -15,6 +15,7 @@ const { recordAuthEvent } = require('../../telemetry/metrics');
 const { isLoginBlockedAccount, REFUSAL } = require('../accountStatusGate');
 const { auditLoginBlocked } = require('../loginAudit');
 const { padFailureResponse } = require('../loginThrottle');
+const { isOpaqueAccount, migrationOffer, noteLegacyLogin, afterKeyInSession } = require('../opaqueAccount.mts');
 
 /**
  * Check if encryption is enabled for a user based on their org's subscription plan.
@@ -141,7 +142,7 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
         } catch (err) {
             log.error('Session save error:', err);
         }
-        return res.json({ success: true, user: sessionUser, ...enrolmentAnswer(req.session) });
+        return res.json({ success: true, user: sessionUser, ...enrolmentAnswer(req.session), ...opaqueAnswer(req, storedUser, null) });
     }
 
     if (dek === false) {
@@ -152,10 +153,33 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
         audit: { method: 'password', organizationId: storedUser?.organizationId || null },
     });
     // Include recovery key in response if DEK was just created or migrated
+    // The user's KEM key and the grants that waited for it, best effort (auth/opaqueAccount.mts).
+    await afterKeyInSession(req.session);
     /** @type {{ success: boolean, user: Record<string, any>, recoveryKey?: string, mfaSetupRequired?: true }} */
-    const response = { success: true, user: sessionUser, ...enrolmentAnswer(req.session) };
+    const response = { success: true, user: sessionUser, ...enrolmentAnswer(req.session), ...opaqueAnswer(req, storedUser, dek.encryptionKey ?? null) };
     if ('recoveryKey' in dek && dek.recoveryKey) response.recoveryKey = dek.recoveryKey;
     return res.json(response);
+}
+
+/**
+ * What a password sign-in tells the client about OPAQUE (auth/opaqueAccount.mts): that the
+ * account is on OPAQUE already (this was the fallback; the client remembers it), or the move to
+ * offer now (the DEK to wrap under the new export key), or nothing. Counts the sign-in as a
+ * legacy one either way.
+ * @param {import('express').Request} req
+ * @param {Record<string, any> | null | undefined} storedUser
+ * @param {string | null} encryptionKey
+ * @returns {{ opaqueAccount?: true, opaqueMigration?: { dek: string | null } }}
+ */
+function opaqueAnswer(req, storedUser, encryptionKey) {
+    if (!storedUser || isSsoAccount(storedUser)) return {};
+    if (isOpaqueAccount(storedUser)) {
+        noteLegacyLogin('opaque_fallback');
+        return { opaqueAccount: true };
+    }
+    noteLegacyLogin('password');
+    const offer = migrationOffer(req, storedUser, encryptionKey);
+    return offer ? { opaqueMigration: offer } : {};
 }
 
 /**

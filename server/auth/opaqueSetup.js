@@ -109,9 +109,9 @@ function probeServerSetup(opaqueLib, serverSetup) {
  * so the routes can flip to "ready" in the same tick they learn the verdict;
  * the caller must have awaited `opaqueLib.ready` (validateServerSetup does).
  *
- * With no value configured there is nothing to judge: the routes then mint an
- * ephemeral setup with this same library, and the missing variable is reported
- * as such elsewhere. On an unreadable value, logs ONE error. Never throws.
+ * With no value there is nothing to judge yet: auth/opaqueServerSetup.mts loads
+ * (or makes and stores) the setup and judges that value through here. On an
+ * unreadable value, logs ONE error. Never throws.
  *
  * @param {{ opaqueLib: any, serverSetup?: string, log?: { error: (...args: any[]) => void } }} opts
  * @returns {SetupStatus}
@@ -161,14 +161,18 @@ async function validateServerSetup(opts = {}) {
 }
 
 /**
- * The cached verdict for the CURRENT OPAQUE_SERVER_SETUP, or null when this
- * process has not judged that value (not validated yet, or the variable
- * changed since).
+ * The cached verdict for the setup in use (OPAQUE_SERVER_SETUP, or the stored
+ * one), or null when this process has not judged it yet or the variable
+ * changed since.
  *
  * @returns {SetupStatus|null}
  */
 function getServerSetupStatus() {
-    if (!_status || _checkedDigest !== _digest(process.env.OPAQUE_SERVER_SETUP || '')) return null;
+    if (!_status) return null;
+    // An operator's value that changed since it was judged has no verdict yet. Without one the
+    // judged value is the stored setup (auth/opaqueServerSetup.mts), which does not change.
+    const env = process.env.OPAQUE_SERVER_SETUP || '';
+    if (env && _checkedDigest !== _digest(env)) return null;
     return { ..._status };
 }
 

@@ -23,6 +23,8 @@ const { finalizeLogin, prepareLoginDek } = require('./finalizeLogin');
 const { mfaMethodsFor, parkPendingLogin } = require('./pendingMfa');
 const { ssoPasswordSignInRefusal, SSO_PASSWORD_REFUSAL, isSsoAccount } = require('../secondFactorDuty.mts');
 const { validate } = require('../../core/http/validate');
+const { isOpaqueAccount, legacyRetentionOpen } = require('../opaqueAccount.mts');
+const { attemptAlreadyCounted, markAttemptCounted } = require('../opaqueSupportRoutes');
 const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -41,7 +43,24 @@ const CREDENTIALS_TEXT = 'Username and password are required';
 const LoginBody = z.object({
     username: worded(CREDENTIALS_TEXT).min(1, CREDENTIALS_TEXT),
     password: worded(CREDENTIALS_TEXT).min(1, CREDENTIALS_TEXT),
+    // The same attempt on the OPAQUE route, if the client tried that first: counted once
+    // (auth/opaqueSupportRoutes.js attemptAlreadyCounted).
+    loginAttemptId: worded('loginAttemptId must be a short id.').min(8).max(64).optional(),
 }).strict();
+
+/** What a failure that was already counted on the OPAQUE route adds: nothing. */
+const ALREADY_COUNTED = Object.freeze({ delayMs: 0, locked: false, retryAfterSec: 0 });
+
+/**
+ * Count a failed attempt once across the OPAQUE and the password route.
+ * @param {import('express').Request} req @param {string} username @param {string | null} accountId
+ */
+async function countFailureOnce(req, username, accountId) {
+    const attemptId = req.body.loginAttemptId;
+    if (await attemptAlreadyCounted(attemptId, username)) return ALREADY_COUNTED;
+    await markAttemptCounted(attemptId, username);
+    return loginThrottle.recordLoginFailure(req, username, { accountId });
+}
 
 /**
  * ── Constant-time credential check (H-02) ────────────────────────────────────
@@ -199,34 +218,14 @@ router.post('/admin-login', loginIpLimiter, pqSeal('auth.admin-login'), validate
             const accountGate = await loginThrottle.checkLoginAllowed(req, username, { accountId: storedUser.id });
             if (!accountGate.allowed) return refuseLockedAccount(req, res, { username, startedAt, retryAfterSec: accountGate.retryAfterSec });
         }
-        if (storedUser && storedUser.passwordHash) {
-            // If user has migrated to OPAQUE, reject legacy login. On an
-            // account an identity provider created, opaque_v1 is its
-            // encryption PIN, not its password (auth/opaqueRoutes.js
-            // /pin/register), so its password is checked here.
-            if (storedUser.kdfMode === 'opaque_v1' && !isSsoAccount(storedUser)) {
-                // Burn the hash first. This response body necessarily differs
-                // from a generic 401 — the client has to be told to switch
-                // protocols — so it remains a (much narrower) existence signal
-                // for OPAQUE-migrated accounts only. Equalising the TIMING at
-                // least stops it from being readable without parsing the body.
-                //
-                // The pad matters in BOTH directions: this branch spends a real
-                // bcrypt, so without the floor it would be an
-                // outlier below every other failure on the route.
-                await burnPasswordCompare(password);
-                await auditLoginFailure(req, {
-                    userId: storedUser.id, identifier: username, method: 'password',
-                    organizationId: storedUser.organizationId || null,
-                    reason: 'legacy_password_on_opaque_account',
-                });
-                await loginThrottle.padFailureResponse(startedAt);
-                return res.status(400).json({
-                    error: 'This account uses OPAQUE authentication',
-                    useOpaque: true,
-                    kdfMode: 'opaque_v1'
-                });
-            }
+        // An account on OPAQUE signs in there (auth/opaqueRoutes.js). Its old hash is the
+        // fallback while its retention lasts (auth/opaqueAccount.mts); after that the attempt is
+        // refused without checking anything, and the password is not looked at again. An account
+        // an identity provider made keeps its own password rules (its OPAQUE record is a PIN).
+        const opaquePassword = !!storedUser && isOpaqueAccount(storedUser) && !isSsoAccount(storedUser);
+        if (opaquePassword && !legacyRetentionOpen(storedUser)) {
+            hashCompared = true; // nothing to compare; the failure floor below sets the time
+        } else if (storedUser && storedUser.passwordHash) {
             const isValid = await passwords.verify(password, storedUser.passwordHash);
             hashCompared = true;
             if (isValid) {
@@ -266,7 +265,7 @@ router.post('/admin-login', loginIpLimiter, pqSeal('auth.admin-login'), validate
         // The failure counts against the identifier as typed AND against the
         // account it named, so the account cannot be guessed at three times
         // over under its id, its name and its address.
-        const outcome = await loginThrottle.recordLoginFailure(req, username, { accountId: failedAccountId });
+        const outcome = await countFailureOnce(req, username, failedAccountId);
         // Between the failure record and the floor, so the write is absorbed by
         // the wait that is already owed and cannot become a timing signal.
         await auditLoginFailure(req, {

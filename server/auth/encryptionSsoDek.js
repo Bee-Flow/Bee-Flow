@@ -69,7 +69,7 @@ async function setupSSOUserDEK(userId, encryptionPin, existingDEK = null) {
     // cannot get back.
     if (!existingDEK) {
         const existing = await userStore.getUser(userId);
-        if (existing?.ssoEncryptionSetup && existing?.wrappedDEK) {
+        if ((existing?.ssoEncryptionSetup && existing?.wrappedDEK) || existing?.opaqueWrappedDEK) {
             const err = new Error(
                 'Encryption is already set up for this account. Use PIN change or recovery-key rescue instead.',
             );
@@ -98,8 +98,7 @@ async function setupSSOUserDEK(userId, encryptionPin, existingDEK = null) {
             wrappedDEK,
             kekSalt: kekSalt.toString('base64'),
             recoverySalt: recoverySalt.toString('base64'),
-            recoveryWrappedDEK,
-            masterWrappedDEK: null
+            recoveryWrappedDEK
         });
 
         const recoveryKey = formatRecoveryKey(recoveryKeyRaw);
@@ -123,8 +122,7 @@ async function setupSSOUserDEK(userId, encryptionPin, existingDEK = null) {
             kekSalt: kekSalt.toString('base64'),
             recoverySalt: recoverySalt.toString('base64'),
             wrappedDEK,
-            recoveryWrappedDEK,
-            masterWrappedDEK: null
+            recoveryWrappedDEK
         });
 
         const recoveryKey = formatRecoveryKey(recoveryKeyRaw);
