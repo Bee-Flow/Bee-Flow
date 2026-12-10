@@ -44,10 +44,10 @@ test('find counts every match and names cells in reading order, on equals, conta
 });
 
 test('a replace plan changes typed values only: the whole cell, a part of it, or by a pattern', () => {
-    const whole = ops.replacePlan(CELLS, SHOWN, { match: 'whole', find: 'Sem', replace: 'Gerard', column: 'Voornaam' });
-    assert.deepStrictEqual(whole.writes, { A2: 'Gerard', A4: 'Gerard' });
-    const part = ops.replacePlan(CELLS, SHOWN, { match: 'substring', find: 'Sem', replace: 'Gerard', caseSensitive: true });
-    assert.deepStrictEqual(part.writes, { A2: 'Gerard', A3: 'Gerardra', B5: 'Gerard' });
+    const whole = ops.replacePlan(CELLS, SHOWN, { match: 'whole', find: 'Sem', replace: 'Harmen', column: 'Voornaam' });
+    assert.deepStrictEqual(whole.writes, { A2: 'Harmen', A4: 'Harmen' });
+    const part = ops.replacePlan(CELLS, SHOWN, { match: 'substring', find: 'Sem', replace: 'Harmen', caseSensitive: true });
+    assert.deepStrictEqual(part.writes, { A2: 'Harmen', A3: 'Harmenra', B5: 'Harmen' });
     const pattern = ops.replacePlan(CELLS, SHOWN, { match: 'regex', find: '^(\\w)\\w*$', replace: '$1.', column: 'A' });
     assert.strictEqual(pattern.writes.A5, 'A.');
     // A formula is never rewritten as text: it is counted and left alone.

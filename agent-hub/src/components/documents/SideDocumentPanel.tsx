@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { memo, Suspense } from 'react';
 import useTranslation from '../../hooks/useTranslation';
 import DocumentEditor from '../../pages/documents/DocumentEditor';
 import { useSessionUser } from '../../pages/documents/documentQueries';
@@ -68,7 +68,7 @@ function SideNotebookPanel({ notebookId, onClose, onNavigate, user }: { notebook
     );
 }
 
-export default function SideDocumentPanel({ documentId, onClose, onNavigate, user }: SideDocumentPanelProps) {
+function SideDocumentPanel({ documentId, onClose, onNavigate, user }: SideDocumentPanelProps) {
     const notebookId = notebookIdOf(documentId);
     if (notebookId) return <SideNotebookPanel notebookId={notebookId} onClose={onClose} onNavigate={onNavigate} user={user} />;
     return (
@@ -87,3 +87,5 @@ export default function SideDocumentPanel({ documentId, onClose, onNavigate, use
         />
     );
 }
+
+export default memo(SideDocumentPanel);

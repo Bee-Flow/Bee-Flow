@@ -3,7 +3,7 @@
 // level, a file opens the viewer.
 
 import type { KeyboardEvent } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, Pin, PinOff } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { DriveItem } from '@/api/queries/driveFolders';
 import { familyOf, FileTypeGlyph, FolderGlyph, formatChanged, formatSize, typeLabel } from './driveLook';
@@ -23,9 +23,11 @@ interface RowProps {
     item: DriveItem;
     onOpen: (item: DriveItem) => void;
     onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+    pinned?: boolean;
+    onPin?: (ref: string) => void;
 }
 
-export default function LiveFolderRow({ item, onOpen, onKeyDown }: RowProps) {
+export default function LiveFolderRow({ item, onOpen, onKeyDown, pinned = false, onPin }: RowProps) {
     const { t, locale } = useTranslation();
     const folder = item.type === 'folder';
     const reason = blockedReason(item, t);
@@ -34,8 +36,10 @@ export default function LiveFolderRow({ item, onOpen, onKeyDown }: RowProps) {
     const changed = formatChanged(t, item.modifiedAt, locale);
     const meta = [type, size, changed].filter(Boolean).join(' · ');
     const name = folder ? t('documents_drives.live.open_folder', { name: item.name }) : t('documents_drives.live.open_file', { name: item.name });
+    const pinLabel = pinned ? t('sidebar.unpin') : t('sidebar.pin_to_top');
+    const canPin = folder && !reason && onPin;
     return (
-        <li>
+        <li className={onPin ? 'grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-1' : undefined}>
             <button type="button" className={ROW} disabled={!!reason} onClick={() => onOpen(item)} onKeyDown={onKeyDown} aria-label={reason ? `${item.name}, ${reason}` : name} data-drive-row>
                 <span className="flex min-w-0 items-center gap-3">
                     <span className="grid size-9 shrink-0 place-items-center">
@@ -51,6 +55,12 @@ export default function LiveFolderRow({ item, onOpen, onKeyDown }: RowProps) {
                 <span className="hidden truncate text-[13px] text-[var(--text-secondary)] tabular-nums @xl:block">{size}</span>
                 <span className="hidden truncate text-[13px] text-[var(--text-secondary)] @xl:block">{changed}</span>
             </button>
+            {canPin && (
+                <button type="button" className="grid size-8 place-items-center rounded text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)]"
+                    aria-label={`${pinLabel} · ${item.name}`} title={pinLabel} onClick={() => onPin(item.ref)}>
+                    {pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+                </button>
+            )}
         </li>
     );
 }

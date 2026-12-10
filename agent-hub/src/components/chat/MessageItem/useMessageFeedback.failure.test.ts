@@ -55,4 +55,18 @@ describe('useMessageFeedback when the server does not take it', () => {
         expect(result.current.feedbackSubmitted).toBe(true);
         expect(result.current.submitError).toBe(false);
     });
+
+    it('saves the comment after the initial rating even when clicked immediately', async () => {
+        let acceptRating: (value: Response) => void = () => {};
+        fetchSpy.mockImplementationOnce(() => new Promise(resolve => { acceptRating = resolve; }));
+        const { result } = renderHook(() => useMessageFeedback(context));
+        act(() => { void result.current.handleThumbClick('down'); });
+        act(() => { result.current.setFeedbackComment('Needs a source'); });
+        act(() => { void result.current.handleFeedbackSubmit(); });
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        acceptRating(new Response('{}'));
+        await waitFor(() => expect(result.current.feedbackSubmitted).toBe(true));
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(fetchSpy.mock.calls[1][1]?.body).toContain('Needs a source');
+    });
 });

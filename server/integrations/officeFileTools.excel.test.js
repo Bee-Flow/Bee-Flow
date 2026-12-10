@@ -11,6 +11,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
+const ExcelJS = require('exceljs');
 const { officeKit } = require('../testUtils/officeToolKit');
 const F = require('../testUtils/ooxmlFixtures');
 const X = require('../testUtils/ooxmlXlsxFixtures');
@@ -42,6 +43,28 @@ test('cells through office_inspect: the summary, then lines of a range', async (
     assert.ok(summary.text.startsWith('workbook 4 sheets (1 hidden); date system 1900'), summary.text);
     const rows = /** @type {any} */ (await kit.inspect(turn, { view: 'cells', range: 'Sales!A1:D2' }));
     assert.equal(rows.text, 'Sales!A1:D2\nA1:D1 | "Item" | "Region" | "Qty" | "Price"\nA2:D2 | "Pens" | "North" | 3 | 1.5');
+});
+
+test('totals cover all 10,000 rows without putting any of the rows into the model context', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Bank');
+    sheet.addRow(['Debit', 'Credit']);
+    for (let i = 1; i <= 10_000; i++) sheet.addRow([i, i === 10_000 ? -50 : null]);
+    sheet.getCell('B2').value = { formula: 'A2+7', result: 8 };
+    sheet.getCell('B3').value = { formula: 'A3+7' };
+    sheet.getCell('B4').value = { error: '#DIV/0!' };
+    sheet.getRow(10_001).hidden = true;
+    const kit = officeKit();
+    const upload = kit.upload('bank.xlsx', Buffer.from(await workbook.xlsx.writeBuffer()));
+    const turn = kit.turn([{ role: 'user', content: 'check totals', attachments: [upload] }]);
+    const result = await kit.inspect(turn, { view: 'totals', range: 'Bank!A2:B10001' });
+    assert.equal(result.rowsWithData, 10_000);
+    assert.equal(result.range, 'Bank!A2:B10001');
+    assert.deepEqual(result.columns, [
+        { column: 'A', numbers: 10_000, otherValues: 0, errorCells: 0, formulas: 0, formulasWithoutValue: 0, sum: 50_005_000, min: 1, max: 10_000, average: 5000.5 },
+        { column: 'B', numbers: 2, otherValues: 0, errorCells: 1, formulas: 2, formulasWithoutValue: 1, sum: -42, min: -50, max: 8, average: -21 },
+    ]);
+    assert.equal(result.nextCursor, undefined);
 });
 
 test('a picture from the chat goes into a sheet; the model reads refs, after lines and warnings with refs; the card carries the changed refs', async () => {

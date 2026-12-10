@@ -69,7 +69,7 @@ test('second pass over unchanged text issues far fewer guard calls', async () =>
 });
 
 test('entity offsets from a hit are absolute and identical to a fresh scan', async () => {
-    const needle = 'Gerard de Groot';
+    const needle = 'Mara Veldkamp';
     const at = LONG.indexOf('paragraph 9');
     const text = LONG.slice(0, at) + needle + LONG.slice(at);
     const ents = (chunk) => {
@@ -139,7 +139,7 @@ test('an engine upgrade invalidates every row', async () => {
 });
 
 test('the ledger never stores a personal-data string', async () => {
-    const needle = 'Gerard de Groot';
+    const needle = 'Mara Veldkamp';
     const text = LONG.replace('paragraph 9', `paragraph 9 ${needle}`);
     await detectWithLedger(text, {
         categories: null, threshold: 0.7,
@@ -152,7 +152,7 @@ test('the ledger never stores a personal-data string', async () => {
     });
     const dump = JSON.stringify([...rows.values()]);
     assert.ok(!dump.includes(needle), 'offsets only — a value must never reach the table');
-    assert.ok(!dump.includes('Gerard'), 'not even a fragment');
+    assert.ok(!dump.includes('Mara'), 'not even a fragment');
 });
 
 test('a store that throws behaves exactly like a cold cache', async () => {

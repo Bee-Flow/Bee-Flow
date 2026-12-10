@@ -215,6 +215,10 @@ export function toggleStateLabel(record: boolean, recordDecided: boolean | undef
 export function autoRecordingHint(outcome: string | null | undefined, provider: 'teams' | 'gmeet', t: TranslateFn): string | undefined {
     const teams = provider === 'teams';
     switch (outcome) {
+        case 'transcription_disabled':
+            return t('teams_setup.fix.allow_transcription');
+        case 'error':
+            return teams ? t('meetings.upcoming_update_failed', "Couldn't update this meeting.") : undefined;
         case 'unset':
             return teams
                 ? t('meetings.upcoming_autorec_unset_teams', 'Teams no longer records this meeting automatically.')

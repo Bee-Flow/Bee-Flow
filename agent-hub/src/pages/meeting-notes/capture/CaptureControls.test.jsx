@@ -68,7 +68,7 @@ describe('CaptureControls', () => {
     });
 
     it('reports a set glossary on the collapsed row', () => {
-        recorderMock.current = makeRecorder({ contextTerms: 'AFAS, Bflow' });
+        recorderMock.current = makeRecorder({ contextTerms: 'ISO 9001, XML' });
         render(<CaptureControls />);
         expect(screen.getByRole('button', { name: /Advanced/ }).textContent).toMatch(/glossary set/);
     });
@@ -96,6 +96,6 @@ describe('CaptureControls', () => {
 
     it('keeps attendees above the disclosure — it is the strongest naming signal', () => {
         render(<CaptureControls />);
-        expect(screen.getByPlaceholderText(/Tom, Gerard/)).toBeTruthy();
+        expect(screen.getByPlaceholderText(/Tom, Harmen/)).toBeTruthy();
     });
 });

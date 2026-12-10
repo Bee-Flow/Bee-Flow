@@ -80,7 +80,7 @@ export const SHEET_CHAT_TOOLS = [
         value: { type: 'string', description: 'What to look for.' },
         ...whereProps,
     }, ['value']),
-    fn('sheet_replace', 'SPREADSHEETS: change many cells at once on the server ("every Sem in Voornaam becomes Gerard"), however large the tab. match: "whole" (the whole cell, default), "substring", or "regex" ($1 for a group). Without confirm it changes NOTHING: it answers how many cells match and a sample. Then call it again with the same arguments and confirm: true to write. Formulas are left alone. The user can undo it in the open sheet.', {
+    fn('sheet_replace', 'SPREADSHEETS: change many cells at once on the server ("every Sem in Voornaam becomes Harmen"), however large the tab. match: "whole" (the whole cell, default), "substring", or "regex" ($1 for a group). Without confirm it changes NOTHING: it answers how many cells match and a sample. Then call it again with the same arguments and confirm: true to write. Formulas are left alone. The user can undo it in the open sheet.', {
         match: { type: 'string', enum: ['whole', 'substring', 'regex'] },
         find: { type: 'string' },
         replace: { type: 'string', description: 'The new text ("" empties the matched part or cell).' },

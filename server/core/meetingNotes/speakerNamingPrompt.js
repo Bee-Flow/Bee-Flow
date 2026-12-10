@@ -127,7 +127,7 @@ The diarizer splits ONE person across MANY IDs, so several IDs mapping to the sa
 
 ${rules}${hints}${rosterHint}${excerptHint}
 
-Return ONLY a JSON object mapping speaker IDs to real names, e.g. {"SPEAKER_00": "Tom", "SPEAKER_02": "Gerard"}. Omit IDs you cannot name. No explanation, no markdown, ONLY valid JSON.`;
+Return ONLY a JSON object mapping speaker IDs to real names, e.g. {"SPEAKER_00": "Tom", "SPEAKER_02": "Harmen"}. Omit IDs you cannot name. No explanation, no markdown, ONLY valid JSON.`;
 }
 
 module.exports = { speakerListOf, hintsOf, rosterHintOf, rulesOf, namingSystemPrompt };

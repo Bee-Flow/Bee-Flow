@@ -50,4 +50,5 @@ export interface UseAgentHubActionsArgs {
     confirm: (opts?: ConfirmOptions | null) => Promise<boolean>;
     openAtLatest: () => void;
     clearActiveProject: () => void;
+    setChatInput: Dispatch<SetStateAction<string>>;
 }

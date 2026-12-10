@@ -132,6 +132,21 @@ to confirm. **Copy for another label** in a task's Drafts starts the next label 
 **Try with an example mail** writes the draft the task would save, as a run of the task, without touching
 Outlook. In a try the agent reads its knowledge bases only.
 
+#### Set up a reply agent
+
+1. In Agent Studio, choose an agent for the mailbox. Give it Outlook draft access and attach the
+   knowledge bases it may use, such as the relevant procedures and service information.
+2. Describe the tone, the facts a reply should contain and how to handle missing information.
+   For example, answer in the language of the incoming mail, keep the greeting brief and avoid
+   promising a date that you cannot verify.
+3. In Cowork, open **Prepare answers to customer mail**. Select the agent and the Outlook mailbox.
+   Use an Outlook category or folder to control which messages enter the task. For messages that
+   still enter but need no reply, add a rule such as “Skip automatic receipts and out-of-office
+   replies” to the draft instructions.
+4. Try an example that should get a reply and one that should be skipped. Review the sources, tone
+   and promises before approving the task. After enabling it, use a test message in the selected
+   mailbox to check where the draft appears and who can review it.
+
 ### History
 
 - **Runs**: every run, with what it did in plain words.

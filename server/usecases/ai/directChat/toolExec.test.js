@@ -765,7 +765,7 @@ test('proposed page changes send document_suggestions (ids and a count), not a r
 
 test('a sheet write hands its undo step to the open sheet with the reload, and neither the card nor the model gets it', async () => {
     documentTools.on = true;
-    const changes = { A2: { before: 'Sem', after: 'Gerard' } };
+    const changes = { A2: { before: 'Sem', after: 'Harmen' } };
     documentTools.result = { documentId: 'd1', name: 'Leden', replaced: 1, _sheetEdit: { tab: 't1', changes } };
     try {
         const { ctx, events } = mkCtx();
@@ -774,7 +774,7 @@ test('a sheet write hands its undo step to the open sheet with the reload, and n
         assert.deepStrictEqual(updates.map(([, d]) => d.sheet), [{ tab: 't1', changes }]);
         const end = events.find(([t]) => t === 'tool_end')[1];
         assert.strictEqual(end.result._sheetEdit, undefined);
-        assert.doesNotMatch(out.content, /Gerard/);
+        assert.doesNotMatch(out.content, /Harmen/);
         for (const [tool, result] of [['sheet_find', { documentId: 'd1', count: 3 }], ['sheet_query', { documentId: 'd1', rows: [] }], ['sheet_replace', { documentId: 'd1', dryRun: true, matched: 4 }]]) {
             documentTools.result = result;
             const read = mkCtx();

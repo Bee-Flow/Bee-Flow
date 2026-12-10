@@ -6,7 +6,7 @@
  * reads twice. This sheet is the repair, and it has to support two different
  * repairs at once because they are the two different ways it goes wrong:
  *
- *   - A rename: this voice is Gerard, not "Speaker 2".
+ *   - A rename: this voice is Harmen, not "Speaker 2".
  *   - A merge: these two voices are the same person, split by the diarizer.
  *
  * They are sent as ONE atomic edit (PATCH /:id/speakers), because the server

@@ -84,6 +84,9 @@ Organisation-wide Teams import (application permissions) has its own table on
 - `onedrive_get_file` returns metadata and a download URL, not the file's text.
 - Office files Bee Flow creates can be saved to OneDrive with `PUT /me/drive/root:/{path}:/content`.
 - An Excel or csv file in OneDrive can also become a live **datatable**: see [Spreadsheets as datatables](./spreadsheet-datatables.md).
+- In **Documents**, a connected OneDrive folder can be sorted by name or last change, and you can pin
+  subfolders. Sorting applies to the items already loaded. A file's **Open in OneDrive** link opens
+  the original in Microsoft 365.
 
 ## Microsoft Teams meeting notes
 
@@ -127,7 +130,7 @@ Connections made before this feature have only the old `OnlineMeetings.Read` sco
 ### Upcoming tab & automatic recording
 
 - Each Teams meeting you organise has a **record / skip** toggle, per occurrence, or for the whole series.
-- With **Also switch on Teams recording** enabled, turning a meeting on sets `recordAutomatically` on it (`OnlineMeetings.ReadWrite`). Teams shows everyone in the call that it is being recorded. Without it the row says **Record in Teams**.
+- With **Also switch on Teams recording** enabled, turning a meeting on sets `recordAutomatically` on it (`OnlineMeetings.ReadWrite`). When the note source is the Teams transcript, Bee Flow also asks Teams to enable transcription for the meeting. The organiser's Teams policy must allow it. Teams shows everyone in the call that it is being recorded. Without automatic recording the row says **Record in Teams**. [Microsoft Teams meeting options](https://support.microsoft.com/en-us/teams/meetings/meeting-options-in-microsoft-teams).
 - Auto-import (off by default) and the default language live in **Settings → Connections**; org admins set them for everyone under **Admin → Meetings**.
 - Manual import: **New transcription → Microsoft Teams** lists the meetings you organised in the last week.
 - Invited colleagues in your own organisation get read access to the note. Bee Flow does not notify them.

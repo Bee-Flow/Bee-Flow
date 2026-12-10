@@ -32,12 +32,14 @@ export interface MonitoringData {
     filterModels: string[];
     feedback: FeedbackItem[];
     feedbackSummary: FeedbackSummary;
+    feedbackUnavailable: boolean;
 }
 
 const INITIAL: MonitoringData = {
     summary: null, prevSummary: null, byModel: [], byAgent: [], timeline: [], costTimeline: [],
     tools: [], recent: [], modelCosts: {}, byConversation: [], filterSources: [], filterModels: [],
     feedback: [], feedbackSummary: EMPTY_FEEDBACK,
+    feedbackUnavailable: false,
 };
 
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? v : []);
@@ -125,7 +127,10 @@ async function readAll(args: ReadArgs, superseded: () => boolean, setData: SetDa
                 fetchJson(`${fbApi}/summary${fbQs}`),
             ]);
             if (superseded()) return;
-            setData(d => ({ ...d, feedback: list(fbData), feedbackSummary: fbSum || EMPTY_FEEDBACK }));
+            setData(d => ({
+                ...d, feedback: list(fbData), feedbackSummary: fbSum || EMPTY_FEEDBACK,
+                feedbackUnavailable: !Array.isArray(fbData) || !fbSum,
+            }));
         } catch (err) { logger.debug('ignore', err); }
     } catch (e) {
         logger.error('[Monitoring] fetch error:', e);

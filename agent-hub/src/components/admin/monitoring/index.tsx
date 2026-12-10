@@ -120,7 +120,7 @@ function MonitoringPage({ page, data, range, customStart, customEnd, refreshKey,
                 />
             );
         case 'feedback':
-            return <FeedbackPage feedback={data.feedback} summary={data.feedbackSummary} />;
+            return <FeedbackPage feedback={data.feedback} summary={data.feedbackSummary} unavailable={data.feedbackUnavailable} />;
         case 'activity':
             return <ActivityPage recent={data.recent} />;
         case 'terminations':

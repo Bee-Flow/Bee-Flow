@@ -292,6 +292,21 @@ test('setRecordAutomatically PATCHes the organizer\'s meeting and never throws',
 
 // ── a busy calendar, several recordings, a 403 that is not about scopes ──
 
+test('automatic recording enables Teams transcription only when it is the note source', async () => {
+    let allowed = true;
+    fx.handler = (_path, options) => options.method === 'PATCH'
+        ? json({ allowTranscription: allowed })
+        : json({ value: [{ id: 'MSo1' }] });
+    const opts = { joinUrl: 'https://teams.microsoft.com/l/x', enabled: true, useTeamsTranscript: true };
+    assert.deepEqual(await artifacts.setRecordAutomatically(session, opts), { ok: true });
+    assert.deepEqual(JSON.parse(fx.calls.at(-1).options.body), { recordAutomatically: true, allowTranscription: true });
+
+    allowed = false;
+    assert.deepEqual(await artifacts.setRecordAutomatically(session, opts), { error: 'transcription_disabled' });
+    assert.deepEqual(await artifacts.setRecordAutomatically(session, { ...opts, enabled: false }), { ok: true });
+    assert.deepEqual(JSON.parse(fx.calls.at(-1).options.body), { recordAutomatically: false });
+});
+
 test('the recently-ended scan reads newest first and follows more than three pages', async () => {
     let page = 0;
     const ended = (id, minsAgo) => ({

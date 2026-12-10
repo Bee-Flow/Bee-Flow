@@ -256,7 +256,7 @@ export interface TranscriptionAccepted {
 export interface CaptureSettings {
     title: string;
     language: string;
-    /** Free text: "Tom, Gerard, René". The strongest input to speaker naming. */
+    /** Free text: "Tom, Harmen, René". The strongest input to speaker naming. */
     attendees: string;
     /** Product/jargon glossary that biases the transcriber. */
     contextTerms: string;

@@ -14,8 +14,8 @@
  *      words, UNLESS it fits more than one (two different Toms must stay two
  *      people).
  *
- * Explicitly NOT fuzzy: "24x7 ICT"/"24-7 ICT" and "Beeflow"/"Bflow" need
- * edit-distance matching, which is a different and riskier problem.
+ * A changed character can indicate a different name. These tests pin the
+ * exact spelling rules after normalisation.
  *
  * Run: node --test server/core/piiDetection.aliases.test.js
  */

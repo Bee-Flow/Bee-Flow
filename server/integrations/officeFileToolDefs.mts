@@ -60,7 +60,7 @@ const INSPECT_VIEWS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     pdf: 'PDF "layout" (page size, text area, fonts, sizes, colours, picture boxes; no text): judge the look from it if you cannot see pages.',
 });
 
-const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline', 'styles'], xlsx: ['cells', 'styles', 'compare'], pptx: ['slides', 'layout'], pdf: ['layout'] });
+const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline', 'styles'], xlsx: ['cells', 'totals', 'styles', 'compare'], pptx: ['slides', 'layout'], pdf: ['layout'] });
 
 function inspectProperties(formats: readonly OfficeFormat[]): Record<string, unknown> {
     const views = [...new Set(['overview', ...formats.flatMap((f) => VIEW_NAMES[f]), 'metadata'])];

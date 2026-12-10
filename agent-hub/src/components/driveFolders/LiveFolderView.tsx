@@ -7,6 +7,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
+import scopedStorage from '@/utils/scopedStorage';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import { useDriveItems, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
 import DriveBreadcrumb from './DriveBreadcrumb';
@@ -34,10 +35,10 @@ function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
     rows[next]?.focus();
 }
 
-function ColumnHeads() {
+function ColumnHeads({ pinnable }: { pinnable: boolean }) {
     const { t } = useTranslation();
     return (
-        <div className={`${ROW_GRID} hidden px-2 pb-1 text-[12px] font-medium text-[var(--text-tertiary)] border-b border-[var(--border-subtle)] @xl:grid`} aria-hidden="true">
+        <div className={`${ROW_GRID} ${pinnable ? 'mr-9' : ''} hidden px-2 pb-1 text-[12px] font-medium text-[var(--text-tertiary)] border-b border-[var(--border-subtle)] @xl:grid`} aria-hidden="true">
             <span className="pl-12">{t('documents_drives.live.col_name')}</span>
             <span>{t('documents_drives.live.col_type')}</span>
             <span>{t('documents_drives.live.col_size')}</span>
@@ -56,9 +57,11 @@ interface BodyProps {
     /** The top of the connected folder (a missing folder there has moved or gone). */
     atRoot: boolean;
     onOpen: (item: DriveItem) => void;
+    pins: ReadonlySet<string>;
+    onPin?: (ref: string) => void;
 }
 
-function LevelBody({ connection, items, rows, levelName, atRoot, onOpen }: BodyProps) {
+function LevelBody({ connection, items, rows, levelName, atRoot, onOpen, pins, onPin }: BodyProps) {
     const { t } = useTranslation();
     const provider = providerName(t, connection.provider);
     if (items.isPending) return <p role="status" className={STATE_LINE}>{t('documents_drives.live.loading')}</p>;
@@ -70,9 +73,10 @@ function LevelBody({ connection, items, rows, levelName, atRoot, onOpen }: BodyP
     return (
         <>
             <div>
-                <ColumnHeads />
+                <ColumnHeads pinnable={!!onPin} />
                 <ul className="m-0 mt-1 p-0 list-none" aria-label={levelName}>
-                    {rows.map((item) => <LiveFolderRow key={item.ref} item={item} onOpen={onOpen} onKeyDown={moveFocus} />)}
+                    {rows.map((item) => <LiveFolderRow key={item.ref} item={item} onOpen={onOpen} onKeyDown={moveFocus}
+                        pinned={pins.has(item.ref)} onPin={onPin} />)}
                 </ul>
             </div>
             {items.isError && <DriveProblemNote error={items.error} provider={connection.provider} at={items.errorUpdatedAt} onRetry={() => void items.fetchNextPage()} />}
@@ -94,6 +98,32 @@ interface Props {
     onOpenFile?: (item: DriveItem) => void;
 }
 
+function useFolderOrder(connection: DriveConnection, pages: ReturnType<typeof useDriveItems>['data']) {
+    const { locale } = useTranslation();
+    const enabled = connection.provider === 'onedrive';
+    const storageKey = `oneDrivePinned:${connection.id}`;
+    const [sort, setSort] = useState('name');
+    const [pins, setPins] = useState(() => {
+        const saved = enabled ? scopedStorage.getJSON(storageKey) : null;
+        return new Set<string>(Array.isArray(saved) ? saved.filter((ref) => typeof ref === 'string') : []);
+    });
+    const rows = useMemo(() => {
+        const loaded = (pages?.pages ?? []).flatMap((p) => p.items);
+        if (!enabled) return loaded;
+        const names = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+        return loaded.sort((a, b) => Number(pins.has(b.ref)) - Number(pins.has(a.ref))
+            || (sort === 'updated' ? (b.modifiedAt ?? '').localeCompare(a.modifiedAt ?? '') : 0)
+            || names.compare(a.name, b.name));
+    }, [pages, enabled, locale, pins, sort]);
+    const togglePin = (ref: string) => {
+        const next = new Set(pins);
+        if (!next.delete(ref)) next.add(ref);
+        setPins(next);
+        scopedStorage.setJSON(storageKey, [...next]);
+    };
+    return { rows, sort, setSort, pins, onPin: enabled ? togglePin : undefined };
+}
+
 export default function LiveFolderView({ connection, onBack, backLabel, openPdf, onOpenFile }: Props) {
     const { t } = useTranslation();
     const rootName = connection.label ?? t('documents_drives.mine.locked_name');
@@ -101,7 +131,7 @@ export default function LiveFolderView({ connection, onBack, backLabel, openPdf,
     const [open, setOpen] = useState<DriveItem | null>(null);
     const level = trail[trail.length - 1];
     const items = useDriveItems(connection.id, level.ref);
-    const rows = useMemo(() => (items.data?.pages ?? []).flatMap((p) => p.items), [items.data]);
+    const { rows, sort, setSort, pins, onPin } = useFolderOrder(connection, items.data);
 
     const onOpen = (item: DriveItem) => {
         if (item.type === 'folder') setTrail([...trail, { ref: item.ref, name: item.name }]);
@@ -121,7 +151,17 @@ export default function LiveFolderView({ connection, onBack, backLabel, openPdf,
                     <span className={BADGE}>{accessLabel(t, connection.access)}</span>
                 </span>
             </div>
-            <LevelBody connection={connection} items={items} rows={rows} levelName={level.name} atRoot={trail.length === 1} onOpen={onOpen} />
+            {onPin && rows.length > 1 && (
+                <label className="flex items-center gap-2 self-end text-sm text-[var(--ui-text-muted)]">
+                    {t('documents_overview.sort.title')}
+                    <select className="rounded border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-2 py-1 text-[var(--ui-text)]"
+                        value={sort} onChange={(event) => setSort(event.currentTarget.value)}>
+                        <option value="name">{t('documents_overview.sort.name')}</option>
+                        <option value="updated">{t('documents_overview.sort.updated')}</option>
+                    </select>
+                </label>
+            )}
+            <LevelBody connection={connection} items={items} rows={rows} levelName={level.name} atRoot={trail.length === 1} onOpen={onOpen} pins={pins} onPin={onPin} />
             {open && <DriveFileViewer connection={connection} item={open} onClose={() => setOpen(null)} openPdf={openPdf} />}
         </section>
     );

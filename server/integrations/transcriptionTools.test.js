@@ -205,9 +205,9 @@ test('context_terms reach Voxtral as contextBias (the SDK has no prompt field)',
     t.after(() => { mistralKey = null; });
     mistralKey = 'mk';
     voxtralCalls.length = 0;
-    await executeTranscriptionTool('transcribe_audio', { context_terms: 'AFAS, Bflow;  ' }, AUDIO_CTX);
+    await executeTranscriptionTool('transcribe_audio', { context_terms: 'ISO 9001, XML;  ' }, AUDIO_CTX);
     assert.strictEqual(voxtralCalls.length, 1);
-    assert.deepStrictEqual(voxtralCalls[0].contextBias, ['AFAS', 'Bflow']);
+    assert.deepStrictEqual(voxtralCalls[0].contextBias, ['ISO 9001', 'XML']);
     assert.ok(!('prompt' in voxtralCalls[0]));
 
     voxtralCalls.length = 0;
@@ -220,8 +220,8 @@ test('context_terms reach Scaleway', async (t) => {
     t.after(() => { scwOut = null; });
     scwOut = { segments: [] };
     scwTerms.length = 0;
-    await executeTranscriptionTool('transcribe_audio', { context_terms: 'AFAS, Bflow' }, AUDIO_CTX);
-    assert.deepStrictEqual(scwTerms, ['AFAS, Bflow']);
+    await executeTranscriptionTool('transcribe_audio', { context_terms: 'ISO 9001, XML' }, AUDIO_CTX);
+    assert.deepStrictEqual(scwTerms, ['ISO 9001, XML']);
 });
 
 test('missing user context is rejected before any provider work', async () => {

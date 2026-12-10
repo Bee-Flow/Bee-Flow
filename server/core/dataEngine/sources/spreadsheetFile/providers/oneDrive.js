@@ -54,6 +54,7 @@ const { makeWorkbookCells } = require('./oneDriveWorkbook');
 const documents = require('./documents');
 const { bindChangeCursor } = require('./oneDriveDelta');
 const { readContent, uploadChunks } = require('./oneDriveTransfer');
+const { bestEffort } = require('../../../../../utils/bestEffort');
 
 const {
     provider, oauthProvider, integrationAppIds,
@@ -248,6 +249,20 @@ async function probe(g, file) {
 }
 
 /**
+ * Graph can omit the download annotation from an item response. In that case
+ * ask for the documented content redirect, keeping the Graph token on Graph.
+ * @param {GraphCtx} g
+ * @param {FileRef} file
+ */
+async function contentLink(g, file) {
+    const response = await call(g, `${await itemPath(g, file)}/content`, { redirect: 'manual' }, { file, okStatuses: [302] });
+    const link = response.headers.get('location');
+    await response.body?.cancel().catch((e) => bestEffort('oneDrive:contentLink', e));
+    if (!link) throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive gave no download link for this file.', { ref: g.refOf(file) });
+    return link;
+}
+
+/**
  * @param {GraphCtx} g
  * @param {FileRef} file
  * @param {{ maxBytes?: number|null }} [opts]
@@ -257,11 +272,8 @@ async function download(g, file,{ maxBytes = null } = {}) {
     if (maxBytes && p.size != null && p.size > maxBytes) {
         throw new SpreadsheetSourceError(413, 'spreadsheet_too_large', `"${p.name}" is ${Math.round(p.size / 1048576)} MB; the limit is ${Math.round(maxBytes / 1048576)} MB.`, { ref: g.refOf(file) });
     }
-    if (!p.downloadUrl) {
-        // OneDrive answered, without the link: a 502 (an answer not understood), not an outage.
-        throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive gave no download link for this file.', { ref: g.refOf(file) });
-    }
-    const buffer = await readContent(g.refOf(file), p.downloadUrl, { maxBytes, name: p.name });
+    const link = p.downloadUrl || await contentLink(g, file);
+    const buffer = await readContent(g.refOf(file), link, { maxBytes, name: p.name });
     return { buffer, marker: p.marker };
 }
 
