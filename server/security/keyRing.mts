@@ -21,6 +21,8 @@ interface RingData {
     keys: Map<string, Buffer>;
     /** Trial order for a value without a key id. */
     order: string[];
+    /** Told the key id of a candidate other than the first that opened a value without a key id. */
+    onLegacy?: ((kid: string) => void) | null;
 }
 
 export type KeyRing = Buffer & { [RING]: RingData };
@@ -38,13 +40,13 @@ function attach(bytes: Buffer, data: RingData): KeyRing {
  * A ring of `keys` (key id to key; each is copied) whose active version is `kid`. `legacyKid` is the version a value
  * without a key id was sealed under, tried first for such a value.
  */
-export function makeKeyRing({ kid, keys, legacyKid = null }: { kid: string; keys: Map<string, Buffer>; legacyKid?: string | null }): KeyRing {
+export function makeKeyRing({ kid, keys, legacyKid = null, onLegacy = null }: { kid: string; keys: Map<string, Buffer>; legacyKid?: string | null; onLegacy?: ((kid: string) => void) | null }): KeyRing {
     const active = keys.get(kid);
     if (!Buffer.isBuffer(active) || active.length !== 32) throw new TypeError('key ring: the active key must be a 32-byte Buffer');
     const copies = new Map<string, Buffer>();
     for (const [k, v] of keys) copies.set(k, Buffer.from(v));
     const order = [...copies.keys()].sort((a, b) => (a === legacyKid ? -1 : b === legacyKid ? 1 : 0));
-    return attach(Buffer.from(active), { kid, keys: copies, order });
+    return attach(Buffer.from(active), { kid, keys: copies, order, onLegacy });
 }
 
 export function isKeyRing(value: unknown): value is KeyRing {
@@ -70,6 +72,13 @@ export function ringCandidates(value: Buffer): Buffer[] {
     return data.order.map((kid) => data.keys.get(kid) as Buffer);
 }
 
+/** A value without a key id opened with candidate `index` of `ringCandidates`: a later one is a legacy key in use. */
+export function noteCandidateUsed(value: Buffer, index: number): void {
+    const data = ringOf(value);
+    const kid = data?.order[index];
+    if (index > 0 && kid !== undefined) data?.onLegacy?.(kid);
+}
+
 /** Derive every version with `fn` (a per-item key). A plain key gives `fn(key)`. */
 export function mapRing(value: Buffer, fn: (key: Buffer) => Buffer): Buffer {
     const data = ringOf(value);
@@ -77,7 +86,7 @@ export function mapRing(value: Buffer, fn: (key: Buffer) => Buffer): Buffer {
     const keys = new Map<string, Buffer>();
     for (const [kid, key] of data.keys) keys.set(kid, fn(key));
     const active = keys.get(data.kid) as Buffer;
-    return attach(Buffer.from(active), { kid: data.kid, keys, order: [...data.order] });
+    return attach(Buffer.from(active), { kid: data.kid, keys, order: [...data.order], onLegacy: data.onLegacy ?? null });
 }
 
 /** A private copy that keeps the ring. */

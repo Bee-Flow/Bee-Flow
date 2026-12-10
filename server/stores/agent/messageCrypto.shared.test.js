@@ -176,3 +176,26 @@ test('encryption off: a shared thread is plaintext, like everything else', async
     assert.strictEqual(rowToMessage(rows[0], ctx).content, 'Q3 severance figures');
     await assert.doesNotReject(() => _refuseSilentDowngrade('conv-none', ctx));
 });
+
+test('zk: a message written in the Nextcloud embed under the server-derived key opens with the member\'s own key, and is counted', async () => {
+    await setTier('org-a', 'zk');
+    await pg.query(`UPDATE users SET nc_uid = 'alice-nc' WHERE id = 'alice'`);
+    const { getFallbackEncryptionKey } = require('../../auth/encryptionCompat');
+    const { conversationKey, messageAad } = require('./messageCrypto');
+    const { encryptField } = require('../lib/fieldEnvelope');
+    const derived = Buffer.from(getFallbackEncryptionKey('alice'), 'base64');
+    const embedRow = { conversation_id: 'conv-nc', conversation_type: 'direct', seq: 0, role: 'user', meta_json: null,
+        content: encryptField('written in the embed', { key: conversationKey(derived, 'conv-nc'), aad: messageAad('conv-nc', 'direct', 'content'), encrypt: true }) };
+    const transition = require('../../security/cryptoTransition.mts');
+    const before1 = (await transition.counters()).fallback_key_read.total;
+
+    const ctx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK });
+    assert.strictEqual(rowToMessage(embedRow, ctx).content, 'written in the embed');
+    assert.strictEqual((await transition.counters()).fallback_key_read.total, before1 + 1);
+    // New content goes under her own key only.
+    const fresh = messagesToRows('conv-nc', 'direct', MSG, ctx);
+    const own = { ...fresh[0], conversation_id: 'conv-nc' };
+    assert.ok(!String(own.content).includes('"kid"'), 'no key id: her own key, as before');
+    const derivedOnly = await resolveCrypto({ userId: 'bob', encryptionKey: derived.toString('base64') });
+    assert.throws(() => rowToMessage(own, derivedOnly), 'the derived key does not open what she writes now');
+});

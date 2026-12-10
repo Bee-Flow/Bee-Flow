@@ -65,12 +65,28 @@ function _resolveSessionNcUid(user, req, payload) {
     return user?.nc_uid || _resolveRequesterNcUid(req, payload) || null;
 }
 
-// Cache derived encryption keys per userId. The fallback key uses PBKDF2 with
-// 210k iterations (~50-100ms each) — running that on every request is
-// noticeable in chat latency. The derived key is fully determined by
-// userId + MASTER_ENCRYPTION_KEY, both stable, so it is cached: briefly and
-// in bounded number (connectorKeyCache.js), not for the process lifetime.
+// Cache the session's content key per userId: resolving it opens a wrapped
+// key on every embedded request otherwise, which is noticeable in chat
+// latency. The key is stable for the user, so it is cached: briefly and in
+// bounded number (connectorKeyCache.js), not for the process lifetime.
 const _encKeyCache = require('./connectorKeyCache').createKeyCache();
+
+/**
+ * The content key a connector session carries: the SSO-recovery key, else on
+ * `managed` the escrowed key; null on every other tier (zk asks for the PIN).
+ * @param {{ id: string, organizationId?: string | null }} user @param {string} orgId
+ * @returns {Promise<string | null>}
+ */
+async function connectorSessionKey(user, orgId) {
+    const sso = await encryption.getOrCreateSSOUserDEKCompat(user.id, true);
+    if (sso?.encryptionKey) return sso.encryptionKey;
+    const memberOrg = user.organizationId || orgId;
+    const policy = await require('../stores/encryptionPolicy').resolvePolicy(memberOrg, { strict: true });
+    if (policy.tier !== 'managed') return null;
+    const dek = await require('./orgEscrow').getOrCreateUserDek(user.id, memberOrg);
+    if (!dek) return null;
+    try { return dek.toString('base64'); } finally { dek.fill(0); }
+}
 
 /**
  * The JWT was signed with org X's key, so the EXISTING user it names must be
@@ -315,26 +331,20 @@ async function establishConnectorSession(req, user, orgId, payload) {
     // Inject encryptionKey for endpoints that read encrypted user state
     // (chat history, agent conversations). The connector path acts like
     // an SSO provider — we trust the upstream Nextcloud session, so we
-    // try SSO-recovery first (matches oauthRoutes.js:262 / adminRoutes.js:366),
-    // and fall back to the deterministic master-key derivation. Without
-    // this, chat.js:239 reads `req.session?.encryptionKey === undefined`
-    // and fails on encrypted-conversation lookup.
+    // try SSO-recovery first (matches oauthRoutes.js:262 / adminRoutes.js:366).
+    // Otherwise: on `managed` the escrowed key (the one every keyless reader
+    // uses too); on `zk` none, until the member enters their PIN in the embed.
+    // Never a key the server derives from its own master key: on `zk` that
+    // would be content the server can read after all.
     //
-    // Cached: PBKDF2 with 210k iterations is too expensive to do on
-    // every request. Both the SSO-recovery DEK and the deterministic
-    // fallback are stable for the user's lifetime (until they explicitly
+    // Cached: both keys are stable for the user's lifetime (until they
     // rotate via the encryption-pin flow), so first computation wins.
     /** @type {string | null} */
     let cachedEnc = null;
     try {
         cachedEnc = _encKeyCache.get(user.id);
         if (!cachedEnc) {
-            const sso = await encryption.getOrCreateSSOUserDEKCompat(user.id, true);
-            if (sso?.encryptionKey) {
-                cachedEnc = sso.encryptionKey;
-            } else if (process.env.MASTER_ENCRYPTION_KEY) {
-                cachedEnc = encryption.getFallbackEncryptionKey(user.id);
-            }
+            cachedEnc = await connectorSessionKey(user, orgId);
             if (cachedEnc) _encKeyCache.set(user.id, cachedEnc);
         }
     } catch (e) {

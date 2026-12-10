@@ -43,7 +43,7 @@
  */
 
 const crypto = require('crypto');
-const { ringKid, ringKeyFor, ringCandidates } = require('../../security/keyRing.mts');
+const { ringKid, ringKeyFor, ringCandidates, noteCandidateUsed } = require('../../security/keyRing.mts');
 
 const ALG = 'aes-256-gcm';
 const ALG_LABEL = 'A256GCM';
@@ -157,10 +157,12 @@ function openEnvelope(envelope, key, aad) {
     const kid = typeof env.kid === 'string' && env.kid ? env.kid : null;
     const candidates = kid ? [ringKeyFor(key, kid)] : ringCandidates(key);
     let lastErr = null;
-    for (const candidate of candidates) {
+    for (const [index, candidate] of candidates.entries()) {
         if (!candidate) continue;
         try {
-            return decipherWith(env, candidate, aadWithKid(aad, kid));
+            const plain = decipherWith(env, candidate, aadWithKid(aad, kid));
+            if (!kid) noteCandidateUsed(key, index);
+            return plain;
         } catch (err) {
             lastErr = err;
         }

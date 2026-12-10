@@ -317,6 +317,8 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
             backgroundKey = key;
         } else {
             key = _toKeyBuffer(encryptionKey);
+            // Rows written in the Nextcloud embed under the server-derived key stay readable while the window is open.
+            if (key) key = await require('../../auth/connectorLegacyKey.mts').withConnectorLegacyKey(key, userId);
             backgroundKey = await _escrowKey(userId, resolvedOrgId, null, { strict });
         }
 
