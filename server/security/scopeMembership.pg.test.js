@@ -155,3 +155,19 @@ test('an app made before app keys existed keeps escrow on, shown as kept on; its
     assert.deepStrictEqual(out, { added: 0, pending: 0, removed: 1, failed: 0 });
     assert.strictEqual((await grants('app-old', 'a')).kid, 'a:app-old:2');
 });
+
+test('erasing an account takes the key of its own data with it, every version and grant', async () => {
+    await userStore.createUser({ id: 'erin', username: 'erin', email: 'erin@members.test', passwordHash: 'x', role: 'user', organizationId: 'org-m', groups: [] });
+    const row = await membership.ensureUserDataScope('erin');
+    assert.ok(row, 'a managed account gets its own data scope');
+    await keys.rotate({ type: 'ud', id: 'erin' });
+    assert.strictEqual((await store.versionsOf('ud', 'erin')).length, 2);
+    // The erasure step that holds it (stores/user/usersDeleteSteps.js), as deleteUser runs it.
+    const steps = require('../stores/user/usersDeleteSteps');
+    const { failed, step } = steps.erasureSteps('erin');
+    await steps.eraseCredentialsAndConnections('erin', step);
+    assert.deepStrictEqual(failed, []);
+    assert.deepStrictEqual(await store.versionsOf('ud', 'erin'), []);
+    const left = await pg.query(`SELECT count(*)::int AS n FROM scope_key_grants WHERE user_id = 'erin' OR kid LIKE 'ud:erin:%'`);
+    assert.strictEqual(/** @type {any} */ (left.rows[0]).n, 0);
+});
