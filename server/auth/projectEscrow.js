@@ -41,15 +41,15 @@
  * explicitly shares a conversation into a project, and the UI says so at the
  * moment they do it.
  *
- * ── Rotation hazard ─────────────────────────────────────────────────────────
+ * ── Derived, then stored ────────────────────────────────────────────────────
  *
- * `orgEscrow.rotateOrgRootKey` mints a new ORK and rewraps every member's DEK.
- * That is safe for WRAPPED keys and destructive for DERIVED ones: a rotation
- * changes every project key, orphaning every shared conversation's ciphertext
- * AND every team chat's (projects/chatCrypto.js seals titles and messages with
- * a key derived from this one) AND every co-edited document's (core/collab
- * seals its update log the same way). `assertNoSharedConversations` below is
- * the guard, and rotateOrgRootKey calls it before touching anything.
+ * A key DERIVED from the ORK changes when the ORK rotates, which would destroy
+ * every project's content. So a project's key is STORED (security/scopeKeys.mts):
+ * for a project with older content its version 1 is the derived key, wrapped
+ * under the ORK (security/projectScopeKeys.mts), and a rotation rewraps it like
+ * every other wrapped key. Readers and writers
+ * take `projectKeyRing`; the derivation is kept for that migration and for
+ * legacy reads.
  */
 
 const crypto = require('crypto');
@@ -138,7 +138,10 @@ function deriveProjectKey(ork, orgId, projectId) {
 }
 
 /**
- * The project key for a conversation shared into `projectId`.
+ * The key DERIVED for `projectId` under the ORK of `rawOrgId`: what a project's
+ * content was sealed under before keys were stored. Readers take
+ * `projectKeyRing`; this is left for content sealed under an organisation that
+ * is not the project's own (written before that rule), read as legacy.
  *
  * Every call returns the caller's OWN copy. The cache zeroes its Buffer when
  * the entry expires or is evicted (`secureClear`), and callers hold the key
@@ -158,7 +161,7 @@ function deriveProjectKey(ork, orgId, projectId) {
  * @param {string | null | undefined} rawOrgId project.organizationId — '' is normal here
  * @returns {Promise<Buffer>}
  */
-async function getProjectKey(projectId, rawOrgId) {
+async function getDerivedProjectKey(projectId, rawOrgId) {
     if (!projectId) throw new Error('[ProjectEscrow] projectId is required');
     // Same sentinel as orgEscrow / orgVault. projects.organization_id defaults
     // to '' rather than NULL, so without this an org-less install would derive
@@ -177,154 +180,64 @@ async function getProjectKey(projectId, rawOrgId) {
 }
 
 /**
- * What else the org's projects hold under keys DERIVED from the ORK, besides
- * shared conversations. Each row is sealed with its project's key, so each is
- * data a rotation would make unreadable:
+ * Refuse an ORK rotation while content is still sealed under a key DERIVED
+ * from the ORK rather than wrapped by it.
  *
- *   project_chats            team chats (stores/projectChatStore.js): a sealed
- *                            title, and messages sealed the same way
- *   collab_docs              co-edited documents (stores/collabDocStore.js):
- *                            every update, snapshot and checkpoint state
- *                            (core/collab/frame.js); only `key_scope =
- *                            'project'` rows use the project key
- *   project_comment_threads  comment threads (stores/projectCommentStore.js):
- *                            a sealed anchor, and comments sealed the same way
- *   user_memories            a project's shared memory pool (stores/memoryStore.js):
- *                            only the rows with a project_id, and only those
- *                            sealed (content starts with the envelope marker)
+ * Project content is not: every project has a STORED key
+ * (security/scopeKeys.mts, `p:<id>:<version>`), the derived key of an older
+ * project stored as its version 1 and wrapped under the ORK, which a rotation
+ * rewraps (orgEscrow.rotateOrgRootKey). Shared conversations, team chats,
+ * comments, co-edited documents and project memory therefore survive it.
  *
- * The table and alias names are constants of this file, never input.
+ * What is left is the sealed text of the knowledge-base query log, whose key
+ * is still derived from the ORK.
+ *
+ * @param {string} orgId
+ * @throws {Error} when the org has knowledge-base query log rows sealed under a derived key
  */
-const SEALED_UNDER_PROJECT_KEYS = Object.freeze([
-    {
-        table: 'project_chats', alias: 'pc', where: '',
-        what: 'project team chat(s)', loses: 'their history',
-        remedy: 'Delete them before rotating',
-    },
-    {
-        table: 'collab_docs', alias: 'cd', where: "cd.key_scope = 'project' AND ",
-        what: 'co-edited project document(s)', loses: 'their editing state',
-        remedy: 'Switch co-editing off for the organisation (which folds every document back into its notebook or page) before rotating',
-    },
-    {
-        table: 'project_comment_threads', alias: 'ct', where: '',
-        what: 'project comment thread(s)', loses: 'their comments',
-        remedy: 'Delete them before rotating',
-    },
-    {
-        table: 'user_memories', alias: 'um',
-        where: "um.project_id IS NOT NULL AND um.content LIKE '{\"_bfenc\"%' AND ",
-        what: 'encrypted project memory row(s)', loses: 'their text',
-        remedy: "Clear the project's shared memory before rotating",
-    },
-]);
-
-/**
- * How many rows of one of those tables the org's projects hold. 0 on an
- * install that has never created the table: `to_regclass` asks first, so a
- * missing table is a fact rather than an error string to recognise.
- *
- * @param {(sql: string, params?: any[]) => Promise<any>} getOne
- * @param {{ table: string, alias: string, where: string }} kind
- * @param {string} id  already passed through resolveOrgId
- */
-async function countSealedRows(getOne, kind, id) {
-    const table = await getOne(`SELECT to_regclass('${kind.table}') IS NOT NULL AS present`);
-    if (table?.present !== true) return 0;
-    const row = await getOne(`
-        SELECT COUNT(*)::int AS n
-          FROM ${kind.table} ${kind.alias}
-          JOIN projects p ON p.id = ${kind.alias}.project_id
-         WHERE ${kind.where}COALESCE(NULLIF(p.organization_id, ''), $2) = $1
-    `, [id, resolveOrgId(null)]);
-    return row?.n || 0;
+async function assertNoRootDerivedContent(orgId) {
+    const { getOne } = require('../db');
+    const id = resolveOrgId(orgId);
+    const logTable = await getOne(`SELECT to_regclass('kb_query_log') IS NOT NULL AS present`);
+    if (logTable?.present !== true) return;
+    const sealed = await getOne(
+        `SELECT COUNT(*)::int AS n FROM kb_query_log WHERE COALESCE(NULLIF(organization_id, ''), $2) = $1 AND query_enc LIKE '{"_bfenc"%'`,
+        [id, resolveOrgId(null)]);
+    if ((sealed?.n || 0) > 0) {
+        throw new Error(
+            `[ProjectEscrow] Refusing to rotate the org root key for ${id}: ` +
+            `${sealed.n} knowledge-base query log row(s) are encrypted with keys DERIVED from it, ` +
+            'and rotation would make their text permanently unreadable. Delete or let expire the query log ' +
+            '(turn it off with "delete now" on each knowledge base) before rotating.'
+        );
+    }
 }
 
 /**
- * Refuse an ORK rotation that would orphan shared conversations, team chats,
- * co-edited documents or comment threads.
+ * The key ring of a project (security/keyRing.mts): its stored key, the version
+ * new content is sealed under, plus the older versions the asker can open.
+ * Every reader and writer of project content takes this one.
  *
- * Project keys are DERIVED from the ORK, so rotating it silently changes every
- * one of them and no member — or background job — can open the existing
- * ciphertext afterwards. Re-encrypting every shared conversation and team chat
- * mid-rotation is the eventual answer; until that exists, stopping is the
- * honest option. Losing the ability to rotate is recoverable. Losing the
- * conversations is not.
+ * The organisation is the project's own (`projects.organization_id`, on the
+ * stored key), never the asker's. The asker is the member of the current
+ * request; background work has only escrow, and gets `scope_automations_off`
+ * when the project does not allow it.
  *
- * @param {string} orgId
- * @throws {Error} when the org has shared project conversations or anything
- *   else sealed under a project key (SEALED_UNDER_PROJECT_KEYS)
+ * @param {string} projectId
+ * @param {{ session?: import('../security/scopeKeyCore.mts').ScopeSession | null, purpose?: 'read'|'write' }} [opts]
+ * @returns {Promise<Buffer>}
  */
-async function assertNoSharedConversations(orgId) {
-    const { getOne } = require('../db');
-    const id = resolveOrgId(orgId);
-    let row;
-    try {
-        row = await getOne(`
-            SELECT COUNT(*)::int AS n
-              FROM (
-                SELECT c.id FROM direct_conversations c
-                  JOIN projects p ON p.id = c.project_id
-                 WHERE c.crypto_scope = 'project'
-                   AND COALESCE(NULLIF(p.organization_id, ''), $2) = $1
-                UNION ALL
-                SELECT c.id FROM agent_conversations c
-                  JOIN projects p ON p.id = c.project_id
-                 WHERE c.crypto_scope = 'project'
-                   AND COALESCE(NULLIF(p.organization_id, ''), $2) = $1
-              ) t
-        `, [id, resolveOrgId(null)]);
-    } catch (err) {
-        // The columns may not exist yet on an install that has never run the
-        // Phase-1 migration. No shared conversations can exist there, so this is
-        // not a reason to block a rotation.
-        if (/column .* does not exist|relation .* does not exist/i.test(/** @type {Error} */ (err).message)) return;
-        throw err;
-    }
-
-    const n = row?.n || 0;
-    if (n > 0) {
-        throw new Error(
-            `[ProjectEscrow] Refusing to rotate the org root key for ${id}: ` +
-            `${n} shared project conversation(s) are encrypted with keys DERIVED from it, ` +
-            'and rotation would make them permanently unreadable. Unshare them (which re-keys ' +
-            'them to their owners) before rotating, or implement re-encryption in rotateOrgRootKey.'
-        );
-    }
-
-    // Not project-keyed, but derived from the same ORK: the sealed content of the KB query log.
-    const logTable = await getOne(`SELECT to_regclass('kb_query_log') IS NOT NULL AS present`);
-    if (logTable?.present === true) {
-        const sealed = await getOne(
-            `SELECT COUNT(*)::int AS n FROM kb_query_log WHERE COALESCE(NULLIF(organization_id, ''), $2) = $1 AND query_enc LIKE '{"_bfenc"%'`,
-            [id, resolveOrgId(null)]);
-        if ((sealed?.n || 0) > 0) {
-            throw new Error(
-                `[ProjectEscrow] Refusing to rotate the org root key for ${id}: ` +
-                `${sealed.n} knowledge-base query log row(s) are encrypted with keys DERIVED from it, ` +
-                'and rotation would make their text permanently unreadable. Delete or let expire the query log ' +
-                '(turn it off with "delete now" on each knowledge base) before rotating, or implement re-encryption in rotateOrgRootKey.'
-            );
-        }
-    }
-
-    for (const kind of SEALED_UNDER_PROJECT_KEYS) {
-        const count = await countSealedRows(getOne, kind, id);
-        if (count > 0) {
-            throw new Error(
-                `[ProjectEscrow] Refusing to rotate the org root key for ${id}: ` +
-                `${count} ${kind.what} are encrypted with keys DERIVED from it, ` +
-                `and rotation would make ${kind.loses} permanently unreadable. ${kind.remedy}, ` +
-                'or implement re-encryption in rotateOrgRootKey.'
-            );
-        }
-    }
+async function projectKeyRing(projectId, opts = {}) {
+    if (!projectId) throw new Error('[ProjectEscrow] projectId is required');
+    const { scopeKeyRing } = require('../security/scopeKeyRing.mts');
+    return scopeKeyRing({ type: 'p', id: projectId, ...opts });
 }
 
 module.exports = {
     PROJECT_HKDF_SALT,
     deriveProjectKey,
-    getProjectKey,
+    getDerivedProjectKey,
+    projectKeyRing,
     invalidateProjectKeyCache,
-    assertNoSharedConversations,
+    assertNoRootDerivedContent,
 };

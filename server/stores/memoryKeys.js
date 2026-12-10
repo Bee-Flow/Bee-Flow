@@ -6,6 +6,7 @@
  */
 
 const crypto = require('crypto');
+const { mapRing, ringCandidates } = require('../security/keyRing.mts');
 
 const HKDF_SALT = Buffer.from('beeflow:memory:hkdf-salt:v1');
 
@@ -17,11 +18,11 @@ const HKDF_SALT = Buffer.from('beeflow:memory:hkdf-salt:v1');
 
 /** @param {Buffer} dek @returns {MemoryKeys} */
 function memoryKeys(dek) {
-    /**
-     * @param {string} info
-     */
-    const child = (info) => Buffer.from(crypto.hkdfSync('sha256', dek, HKDF_SALT, info, 32));
-    return { enc: child('beeflow:memory:v1:enc'), index: child('beeflow:memory:v1:keyhash') };
+    const child = (/** @type {Buffer} */ key, /** @type {string} */ info) => Buffer.from(crypto.hkdfSync('sha256', key, HKDF_SALT, info, 32));
+    // A project's key ring seals under its active version; the blind index stays on the first version, so a
+    // rotation does not make the canonical dedupe miss the rows written before it.
+    const indexBase = ringCandidates(dek)[0] || dek;
+    return { enc: mapRing(dek, (key) => child(key, 'beeflow:memory:v1:enc')), index: child(indexBase, 'beeflow:memory:v1:keyhash') };
 }
 
 /** @param {string} memoryId @param {string} field */

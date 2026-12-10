@@ -141,9 +141,10 @@ async function _tokenMapCrypto(conversationId) {
         const owner = await _resolveOwner(conversationId);
         if (!owner?.userId) return null;
         const { SURFACES, resolvePolicy, shouldEncrypt } = require('../../stores/encryptionPolicy');
-        const userStore = require('../../stores/userStore');
-        const user = await userStore.getUser(owner.userId);
-        const policy = await resolvePolicy(user?.organizationId || null, { strict: true });
+        const { resolveCrypto, effectiveOrgId } = require('../../stores/agent/messageCrypto');
+        // The org the owner acts in, a group's when the account has none.
+        const orgId = await effectiveOrgId(owner.userId, { strict: true });
+        const policy = await resolvePolicy(orgId, { strict: true });
         if (!shouldEncrypt(policy, SURFACES.PII_TOKEN_MAP)) return null;
 
         // backgroundKey, never `key`. This runs from the DLP path with no
@@ -152,8 +153,7 @@ async function _tokenMapCrypto(conversationId) {
         // Privacy Shield, could not be encrypted at all on the tier that
         // advertises the strongest protection. backgroundKey resolves through
         // the org escrow on both encrypting tiers.
-        const { resolveCrypto } = require('../../stores/agent/messageCrypto');
-        const ctx = await resolveCrypto({ userId: owner.userId, orgId: user?.organizationId || null, purpose: 'write' });
+        const ctx = await resolveCrypto({ userId: owner.userId, orgId, purpose: 'write' });
         return ctx.backgroundKey ? { key: ctx.backgroundKey } : WRITE_REFUSED;
     } catch (err) {
         log.warn(`[DlpRunner] token-map crypto unavailable for ${conversationId}: ${err.message}`);

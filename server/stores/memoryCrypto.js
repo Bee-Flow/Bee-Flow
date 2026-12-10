@@ -116,7 +116,8 @@ async function resolveWriteContext({ userId, projectId = null }) {
  * @typedef MemoryCryptoDeps
  * @property {(opts: any) => Promise<any>} resolveCrypto
  * @property {(userId: string) => Promise<Buffer|null>} escrowKey
- * @property {(projectId: string, orgId: string|null) => Promise<Buffer>} getProjectKey
+ * @property {(projectId: string, orgId: string|null) => Promise<Buffer>} getProjectKey  the project's key ring (the org argument is the project's, kept for tests)
+ * @property {(projectId: string, orgId: string|null) => Promise<Buffer>} getLegacyProjectKey  the key derived under another organisation (rows from before the org rule)
  * @property {(userId: string) => Promise<string|null>} userOrgId
  * @property {(projectId: string) => Promise<string|null|undefined>} projectOrgId  undefined when the project row is gone
  * @property {(kind: any, detail?: any) => void} noteLegacyUse
@@ -126,7 +127,8 @@ async function resolveWriteContext({ userId, projectId = null }) {
 const DEFAULT_DEPS = {
     resolveCrypto: (opts) => require('./agent/messageCrypto').resolveCrypto(opts),
     escrowKey: (userId) => require('./agent/messageCrypto')._escrowKey(userId),
-    getProjectKey: (projectId, orgId) => require('../auth/projectEscrow').getProjectKey(projectId, orgId),
+    getProjectKey: (projectId) => require('../auth/projectEscrow').projectKeyRing(projectId),
+    getLegacyProjectKey: (projectId, orgId) => require('../auth/projectEscrow').getDerivedProjectKey(projectId, orgId),
     userOrgId: async (userId) => (await require('./userStore').getUser(userId))?.organizationId || null,
     projectOrgId: async (projectId) => {
         const row = await require('../db').getOne('SELECT organization_id FROM projects WHERE id = $1', [projectId]);
@@ -169,7 +171,7 @@ async function resolveReadKeys(row) {
             /** @type {Buffer|null} */
             let legacy = null;
             if ((userOrg || '') !== (orgId || '') && require('../security/cryptoTransition.mts').isFallbackOpen()) {
-                legacy = memoryKeys(await d.getProjectKey(row.project_id, userOrg)).enc;
+                legacy = memoryKeys(await d.getLegacyProjectKey(row.project_id, userOrg)).enc;
             }
             return { primary, legacy };
         }

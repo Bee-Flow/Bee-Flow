@@ -111,6 +111,9 @@ function applyCookieSession(app, deps = {}) {
     const { withRequestClient } = require('../telemetry/requestClient');
     app.use(withRequestClient);
     app.use((deps.documentCrypto || require('../stores/lib/documentCrypto')).withDocumentEncryptionSession);
+    // Scope keys (security/scopeKeys.mts) ask who the member of this request is
+    // without a parameter; outside a request nobody is, and only escrow opens a key.
+    app.use((deps.scopeSession || require('../security/scopeSession.mts')).withScopeSession);
 }
 
 /**

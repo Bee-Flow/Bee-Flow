@@ -392,7 +392,7 @@ test('the boot migration stores, for every project of an organisation with a roo
     assert.deepStrictEqual(await keys.migrateDerivedProjectKeys(), { stored: 0, failed: 0 }, 'a second run adds nothing');
 
     for (const [projectId, orgId] of [['proj-m1', 'org-managed'], ['proj-m2', 'org-managed'], ['proj-z1', 'org-zk']]) {
-        const derived = await projectEscrow.getProjectKey(projectId, orgId);
+        const derived = await projectEscrow.getDerivedProjectKey(projectId, orgId);
         const stored = await keys.getScopeKey({ type: 'p', id: projectId });
         assert.strictEqual(stored.kid, `p:${projectId}:1`);
         assert.strictEqual(stored.via, 'escrow', 'the server keeps access, on the zero-knowledge tier too');
@@ -410,13 +410,13 @@ test('a project without a stored key gets it on first use, from its own organisa
     await pg.exec(`INSERT INTO projects (id, organization_id) VALUES ('proj-lazy', 'org-quiet'), ('proj-kid', 'org-zk')`);
     const first = await keys.getScopeKey({ type: 'p', id: 'proj-lazy', orgId: 'org-managed' });
     assert.strictEqual(first.kid, 'p:proj-lazy:1');
-    assert.ok(first.key.equals(await projectEscrow.getProjectKey('proj-lazy', 'org-quiet')));
+    assert.ok(first.key.equals(await projectEscrow.getDerivedProjectKey('proj-lazy', 'org-quiet')));
     assert.ok(!first.key.equals(projectEscrow.deriveProjectKey(await orgEscrow.getOrgRootKey('org-managed'), 'org-managed', 'proj-lazy')));
     assert.strictEqual((await store.keyByKid(first.kid))?.orgId, 'org-quiet');
 
     // The same through the key id a value without one implies.
     const viaKid = await keys.resolveKid('p:proj-kid:1');
-    assert.ok(viaKid && viaKid.equals(await projectEscrow.getProjectKey('proj-kid', 'org-zk')));
+    assert.ok(viaKid && viaKid.equals(await projectEscrow.getDerivedProjectKey('proj-kid', 'org-zk')));
 
     await rejectsWith(() => keys.getScopeKey({ type: 'p', id: 'no-such-project' }), 423, 'scope_key_unavailable');
     assert.strictEqual(await keys.resolveKid('p:no-such-project:1'), null);

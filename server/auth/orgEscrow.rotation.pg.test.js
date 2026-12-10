@@ -123,3 +123,28 @@ test('an organisation whose root key is not on its own row is refused', async ()
     await pg.query(`INSERT INTO organizations (id, "org_root_key") VALUES ('org-unreadable', '{"iv":"00","authTag":"00","data":"00"}')`);
     await assert.rejects(() => escrow.rotateOrgRootKey('org-unreadable'), /Aborting rotation.*does not open/);
 });
+
+test('shared project content sealed under the derived key stays readable across a rotation', async () => {
+    const orgId = 'org-shared';
+    const projectEscrow = require('./projectEscrow');
+    const { makeChatCrypto } = require('../projects/chatCrypto');
+    await pg.exec(`CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, organization_id TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT)`);
+    await pg.query('INSERT INTO organizations (id, "org_key_version") VALUES ($1, 1)', [orgId]);
+    await pg.query('INSERT INTO projects (id, organization_id) VALUES ($1, $2)', ['proj-shared', orgId]);
+    const project = { id: 'proj-shared', organizationId: orgId };
+
+    // A team chat message as written before keys were stored: under the derived key, no key id.
+    const derived = await projectEscrow.getDerivedProjectKey('proj-shared', orgId);
+    const old = (await makeChatCrypto({ getProjectKey: async () => derived }).forProject(project)).sealContent('chat-1', 'm1', 'hello');
+
+    await escrow.rotateOrgRootKey(orgId);
+    projectEscrow.invalidateProjectKeyCache();
+    require('../security/scopeKeys.mts').scopeKeys().forgetKeys();
+
+    const box = await makeChatCrypto().forProject(project);
+    assert.strictEqual(box.openContent('chat-1', 'm1', old), 'hello', 'the stored version 1 is the derived key, rewrapped under the new root key');
+    const fresh = box.sealContent('chat-1', 'm2', 'after');
+    assert.match(fresh, /"kid":"p:proj-shared:1"/, 'new content names the stored version');
+    assert.strictEqual(box.openContent('chat-1', 'm2', fresh), 'after');
+});

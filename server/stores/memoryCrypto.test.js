@@ -39,6 +39,7 @@ function useDeps({ userOrg = 'org-user', projectOrg = 'org-project', legacy = []
         userOrgId: async () => userOrg,
         projectOrgId: async () => projectOrg,
         getProjectKey: async (projectId, orgId) => { orgsAsked.push(orgId); return projectKey(projectId, orgId); },
+        getLegacyProjectKey: async (projectId, orgId) => { orgsAsked.push(orgId); return projectKey(projectId, orgId); },
         escrowKey: async () => null,
         noteLegacyUse: (kind, detail) => { legacy.push([kind, detail]); },
     });

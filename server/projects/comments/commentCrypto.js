@@ -6,7 +6,7 @@
  *
  * ── Which key ───────────────────────────────────────────────────────────────
  *
- * `auth/projectEscrow.getProjectKey(projectId, orgId)`, the key team chats and
+ * `auth/projectEscrow.projectKeyRing(projectId)`, the key team chats and
  * shared threads use. Every member can read the comments, and so can the AI
  * answer run and the server operator — the trade the header of
  * auth/projectEscrow.js states. A comment is written for the project from the
@@ -38,6 +38,8 @@ const log = require('../../telemetry/log');
 const { buildEnvelope, openEnvelope, isEnvelope, FieldDecryptError } = require('../../stores/lib/fieldEnvelope');
 const { HttpError } = require('../../core/http/errors');
 const { PROJECT_KEY_UNAVAILABLE } = require('../../stores/agent/messageCrypto');
+const { mapRing, copyKey } = require('../../security/keyRing.mts');
+const { isScopeKeyRefusal } = require('../../security/scopeKeyRing.mts');
 
 const COMMENT_HKDF_SALT = Buffer.from('beeflow:project-comment:hkdf-salt:v1');
 const KEY_BYTES = 32;
@@ -55,7 +57,7 @@ function threadKey(projectKey, threadId) {
     if (!Buffer.isBuffer(projectKey) || projectKey.length !== KEY_BYTES) throw new Error('[ProjectComments] project key must be 32 bytes');
     if (!threadId) throw new Error('[ProjectComments] threadId is required');
     const info = `beeflow:project-comment:v1:thread:${threadId}`;
-    return Buffer.from(crypto.hkdfSync('sha256', projectKey, COMMENT_HKDF_SALT, info, KEY_BYTES));
+    return mapRing(projectKey, (key) => Buffer.from(crypto.hkdfSync('sha256', key, COMMENT_HKDF_SALT, info, KEY_BYTES)));
 }
 
 /**
@@ -73,7 +75,7 @@ function commentAad(projectId, threadId, recordId, field) {
  */
 function makeCommentCrypto(deps = {}) {
     const getProjectKey = deps.getProjectKey
-        || ((projectId, orgId) => require('../../auth/projectEscrow').getProjectKey(projectId, orgId));
+        || ((projectId) => require('../../auth/projectEscrow').projectKeyRing(projectId));
 
     const unavailable = () => new HttpError(503, PROJECT_KEY_UNAVAILABLE, UNAVAILABLE_TEXT);
 
@@ -90,6 +92,8 @@ function makeCommentCrypto(deps = {}) {
         try {
             projectKey = await getProjectKey(project.id, project.organizationId ?? null);
         } catch (err) {
+            // No grant, or automations off for this project: the caller can act on that, so it says so.
+            if (isScopeKeyRefusal(err)) throw err;
             log.error(`[ProjectComments] project key unavailable for ${project.id}: ${err && err.message}`);
             throw unavailable();
         }
@@ -101,7 +105,7 @@ function makeCommentCrypto(deps = {}) {
         // and the Buffer we were handed may be zeroed in the meantime (the
         // escrow cache clears an entry when it expires). Deriving from a zeroed
         // Buffer would seal under a key anyone can compute from the ids.
-        const rootKey = Buffer.from(projectKey);
+        const rootKey = copyKey(projectKey);
 
         /** @type {Map<string, Buffer>} */
         const keys = new Map();

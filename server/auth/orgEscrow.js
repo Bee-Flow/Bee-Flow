@@ -386,11 +386,13 @@ function _seedBuffer(seedDek) {
  * wrapped keys are unchanged, so no content is re-encrypted; anything that
  * cannot be rewrapped aborts the rotation and nothing is changed.
  *
- * Content still sealed under a key DERIVED from the ORK (auth/projectEscrow.js)
- * would not survive, so `assertNoSharedConversations` refuses first, until
- * every reader of a project key takes the stored one (security/scopeKeys.mts).
- * An install whose root key sits in the config store (no organisations row) is
- * refused, not half rotated.
+ * Project content survives: every project's key is stored and wrapped
+ * (security/scopeKeys.mts). A project that has no stored key yet gets one
+ * first, from the ORK that is about to go, so content it sealed under the
+ * derived key stays readable. The knowledge-base query log is still sealed
+ * under a derived key, so `assertNoRootDerivedContent` refuses while it holds
+ * sealed rows. An install whose root key sits in the config store (no
+ * organisations row) is refused, not half rotated.
  *
  * @returns {Promise<{ rotated: number, skipped: number, scopeKeys: number }>}
  */
@@ -400,8 +402,11 @@ async function rotateOrgRootKey(rawOrgId) {
     const projectEscrow = require('./projectEscrow');
     const scopeKeyStore = require('../stores/scopeKeyStore.mts');
 
-    await projectEscrow.assertNoSharedConversations(orgId);
+    await projectEscrow.assertNoRootDerivedContent(orgId);
     await scopeKeyStore.initDB(); // outside the transaction: a missing table inside it would abort it
+    // Under the old ORK: a project that never got its stored key gets the derived one now, or never.
+    const stored = await require('../security/scopeKeys.mts').scopeKeys().migrateDerivedProjectKeys();
+    if (stored.failed > 0) throw new Error(`[OrgEscrow] Aborting rotation for ${orgId}: ${stored.failed} project key(s) could not be stored first.`);
     const newOrk = crypto.randomBytes(32);
     try {
         return await require('../db').withTransaction(async (client) => {
@@ -412,18 +417,9 @@ async function rotateOrgRootKey(rawOrgId) {
             if (!raw) throw new Error(`[OrgEscrow] Aborting rotation for ${orgId}: its root key is not on its organisation row, or does not open.`);
             const oldOrk = Buffer.from(raw, 'base64');
 
-            const { rows: members } = await client.query(
-                'SELECT id, "orgWrappedDEK" FROM users WHERE "organizationId" = $1 AND "orgWrappedDEK" IS NOT NULL FOR UPDATE', [orgId]);
-            const rewrapped = [];
-            let skipped = 0;
-            for (const m of members) {
-                let envelope;
-                try { envelope = JSON.parse(m.orgWrappedDEK); } catch (_) { skipped++; continue; }
-                const dek = unwrapDEK(envelope, oldOrk, dekAad(orgId, m.id));
-                if (!dek) { skipped++; continue; }
-                rewrapped.push([m.id, JSON.stringify(wrapDEK(dek, newOrk, dekAad(orgId, m.id)))]);
-                secureClear(dek);
-            }
+            // Every member DEK, a group-only member's included (./orgRootMembers.mts).
+            const { rewrapped, skipped } = await require('./orgRootMembers.mts').rewrapMemberDeks(
+                client, orgId, oldOrk, newOrk, { unwrapDEK, wrapDEK, dekAad, secureClear });
             if (skipped) {
                 // Swapping the ORK anyway would lock those members out of their own content.
                 throw new Error(
