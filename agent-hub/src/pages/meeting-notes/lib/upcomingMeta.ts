@@ -216,7 +216,7 @@ export function autoRecordingHint(outcome: string | null | undefined, provider: 
     const teams = provider === 'teams';
     switch (outcome) {
         case 'transcription_disabled':
-            return t('teams_setup.fix.allow_transcription');
+            return t('teams_setup.fix.allow_transcription', "A Teams administrator allows transcription in the organiser's meeting policy (AllowTranscription).");
         case 'error':
             return teams ? t('meetings.upcoming_update_failed', "Couldn't update this meeting.") : undefined;
         case 'unset':

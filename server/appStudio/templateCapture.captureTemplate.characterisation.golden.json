@@ -2949,7 +2949,7 @@
       "seed"
     ],
     "title": "Meeting dossier",
-    "sha": "46773e3b4bcaa470f1de10a3a280ee0f379150e17d94dc3cb01c65b6dca682f3"
+    "sha": "5e06eecb7cc0a6d5096e33a117577fa8b339c2609bc24fcf4d18658cd5a2be2f"
   },
   "app-meeting-dossier/rows": {
     "ok": true,
@@ -2985,7 +2985,7 @@
       "seed"
     ],
     "title": "Meeting dossier",
-    "sha": "77b72b47e18ccd3dfb0b392720bd93d2980f176b899beaa0dd8a00b8884e14c1"
+    "sha": "a3114235b013790ff8458f7bcef118c6789a1666d1ae4fee684c87a9ea8bb887"
   },
   "app-meeting-dossier/oneRow": {
     "ok": true,
@@ -3100,7 +3100,7 @@
       "datasets"
     ],
     "title": "Meeting dossier copy",
-    "sha": "ed78efb2202e679fd19700642fca60330be5d5a7e9dc50027d32315ac2e9b8ee"
+    "sha": "a3a71875638de36140619d31466f8434fcd43287a70be0e1790ee08de31d3d74"
   },
   "app-bi-reports/asIs": {
     "ok": true,
