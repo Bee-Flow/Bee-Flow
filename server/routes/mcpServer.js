@@ -225,7 +225,7 @@ function mcpAutomationsOff(userId) {
 /**
  * A token acts without its owner's key: on zero-knowledge encryption it reaches their data only when they allowed
  * automations on it (security/automationsGate.mts). The tool result that says so, or null.
- * @param {unknown} id  the JSON-RPC id
+ * @param {string | number} id  the JSON-RPC id
  * @param {string} userId
  * @param {{ automationsOff?: typeof mcpAutomationsOff }} deps
  */

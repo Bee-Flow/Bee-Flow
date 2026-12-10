@@ -19,7 +19,7 @@ export interface ScopeEscrowView {
 
 export type EncryptionScope = { kind: 'project'; id: string } | { kind: 'app'; id: string } | { kind: 'me' };
 
-export const scopeEncryptionKeys = {
+const scopeEncryptionKeys = {
     of: (scope: EncryptionScope) => ['scopeEncryption', scope.kind, scope.kind === 'me' ? '' : scope.id] as const,
 };
 

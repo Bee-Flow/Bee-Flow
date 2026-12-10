@@ -16,7 +16,7 @@ export type DraftKind = 'document-draft' | 'document-settings-draft';
 const KINDS: DraftKind[] = ['document-draft', 'document-settings-draft'];
 
 /** Remove every bare (unscoped) document draft in this tab. */
-export function dropUnscopedDrafts(): void {
+function dropUnscopedDrafts(): void {
     try {
         const bare: string[] = [];
         for (let i = 0; i < sessionStorage.length; i++) {
@@ -28,7 +28,7 @@ export function dropUnscopedDrafts(): void {
 }
 
 /** The storage key of a draft for the signed-in user; null when nobody is signed in. */
-export function draftStorageKey(kind: DraftKind, documentId: string): string | null {
+function draftStorageKey(kind: DraftKind, documentId: string): string | null {
     const user = getCurrentUser();
     return user ? scopedKey(user, `${kind}:${documentId}`) : null;
 }
